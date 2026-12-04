@@ -247,7 +247,7 @@ func gitRepositoryRefsArgs(config gitRepositoryRefsDataModel) git.GetRefsArgs {
 }
 
 // gitRepositoryRefsFetch reads the refs. With Top set it makes one request; without it
-// it follows the continuation token until the service has no more pages.
+// the function follows the continuation token until the service has no more pages.
 func gitRepositoryRefsFetch(ctx context.Context, c git.Client, args git.GetRefsArgs) ([]git.GitRef, error) {
 	var refs []git.GitRef
 	for page := 0; page < gitRefsMaxPages; page++ {
