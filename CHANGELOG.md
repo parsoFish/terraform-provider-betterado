@@ -32,6 +32,9 @@ FEATURES:
 * data betterado_variable_group: look a group up by `variable_group_id` as an alternative to `name` (exactly one is required).
 * resource/betterado_agent_pool: new optional `agent_cloud_id`, `auto_size`, `options` and `metadata` arguments and computed `owner`, `created_by`, `created_on`, `is_hosted`, `is_legacy`, `size`, `target_size`, `scope` and `properties` attributes.
 * data source/betterado_agent_pool: look a pool up by `pool_id` as well as by `name`, and return `agent_cloud_id`, `auto_size`, `options`, `owner`, `created_by`, `created_on`, `is_hosted`, `is_legacy`, `size`, `target_size`, `scope` and `properties`.
+* resource/betterado_serviceendpoint_azurecr: support `terraform import` by `<project_id>/<service_endpoint_id>`.
+* resource/betterado_serviceendpoint_azurecr: add a `credentials` block (`serviceprincipalid`, `serviceprincipalkey`, `serviceprincipalcertificate`) to create a connection with a service principal you supply.
+* resource/betterado_serviceendpoint_azurecr: support the `ManagedServiceIdentity` authentication scheme.
 
 ENHANCEMENTS:
 
@@ -67,6 +70,10 @@ ENHANCEMENTS:
 * `betterado_environment` resource: `project_id` must be a UUID and `name` is validated against the Azure DevOps environment-name rules at plan time.
 * `betterado_environment` data source: exactly one of `environment_id` and `name` must be set, `project_id` must be a UUID and `name` must not be blank; previously a missing or doubled lookup key returned an arbitrary environment.
 * resource/betterado_agent_pool: `name` rejects blank values and `pool_type` is validated against automation and deployment.
+* resource/betterado_serviceendpoint_azurecr: add `role`, `access_token` and `access_token_fetching_method` for automatically created service principals.
+* resource/betterado_serviceendpoint_azurecr: expose computed `registry_id`, `login_server`, `creation_mode` and `workload_identity_federation_issuer_type`.
+* resource/betterado_serviceendpoint_azurecr: `service_endpoint_authentication_scheme` is validated at plan time, and combinations the service cannot honour (`credentials` with `ManagedServiceIdentity`, a key together with a certificate, `role` or `access_token` with `credentials`) are rejected at plan time.
+* data-source/betterado_serviceendpoint_azurecr: add `description`, `workload_identity_federation_issuer` and `workload_identity_federation_subject`; a lookup by name also finds connections the service flags as failed and checks the endpoint type.
 
 BUG FIXES:
 
@@ -113,6 +120,9 @@ BUG FIXES:
 * data betterado_variable_group: `project_id` must be a UUID and `name` must not be blank.
 * resource/betterado_agent_pool: `pool_type = "Automation"` (the documented spelling) no longer fails with an inconsistent-result error after apply or plans a replacement on every run.
 * resource/betterado_agent_pool: apply waits until the service reports the written `name`, `options`, `auto_size` and `metadata`, so a lagging read no longer fails with an inconsistent-result error.
+* resource/betterado_serviceendpoint_azurecr: an omitted `resource_group` no longer produces a `resourceGroups//` scope.
+* resource/betterado_serviceendpoint_azurecr: changing `azurecr_spn_tenantid`, `azurecr_subscription_id`, `azurecr_subscription_name` or the credentials now replaces the connection instead of failing at apply (the service does not update them); only the name and the description update in place.
+* resource/betterado_serviceendpoint_azurecr: renaming a WorkloadIdentityFederation connection no longer fails with an inconsistent `workload_identity_federation_subject`, and a connection deleted outside Terraform (404) is removed from state on refresh.
 
 ## 2.0.1 (2026-07-11)
 
