@@ -195,11 +195,7 @@ func TestFeedResource_Create_SendsWritableFieldsAndTrustsTheResponse(t *testing.
 	plan.HideDeletedPackageVersions = types.BoolValue(true)
 	plan.UpstreamEnabled = types.BoolValue(false)
 	plan.UpstreamSource = types.ListValueMust(types.ObjectType{AttrTypes: feedUpstreamSourceAttrTypes}, []attr.Value{
-		types.ObjectValueMust(feedUpstreamSourceAttrTypes, map[string]attr.Value{
-			"name": types.StringValue("npmjs"), "protocol": types.StringValue("npm"),
-			"location":             types.StringValue("https://registry.npmjs.org/"),
-			"upstream_source_type": types.StringUnknown(), "deleted_date": types.StringUnknown(),
-		}),
+		feedTestUpstreamPlanObject("npmjs", "npm", "https://registry.npmjs.org/", nil),
 	})
 
 	created := feedTestAPIFeed("new-feed")
@@ -475,10 +471,7 @@ func TestFeedResource_Update_EnableIsSentFirstAndAlone(t *testing.T) {
 func TestFeedResource_Update_UpstreamSourcesReplaceTheWholeList(t *testing.T) {
 	r, mock := feedTestResource(t)
 	obj := func(name, protocol, loc string) attr.Value {
-		return types.ObjectValueMust(feedUpstreamSourceAttrTypes, map[string]attr.Value{
-			"name": types.StringValue(name), "protocol": types.StringValue(protocol), "location": types.StringValue(loc),
-			"upstream_source_type": types.StringUnknown(), "deleted_date": types.StringUnknown(),
-		})
+		return feedTestUpstreamPlanObject(name, protocol, loc, nil)
 	}
 	state := feedTestState()
 	plan := feedTestState()
