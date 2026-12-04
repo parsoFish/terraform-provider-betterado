@@ -168,10 +168,42 @@ func (e *envelopeResource) Configure(ctx context.Context, req resource.Configure
 }
 
 func (e *envelopeResource) ConfigValidators(ctx context.Context) []resource.ConfigValidator {
-	if v, ok := e.inner.(resource.ResourceWithConfigValidators); ok {
-		return v.ConfigValidators(ctx)
+	v, ok := e.inner.(resource.ResourceWithConfigValidators)
+	if !ok {
+		return nil
 	}
-	return nil
+	inner := v.ConfigValidators(ctx)
+	out := make([]resource.ConfigValidator, 0, len(inner))
+	for _, cv := range inner {
+		out = append(out, envelopeConfigValidator{envelope: e, inner: cv})
+	}
+	return out
+}
+
+// envelopeConfigValidator runs a config validator of the typed resource on the
+// configuration reduced to the resource's own attributes: a validator that
+// decodes the config into the typed model cannot read the envelope attributes.
+type envelopeConfigValidator struct {
+	envelope *envelopeResource
+	inner    resource.ConfigValidator
+}
+
+func (v envelopeConfigValidator) Description(ctx context.Context) string {
+	return v.inner.Description(ctx)
+}
+
+func (v envelopeConfigValidator) MarkdownDescription(ctx context.Context) string {
+	return v.inner.MarkdownDescription(ctx)
+}
+
+func (v envelopeConfigValidator) ValidateResource(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	v.envelope.schemas(ctx)
+	raw, err := v.envelope.strip(ctx, req.Config.Raw)
+	if err != nil {
+		resp.Diagnostics.AddError("Internal error preparing the service endpoint configuration", err.Error())
+		return
+	}
+	v.inner.ValidateResource(ctx, resource.ValidateConfigRequest{Config: tfsdk.Config{Raw: raw, Schema: v.envelope.innerSchema}}, resp)
 }
 
 func (e *envelopeResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {

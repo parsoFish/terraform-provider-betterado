@@ -96,10 +96,41 @@ func (e *envelopeDataSource) Configure(ctx context.Context, req datasource.Confi
 }
 
 func (e *envelopeDataSource) ConfigValidators(ctx context.Context) []datasource.ConfigValidator {
-	if v, ok := e.inner.(datasource.DataSourceWithConfigValidators); ok {
-		return v.ConfigValidators(ctx)
+	v, ok := e.inner.(datasource.DataSourceWithConfigValidators)
+	if !ok {
+		return nil
 	}
-	return nil
+	inner := v.ConfigValidators(ctx)
+	out := make([]datasource.ConfigValidator, 0, len(inner))
+	for _, cv := range inner {
+		out = append(out, envelopeDataSourceConfigValidator{envelope: e, inner: cv})
+	}
+	return out
+}
+
+// envelopeDataSourceConfigValidator runs a config validator of the typed data
+// source on the configuration reduced to the data source's own attributes.
+type envelopeDataSourceConfigValidator struct {
+	envelope *envelopeDataSource
+	inner    datasource.ConfigValidator
+}
+
+func (v envelopeDataSourceConfigValidator) Description(ctx context.Context) string {
+	return v.inner.Description(ctx)
+}
+
+func (v envelopeDataSourceConfigValidator) MarkdownDescription(ctx context.Context) string {
+	return v.inner.MarkdownDescription(ctx)
+}
+
+func (v envelopeDataSourceConfigValidator) ValidateDataSource(ctx context.Context, req datasource.ValidateConfigRequest, resp *datasource.ValidateConfigResponse) {
+	v.envelope.schemas(ctx)
+	raw, err := v.envelope.strip(ctx, req.Config.Raw)
+	if err != nil {
+		resp.Diagnostics.AddError("Internal error preparing the service endpoint data source configuration", err.Error())
+		return
+	}
+	v.inner.ValidateDataSource(ctx, datasource.ValidateConfigRequest{Config: tfsdk.Config{Raw: raw, Schema: v.envelope.innerSchema}}, resp)
 }
 
 func (e *envelopeDataSource) ValidateConfig(ctx context.Context, req datasource.ValidateConfigRequest, resp *datasource.ValidateConfigResponse) {
