@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -134,6 +135,13 @@ func (d *serviceDefinitionDataSource) Read(ctx context.Context, req datasource.R
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	// A data source reports "none" as an empty collection, not as null.
+	if state.LocationMappings.IsNull() {
+		state.LocationMappings = types.ListValueMust(serviceDefinitionMappingType, []attr.Value{})
+	}
+	if state.Properties.IsNull() {
+		state.Properties = types.MapValueMust(types.StringType, map[string]attr.Value{})
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

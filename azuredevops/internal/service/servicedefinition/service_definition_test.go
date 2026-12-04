@@ -628,6 +628,9 @@ func TestServiceDefinitionDataSource_Read(t *testing.T) {
 	assert.Equal(t, "7.2", state.MaxVersion.ValueString())
 	assert.Equal(t, int64(2), state.ResourceVersion.ValueInt64())
 	assert.True(t, state.PreviewFaultIn.ValueBool())
+	assert.False(t, state.LocationMappings.IsNull(), "no mappings is an empty list in the data source")
+	assert.Empty(t, state.LocationMappings.Elements())
+	assert.False(t, state.Properties.IsNull())
 	require.NotNil(t, f.lastPreview)
 	assert.True(t, *f.lastPreview)
 
