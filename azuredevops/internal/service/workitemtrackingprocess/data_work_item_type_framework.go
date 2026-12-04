@@ -10,10 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 var (
@@ -44,6 +41,9 @@ type workItemTypeDataSourceModel struct {
 	ParentWorkItemReferenceName types.String `tfsdk:"parent_work_item_reference_name"`
 	Customization               types.String `tfsdk:"customization"`
 	URL                         types.String `tfsdk:"url"`
+	Behaviors                   types.List   `tfsdk:"behaviors"`
+	States                      types.List   `tfsdk:"states"`
+	Layout                      types.Object `tfsdk:"layout"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -102,6 +102,9 @@ func (d *workItemTypeDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				Computed:    true,
 				Description: "URL of the work item type.",
 			},
+			"behaviors": witBehaviorsField.dataSourceAttribute(),
+			"states":    witStatesField.dataSourceAttribute(),
+			"layout":    witDataSourceLayoutField.dataSourceAttribute(),
 		},
 	}
 }
@@ -139,15 +142,10 @@ func (d *workItemTypeDataSource) Read(ctx context.Context, req datasource.ReadRe
 
 	processID := model.ProcessID.ValueString()
 	referenceName := model.ReferenceName.ValueString()
-	expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.None
 
-	wit, err := d.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(processID),
-		WitRefName: &referenceName,
-		Expand:     &expand,
-	})
+	wit, err := witFetchAll(ctx, d.client, processID, referenceName)
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
+		if witNotFound(err) {
 			resp.Diagnostics.AddError("Not found", fmt.Sprintf("work item type %s in process %s not found", referenceName, processID))
 			return
 		}
@@ -190,6 +188,15 @@ func (d *workItemTypeDataSource) Read(ctx context.Context, req datasource.ReadRe
 	}
 	if wit.Url != nil {
 		model.URL = types.StringValue(*wit.Url)
+	}
+
+	var b witBuilder
+	model.Behaviors = b.behaviors(wit.Behaviors)
+	model.States = b.states(wit.States)
+	model.Layout = b.layoutFull(wit.Layout)
+	resp.Diagnostics.Append(b.diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)

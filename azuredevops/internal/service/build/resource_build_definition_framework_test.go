@@ -43,10 +43,6 @@ func TestBuildDefinitionFramework_Schema(t *testing.T) {
 		"revision",
 		"path",
 		"agent_pool_name",
-		"repository",
-		"variable",
-		"ci_trigger",
-		"pull_request_trigger",
 		"agent_specification",
 		"job_authorization_scope",
 		"queue_status",
@@ -57,29 +53,35 @@ func TestBuildDefinitionFramework_Schema(t *testing.T) {
 		assert.True(t, ok, "schema must declare %q attribute", attr)
 	}
 
-	// Spot-check that nested attribute blocks exist and are non-nil.
-	for _, nestedAttrName := range []string{"repository", "variable", "ci_trigger", "pull_request_trigger"} {
-		a, exists := attrs[nestedAttrName]
-		assert.True(t, exists, "schema must declare %q attribute", nestedAttrName)
-		assert.NotNil(t, a, "schema attribute %q must not be nil", nestedAttrName)
+	// repository, variable and the trigger kinds are blocks (SDKv2 configuration syntax), not
+	// nested attributes: `repository { ... }` must parse.
+	blocks := schemaResp.Schema.Blocks
+	for _, blockName := range []string{
+		"repository", "variable", "ci_trigger", "pull_request_trigger",
+		"build_completion_trigger", "gated_check_in_trigger",
+	} {
+		b, exists := blocks[blockName]
+		assert.True(t, exists, "schema must declare %q as a block", blockName)
+		assert.NotNil(t, b, "schema block %q must not be nil", blockName)
+		_, isAttr := attrs[blockName]
+		assert.False(t, isAttr, "%q must not also be an attribute", blockName)
 	}
 
 	// AC1: ci_trigger must have override sub-block.
-	ciTriggerAttr, ok := attrs["ci_trigger"]
-	require.True(t, ok, "schema must have ci_trigger")
-	ciList, ok := ciTriggerAttr.(schema.ListNestedAttribute)
-	require.True(t, ok, "ci_trigger must be ListNestedAttribute")
-	_, hasOverride := ciList.NestedObject.Attributes["override"]
+	ciList, ok := blocks["ci_trigger"].(schema.ListNestedBlock)
+	require.True(t, ok, "ci_trigger must be a ListNestedBlock")
+	_, hasOverride := ciList.NestedObject.Blocks["override"]
 	assert.True(t, hasOverride, "ci_trigger must have override sub-block")
 
 	// AC1: pull_request_trigger must have override and forks (Required) sub-blocks.
-	prTriggerAttr, ok := attrs["pull_request_trigger"]
-	require.True(t, ok, "schema must have pull_request_trigger")
-	prList, ok := prTriggerAttr.(schema.ListNestedAttribute)
-	require.True(t, ok, "pull_request_trigger must be ListNestedAttribute")
-	_, hasForks := prList.NestedObject.Attributes["forks"]
+	prList, ok := blocks["pull_request_trigger"].(schema.ListNestedBlock)
+	require.True(t, ok, "pull_request_trigger must be a ListNestedBlock")
+	forks, hasForks := prList.NestedObject.Blocks["forks"]
 	assert.True(t, hasForks, "pull_request_trigger must have forks sub-block (Required for SDKv2 parity)")
-	_, hasOverridePR := prList.NestedObject.Attributes["override"]
+	forksList, ok := forks.(schema.ListNestedBlock)
+	require.True(t, ok, "forks must be a ListNestedBlock")
+	assert.NotEmpty(t, forksList.Validators, "forks must carry a required/size validator")
+	_, hasOverridePR := prList.NestedObject.Blocks["override"]
 	assert.True(t, hasOverridePR, "pull_request_trigger must have override sub-block")
 
 	// AC3: validators must be present on key attributes.
