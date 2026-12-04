@@ -5,11 +5,13 @@ package dashboard
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -376,4 +378,35 @@ func TestDashboardGroupDataSource_ReadsTheGroup(t *testing.T) {
 	resp = &datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(tfType, nil)}}
 	d.Read(context.Background(), datasource.ReadRequest{Config: config}, resp)
 	require.True(t, resp.Diagnostics.HasError())
+}
+
+func TestDashboardGroupNameValidators(t *testing.T) {
+	check := func(value string) bool {
+		var resp validator.StringResponse
+		for _, v := range dashboardGroupNameValidators() {
+			v.ValidateString(context.Background(), validator.StringRequest{ConfigValue: types.StringValue(value)}, &resp)
+		}
+		return !resp.Diagnostics.HasError()
+	}
+
+	assert.True(t, check("a"))
+	assert.True(t, check(strings.Repeat("x", 32)))
+	assert.False(t, check(""))
+	assert.False(t, check(strings.Repeat("x", 33)), "the service refuses a name over 32 characters (VS402422)")
+}
+
+func TestDashboardGroupIDValidators(t *testing.T) {
+	check := func(value string) bool {
+		var resp validator.StringResponse
+		for _, v := range dashboardGroupIDValidators() {
+			v.ValidateString(context.Background(), validator.StringRequest{ConfigValue: types.StringValue(value)}, &resp)
+		}
+		return !resp.Diagnostics.HasError()
+	}
+
+	assert.True(t, check(dashboardGroupTestIDA))
+	assert.True(t, check("9C6C9082-95A8-48B7-B7CA-9B1405C22A00"))
+	assert.False(t, check(""))
+	assert.False(t, check("not-a-uuid"))
+	assert.False(t, check(dashboardGroupTestIDA+"/x"))
 }

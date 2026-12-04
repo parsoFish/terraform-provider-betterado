@@ -30,6 +30,13 @@ var (
 // dashboardGroupUUID is the canonical form of a project, team or dashboard id.
 var dashboardGroupUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
+// dashboardGroupNameMaxLength is the longest dashboard name the service accepts (VS402422).
+const dashboardGroupNameMaxLength = 32
+
+func dashboardGroupNameValidators() []validator.String {
+	return []validator.String{stringvalidator.LengthBetween(1, dashboardGroupNameMaxLength)}
+}
+
 func dashboardGroupIDValidators() []validator.String {
 	return []validator.String{
 		stringvalidator.RegexMatches(dashboardGroupUUID, "must be an id in the form 00000000-0000-0000-0000-000000000000"),
@@ -110,8 +117,8 @@ func (r *DashboardGroupResource) Schema(_ context.Context, _ resource.SchemaRequ
 						"name": schema.StringAttribute{
 							Optional:    true,
 							Computed:    true,
-							Description: "The name of the dashboard. When not set, the dashboard keeps its name.",
-							Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
+							Description: "The name of the dashboard, at most 32 characters. When not set, the dashboard keeps its name.",
+							Validators:  dashboardGroupNameValidators(),
 						},
 						"position": schema.Int64Attribute{
 							Optional:    true,

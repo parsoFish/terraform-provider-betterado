@@ -99,20 +99,20 @@ func TestAccDashboardGroup_basic(t *testing.T) {
 			},
 			// Update: a new name and the other position for both dashboards.
 			{
-				Config: hclDashboardGroup(name, name+"-a-renamed", 1, name+"-b-renamed", 2),
+				Config: hclDashboardGroup(name, name+"-a-new", 1, name+"-b-new", 2),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "dashboard_entries.0.name", name+"-a-renamed"),
+					resource.TestCheckResourceAttr(node, "dashboard_entries.0.name", name+"-a-new"),
 					resource.TestCheckResourceAttr(node, "dashboard_entries.0.position", "1"),
-					resource.TestCheckResourceAttr(node, "dashboard_entries.1.name", name+"-b-renamed"),
+					resource.TestCheckResourceAttr(node, "dashboard_entries.1.name", name+"-b-new"),
 					resource.TestCheckResourceAttr(node, "dashboard_entries.1.position", "2"),
 					checkDashboardGroupLive(node, map[string][2]interface{}{
-						"betterado_dashboard.a": {name + "-a-renamed", 1},
-						"betterado_dashboard.b": {name + "-b-renamed", 2},
+						"betterado_dashboard.a": {name + "-a-new", 1},
+						"betterado_dashboard.b": {name + "-b-new", 2},
 					}),
 				),
 			},
 			{
-				Config:             hclDashboardGroup(name, name+"-a-renamed", 1, name+"-b-renamed", 2),
+				Config:             hclDashboardGroup(name, name+"-a-new", 1, name+"-b-new", 2),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
