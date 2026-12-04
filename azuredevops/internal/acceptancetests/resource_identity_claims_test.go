@@ -72,15 +72,19 @@ func TestAccIdentityClaimsResource_basic(t *testing.T) {
 }
 
 func hclIdentityClaims(source, account string) string {
-	accountLine := ""
-	if account != "" {
-		accountLine = fmt.Sprintf("  account           = %q\n", account)
+	if account == "" {
+		return fmt.Sprintf(`
+resource "betterado_identity_claims" "test" {
+  source_descriptor = %[1]q
+}
+`, source)
 	}
 	return fmt.Sprintf(`
 resource "betterado_identity_claims" "test" {
-  source_descriptor = %q
-%s}
-`, source, accountLine)
+  source_descriptor = %[1]q
+  account           = %[2]q
+}
+`, source, account)
 }
 
 // checkIdentityClaimsBound reads the bound identity straight from the API.
