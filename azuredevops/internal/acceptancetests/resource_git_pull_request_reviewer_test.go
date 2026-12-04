@@ -36,6 +36,7 @@ func TestAccGitPullRequestReviewer_basic(t *testing.T) {
   is_flagged  = true
 `),
 				Check: resource.ComposeTestCheckFunc(
+					captureGitPullRequestReviewerEvidence(),
 					resource.TestCheckResourceAttrPair(gitPullRequestReviewerNode, "reviewer_id", "betterado_git_pull_request.test", "created_by.id"),
 					resource.TestCheckResourceAttrPair(gitPullRequestReviewerNode, "pull_request_id", "betterado_git_pull_request.test", "pull_request_id"),
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "is_required", "true"),
@@ -46,7 +47,6 @@ func TestAccGitPullRequestReviewer_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(gitPullRequestReviewerNode, "display_name"),
 					resource.TestCheckResourceAttrSet(gitPullRequestReviewerNode, "descriptor"),
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "is_deleted_in_origin", "false"),
-					captureGitPullRequestReviewerEvidence(),
 					checkGitPullRequestReviewerLive(func(rv *git.IdentityRefWithVote) error {
 						if !*rv.IsRequired || !*rv.IsFlagged || *rv.HasDeclined || *rv.Vote != 0 {
 							return fmt.Errorf("live reviewer: required=%v flagged=%v declined=%v vote=%v", *rv.IsRequired, *rv.IsFlagged, *rv.HasDeclined, *rv.Vote)
