@@ -186,8 +186,9 @@ func testVariableAccCheckDestroyed(s *terraform.State) error {
 		if err != nil {
 			return fmt.Errorf("failed to build ADO client: %v", err)
 		}
-		for _, res := range s.RootModule().Resources {
-			if res.Type != "betterado_test_variable" {
+		for key, res := range s.RootModule().Resources {
+			// The data source of the same name is in the state too, and is not ours to delete.
+			if res.Type != "betterado_test_variable" || strings.HasPrefix(key, "data.") {
 				continue
 			}
 			varID, err := strconv.Atoi(res.Primary.ID)
