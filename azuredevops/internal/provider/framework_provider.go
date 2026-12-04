@@ -465,6 +465,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		release.NewReleaseDefinitionsDataSource,
 		release.NewReleaseFolderDataSource,
 		build.NewBuildDefinitionDataSource,
+		branch.NewBuildValidationDataSource,
 		featuremanagement.NewFeatureFlagDataSource,
 		branch.NewStatusCheckDataSource,
 		wiki.NewWikisDataSource,
