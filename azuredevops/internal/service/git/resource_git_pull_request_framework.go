@@ -80,6 +80,15 @@ func (r *gitPullRequestResource) ValidateConfig(ctx context.Context, req resourc
 			"auto_complete can only be enabled on an active pull request.")
 	}
 
+	if gitPullRequestKnown(cfg.Properties) {
+		for key := range cfg.Properties.Elements() {
+			if strings.HasPrefix(key, gitPullRequestSystemPropertyPrefix) {
+				resp.Diagnostics.AddAttributeError(path.Root("properties").AtMapKey(key), "Invalid configuration",
+					fmt.Sprintf("The property key %q is reserved: the service keeps the keys that start with %q itself.", key, gitPullRequestSystemPropertyPrefix))
+			}
+		}
+	}
+
 	if !gitPullRequestKnown(cfg.CompletionOptions) {
 		return
 	}
@@ -114,6 +123,20 @@ func (r *gitPullRequestResource) Create(ctx context.Context, req resource.Create
 	if gitPullRequestKnown(plan.Description) {
 		toCreate.Description = converter.String(plan.Description.ValueString())
 	}
+	if gitPullRequestKnown(plan.SourceRepositoryID) {
+		forkRepo, err := gitPullRequestRepositoryRef(plan.SourceRepositoryID.ValueString())
+		if err != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("source_repository_id"), "Invalid source repository", err.Error())
+			return
+		}
+		toCreate.ForkSource = &git.GitForkRef{Repository: forkRepo}
+	}
+	mergeOptions, diags := expandGitPullRequestMergeOptions(ctx, plan.MergeOptions)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	toCreate.MergeOptions = mergeOptions
 	created, err := r.clients.GitReposClient.CreatePullRequest(ctx, git.CreatePullRequestArgs{
 		GitPullRequestToCreate: toCreate,
 		RepositoryId:           converter.String(plan.RepositoryID.ValueString()),
@@ -133,6 +156,8 @@ func (r *gitPullRequestResource) Create(ctx context.Context, req resource.Create
 	unwritten := plan
 	unwritten.CompletionOptions = types.ObjectUnknown(gitPullRequestCompletionAttrTypes)
 	unwritten.Labels = types.SetUnknown(types.StringType)
+	unwritten.Properties = types.MapUnknown(types.StringType)
+	unwritten.WorkItemIDs = types.SetUnknown(types.Int64Type)
 	base, diags := flattenGitPullRequest(unwritten, created, true)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -187,7 +212,8 @@ func (r *gitPullRequestResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 
-	if pr.Labels, err = r.getPullRequestLabels(ctx, ref); err != nil {
+	props, err := r.attachPullRequestParts(ctx, ref, pr)
+	if err != nil {
 		resp.Diagnostics.AddError("Error reading pull request", err.Error())
 		return
 	}
@@ -196,6 +222,7 @@ func (r *gitPullRequestResource) Read(ctx context.Context, req resource.ReadRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	next.Properties = gitPullRequestPropertyValue(props)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
 
@@ -334,6 +361,14 @@ func (r *gitPullRequestResource) buildPatch(ctx context.Context, stored, plan gi
 	if optionsChanged {
 		body.CompletionOptions, changed = options, true
 	}
+	if gitPullRequestKnown(plan.TargetBranch) && !gitPullRequestSameBranch(plan.TargetBranch.ValueString(), stored.TargetBranch.ValueString()) {
+		body.TargetRefName, changed = converter.String(gitPullRequestRefName(plan.TargetBranch.ValueString())), true
+	}
+	mergeOptions, mergeChanged, d := gitPullRequestMergeOptionsChanged(ctx, plan.MergeOptions, stored.MergeOptions)
+	diags.Append(d...)
+	if mergeChanged {
+		body.MergeOptions, changed = mergeOptions, true
+	}
 	if !changed {
 		return nil, diags
 	}
@@ -369,6 +404,28 @@ func (r *gitPullRequestResource) applyChanges(
 			diags.AddError("Error writing pull request labels", err.Error())
 			return nil, diags
 		}
+	}
+
+	// Properties have a route of their own as well.
+	wantProps, d := gitPullRequestPropertyMap(ctx, plan.Properties)
+	diags.Append(d...)
+	haveProps, d := gitPullRequestPropertyMap(ctx, stored.Properties)
+	diags.Append(d...)
+	if diags.HasError() {
+		return nil, diags
+	}
+	propertiesKnown := gitPullRequestKnown(plan.Properties)
+	if propertiesKnown {
+		if err := r.syncProperties(ctx, ref, haveProps, wantProps); err != nil {
+			diags.AddError("Error writing pull request properties", err.Error())
+			return nil, diags
+		}
+	}
+
+	// So do the links to work items: they are relations of the work items, not part of the update.
+	if err := r.syncWorkItemLinks(ctx, ref, stored, plan); err != nil {
+		diags.AddError("Error linking work items", err.Error())
+		return nil, diags
 	}
 
 	written := current
@@ -414,27 +471,33 @@ func (r *gitPullRequestResource) applyChanges(
 	} else if gitPullRequestKnown(stored.Labels) {
 		next.Labels = stored.Labels
 	}
+	next, d = r.settleLinked(ctx, ref, next, plan, propertiesKnown)
+	diags.Append(d...)
+	if diags.HasError() {
+		return nil, diags
+	}
 
 	// The commits and the merge are not part of a write response: take them from a read. They are
 	// computed, so a read that is slightly behind still holds a valid value.
-	latest, err := r.getPullRequest(ctx, ref)
+	var latest *git.GitPullRequest
+	var err error
+	if body != nil && (body.TargetRefName != nil || body.MergeOptions != nil) {
+		// A new target branch or new merge options queue a new merge: wait for it, so the merge fields
+		// that are stored are the ones the next refresh reads.
+		var settled bool
+		if latest, settled, err = r.waitForMerge(ctx, ref); err == nil && !settled {
+			diags.AddWarning("Pull request merge not finished",
+				fmt.Sprintf("The merge of pull request %s had not finished after %s; the merge fields fill in on the next refresh.", ref, r.mergeTimeout))
+		}
+	} else {
+		latest, err = r.getPullRequest(ctx, ref)
+	}
 	if err != nil {
 		diags.AddError("Error reading pull request", fmt.Sprintf("Reading pull request %s: %v", ref, err))
 		return &next, diags
 	}
-	next = gitPullRequestWithMergeFields(next, latest)
+	next = gitPullRequestWithMergeState(next, latest)
 	return &next, diags
-}
-
-// gitPullRequestWithMergeFields sets the commit and merge fields from a pull request read.
-func gitPullRequestWithMergeFields(m gitPullRequestModel, pr *git.GitPullRequest) gitPullRequestModel {
-	m.CommitIDs = gitPullRequestCommitList(types.ListNull(types.StringType), pr.Commits)
-	m.HasMultipleMergeBases = types.BoolValue(pr.HasMultipleMergeBases != nil && *pr.HasMultipleMergeBases)
-	m.LastMergeCommitID = types.StringNull()
-	if pr.LastMergeCommit != nil && pr.LastMergeCommit.CommitId != nil {
-		m.LastMergeCommitID = types.StringValue(*pr.LastMergeCommit.CommitId)
-	}
-	return m
 }
 
 // prepareCompletion adds what completing needs to the update: the source commit the merge was made

@@ -75,6 +75,18 @@ func gitPullRequestTestPlanModel() gitPullRequestModel {
 		CommitIDs:             types.ListUnknown(types.StringType),
 		HasMultipleMergeBases: types.BoolUnknown(),
 		LastMergeCommitID:     types.StringUnknown(),
+
+		SourceRepositoryID:      types.StringNull(),
+		MergeOptions:            types.ObjectUnknown(gitPullRequestMergeOptionsAttrTypes),
+		Properties:              types.MapUnknown(types.StringType),
+		WorkItemIDs:             types.SetUnknown(types.Int64Type),
+		Reviewers:               types.ListUnknown(types.ObjectType{AttrTypes: gitPullRequestReviewerAttrTypes}),
+		LastMergeSourceCommitID: types.StringUnknown(),
+		LastMergeTargetCommitID: types.StringUnknown(),
+		MergeFailureMessage:     types.StringUnknown(),
+		MergeFailureType:        types.StringUnknown(),
+		MergeStatus:             types.StringUnknown(),
+		SupportsIterations:      types.BoolUnknown(),
 	}
 }
 
@@ -107,7 +119,17 @@ func gitPullRequestTestAPI() *git.GitPullRequest {
 	}
 }
 
+// newGitPullRequestTestResource is a resource whose service holds no properties and no work item
+// links; use newGitPullRequestBareTestResource to expect those reads yourself.
 func newGitPullRequestTestResource(t *testing.T) (*gitPullRequestResource, *azdosdkmocks.MockGitClient) {
+	t.Helper()
+	r, gitMock := newGitPullRequestBareTestResource(t)
+	gitMock.EXPECT().GetPullRequestProperties(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	gitMock.EXPECT().GetPullRequestWorkItemRefs(gomock.Any(), gomock.Any()).Return(&[]webapi.ResourceRef{}, nil).AnyTimes()
+	return r, gitMock
+}
+
+func newGitPullRequestBareTestResource(t *testing.T) (*gitPullRequestResource, *azdosdkmocks.MockGitClient) {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	gitMock := azdosdkmocks.NewMockGitClient(ctrl)
