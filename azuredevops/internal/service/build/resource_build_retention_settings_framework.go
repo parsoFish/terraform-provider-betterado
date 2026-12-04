@@ -27,8 +27,11 @@ import (
 // retention values from before Terraform took them over, so Delete can put them back.
 const buildRetentionPriorKey = "prior_retention_values"
 
+// buildRetentionConsistentReads is how many reads in a row must show a write before it counts as visible.
+const buildRetentionConsistentReads = 2
+
 // The service acknowledges a retention update before every replica serves it: a read straight
-// after the write can return the old values. buildRetentionAwait polls until a read shows them.
+// after the write can return the old values. buildRetentionAwait polls until reads show them.
 var (
 	buildRetentionPollInterval = 2 * time.Second
 	buildRetentionPollTimeout  = 60 * time.Second
@@ -130,32 +133,37 @@ func (r *BuildRetentionSettingsResource) get(ctx context.Context, project string
 	return got, nil
 }
 
-// write sends the values and returns the settings as they read once the write is visible: the
-// PATCH response when it already shows them, otherwise the first read that does.
+// write sends the values and returns the settings once reads show them. The PATCH response alone is
+// not enough: the service answers a read from a replica that has not seen the write yet, so a
+// resource or data source that reads right after would see the old values. Two consecutive reads
+// must show the values.
 func (r *BuildRetentionSettingsResource) write(ctx context.Context, project string, want buildRetentionValues) (*build.ProjectRetentionSetting, error) {
-	updated, err := r.client.BuildClient.UpdateRetentionSettings(ctx, build.UpdateRetentionSettingsArgs{
+	if _, err := r.client.BuildClient.UpdateRetentionSettings(ctx, build.UpdateRetentionSettingsArgs{
 		Project:     converter.String(project),
 		UpdateModel: want.updateModel(),
-	})
-	if err != nil {
+	}); err != nil {
 		return nil, err
-	}
-	if want.matches(updated) {
-		return updated, nil
 	}
 	return buildRetentionAwait(ctx, want, func() (*build.ProjectRetentionSetting, error) { return r.get(ctx, project) })
 }
 
-// buildRetentionAwait polls read until it shows want, within buildRetentionPollTimeout.
+// buildRetentionAwait polls read until two consecutive reads show want, within
+// buildRetentionPollTimeout, and returns the last of them.
 func buildRetentionAwait(ctx context.Context, want buildRetentionValues, read func() (*build.ProjectRetentionSetting, error)) (*build.ProjectRetentionSetting, error) {
 	deadline := time.Now().Add(buildRetentionPollTimeout)
+	matches := 0
 	for {
 		got, err := read()
 		if err != nil {
 			return nil, err
 		}
 		if want.matches(got) {
-			return got, nil
+			matches++
+			if matches >= buildRetentionConsistentReads {
+				return got, nil
+			}
+		} else {
+			matches = 0
 		}
 		if !time.Now().Add(buildRetentionPollInterval).Before(deadline) {
 			return nil, fmt.Errorf("the retention settings did not show the requested values within %s", buildRetentionPollTimeout)

@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -159,8 +160,8 @@ func checkBuildRetentionLeaseDestroyed(s *terraform.State) error {
 	if err != nil {
 		return err
 	}
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_build_retention_lease" {
+	for address, res := range s.RootModule().Resources {
+		if res.Type != "betterado_build_retention_lease" || strings.HasPrefix(address, "data.") {
 			continue
 		}
 		id, err := strconv.Atoi(res.Primary.ID)

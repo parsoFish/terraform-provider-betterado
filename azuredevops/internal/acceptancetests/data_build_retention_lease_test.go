@@ -157,7 +157,7 @@ func TestAccBuildRetentionLeaseDataSource_lookups(t *testing.T) {
 			},
 			{
 				Config:      hclBuildRetentionLeaseDataSourceMissing(pipeline),
-				ExpectError: regexp.MustCompile(`has no retention lease 2147483000`),
+				ExpectError: regexp.MustCompile(`(?s)has no retention lease\s+2147483000`),
 			},
 		},
 	})

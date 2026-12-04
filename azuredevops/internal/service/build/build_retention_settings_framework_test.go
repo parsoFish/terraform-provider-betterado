@@ -47,7 +47,7 @@ func build03SettingsModel(project string, value types.Int64) buildRetentionSetti
 func build03FastRetentionPolling(t *testing.T) {
 	t.Helper()
 	interval, timeout := buildRetentionPollInterval, buildRetentionPollTimeout
-	buildRetentionPollInterval, buildRetentionPollTimeout = time.Millisecond, 50*time.Millisecond
+	buildRetentionPollInterval, buildRetentionPollTimeout = time.Millisecond, 200*time.Millisecond
 	t.Cleanup(func() { buildRetentionPollInterval, buildRetentionPollTimeout = interval, timeout })
 }
 
@@ -105,6 +105,7 @@ func build03SettingsCreate(t *testing.T, env build03Env, plan buildRetentionSett
 }
 
 func TestBuildRetentionSettingsResource_CreateSetsValuesAndFillsBounds(t *testing.T) {
+	build03FastRetentionPolling(t)
 	env := build03NewEnv(t)
 	gomock.InOrder(
 		env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(30, 30, 10, 3), nil),
@@ -115,6 +116,8 @@ func TestBuildRetentionSettingsResource_CreateSetsValuesAndFillsBounds(t *testin
 				return build03Settings(45, 30, 10, 3), nil
 			},
 		),
+		// Two consecutive reads must show the write before it counts as visible.
+		env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(45, 30, 10, 3), nil).Times(2),
 	)
 
 	resp, got := build03SettingsCreate(t, env, build03SettingsModel("proj", types.Int64Value(45)))
@@ -132,10 +135,13 @@ func TestBuildRetentionSettingsResource_CreateWaitsForAStaleRead(t *testing.T) {
 	env := build03NewEnv(t)
 	gomock.InOrder(
 		env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(30, 30, 10, 3), nil),
-		// The write answers with the old values; the reads that follow are stale twice, then current.
-		env.mock.EXPECT().UpdateRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(30, 30, 10, 3), nil),
+		// The write answers with the new values, but the reads that follow are stale twice, then
+		// current once, then stale again (a read served by another replica), then current twice.
+		env.mock.EXPECT().UpdateRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(45, 30, 10, 3), nil),
 		env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(30, 30, 10, 3), nil).Times(2),
 		env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(45, 30, 10, 3), nil),
+		env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(30, 30, 10, 3), nil),
+		env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(45, 30, 10, 3), nil).Times(2),
 	)
 
 	resp, got := build03SettingsCreate(t, env, build03SettingsModel("proj", types.Int64Value(45)))
@@ -164,6 +170,7 @@ func TestBuildRetentionSettingsResource_CreateWithNoValuesOnlyAdoptsTheCurrentOn
 }
 
 func TestBuildRetentionSettingsResource_DeleteRestoresThePriorValues(t *testing.T) {
+	build03FastRetentionPolling(t)
 	env := build03NewEnv(t)
 	r := &BuildRetentionSettingsResource{client: env.client}
 	s := build03ResourceSchema(t, r)
@@ -172,6 +179,7 @@ func TestBuildRetentionSettingsResource_DeleteRestoresThePriorValues(t *testing.
 	gomock.InOrder(
 		env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(30, 20, 10, 3), nil),
 		env.mock.EXPECT().UpdateRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(45, 20, 10, 3), nil),
+		env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(45, 20, 10, 3), nil).Times(2),
 	)
 	createResp, state := build03SettingsCreate(t, env, build03SettingsModel("proj", types.Int64Value(45)))
 	require.False(t, createResp.Diagnostics.HasError(), "%v", createResp.Diagnostics)
@@ -183,6 +191,7 @@ func TestBuildRetentionSettingsResource_DeleteRestoresThePriorValues(t *testing.
 			return build03Settings(30, 20, 10, 3), nil
 		},
 	)
+	env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(30, 20, 10, 3), nil).Times(2)
 	delResp := &resource.DeleteResponse{}
 	r.Delete(context.Background(), resource.DeleteRequest{State: build03State(t, s, &state), Private: createResp.Private}, delResp)
 
@@ -207,6 +216,7 @@ func TestBuildRetentionSettingsResource_DeleteOfAnImportedResourceLeavesTheSetti
 }
 
 func TestBuildRetentionSettingsResource_UpdateSendsTheChangedValue(t *testing.T) {
+	build03FastRetentionPolling(t)
 	env := build03NewEnv(t)
 	r := &BuildRetentionSettingsResource{client: env.client}
 	s := build03ResourceSchema(t, r)
@@ -216,6 +226,7 @@ func TestBuildRetentionSettingsResource_UpdateSendsTheChangedValue(t *testing.T)
 			return build03Settings(60, 30, 10, 3), nil
 		},
 	)
+	env.mock.EXPECT().GetRetentionSettings(gomock.Any(), gomock.Any()).Return(build03Settings(60, 30, 10, 3), nil).Times(2)
 	plan := build03SettingsModel("proj", types.Int64Value(60))
 	plan.ID = types.StringValue("proj")
 

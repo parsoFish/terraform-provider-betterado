@@ -127,8 +127,8 @@ func checkBuild03AccPipelinesDestroyed(s *terraform.State) error {
 	if err != nil {
 		return err
 	}
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_build_definition" {
+	for address, res := range s.RootModule().Resources {
+		if res.Type != "betterado_build_definition" || strings.HasPrefix(address, "data.") {
 			continue
 		}
 		defID, err := strconv.Atoi(res.Primary.ID)

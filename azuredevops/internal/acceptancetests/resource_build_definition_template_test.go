@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -43,9 +44,19 @@ data "betterado_build_definition_template" "test" {
 `, id, name, description, debug)
 }
 
+// buildDefinitionTemplateClassicEnvVar names the opt-in variable for organisations that allow classic
+// build pipelines. Saving a template is refused ("The classic pipelines are disabled for this project
+// / organization") wherever the organisation policy "Disable creation of classic build pipelines" is
+// on, whatever the template body is, and changing that policy is not something a test may do.
+const buildDefinitionTemplateClassicEnvVar = "AZDO_TEST_CLASSIC_PIPELINES"
+
 // TestAccBuildDefinitionTemplate_basic creates a custom template with an ID of its own, changes its
-// name, description and body, imports it, and checks each state against the API.
+// name, description and body, imports it, and checks each state against the API. It is skipped
+// unless AZDO_TEST_CLASSIC_PIPELINES is set, which says the organisation allows classic pipelines.
 func TestAccBuildDefinitionTemplate_basic(t *testing.T) {
+	if os.Getenv(buildDefinitionTemplateClassicEnvVar) == "" {
+		t.Skipf("%s not set: the organisation disables classic pipelines and the service refuses to save a template there", buildDefinitionTemplateClassicEnvVar)
+	}
 	id := strings.TrimPrefix(testutils.GenerateResourceName(), "test-acc-")
 	name := testutils.GenerateResourceName()
 	renamed := testutils.GenerateResourceName()
