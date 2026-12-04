@@ -82,13 +82,8 @@ resource "betterado_build_definition" "run" {
 // read) and stores the run in *run. Terraform cannot queue a run and name it in one apply, and a
 // test may only write through Terraform, so the run comes from the pipeline's first-run switch.
 func build03AccAwaitRun(t *testing.T, varName string, run *build03AccRun) resource.TestCheckFunc {
-	return build03AccAwaitRunOf(t, "betterado_build_definition.run", varName, run)
-}
-
-// build03AccAwaitRunOf is build03AccAwaitRun for the pipeline at the given address.
-func build03AccAwaitRunOf(t *testing.T, node, varName string, run *build03AccRun) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		defIDText, err := build03AccAttr(s, node, "id")
+		defIDText, err := build03AccAttr(s, "betterado_build_definition.run", "id")
 		if err != nil {
 			return err
 		}
@@ -214,10 +209,8 @@ const build03AccArtifactName = "drop"
 
 // build03AccRepoRunHCL declares the shared fixture project, a repository of the test's own that
 // holds build03AccPublishYAML, and a pipeline on it that queues a run when it is created. With
-// secondFile the repository also gets a second commit and a second pipeline (named after the
-// first with "-second") whose first run is the run of that commit: the REST push does not queue
-// a run through a CI trigger, so a pipeline created after the commit is what makes the second
-// run. varName and varName+"_to" are number variables (default 0) the later steps use for the
+// secondFile the repository also gets a second commit, which the pipeline's CI trigger runs
+// again. varName and varName+"_to" are number variables (default 0) the later steps use for the
 // IDs of the first and the second run: build03AccAwaitRun and build03AccAwaitSecondRun set them
 // from the environment.
 func build03AccRepoRunHCL(repoName, pipelineName, varName string, secondFile bool) string {
@@ -271,7 +264,7 @@ resource "betterado_build_definition" "run" {
 }
 `, SharedFixtureProjectName, repoName, pipelineName, varName, build03AccPublishYAML)
 	if secondFile {
-		hcl += fmt.Sprintf(`
+		hcl += `
 resource "betterado_git_repository_file" "second" {
   repository_id = betterado_git_repository.run.id
   branch        = "refs/heads/master"
@@ -280,30 +273,51 @@ resource "betterado_git_repository_file" "second" {
 
   depends_on = [betterado_build_definition.run]
 }
-
-resource "betterado_build_definition" "second" {
-  project_id     = data.betterado_project.fixture.id
-  name           = "%s-second"
-  skip_first_run = false
-
-  repository {
-    repo_type   = "TfsGit"
-    repo_id     = betterado_git_repository.run.id
-    branch_name = "refs/heads/master"
-    yml_path    = "azure-pipelines.yml"
-  }
-
-  depends_on = [betterado_git_repository_file.second]
-}
-`, pipelineName)
+`
 	}
 	return hcl
 }
 
-// build03AccAwaitSecondRun waits until the second pipeline has a completed run, then exports its
-// ID as TF_VAR_<varName>_to and stores it in *second.
-func build03AccAwaitSecondRun(t *testing.T, varName string, second *build03AccRun) resource.TestCheckFunc {
-	return build03AccAwaitRunOf(t, "betterado_build_definition.second", varName+"_to", second)
+// build03AccAwaitSecondRun waits until the pipeline has a completed run other than first, then
+// exports its ID as TF_VAR_<varName>_to and stores it in *second.
+func build03AccAwaitSecondRun(t *testing.T, varName string, first, second *build03AccRun) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return err
+		}
+		status := build.BuildStatusValues.Completed
+		deadline := time.Now().Add(build03AccRunTimeout)
+		for {
+			got, listErr := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
+				Project:      converter.String(SharedFixtureProjectName),
+				Definitions:  &[]int{first.DefinitionID},
+				StatusFilter: &status,
+			})
+			if listErr != nil {
+				return fmt.Errorf("listing the runs of pipeline %d: %w", first.DefinitionID, listErr)
+			}
+			for _, b := range got.Value {
+				if b.Id != nil && *b.Id > first.BuildID {
+					result := ""
+					if b.Result != nil {
+						result = string(*b.Result)
+					}
+					*second = build03AccRun{BuildID: *b.Id, BuildIDText: strconv.Itoa(*b.Id), DefinitionID: first.DefinitionID, Result: result}
+					envName := "TF_VAR_" + varName + "_to"
+					if err := os.Setenv(envName, strconv.Itoa(second.BuildID)); err != nil {
+						return fmt.Errorf("setting %s: %w", envName, err)
+					}
+					t.Cleanup(func() { _ = os.Unsetenv(envName) })
+					return nil
+				}
+			}
+			if !time.Now().Before(deadline) {
+				return fmt.Errorf("pipeline %d had no second completed run after %s", first.DefinitionID, build03AccRunTimeout)
+			}
+			time.Sleep(10 * time.Second)
+		}
+	}
 }
 
 // checkBuild03AccRunSucceeded fails unless the run completed with result succeeded.
