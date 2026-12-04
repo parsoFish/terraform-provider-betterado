@@ -44,7 +44,7 @@ func userResNullModel() userResourceModel {
 		ID: types.StringNull(), Descriptor: types.StringNull(), MailAddress: types.StringNull(),
 		PrincipalName: types.StringNull(), OriginID: types.StringNull(), Origin: types.StringNull(),
 		UserID: types.StringNull(), MemberOf: types.SetNull(types.StringType),
-		UpdateMapping: types.ObjectNull(userUpdateMappingAttrTypes),
+		UpdateMapping: types.ObjectNull(userResMappingAttrTypes),
 		DisplayName:   types.StringNull(), Domain: types.StringNull(), SubjectKind: types.StringNull(),
 	}
 }
@@ -60,6 +60,12 @@ func userResCreatePlan() userResourceModel {
 	return m
 }
 
+// userResMappingAttrTypes is the object type of update_mapping.
+var userResMappingAttrTypes = map[string]attr.Type{
+	"origin_id":      types.StringType,
+	"principal_name": types.StringType,
+}
+
 func userResUpdateMapping(originID, principalName string) types.Object {
 	v := func(s string) attr.Value {
 		if s == "" {
@@ -67,7 +73,7 @@ func userResUpdateMapping(originID, principalName string) types.Object {
 		}
 		return types.StringValue(s)
 	}
-	return types.ObjectValueMust(userUpdateMappingAttrTypes, map[string]attr.Value{"origin_id": v(originID), "principal_name": v(principalName)})
+	return types.ObjectValueMust(userResMappingAttrTypes, map[string]attr.Value{"origin_id": v(originID), "principal_name": v(principalName)})
 }
 
 // userResExistingState is the state of a user created from userResMail.

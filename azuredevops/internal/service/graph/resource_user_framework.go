@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -55,12 +54,6 @@ type userResourceModel struct {
 	DisplayName   types.String `tfsdk:"display_name"`
 	Domain        types.String `tfsdk:"domain"`
 	SubjectKind   types.String `tfsdk:"subject_kind"`
-}
-
-// userUpdateMappingAttrTypes is the object type of update_mapping.
-var userUpdateMappingAttrTypes = map[string]attr.Type{
-	"origin_id":      types.StringType,
-	"principal_name": types.StringType,
 }
 
 func (r *userResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
