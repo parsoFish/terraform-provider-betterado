@@ -30,12 +30,12 @@ func TestAccGitRepository_DataSource(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfNode, "repository_id", gitRepoNode, "id"),
 					resource.TestCheckResourceAttr(tfNode, "project_name", SharedFixtureProjectName),
 					resource.TestCheckResourceAttr(tfNode, "is_in_maintenance", "false"),
-					resource.TestCheckResourceAttrSet(tfNode, "valid_remote_urls.0"),
+					resource.TestCheckResourceAttrSet(tfNode, "valid_remote_urls.#"),
 					resource.TestCheckNoResourceAttr(tfNode, "parent_repository_id"),
 					// the same repository looked up by id
 					resource.TestCheckResourceAttr(byIDNode, "name", repoName),
 					resource.TestCheckResourceAttrPair(byIDNode, "id", gitRepoNode, "id"),
-					resource.TestCheckResourceAttrPair(byIDNode, "valid_remote_urls.0", tfNode, "valid_remote_urls.0"),
+					resource.TestCheckResourceAttrPair(byIDNode, "valid_remote_urls.#", tfNode, "valid_remote_urls.#"),
 					checkGitDataSourceEvidence(tfNode),
 				),
 			},
@@ -96,7 +96,7 @@ data "betterado_git_repository" "test" {
   project_id = data.betterado_project.test.id
 }
 `, SharedFixtureProjectName),
-				ExpectError: regexp.MustCompile(`(?s)one\s+\(and\s+only\s+one\)\s+of`),
+				ExpectError: regexp.MustCompile(`(?s)Exactly\s+one\s+of\s+these\s+attributes`),
 			},
 		},
 	})

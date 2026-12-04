@@ -260,7 +260,7 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 						},
 						"source_overwrite": schema.BoolAttribute{
 							Optional:      true,
-							Description:   "Sets the overwrite flag of the Git import source, which marks the request as a sync request. Only for `Import` with `source_type` `Git`.",
+							Description:   "Sets the overwrite flag of the Git import source, which marks the request as a sync request. Only for `Import` with `source_type` `Git`. Azure DevOps Services refuses `true` when the import creates the repository.",
 							PlanModifiers: []planmodifier.Bool{gitRequiresReplaceBool()},
 						},
 						"delete_service_endpoint_after_import": schema.BoolAttribute{

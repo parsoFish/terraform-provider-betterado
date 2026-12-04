@@ -20,9 +20,10 @@ import (
 )
 
 const (
-	gitRepoNode   = "betterado_git_repository.test"
-	gitForkNode   = "betterado_git_repository.fork"
-	gitPublicRepo = "https://github.com/parsoFish/terraform-provider-betterado.git"
+	endpointRemovedAddress = "betterado_serviceendpoint_generic_git.test"
+	gitRepoNode            = "betterado_git_repository.test"
+	gitForkNode            = "betterado_git_repository.fork"
+	gitPublicRepo          = "https://github.com/parsoFish/terraform-provider-betterado.git"
 )
 
 // importRepoByID returns the import id of a repository: the bare repository UUID.
@@ -71,13 +72,16 @@ func checkGitRepoComputedFields(node string) resource.TestCheckFunc {
 		if got, want := attrs["is_in_maintenance"], strconv.FormatBool(converter.ToBool(repo.IsInMaintenance, false)); got != want {
 			return fmt.Errorf("is_in_maintenance = %q, the service says %q", got, want)
 		}
-		if repo.ValidRemoteUrls == nil || len(*repo.ValidRemoteUrls) == 0 {
-			return fmt.Errorf("the service returned no valid remote urls")
+		// dev.azure.com returns no validRemoteUrls for a repository; the state must agree with
+		// whatever the service returns, element by element.
+		var validURLs []string
+		if repo.ValidRemoteUrls != nil {
+			validURLs = *repo.ValidRemoteUrls
 		}
-		if got, want := attrs["valid_remote_urls.#"], strconv.Itoa(len(*repo.ValidRemoteUrls)); got != want {
+		if got, want := attrs["valid_remote_urls.#"], strconv.Itoa(len(validURLs)); got != want {
 			return fmt.Errorf("valid_remote_urls.# = %q, the service says %q", got, want)
 		}
-		for i, u := range *repo.ValidRemoteUrls {
+		for i, u := range validURLs {
 			if got := attrs[fmt.Sprintf("valid_remote_urls.%d", i)]; got != u {
 				return fmt.Errorf("valid_remote_urls.%d = %q, the service says %q", i, got, u)
 			}
@@ -138,7 +142,7 @@ func TestAccGitRepository_computedFields(t *testing.T) {
 					checkGitRepoExists(name),
 					resource.TestCheckResourceAttr(gitRepoNode, "project_name", SharedFixtureProjectName),
 					resource.TestCheckResourceAttr(gitRepoNode, "is_in_maintenance", "false"),
-					resource.TestCheckResourceAttrSet(gitRepoNode, "valid_remote_urls.0"),
+					resource.TestCheckResourceAttrSet(gitRepoNode, "valid_remote_urls.#"),
 					resource.TestCheckNoResourceAttr(gitRepoNode, "parent_repository_id"),
 					resource.TestCheckNoResourceAttr(gitRepoNode, "parent_repository.id"),
 					checkGitRepoComputedFields(gitRepoNode),
@@ -156,7 +160,6 @@ func TestAccGitRepository_computedFields(t *testing.T) {
 					checkGitRepoExists(renamed),
 					resource.TestCheckResourceAttr(gitRepoNode, "name", renamed),
 					resource.TestMatchResourceAttr(gitRepoNode, "remote_url", regexp.MustCompile(regexp.QuoteMeta(renamed)+"$")),
-					resource.TestMatchResourceAttr(gitRepoNode, "valid_remote_urls.0", regexp.MustCompile(regexp.QuoteMeta(renamed))),
 					checkGitRepoComputedFields(gitRepoNode),
 				),
 			},
@@ -289,15 +292,15 @@ func TestAccGitRepository_importSourceOverwrite(t *testing.T) {
 		CheckDestroy:             checkGitRepoDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclGitRepositoryImportOptions(name, `source_overwrite = true`),
+				Config: hclGitRepositoryImportOptions(name, `source_overwrite = false`),
 				Check: resource.ComposeTestCheckFunc(
 					checkGitRepoExists(name),
-					resource.TestCheckResourceAttr(gitRepoNode, "initialization.0.source_overwrite", "true"),
+					resource.TestCheckResourceAttr(gitRepoNode, "initialization.0.source_overwrite", "false"),
 					resource.TestCheckResourceAttrSet(gitRepoNode, "default_branch"),
 				),
 			},
 			{
-				Config:             hclGitRepositoryImportOptions(name, `source_overwrite = true`),
+				Config:             hclGitRepositoryImportOptions(name, `source_overwrite = false`),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -307,6 +310,7 @@ func TestAccGitRepository_importSourceOverwrite(t *testing.T) {
 
 func TestAccGitRepository_importDeleteServiceEndpoint(t *testing.T) {
 	name := testutils.GenerateResourceName()
+	nextName := testutils.GenerateResourceName()
 	endpointName := testutils.GenerateResourceName()
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -324,6 +328,12 @@ func TestAccGitRepository_importDeleteServiceEndpoint(t *testing.T) {
 				),
 				// the service removes the connection once the import is done
 				ExpectNonEmptyPlan: true,
+			},
+			{
+				// The connection no longer exists, so it is dropped from the configuration without
+				// being destroyed (the service already did): destroying it would fail.
+				Config: hclGitRepositoryAfterEndpointRemoved(nextName, endpointRemovedAddress),
+				Check:  resource.TestCheckResourceAttr(gitRepoNode, "name", nextName),
 			},
 		},
 	})
@@ -591,4 +601,29 @@ resource "betterado_git_repository" "test" {
   }
 }
 `, SharedFixtureProjectName, repoName, endpointName, gitPublicRepo, deleteAfter)
+}
+
+// hclGitRepositoryAfterEndpointRemoved holds a clean repository and forgets a service connection
+// the service has already deleted.
+func hclGitRepositoryAfterEndpointRemoved(repoName, endpointAddress string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[1]q
+}
+
+removed {
+  from = %[3]s
+  lifecycle {
+    destroy = false
+  }
+}
+
+resource "betterado_git_repository" "test" {
+  project_id = data.betterado_project.test.id
+  name       = %[2]q
+  initialization {
+    init_type = "Clean"
+  }
+}
+`, SharedFixtureProjectName, repoName, endpointAddress)
 }
