@@ -30,6 +30,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelines"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelinesapproval"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/branch"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policytype"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/repository"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/profile"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/release"
@@ -458,6 +459,9 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 
 func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		policytype.NewPolicyConfigurationsDataSource,
+		policytype.NewPolicyTypeDataSource,
+		policytype.NewPolicyTypesDataSource,
 		release.NewReleaseDefinitionDataSource,
 		release.NewReleaseDefinitionHistoryDataSource,
 		release.NewReleaseDefinitionRevisionDataSource,
