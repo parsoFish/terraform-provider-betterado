@@ -91,6 +91,7 @@ func feedUpstreamingProtocolTest(t *testing.T, protocol, packageName string) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             feedUpstreamingDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: feedUpstreamingConfig(feedName, protocol, packageName, allow),
@@ -144,6 +145,13 @@ func feedUpstreamingProtocolTest(t *testing.T, protocol, packageName string) {
 			},
 		},
 	})
+}
+
+// feedUpstreamingDestroyed asserts the feed the test created is gone once the
+// whole configuration is destroyed. The behaviour is stored per package inside the
+// feed, so a feed that is gone takes the package's behaviour with it.
+func feedUpstreamingDestroyed(s *terraform.State) error {
+	return testutils.EventuallyGone(func() error { return checkFeedFrameworkDestroyed(s) })
 }
 
 // feedUpstreamingPackageSuffix is a lower-case token that carries the run tag.

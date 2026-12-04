@@ -128,6 +128,42 @@ func feedCargoYankLive(feedID, projectID, name, version string, want bool) error
 	})
 }
 
+// feedCargoYankDestroyed asserts, once the whole configuration is destroyed, that
+// the feed is gone and that its index no longer reports the version as yanked.
+func feedCargoYankDestroyed(name, version string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the API client: %w", err)
+		}
+		for _, rs := range s.RootModule().Resources {
+			if rs.Type != "betterado_feed" {
+				continue
+			}
+			ref := cargo.VersionRef{
+				PackageRef: cargo.PackageRef{Project: rs.Primary.Attributes["project_id"], FeedID: rs.Primary.ID, Name: name},
+				Version:    version,
+			}
+			if err := testutils.EventuallyGone(func() error {
+				if ferr := checkFeedFrameworkDestroyed(s); ferr != nil {
+					return ferr
+				}
+				yanked, found, gerr := clients.CargoClient.IsYanked(clients.Ctx, ref)
+				if gerr != nil {
+					return fmt.Errorf("reading the index after destroy: %w", gerr)
+				}
+				if found && yanked {
+					return fmt.Errorf("version %s of crate %s is still reported as yanked after destroy", version, name)
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
 func feedCargoYankConfig(feedName, name, version string, yanked *bool) string {
 	cfg := fmt.Sprintf(`
 data "betterado_project" "test" {
@@ -182,6 +218,7 @@ func TestAccFeedCargoPackageVersionYankResource_basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             feedCargoYankDestroyed(name, version),
 		Steps: []resource.TestStep{
 			// The feed alone; the crate is published to it once it exists.
 			{
