@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -158,6 +159,7 @@ type processResourceModel struct {
 	IsDefault           types.Bool   `tfsdk:"is_default"`
 	IsEnabled           types.Bool   `tfsdk:"is_enabled"`
 	CustomizationType   types.String `tfsdk:"customization_type"`
+	Projects            types.List   `tfsdk:"projects"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -225,6 +227,30 @@ func (r *processResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Description: "Indicates the type of customization on this process. System Process is default process. Inherited Process is modified process that was System process before.",
 				PlanModifiers: []planmodifier.String{
 					processUseStateForUnknownMod(),
+				},
+			},
+			"projects": schema.ListNestedAttribute{
+				Computed:    true,
+				Description: "The projects that currently use this process, as read with the 'projects' expand option. It changes whenever a project adopts or leaves the process outside this resource.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"id": schema.StringAttribute{
+							Computed:    true,
+							Description: "The ID of the project.",
+						},
+						"name": schema.StringAttribute{
+							Computed:    true,
+							Description: "Name of the project.",
+						},
+						"description": schema.StringAttribute{
+							Computed:    true,
+							Description: "Description of the project.",
+						},
+						"url": schema.StringAttribute{
+							Computed:    true,
+							Description: "Url of the project.",
+						},
+					},
 				},
 			},
 		},
@@ -303,7 +329,7 @@ func (r *processResource) Create(ctx context.Context, req resource.CreateRequest
 		if err2 != nil {
 			resp.Diagnostics.AddError("Post-create update error", fmt.Sprintf("updating process after create: %s", err2))
 			// Save the partial state anyway.
-			r.flattenProcess(&model, created)
+			resp.Diagnostics.Append(r.flattenProcess(&model, created)...)
 			resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 			return
 		}
@@ -315,14 +341,14 @@ func (r *processResource) Create(ctx context.Context, req resource.CreateRequest
 		if pollErr != nil || polled == nil {
 			// Timed out or poll failed — fall back to plan values so state is
 			// at least internally consistent; the next plan/apply will reconcile.
-			r.flattenProcess(&model, created)
+			resp.Diagnostics.Append(r.flattenProcess(&model, created)...)
 			model.IsEnabled = types.BoolValue(model.IsEnabled.ValueBool())
 			model.IsDefault = types.BoolValue(model.IsDefault.ValueBool())
 		} else {
-			r.flattenProcess(&model, polled)
+			resp.Diagnostics.Append(r.flattenProcess(&model, polled)...)
 		}
 	} else {
-		r.flattenProcess(&model, created)
+		resp.Diagnostics.Append(r.flattenProcess(&model, created)...)
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
@@ -345,7 +371,7 @@ func (r *processResource) Read(ctx context.Context, req resource.ReadRequest, re
 	processID := model.ID.ValueString()
 	process, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
 		ProcessTypeId: converter.UUID(processID),
-		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.None,
+		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
@@ -356,7 +382,7 @@ func (r *processResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 
-	r.flattenProcess(&model, process)
+	resp.Diagnostics.Append(r.flattenProcess(&model, process)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -413,8 +439,11 @@ func (r *processResource) Update(ctx context.Context, req resource.UpdateRequest
 		// will reconcile against the live API.
 		model.IsEnabled = types.BoolValue(model.IsEnabled.ValueBool())
 		model.IsDefault = types.BoolValue(model.IsDefault.ValueBool())
+		// The projects list is computed and the write did not return it: keep
+		// the value last read rather than leaving it unknown after apply.
+		model.Projects = stateModel.Projects
 	} else {
-		r.flattenProcess(&model, polled)
+		resp.Diagnostics.Append(r.flattenProcess(&model, polled)...)
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -450,13 +479,13 @@ func (r *processResource) ImportState(ctx context.Context, req resource.ImportSt
 	}
 	process, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
 		ProcessTypeId: converter.UUID(processID),
-		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.None,
+		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Import error", fmt.Sprintf("reading process %s: %s", processID, err))
 		return
 	}
-	r.flattenProcess(&model, process)
+	resp.Diagnostics.Append(r.flattenProcess(&model, process)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -474,7 +503,7 @@ func (r *processResource) waitForProcessIsEnabled(ctx context.Context, processTy
 	raw, err := pollUntilConsistent(ctx, 2*time.Minute, processMinPollInterval, 2, func() (interface{}, string, error) {
 		p, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
 			ProcessTypeId: processTypeID,
-			Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.None,
+			Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 		})
 		if err != nil {
 			return nil, "", err
@@ -493,7 +522,7 @@ func (r *processResource) waitForProcessIsEnabled(ctx context.Context, processTy
 	return raw.(*workitemtrackingprocess.ProcessInfo), nil
 }
 
-func (r *processResource) flattenProcess(model *processResourceModel, process *workitemtrackingprocess.ProcessInfo) {
+func (r *processResource) flattenProcess(model *processResourceModel, process *workitemtrackingprocess.ProcessInfo) diag.Diagnostics {
 	if process.TypeId != nil {
 		model.ID = types.StringValue(process.TypeId.String())
 	}
@@ -526,4 +555,7 @@ func (r *processResource) flattenProcess(model *processResourceModel, process *w
 	if process.CustomizationType != nil {
 		model.CustomizationType = types.StringValue(string(*process.CustomizationType))
 	}
+	projects, diags := flattenProcessProjects(process.Projects)
+	model.Projects = projects
+	return diags
 }
