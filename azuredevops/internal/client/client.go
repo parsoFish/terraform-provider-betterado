@@ -54,6 +54,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationaccount"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
@@ -132,6 +133,7 @@ type AggregatedClient struct {
 	ServiceHooksReleaseClient     servicehooks.Client // service hooks on the release (vsrm) host
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
+	OrganizationAccountClient     organizationaccount.Client // Organizations/Me
 	FeedPackagesClient            feedpackages.Client
 	UniversalPackagesClient       universalpackages.Client
 	GitExtrasClient               gitextras.Client
@@ -385,6 +387,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	feedPackageStateClient := feedpackagestate.NewClient(connection)
 
 	securityRolesClient := securityroles.NewClient(ctx, connection)
+	organizationAccountClient := organizationaccount.NewClient(ctx, connection)
 	cargoClient := cargo.NewClient(connection)
 	packageUpstreamingClient := packageupstreaming.NewClient(connection, cargoClient)
 
@@ -424,6 +427,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		OAuthConfigurationListClient:  oauthConfigurationListClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
+		OrganizationAccountClient:     organizationAccountClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
 		PipelinesChecksClient:         pipelinesChecksClient,
