@@ -34,10 +34,11 @@ data "betterado_build_work_items" "range" {
 // TestAccBuildWorkItemsDataSource_basic reads the work items linked to a completed run of the
 // fixture project, and the work items between two completed runs, and checks both against the
 // service's own answer. The runs link no work item, so both lists are what the service says they are:
-// empty.
+// empty. The two runs of the range belong to one definition, as the service requires.
 func TestAccBuildWorkItemsDataSource_basic(t *testing.T) {
 	runs := build04AccCompletedRuns(t)
-	buildID, fromID, toID := *runs[0].Id, *runs[0].Id, *runs[len(runs)-1].Id
+	buildID := *runs[0].Id
+	fromID, toID := build04AccRunPair(runs)
 	run := "data.betterado_build_work_items.run"
 	between := "data.betterado_build_work_items.range"
 
@@ -94,4 +95,25 @@ func checkBuildWorkItemsMatchAPI(run, between string, buildID, fromID, toID int)
 		}
 		return resource.ComposeTestCheckFunc(checks...)(s)
 	}
+}
+
+// build04AccRunPair returns the oldest and the newest of the runs of one definition: the service
+// only compares runs of the same definition. Without two runs of one definition it is the oldest
+// run twice.
+func build04AccRunPair(runs []build.Build) (from, to int) {
+	byDefinition := map[int][]int{}
+	for _, run := range runs {
+		if run.Definition != nil && run.Definition.Id != nil {
+			byDefinition[*run.Definition.Id] = append(byDefinition[*run.Definition.Id], *run.Id)
+		}
+	}
+	for _, ids := range byDefinition {
+		if len(ids) >= 2 && (from == 0 || ids[0] < from) {
+			from, to = ids[0], ids[len(ids)-1]
+		}
+	}
+	if from == 0 {
+		return *runs[0].Id, *runs[0].Id
+	}
+	return from, to
 }
