@@ -4,10 +4,6 @@ package workitemtrackingprocess
 // (API -> model) for betterado_workitemtrackingprocess_system_control.
 
 import (
-	"encoding/json"
-	"fmt"
-
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -34,7 +30,7 @@ func systemControlExpand(model *systemControlResourceModel) *workitemtrackingpro
 // systemControlFlattenInto copies an API control onto the model. Attributes the
 // API leaves out keep their prior known value; an attribute that would stay
 // unknown after apply is settled to null.
-func systemControlFlattenInto(model *systemControlResourceModel, c *workitemtrackingprocess.Control) error {
+func systemControlFlattenInto(model *systemControlResourceModel, c *workitemtrackingprocess.Control) {
 	if c.Label != nil {
 		model.Label = types.StringValue(*c.Label)
 	}
@@ -53,66 +49,11 @@ func systemControlFlattenInto(model *systemControlResourceModel, c *workitemtrac
 	if c.Watermark != nil {
 		model.Watermark = types.StringValue(*c.Watermark)
 	}
-	if c.Order != nil {
-		model.Order = types.Int64Value(int64(*c.Order))
-	}
-	if c.Height != nil {
-		model.Height = types.Int64Value(int64(*c.Height))
-	}
-	if c.Inherited != nil {
-		model.Inherited = types.BoolValue(*c.Inherited)
-	}
-	if c.Overridden != nil {
-		model.Overridden = types.BoolValue(*c.Overridden)
-	}
 	if c.IsContribution != nil {
 		model.IsContribution = types.BoolValue(*c.IsContribution)
 	}
 
-	contribution, err := systemControlFlattenContribution(c.Contribution)
-	if err != nil {
-		return err
-	}
-	model.Contribution = contribution
-
 	systemControlSettleUnknowns(model)
-	return nil
-}
-
-func systemControlFlattenContribution(c *workitemtrackingprocess.WitContribution) (types.List, error) {
-	if c == nil {
-		return types.ListValueMust(controlContributionObjectType, []attr.Value{}), nil
-	}
-
-	inputs := map[string]attr.Value{}
-	if c.Inputs != nil {
-		for k, v := range *c.Inputs {
-			if sv, ok := v.(string); ok {
-				inputs[k] = types.StringValue(sv)
-				continue
-			}
-			encoded, err := json.Marshal(v)
-			if err != nil {
-				return types.ListNull(controlContributionObjectType), fmt.Errorf("encoding contribution input %q: %w", k, err)
-			}
-			inputs[k] = types.StringValue(string(encoded))
-		}
-	}
-	inputsMap, diags := types.MapValue(types.StringType, inputs)
-	if diags.HasError() {
-		return types.ListNull(controlContributionObjectType), fmt.Errorf("building contribution inputs: %v", diags)
-	}
-
-	obj, diags := types.ObjectValue(controlContributionAttrTypes, map[string]attr.Value{
-		"contribution_id":           types.StringValue(converter.ToString(c.ContributionId, "")),
-		"height":                    types.Int64Value(int64(converter.ToInt(c.Height, 0))),
-		"inputs":                    inputsMap,
-		"show_on_deleted_work_item": types.BoolValue(converter.ToBool(c.ShowOnDeletedWorkItem, false)),
-	})
-	if diags.HasError() {
-		return types.ListNull(controlContributionObjectType), fmt.Errorf("building contribution object: %v", diags)
-	}
-	return types.ListValueMust(controlContributionObjectType, []attr.Value{obj}), nil
 }
 
 // systemControlSettleUnknowns turns any still-unknown computed attribute into
@@ -132,18 +73,6 @@ func systemControlSettleUnknowns(model *systemControlResourceModel) {
 	}
 	if model.Watermark.IsUnknown() {
 		model.Watermark = types.StringNull()
-	}
-	if model.Order.IsUnknown() {
-		model.Order = types.Int64Null()
-	}
-	if model.Height.IsUnknown() {
-		model.Height = types.Int64Null()
-	}
-	if model.Inherited.IsUnknown() {
-		model.Inherited = types.BoolNull()
-	}
-	if model.Overridden.IsUnknown() {
-		model.Overridden = types.BoolNull()
 	}
 	if model.IsContribution.IsUnknown() {
 		model.IsContribution = types.BoolNull()

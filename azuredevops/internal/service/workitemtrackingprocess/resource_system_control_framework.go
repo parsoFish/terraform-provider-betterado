@@ -110,12 +110,7 @@ type systemControlResourceModel struct {
 	ReadOnly       types.Bool   `tfsdk:"read_only"`
 	Metadata       types.String `tfsdk:"metadata"`
 	Watermark      types.String `tfsdk:"watermark"`
-	Order          types.Int64  `tfsdk:"order"`
-	Height         types.Int64  `tfsdk:"height"`
-	Inherited      types.Bool   `tfsdk:"inherited"`
-	Overridden     types.Bool   `tfsdk:"overridden"`
 	IsContribution types.Bool   `tfsdk:"is_contribution"`
-	Contribution   types.List   `tfsdk:"contribution"`
 }
 
 // ── Metadata ───────────────────────────────────────────────────────────────────
@@ -199,50 +194,9 @@ func (r *systemControlResource) Schema(_ context.Context, _ resource.SchemaReque
 					systemControlUseStateForUnknownString{},
 				},
 			},
-			"order": schema.Int64Attribute{
-				Computed:    true,
-				Description: "Order in which the control appears in its group.",
-			},
-			"height": schema.Int64Attribute{
-				Computed:    true,
-				Description: "Height of the control, for html controls.",
-			},
-			"inherited": schema.BoolAttribute{
-				Computed:    true,
-				Description: "Whether this layout node has been inherited from a parent layout.",
-			},
-			"overridden": schema.BoolAttribute{
-				Computed:    true,
-				Description: "Whether this layout node has been overridden by a child layout.",
-			},
 			"is_contribution": schema.BoolAttribute{
 				Computed:    true,
 				Description: "Whether the layout node is a contribution.",
-			},
-			"contribution": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "Contribution for the control, when it is one.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"contribution_id": schema.StringAttribute{
-							Computed:    true,
-							Description: "The id for the contribution.",
-						},
-						"height": schema.Int64Attribute{
-							Computed:    true,
-							Description: "The height for the contribution.",
-						},
-						"inputs": schema.MapAttribute{
-							Computed:    true,
-							ElementType: types.StringType,
-							Description: "Key value pairs for contribution inputs.",
-						},
-						"show_on_deleted_work_item": schema.BoolAttribute{
-							Computed:    true,
-							Description: "Whether the contribution shows on deleted work items.",
-						},
-					},
-				},
 			},
 		},
 	}
@@ -296,10 +250,7 @@ func (r *systemControlResource) Create(ctx context.Context, req resource.CreateR
 	// State comes from the write's own response: a read straight after the PATCH
 	// can still return the pre-write control.
 	model.ID = types.StringValue(controlID)
-	if err := systemControlFlattenInto(&model, updatedControl); err != nil {
-		resp.Diagnostics.AddError("Create error (response)", err.Error())
-		return
-	}
+	systemControlFlattenInto(&model, updatedControl)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -363,10 +314,7 @@ func (r *systemControlResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	if err := systemControlFlattenInto(&plan, updatedControl); err != nil {
-		resp.Diagnostics.AddError("Update error (response)", err.Error())
-		return
-	}
+	systemControlFlattenInto(&plan, updatedControl)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -452,7 +400,8 @@ func (r *systemControlResource) readIntoModel(ctx context.Context, model *system
 		for _, c := range *controls {
 			if c.Id != nil && *c.Id == controlID {
 				cc := c
-				return systemControlFlattenInto(model, &cc)
+				systemControlFlattenInto(model, &cc)
+				return nil
 			}
 		}
 	}

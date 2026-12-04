@@ -1,3 +1,5 @@
+//go:build (all || resource_workitemtrackingprocess_system_control) && !exclude_resource_workitemtrackingprocess_system_control
+
 package acceptancetests
 
 import (
@@ -59,10 +61,9 @@ func systemControlLookup(res *terraform.ResourceState) (*workitemtrackingprocess
 	return nil, url, nil
 }
 
-// testCheckSystemControlReadBack asserts the service holds the control with the
-// label, metadata and watermark the test set, and that the computed attributes
-// in state equal what the service returns.
-func testCheckSystemControlReadBack(tfNode, label, metadata, watermark string) resource.TestCheckFunc {
+// testCheckSystemControlReadBack asserts the service holds the control and that
+// label, metadata, watermark and is_contribution in state equal what it returns.
+func testCheckSystemControlReadBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -75,36 +76,20 @@ func testCheckSystemControlReadBack(tfNode, label, metadata, watermark string) r
 		if c == nil {
 			return fmt.Errorf("system control %s is not customised in the service", res.Primary.Attributes["control_id"])
 		}
-		got := func(v *string) string {
-			if v == nil {
-				return ""
+		for attr, svc := range map[string]*string{"label": c.Label, "metadata": c.Metadata, "watermark": c.Watermark} {
+			want := ""
+			if svc != nil {
+				want = *svc
 			}
-			return *v
-		}
-		if got(c.Label) != label {
-			return fmt.Errorf("service label = %q, want %q", got(c.Label), label)
-		}
-		if got(c.Metadata) != metadata {
-			return fmt.Errorf("service metadata = %q, want %q", got(c.Metadata), metadata)
-		}
-		if got(c.Watermark) != watermark {
-			return fmt.Errorf("service watermark = %q, want %q", got(c.Watermark), watermark)
-		}
-		if c.Order == nil || c.Height == nil || c.Inherited == nil || c.Overridden == nil || c.IsContribution == nil {
-			return fmt.Errorf("service did not return every computed attribute: %+v", *c)
-		}
-		attrs := res.Primary.Attributes
-		want := map[string]string{
-			"order":           strconv.Itoa(*c.Order),
-			"height":          strconv.Itoa(*c.Height),
-			"inherited":       strconv.FormatBool(*c.Inherited),
-			"overridden":      strconv.FormatBool(*c.Overridden),
-			"is_contribution": strconv.FormatBool(*c.IsContribution),
-		}
-		for k, v := range want {
-			if attrs[k] != v {
-				return fmt.Errorf("state %s = %q, service has %q", k, attrs[k], v)
+			if got := res.Primary.Attributes[attr]; got != want {
+				return fmt.Errorf("state %s = %q, service has %q", attr, got, want)
 			}
+		}
+		if c.IsContribution == nil {
+			return fmt.Errorf("service did not return isContribution: %+v", *c)
+		}
+		if got := res.Primary.Attributes["is_contribution"]; got != strconv.FormatBool(*c.IsContribution) {
+			return fmt.Errorf("state is_contribution = %q, service has %t", got, *c.IsContribution)
 		}
 		return nil
 	}
@@ -119,12 +104,7 @@ func systemControlComputedAttrsSet(tfNode string) resource.TestCheckFunc {
 	return resource.ComposeTestCheckFunc(
 		resource.TestCheckResourceAttrSet(tfNode, "id"),
 		resource.TestCheckResourceAttrSet(tfNode, "control_type"),
-		resource.TestCheckResourceAttrSet(tfNode, "order"),
-		resource.TestCheckResourceAttrSet(tfNode, "height"),
-		resource.TestCheckResourceAttrSet(tfNode, "inherited"),
-		resource.TestCheckResourceAttrSet(tfNode, "overridden"),
-		resource.TestCheckResourceAttrSet(tfNode, "is_contribution"),
-		resource.TestCheckResourceAttrSet(tfNode, "contribution.#"),
+		resource.TestCheckResourceAttr(tfNode, "is_contribution", "false"),
 	)
 }
 
@@ -143,7 +123,7 @@ func TestAccWorkitemtrackingprocessSystemControl_Basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "visible", "false"),
 					systemControlComputedAttrsSet(tfNode),
-					testCheckSystemControlReadBack(tfNode, "", "", ""),
+					testCheckSystemControlReadBack(tfNode),
 				),
 			},
 			{
@@ -192,7 +172,7 @@ func TestAccWorkitemtrackingprocessSystemControl_Update(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "metadata", "Custom area metadata"),
 					resource.TestCheckResourceAttr(tfNode, "watermark", "Custom area watermark"),
 					systemControlComputedAttrsSet(tfNode),
-					testCheckSystemControlReadBack(tfNode, "Custom Area", "Custom area metadata", "Custom area watermark"),
+					testCheckSystemControlReadBack(tfNode),
 				),
 			},
 			{

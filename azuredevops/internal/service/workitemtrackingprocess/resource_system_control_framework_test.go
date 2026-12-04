@@ -9,7 +9,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
-	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
@@ -42,7 +41,6 @@ func systemControlTestMock(t *testing.T) *azdosdkmocks.MockWorkitemtrackingproce
 
 // systemControlTestAPIControl is what the service returns for an edited control.
 func systemControlTestAPIControl(label, metadata, watermark string) *workitemtrackingprocess.Control {
-	contributionInputs := map[string]interface{}{"Name": "value", "Count": 3}
 	return &workitemtrackingprocess.Control{
 		Id:             strPtr(systemControlTestControlID),
 		Label:          strPtr(label),
@@ -51,17 +49,7 @@ func systemControlTestAPIControl(label, metadata, watermark string) *workitemtra
 		ReadOnly:       boolPtr(false),
 		Metadata:       strPtr(metadata),
 		Watermark:      strPtr(watermark),
-		Order:          intPtr(2),
-		Height:         intPtr(40),
-		Inherited:      boolPtr(true),
-		Overridden:     boolPtr(true),
-		IsContribution: boolPtr(true),
-		Contribution: &workitemtrackingprocess.WitContribution{
-			ContributionId:        strPtr("publisher.ext.control"),
-			Height:                intPtr(120),
-			Inputs:                &contributionInputs,
-			ShowOnDeletedWorkItem: boolPtr(true),
-		},
+		IsContribution: boolPtr(false),
 	}
 }
 
@@ -98,22 +86,8 @@ func systemControlTestAssertFlattened(t *testing.T, model systemControlResourceM
 	assert.Equal(t, watermark, model.Watermark.ValueString())
 	assert.False(t, model.Visible.ValueBool())
 	assert.Equal(t, "WorkItemClassificationControl", model.ControlType.ValueString())
-	assert.Equal(t, int64(2), model.Order.ValueInt64())
-	assert.Equal(t, int64(40), model.Height.ValueInt64())
-	assert.True(t, model.Inherited.ValueBool())
-	assert.True(t, model.Overridden.ValueBool())
-	assert.True(t, model.IsContribution.ValueBool())
-
-	require.False(t, model.Contribution.IsNull())
-	require.False(t, model.Contribution.IsUnknown())
-	require.Len(t, model.Contribution.Elements(), 1)
-	contribution := model.Contribution.Elements()[0].(types.Object).Attributes()
-	assert.Equal(t, "publisher.ext.control", contribution["contribution_id"].(types.String).ValueString())
-	assert.Equal(t, int64(120), contribution["height"].(types.Int64).ValueInt64())
-	assert.True(t, contribution["show_on_deleted_work_item"].(types.Bool).ValueBool())
-	inputs := contribution["inputs"].(types.Map).Elements()
-	assert.Equal(t, "value", inputs["Name"].(types.String).ValueString())
-	assert.Equal(t, "3", inputs["Count"].(types.String).ValueString(), "a non-string input is kept, JSON-encoded")
+	assert.False(t, model.IsContribution.IsNull())
+	assert.False(t, model.IsContribution.ValueBool())
 }
 
 // The service can return the pre-write control for a while after the PATCH, so
@@ -128,7 +102,8 @@ func TestUnitSystemControl_CreateStateComesFromWriteResponse(t *testing.T) {
 			assert.Equal(t, "hint", *args.Control.Watermark)
 			assert.False(t, *args.Control.Visible)
 			return systemControlTestAPIControl("Custom area", "inner", "hint"), nil
-		})
+		},
+	)
 	// No GetSystemControls expectation: gomock fails the test on an unexpected read.
 	r := systemControlTestResource(t, mock)
 	schemaResp, objType := resourceSchemaType(t, r)
@@ -149,7 +124,8 @@ func TestUnitSystemControl_CreateStateComesFromWriteResponse(t *testing.T) {
 func TestUnitSystemControl_CreateLeavesNoUnknownWhenResponseIsSparse(t *testing.T) {
 	mock := systemControlTestMock(t)
 	mock.EXPECT().UpdateSystemControl(gomock.Any(), gomock.Any()).Return(
-		&workitemtrackingprocess.Control{Id: strPtr(systemControlTestControlID), Visible: boolPtr(true)}, nil)
+		&workitemtrackingprocess.Control{Id: strPtr(systemControlTestControlID), Visible: boolPtr(true)}, nil,
+	)
 	r := systemControlTestResource(t, mock)
 	schemaResp, objType := resourceSchemaType(t, r)
 
@@ -161,10 +137,10 @@ func TestUnitSystemControl_CreateLeavesNoUnknownWhenResponseIsSparse(t *testing.
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	model := systemControlTestModel(t, resp.State)
-	assert.True(t, model.Order.IsNull())
 	assert.True(t, model.Metadata.IsNull())
-	assert.Empty(t, model.Contribution.Elements())
-	assert.False(t, model.Contribution.IsNull())
+	assert.True(t, model.Watermark.IsNull())
+	assert.True(t, model.IsContribution.IsNull())
+	assert.False(t, model.Label.IsUnknown())
 }
 
 func TestUnitSystemControl_CreateWriteErrorIsReported(t *testing.T) {
@@ -188,7 +164,8 @@ func TestUnitSystemControl_UpdateStateComesFromWriteResponse(t *testing.T) {
 			assert.Equal(t, "New label", *args.Control.Label)
 			assert.Equal(t, "new inner", *args.Control.Metadata)
 			return systemControlTestAPIControl("New label", "new inner", "hint"), nil
-		})
+		},
+	)
 	r := systemControlTestResource(t, mock)
 	schemaResp, objType := resourceSchemaType(t, r)
 
@@ -234,7 +211,8 @@ func TestUnitSystemControl_ReadFlattensEveryAttribute(t *testing.T) {
 	mock := systemControlTestMock(t)
 	other := workitemtrackingprocess.Control{Id: strPtr("System.IterationPath")}
 	mock.EXPECT().GetSystemControls(gomock.Any(), gomock.Any()).Return(
-		&[]workitemtrackingprocess.Control{other, *systemControlTestAPIControl("Custom area", "inner", "hint")}, nil)
+		&[]workitemtrackingprocess.Control{other, *systemControlTestAPIControl("Custom area", "inner", "hint")}, nil,
+	)
 
 	resp := systemControlTestRead(t, mock)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
