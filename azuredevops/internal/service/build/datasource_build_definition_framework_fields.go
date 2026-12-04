@@ -79,7 +79,9 @@ func (d *BuildDefinitionDataSource) bddsDsFindDefinition(model buildDefinitionDa
 
 	if !model.DefinitionID.IsNull() && !model.DefinitionID.IsUnknown() {
 		defID := int(model.DefinitionID.ValueInt64())
-		def, err := d.client.BuildClient.GetDefinition(d.client.Ctx, build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
+		def, err := d.client.BuildClient.GetDefinition(d.client.Ctx, build.GetDefinitionArgs{
+			Project: &projectID, DefinitionId: &defID, PropertyFilters: bddsDsPropertyFilters(),
+		})
 		switch {
 		case err != nil && utils.ResponseWasNotFound(err):
 			diags.AddError("Not found", fmt.Sprintf("build definition id=%d not found in project %q", defID, projectID))
@@ -138,3 +140,7 @@ func bddsDsFlattenFields(ctx context.Context, def *build.BuildDefinition, model 
 	model.JobTimeoutMins, model.JobCancelTimeoutMins = scratch.JobTimeoutInMinutes, scratch.JobCancelTimeoutInMinutes
 	return nil
 }
+
+// bddsDsPropertyFilters asks the service for the whole property bag, which a definition read
+// leaves out unless it is requested.
+func bddsDsPropertyFilters() *[]string { return &[]string{"*"} }

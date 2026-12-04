@@ -87,6 +87,17 @@ type buildDefinitionDataSourceModel struct {
 	ProcessParameters types.List   `tfsdk:"process_parameters"`
 	ProcessResources  types.Object `tfsdk:"process_resources"`
 	ProcessType       types.Int64  `tfsdk:"process_type"`
+
+	Properties     types.Map    `tfsdk:"properties"`
+	RetentionRule  types.List   `tfsdk:"retention_rule"`
+	Tags           types.Set    `tfsdk:"tags"`
+	VariableGroups types.Set    `tfsdk:"variable_groups"`
+	URI            types.String `tfsdk:"uri"`
+	Type           types.String `tfsdk:"type"`
+	WebURL         types.String `tfsdk:"web_url"`
+	Quality        types.String `tfsdk:"quality"`
+	QueueID        types.Int64  `tfsdk:"queue_id"`
+	YamlErrors     types.List   `tfsdk:"yaml_errors"`
 }
 
 // ── Metadata / Schema ────────────────────────────────────────────────────────
@@ -159,6 +170,23 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 							Computed:    true,
 							Description: "Whether build status is reported to the repository host.",
 						},
+						"checkout_submodules": schema.BoolAttribute{
+							Computed:    true,
+							Description: "Whether submodules are checked out.",
+						},
+						"clean": schema.StringAttribute{
+							Computed:    true,
+							Description: "Whether the target folder is cleaned before getting the code (`true` or `false`); null when the service holds none.",
+						},
+						"root_folder": schema.StringAttribute{
+							Computed:    true,
+							Description: "The root folder of the repository (the server path for Team Foundation Version Control).",
+						},
+						"properties": schema.MapAttribute{
+							Computed:    true,
+							ElementType: types.StringType,
+							Description: "Further repository properties the service stores with the definition, for example `fetchDepth`, `gitLfsSupport` or `labelSources`. `connectedServiceId` and `reportBuildStatus` have their own attributes.",
+						},
 					},
 				},
 			},
@@ -219,6 +247,9 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 		resp.Schema.Attributes[name] = a
 	}
 	for name, a := range bddsDsProcessAttributes() {
+		resp.Schema.Attributes[name] = a
+	}
+	for name, a := range bddsDsReferenceAttributes() {
 		resp.Schema.Attributes[name] = a
 	}
 }
@@ -352,6 +383,11 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		return
 	}
 
+	if err := bddsDsFlattenReferences(ctx, def, &model); err != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("mapping the references of build definition %d: %s", *def.Id, err))
+		return
+	}
+
 	// Variables.
 	varObjType := bddsDsVariableObjectType()
 	varValues := []attr.Value{}
@@ -400,6 +436,10 @@ func bddsDsRepoObjectType() types.ObjectType {
 		"github_enterprise_url": types.StringType,
 		"url":                   types.StringType,
 		"report_build_status":   types.BoolType,
+		"checkout_submodules":   types.BoolType,
+		"clean":                 types.StringType,
+		"root_folder":           types.StringType,
+		"properties":            types.MapType{ElemType: types.StringType},
 	}}
 }
 
@@ -436,7 +476,13 @@ func bddsDsRepoToObject(repo *build.BuildRepository, process interface{}) (types
 		url = *repo.Url
 	}
 
+	extraProps := map[string]string{}
 	if repo.Properties != nil {
+		for k, v := range *repo.Properties {
+			if k != "connectedServiceId" && k != "reportBuildStatus" {
+				extraProps[k] = v
+			}
+		}
 		if v, ok := (*repo.Properties)["reportBuildStatus"]; ok {
 			reportStatus = v != "false" && v != "False"
 		}
@@ -459,5 +505,9 @@ func bddsDsRepoToObject(repo *build.BuildRepository, process interface{}) (types
 		"github_enterprise_url": types.StringValue(gheURL),
 		"url":                   types.StringValue(url),
 		"report_build_status":   types.BoolValue(reportStatus),
+		"checkout_submodules":   types.BoolValue(repo.CheckoutSubmodules != nil && *repo.CheckoutSubmodules),
+		"clean":                 bdFwStringOrNull(repo.Clean),
+		"root_folder":           bdFwStringOrNull(repo.RootFolder),
+		"properties":            bdFwMapValue(extraProps),
 	})
 }
