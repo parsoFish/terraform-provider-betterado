@@ -290,6 +290,111 @@ func TestAccDashboard_deletedOutsideTerraform(t *testing.T) {
 	})
 }
 
+// dashboardParityAddWidget adds a widget to the dashboard behind tfNode without
+// Terraform, as the portal would.
+func dashboardParityAddWidget(t *testing.T, tfNode string, state **terraform.State) func() {
+	return func() {
+		res, ok := (*state).RootModule().Resources[tfNode]
+		if !ok {
+			t.Fatalf("resource %s not found in state", tfNode)
+		}
+		clients, err := getDirectDashboardClient()
+		if err != nil {
+			t.Fatalf("getting client: %v", err)
+		}
+		id := uuid.MustParse(res.Primary.ID)
+		row, column, span := 1, 1, 1
+		_, err = clients.DashboardClient.CreateWidget(clients.Ctx, dashboard.CreateWidgetArgs{
+			Project:     converter.String(res.Primary.Attributes["project_id"]),
+			DashboardId: &id,
+			Widget: &dashboard.Widget{
+				Name:           converter.String("Markdown"),
+				ContributionId: converter.String("ms.vss-dashboards-web.Microsoft.VisualStudioOnline.MarkdownWidget"),
+				Position:       &dashboard.WidgetPosition{Row: &row, Column: &column},
+				Size:           &dashboard.WidgetSize{RowSpan: &span, ColumnSpan: &span},
+				Settings:       converter.String(`{"content":"kept"}`),
+				SettingsVersion: &dashboard.SemanticVersion{
+					Major: converter.Int(1), Minor: converter.Int(0), Patch: converter.Int(0),
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("adding a widget to dashboard %s: %v", id, err)
+		}
+	}
+}
+
+// dashboardParityCheckWidgets asserts the service holds this many widgets on
+// the dashboard.
+func dashboardParityCheckWidgets(tfNode string, want int) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		got, err := dashboardParityGet(s, tfNode)
+		if err != nil {
+			return err
+		}
+		n := 0
+		if got.Widgets != nil {
+			n = len(*got.Widgets)
+		}
+		if n != want {
+			return fmt.Errorf("service holds %d widgets on the dashboard, want %d", n, want)
+		}
+		return nil
+	}
+}
+
+// TestAccDashboard_updateKeepsWidgets adds a widget outside Terraform and then
+// updates the dashboard: the update must neither wipe the widget nor miss it in
+// widget_ids.
+func TestAccDashboard_updateKeepsWidgets(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	renamed := name + "-r"
+
+	tfNode := "betterado_dashboard.test"
+	var last *terraform.State
+	remember := func(s *terraform.State) error {
+		last = s
+		return nil
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckDashboard(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkDashboardDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclDashboardProjectBasic(name),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "widget_ids.#", "0"),
+					remember,
+				),
+			},
+			{
+				PreConfig: dashboardParityAddWidget(t, tfNode, &last),
+				Config: fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[2]q
+}
+
+resource "betterado_dashboard" "test" {
+  project_id = data.betterado_project.test.id
+  name       = %[1]q
+}
+`, renamed, SharedFixtureProjectName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "name", renamed),
+					resource.TestCheckResourceAttr(tfNode, "widget_ids.#", "1"),
+					dashboardParityCheckWidgets(tfNode, 1),
+				),
+			},
+			{
+				Config:             hclDashboardProjectBasic(renamed),
+				ExpectNonEmptyPlan: false,
+				PlanOnly:           true,
+			},
+		},
+	})
+}
+
 // TestAccDashboard_invalidInputs: what the service rejects at apply is rejected
 // at plan.
 func TestAccDashboard_invalidInputs(t *testing.T) {
