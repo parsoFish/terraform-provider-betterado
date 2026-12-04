@@ -50,6 +50,7 @@ func TestAccTaskGroup_basic(t *testing.T) {
 					// task group, not a test-name table.
 					captureTaskGroupEvidence(tfNode),
 					checkTaskGroupReadOnlyAttributes(tfNode),
+					checkTaskGroupExtraReadOnlyAttributes(tfNode),
 					resource.TestCheckResourceAttr(tfNode, "comment", ""),
 					resource.TestCheckResourceAttr(tfNode, "deleted", "false"),
 				),
@@ -147,6 +148,7 @@ func TestAccTaskGroup_update(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "delete_comment", "retired in step one"),
 					resource.TestCheckNoResourceAttr(tfNode, "input.0.validation.expression"),
 					checkTaskGroupReadOnlyAttributes(tfNode),
+					checkTaskGroupExtraReadOnlyAttributes(tfNode),
 					checkTaskGroupAPIComment(tfNode, "first revision"),
 				),
 			},
@@ -164,6 +166,7 @@ func TestAccTaskGroup_update(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "input.0.validation.expression", "isUrl(value)"),
 					resource.TestCheckResourceAttr(tfNode, "input.0.validation.message", "must be a URL"),
 					checkTaskGroupReadOnlyAttributes(tfNode),
+					checkTaskGroupExtraReadOnlyAttributes(tfNode),
 					checkTaskGroupAPIComment(tfNode, "second revision"),
 					checkTaskGroupAPIValidation(tfNode, "isUrl(value)", "must be a URL"),
 					captureTaskGroupEvidence(tfNode),

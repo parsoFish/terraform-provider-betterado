@@ -3,11 +3,14 @@
 package acceptancetests
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -74,4 +77,80 @@ func TestAccTaskGroup_planValidators(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps:                    steps,
 	})
+}
+
+// checkTaskGroupExtraReadOnlyAttributes compares the read-only attributes added to the task
+// group with what the service returns. An attribute the service omits reads back as "", false
+// or an empty list; a structured one as the JSON the service sent.
+func checkTaskGroupExtraReadOnlyAttributes(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		tg, attrs, err := getTaskGroupFromAPI(s, tfNode)
+		if err != nil {
+			return err
+		}
+		str := func(p *string) string {
+			if p == nil {
+				return ""
+			}
+			return *p
+		}
+		flag := func(p *bool) string { return strconv.FormatBool(p != nil && *p) }
+		doc := func(v interface{}, present bool) (string, error) {
+			if !present {
+				return "", nil
+			}
+			b, err := json.Marshal(v)
+			return string(b), err
+		}
+		parent := ""
+		if tg.ParentDefinitionId != nil {
+			parent = tg.ParentDefinitionId.String()
+		}
+
+		want := map[string]string{
+			"owner":                      str(tg.Owner),
+			"package_location":           str(tg.PackageLocation),
+			"package_type":               str(tg.PackageType),
+			"parent_definition_id":       parent,
+			"preview":                    flag(tg.Preview),
+			"release_notes":              str(tg.ReleaseNotes),
+			"server_owned":               flag(tg.ServerOwned),
+			"show_environment_variables": flag(tg.ShowEnvironmentVariables),
+			"source_location":            str(tg.SourceLocation),
+		}
+		for name, v := range map[string]struct {
+			value   interface{}
+			present bool
+		}{
+			"output_variables":   {tg.OutputVariables, tg.OutputVariables != nil},
+			"post_job_execution": {tg.PostJobExecution, tg.PostJobExecution != nil},
+			"pre_job_execution":  {tg.PreJobExecution, tg.PreJobExecution != nil},
+			"restrictions":       {tg.Restrictions, tg.Restrictions != nil},
+			"source_definitions": {tg.SourceDefinitions, tg.SourceDefinitions != nil},
+		} {
+			if want[name], err = doc(v.value, v.present); err != nil {
+				return fmt.Errorf("encoding %s: %v", name, err)
+			}
+		}
+		for name, expected := range want {
+			if got, ok := attrs[name]; !ok || got != expected {
+				return fmt.Errorf("%s: state has %q (set: %t), the service returns %q", name, got, ok, expected)
+			}
+		}
+		for name, list := range map[string]*[]string{"satisfies": tg.Satisfies, "visibility": tg.Visibility} {
+			wantCount, wantItems := "0", []string{}
+			if list != nil {
+				wantCount, wantItems = strconv.Itoa(len(*list)), *list
+			}
+			if got := attrs[name+".#"]; got != wantCount {
+				return fmt.Errorf("%s.#: state has %q, the service returns %q", name, got, wantCount)
+			}
+			for i, item := range wantItems {
+				if got := attrs[name+"."+strconv.Itoa(i)]; got != item {
+					return fmt.Errorf("%s.%d: state has %q, the service returns %q", name, i, got, item)
+				}
+			}
+		}
+		return nil
+	}
 }

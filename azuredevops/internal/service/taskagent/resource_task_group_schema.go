@@ -168,6 +168,72 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Computed:    true,
 				Description: "The data source bindings as a JSON document; empty when the service omits it.",
 			},
+			"output_variables": schema.StringAttribute{
+				Computed:    true,
+				Description: "The output variables of the task group as a JSON document; empty when the service omits it.",
+			},
+			"owner": schema.StringAttribute{
+				Computed:    true,
+				Description: "The owner of the task group; empty when the service omits it.",
+			},
+			"package_location": schema.StringAttribute{
+				Computed:    true,
+				Description: "The package location of the task group; empty when the service omits it.",
+			},
+			"package_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The package type of the task group; empty when the service omits it.",
+			},
+			"parent_definition_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The id of the task group this one is a draft of; empty when it is not a draft.",
+			},
+			"post_job_execution": schema.StringAttribute{
+				Computed:    true,
+				Description: "The post-job execution block as a JSON document; empty when the service omits it.",
+			},
+			"pre_job_execution": schema.StringAttribute{
+				Computed:    true,
+				Description: "The pre-job execution block as a JSON document; empty when the service omits it.",
+			},
+			"preview": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the task group is published as a preview; false when the service omits it.",
+			},
+			"release_notes": schema.StringAttribute{
+				Computed:    true,
+				Description: "The release notes of the task group; empty when the service omits it.",
+			},
+			"restrictions": schema.StringAttribute{
+				Computed:    true,
+				Description: "The task restrictions as a JSON document; empty when the service omits it.",
+			},
+			"satisfies": schema.ListAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The capabilities the task group satisfies; empty when the service sends none.",
+			},
+			"server_owned": schema.BoolAttribute{
+				Computed:    true,
+				Description: "The service's server-owned flag; false when the service omits it.",
+			},
+			"show_environment_variables": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the task group shows environment variables; false when the service omits it.",
+			},
+			"source_definitions": schema.StringAttribute{
+				Computed:    true,
+				Description: "The source definitions as a JSON document; empty when the service omits it.",
+			},
+			"source_location": schema.StringAttribute{
+				Computed:    true,
+				Description: "The source location of the task group; empty when the service omits it.",
+			},
+			"visibility": schema.ListAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "Where the task group is visible; empty when the service sends none.",
+			},
 			// ── Nested: version ───────────────────────────────────────────
 			"version": schema.ListNestedAttribute{
 				Optional:      true,

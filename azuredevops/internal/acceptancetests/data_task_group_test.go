@@ -50,6 +50,7 @@ func TestAccTaskGroupDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfDataNode, "help_url", tfResNode, "help_url"),
 					resource.TestCheckResourceAttrPair(tfDataNode, "input.0.validation.expression", tfResNode, "input.0.validation.expression"),
 					checkTaskGroupReadOnlyAttributes(tfDataNode),
+					checkTaskGroupExtraReadOnlyAttributes(tfDataNode),
 					captureTaskGroupDataSourceEvidence(tfResNode),
 				),
 			},

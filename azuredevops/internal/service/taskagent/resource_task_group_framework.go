@@ -211,6 +211,22 @@ type taskGroupModel struct {
 	Demands                types.String `tfsdk:"demands"`
 	Groups                 types.String `tfsdk:"groups"`
 	DataSourceBindings     types.String `tfsdk:"data_source_bindings"`
+	OutputVariables        types.String `tfsdk:"output_variables"`
+	Owner                  types.String `tfsdk:"owner"`
+	PackageLocation        types.String `tfsdk:"package_location"`
+	PackageType            types.String `tfsdk:"package_type"`
+	ParentDefinitionID     types.String `tfsdk:"parent_definition_id"`
+	PostJobExecution       types.String `tfsdk:"post_job_execution"`
+	PreJobExecution        types.String `tfsdk:"pre_job_execution"`
+	Preview                types.Bool   `tfsdk:"preview"`
+	ReleaseNotes           types.String `tfsdk:"release_notes"`
+	Restrictions           types.String `tfsdk:"restrictions"`
+	Satisfies              types.List   `tfsdk:"satisfies"`
+	ServerOwned            types.Bool   `tfsdk:"server_owned"`
+	ShowEnvironmentVars    types.Bool   `tfsdk:"show_environment_variables"`
+	SourceDefinitions      types.String `tfsdk:"source_definitions"`
+	SourceLocation         types.String `tfsdk:"source_location"`
+	Visibility             types.List   `tfsdk:"visibility"`
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
