@@ -46,7 +46,7 @@ func TestAccServicehookTrelloCreateList_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	node := trelloCreateListType + ".test"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: trelloCreateListType,
 		node:         node,
 		consumer:     "trello",

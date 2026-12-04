@@ -12,6 +12,6 @@ func NewServicehookVsoSimulateBuildCompletionResource() resource.Resource {
 		ActionID:    "simulateBuildCompletion",
 		Description: "Manages a service hooks subscription that simulates the completion of an external build.",
 		EventTypes:  []string{"externalbuild.completed"},
-		Inputs:      []consumerActionInput{businessJustificationInput()},
+		Inputs:      []consumerActionInput{consumerActionBusinessJustificationInput()},
 	})
 }

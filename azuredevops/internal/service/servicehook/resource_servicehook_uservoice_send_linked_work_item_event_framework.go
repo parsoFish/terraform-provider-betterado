@@ -23,7 +23,7 @@ func NewServicehookUservoiceSendLinkedWorkItemEventResource() resource.Resource 
 				Description: "The URL to which the linked work item event is sent.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(httpURLRegexp, "must be an absolute http or https URL"),
+					stringvalidator.RegexMatches(consumerActionHTTPURLRegexp, "must be an absolute http or https URL"),
 				},
 			},
 			{
@@ -32,9 +32,9 @@ func NewServicehookUservoiceSendLinkedWorkItemEventResource() resource.Resource 
 				Description: "The authorization token to use while sending the event to UserVoice.",
 				Required:    true,
 				Sensitive:   true,
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

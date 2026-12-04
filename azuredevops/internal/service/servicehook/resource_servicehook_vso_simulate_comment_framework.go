@@ -12,6 +12,6 @@ func NewServicehookVsoSimulateCommentResource() resource.Resource {
 		ActionID:    "simulateComment",
 		Description: "Manages a service hooks subscription that simulates a comment on an external Git pull request.",
 		EventTypes:  []string{"externalgit.issuecomment"},
-		Inputs:      []consumerActionInput{businessJustificationInput()},
+		Inputs:      []consumerActionInput{consumerActionBusinessJustificationInput()},
 	})
 }

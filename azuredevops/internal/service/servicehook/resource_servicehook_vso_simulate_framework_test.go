@@ -26,7 +26,7 @@ func sh10ValidatesString(t *testing.T, newResource func() resource.Resource, att
 	t.Helper()
 	r, ok := newResource().(*consumerActionResource)
 	require.True(t, ok)
-	attrSchema, ok := caSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
+	attrSchema, ok := consumerActionTestSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
 	require.True(t, ok, "%s is not a string attribute", attribute)
 	require.NotEmpty(t, attrSchema.Validators, "%s has no validators", attribute)
 	for _, v := range attrSchema.Validators {
@@ -71,9 +71,9 @@ var vsoSimulateCases = []vsoSimulateCase{
 
 func vsoSimulatePlan(t *testing.T, r *consumerActionResource, c vsoSimulateCase, justification attr.Value) tfsdk.Plan {
 	t.Helper()
-	return caPlan(t, r, map[string]attr.Value{
+	return consumerActionTestPlan(t, r, map[string]attr.Value{
 		"id": types.StringUnknown(), "publisher_id": types.StringValue(c.publisher), "event_type": types.StringValue(c.eventType),
-		"publisher_inputs": caMap(t, map[string]string{"repo": "https://github.com/example/repo.git"}),
+		"publisher_inputs": consumerActionTestMap(t, map[string]string{"repo": "https://github.com/example/repo.git"}),
 		"status":           types.StringUnknown(), "resource_version": types.StringUnknown(),
 		"event_description": types.StringUnknown(), "action_description": types.StringUnknown(),
 		"business_justification": justification,
@@ -88,7 +88,7 @@ func TestUnitVsoSimulate_SchemaIsNamedAndHasOnlyTheJustificationInput(t *testing
 			r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
 			assert.Equal(t, c.typeName, meta.TypeName)
 
-			s := caSchemaOf(t, r.(*consumerActionResource)).Schema
+			s := consumerActionTestSchemaOf(t, r.(*consumerActionResource)).Schema
 			assert.False(t, s.ValidateImplementation(context.Background()).HasError())
 			assert.Len(t, s.Attributes, 9, "the shared subscription attributes plus business_justification")
 			assert.True(t, s.Attributes["business_justification"].IsOptional())
@@ -114,7 +114,7 @@ func TestUnitVsoSimulate_Validators(t *testing.T) {
 func TestUnitVsoSimulate_Create_SendsTheVsoConsumerThroughTheHostOfThePublisher(t *testing.T) {
 	for _, c := range vsoSimulateCases {
 		t.Run(c.typeName, func(t *testing.T) {
-			f := newCAFixture(t, c.newResource)
+			f := newConsumerActionTestFixture(t, c.newResource)
 			host := f.org
 			if c.releaseHost {
 				host = f.release // the organisation host would fail the test: it has no expectation
@@ -127,7 +127,7 @@ func TestUnitVsoSimulate_Create_SendsTheVsoConsumerThroughTheHostOfThePublisher(
 					assert.Equal(t, c.publisher, *sub.PublisherId)
 					assert.Equal(t, c.eventType, *sub.EventType)
 					assert.Equal(t, map[string]string{"businessJustification": "simulate it"}, *sub.ConsumerInputs)
-					return caAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{"businessJustification": "simulate it"}), nil
+					return consumerActionTestAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{"businessJustification": "simulate it"}), nil
 				},
 			)
 
@@ -136,35 +136,35 @@ func TestUnitVsoSimulate_Create_SendsTheVsoConsumerThroughTheHostOfThePublisher(
 			f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-			assert.Equal(t, caSubscriptionID, caStr(t, resp.State, "id").ValueString())
-			assert.Equal(t, "simulate it", caStr(t, resp.State, "business_justification").ValueString())
-			assert.Equal(t, c.eventType, caStr(t, resp.State, "event_type").ValueString())
+			assert.Equal(t, consumerActionTestSubscriptionID, consumerActionTestStr(t, resp.State, "id").ValueString())
+			assert.Equal(t, "simulate it", consumerActionTestStr(t, resp.State, "business_justification").ValueString())
+			assert.Equal(t, c.eventType, consumerActionTestStr(t, resp.State, "event_type").ValueString())
 		})
 	}
 }
 
 func TestUnitVsoSimulate_Create_WithoutInputsSendsNone(t *testing.T) {
 	c := vsoSimulateCases[2]
-	f := newCAFixture(t, c.newResource)
+	f := newConsumerActionTestFixture(t, c.newResource)
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Empty(t, *args.Subscription.ConsumerInputs, "an unset justification is not sent")
-			return caAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{}), nil
+			return consumerActionTestAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{}), nil
 		},
 	)
 	plan := vsoSimulatePlan(t, f.r, c, types.StringUnknown())
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: plan.Schema}}
 	f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.True(t, caStr(t, resp.State, "business_justification").IsNull())
+	assert.True(t, consumerActionTestStr(t, resp.State, "business_justification").IsNull())
 }
 
 // The service returns no action description for the simulate actions: the
 // computed attribute must still be known after apply.
 func TestUnitVsoSimulate_Create_ServiceWithoutAnActionDescription(t *testing.T) {
 	c := vsoSimulateCases[1]
-	f := newCAFixture(t, c.newResource)
-	returned := caAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{})
+	f := newConsumerActionTestFixture(t, c.newResource)
+	returned := consumerActionTestAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{})
 	returned.ActionDescription = nil
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).Return(returned, nil)
 
@@ -172,15 +172,15 @@ func TestUnitVsoSimulate_Create_ServiceWithoutAnActionDescription(t *testing.T) 
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: plan.Schema}}
 	f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.False(t, caStr(t, resp.State, "action_description").IsUnknown())
-	assert.Equal(t, "Any branch", caStr(t, resp.State, "event_description").ValueString())
+	assert.False(t, consumerActionTestStr(t, resp.State, "action_description").IsUnknown())
+	assert.Equal(t, "Any branch", consumerActionTestStr(t, resp.State, "event_description").ValueString())
 }
 
 func TestUnitVsoSimulate_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
 	c := vsoSimulateCases[0]
-	f := newCAFixture(t, c.newResource)
-	prior := caState(t, f.r, map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue(c.publisher), "event_type": types.StringValue(c.eventType),
+	f := newConsumerActionTestFixture(t, c.newResource)
+	prior := consumerActionTestState(t, f.r, map[string]attr.Value{
+		"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue(c.publisher), "event_type": types.StringValue(c.eventType),
 		"status": types.StringValue("enabled"), "resource_version": types.StringValue("1.0"),
 		"event_description": types.StringValue("d"), "action_description": types.StringValue("a"),
 		"business_justification": types.StringValue("old"),
@@ -189,23 +189,23 @@ func TestUnitVsoSimulate_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
 	f.release.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.ReplaceSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, map[string]string{"businessJustification": "new"}, *args.Subscription.ConsumerInputs)
-			return caAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{"businessJustification": "new"}), nil
+			return consumerActionTestAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{"businessJustification": "new"}), nil
 		},
 	)
 	resp := resource.UpdateResponse{State: prior}
 	f.r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: prior}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "new", caStr(t, resp.State, "business_justification").ValueString())
+	assert.Equal(t, "new", consumerActionTestStr(t, resp.State, "business_justification").ValueString())
 }
 
 func TestUnitVsoSimulate_Read_RefusesAnotherActionsSubscription(t *testing.T) {
-	f := newCAFixture(t, NewServicehookVsoSimulateCodePushResource)
+	f := newConsumerActionTestFixture(t, NewServicehookVsoSimulateCodePushResource)
 	f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
-		caAPISubscription("vso", "simulateComment", "github", "externalgit.issuecomment", map[string]string{}), nil,
+		consumerActionTestAPISubscription("vso", "simulateComment", "github", "externalgit.issuecomment", map[string]string{}), nil,
 	)
-	imported := map[string]attr.Value{"id": types.StringValue(caSubscriptionID)}
-	resp := resource.ReadResponse{State: caState(t, f.r, imported)}
-	f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, imported)}, &resp)
+	imported := map[string]attr.Value{"id": types.StringValue(consumerActionTestSubscriptionID)}
+	resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, imported)}
+	f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, imported)}, &resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "vso/simulateComment")
 }

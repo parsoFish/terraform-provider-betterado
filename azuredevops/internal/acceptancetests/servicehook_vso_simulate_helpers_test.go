@@ -84,7 +84,7 @@ func (c vsoSimulateLifecycle) run(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkConsumerActionDestroyed(c.resourceType),
+		CheckDestroy:             checkServicehookConsumerActionDestroyed(c.resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: c.configA,
@@ -95,8 +95,8 @@ func (c vsoSimulateLifecycle) run(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "event_type", c.eventType),
 					resource.TestCheckResourceAttr(node, "status", "enabled"),
 					resource.TestCheckResourceAttrSet(node, "event_description"),
-					checkConsumerActionOnService(node, "vso", c.action, c.eventType, servicehooks.SubscriptionStatusValues.Enabled, c.serviceA),
-					captureConsumerActionEvidence(c.evidence, node),
+					checkServicehookConsumerActionOnService(node, "vso", c.action, c.eventType, servicehooks.SubscriptionStatusValues.Enabled, c.serviceA),
+					captureServicehookConsumerActionEvidence(c.evidence, node),
 				)...),
 			},
 			{Config: c.configA, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -105,7 +105,7 @@ func (c vsoSimulateLifecycle) run(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(append(
 					c.checksB,
 					resource.TestCheckResourceAttr(node, "status", "disabledByUser"),
-					checkConsumerActionOnService(node, "vso", c.action, c.eventType, servicehooks.SubscriptionStatusValues.DisabledByUser, c.serviceB),
+					checkServicehookConsumerActionOnService(node, "vso", c.action, c.eventType, servicehooks.SubscriptionStatusValues.DisabledByUser, c.serviceB),
 				)...),
 			},
 			{Config: c.configB, PlanOnly: true, ExpectNonEmptyPlan: false},

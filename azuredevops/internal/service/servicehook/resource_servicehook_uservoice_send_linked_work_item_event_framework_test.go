@@ -22,7 +22,7 @@ func uservoicePlan(t *testing.T, r *consumerActionResource, eventType string, ex
 	t.Helper()
 	values := map[string]attr.Value{
 		"id": types.StringUnknown(), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue(eventType),
-		"publisher_inputs": caMap(t, map[string]string{"projectId": "11111111-1111-1111-1111-111111111111"}),
+		"publisher_inputs": consumerActionTestMap(t, map[string]string{"projectId": "11111111-1111-1111-1111-111111111111"}),
 		"status":           types.StringUnknown(), "resource_version": types.StringUnknown(),
 		"event_description": types.StringUnknown(), "action_description": types.StringUnknown(),
 		"url": types.StringValue("https://example.uservoice.com/api/v1/hook"), "auth_token": types.StringValue("uv-secret"),
@@ -30,7 +30,7 @@ func uservoicePlan(t *testing.T, r *consumerActionResource, eventType string, ex
 	for k, v := range extra {
 		values[k] = v
 	}
-	return caPlan(t, r, values)
+	return consumerActionTestPlan(t, r, values)
 }
 
 func TestUnitUservoiceSendLinkedWorkItemEvent_SchemaAndSecrets(t *testing.T) {
@@ -39,7 +39,7 @@ func TestUnitUservoiceSendLinkedWorkItemEvent_SchemaAndSecrets(t *testing.T) {
 	r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
 	assert.Equal(t, uservoiceSendLinkedWorkItemEventTypeName, meta.TypeName)
 
-	s := caSchemaOf(t, r.(*consumerActionResource)).Schema
+	s := consumerActionTestSchemaOf(t, r.(*consumerActionResource)).Schema
 	assert.False(t, s.ValidateImplementation(context.Background()).HasError())
 	assert.True(t, s.Attributes["url"].IsRequired())
 	assert.False(t, s.Attributes["url"].IsSensitive())
@@ -70,7 +70,7 @@ func TestUnitUservoiceSendLinkedWorkItemEvent_Validators(t *testing.T) {
 }
 
 func TestUnitUservoiceSendLinkedWorkItemEvent_Create_SendsTheInputsAndKeepsTheToken(t *testing.T) {
-	f := newCAFixture(t, NewServicehookUservoiceSendLinkedWorkItemEventResource)
+	f := newConsumerActionTestFixture(t, NewServicehookUservoiceSendLinkedWorkItemEventResource)
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
 			sub := args.Subscription
@@ -80,7 +80,7 @@ func TestUnitUservoiceSendLinkedWorkItemEvent_Create_SendsTheInputsAndKeepsTheTo
 			assert.Equal(t, map[string]string{
 				"url": "https://example.uservoice.com/api/v1/hook", "authToken": "uv-secret", "businessJustification": "why",
 			}, *sub.ConsumerInputs)
-			return caAPISubscription("userVoice", "sendLinkedWorkItemEvent", "tfs", "workitem.created", map[string]string{
+			return consumerActionTestAPISubscription("userVoice", "sendLinkedWorkItemEvent", "tfs", "workitem.created", map[string]string{
 				"url": "https://example.uservoice.com/api/v1/hook", "businessJustification": "why",
 			}), nil
 		},
@@ -90,15 +90,15 @@ func TestUnitUservoiceSendLinkedWorkItemEvent_Create_SendsTheInputsAndKeepsTheTo
 	f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "uv-secret", caStr(t, resp.State, "auth_token").ValueString())
-	assert.Equal(t, "https://example.uservoice.com/api/v1/hook", caStr(t, resp.State, "url").ValueString())
-	assert.Equal(t, "why", caStr(t, resp.State, "business_justification").ValueString())
+	assert.Equal(t, "uv-secret", consumerActionTestStr(t, resp.State, "auth_token").ValueString())
+	assert.Equal(t, "https://example.uservoice.com/api/v1/hook", consumerActionTestStr(t, resp.State, "url").ValueString())
+	assert.Equal(t, "why", consumerActionTestStr(t, resp.State, "business_justification").ValueString())
 }
 
 func TestUnitUservoiceSendLinkedWorkItemEvent_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
-	f := newCAFixture(t, NewServicehookUservoiceSendLinkedWorkItemEventResource)
-	prior := caState(t, f.r, map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("workitem.created"),
+	f := newConsumerActionTestFixture(t, NewServicehookUservoiceSendLinkedWorkItemEventResource)
+	prior := consumerActionTestState(t, f.r, map[string]attr.Value{
+		"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("workitem.created"),
 		"status": types.StringValue("enabled"), "resource_version": types.StringValue("1.0"),
 		"event_description": types.StringValue("d"), "action_description": types.StringValue("a"),
 		"url": types.StringValue("https://old.example.com"), "auth_token": types.StringValue("old"),
@@ -109,12 +109,12 @@ func TestUnitUservoiceSendLinkedWorkItemEvent_Update_BuildsStateFromTheWriteResp
 	f.org.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.ReplaceSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, map[string]string{"url": "https://new.example.com", "authToken": "new"}, *args.Subscription.ConsumerInputs)
-			return caAPISubscription("userVoice", "sendLinkedWorkItemEvent", "tfs", "workitem.created", map[string]string{"url": "https://new.example.com"}), nil
+			return consumerActionTestAPISubscription("userVoice", "sendLinkedWorkItemEvent", "tfs", "workitem.created", map[string]string{"url": "https://new.example.com"}), nil
 		},
 	)
 	resp := resource.UpdateResponse{State: prior}
 	f.r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: prior}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "https://new.example.com", caStr(t, resp.State, "url").ValueString())
-	assert.Equal(t, "new", caStr(t, resp.State, "auth_token").ValueString())
+	assert.Equal(t, "https://new.example.com", consumerActionTestStr(t, resp.State, "url").ValueString())
+	assert.Equal(t, "new", consumerActionTestStr(t, resp.State, "auth_token").ValueString())
 }

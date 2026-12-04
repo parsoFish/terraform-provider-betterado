@@ -32,7 +32,7 @@ func NewServicehookTrelloCreateListResource() resource.Resource {
 				Description: trelloCreateListUserTokenDescription,
 				Required:    true,
 				Sensitive:   true,
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
 			{
 				Attr:        "board_id",
@@ -53,7 +53,7 @@ func NewServicehookTrelloCreateListResource() resource.Resource {
 				Description: "The name of the new list. Supports templates; defaults to the text description of the event.",
 				Validators:  []validator.String{stringvalidator.LengthAtMost(trelloCreateListNameMaxLength)},
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

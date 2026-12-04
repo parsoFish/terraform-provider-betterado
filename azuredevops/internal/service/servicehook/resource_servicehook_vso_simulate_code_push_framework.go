@@ -12,6 +12,6 @@ func NewServicehookVsoSimulateCodePushResource() resource.Resource {
 		ActionID:    "simulateCodePush",
 		Description: "Manages a service hooks subscription that simulates a push of code to an external Git repository.",
 		EventTypes:  []string{"externalgit.push"},
-		Inputs:      []consumerActionInput{businessJustificationInput()},
+		Inputs:      []consumerActionInput{consumerActionBusinessJustificationInput()},
 	})
 }

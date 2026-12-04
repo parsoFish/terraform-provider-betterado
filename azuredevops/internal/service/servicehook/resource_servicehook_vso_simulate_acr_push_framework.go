@@ -12,6 +12,6 @@ func NewServicehookVsoSimulateAcrPushResource() resource.Resource {
 		ActionID:    "simulateACRPush",
 		Description: "Manages a service hooks subscription that simulates an Azure Container Registry image push. The action is served by the release host.",
 		EventTypes:  []string{"acr.push"},
-		Inputs:      []consumerActionInput{businessJustificationInput()},
+		Inputs:      []consumerActionInput{consumerActionBusinessJustificationInput()},
 	})
 }

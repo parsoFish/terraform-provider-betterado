@@ -47,7 +47,7 @@ func testAccServicehookUservoiceSendLinkedWorkItemEvent(t *testing.T, eventType 
 	urlA := "https://a-" + name + ".example.com/hook"
 	urlB := "https://b-" + name + ".example.com/hook"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: uservoiceSendLinkedWorkItemEventType,
 		node:         node,
 		consumer:     "userVoice",
