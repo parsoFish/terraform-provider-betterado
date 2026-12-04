@@ -129,14 +129,35 @@ func TestAccFeatureDefinitionDataSource_serviceHost(t *testing.T) {
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
+		},
+	})
+}
+
+// TestAccFeatureDefinitionDataSource_wrongServiceHost shows the organization host
+// answers 404 for a definition only the vsaex host serves.
+func TestAccFeatureDefinitionDataSource_wrongServiceHost(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
 			{
 				Config:      hclFeatureDefinition(featureDefinitionVsaexID, "dev"),
 				ExpectError: regexp.MustCompile(`(?s)Feature not found.*` + regexp.QuoteMeta(featureDefinitionVsaexID)),
 			},
+		},
+	})
+}
+
+// TestAccFeatureDefinitionDataSource_invalidServiceHost shows an unknown service
+// host is rejected before any request is made.
+func TestAccFeatureDefinitionDataSource_invalidServiceHost(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
 			{
 				Config:      hclFeatureDefinition(featureDefinitionAgileID, "bogus"),
-				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`service_host`),
+				ExpectError: regexp.MustCompile(`service_host value must be one of`),
 			},
 		},
 	})
