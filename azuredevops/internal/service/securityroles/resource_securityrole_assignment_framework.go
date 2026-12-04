@@ -2,6 +2,7 @@ package securityroles
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -186,7 +187,7 @@ func (r *securityRoleAssignmentFrameworkResource) Read(ctx context.Context, req 
 		IdentityId: &identityID,
 	})
 	if err != nil {
-		if strings.Contains(err.Error(), "404") || strings.Contains(strings.ToLower(err.Error()), "not found") {
+		if errors.Is(err, sdkroles.ErrAssignmentNotFound) || strings.Contains(err.Error(), "404") || strings.Contains(strings.ToLower(err.Error()), "not found") {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -365,7 +366,7 @@ func (r *securityRoleAssignmentFrameworkResource) waitForDeletion(
 		})
 		if err != nil {
 			// A 404 / "not found" response means the assignment was already removed.
-			if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "404") {
+			if errors.Is(err, sdkroles.ErrAssignmentNotFound) || strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "404") {
 				return nil
 			}
 			return fmt.Errorf("poll GetSecurityRoleAssignment: %w", err)

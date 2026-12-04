@@ -585,3 +585,20 @@ func TestFrameworkProvider_HasWikiAttachmentAndListings(t *testing.T) {
 	require.True(t, dataSourceTypes["betterado_wikis"], "betterado_wikis must be registered in DataSources()")
 	require.True(t, dataSourceTypes["betterado_wiki_pages"], "betterado_wiki_pages must be registered in DataSources()")
 }
+
+func TestFrameworkProvider_HasSecurityRoleDataSources(t *testing.T) {
+	p := frameworkprovider.NewFrameworkProvider("test")
+	provWithDataSources, ok := p.(interface {
+		DataSources(context.Context) []func() datasource.DataSource
+	})
+	require.True(t, ok, "framework provider must implement DataSources()")
+
+	registered := map[string]bool{}
+	for _, factory := range provWithDataSources.DataSources(context.Background()) {
+		var metaResp datasource.MetadataResponse
+		factory().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
+		registered[metaResp.TypeName] = true
+	}
+	require.True(t, registered["betterado_securityrole_definitions"], "framework provider must register betterado_securityrole_definitions data source")
+	require.True(t, registered["betterado_securityrole_assignments"], "framework provider must register betterado_securityrole_assignments data source")
+}
