@@ -339,6 +339,8 @@ type INotificationDiagnosticLog struct {
 type ISubscriptionFilter struct {
 	EventType *string `json:"eventType,omitempty"`
 	Type      *string `json:"type,omitempty"`
+	// Expression filter criteria; present on the wire when Type is "Expression".
+	Criteria *ExpressionFilterModel `json:"criteria,omitempty"`
 }
 
 type ISubscriptionChannel struct {
