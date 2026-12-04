@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -28,13 +29,23 @@ resource "betterado_collection_properties" "test" {
 }
 
 // collectionPropertiesCheckLive asserts the live property bag holds key=value
-// (value "" asserts the key is absent).
+// (value "" asserts the key is absent). The service keys the bag
+// case-insensitively and types the values, so both are normalised here.
 func collectionPropertiesCheckLive(t *testing.T, key, value string) error {
-	own, err := collectionLiveClient(t).GetCollection(context.Background())
+	own, err := collectionLiveClient(t).GetCollectionWithProperties(context.Background())
 	if err != nil {
 		return err
 	}
-	got, present := own.Properties[key]
+	var got interface{}
+	present := false
+	for k, v := range own.Properties {
+		if strings.EqualFold(k, key) {
+			got, present = v, true
+		}
+	}
+	if typed, ok := got.(map[string]interface{}); ok {
+		got = typed["$value"]
+	}
 	switch {
 	case value == "" && present:
 		return fmt.Errorf("property %q is still in the organization's property bag", key)
@@ -77,13 +88,12 @@ func TestAccCollectionProperties_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(addr, "properties.%", "1"),
 					resource.TestCheckResourceAttr(addr, "properties."+keyA, "first"),
 					func(*terraform.State) error {
-						own, err := collectionLiveClient(t).GetCollection(context.Background())
-						if err != nil {
+						if err := collectionPropertiesCheckLive(t, keyA, "first"); err != nil {
 							return err
 						}
-						_ = testutils.CaptureLiveEvidence("acceptance-resource-collection-properties", "GET _apis/Organization/Collections/Me (properties)",
-							map[string]interface{}{"test_key_present": own.Properties[keyA] != nil})
-						return collectionPropertiesCheckLive(t, keyA, "first")
+						_ = testutils.CaptureLiveEvidence("acceptance-resource-collection-properties", "GET _apis/Organization/Collections/Me?propertyNames=*",
+							map[string]interface{}{"test_key_present": true})
+						return nil
 					},
 				),
 			},
@@ -100,7 +110,19 @@ func TestAccCollectionProperties_basic(t *testing.T) {
 				),
 			},
 			{Config: collectionPropertiesConfig(keyA, keyB, "changed"), PlanOnly: true, ExpectNonEmptyPlan: false},
-			{ResourceName: addr, ImportState: true, ImportStateVerify: true},
+			// Import names the keys to manage; the rest of the bag is not touched.
+			{
+				ResourceName:      addr,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					rs, ok := s.RootModule().Resources[addr]
+					if !ok {
+						return "", fmt.Errorf("resource %s not found in state", addr)
+					}
+					return rs.Primary.ID + "/" + keyA + "," + keyB, nil
+				},
+			},
 			// Update: drop the second key; it leaves the bag.
 			{
 				Config: collectionPropertiesConfig(keyA, "", "changed"),

@@ -3,6 +3,7 @@ package collection
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -61,8 +62,9 @@ func (r *collectionPropertiesResource) Metadata(_ context.Context, req resource.
 func (r *collectionPropertiesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages properties in the property bag of the Azure DevOps organization (collection) the provider's credentials belong to. " +
-			"Only the keys listed in `properties` are managed; other properties in the bag are left alone. Destroying the resource removes the managed keys. " +
-			"Importing takes every property currently in the bag.",
+			"Only the keys listed in `properties` are managed; other properties in the bag (the organization's own policy settings live there) are left alone, and destroying the resource removes only the managed keys. " +
+			"The service treats keys case-insensitively and stores them with the first letter upper-cased; the keys stay as configured here. " +
+			"Import by `<collection id>/<key>[,<key>...]`: only the named keys are managed.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -149,15 +151,16 @@ func collectionSortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// bag reads the property bag as strings, with the collection id.
+// bag reads the property bag as strings, keyed by the lower-cased property name
+// (the service treats names case-insensitively), with the collection id.
 func (r *collectionPropertiesResource) bag(ctx context.Context) (string, map[string]string, error) {
-	own, err := r.collections.GetCollection(ctx)
+	own, err := r.collections.GetCollectionWithProperties(ctx)
 	if err != nil {
 		return "", nil, err
 	}
 	bag := make(map[string]string, len(own.Properties))
 	for k, v := range own.Properties {
-		bag[k] = collectionPropertyString(v)
+		bag[strings.ToLower(k)] = collectionPropertyString(v)
 	}
 	return own.ID, bag, nil
 }
@@ -173,12 +176,12 @@ func (r *collectionPropertiesResource) settled(ctx context.Context, want map[str
 		}
 		last = bag
 		for k, v := range want {
-			if got, ok := bag[k]; !ok || got != v {
+			if got, ok := bag[strings.ToLower(k)]; !ok || got != v {
 				return false, nil
 			}
 		}
 		for _, k := range gone {
-			if _, ok := bag[k]; ok {
+			if _, ok := bag[strings.ToLower(k)]; ok {
 				return false, nil
 			}
 		}
@@ -199,11 +202,12 @@ func collectionMapFromTypes(ctx context.Context, m types.Map) (map[string]string
 	return out, nil
 }
 
-// subset returns bag restricted to keys.
+// collectionSubset returns the entries of bag (keyed by lower-cased name) for the
+// given keys, under the spelling the keys have.
 func collectionSubset(bag map[string]string, keys map[string]string) map[string]string {
 	out := make(map[string]string, len(keys))
 	for k := range keys {
-		if v, ok := bag[k]; ok {
+		if v, ok := bag[strings.ToLower(k)]; ok {
 			out[k] = v
 		}
 	}
@@ -284,10 +288,7 @@ func (r *collectionPropertiesResource) Read(ctx context.Context, req resource.Re
 		return
 	}
 	props := collectionSubset(bag, managed)
-	if prior.Properties.IsNull() {
-		// Import: no keys are known yet, take the whole bag.
-		props = bag
-	} else if len(props) == 0 {
+	if len(props) == 0 {
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -379,10 +380,41 @@ func (r *collectionPropertiesResource) Delete(ctx context.Context, req resource.
 }
 
 func (r *collectionPropertiesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if req.ID == "" {
-		resp.Diagnostics.AddError("Invalid import ID", "the import ID is the collection id of the provider's organization")
+	collectionID, keys, err := collectionPropertiesParseImportID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import ID", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("collection_id"), req.ID)...)
+	// The values are placeholders: the refresh that follows reads them from the bag.
+	elements := make(map[string]attr.Value, len(keys))
+	for _, k := range keys {
+		elements[k] = types.StringValue("")
+	}
+	managed, diags := types.MapValue(types.StringType, elements)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), collectionID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("collection_id"), collectionID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("properties"), managed)...)
+}
+
+// collectionPropertiesParseImportID splits "<collection id>/<key>[,<key>...]".
+func collectionPropertiesParseImportID(id string) (string, []string, error) {
+	const usage = "the import ID is `<collection id>/<key>[,<key>...]`: the collection id of the provider's organization and the property keys to manage"
+	collectionID, rest, ok := strings.Cut(id, "/")
+	if !ok || strings.TrimSpace(collectionID) == "" || strings.TrimSpace(rest) == "" {
+		return "", nil, errors.New(usage)
+	}
+	var keys []string
+	for _, k := range strings.Split(rest, ",") {
+		if k = strings.TrimSpace(k); k != "" {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return "", nil, errors.New(usage)
+	}
+	return collectionID, keys, nil
 }

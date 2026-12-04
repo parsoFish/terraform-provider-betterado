@@ -5,6 +5,7 @@ package collection
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,7 +75,18 @@ func (f *collectionFake) tick() {
 	f.pending = nil
 }
 
+// GetCollection serves the record without its property bag, as the service does.
 func (f *collectionFake) GetCollection(context.Context) (*orgcollection.Collection, error) {
+	if f.getErr != nil {
+		return nil, f.getErr
+	}
+	f.tick()
+	c := f.record
+	c.Properties = nil
+	return &c, nil
+}
+
+func (f *collectionFake) GetCollectionWithProperties(context.Context) (*orgcollection.Collection, error) {
 	if f.getErr != nil {
 		return nil, f.getErr
 	}
@@ -134,16 +146,27 @@ func (f *collectionFake) PatchProperties(_ context.Context, _ string, ops []orgc
 	f.patches = append(f.patches, ops)
 	f.queue(func() {
 		for _, op := range ops {
-			key := op.Path[1:]
-			switch op.Op {
-			case "add":
-				f.record.Properties[key] = op.Value
-			case "remove":
-				delete(f.record.Properties, key)
+			// The service keys the bag case-insensitively, stores the first letter
+			// upper-cased and types the values.
+			key := collectionFakeBagKey(op.Path[1:])
+			for existing := range f.record.Properties {
+				if strings.EqualFold(existing, key) {
+					delete(f.record.Properties, existing)
+				}
+			}
+			if op.Op == "add" {
+				f.record.Properties[key] = map[string]interface{}{"$type": "System.String", "$value": op.Value}
 			}
 		}
 	})
 	return nil
+}
+
+func collectionFakeBagKey(key string) string {
+	if key == "" {
+		return key
+	}
+	return strings.ToUpper(key[:1]) + key[1:]
 }
 
 func collectionTestSettle() collectionSettle {

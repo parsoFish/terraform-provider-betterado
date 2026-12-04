@@ -70,6 +70,11 @@ type PropertyPatchOperation struct {
 type Client interface {
 	// GetCollection reads the record of the collection the credentials belong to.
 	GetCollection(ctx context.Context) (*Collection, error)
+	// GetCollectionWithProperties reads the same record with its property bag
+	// filled in. The bag is not part of the default answer: the service returns
+	// it only when asked for every property name, and it holds the organization's
+	// own policy settings next to anything written through PatchProperties.
+	GetCollectionWithProperties(ctx context.Context) (*Collection, error)
 	// RenameCollection PATCHes the collection's name and returns the record the
 	// service answers with, or nil when the answer carries none.
 	RenameCollection(ctx context.Context, collectionID, name string) (*Collection, error)
@@ -194,7 +199,16 @@ func (c *ClientImpl) do(ctx context.Context, method, target, accept, bodyType st
 
 // GetCollection reads Collections/Me.
 func (c *ClientImpl) GetCollection(ctx context.Context) (*Collection, error) {
-	target, err := c.collectionURL(MeAlias, "", nil)
+	return c.getMe(ctx, nil)
+}
+
+// GetCollectionWithProperties reads Collections/Me with the property bag.
+func (c *ClientImpl) GetCollectionWithProperties(ctx context.Context) (*Collection, error) {
+	return c.getMe(ctx, url.Values{"propertyNames": {"*"}})
+}
+
+func (c *ClientImpl) getMe(ctx context.Context, query url.Values) (*Collection, error) {
+	target, err := c.collectionURL(MeAlias, "", query)
 	if err != nil {
 		return nil, err
 	}

@@ -40,6 +40,24 @@ func TestOrgCollectionGetCollection(t *testing.T) {
 	require.Equal(t, "b", got.Properties["a"])
 }
 
+func TestOrgCollectionGetCollectionWithProperties(t *testing.T) {
+	c := orgCollectionTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/_apis/Organization/Collections/Me", r.URL.Path)
+		require.Equal(t, "*", r.URL.Query().Get("propertyNames"))
+		_, _ = w.Write([]byte(`{"id":"abc","name":"fabrikam","properties":{"Key":{"$type":"System.String","$value":"v"}}}`))
+	})
+	got, err := c.GetCollectionWithProperties(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, map[string]interface{}{"$type": "System.String", "$value": "v"}, got.Properties["Key"])
+
+	plain := orgCollectionTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Empty(t, r.URL.Query().Get("propertyNames"), "the plain read does not ask for the property bag")
+		_, _ = w.Write([]byte(`{"id":"abc"}`))
+	})
+	_, err = plain.GetCollection(context.Background())
+	require.NoError(t, err)
+}
+
 func TestOrgCollectionGetCollectionRejectsRecordWithoutID(t *testing.T) {
 	c := orgCollectionTestClient(t, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) })
 	_, err := c.GetCollection(context.Background())

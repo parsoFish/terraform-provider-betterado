@@ -94,7 +94,7 @@ func TestCollectionPropertiesCreateSurfacesPatchError(t *testing.T) {
 
 func TestCollectionPropertiesReadTracksOnlyManagedKeys(t *testing.T) {
 	f := newCollectionFake()
-	f.record.Properties = map[string]interface{}{"a": "1", "unmanaged": "x"}
+	f.record.Properties = map[string]interface{}{"A": "1", "unmanaged": "x"}
 	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "0", "b": "2"}))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Equal(t, map[string]string{"a": "1"}, collectionPropertiesTestGot(t, got), "drifted value read, missing key dropped, unmanaged key ignored")
@@ -107,13 +107,55 @@ func TestCollectionPropertiesReadRemovesWhenEveryKeyIsGone(t *testing.T) {
 	require.True(t, resp.State.Raw.IsNull())
 }
 
-func TestCollectionPropertiesReadImportTakesWholeBag(t *testing.T) {
+func TestCollectionPropertiesReadMatchesKeysCaseInsensitivelyAndKeepsTheirSpelling(t *testing.T) {
 	f := newCollectionFake()
-	f.record.Properties = map[string]interface{}{"a": "1", "b": map[string]interface{}{"$value": "2"}}
-	state := collectionPropertiesModel{ID: types.StringValue(collectionTestID), CollectionID: types.StringValue(collectionTestID), Properties: types.MapNull(types.StringType)}
-	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), state)
+	f.record.Properties = map[string]interface{}{"Mixed-case": map[string]interface{}{"$type": "System.String", "$value": "2"}}
+	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"mixed-case": "2"}))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Equal(t, map[string]string{"a": "1", "b": "2"}, collectionPropertiesTestGot(t, got))
+	require.Equal(t, map[string]string{"mixed-case": "2"}, collectionPropertiesTestGot(t, got), "the configured spelling is kept")
+}
+
+func TestCollectionPropertiesCreateSettlesAgainstServiceNormalisedKeys(t *testing.T) {
+	f := newCollectionFake()
+	f.staleReads = 1
+	resp, got := collectionTestCreate(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestPlan(t, map[string]string{"lower-key": "v"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, map[string]string{"lower-key": "v"}, collectionPropertiesTestGot(t, got))
+	require.Contains(t, f.record.Properties, "Lower-key", "the fake stores it upper-cased, as the service does")
+}
+
+func TestCollectionPropertiesNeverTouchesUnmanagedPolicyKeys(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Properties = map[string]interface{}{"Policy.Example": map[string]interface{}{"$type": "System.Boolean", "$value": true}}
+	r := collectionPropertiesTestResource(f)
+	resp, got := collectionTestCreate(t, resource.Resource(r), collectionPropertiesTestPlan(t, map[string]string{"mine": "1"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, map[string]string{"mine": "1"}, collectionPropertiesTestGot(t, got))
+	require.False(t, collectionTestDelete(t, resource.Resource(r), got).Diagnostics.HasError())
+	require.Contains(t, f.record.Properties, "Policy.Example")
+	require.NotContains(t, f.record.Properties, "Mine")
+}
+
+func TestCollectionPropertiesParseImportID(t *testing.T) {
+	id, keys, err := collectionPropertiesParseImportID("abc/one, two ,three")
+	require.NoError(t, err)
+	require.Equal(t, "abc", id)
+	require.Equal(t, []string{"one", "two", "three"}, keys)
+	for _, bad := range []string{"", "abc", "abc/", "/one", "abc/ , "} {
+		_, _, err := collectionPropertiesParseImportID(bad)
+		require.Error(t, err, "id %q", bad)
+	}
+}
+
+func TestCollectionPropertiesImportStateSetsTheNamedKeys(t *testing.T) {
+	r := collectionPropertiesTestResource(newCollectionFake())
+	resp := &resource.ImportStateResponse{State: collectionTestEmptyState(t, collectionTestSchema(t, r))}
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: collectionTestID + "/a,b"}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var got collectionPropertiesModel
+	require.False(t, resp.State.Get(context.Background(), &got).HasError())
+	require.Equal(t, collectionTestID, got.ID.ValueString())
+	require.Equal(t, map[string]string{"a": "", "b": ""}, collectionPropertiesTestGot(t, got))
 }
 
 func TestCollectionPropertiesReadRefusesAnotherCollection(t *testing.T) {
