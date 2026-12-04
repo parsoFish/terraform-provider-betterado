@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -178,17 +177,11 @@ func (r *inheritedStateResource) Schema(_ context.Context, _ resource.SchemaRequ
 			},
 			"order": schema.Int64Attribute{
 				Computed:    true,
-				Description: "Order of the state within its category.",
-				PlanModifiers: []planmodifier.Int64{
-					int64planmodifier.UseStateForUnknown(),
-				},
+				Description: "Order of the state within its category. Hiding or showing the state moves it.",
 			},
 			"customization_type": schema.StringAttribute{
 				Computed:    true,
-				Description: "How the state came to be on the work item type: `system` or `inherited`.",
-				PlanModifiers: []planmodifier.String{
-					inheritedStateUseStateForUnknownString{},
-				},
+				Description: "How the state is customized: `system` while it is untouched, `inherited` once the process overrides it (for example by hiding it).",
 			},
 		},
 	}

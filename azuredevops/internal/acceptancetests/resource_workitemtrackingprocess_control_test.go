@@ -283,6 +283,11 @@ func TestAccWorkitemtrackingprocessControl_Height(t *testing.T) {
 		CheckDestroy:             testutils.CheckProcessDestroyed,
 		Steps: []resource.TestStep{
 			{
+				// The service refuses to add an HTML control to an existing group, so the control
+				// resource takes over the one every new work item type already has (System.Description).
+				Config: basicWorkItemType(workItemTypeName, processName),
+			},
+			{
 				Config: htmlControl(workItemTypeName, processName, 150),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "control_id", "System.Description"),
@@ -372,20 +377,20 @@ func htmlControl(workItemTypeName string, processName string, height int) string
 	return fmt.Sprintf(`
 %s
 
-resource "betterado_workitemtrackingprocess_group" "test" {
-  process_id                    = betterado_workitemtrackingprocess_process.test.id
-  work_item_type_reference_name = betterado_workitemtrackingprocess_workitemtype.test.reference_name
-  page_id                       = betterado_workitemtrackingprocess_workitemtype.test.pages[0].id
-  section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
-  label                         = "Html Group"
+locals {
+  description_group_id = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].groups[0].id
+}
+
+import {
+  to = betterado_workitemtrackingprocess_control.test
+  id = "${betterado_workitemtrackingprocess_process.test.id}/${betterado_workitemtrackingprocess_workitemtype.test.reference_name}/${local.description_group_id}/System.Description"
 }
 
 resource "betterado_workitemtrackingprocess_control" "test" {
   process_id                    = betterado_workitemtrackingprocess_process.test.id
   work_item_type_reference_name = betterado_workitemtrackingprocess_workitemtype.test.reference_name
-  group_id                      = betterado_workitemtrackingprocess_group.test.id
+  group_id                      = local.description_group_id
   control_id                    = "System.Description"
-  label                         = "Details"
   height                        = %d
 }
 `, workItemType, height)
