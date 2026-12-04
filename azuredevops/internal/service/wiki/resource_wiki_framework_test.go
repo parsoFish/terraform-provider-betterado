@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -76,6 +77,10 @@ func nullRaw(t *testing.T) tftypes.Value {
 }
 
 func newResource(t *testing.T) (*WikiResource, *azdosdkmocks.MockWikiClient) {
+	t.Helper()
+	fast := wikiPollInterval
+	wikiPollInterval = time.Millisecond
+	t.Cleanup(func() { wikiPollInterval = fast })
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWikiClient(ctrl)
 	return &WikiResource{client: &client.AggregatedClient{WikiClient: mock, Ctx: context.Background()}}, mock
@@ -339,6 +344,7 @@ func TestWikiResource_Create_CodeWiki_MultipleVersionsPublishedByUpdate(t *testi
 			return codeWikiAPI("w", "main", "dev"), nil
 		},
 	).Times(1)
+	mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("w", "main", "dev"), nil).MinTimes(2)
 
 	m := codeWikiPlan("w", strList("main", "dev"), types.StringUnknown())
 	m.ID = types.StringUnknown()
@@ -452,7 +458,7 @@ func TestWikiResource_Update_SendsVersions(t *testing.T) {
 			return codeWikiAPI("w", "dev"), nil
 		},
 	).Times(1)
-	mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("w", "dev"), nil)
+	mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("w", "dev"), nil).MinTimes(2)
 
 	resp := runUpdate(t, r, state, plan)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -473,7 +479,7 @@ func TestWikiResource_Update_RenameOnly(t *testing.T) {
 			return codeWikiAPI("renamed", "main"), nil
 		},
 	).Times(1)
-	mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("renamed", "main"), nil)
+	mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("renamed", "main"), nil).MinTimes(2)
 
 	resp := runUpdate(t, r, state, plan)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -653,4 +659,49 @@ func TestVersionDescriptorsRoundTrip(t *testing.T) {
 	assert.Nil(t, versionNames(nil))
 	empty := []git.GitVersionDescriptor{{}}
 	assert.Empty(t, versionNames(&empty))
+}
+
+// ── awaitWiki ─────────────────────────────────────────────────────────────────
+
+func TestAwaitWiki_WaitsForTwoConsecutiveMatches(t *testing.T) {
+	r, mock := newResource(t)
+	gomock.InOrder(
+		mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("old", "main"), nil),
+		mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("new", "main"), nil),
+		mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("old", "main"), nil), // replica flip-flop
+		mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("new", "main"), nil),
+		mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("new", "main"), nil),
+	)
+	got, err := r.awaitWiki(context.Background(), testWikiID.String(), "", wikiWant{name: "new"})
+	require.NoError(t, err)
+	assert.Equal(t, "new", *got.Name)
+}
+
+func TestAwaitWiki_ChecksVersionsInOrder(t *testing.T) {
+	r, mock := newResource(t)
+	gomock.InOrder(
+		mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("w", "main", "dev"), nil),
+		mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("w", "dev"), nil).Times(2),
+	)
+	got, err := r.awaitWiki(context.Background(), testWikiID.String(), "", wikiWant{versions: []string{"dev"}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"dev"}, versionNames(got.Versions))
+}
+
+func TestAwaitWiki_TimeoutReturnsLastRead(t *testing.T) {
+	r, mock := newResource(t)
+	slow := wikiPollTimeout
+	wikiPollTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { wikiPollTimeout = slow })
+	mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(codeWikiAPI("old", "main"), nil).MinTimes(1)
+	got, err := r.awaitWiki(context.Background(), testWikiID.String(), "", wikiWant{name: "new"})
+	require.NoError(t, err)
+	assert.Equal(t, "old", *got.Name)
+}
+
+func TestAwaitWiki_ReadErrorIsReturned(t *testing.T) {
+	r, mock := newResource(t)
+	mock.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(nil, errors.New("503"))
+	_, err := r.awaitWiki(context.Background(), testWikiID.String(), "", wikiWant{name: "new"})
+	assert.Error(t, err)
 }

@@ -233,11 +233,16 @@ func (r *WikiResource) Create(ctx context.Context, req resource.CreateRequest, r
 	flattenWiki(created, &model)
 
 	if len(versions) > 1 {
-		updated, err := r.client.WikiClient.UpdateWiki(r.client.Ctx, azwiki.UpdateWikiArgs{
+		project := projectArg(created, model.ProjectID)
+		_, err := r.client.WikiClient.UpdateWiki(r.client.Ctx, azwiki.UpdateWikiArgs{
 			WikiIdentifier:   converter.String(created.Id.String()),
-			Project:          projectArg(created, model.ProjectID),
+			Project:          project,
 			UpdateParameters: &azwiki.WikiUpdateParameters{Versions: ptrTo(versionDescriptors(versions))},
 		})
+		var updated *azwiki.WikiV2
+		if err == nil {
+			updated, err = r.awaitWiki(ctx, created.Id.String(), derefString(project), wikiWant{versions: versions})
+		}
 		if err != nil {
 			// The wiki exists: record it (tainted by the error) so it is not leaked.
 			resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
@@ -315,8 +320,11 @@ func (r *WikiResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		}
 	}
 
-	// Read back the updated state.
-	wikiResp, err := r.client.WikiClient.GetWiki(r.client.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(state.ID.ValueString())})
+	// Read back the updated state. The API acknowledges an update before every
+	// replica serves it, so wait until the read reflects what was sent.
+	wikiResp, err := r.awaitWiki(ctx, state.ID.ValueString(), state.ProjectID.ValueString(), wikiWant{
+		name: plan.Name.ValueString(), versions: desiredVersions(&plan),
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading wiki after update", err.Error())
 		return
