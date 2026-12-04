@@ -17,8 +17,15 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
-// notificationSubscriptionsIDPrefix prefixes the id of the data source, which is a hash of its inputs.
-const notificationSubscriptionsIDPrefix = "notification-subscriptions-"
+const (
+	// notificationSubscriptionsIDPrefix prefixes the id of the data source, which is a hash of its inputs.
+	notificationSubscriptionsIDPrefix = "notification-subscriptions-"
+
+	// notificationSubscriptionsDefaultFilterType is the filter type sent with a condition that names an
+	// event type and no filter type: the query endpoint refuses an event type without one
+	// ("Unable to find FilterMatcher for matcher ...UnsupportedFilter").
+	notificationSubscriptionsDefaultFilterType = "Expression"
+)
 
 // Compile-time interface checks.
 var (
@@ -216,6 +223,10 @@ func notificationSubscriptionsQuery(model notificationSubscriptionsModel) (*noti
 
 		eventType := notificationSubscriptionsOptionalString(c.FilterEventType)
 		filterType := notificationSubscriptionsOptionalString(c.FilterType)
+		if eventType != nil && filterType == nil {
+			defaultType := notificationSubscriptionsDefaultFilterType
+			filterType = &defaultType
+		}
 		if eventType != nil || filterType != nil {
 			condition.Filter = &notificationapi.ISubscriptionFilter{EventType: eventType, Type: filterType}
 		}

@@ -127,7 +127,7 @@ func notificationSubscriptionsSchema() schema.Schema {
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"filter_event_type": schema.StringAttribute{Optional: true, Description: "Match subscriptions for this event type ID (for example `ms.vss-work.workitem-changed-event`)."},
-						"filter_type":       schema.StringAttribute{Optional: true, Description: "Match subscriptions whose filter has this type (for example `Expression`)."},
+						"filter_type":       schema.StringAttribute{Optional: true, Description: "Match subscriptions whose filter has this type. Defaults to `Expression` when `filter_event_type` is set, because the service refuses an event type without a filter type."},
 						"flags": schema.StringAttribute{
 							Optional: true,
 							Description: "Comma-separated subscription flags to match. One or more of: " +

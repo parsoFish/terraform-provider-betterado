@@ -170,7 +170,7 @@ func TestNotificationSubscriptions_ExpandQueryCarriesEveryConditionField(t *test
 	sparse := (*query.Conditions)[1]
 	require.NotNil(t, sparse.Filter)
 	assert.Equal(t, "ms.vss-build.build-completed-event", *sparse.Filter.EventType)
-	assert.Nil(t, sparse.Filter.Type, "an unset filter_type is not sent")
+	assert.Equal(t, "Expression", *sparse.Filter.Type, "an event type without a filter_type is sent with the default filter type: the service refuses it without one")
 	assert.Nil(t, sparse.Flags)
 	assert.Nil(t, sparse.Scope)
 	assert.Nil(t, sparse.SubscriberId)
@@ -453,4 +453,31 @@ func TestNotificationSubscriptions_ValidateConfigRejectsConditionWithListInputs(
 	assert.False(t, build(target, false).Diagnostics.HasError(), "target_id alone is accepted (an absent block is an empty list)")
 	assert.False(t, build(nil, true).Diagnostics.HasError(), "condition alone is accepted")
 	assert.False(t, build(nil, false).Diagnostics.HasError(), "no input at all is accepted")
+}
+
+func TestNotificationSubscriptions_ExpandQueryFilterTypeAloneIsSentWithoutEventType(t *testing.T) {
+	query, err := notificationSubscriptionsQuery(notificationSubscriptionsModel{
+		QueryFlags: types.StringNull(),
+		Condition: []notificationSubscriptionsConditionModel{{
+			FilterType: types.StringValue("Actor"), FilterEventType: types.StringNull(), Flags: types.StringNull(),
+			Scope: types.StringNull(), SubscriberID: types.StringNull(), SubscriptionID: types.StringNull(),
+		}},
+	})
+	require.NoError(t, err)
+	filter := (*query.Conditions)[0].Filter
+	require.NotNil(t, filter)
+	assert.Equal(t, "Actor", *filter.Type)
+	assert.Nil(t, filter.EventType)
+}
+
+func TestNotificationSubscriptions_ExpandQueryWithoutFilterFieldsSendsNoFilter(t *testing.T) {
+	query, err := notificationSubscriptionsQuery(notificationSubscriptionsModel{
+		QueryFlags: types.StringNull(),
+		Condition: []notificationSubscriptionsConditionModel{{
+			SubscriptionID: types.StringValue("sub-1"), FilterType: types.StringNull(), FilterEventType: types.StringNull(),
+			Flags: types.StringNull(), Scope: types.StringNull(), SubscriberID: types.StringNull(),
+		}},
+	})
+	require.NoError(t, err)
+	assert.Nil(t, (*query.Conditions)[0].Filter)
 }
