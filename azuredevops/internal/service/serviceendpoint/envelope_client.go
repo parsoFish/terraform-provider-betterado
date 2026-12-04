@@ -216,11 +216,13 @@ func (c *envelopeServiceEndpointClient) finishWrite(ctx context.Context, call *e
 }
 
 // withStoredTimestamps returns a copy of the endpoint whose creation and
-// modification dates are the ones a read returns. A write echoes the exact
+// modification dates (and modifier, when the write's response lacks it) are
+// the ones a read returns. A write echoes the exact
 // time it took, to 7 fractional digits; the service stores it at a coarser
 // grain (about 3.3 ms) and every read returns the stored value, so state built
 // from the write's dates would differ from the next read by a millisecond or
-// two. Nothing else is taken from the read. When the endpoint cannot be read
+// two. Nothing else is taken from the read, so a stale read cannot undo what
+// was written. When the endpoint cannot be read
 // in time the write's dates stand and the next refresh corrects them.
 func (c *envelopeServiceEndpointClient) withStoredTimestamps(ctx context.Context, latest, written *serviceendpoint.ServiceEndpoint, project string) *serviceendpoint.ServiceEndpoint {
 	out := *latest
@@ -237,6 +239,9 @@ func (c *envelopeServiceEndpointClient) withStoredTimestamps(ctx context.Context
 		if err == nil && read != nil && read.Id != nil {
 			out.CreationDate = read.CreationDate
 			out.ModificationDate = read.ModificationDate
+			if out.ModifiedBy == nil {
+				out.ModifiedBy = read.ModifiedBy // an update's response does not name the modifier
+			}
 			return &out
 		}
 		if err != nil && !utils.ResponseWasNotFound(err) {

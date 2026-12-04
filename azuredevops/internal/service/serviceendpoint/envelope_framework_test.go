@@ -84,6 +84,7 @@ func storedEndpoint() *serviceendpoint.ServiceEndpoint {
 	ep := returnedEndpoint()
 	ep.CreationDate = &azuredevops.Time{Time: time.Date(2026, 7, 3, 11, 22, 38, 550000000, time.UTC)}
 	ep.ModificationDate = &azuredevops.Time{Time: time.Date(2026, 7, 4, 8, 0, 0, 3000000, time.UTC)}
+	ep.ModifiedBy = &webapi.IdentityRef{Id: converter.String("modifier-from-read"), DisplayName: converter.String("Modifier")}
 	return ep
 }
 
@@ -489,6 +490,7 @@ func TestEnvelope_UpdateSendsThePlannedValuesAndKeepsWhatIsStable(t *testing.T) 
 	response := returnedEndpoint()
 	response.IsDisabled = converter.Bool(true)
 	response.CreatedBy = nil // an update response that omits the creator must not blank it
+	response.ModifiedBy = nil // and one that does not name the modifier takes it from the read
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(storedEndpoint(), nil)
 	se.EXPECT().UpdateServiceEndpoint(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args serviceendpoint.UpdateServiceEndpointArgs) (*serviceendpoint.ServiceEndpoint, error) {
@@ -518,6 +520,7 @@ func TestEnvelope_UpdateSendsThePlannedValuesAndKeepsWhatIsStable(t *testing.T) 
 
 	assert.True(t, getBool(t, resp.State, envAttrIsDisabled).ValueBool())
 	assert.Equal(t, "creator-id", attrString(getObject(t, resp.State, envAttrCreatedBy), "id"))
+	assert.Equal(t, "modifier-from-read", attrString(getObject(t, resp.State, envAttrModifiedBy), "id"))
 	assert.Equal(t, "2026-07-04T08:00:00.003Z", getString(t, resp.State, envAttrModificationDate).ValueString())
 }
 
