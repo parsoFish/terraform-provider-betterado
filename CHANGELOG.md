@@ -21,6 +21,8 @@ FEATURES:
 * **New Data Source:** `betterado_serviceendpoint_generic`
 * **New Data Source:** `betterado_serviceendpoint_checkmarx_sca`
 * **New Data Source:** `betterado_serviceendpoint_dynamics_lifecycle_services`
+* `betterado_securityrole_assignment` can now be imported using `<scope>/<resource_id>/<identity_id>`.
+* `betterado_build_definition` gains the `build_completion_trigger` block (`definition_id`, `requires_successful_build`, `branch_filter`) and the `gated_check_in_trigger` block (`path_filter`, `run_continuous_integration`, `use_workspace_mappings`) for TFVC repositories; `repository.repo_type` accepts `TfsVersionControl`.
 
 ENHANCEMENTS:
 
@@ -31,6 +33,11 @@ ENHANCEMENTS:
 * `betterado_project` has a `timeouts` block (`create`, `read`, `update`, `delete`).
 * `data.betterado_project` requires exactly one of `name` and `project_id`, and `project_id` must be a UUID (BREAKING: a project name in `project_id` is now rejected; use `name`).
 * `betterado_serviceendpoint_generic`, `betterado_serviceendpoint_checkmarx_sca` and `betterado_serviceendpoint_dynamics_lifecycle_services` support `terraform import` by `<project id or name>/<service endpoint id>`
+* `betterado_securityrole_assignment` exposes the computed attributes `identity_display_name`, `identity_unique_name`, `role_display_name`, `role_allow_permissions`, `role_deny_permissions`, `role_identifier`, `role_description`, `access` and `access_display_name`.
+* `betterado_securityrole_assignment` accepts a `timeouts` block for create, update and delete (default 10 minutes).
+* `betterado_build_definition` gains `description`, `build_number_format`, `badge_enabled`, `job_timeout_in_minutes`, `job_cancel_timeout_in_minutes`, `comment`, `demands` and `drop_location`.
+* `betterado_build_definition` exports `agent_pool_id`, `agent_pool_is_hosted`, `authored_by`, `created_date`, `draft_of`, `drafts` and `repository.name`.
+* `betterado_build_definition` `agent_specification` is now sent to the API as `process.target.agentSpecification` (the service honours it only for classic pipelines).
 
 BUG FIXES:
 
@@ -47,6 +54,15 @@ BUG FIXES:
 * `betterado_project` `description` and `visibility` default to empty and `private`; removing them from the configuration now resets them, and a description cleared outside Terraform is detected.
 * `betterado_project` create polls the long-running operation with a delay and a timeout and reports a failed or cancelled operation instead of looping without end.
 * `betterado_serviceendpoint_generic`, `betterado_serviceendpoint_checkmarx_sca` and `betterado_serviceendpoint_dynamics_lifecycle_services` are removed from state when the service endpoint was deleted outside Terraform, instead of the read failing
+* `betterado_securityrole_assignment` now forces a new resource when `scope` or `identity_id` changes instead of leaving the previous assignment behind.
+* `betterado_securityrole_assignment` detects an explicit assignment removed outside Terraform while the role is still inherited, and plans to recreate it.
+* `betterado_securityrole_assignment` no longer shows a perpetual diff for an upper-case `identity_id`.
+* `betterado_securityrole_assignment` fails fast on authentication and bad-request errors while waiting for the assignment, honours cancellation, waits for two consistent reads, and works for per-object scopes (service connections) whose role definition reports a different scope.
+* `betterado_build_definition` now accepts `repository`, `variable`, `ci_trigger`, `pull_request_trigger` (and nested `override`, `forks`, `branch_filter`, `path_filter`) as blocks, as in earlier releases; configurations using block syntax failed with 'Unsupported block type'.
+* `betterado_build_definition` updates no longer fail with 'inconsistent result after apply' on `revision`, and a stale revision is retried only on the service's CannotUpdateStaleDefinitionException instead of any error mentioning 400 or revision.
+* `betterado_build_definition` reads `repository.yml_path` back correctly, reports drift when all variables are removed out of band, and no longer shows a permanent diff for variables.
+* `betterado_build_definition` `pull_request_trigger.comment_required` is sent under the keys the API uses, and `initial_branch` is written as the branch filter when `use_yaml` is true.
+* `betterado_build_definition` import (`<project_id>/<definition_id>`) now populates the full definition.
 
 ## 2.0.1 (2026-07-11)
 
