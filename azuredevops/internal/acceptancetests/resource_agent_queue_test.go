@@ -151,7 +151,12 @@ func TestAccAgentQueue_nameAndPoolConflict(t *testing.T) {
 			{
 				Config:      hclAgentQueueNeither(),
 				PlanOnly:    true,
-				ExpectError: exactlyOne,
+				ExpectError: regexp.MustCompile(`Missing Attribute Configuration`),
+			},
+			// A valid last configuration: the test's final destroy validates it, and the
+			// pool left behind by the rejected apply is removed here.
+			{
+				Config: hclAgentQueueProjectOnly(),
 			},
 		},
 	})
@@ -204,6 +209,14 @@ resource "betterado_agent_queue" "test" {
   project_id    = data.betterado_project.fixture.id
   name          = "conflicting"
   agent_pool_id = 1
+}
+`, SharedFixtureProjectName)
+}
+
+func hclAgentQueueProjectOnly() string {
+	return fmt.Sprintf(`
+data "betterado_project" "fixture" {
+  name = %[1]q
 }
 `, SharedFixtureProjectName)
 }
