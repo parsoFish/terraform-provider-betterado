@@ -90,6 +90,24 @@ FEATURES:
 * **New Data Source:** `betterado_workitemtrackingprocess_fields` lists the fields of a work item type
 * **New Data Source:** `betterado_workitemtrackingprocess_system_controls` lists the edited system controls of a work item type in a process.
 * **New Data Source:** `betterado_workitemtrackingprocess_workitemtype_behaviors` lists the backlog behaviors a work item type of a process is associated with.
+* **New Resource:** `betterado_git_pull_request` manages a pull request: source and target branch, title, description, draft state, status (active, abandoned, completed), auto-complete, completion options, labels; destroying it abandons the pull request; computed artifact_id, created_by, creation_date, closed_by, closed_date, commit_ids, has_multiple_merge_bases, last_merge_commit_id.
+* **New Data Source:** `betterado_git_pull_request` reads a pull request by repository and ID, or by ID alone, with its labels, work items, properties, merge fields and reviewers.
+* `betterado_git_repository_file` resource: new `content_base64` (binary files) and `content_template` (create from a gitignore/readme server template); `content` is now optional (exactly one of the three).
+* `betterado_git_repository_file` data source: new `commit_id` input to read a file at a commit; `commit_id` is also the resolved commit when branch or tag is used.
+* New data source `betterado_git_repository_branch` reads one branch: tip commit, lock state, creator and commit statuses.
+* `betterado_git_repository_branch` gains `is_locked` (lock or unlock a branch in place; a locked branch is unlocked before it is deleted) and the computed `locked_by`, `creator`, `statuses`, `last_commit_comment`, `last_commit_author` and `last_commit_committer`.
+* **New Resource:** `betterado_git_repository_tag` manages a lightweight or annotated tag of a Git repository
+* **New Data Source:** `betterado_git_repository_tag` reads a tag of a Git repository and the commit it resolves to
+* **New Data Source:** `betterado_git_commit`
+* **New Data Source:** `betterado_git_commit_changes`
+* **New Data Source:** `betterado_git_commit_statuses`
+* **New Resource:** `betterado_git_repository_limited_ref_criteria`
+* **New Data Source:** `betterado_git_repository_limited_ref_criteria`
+* **New Data Source:** `betterado_git_repository_forks`
+* **New Data Source:** `betterado_git_repository_items`
+* **New Data Source:** `betterado_git_repository_refs`
+* **New Data Source:** `betterado_git_repository_tree`
+* **New Data Source:** `betterado_git_templates`
 
 ENHANCEMENTS:
 
@@ -179,6 +197,14 @@ ENHANCEMENTS:
 * `betterado_workitemtrackingprocess_inherited_state` now exposes the computed attributes `color`, `state_category`, `order` and `customization_type`.
 * `betterado_workitemtrackingprocess_state` exposes the computed `customization_type` and `hidden` attributes
 * `betterado_workitemtrackingprocess_workitemtypes` data source returns `behaviors`, `states` and `layout` for every work item type
+* `betterado_git_pull_request` gains `source_repository_id` (pull request from a fork), `merge_options`, `properties` and `work_item_ids`.
+* `betterado_git_pull_request` gains the computed `merge_status`, `last_merge_source_commit_id`, `last_merge_target_commit_id`, `merge_failure_type`, `merge_failure_message`, `supports_iterations` and `reviewers`.
+* `betterado_git_pull_request` changing `target_branch` now retargets the pull request in place instead of replacing it.
+* `betterado_git_repository_file` resource: new computed `commit_id`, `object_id`, `original_object_id`, `is_symlink`, `is_folder`, `git_object_type`, `content_metadata`, `last_change_commit_id`, `author_date`, `author_image_url`, `committer_date`, `committer_image_url`.
+* `betterado_git_repository_file` data source: new computed `content_base64`, `author_name`, `author_email`, `author_date`, `committer_name`, `committer_email`, `committer_date`, `object_id`, `original_object_id`, `is_folder`, `is_symlink`, `git_object_type`, `content_metadata`, `last_change_commit_id`.
+* `betterado_git_repository_file`: `file` and `branch` are validated at plan time (`branch` must be a full `refs/heads/...` ref); the data source validates exactly one of `branch`, `tag`, `commit_id` at plan time.
+* `betterado_git_repository_branch` rejects at plan time conflicting `ref_branch`/`ref_tag`/`ref_commit_id`, a `ref_commit_id` that is not a 40 character SHA-1, and a `name` with the `refs/heads/` prefix; create and update now wait until the service serves the written branch and lock.
+* data source betterado_git_repositories lists is_fork, parent_repository_id, is_in_maintenance, valid_remote_urls and project_name for each repository, and takes include_all_urls to have the service return every clone URL.
 
 BUG FIXES:
 
@@ -277,6 +303,10 @@ BUG FIXES:
 * `betterado_workitemtrackingprocess_control` keeps non-string contribution input values (booleans, numbers, objects) instead of dropping them on read.
 * `betterado_workitemtrackingprocess_control` waits for the layout to show an update before building state.
 * work item type `states[*].hidden` reads `false` instead of null for a visible state
+* `betterado_git_repository_file`: updating the content no longer fails with 'inconsistent result after apply' on `commit_message`; state after create/update is built from the pushed commit instead of a possibly stale branch read.
+* `betterado_git_repository_file`: destroy succeeds when the repository, branch or file was already removed outside Terraform; author, committer and message are read from the commit that last changed the file, not the branch head.
+* `betterado_git_repository_branch` no longer fails with 'Update not supported' when a `ref_branch`, `ref_tag` or `ref_commit_id` is configured on a branch that was imported (the ref is recorded in state).
+* data source betterado_git_repositories with a name filter and no project no longer returns every repository when none matches the name; it returns an empty list.
 
 ## 2.0.1 (2026-07-11)
 
