@@ -13,24 +13,33 @@ import (
 // projectPipelineSettingsModel is the Terraform state model for
 // betterado_project_pipeline_settings.
 type projectPipelineSettingsModel struct {
-	ID                                              types.String `tfsdk:"id"`
-	ProjectID                                       types.String `tfsdk:"project_id"`
-	EnforceJobScope                                 types.Bool   `tfsdk:"enforce_job_scope"`
-	EnforceReferencedRepoScopedToken                types.Bool   `tfsdk:"enforce_referenced_repo_scoped_token"`
-	EnforceSettableVar                              types.Bool   `tfsdk:"enforce_settable_var"`
-	PublishPipelineMetadata                         types.Bool   `tfsdk:"publish_pipeline_metadata"`
-	StatusBadgesArePrivate                          types.Bool   `tfsdk:"status_badges_are_private"`
-	EnforceJobScopeForRelease                       types.Bool   `tfsdk:"enforce_job_scope_for_release"`
-	AllowProjectsToEnablePipelineFailureAnalysis    types.Bool   `tfsdk:"allow_projects_to_enable_pipeline_failure_analysis"`
-	AuditEnforceSettableVar                         types.Bool   `tfsdk:"audit_enforce_settable_var"`
-	BuildsEnabledForForks                           types.Bool   `tfsdk:"builds_enabled_for_forks"`
-	DisableClassicBuildPipelineCreation             types.Bool   `tfsdk:"disable_classic_build_pipeline_creation"`
-	DisableClassicPipelineCreation                  types.Bool   `tfsdk:"disable_classic_pipeline_creation"`
-	DisableClassicReleasePipelineCreation           types.Bool   `tfsdk:"disable_classic_release_pipeline_creation"`
-	DisableImpliedYamlCiTrigger                     types.Bool   `tfsdk:"disable_implied_yaml_ci_trigger"`
-	EnableShellTasksArgsSanitizing                  types.Bool   `tfsdk:"enable_shell_tasks_args_sanitizing"`
-	EnableShellTasksArgsSanitizingAudit             types.Bool   `tfsdk:"enable_shell_tasks_args_sanitizing_audit"`
-	EnforceEvenStricterJobAuthScopeInRunRelatedApis types.Bool   `tfsdk:"enforce_even_stricter_job_auth_scope_in_run_related_apis"`
+	ID                                                types.String `tfsdk:"id"`
+	ProjectID                                         types.String `tfsdk:"project_id"`
+	EnforceJobScope                                   types.Bool   `tfsdk:"enforce_job_scope"`
+	EnforceReferencedRepoScopedToken                  types.Bool   `tfsdk:"enforce_referenced_repo_scoped_token"`
+	EnforceSettableVar                                types.Bool   `tfsdk:"enforce_settable_var"`
+	PublishPipelineMetadata                           types.Bool   `tfsdk:"publish_pipeline_metadata"`
+	StatusBadgesArePrivate                            types.Bool   `tfsdk:"status_badges_are_private"`
+	EnforceJobScopeForRelease                         types.Bool   `tfsdk:"enforce_job_scope_for_release"`
+	AllowProjectsToEnablePipelineFailureAnalysis      types.Bool   `tfsdk:"allow_projects_to_enable_pipeline_failure_analysis"`
+	AuditEnforceSettableVar                           types.Bool   `tfsdk:"audit_enforce_settable_var"`
+	BuildsEnabledForForks                             types.Bool   `tfsdk:"builds_enabled_for_forks"`
+	DisableClassicBuildPipelineCreation               types.Bool   `tfsdk:"disable_classic_build_pipeline_creation"`
+	DisableClassicPipelineCreation                    types.Bool   `tfsdk:"disable_classic_pipeline_creation"`
+	DisableClassicReleasePipelineCreation             types.Bool   `tfsdk:"disable_classic_release_pipeline_creation"`
+	DisableImpliedYamlCiTrigger                       types.Bool   `tfsdk:"disable_implied_yaml_ci_trigger"`
+	EnableShellTasksArgsSanitizing                    types.Bool   `tfsdk:"enable_shell_tasks_args_sanitizing"`
+	EnableShellTasksArgsSanitizingAudit               types.Bool   `tfsdk:"enable_shell_tasks_args_sanitizing_audit"`
+	EnforceEvenStricterJobAuthScopeInRunRelatedApis   types.Bool   `tfsdk:"enforce_even_stricter_job_auth_scope_in_run_related_apis"`
+	EnforceJobScopeForForks                           types.Bool   `tfsdk:"enforce_job_scope_for_forks"`
+	EnforceNoAccessToSecretsFromForks                 types.Bool   `tfsdk:"enforce_no_access_to_secrets_from_forks"`
+	EnforceReferencedGitHubRepoScopedToken            types.Bool   `tfsdk:"enforce_referenced_github_repo_scoped_token"`
+	ForkProtectionEnabled                             types.Bool   `tfsdk:"fork_protection_enabled"`
+	IsCommentRequiredForPullRequest                   types.Bool   `tfsdk:"is_comment_required_for_pull_request"`
+	ProjectPipelineFailureAnalysisEnabled             types.Bool   `tfsdk:"project_pipeline_failure_analysis_enabled"`
+	RequireCommentsForNonTeamMemberAndNonContributors types.Bool   `tfsdk:"require_comments_for_non_team_member_and_non_contributors"`
+	RequireCommentsForNonTeamMembersOnly              types.Bool   `tfsdk:"require_comments_for_non_team_members_only"`
+	RestrictEolNodeVersions                           types.Bool   `tfsdk:"restrict_eol_node_versions"`
 }
 
 // projectPipelineSettingsField binds one boolean attribute of the resource to the
@@ -150,6 +159,64 @@ var projectPipelineSettingsFields = []projectPipelineSettingsField{
 		api: func(s *build.PipelineGeneralSettings) **bool {
 			return &s.EnforceEvenStricterJobAuthScopeInRunRelatedApis
 		},
+	},
+	{
+		name:        "enforce_job_scope_for_forks",
+		description: "Limit the job authorization scope of builds of pull requests from forks.",
+		model:       func(m *projectPipelineSettingsModel) *types.Bool { return &m.EnforceJobScopeForForks },
+		api:         func(s *build.PipelineGeneralSettings) **bool { return &s.EnforceJobAuthScopeForForks },
+	},
+	{
+		name:        "enforce_no_access_to_secrets_from_forks",
+		description: "Prevent builds of pull requests from forks from accessing secrets.",
+		model:       func(m *projectPipelineSettingsModel) *types.Bool { return &m.EnforceNoAccessToSecretsFromForks },
+		api:         func(s *build.PipelineGeneralSettings) **bool { return &s.EnforceNoAccessToSecretsFromForks },
+	},
+	{
+		name:        "enforce_referenced_github_repo_scoped_token",
+		description: "Restrict the token scope for the GitHub repositories referenced in YAML pipelines.",
+		model:       func(m *projectPipelineSettingsModel) *types.Bool { return &m.EnforceReferencedGitHubRepoScopedToken },
+		api:         func(s *build.PipelineGeneralSettings) **bool { return &s.EnforceReferencedGitHubRepoScopedToken },
+	},
+	{
+		name:        "fork_protection_enabled",
+		description: "Master switch of the fork protections of the project's pipelines.",
+		model:       func(m *projectPipelineSettingsModel) *types.Bool { return &m.ForkProtectionEnabled },
+		api:         func(s *build.PipelineGeneralSettings) **bool { return &s.ForkProtectionEnabled },
+	},
+	{
+		name:        "is_comment_required_for_pull_request",
+		description: "Require a comment before a build of a pull request from a fork runs.",
+		model:       func(m *projectPipelineSettingsModel) *types.Bool { return &m.IsCommentRequiredForPullRequest },
+		api:         func(s *build.PipelineGeneralSettings) **bool { return &s.IsCommentRequiredForPullRequest },
+	},
+	{
+		name:        "project_pipeline_failure_analysis_enabled",
+		description: "Whether pipeline failure analysis is enabled for the project.",
+		model:       func(m *projectPipelineSettingsModel) *types.Bool { return &m.ProjectPipelineFailureAnalysisEnabled },
+		api:         func(s *build.PipelineGeneralSettings) **bool { return &s.ProjectPipelineFailureAnalysisEnabled },
+	},
+	{
+		name:        "require_comments_for_non_team_member_and_non_contributors",
+		description: "Restrict the required-comment rule to pull requests from users who are neither team members nor contributors.",
+		model: func(m *projectPipelineSettingsModel) *types.Bool {
+			return &m.RequireCommentsForNonTeamMemberAndNonContributors
+		},
+		api: func(s *build.PipelineGeneralSettings) **bool {
+			return &s.RequireCommentsForNonTeamMemberAndNonContributors
+		},
+	},
+	{
+		name:        "require_comments_for_non_team_members_only",
+		description: "Restrict the required-comment rule to pull requests from users who are not team members.",
+		model:       func(m *projectPipelineSettingsModel) *types.Bool { return &m.RequireCommentsForNonTeamMembersOnly },
+		api:         func(s *build.PipelineGeneralSettings) **bool { return &s.RequireCommentsForNonTeamMembersOnly },
+	},
+	{
+		name:        "restrict_eol_node_versions",
+		description: "Restrict the use of end-of-life Node versions in tasks.",
+		model:       func(m *projectPipelineSettingsModel) *types.Bool { return &m.RestrictEolNodeVersions },
+		api:         func(s *build.PipelineGeneralSettings) **bool { return &s.RestrictEolNodeVersions },
 	},
 }
 

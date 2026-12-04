@@ -419,7 +419,7 @@ func TestProjectPipelineSettings_Schema(t *testing.T) {
 		assert.True(t, a.IsComputed(), f.name)
 		assert.Equal(t, !f.readOnly, a.IsOptional(), f.name)
 	}
-	assert.Len(t, projectPipelineSettingsFields, 16)
+	assert.Len(t, projectPipelineSettingsFields, 25)
 }
 
 func TestProjectPipelineSettings_Expand_SendsOnlyConfiguredValues(t *testing.T) {
