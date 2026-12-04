@@ -40,6 +40,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
@@ -49,6 +50,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackagestate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/filecontainers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
@@ -62,6 +64,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tokenrevocationrules"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witcoloricon"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
@@ -145,6 +148,12 @@ type AggregatedClient struct {
 	CargoClient                   cargo.Client
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
+	// AdvancedSecurityClient talks to the advsec host of the organisation.
+	AdvancedSecurityClient advancedsecurity.Client
+	// FileContainersClient reads file containers and their items.
+	FileContainersClient filecontainers.Client
+	// TokenRevocationRulesClient talks to the vssps host of the organisation.
+	TokenRevocationRulesClient tokenrevocationrules.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -406,6 +415,10 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 	witColorIconClient := witcoloricon.NewClient(ctx, connection)
 
+	advancedSecurityClient := newAdvancedSecurityClient(authProvider, organizationURL)
+	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
+	fileContainersClient := filecontainers.NewClient(ctx, connection)
+
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
@@ -468,6 +481,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		CargoClient:                   cargoClient,
 		PackageUpstreamingClient:      packageUpstreamingClient,
 		WitColorIconClient:            witColorIconClient,
+		AdvancedSecurityClient:        advancedSecurityClient,
+		FileContainersClient:          fileContainersClient,
+		TokenRevocationRulesClient:    tokenRevocationRulesClient,
 		Ctx:                           ctx,
 	}
 
