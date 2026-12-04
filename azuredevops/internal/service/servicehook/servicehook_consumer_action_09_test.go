@@ -68,7 +68,7 @@ var ca09Cases = []ca09Case{
 func (c ca09Case) serviceInputs() map[string]string {
 	out := map[string]string{}
 	for attrName, value := range c.inputs {
-		if !contains(c.secret, attrName) {
+		if !servicehookConsumerAction09Contains(c.secret, attrName) {
 			out[c.keys[attrName]] = value
 		}
 	}
@@ -84,8 +84,8 @@ func (c ca09Case) requestInputs() map[string]string {
 	return out
 }
 
-// caMap09 builds a string map value from constants.
-func caMap09(m map[string]string) types.Map {
+// servicehookConsumerAction09Map builds a string map value from constants.
+func servicehookConsumerAction09Map(m map[string]string) types.Map {
 	elements := map[string]attr.Value{}
 	for k, v := range m {
 		elements[k] = types.StringValue(v)
@@ -93,7 +93,7 @@ func caMap09(m map[string]string) types.Map {
 	return types.MapValueMust(types.StringType, elements)
 }
 
-func contains(list []string, s string) bool {
+func servicehookConsumerAction09Contains(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {
 			return true
@@ -105,7 +105,7 @@ func contains(list []string, s string) bool {
 func (c ca09Case) planValues() map[string]attr.Value {
 	values := map[string]attr.Value{
 		"id": types.StringUnknown(), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
-		"publisher_inputs": caMap09(map[string]string{"projectId": "11111111-1111-1111-1111-111111111111"}),
+		"publisher_inputs": servicehookConsumerAction09Map(map[string]string{"projectId": "11111111-1111-1111-1111-111111111111"}),
 		"status":           types.StringUnknown(), "resource_version": types.StringUnknown(),
 		"event_description": types.StringUnknown(), "action_description": types.StringUnknown(),
 	}
@@ -288,8 +288,8 @@ func TestUnitConsumerAction09_Delete(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
-// validates09 runs the validators of one attribute against a value.
-func validates09(t *testing.T, newResource func() resource.Resource, attribute, value string) bool {
+// servicehookConsumerAction09Validates runs the validators of one attribute against a value.
+func servicehookConsumerAction09Validates(t *testing.T, newResource func() resource.Resource, attribute, value string) bool {
 	t.Helper()
 	r := newResource().(*consumerActionResource)
 	attrSchema, ok := caSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
@@ -343,7 +343,7 @@ func TestUnitConsumerAction09_Validators(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, validates09(t, tc.newResource, tc.attribute, tc.value))
+			assert.Equal(t, tc.want, servicehookConsumerAction09Validates(t, tc.newResource, tc.attribute, tc.value))
 		})
 	}
 }

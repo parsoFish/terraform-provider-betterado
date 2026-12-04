@@ -23,17 +23,17 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-// hooksFixture is a pair of mocked service hooks clients, one per host.
-type hooksFixture struct {
+// servicehookPublisherHooksFixture is a pair of mocked service hooks clients, one per host.
+type servicehookPublisherHooksFixture struct {
 	org     *azdosdkmocks.MockServicehooksClient
 	release *azdosdkmocks.MockServicehooksClient
 	client  *client.AggregatedClient
 }
 
-func newHooksFixture(t *testing.T, withRelease bool) hooksFixture {
+func servicehookPublisherNewHooksFixture(t *testing.T, withRelease bool) servicehookPublisherHooksFixture {
 	t.Helper()
 	ctrl := gomock.NewController(t)
-	f := hooksFixture{
+	f := servicehookPublisherHooksFixture{
 		org:     azdosdkmocks.NewMockServicehooksClient(ctrl),
 		release: azdosdkmocks.NewMockServicehooksClient(ctrl),
 	}
@@ -44,9 +44,9 @@ func newHooksFixture(t *testing.T, withRelease bool) hooksFixture {
 	return f
 }
 
-// readDataSource runs Read of a data source on a config whose attributes are
+// servicehookPublisherReadDataSource runs Read of a data source on a config whose attributes are
 // null except the ones given, and decodes the state into out.
-func readDataSource(t *testing.T, d datasource.DataSource, values map[string]attr.Value, out interface{}) datasource.ReadResponse {
+func servicehookPublisherReadDataSource(t *testing.T, d datasource.DataSource, values map[string]attr.Value, out interface{}) datasource.ReadResponse {
 	t.Helper()
 	var schemaResp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
@@ -73,7 +73,7 @@ func readDataSource(t *testing.T, d datasource.DataSource, values map[string]att
 	return resp
 }
 
-func publisherWithEvent(id, event string) *servicehooks.Publisher {
+func servicehookPublisherWithEvent(id, event string) *servicehooks.Publisher {
 	input := forminput.InputDescriptor{Id: converter.String("projectId"), Name: converter.String("Project")}
 	return &servicehooks.Publisher{
 		Id:               converter.String(id),
@@ -94,16 +94,16 @@ func TestUnitServicehookPublisher_Metadata(t *testing.T) {
 }
 
 func TestUnitServicehookPublisher_ReadsAnOrganisationPublisherWithItsEvents(t *testing.T) {
-	f := newHooksFixture(t, true)
+	f := servicehookPublisherNewHooksFixture(t, true)
 	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.GetPublisherArgs) (*servicehooks.Publisher, error) {
 			assert.Equal(t, "tfs", *args.PublisherId)
-			return publisherWithEvent("tfs", "git.push"), nil
+			return servicehookPublisherWithEvent("tfs", "git.push"), nil
 		},
 	)
 
 	var model publisherModel
-	resp := readDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("tfs")}, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("tfs")}, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, "tfs", model.ID.ValueString())
 	assert.Equal(t, "Name of tfs", model.Name.ValueString())
@@ -116,54 +116,54 @@ func TestUnitServicehookPublisher_ReadsAnOrganisationPublisherWithItsEvents(t *t
 
 // The organisation host also answers for `rm`, but with no events: the release host serves it.
 func TestUnitServicehookPublisher_AReleasePublisherIsReadFromTheReleaseHost(t *testing.T) {
-	f := newHooksFixture(t, true)
-	f.release.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(publisherWithEvent("rm", "ms.vss-release.release-created-event"), nil)
+	f := servicehookPublisherNewHooksFixture(t, true)
+	f.release.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(servicehookPublisherWithEvent("rm", "ms.vss-release.release-created-event"), nil)
 
 	var model publisherModel
-	resp := readDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("rm")}, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("rm")}, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Len(t, model.SupportedEvents, 1)
 	assert.Equal(t, "ms.vss-release.release-created-event", model.SupportedEvents[0].ID.ValueString())
 }
 
 func TestUnitServicehookPublisher_AnUnknownIDOnTheFirstHostIsAskedOfTheOther(t *testing.T) {
-	f := newHooksFixture(t, true)
+	f := servicehookPublisherNewHooksFixture(t, true)
 	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, caNotFound())
-	f.release.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(publisherWithEvent("other", "e"), nil)
+	f.release.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(servicehookPublisherWithEvent("other", "e"), nil)
 
 	var model publisherModel
-	resp := readDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("other")}, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("other")}, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, "other", model.ID.ValueString())
 }
 
 func TestUnitServicehookPublisher_NotFoundOnBothHostsIsAnError(t *testing.T) {
-	f := newHooksFixture(t, true)
+	f := servicehookPublisherNewHooksFixture(t, true)
 	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, caNotFound())
 	f.release.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, caNotFound())
 
 	var model publisherModel
-	resp := readDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("nonesuch")}, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("nonesuch")}, &model)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Equal(t, "Publisher not found", resp.Diagnostics.Errors()[0].Summary())
 }
 
 func TestUnitServicehookPublisher_AnotherErrorIsReturnedNotTreatedAsGone(t *testing.T) {
-	f := newHooksFixture(t, true)
+	f := servicehookPublisherNewHooksFixture(t, true)
 	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, errors.New("503 unavailable"))
 
 	var model publisherModel
-	resp := readDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("tfs")}, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("tfs")}, &model)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Equal(t, "Read error", resp.Diagnostics.Errors()[0].Summary())
 }
 
 func TestUnitServicehookPublisher_WithoutAReleaseClientOnlyTheOrganisationHostIsAsked(t *testing.T) {
-	f := newHooksFixture(t, false)
-	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(publisherWithEvent("rm", "e"), nil)
+	f := servicehookPublisherNewHooksFixture(t, false)
+	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(servicehookPublisherWithEvent("rm", "e"), nil)
 
 	var model publisherModel
-	resp := readDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("rm")}, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("rm")}, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
@@ -195,7 +195,7 @@ func TestUnitServicehookPublisher_Configure(t *testing.T) {
 	assert.NotNil(t, d.client)
 }
 
-func subscriptionWith(id, publisher, consumer string, status servicehooks.SubscriptionStatus, publisherInputs, consumerInputs map[string]string) servicehooks.Subscription {
+func servicehookPublisherSubscriptionWith(id, publisher, consumer string, status servicehooks.SubscriptionStatus, publisherInputs, consumerInputs map[string]string) servicehooks.Subscription {
 	subID := uuid.MustParse(id)
 	return servicehooks.Subscription{
 		Id: &subID, PublisherId: converter.String(publisher), EventType: converter.String("git.push"),
@@ -206,9 +206,9 @@ func subscriptionWith(id, publisher, consumer string, status servicehooks.Subscr
 }
 
 const (
-	subA = "11111111-1111-4111-8111-111111111111"
-	subB = "22222222-2222-4222-8222-222222222222"
-	subC = "33333333-3333-4333-8333-333333333333"
+	servicehookPublisherSubA = "11111111-1111-4111-8111-111111111111"
+	servicehookPublisherSubB = "22222222-2222-4222-8222-222222222222"
+	servicehookPublisherSubC = "33333333-3333-4333-8333-333333333333"
 )
 
 func TestUnitServicehookSubscriptions_Metadata(t *testing.T) {
@@ -218,7 +218,7 @@ func TestUnitServicehookSubscriptions_Metadata(t *testing.T) {
 }
 
 func TestUnitServicehookSubscriptions_WithoutFiltersBothHostsAreMergedOrderedByID(t *testing.T) {
-	f := newHooksFixture(t, true)
+	f := servicehookPublisherNewHooksFixture(t, true)
 	enabled := servicehooks.SubscriptionStatusValues.Enabled
 	f.org.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.ListSubscriptionsArgs) (*[]servicehooks.Subscription, error) {
@@ -227,21 +227,21 @@ func TestUnitServicehookSubscriptions_WithoutFiltersBothHostsAreMergedOrderedByI
 			assert.Nil(t, args.ConsumerId)
 			assert.Nil(t, args.ConsumerActionId)
 			return &[]servicehooks.Subscription{
-				subscriptionWith(subC, "tfs", "webHooks", enabled, map[string]string{"projectId": "p"}, map[string]string{"url": "https://c.example"}),
-				subscriptionWith(subA, "tfs", "slack", enabled, nil, map[string]string{"url": "https://a.example", "empty": ""}),
+				servicehookPublisherSubscriptionWith(servicehookPublisherSubC, "tfs", "webHooks", enabled, map[string]string{"projectId": "p"}, map[string]string{"url": "https://c.example"}),
+				servicehookPublisherSubscriptionWith(servicehookPublisherSubA, "tfs", "slack", enabled, nil, map[string]string{"url": "https://a.example", "empty": ""}),
 			}, nil
 		},
 	)
 	f.release.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Subscription{
-		subscriptionWith(subB, "rm", "webHooks", enabled, nil, nil),
-		subscriptionWith(subA, "tfs", "slack", enabled, nil, nil), // a duplicate: the organisation host wins
+		servicehookPublisherSubscriptionWith(servicehookPublisherSubB, "rm", "webHooks", enabled, nil, nil),
+		servicehookPublisherSubscriptionWith(servicehookPublisherSubA, "tfs", "slack", enabled, nil, nil), // a duplicate: the organisation host wins
 	}, nil)
 
 	var model subscriptionsDataModel
-	resp := readDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, nil, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, nil, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Len(t, model.Subscriptions, 3)
-	assert.Equal(t, []string{subA, subB, subC}, []string{
+	assert.Equal(t, []string{servicehookPublisherSubA, servicehookPublisherSubB, servicehookPublisherSubC}, []string{
 		model.Subscriptions[0].ID.ValueString(), model.Subscriptions[1].ID.ValueString(), model.Subscriptions[2].ID.ValueString(),
 	})
 	assert.NotEmpty(t, model.ID.ValueString())
@@ -259,7 +259,7 @@ func TestUnitServicehookSubscriptions_WithoutFiltersBothHostsAreMergedOrderedByI
 }
 
 func TestUnitServicehookSubscriptions_FiltersAreSentToTheServiceAndAPublisherNarrowsTheHost(t *testing.T) {
-	f := newHooksFixture(t, true)
+	f := servicehookPublisherNewHooksFixture(t, true)
 	// `tfs` is served by the organisation host alone: the release host is not asked.
 	f.org.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.ListSubscriptionsArgs) (*[]servicehooks.Subscription, error) {
@@ -272,7 +272,7 @@ func TestUnitServicehookSubscriptions_FiltersAreSentToTheServiceAndAPublisherNar
 	)
 
 	var model subscriptionsDataModel
-	resp := readDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, map[string]attr.Value{
+	resp := servicehookPublisherReadDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, map[string]attr.Value{
 		"publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
 		"consumer_id": types.StringValue("webHooks"), "consumer_action_id": types.StringValue("httpRequest"),
 	}, &model)
@@ -282,25 +282,25 @@ func TestUnitServicehookSubscriptions_FiltersAreSentToTheServiceAndAPublisherNar
 }
 
 func TestUnitServicehookSubscriptions_AReleasePublisherIsListedFromTheReleaseHost(t *testing.T) {
-	f := newHooksFixture(t, true)
+	f := servicehookPublisherNewHooksFixture(t, true)
 	enabled := servicehooks.SubscriptionStatusValues.Enabled
 	f.release.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Subscription{
-		subscriptionWith(subB, "rm", "webHooks", enabled, nil, nil),
+		servicehookPublisherSubscriptionWith(servicehookPublisherSubB, "rm", "webHooks", enabled, nil, nil),
 	}, nil)
 
 	var model subscriptionsDataModel
-	resp := readDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, map[string]attr.Value{"publisher_id": types.StringValue("rm")}, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, map[string]attr.Value{"publisher_id": types.StringValue("rm")}, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Len(t, model.Subscriptions, 1)
 }
 
 func TestUnitServicehookSubscriptions_StatusAndInputFiltersApplyToWhatTheServiceReturns(t *testing.T) {
-	f := newHooksFixture(t, false)
+	f := servicehookPublisherNewHooksFixture(t, false)
 	enabled, disabled := servicehooks.SubscriptionStatusValues.Enabled, servicehooks.SubscriptionStatusValues.DisabledByUser
 	listing := &[]servicehooks.Subscription{
-		subscriptionWith(subA, "tfs", "webHooks", enabled, map[string]string{"projectId": "p1", "branch": "main"}, map[string]string{"url": "https://a.example"}),
-		subscriptionWith(subB, "tfs", "webHooks", disabled, map[string]string{"projectId": "p1"}, map[string]string{"url": "https://b.example"}),
-		subscriptionWith(subC, "tfs", "webHooks", enabled, map[string]string{"projectId": "p2"}, map[string]string{"url": "https://c.example"}),
+		servicehookPublisherSubscriptionWith(servicehookPublisherSubA, "tfs", "webHooks", enabled, map[string]string{"projectId": "p1", "branch": "main"}, map[string]string{"url": "https://a.example"}),
+		servicehookPublisherSubscriptionWith(servicehookPublisherSubB, "tfs", "webHooks", disabled, map[string]string{"projectId": "p1"}, map[string]string{"url": "https://b.example"}),
+		servicehookPublisherSubscriptionWith(servicehookPublisherSubC, "tfs", "webHooks", enabled, map[string]string{"projectId": "p2"}, map[string]string{"url": "https://c.example"}),
 	}
 	ids := func(m subscriptionsDataModel) []string {
 		var out []string
@@ -312,50 +312,50 @@ func TestUnitServicehookSubscriptions_StatusAndInputFiltersApplyToWhatTheService
 	run := func(t *testing.T, values map[string]attr.Value) []string {
 		f.org.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).Return(listing, nil)
 		var model subscriptionsDataModel
-		resp := readDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, values, &model)
+		resp := servicehookPublisherReadDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, values, &model)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		return ids(model)
 	}
 
 	t.Run("status", func(t *testing.T) {
-		assert.Equal(t, []string{subB}, run(t, map[string]attr.Value{"status": types.StringValue("disabledByUser")}))
+		assert.Equal(t, []string{servicehookPublisherSubB}, run(t, map[string]attr.Value{"status": types.StringValue("disabledByUser")}))
 	})
 	t.Run("publisher input", func(t *testing.T) {
-		assert.Equal(t, []string{subA, subB}, run(t, map[string]attr.Value{"publisher_inputs": caMap09(map[string]string{"projectId": "p1"})}))
+		assert.Equal(t, []string{servicehookPublisherSubA, servicehookPublisherSubB}, run(t, map[string]attr.Value{"publisher_inputs": servicehookConsumerAction09Map(map[string]string{"projectId": "p1"})}))
 	})
 	t.Run("every publisher input must match", func(t *testing.T) {
-		assert.Equal(t, []string{subA}, run(t, map[string]attr.Value{"publisher_inputs": caMap09(map[string]string{"projectId": "p1", "branch": "main"})}))
+		assert.Equal(t, []string{servicehookPublisherSubA}, run(t, map[string]attr.Value{"publisher_inputs": servicehookConsumerAction09Map(map[string]string{"projectId": "p1", "branch": "main"})}))
 	})
 	t.Run("consumer input", func(t *testing.T) {
-		assert.Equal(t, []string{subC}, run(t, map[string]attr.Value{"consumer_inputs": caMap09(map[string]string{"url": "https://c.example"})}))
+		assert.Equal(t, []string{servicehookPublisherSubC}, run(t, map[string]attr.Value{"consumer_inputs": servicehookConsumerAction09Map(map[string]string{"url": "https://c.example"})}))
 	})
 	t.Run("an input a subscription lacks does not match", func(t *testing.T) {
-		assert.Empty(t, run(t, map[string]attr.Value{"consumer_inputs": caMap09(map[string]string{"nope": "x"})}))
+		assert.Empty(t, run(t, map[string]attr.Value{"consumer_inputs": servicehookConsumerAction09Map(map[string]string{"nope": "x"})}))
 	})
 	t.Run("filters combine", func(t *testing.T) {
-		assert.Equal(t, []string{subA}, run(t, map[string]attr.Value{
-			"status": types.StringValue("enabled"), "publisher_inputs": caMap09(map[string]string{"projectId": "p1"}),
+		assert.Equal(t, []string{servicehookPublisherSubA}, run(t, map[string]attr.Value{
+			"status": types.StringValue("enabled"), "publisher_inputs": servicehookConsumerAction09Map(map[string]string{"projectId": "p1"}),
 		}))
 	})
 }
 
 func TestUnitServicehookSubscriptions_ListErrorIsReturned(t *testing.T) {
-	f := newHooksFixture(t, true)
+	f := servicehookPublisherNewHooksFixture(t, true)
 	f.org.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).Return(nil, errors.New("503 unavailable"))
 
 	var model subscriptionsDataModel
-	resp := readDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, nil, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, nil, &model)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "503 unavailable")
 }
 
 func TestUnitServicehookSubscriptions_AReleaseHostErrorIsReturned(t *testing.T) {
-	f := newHooksFixture(t, true)
+	f := servicehookPublisherNewHooksFixture(t, true)
 	f.org.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Subscription{}, nil)
 	f.release.EXPECT().ListSubscriptions(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	var model subscriptionsDataModel
-	resp := readDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, nil, &model)
+	resp := servicehookPublisherReadDataSource(t, &servicehookSubscriptionsDataSource{client: f.client}, nil, &model)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "release host")
 }
