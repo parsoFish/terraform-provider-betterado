@@ -3,11 +3,14 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -29,6 +32,13 @@ func TestAccWorkitemtrackingprocessLists_DataSource_All(t *testing.T) {
 		},
 		Steps: []resource.TestStep{
 			{
+				// The listing endpoint lags a write: create the picklist alone and
+				// wait until the service lists it, so the data source read in the
+				// next step does not race the service.
+				Config: hclDataSourceListsFixture(listName),
+				Check:  waitForListInListing(resNode),
+			},
+			{
 				Config: hclDataSourceLists(listName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
@@ -46,7 +56,7 @@ func TestAccWorkitemtrackingprocessLists_DataSource_All(t *testing.T) {
 	})
 }
 
-func hclDataSourceLists(name string) string {
+func hclDataSourceListsFixture(name string) string {
 	return fmt.Sprintf(`
 resource "betterado_workitemtrackingprocess_list" "test" {
   name         = "%s"
@@ -54,11 +64,61 @@ resource "betterado_workitemtrackingprocess_list" "test" {
   items        = ["1", "2"]
   is_suggested = true
 }
+`, name)
+}
 
+func hclDataSourceLists(name string) string {
+	return hclDataSourceListsFixture(name) + `
 data "betterado_workitemtrackingprocess_lists" "all" {
   depends_on = [betterado_workitemtrackingprocess_list.test]
 }
-`, name)
+`
+}
+
+const (
+	listsListingTimeout  = 5 * time.Minute
+	listsListingInterval = 5 * time.Second
+)
+
+// waitForListInListing polls the picklist listing until it includes the
+// picklist created by resNode, failing with a clear error on timeout. The
+// listing endpoint is eventually consistent and can stay empty for a while
+// after a picklist is created.
+func waitForListInListing(resNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[resNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", resNode)
+		}
+		want, err := uuid.Parse(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("%s id %q: %w", resNode, res.Primary.ID, err)
+		}
+		agg, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(agg.Ctx, listsListingTimeout)
+		defer cancel()
+		for {
+			metadata, err := agg.WorkItemTrackingProcessClient.GetListsMetadata(ctx, workitemtrackingprocess.GetListsMetadataArgs{})
+			if err != nil {
+				return fmt.Errorf("listing picklists: %w", err)
+			}
+			if metadata != nil {
+				for _, m := range *metadata {
+					if m.Id != nil && *m.Id == want {
+						return nil
+					}
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return fmt.Errorf("picklist %s did not appear in the listing within %s", want, listsListingTimeout)
+			case <-time.After(listsListingInterval):
+			}
+		}
+	}
 }
 
 // checkListsContains asserts the picklist created by resNode appears in the
