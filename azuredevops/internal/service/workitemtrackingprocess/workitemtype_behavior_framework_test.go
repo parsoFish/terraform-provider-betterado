@@ -76,7 +76,7 @@ func witTypeBehaviorTestCreate(t *testing.T, r resource.Resource, isDefault tfty
 	return resp
 }
 
-func TestUnitWitTypeBehaviorResource_CreateBuildsStateFromWriteResponse(t *testing.T) {
+func TestUnitWitTypeBehaviorResource_CreateWaitsForReadsToAgree(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
 	mock.EXPECT().AddBehaviorToWorkItemType(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -87,8 +87,10 @@ func TestUnitWitTypeBehaviorResource_CreateBuildsStateFromWriteResponse(t *testi
 			require.NotNil(t, args.Behavior.IsDefault)
 			assert.True(t, *args.Behavior.IsDefault)
 			return witTypeBehaviorTestAPI(true), nil
-		})
-	// No Get: the write response carries the whole association.
+		},
+	)
+	// The plan names is_default, so Create waits for reads to agree with the write.
+	mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil).Times(witTypeBehaviorConsecutiveReads)
 	r := newWitTypeBehaviorTestResource(t, mock)
 
 	resp := witTypeBehaviorTestCreate(t, r, tftypes.NewValue(tftypes.Bool, true))
@@ -107,7 +109,9 @@ func TestUnitWitTypeBehaviorResource_CreateOmitsUnsetIsDefault(t *testing.T) {
 		func(_ context.Context, args workitemtrackingprocess.AddBehaviorToWorkItemTypeArgs) (*workitemtrackingprocess.WorkItemTypeBehavior, error) {
 			assert.Nil(t, args.Behavior.IsDefault, "an unset is_default must not be sent")
 			return witTypeBehaviorTestAPI(false), nil
-		})
+		},
+	)
+	// No Get: the plan does not name is_default, so the write response is the state.
 	r := newWitTypeBehaviorTestResource(t, mock)
 
 	resp := witTypeBehaviorTestCreate(t, r, tftypes.NewValue(tftypes.Bool, tftypes.UnknownValue))
@@ -124,13 +128,50 @@ func TestUnitWitTypeBehaviorResource_CreateSurvivesStaleRead(t *testing.T) {
 	gomock.InOrder(
 		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(nil, notFoundErr()),
 		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(false), nil),
-		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil),
+		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil).Times(witTypeBehaviorConsecutiveReads),
 	)
 	r := newWitTypeBehaviorTestResource(t, mock)
 
 	resp := witTypeBehaviorTestCreate(t, r, tftypes.NewValue(tftypes.Bool, true))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.True(t, witTypeBehaviorTestModel(t, resp.State).IsDefault.ValueBool(), "state must reflect the write, not the stale read")
+}
+
+// The write response can say true while the first reads still serve false; a
+// single agreeing read followed by a stale one must not end the wait.
+func TestUnitWitTypeBehaviorResource_CreateIgnoresStaleReadAfterWriteResponse(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
+	mock.EXPECT().AddBehaviorToWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil)
+	gomock.InOrder(
+		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(false), nil),
+		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil),
+		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(false), nil),
+		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil).Times(witTypeBehaviorConsecutiveReads),
+	)
+	r := newWitTypeBehaviorTestResource(t, mock)
+
+	resp := witTypeBehaviorTestCreate(t, r, tftypes.NewValue(tftypes.Bool, true))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.True(t, witTypeBehaviorTestModel(t, resp.State).IsDefault.ValueBool())
+}
+
+// A read that never agrees is a clear error, and the association the write did
+// create stays in state (tainted by Terraform) rather than being orphaned.
+func TestUnitWitTypeBehaviorResource_CreatePollTimeoutKeepsAssociationInState(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
+	mock.EXPECT().AddBehaviorToWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil)
+	mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(false), nil).AnyTimes()
+	r := newWitTypeBehaviorTestResource(t, mock)
+	prev := witTypeBehaviorPollTimeout
+	witTypeBehaviorPollTimeout = 0
+	t.Cleanup(func() { witTypeBehaviorPollTimeout = prev })
+
+	resp := witTypeBehaviorTestCreate(t, r, tftypes.NewValue(tftypes.Bool, true))
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "timed out")
+	assert.False(t, resp.State.Raw.IsNull(), "the created association must stay in state")
 }
 
 func TestUnitWitTypeBehaviorResource_CreateErrorIsReported(t *testing.T) {
@@ -173,7 +214,8 @@ func TestUnitWitTypeBehaviorResource_ReadFlattensDrift(t *testing.T) {
 			got := witTypeBehaviorTestAPI(true)
 			got.IsLegacyDefault = boolPtr(true)
 			return got, nil
-		})
+		},
+	)
 	r := newWitTypeBehaviorTestResource(t, mock)
 
 	resp := witTypeBehaviorTestRead(t, r)
@@ -231,7 +273,9 @@ func TestUnitWitTypeBehaviorResource_UpdateSendsIsDefault(t *testing.T) {
 			require.NotNil(t, args.Behavior.IsDefault)
 			assert.True(t, *args.Behavior.IsDefault)
 			return witTypeBehaviorTestAPI(true), nil
-		})
+		},
+	)
+	mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil).Times(witTypeBehaviorConsecutiveReads)
 	r := newWitTypeBehaviorTestResource(t, mock)
 
 	resp := witTypeBehaviorTestUpdate(t, r, true)
@@ -246,7 +290,7 @@ func TestUnitWitTypeBehaviorResource_UpdateSurvivesStaleRead(t *testing.T) {
 	mock.EXPECT().UpdateBehaviorToWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(false), nil)
 	gomock.InOrder(
 		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(false), nil),
-		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil),
+		mock.EXPECT().GetBehaviorForWorkItemType(gomock.Any(), gomock.Any()).Return(witTypeBehaviorTestAPI(true), nil).Times(witTypeBehaviorConsecutiveReads),
 	)
 	r := newWitTypeBehaviorTestResource(t, mock)
 
@@ -282,7 +326,8 @@ func TestUnitWitTypeBehaviorResource_Delete(t *testing.T) {
 			assert.Equal(t, witTypeBehaviorTestWIT, *args.WitRefNameForBehaviors)
 			assert.Equal(t, witTypeBehaviorTestBehavior, *args.BehaviorRefName)
 			return nil
-		})
+		},
+	)
 	r := newWitTypeBehaviorTestResource(t, mock)
 	require.False(t, witTypeBehaviorTestDelete(t, r).Diagnostics.HasError())
 }

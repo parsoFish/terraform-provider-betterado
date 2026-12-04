@@ -156,6 +156,18 @@ func witTypeBehaviorBody(key witTypeBehaviorKey, isDefault types.Bool) *workitem
 	return body
 }
 
+// witTypeBehaviorNeedsRead reports whether state must come from a settled read
+// rather than from the write response: when the response is incomplete, or when
+// the plan names a default flag, because the service can serve the old flag
+// to a read issued straight after the write and the apply must not finish
+// until reads agree with what was written.
+func witTypeBehaviorNeedsRead(written *workitemtrackingprocess.WorkItemTypeBehavior, isDefault types.Bool) bool {
+	if written == nil || written.Behavior == nil || written.Behavior.Id == nil || written.IsDefault == nil {
+		return true
+	}
+	return !isDefault.IsNull() && !isDefault.IsUnknown()
+}
+
 // applyWitTypeBehavior stores the API association in the model.
 func applyWitTypeBehavior(m *workItemTypeBehaviorResourceModel, key witTypeBehaviorKey, b *workitemtrackingprocess.WorkItemTypeBehavior) {
 	v := flattenWitTypeBehavior(b, key.behavior)
@@ -169,11 +181,16 @@ func applyWitTypeBehavior(m *workItemTypeBehaviorResourceModel, key witTypeBehav
 	m.URL = v.url
 }
 
+// witTypeBehaviorConsecutiveReads is how many reads in a row must agree with
+// the write before it counts as visible: the service answers a read issued
+// straight after a write from a replica that can still hold the old flag, and
+// a single agreeing read can be followed by a stale one.
+const witTypeBehaviorConsecutiveReads = 2
+
 // witTypeBehaviorSettled polls the association until the service serves it with
-// the wanted default flag. The write response is used when it already carries
-// everything; the poll is the fallback for a write that returned no body.
+// the wanted default flag (any flag when wantDefault is null or unknown).
 func (r *workItemTypeBehaviorResource) witTypeBehaviorSettled(ctx context.Context, key witTypeBehaviorKey, wantDefault types.Bool) (*workitemtrackingprocess.WorkItemTypeBehavior, error) {
-	res, err := pollUntilConsistent(ctx, witTypeBehaviorPollTimeout, witTypeBehaviorPollInterval, 1, func() (interface{}, string, error) {
+	res, err := pollUntilConsistent(ctx, witTypeBehaviorPollTimeout, witTypeBehaviorPollInterval, witTypeBehaviorConsecutiveReads, func() (interface{}, string, error) {
 		got, err := r.client.WorkItemTrackingProcessClient.GetBehaviorForWorkItemType(ctx, key.getArgs())
 		if err != nil {
 			if utils.ResponseWasNotFound(err) {
@@ -220,12 +237,16 @@ func (r *workItemTypeBehaviorResource) Create(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("adding behavior %s to work item type %s of process %s: %s", key.behavior, key.workItemType, key.processID, err))
 		return
 	}
-	if created == nil || created.Behavior == nil || created.Behavior.Id == nil || created.IsDefault == nil {
-		created, err = r.witTypeBehaviorSettled(ctx, key, plan.IsDefault)
-		if err != nil {
-			resp.Diagnostics.AddError("Create error", fmt.Sprintf("waiting for behavior %s on work item type %s of process %s: %s", key.behavior, key.workItemType, key.processID, err))
+	if witTypeBehaviorNeedsRead(created, plan.IsDefault) {
+		settled, settleErr := r.witTypeBehaviorSettled(ctx, key, plan.IsDefault)
+		if settleErr != nil {
+			// The association exists: record it so Terraform taints it instead of orphaning it.
+			applyWitTypeBehavior(&plan, key, created)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+			resp.Diagnostics.AddError("Create error", fmt.Sprintf("waiting for behavior %s on work item type %s of process %s: %s", key.behavior, key.workItemType, key.processID, settleErr))
 			return
 		}
+		created = settled
 	}
 
 	applyWitTypeBehavior(&plan, key, created)
@@ -283,7 +304,7 @@ func (r *workItemTypeBehaviorResource) Update(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating behavior %s of work item type %s in process %s: %s", key.behavior, key.workItemType, key.processID, err))
 		return
 	}
-	if updated == nil || updated.IsDefault == nil || (!plan.IsDefault.IsUnknown() && !plan.IsDefault.IsNull() && *updated.IsDefault != plan.IsDefault.ValueBool()) {
+	if witTypeBehaviorNeedsRead(updated, plan.IsDefault) {
 		updated, err = r.witTypeBehaviorSettled(ctx, key, plan.IsDefault)
 		if err != nil {
 			resp.Diagnostics.AddError("Update error", fmt.Sprintf("waiting for behavior %s on work item type %s of process %s: %s", key.behavior, key.workItemType, key.processID, err))
