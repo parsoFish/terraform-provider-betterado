@@ -28,6 +28,12 @@ func TestAccIdentityMemberOfDataSource_basic(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkGroupDestroyed,
 		Steps: []resource.TestStep{
+			// The groups first: the data sources must not read before the service
+			// reflects the membership (it is eventually consistent after a write).
+			{
+				Config: hclIdentityMembershipFixture(containerName, memberName, otherName),
+				Check:  identityAccCheckMembershipVisible("betterado_group.container", "betterado_group.member"),
+			},
 			{
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(

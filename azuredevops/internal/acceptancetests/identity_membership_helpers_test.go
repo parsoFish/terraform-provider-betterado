@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -138,4 +139,60 @@ func identityAccCaptureEvidence(label, groupNode string) func(*terraform.State) 
 		_ = testutils.CaptureLiveEvidence(label, url, found)
 		return nil
 	}
+}
+
+// identityAccCheckMembershipVisible waits, bounded, until both membership
+// routes report that the member group belongs to the container group. The
+// service is eventually consistent after a membership write; a data source read
+// issued straight after it can still answer the old membership.
+func identityAccCheckMembershipVisible(containerNode, memberNode string) func(*terraform.State) error {
+	return func(s *terraform.State) error {
+		container, ok := s.RootModule().Resources[containerNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", containerNode)
+		}
+		member, ok := s.RootModule().Resources[memberNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", memberNode)
+		}
+		containerID := container.Primary.Attributes["origin_id"]
+		memberID := member.Primary.Attributes["origin_id"]
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the ADO client: %v", err)
+		}
+		var lastErr error
+		for attempt := 0; attempt < identityMembershipAccAttempts; attempt++ {
+			lastErr = identityAccMembershipVisibleOnce(clients, containerID, memberID)
+			if lastErr == nil {
+				return nil
+			}
+			time.Sleep(identityMembershipAccInterval)
+		}
+		return fmt.Errorf("the membership of %s in %s is not visible through the Identity API: %v", memberID, containerID, lastErr)
+	}
+}
+
+func identityAccMembershipVisibleOnce(clients *client.AggregatedClient, containerID, memberID string) error {
+	asMember, err := clients.IdentityClient.ReadMember(clients.Ctx, identity.ReadMemberArgs{
+		ContainerId: converter.String(containerID),
+		MemberId:    converter.String(memberID),
+	})
+	if err != nil {
+		return err
+	}
+	if asMember == nil || *asMember == "" {
+		return fmt.Errorf("members route does not list %s in %s yet", memberID, containerID)
+	}
+	asContainer, err := clients.IdentityClient.ReadMemberOf(clients.Ctx, identity.ReadMemberOfArgs{
+		MemberId:    converter.String(memberID),
+		ContainerId: converter.String(containerID),
+	})
+	if err != nil {
+		return err
+	}
+	if asContainer == nil || *asContainer == "" {
+		return fmt.Errorf("membersOf route does not list %s in %s yet", containerID, memberID)
+	}
+	return nil
 }
