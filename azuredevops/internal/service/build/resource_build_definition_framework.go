@@ -12,7 +12,6 @@ package build
 //
 // Deliberately deferred subtrees (NOT migrated to this framework schema):
 //   - variable_groups  — complex int-set; documented in docs/build-gap-matrix.md
-//   - jobs             — large nested block (OtherGit only); documented in docs/build-gap-matrix.md
 //   - schedules        — complex nested with timezone list; documented in docs/build-gap-matrix.md
 //   - features (top-level list) — skip_first_run is promoted to a top-level bool attribute here
 
@@ -129,6 +128,8 @@ type buildDefinitionModel struct {
 	CITrigger             types.List   `tfsdk:"ci_trigger"`
 	PullRequestTrigger    types.List   `tfsdk:"pull_request_trigger"`
 
+	Jobs                      types.List   `tfsdk:"jobs"`
+	LatestBuild               types.Object `tfsdk:"latest_build"`
 	Description               types.String `tfsdk:"description"`
 	BuildNumberFormat         types.String `tfsdk:"build_number_format"`
 	BadgeEnabled              types.Bool   `tfsdk:"badge_enabled"`
@@ -187,6 +188,17 @@ func (r *BuildDefinitionResource) Configure(_ context.Context, req resource.Conf
 // ValidateConfig enforces cross-attribute constraints that cannot be expressed
 // as individual attribute validators (ConflictsWith-equivalent).
 func (r *BuildDefinitionResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var jobs types.List
+	var ymlPath types.String
+	if d := req.Config.GetAttribute(ctx, path.Root("jobs"), &jobs); !d.HasError() {
+		// A configuration without a repository block leaves ymlPath null; the repository block's own
+		// validator reports the missing block.
+		if d := req.Config.GetAttribute(ctx, path.Root("repository").AtListIndex(0).AtName("yml_path"), &ymlPath); d.HasError() {
+			ymlPath = types.StringNull()
+		}
+		resp.Diagnostics.Append(bdFwValidateJobs(ctx, jobs, ymlPath)...)
+	}
+
 	// AC3: repository.github_enterprise_url and repository.url are mutually exclusive.
 	// Fetch both values from the nested repository block.
 	var gheURL types.String
@@ -246,7 +258,19 @@ func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	model.ID = types.StringValue(strconv.Itoa(*created.Id))
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Create error", "the service returned no build definition id")
+		return
+	}
+
+	// State comes from the write's own response, never from a read straight after it: the service
+	// is eventually consistent and a read can still return the previous revision.
+	if flattenErr := flattenBdFwDefinition(ctx, created, projectID, &model); flattenErr != nil {
+		resp.Diagnostics.AddError("Create error", fmt.Sprintf("reading the created build definition: %s", flattenErr))
+		return
+	}
+	// A new definition has no builds; the next refresh reports any the first run queues.
+	model.LatestBuild = types.ObjectNull(bdFwLatestBuildObjType.AttrTypes)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -286,13 +310,6 @@ func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.Creat
 			)
 		}
 	}
-
-	// Read back to populate computed fields.
-	if readErr := r.readIntoModel(ctx, model.ID.ValueString(), projectID, &model, resp.State.RemoveResource); readErr != nil {
-		resp.Diagnostics.AddError("Read-after-create error", readErr.Error())
-		return
-	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
 // ── Read ─────────────────────────────────────────────────────────────────────
@@ -355,16 +372,21 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
-	if updateErr := updateBdFwDefinition(r.client.Ctx, r.client.BuildClient, projectID, defID, def); updateErr != nil {
+	updated, updateErr := updateBdFwDefinition(r.client.Ctx, r.client.BuildClient, projectID, defID, def)
+	if updateErr != nil {
 		resp.Diagnostics.AddError("Update error", updateErr.Error())
 		return
 	}
 
+	// State comes from the write's own response, never from a read straight after it: the service
+	// is eventually consistent and a read can still return the previous revision.
 	plan.ID = state.ID
-	if readErr := r.readIntoModel(ctx, defIDStr, projectID, &plan, resp.State.RemoveResource); readErr != nil {
-		resp.Diagnostics.AddError("Read-after-update error", readErr.Error())
+	if flattenErr := flattenBdFwDefinition(ctx, updated, projectID, &plan); flattenErr != nil {
+		resp.Diagnostics.AddError("Update error", fmt.Sprintf("reading the updated build definition: %s", flattenErr))
 		return
 	}
+	// latest_build is only returned by a read; an update does not change it.
+	plan.LatestBuild = state.LatestBuild
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -446,23 +468,34 @@ func isStaleDefinitionError(err error) bool {
 // updateBdFwDefinition submits the definition. A stale revision is the one error worth retrying:
 // it re-reads the current revision and resubmits once. Every other error (validation,
 // permissions) is returned untouched.
-func updateBdFwDefinition(ctx context.Context, c build.Client, projectID string, defID int, def *build.BuildDefinition) error {
-	_, err := c.UpdateDefinition(ctx, build.UpdateDefinitionArgs{Definition: def, Project: &projectID, DefinitionId: &defID})
+//
+// It returns the definition the service reports for the write.
+func updateBdFwDefinition(ctx context.Context, c build.Client, projectID string, defID int, def *build.BuildDefinition) (*build.BuildDefinition, error) {
+	updated, err := c.UpdateDefinition(ctx, build.UpdateDefinitionArgs{Definition: def, Project: &projectID, DefinitionId: &defID})
 	if err == nil {
-		return nil
+		return checkBdFwWriteResponse(updated)
 	}
 	if !isStaleDefinitionError(err) {
-		return fmt.Errorf("updating build definition: %w", err)
+		return nil, fmt.Errorf("updating build definition: %w", err)
 	}
 	current, readErr := c.GetDefinition(ctx, build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
 	if readErr != nil {
-		return fmt.Errorf("re-reading for stale-revision retry: %w", readErr)
+		return nil, fmt.Errorf("re-reading for stale-revision retry: %w", readErr)
 	}
 	if current.Revision != nil {
 		def.Revision = current.Revision
 	}
-	if _, retryErr := c.UpdateDefinition(ctx, build.UpdateDefinitionArgs{Definition: def, Project: &projectID, DefinitionId: &defID}); retryErr != nil {
-		return fmt.Errorf("updating build definition after revision refresh: %w", retryErr)
+	updated, retryErr := c.UpdateDefinition(ctx, build.UpdateDefinitionArgs{Definition: def, Project: &projectID, DefinitionId: &defID})
+	if retryErr != nil {
+		return nil, fmt.Errorf("updating build definition after revision refresh: %w", retryErr)
 	}
-	return nil
+	return checkBdFwWriteResponse(updated)
+}
+
+// checkBdFwWriteResponse rejects a write that returned no definition to build state from.
+func checkBdFwWriteResponse(def *build.BuildDefinition) (*build.BuildDefinition, error) {
+	if def == nil || def.Id == nil {
+		return nil, fmt.Errorf("the service returned no build definition for the update")
+	}
+	return def, nil
 }

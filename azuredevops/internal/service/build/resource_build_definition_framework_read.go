@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 var (
@@ -63,6 +64,8 @@ func (r *BuildDefinitionResource) readIntoModel(
 	def, apiErr := r.client.BuildClient.GetDefinition(r.client.Ctx, build.GetDefinitionArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
+		// latestBuild is only returned on request.
+		IncludeLatestBuilds: converter.Bool(true),
 	})
 	if apiErr != nil {
 		if utils.ResponseWasNotFound(apiErr) {
@@ -71,7 +74,15 @@ func (r *BuildDefinitionResource) readIntoModel(
 		}
 		return fmt.Errorf("reading build definition (id: %s): %w", defIDStr, apiErr)
 	}
-	return flattenBdFwDefinition(ctx, def, projectID, model)
+	if err := flattenBdFwDefinition(ctx, def, projectID, model); err != nil {
+		return err
+	}
+	latest, err := flattenBdFwLatestBuild(def.LatestBuild)
+	if err != nil {
+		return err
+	}
+	model.LatestBuild = latest
+	return nil
 }
 
 // flattenBdFwDefinition maps an API definition onto the model.
@@ -118,6 +129,12 @@ func flattenBdFwDefinition(ctx context.Context, def *build.BuildDefinition, proj
 	model.Variable = varSet
 
 	model.AgentSpecification = bdFwAgentSpecFromProcess(def.Process, model.AgentSpecification)
+
+	jobs, err := flattenBdFwJobs(ctx, def.Process, model.Jobs)
+	if err != nil {
+		return fmt.Errorf("parsing the process phases of the API response: %w", err)
+	}
+	model.Jobs = jobs
 
 	if err := flattenBdFwExtras(ctx, def, model); err != nil {
 		return err

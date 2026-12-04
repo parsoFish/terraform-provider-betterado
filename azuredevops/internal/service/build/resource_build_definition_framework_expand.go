@@ -28,6 +28,11 @@ func (r *BuildDefinitionResource) expandBuildDefinitionFw(ctx context.Context, m
 	}
 	repo := repos[0]
 
+	phases, err := bdFwExpandJobs(ctx, model.Jobs)
+	if err != nil {
+		return nil, err
+	}
+
 	repoID := repo.RepoID.ValueString()
 	repoType := repo.RepoType.ValueString()
 	repoURL := repo.URL.ValueString()
@@ -74,7 +79,7 @@ func (r *BuildDefinitionResource) expandBuildDefinitionFw(ctx context.Context, m
 				"reportBuildStatus":  strconv.FormatBool(reportStatus),
 			},
 		},
-		Process:     expandBdFwProcess(ymlPath, model.AgentSpecification),
+		Process:     expandBdFwProcess(ymlPath, model.AgentSpecification, phases),
 		QueueStatus: &queueStatus,
 		Type:        &build.DefinitionTypeValues.Build,
 		Quality:     &build.DefinitionQualityValues.Definition,
@@ -117,10 +122,20 @@ func (r *BuildDefinitionResource) expandBuildDefinitionFw(ctx context.Context, m
 	return &def, nil
 }
 
-// expandBdFwProcess builds the YAML process. When agent_specification is set the process is
-// sent as a map carrying process.target.agentSpecification, the shape the service reads for
+// expandBdFwProcess builds the process. With jobs it is a classic designer process (type 1) whose
+// phases are the jobs; otherwise the YAML process. When agent_specification is set the process
+// is sent as a map carrying process.target.agentSpecification, the shape the service reads for
 // designer pipelines (it drops the target for YAML pipelines).
-func expandBdFwProcess(ymlPath string, agentSpec types.String) interface{} {
+func expandBdFwProcess(ymlPath string, agentSpec types.String, phases []interface{}) interface{} {
+	if len(phases) > 0 {
+		process := map[string]interface{}{"type": designerProcessType, "phases": phases}
+		if bdFwKnown(agentSpec) && agentSpec.ValueString() != "" {
+			process["target"] = map[string]interface{}{
+				"agentSpecification": map[string]interface{}{"identifier": agentSpec.ValueString()},
+			}
+		}
+		return process
+	}
 	if agentSpec.IsNull() || agentSpec.IsUnknown() || agentSpec.ValueString() == "" {
 		return &build.YamlProcess{YamlFilename: &ymlPath}
 	}

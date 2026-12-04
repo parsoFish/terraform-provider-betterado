@@ -93,6 +93,8 @@ func newTestModel(t *testing.T) buildDefinitionModel {
 		CreatedDate:               types.StringUnknown(),
 		DraftOf:                   types.ObjectUnknown(bdFwDefRefObjType.AttrTypes),
 		Drafts:                    types.ListUnknown(bdFwDefRefObjType),
+		Jobs:                      types.ListNull(bdFwJobObjType),
+		LatestBuild:               types.ObjectUnknown(bdFwLatestBuildObjType.AttrTypes),
 	}
 }
 
@@ -189,17 +191,19 @@ func TestUpdateBdFwDefinition_RetriesOnlyStale(t *testing.T) {
 			c.EXPECT().GetDefinition(ctx, gomock.Any()).Return(&build.BuildDefinition{Revision: converter.Int(5)}, nil),
 			c.EXPECT().UpdateDefinition(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, a build.UpdateDefinitionArgs) (*build.BuildDefinition, error) {
 				assert.Equal(t, 5, *a.Definition.Revision)
-				return &build.BuildDefinition{}, nil
+				return &build.BuildDefinition{Id: converter.Int(7)}, nil
 			}),
 		)
-		require.NoError(t, updateBdFwDefinition(ctx, c, project, defID, def))
+		got, err := updateBdFwDefinition(ctx, c, project, defID, def)
+		require.NoError(t, err)
+		assert.Equal(t, 7, *got.Id, "the definition the service returned for the retried write is what state is built from")
 	})
 
 	t.Run("a 400 validation error is returned without retry", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		c := azdosdkmocks.NewMockBuildClient(ctrl)
 		c.EXPECT().UpdateDefinition(ctx, gomock.Any()).Return(nil, wrapped(400, "ArgumentException")).Times(1)
-		err := updateBdFwDefinition(ctx, c, project, defID, &build.BuildDefinition{})
+		_, err := updateBdFwDefinition(ctx, c, project, defID, &build.BuildDefinition{})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "updating build definition")
 	})
@@ -213,7 +217,8 @@ func TestUpdateBdFwDefinition_RetriesOnlyStale(t *testing.T) {
 			c.EXPECT().GetDefinition(ctx, gomock.Any()).Return(&build.BuildDefinition{Revision: converter.Int(2)}, nil),
 			c.EXPECT().UpdateDefinition(ctx, gomock.Any()).Return(nil, stale),
 		)
-		require.Error(t, updateBdFwDefinition(ctx, c, project, defID, &build.BuildDefinition{}))
+		_, err := updateBdFwDefinition(ctx, c, project, defID, &build.BuildDefinition{})
+		require.Error(t, err)
 	})
 }
 

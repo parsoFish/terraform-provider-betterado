@@ -199,6 +199,12 @@ func bdFwTopLevelAttributes() map[string]schema.Attribute {
 				"name": schema.StringAttribute{Computed: true, Description: "The referenced definition name."},
 			},
 		},
+		"latest_build": schema.SingleNestedAttribute{
+			Computed: true,
+			Description: "The most recent build of the definition (any state), null until the definition has been run. " +
+				"Refreshed on every read; it is not a setting.",
+			Attributes: bdFwLatestBuildAttributes(),
+		},
 		"drafts": schema.ListNestedAttribute{
 			Computed:    true,
 			Description: "The drafts of this definition, if it is not itself a draft.",
@@ -220,6 +226,7 @@ func bdFwBlocks() map[string]schema.Block {
 		"pull_request_trigger":     bdFwPRTriggerBlock(),
 		"build_completion_trigger": bdFwCompletionTriggerBlock(),
 		"gated_check_in_trigger":   bdFwGatedTriggerBlock(),
+		"jobs":                     bdFwJobsBlock(),
 	}
 }
 
