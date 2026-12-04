@@ -373,6 +373,10 @@ func TestAccDashboard_team_requireImportError(t *testing.T) {
 	})
 }
 
+// dashboardTeamGoneAttempts is how many times a team-scoped dashboard is waited
+// on (testutils.EventuallyGone each) before it counts as not deleted.
+const dashboardTeamGoneAttempts = 8
+
 func checkDashboardDestroyed(s *terraform.State) error {
 	clients, err := getDirectDashboardClient()
 	if err != nil {
@@ -401,12 +405,24 @@ func checkDashboardDestroyed(s *terraform.State) error {
 		}
 		// The service can still return a deleted dashboard for a few seconds.
 		// A dashboard still present after that should fail the test.
-		err = testutils.EventuallyGone(func() error {
-			if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
-				return fmt.Errorf("Dashboard with ID %s should not exist", id)
+		attempts := 1
+		if args.Team != nil {
+			// The last dashboard of a team is deleted with the team (the service
+			// refuses to delete it on its own), and the team's deletion lags by
+			// minutes when several teams are deleted at once.
+			attempts = dashboardTeamGoneAttempts
+		}
+		for attempt := 1; ; attempt++ {
+			err = testutils.EventuallyGone(func() error {
+				if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
+					return fmt.Errorf("Dashboard with ID %s should not exist", id)
+				}
+				return nil
+			})
+			if err == nil || attempt >= attempts {
+				break
 			}
-			return nil
-		})
+		}
 		if err != nil {
 			return err
 		}

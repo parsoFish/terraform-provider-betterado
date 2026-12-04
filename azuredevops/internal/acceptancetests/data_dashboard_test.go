@@ -42,12 +42,23 @@ func dashboardDataAccDestroyed(s *terraform.State) error {
 		if team := res.Primary.Attributes["team_id"]; team != "" {
 			args.Team = converter.String(team)
 		}
-		err = testutils.EventuallyGone(func() error {
-			if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
-				return fmt.Errorf("Dashboard with ID %s should not exist", id)
+		// The last dashboard of a team goes with the team, whose deletion lags by
+		// minutes when several teams are deleted at once.
+		attempts := 1
+		if args.Team != nil {
+			attempts = 8
+		}
+		for attempt := 1; ; attempt++ {
+			err = testutils.EventuallyGone(func() error {
+				if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
+					return fmt.Errorf("Dashboard with ID %s should not exist", id)
+				}
+				return nil
+			})
+			if err == nil || attempt >= attempts {
+				break
 			}
-			return nil
-		})
+		}
 		if err != nil {
 			return err
 		}
