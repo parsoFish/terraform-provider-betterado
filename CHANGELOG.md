@@ -38,6 +38,8 @@ ENHANCEMENTS:
 * `betterado_build_definition` gains `description`, `build_number_format`, `badge_enabled`, `job_timeout_in_minutes`, `job_cancel_timeout_in_minutes`, `comment`, `demands` and `drop_location`.
 * `betterado_build_definition` exports `agent_pool_id`, `agent_pool_is_hosted`, `authored_by`, `created_date`, `draft_of`, `drafts` and `repository.name`.
 * `betterado_build_definition` `agent_specification` is now sent to the API as `process.target.agentSpecification` (the service honours it only for classic pipelines).
+* betterado_workitemtrackingprocess_workitemtype resource: new computed attributes customization, behaviors, states, layout (system_controls, extensions), and the page, section, group and control fields (label, order, visible, locked, inherited, overridden, is_contribution, contribution, control_type, read_only, metadata, watermark, height).
+* betterado_workitemtrackingprocess_workitemtype data source: new computed attributes behaviors, states and layout (pages, system_controls, extensions), so page, group and control ids of system and inherited work item types can be looked up.
 
 BUG FIXES:
 
@@ -63,6 +65,7 @@ BUG FIXES:
 * `betterado_build_definition` reads `repository.yml_path` back correctly, reports drift when all variables are removed out of band, and no longer shows a permanent diff for variables.
 * `betterado_build_definition` `pull_request_trigger.comment_required` is sent under the keys the API uses, and `initial_branch` is written as the branch filter when `use_yaml` is true.
 * `betterado_build_definition` import (`<project_id>/<definition_id>`) now populates the full definition.
+* betterado_workitemtrackingprocess_workitemtype: a work item type deleted outside Terraform (the service answers HTTP 500 ProcessWorkItemTypeNotFoundException) is now removed from state instead of failing the refresh.
 
 ## 2.0.1 (2026-07-11)
 
