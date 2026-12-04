@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -307,6 +308,26 @@ func TestAccFeedPackageVersionPromotion_maven(t *testing.T) {
 
 func TestAccFeedPackageVersionPromotion_pypi(t *testing.T) {
 	runFeedPromotionAcceptance(t, feedPromotionCase{spec: feedPromotionPackageSpec{protocol: "pypi", name: "betterado-promo", version: "1.0.0"}})
+}
+
+// TestAccFeedPackageVersionPromotion_universalNotPublished reaches the
+// Universal Packages route without a published package: promoting a version
+// that does not exist must fail with the not-found error, not succeed and not
+// time out. It covers the part of the Universal route a test can exercise
+// without the Azure DevOps CLI.
+func TestAccFeedPackageVersionPromotion_universalNotPublished(t *testing.T) {
+	feedName := testutils.GenerateResourceName()
+	c := feedPromotionCase{spec: feedPromotionPackageSpec{protocol: "upack", name: "betterado-promo-missing", version: "1.0.0"}}
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkFeedPromotionDestroyed,
+		Steps: []resource.TestStep{{
+			Config:      hclFeedPromotion(feedName, c, feedPromotionFirstView),
+			ExpectError: regexp.MustCompile(`Package version not found`),
+		}},
+	})
 }
 
 // TestAccFeedPackageVersionPromotion_universal promotes a Universal Package
