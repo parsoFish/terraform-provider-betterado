@@ -528,3 +528,12 @@ func TestSecurityRoleAssignment_TimeoutsBlockInSchema(t *testing.T) {
 	assert.True(t, attr.IsOptional())
 	assert.Equal(t, defaultAssignmentTimeout, 10*time.Minute)
 }
+
+func TestWithLastError(t *testing.T) {
+	base := errors.New("timed out")
+	assert.Equal(t, base, withLastError(base, nil))
+	assert.NoError(t, withLastError(nil, errors.New("x")))
+	got := withLastError(base, errors.New("503 service unavailable"))
+	assert.ErrorIs(t, got, base)
+	assert.Contains(t, got.Error(), "503 service unavailable")
+}

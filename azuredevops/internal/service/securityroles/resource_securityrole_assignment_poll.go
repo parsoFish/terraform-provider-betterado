@@ -66,6 +66,15 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// withLastError appends the last transient error a poll saw to its outcome, so
+// a timeout names what the API kept answering.
+func withLastError(err, last error) error {
+	if err == nil || last == nil {
+		return err
+	}
+	return fmt.Errorf("%w (last transient error: %v)", err, last)
+}
+
 // pollStable calls check until it reports done sraStableReads times in a row,
 // the timeout passes or ctx is cancelled. check returns a non-nil error only for
 // a failure that waiting cannot cure; that error ends the poll at once.
@@ -104,6 +113,7 @@ func (r *securityRoleAssignmentFrameworkResource) waitForAssignment(
 	timeout time.Duration,
 ) (*sdkroles.SecurityRoleAssignment, error) {
 	var seen *sdkroles.SecurityRoleAssignment
+	var lastErr error
 	err := pollStable(ctx, timeout, func(ctx context.Context) (bool, error) {
 		assignment, err := r.client.SecurityRolesClient.GetSecurityRoleAssignment(ctx, &sdkroles.GetSecurityRoleAssignmentArgs{
 			Scope:      &scope,
@@ -114,6 +124,7 @@ func (r *securityRoleAssignmentFrameworkResource) waitForAssignment(
 			if isPermanentPollError(err) {
 				return false, fmt.Errorf("poll GetSecurityRoleAssignment: %w", err)
 			}
+			lastErr = err
 			return false, nil
 		}
 		if assignmentMatches(assignment, identityID, roleName) {
@@ -123,7 +134,7 @@ func (r *securityRoleAssignmentFrameworkResource) waitForAssignment(
 		return false, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("waiting for security role assignment to reflect role %q: %w", roleName, err)
+		return nil, fmt.Errorf("waiting for security role assignment to reflect role %q: %w", roleName, withLastError(err, lastErr))
 	}
 	return seen, nil
 }
@@ -157,6 +168,7 @@ func (r *securityRoleAssignmentFrameworkResource) waitForDeletion(
 	identityID uuid.UUID,
 	timeout time.Duration,
 ) error {
+	var lastErr error
 	err := pollStable(ctx, timeout, func(ctx context.Context) (bool, error) {
 		assignment, err := r.client.SecurityRolesClient.GetSecurityRoleAssignment(ctx, &sdkroles.GetSecurityRoleAssignmentArgs{
 			Scope:      &scope,
@@ -170,13 +182,14 @@ func (r *securityRoleAssignmentFrameworkResource) waitForDeletion(
 			if isPermanentPollError(err) {
 				return false, fmt.Errorf("poll GetSecurityRoleAssignment: %w", err)
 			}
+			lastErr = err
 			return false, nil
 		}
 		return isAssignmentGone(assignment) || isInheritedAccess(assignment), nil
 	})
 	if err != nil {
 		return fmt.Errorf("waiting for security role assignment to be deleted (scope=%s resource_id=%s identity_id=%s): %w",
-			scope, resourceID, identityID.String(), err)
+			scope, resourceID, identityID.String(), withLastError(err, lastErr))
 	}
 	return nil
 }

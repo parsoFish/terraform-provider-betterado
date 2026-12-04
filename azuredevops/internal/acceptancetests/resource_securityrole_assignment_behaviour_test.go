@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -53,6 +54,39 @@ func explicitAssignment(scope, resourceID, identityID string) (*sdkroles.Securit
 		return nil, nil
 	}
 	return a, nil
+}
+
+const (
+	sraGonePollInterval = 5 * time.Second
+	sraGonePollTimeout  = 2 * time.Minute
+	sraGoneConsecutive  = 2
+)
+
+// waitExplicitAssignmentGone polls until the identity has no explicit
+// assignment on consecutive reads, or the timeout elapses.
+func waitExplicitAssignmentGone(scope, resourceID, identityID string) error {
+	deadline := time.Now().Add(sraGonePollTimeout)
+	consecutive := 0
+	var lastErr error
+	for {
+		a, err := explicitAssignment(scope, resourceID, identityID)
+		switch {
+		case err != nil:
+			lastErr, consecutive = err, 0
+		case a != nil:
+			lastErr, consecutive = fmt.Errorf("explicit assignment still reported (access=%v)", a.Access), 0
+		default:
+			lastErr = nil
+			consecutive++
+			if consecutive >= sraGoneConsecutive {
+				return nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timed out waiting for explicit assignment on %s/%s to disappear: %v", scope, resourceID, lastErr)
+		}
+		time.Sleep(sraGonePollInterval)
+	}
 }
 
 // checkNoExplicitAssignment asserts the group in groupNode holds no explicit
@@ -226,9 +260,15 @@ resource "betterado_securityrole_assignment" "test" {
 		if err != nil {
 			return err
 		}
-		return clients.SecurityRolesClient.DeleteSecurityRoleAssignment(clients.Ctx, &sdkroles.DeleteSecurityRoleAssignmentArgs{
+		if err := clients.SecurityRolesClient.DeleteSecurityRoleAssignment(clients.Ctx, &sdkroles.DeleteSecurityRoleAssignmentArgs{
 			Scope: &scope, ResourceId: &resourceID, IdentityId: &id,
-		})
+		}); err != nil {
+			return err
+		}
+		// The list endpoint is eventually consistent: a read right after the
+		// delete still returns the explicit row. Wait until the removal is
+		// visible on consecutive reads so the refresh that follows sees it.
+		return waitExplicitAssignmentGone(scope, resourceID, id.String())
 	}
 
 	resource.ParallelTest(t, resource.TestCase{

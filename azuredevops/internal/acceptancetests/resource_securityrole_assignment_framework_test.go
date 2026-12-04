@@ -127,29 +127,17 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 	})
 }
 
-// resolveSecurityRoleFixtureProject returns the ID of an existing ADO project.
-// Prefers the shared standing-demo project, falling back to any WellFormed project
-// in the org — so the test runs even without the standing-demo project.
+// resolveSecurityRoleFixtureProject returns the ID of the shared standing-demo
+// fixture project. It never falls back to another project in the organisation:
+// the test would otherwise write to a project that is not the fixture.
 func resolveSecurityRoleFixtureProject(t *testing.T, clients *client.AggregatedClient) string {
 	t.Helper()
 
-	// Prefer the canonical shared fixture project.
-	if existing := resolveProjectByName(clients, SharedFixtureProjectName); existing != "" {
-		return existing
+	existing := resolveProjectByName(clients, SharedFixtureProjectName)
+	if existing == "" {
+		t.Skipf("shared fixture project %q not found", SharedFixtureProjectName)
 	}
-
-	// Fall back: any WellFormed project in the org.
-	resp, err := clients.CoreClient.GetProjects(clients.Ctx, core.GetProjectsArgs{})
-	if err != nil {
-		t.Fatalf("resolveSecurityRoleFixtureProject: GetProjects: %v", err)
-	}
-	for _, p := range resp.Value {
-		if p.Id != nil {
-			return p.Id.String()
-		}
-	}
-	t.Fatalf("resolveSecurityRoleFixtureProject: no project found in org")
-	return ""
+	return existing
 }
 
 // resolveProjectByName returns the project UUID if a project with the given name
