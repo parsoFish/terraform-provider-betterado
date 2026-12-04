@@ -235,9 +235,9 @@ func (d *tfvcItemDataSource) children(ctx context.Context, config tfvcItemModel,
 func tfvcItemChildObject(item git.TfvcItem, diags *diag.Diagnostics) attr.Value {
 	obj, d := types.ObjectValue(tfvcItemChildAttrTypes, map[string]attr.Value{
 		"path":         tfvcString(item.Path),
-		"is_folder":    tfvcBool(item.IsFolder),
-		"is_sym_link":  tfvcBool(item.IsSymLink),
-		"is_branch":    tfvcBool(item.IsBranch),
+		"is_folder":    tfvcFlag(item.IsFolder),
+		"is_sym_link":  tfvcFlag(item.IsSymLink),
+		"is_branch":    tfvcFlag(item.IsBranch),
 		"deletion_id":  tfvcInt64(item.DeletionId),
 		"encoding":     tfvcInt64(item.Encoding),
 		"hash_value":   tfvcString(item.HashValue),
@@ -316,10 +316,10 @@ func (d *tfvcItemDataSource) Read(ctx context.Context, req datasource.ReadReques
 	}
 
 	config.ID = types.StringValue(tfvcListID(config.ProjectID, itemPath))
-	config.IsFolder = tfvcBool(item.IsFolder)
-	config.IsSymLink = tfvcBool(item.IsSymLink)
-	config.IsBranch = tfvcBool(item.IsBranch)
-	config.IsPendingChange = tfvcBool(item.IsPendingChange)
+	config.IsFolder = tfvcFlag(item.IsFolder)
+	config.IsSymLink = tfvcFlag(item.IsSymLink)
+	config.IsBranch = tfvcFlag(item.IsBranch)
+	config.IsPendingChange = tfvcFlag(item.IsPendingChange)
 	config.DeletionID = tfvcInt64(item.DeletionId)
 	config.Encoding = tfvcInt64(item.Encoding)
 	config.HashValue = tfvcString(item.HashValue)

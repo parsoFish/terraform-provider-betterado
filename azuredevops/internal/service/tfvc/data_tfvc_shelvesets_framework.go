@@ -300,7 +300,7 @@ func (d *tfvcShelvesetsDataSource) Read(ctx context.Context, req datasource.Read
 			"name":              tfvcString(s.Name),
 			"owner":             tfvcIdentity(s.Owner, &resp.Diagnostics),
 			"comment":           tfvcString(s.Comment),
-			"comment_truncated": tfvcBool(s.CommentTruncated),
+			"comment_truncated": tfvcFlag(s.CommentTruncated),
 			"created_date":      tfvcTime(s.CreatedDate),
 			"changes":           d.changes(ctx, config, id, &resp.Diagnostics),
 			"work_items":        d.workItems(ctx, config, id, &resp.Diagnostics),

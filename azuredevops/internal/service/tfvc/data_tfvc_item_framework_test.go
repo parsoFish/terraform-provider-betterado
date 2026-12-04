@@ -197,3 +197,18 @@ func TestTfvcItemDataSource_aMissingItemIsAnError(t *testing.T) {
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), assert.AnError.Error())
 }
+
+func TestTfvcItemDataSource_flagsTheServiceLeavesOutAreFalse(t *testing.T) {
+	tfvcMock := tfvcTestMock(t)
+	// The service leaves a flag out of its answer when it is false.
+	tfvcMock.EXPECT().GetItem(gomock.Any(), gomock.Any()).Return(&git.TfvcItem{Path: converter.String("$/"), IsFolder: converter.Bool(true)}, nil)
+	cfg := tfvcItemTestConfig()
+	cfg.Path = types.StringValue("$/")
+	resp, got := tfvcTestRead(t, NewTfvcItemDataSource(), tfvcMock, cfg)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.True(t, got.IsFolder.ValueBool())
+	for name, flag := range map[string]types.Bool{"is_sym_link": got.IsSymLink, "is_branch": got.IsBranch, "is_pending_change": got.IsPendingChange} {
+		assert.False(t, flag.IsNull(), name)
+		assert.False(t, flag.ValueBool(), name)
+	}
+}

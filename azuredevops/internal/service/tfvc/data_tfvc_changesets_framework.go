@@ -268,7 +268,7 @@ func tfvcChangesetObject(c git.TfvcChangesetRef, diags *diag.Diagnostics) attr.V
 		"author":            tfvcIdentity(c.Author, diags),
 		"checked_in_by":     tfvcIdentity(c.CheckedInBy, diags),
 		"comment":           tfvcString(c.Comment),
-		"comment_truncated": tfvcBool(c.CommentTruncated),
+		"comment_truncated": tfvcFlag(c.CommentTruncated),
 		"created_date":      tfvcTime(c.CreatedDate),
 	})
 	diags.Append(d...)

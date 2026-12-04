@@ -14,6 +14,7 @@ import (
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 const (
@@ -82,11 +83,9 @@ func tfvcString(s *string) types.String {
 	return types.StringValue(*s)
 }
 
-func tfvcBool(b *bool) types.Bool {
-	if b == nil {
-		return types.BoolNull()
-	}
-	return types.BoolValue(*b)
+// tfvcFlag reads a flag the service leaves out of its answer when it is false.
+func tfvcFlag(b *bool) types.Bool {
+	return types.BoolValue(converter.ToBool(b, false))
 }
 
 func tfvcInt64(i *int) types.Int64 {
