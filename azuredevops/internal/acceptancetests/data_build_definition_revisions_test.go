@@ -63,7 +63,7 @@ func TestAccBuildDefinitionRevisionsDataSource_basic(t *testing.T) {
 			// The history is read when the next plan refreshes the data source, after the write has settled.
 			{
 				Config: hclBuildDefinitionRevisions(name),
-				Check:  checkBuildDefinitionRevisionsMatchAPI(ds, 1),
+				Check:  checkBuildDefinitionRevisionsMatchAPI(ds, 1, name),
 			},
 			{
 				Config:             hclBuildDefinitionRevisions(name),
@@ -75,10 +75,7 @@ func TestAccBuildDefinitionRevisionsDataSource_basic(t *testing.T) {
 			},
 			{
 				Config: hclBuildDefinitionRevisions(renamed),
-				Check: resource.ComposeTestCheckFunc(
-					checkBuildDefinitionRevisionsMatchAPI(ds, 2),
-					resource.TestCheckResourceAttr(ds, "revisions.0.name", renamed),
-				),
+				Check:  checkBuildDefinitionRevisionsMatchAPI(ds, 2, renamed),
 			},
 			{
 				Config:             hclBuildDefinitionRevisions(renamed),
@@ -90,8 +87,9 @@ func TestAccBuildDefinitionRevisionsDataSource_basic(t *testing.T) {
 }
 
 // checkBuildDefinitionRevisionsMatchAPI compares the revisions the data source returns with the
-// service's, and asserts the history has at least minRevisions entries.
-func checkBuildDefinitionRevisionsMatchAPI(tfNode string, minRevisions int) resource.TestCheckFunc {
+// service's, asserts the history has at least minRevisions entries and that the newest (the last,
+// the service lists the oldest first) carries the name the definition has now.
+func checkBuildDefinitionRevisionsMatchAPI(tfNode string, minRevisions int, currentName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		node, ok := s.RootModule().Resources["betterado_build_definition.test"]
 		if !ok {
@@ -125,6 +123,7 @@ func checkBuildDefinitionRevisionsMatchAPI(tfNode string, minRevisions int) reso
 				resource.TestCheckResourceAttrSet(tfNode, fmt.Sprintf("revisions.%d.changed_date", i)),
 				resource.TestCheckResourceAttrSet(tfNode, fmt.Sprintf("revisions.%d.changed_by_display_name", i)))
 		}
+		checks = append(checks, resource.TestCheckResourceAttr(tfNode, fmt.Sprintf("revisions.%d.name", len(*list)-1), currentName))
 		return resource.ComposeTestCheckFunc(checks...)(s)
 	}
 }

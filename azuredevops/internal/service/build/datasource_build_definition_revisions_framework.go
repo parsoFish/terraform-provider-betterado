@@ -76,7 +76,7 @@ func (d *BuildDefinitionRevisionsDataSource) Schema(_ context.Context, _ datasou
 			},
 			"revisions": schema.ListNestedAttribute{
 				Computed:    true,
-				Description: "The revisions of the definition, in the order the service returns them (newest first).",
+				Description: "The revisions of the definition, in the order the service returns them (oldest first).",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"revision":                schema.Int64Attribute{Computed: true, Description: "The revision number."},
