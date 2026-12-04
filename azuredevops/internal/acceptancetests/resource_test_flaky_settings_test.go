@@ -53,12 +53,14 @@ func TestAccTestFlakySettings_basic(t *testing.T) {
 			{
 				Config: hclTestFlakySettings(`flaky_in_summary_report = false
   manual_mark_unmark_flaky = true
-  is_flaky_bug_created     = true`),
+  is_flaky_bug_created     = true
+  all_pipelines_allowed    = false`),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "flaky_in_summary_report", "false"),
 					resource.TestCheckResourceAttr(tfNode, "manual_mark_unmark_flaky", "true"),
 					resource.TestCheckResourceAttrSet(tfNode, "flaky_detection_type"),
-					resource.TestCheckResourceAttrSet(tfNode, "all_pipelines_allowed"),
+					resource.TestCheckResourceAttr(tfNode, "all_pipelines_allowed", "false"),
+					resource.TestCheckResourceAttr(tfNode, "is_flaky_bug_created", "true"),
 					resource.TestCheckResourceAttrSet(tfNode, "advanced_system_detection_mode"),
 					resource.TestCheckResourceAttrPair(tfNode, "id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrPair(dsNode, "flaky_in_summary_report", tfNode, "flaky_in_summary_report"),
@@ -70,7 +72,8 @@ func TestAccTestFlakySettings_basic(t *testing.T) {
 			{
 				Config: hclTestFlakySettings(`flaky_in_summary_report = false
   manual_mark_unmark_flaky = true
-  is_flaky_bug_created     = true`),
+  is_flaky_bug_created     = true
+  all_pipelines_allowed    = false`),
 				PlanOnly: true, ExpectNonEmptyPlan: false,
 			},
 			{
