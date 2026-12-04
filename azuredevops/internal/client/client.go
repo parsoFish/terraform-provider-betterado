@@ -38,6 +38,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
@@ -63,6 +64,7 @@ type AggregatedClient struct {
 	BasicAuth                     string
 	AccountsClient                accounts.Client
 	CoreClient                    core.Client
+	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
 	DashboardClient               dashboard.Client
 	DashboardClientExtra          dashboardextras.Client
@@ -303,6 +305,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	securityRolesClient := securityroles.NewClient(ctx, connection)
 
+	coreExtrasClient := coreextras.NewClient(ctx, connection)
+
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
@@ -342,6 +346,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		WorkItemTrackingProcessClient: workitemtrackingprocessClient,
 		ServiceHooksClient:            serviceHooksClient,
 		SecurityRolesClient:           securityRolesClient,
+		CoreExtrasClient:              coreExtrasClient,
 		WitProcessFieldClient:         witProcessFieldClient,
 		Ctx:                           ctx,
 	}
