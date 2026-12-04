@@ -15,6 +15,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/accounts"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/approvalsandchecks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/build"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/commerce"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/extension"
@@ -24,6 +25,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/identity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/licensing"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
@@ -755,6 +757,12 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		securityroles.NewSecurityRoleDefinitionsDataSource,
 		securityroles.NewSecurityRoleAssignmentsDataSource,
 		accounts.NewAccountsDataSource,
+		licensing.NewLicensingAccountEntitlementDataSource,
+		licensing.NewLicensingAccountEntitlementsDataSource,
+		commerce.NewCommercePackageDataSource,
+		commerce.NewCommerceOfferMetersDataSource,
+		commerce.NewCommerceOfferSubscriptionDataSource,
+		memberentitlementmanagement.NewGroupEntitlementMembersDataSource,
 		profile.NewProfileDataSource,
 		branch.NewAutoReviewersDataSource,
 		testplan.NewTestPlanDataSource,
