@@ -103,6 +103,7 @@ type AggregatedClient struct {
 	WorkItemTrackingProcessClient workitemtrackingprocess.Client
 	WitProcessTemplateClient      workitemtrackingprocesstemplate.Client
 	ServiceHooksClient            servicehooks.Client
+	ServiceHooksReleaseClient     servicehooks.Client // service hooks on the release (vsrm) host
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
 	PoolMetadataClient            poolmetadata.Client
@@ -321,6 +322,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	serviceHooksClient := servicehooks.NewClient(ctx, connection)
 
+	serviceHooksReleaseClient, err := newServiceHooksReleaseClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): newServiceHooksReleaseClient failed.")
+		return nil, err
+	}
+
 	securityRolesClient := securityroles.NewClient(ctx, connection)
 
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
@@ -368,6 +375,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		WorkItemTrackingProcessClient: workitemtrackingprocessClient,
 		WitProcessTemplateClient:      witProcessTemplateClient,
 		ServiceHooksClient:            serviceHooksClient,
+		ServiceHooksReleaseClient:     serviceHooksReleaseClient,
 		SecurityRolesClient:           securityRolesClient,
 		PoolMetadataClient:            poolMetadataClient,
 		CoreExtrasClient:              coreExtrasClient,
@@ -392,4 +400,16 @@ func setUserAgent(connection *azuredevops.Connection) {
 	}
 
 	log.Printf("[DEBUG] AzureRM Client User Agent: %s\n", connection.UserAgent)
+}
+
+// newServiceHooksReleaseClient binds a service hooks client to the host that
+// serves the release resource area (vsrm.dev.azure.com on Azure DevOps
+// Services). servicehooks.NewClient always uses the organisation host, which
+// does not list the rm, azurecontainerregistry and dockerhub publishers.
+func newServiceHooksReleaseClient(ctx context.Context, connection *azuredevops.Connection) (servicehooks.Client, error) {
+	releaseHost, err := connection.GetClientByResourceAreaId(ctx, release.ResourceAreaId)
+	if err != nil {
+		return nil, err
+	}
+	return &servicehooks.ClientImpl{Client: *releaseHost}, nil
 }
