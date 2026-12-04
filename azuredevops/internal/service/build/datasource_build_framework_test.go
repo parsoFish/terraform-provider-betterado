@@ -37,7 +37,7 @@ func build04Build(id int) *build.Build {
 		Id: &id, BuildNumber: build04StringPtr("20260703.1"), Status: &status, Result: &result, Reason: &reason, Priority: &priority,
 		SourceBranch: build04StringPtr("refs/heads/main"), SourceVersion: build04StringPtr("abc123"),
 		QueueTime: at(1), StartTime: at(2), FinishTime: at(3), LastChangedDate: at(4),
-		KeepForever: build04Bool(false), RetainedByRelease: build04Bool(false), Deleted: build04Bool(false),
+		RetainedByRelease: build04Bool(false), Deleted: build04Bool(false),
 		Tags: build04Strings("nightly", "release"), Url: build04StringPtr("https://example.invalid/_apis/build/Builds/129"),
 		Links: map[string]interface{}{"web": map[string]interface{}{"href": "https://example.invalid/_build/results?buildId=129"}},
 		Definition: &build.DefinitionReference{
@@ -95,7 +95,7 @@ func TestBuildDataSource_ReadsABuildByID(t *testing.T) {
 	var tags []string
 	require.False(t, got.Tags.ElementsAs(context.Background(), &tags, false).HasError())
 	assert.Equal(t, []string{"nightly", "release"}, tags)
-	assert.False(t, got.KeepForever.ValueBool())
+	assert.False(t, got.RetainedByRelease.ValueBool())
 }
 
 func TestBuildDataSource_ReadsTheLatestBuildOfADefinition(t *testing.T) {

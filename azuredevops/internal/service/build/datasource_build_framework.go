@@ -56,7 +56,6 @@ type buildDataSourceModel struct {
 	StartTime          types.String        `tfsdk:"start_time"`
 	FinishTime         types.String        `tfsdk:"finish_time"`
 	LastChangedDate    types.String        `tfsdk:"last_changed_date"`
-	KeepForever        types.Bool          `tfsdk:"keep_forever"`
 	RetainedByRelease  types.Bool          `tfsdk:"retained_by_release"`
 	Deleted            types.Bool          `tfsdk:"deleted"`
 	Tags               types.List          `tfsdk:"tags"`
@@ -144,7 +143,6 @@ func (d *BuildDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 			"start_time":          computedString("When the run started (RFC 3339)."),
 			"finish_time":         computedString("When the run finished (RFC 3339)."),
 			"last_changed_date":   computedString("When the run was last changed (RFC 3339)."),
-			"keep_forever":        computedBool("Whether the run is kept forever (deprecated by the service in favour of retention leases)."),
 			"retained_by_release": computedBool("Whether a release retains the run."),
 			"deleted":             computedBool("Whether the run has been deleted."),
 			"tags": schema.ListAttribute{
@@ -247,7 +245,6 @@ func buildDataSourceFlatten(ctx context.Context, b *build.Build, model *buildDat
 	model.StartTime = build04Time(b.StartTime)
 	model.FinishTime = build04Time(b.FinishTime)
 	model.LastChangedDate = build04Time(b.LastChangedDate)
-	model.KeepForever = types.BoolPointerValue(b.KeepForever)
 	model.RetainedByRelease = types.BoolPointerValue(b.RetainedByRelease)
 	model.Deleted = types.BoolPointerValue(b.Deleted)
 	model.URL = types.StringPointerValue(b.Url)
@@ -261,16 +258,16 @@ func buildDataSourceFlatten(ctx context.Context, b *build.Build, model *buildDat
 	tagList, diags := types.ListValueFrom(ctx, types.StringType, tags)
 	model.Tags = tagList
 
-	model.DefinitionID, model.DefinitionName, model.DefinitionPath, model.DefinitionRevision =
-		types.Int64Null(), types.StringNull(), types.StringNull(), types.Int64Null()
+	model.DefinitionID, model.DefinitionRevision = types.Int64Null(), types.Int64Null()
+	model.DefinitionName, model.DefinitionPath = types.StringNull(), types.StringNull()
 	if def := b.Definition; def != nil {
 		model.DefinitionID = build04Int64(def.Id)
 		model.DefinitionName = types.StringPointerValue(def.Name)
 		model.DefinitionPath = types.StringPointerValue(def.Path)
 		model.DefinitionRevision = build04Int64(def.Revision)
 	}
-	model.RepositoryID, model.RepositoryType, model.RepositoryName, model.RepositoryURL =
-		types.StringNull(), types.StringNull(), types.StringNull(), types.StringNull()
+	model.RepositoryID, model.RepositoryType = types.StringNull(), types.StringNull()
+	model.RepositoryName, model.RepositoryURL = types.StringNull(), types.StringNull()
 	if repo := b.Repository; repo != nil {
 		model.RepositoryID = types.StringPointerValue(repo.Id)
 		model.RepositoryType = types.StringPointerValue(repo.Type)

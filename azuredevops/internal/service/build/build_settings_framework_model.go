@@ -188,18 +188,6 @@ func buildSettingsCopyStrings(s *[]string) *[]string {
 	return &cp
 }
 
-// buildSettingsCopy returns a deep copy of the settings.
-func buildSettingsCopy(s *build.BuildSettings) *build.BuildSettings {
-	if s == nil {
-		return nil
-	}
-	return &build.BuildSettings{
-		DaysToKeepDeletedBuildsBeforeDestroy: s.DaysToKeepDeletedBuildsBeforeDestroy,
-		DefaultRetentionPolicy:               buildSettingsCopyPolicy(s.DefaultRetentionPolicy),
-		MaximumRetentionPolicy:               buildSettingsCopyPolicy(s.MaximumRetentionPolicy),
-	}
-}
-
 // buildSettingsShows reports whether got carries every writable value want sets. A value want
 // leaves nil is not compared.
 func buildSettingsShows(want, got *build.BuildSettings) bool {
