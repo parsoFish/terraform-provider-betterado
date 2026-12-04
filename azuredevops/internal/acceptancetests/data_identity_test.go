@@ -219,3 +219,52 @@ func checkIdentityListContains(node, listAttr, otherNode, otherAttr string) reso
 		return fmt.Errorf("%s.%s does not contain %q", node, listAttr, want)
 	}
 }
+
+// TestAccIdentityDataSource_defaultTeam reads the identity of the shared project's default
+// team, which the service serves with a master id, and its direct members.
+func TestAccIdentityDataSource_defaultTeam(t *testing.T) {
+	node := "data.betterado_identity.team"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: hclIdentityDataSourceDefaultTeam(),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrPair(node, "id", "data.betterado_identity_group.team", "id"),
+					resource.TestCheckResourceAttrPair(node, "master_id", node, "id"),
+					resource.TestCheckResourceAttr(node, "is_container", "true"),
+					resource.TestCheckResourceAttrSet(node, "members.#"),
+					resource.TestCheckResourceAttrSet(node, "member_ids.#"),
+					resource.TestCheckResourceAttrSet(node, "member_of.#"),
+					resource.TestCheckResourceAttr(node, "properties.SchemaClassName", "Group"),
+					captureIdentityDataSourceEvidence(node),
+				),
+			},
+			{
+				Config:             hclIdentityDataSourceDefaultTeam(),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+func hclIdentityDataSourceDefaultTeam() string {
+	return fmt.Sprintf(`
+data "betterado_project" "shared" {
+  name = %[1]q
+}
+
+data "betterado_identity_group" "team" {
+  project_id = data.betterado_project.shared.id
+  name       = "[%[1]s]\\%[1]s Team"
+}
+
+data "betterado_identity" "team" {
+  id               = data.betterado_identity_group.team.id
+  query_membership = "Direct"
+}
+`, SharedFixtureProjectName)
+}
