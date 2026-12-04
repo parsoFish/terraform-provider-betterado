@@ -170,11 +170,12 @@ func TestAccCheckBranchControl_complete(t *testing.T) {
 	checkName := testutils.GenerateResourceName()
 	serviceEndpointName := testutils.GenerateResourceName()
 	variableGroupName := testutils.GenerateResourceName()
+	variableGroupSecond := testutils.GenerateResourceName()
 	branches := "refs/heads/main"
 	renamed := testutils.GenerateResourceName()
 
 	tfCheckNode := branchControlResourceType + ".test"
-	config := hclBranchControlCheckResourceComplete(projectID, serviceEndpointName, variableGroupName, checkName, branches, "true", 5, 50000)
+	config := hclBranchControlCheckResourceComplete(projectID, serviceEndpointName, variableGroupName, variableGroupSecond, "vg", checkName, branches, "true", 5, 50000)
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
@@ -198,15 +199,16 @@ func TestAccCheckBranchControl_complete(t *testing.T) {
 			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
 			// Update every optional setting: the version moves with the write.
 			{
-				Config: hclBranchControlCheckResourceComplete(projectID, serviceEndpointName, variableGroupName, renamed, branches, "false", 9, 60000),
+				Config: hclBranchControlCheckResourceComplete(projectID, serviceEndpointName, variableGroupName, variableGroupSecond, "vg2", renamed, branches, "false", 9, 60000),
 				Check: resource.ComposeTestCheckFunc(
 					testutils.CheckPipelineCheckExistsWithName(tfCheckNode, renamed),
 					resource.TestCheckResourceAttr(tfCheckNode, "display_name", renamed),
 					resource.TestCheckResourceAttr(tfCheckNode, "timeout", "60000"),
 					resource.TestCheckResourceAttr(tfCheckNode, "ignore_unknown_protection_status", "false"),
 					resource.TestCheckResourceAttr(tfCheckNode, "retry_interval", "9"),
+					resource.TestCheckResourceAttr(tfCheckNode, "linked_variable_group", variableGroupSecond),
 					resource.TestCheckResourceAttr(tfCheckNode, "version", "2"),
-					checkBranchControlLive(tfCheckNode, renamed, 9, variableGroupName),
+					checkBranchControlLive(tfCheckNode, renamed, 9, variableGroupSecond),
 				),
 			},
 			{
@@ -304,7 +306,8 @@ resource "betterado_check_branch_control" "test" {
 }
 
 // hclBranchControlCheckResourceComplete sets every optional attribute to a non-default value.
-func hclBranchControlCheckResourceComplete(projectID, serviceEndpointName, variableGroupName, checkName, branches, ignoreUnknown string, retryInterval, timeout int) string {
+// Two variable groups exist; linkedGroup ("vg" or "vg2") names the one the check links to.
+func hclBranchControlCheckResourceComplete(projectID, serviceEndpointName, variableGroupName, variableGroupSecond, linkedGroup, checkName, branches, ignoreUnknown string, retryInterval, timeout int) string {
 	return fmt.Sprintf(`
 resource "betterado_serviceendpoint_generic" "test" {
   project_id            = %[1]q
@@ -328,18 +331,31 @@ resource "betterado_variable_group" "vg" {
   ]
 }
 
+resource "betterado_variable_group" "vg2" {
+  project_id   = %[1]q
+  name         = "%[4]s"
+  description  = "second group the branch control check is re-linked to"
+  allow_access = true
+  variable = [
+    {
+      name  = "key2"
+      value = "value2"
+    },
+  ]
+}
+
 resource "betterado_check_branch_control" "test" {
   project_id                       = %[1]q
-  display_name                     = "%[4]s"
+  display_name                     = "%[5]s"
   target_resource_id               = betterado_serviceendpoint_generic.test.id
   target_resource_type             = "endpoint"
-  allowed_branches                 = "%[5]s"
+  allowed_branches                 = "%[6]s"
   verify_branch_protection         = true
-  ignore_unknown_protection_status = %[6]s
-  linked_variable_group            = betterado_variable_group.vg.name
-  retry_interval                   = %[7]d
-  timeout                          = %[8]d
-}`, projectID, serviceEndpointName, variableGroupName, checkName, branches, ignoreUnknown, retryInterval, timeout)
+  ignore_unknown_protection_status = %[7]s
+  linked_variable_group            = betterado_variable_group.%[8]s.name
+  retry_interval                   = %[9]d
+  timeout                          = %[10]d
+}`, projectID, serviceEndpointName, variableGroupName, variableGroupSecond, checkName, branches, ignoreUnknown, linkedGroup, retryInterval, timeout)
 }
 
 func hclBranchControlCheckResourceUpdate(projectID string, serviceEndpointName string, checkName string, branches string) string {
