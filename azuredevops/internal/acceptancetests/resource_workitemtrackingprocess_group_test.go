@@ -250,7 +250,11 @@ func TestAccWorkitemtrackingprocessGroup_WithMultipleControlTypes(t *testing.T) 
 	const multivaluePublisher = "ms-devlabs"
 	const multivalueExtension = "vsts-extensions-multivalue-control"
 
-	resource.ParallelTest(t, resource.TestCase{
+	// Serial on purpose: the extension is organisation-wide and
+	// TestAccWorkitemtrackingprocessControl_Contribution uninstalls it in its
+	// CheckDestroy. A serial test finishes before any parallel test starts, so
+	// the two never race over the extension (VS403120 "Contribution does not exist").
+	resource.Test(t, resource.TestCase{
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 			// Ensure the multivalue-control extension is installed before the test
