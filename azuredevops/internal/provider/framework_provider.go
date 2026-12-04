@@ -24,6 +24,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/identity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/locationlookup"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
@@ -756,6 +757,8 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		securityroles.NewSecurityRoleAssignmentsDataSource,
 		accounts.NewAccountsDataSource,
 		profile.NewProfileDataSource,
+		locationlookup.NewResourceAreaDataSource,
+		locationlookup.NewServiceDefinitionsDataSource,
 		branch.NewAutoReviewersDataSource,
 		testplan.NewTestPlanDataSource,
 		testplan.NewTestRunDataSource,
