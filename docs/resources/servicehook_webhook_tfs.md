@@ -18,9 +18,15 @@ data "betterado_project" "example" {
 }
 
 resource "betterado_servicehook_webhook_tfs" "example" {
-  project_id = data.betterado_project.example.id
-  url        = "https://example.com/webhook"
+  project_id             = data.betterado_project.example.id
+  url                    = "https://example.com/webhook"
+  business_justification = "Notify the release tooling of pushes"
 
+  http_headers = {
+    "X-Source" = "azure-devops"
+  }
+
+  # Exactly one event block is required.
   git_push {}
 }
 ```
@@ -36,16 +42,17 @@ resource "betterado_servicehook_webhook_tfs" "example" {
 ### Optional
 
 - `accept_untrusted_certs` (Boolean) Accept untrusted SSL certificates.
-- `basic_auth_password` (String, Sensitive) Basic authentication password.
-- `basic_auth_username` (String) Basic authentication username.
+- `basic_auth_password` (String, Sensitive) Basic authentication password. No whitespace, at most 256 characters.
+- `basic_auth_username` (String) Basic authentication username. No whitespace, at most 256 characters.
 - `build_completed` (Block List) Triggers the subscription on build completion events. (see [below for nested schema](#nestedblock--build_completed))
+- `business_justification` (String) Free-text business justification sent with the httpRequest action (at most 1024 characters).
 - `detailed_messages_to_send` (String) Detailed messages to send - all, text, html, markdown or none.
 - `git_pull_request_commented` (Block List) Triggers the subscription on git pull request comment events. (see [below for nested schema](#nestedblock--git_pull_request_commented))
 - `git_pull_request_created` (Block List) Triggers the subscription on git pull request created events. (see [below for nested schema](#nestedblock--git_pull_request_created))
 - `git_pull_request_merge_attempted` (Block List) Triggers the subscription on git pull request merge attempted events. (see [below for nested schema](#nestedblock--git_pull_request_merge_attempted))
 - `git_pull_request_updated` (Block List) Triggers the subscription on git pull request updated events. (see [below for nested schema](#nestedblock--git_pull_request_updated))
 - `git_push` (Block List) Triggers the subscription on git push events. (see [below for nested schema](#nestedblock--git_push))
-- `http_headers` (Map of String) HTTP headers as key-value pairs.
+- `http_headers` (Map of String) HTTP headers as key-value pairs. A name has no colon or whitespace; a value is a single line.
 - `messages_to_send` (String) Resource details to send - all, text, html, markdown or none.
 - `repository_created` (Block List) Triggers the subscription on repository created events. (see [below for nested schema](#nestedblock--repository_created))
 - `repository_deleted` (Block List) Triggers the subscription on repository deleted events. (see [below for nested schema](#nestedblock--repository_deleted))
@@ -56,6 +63,9 @@ resource "betterado_servicehook_webhook_tfs" "example" {
 - `resource_version` (String) The resource version for the webhook subscription.
 - `service_connection_created` (Block List) Triggers the subscription on service connection created events. (see [below for nested schema](#nestedblock--service_connection_created))
 - `service_connection_updated` (Block List) Triggers the subscription on service connection updated events. (see [below for nested schema](#nestedblock--service_connection_updated))
+- `status` (String) The subscription status: enabled or disabledByUser. The service also reports onProbation, disabledBySystem and disabledByInactiveIdentity, which are read-only: a subscription in one of them plans back to the configured value.
+- `subscriber_id` (String) The ID of the group the subscription is associated with (the subscriberId publisher input).
+- `team_id` (String) The ID of the team the subscription is associated with (the teamId publisher input).
 - `tfvc_checkin` (Block List) Triggers the subscription on TFVC check-in events. (see [below for nested schema](#nestedblock--tfvc_checkin))
 - `work_item_commented` (Block List) Triggers the subscription on work item commented events. (see [below for nested schema](#nestedblock--work_item_commented))
 - `work_item_created` (Block List) Triggers the subscription on work item created events. (see [below for nested schema](#nestedblock--work_item_created))
@@ -65,14 +75,24 @@ resource "betterado_servicehook_webhook_tfs" "example" {
 
 ### Read-Only
 
+- `action_description` (String) The server-rendered description of the action (for example "To url: ...").
+- `created_by` (Attributes) The identity that created the subscription. (see [below for nested schema](#nestedatt--created_by))
+- `created_date` (String) When the subscription was created (RFC 3339).
+- `event_description` (String) The server-rendered description of the event filter.
 - `id` (String) The subscription ID.
+- `last_probation_retry_date` (String) When the subscription was last retried while on probation (RFC 3339).
+- `modified_by` (Attributes) The identity that last modified the subscription. (see [below for nested schema](#nestedatt--modified_by))
+- `modified_date` (String) When the subscription was last modified (RFC 3339).
+- `probation_retries` (Number) The number of probation retries while the subscription is on probation.
+- `subscriber` (Attributes) The identity the subscription runs as (it follows subscriber_id). (see [below for nested schema](#nestedatt--subscriber))
+- `tfs_subscription_id` (String) The ID of the underlying tfs subscription (the tfsSubscriptionId publisher input the service adds).
 
 <a id="nestedblock--build_completed"></a>
 ### Nested Schema for `build_completed`
 
 Optional:
 
-- `build_status` (String) Include only events for completed builds that have a specific completion status.
+- `build_status` (String) Include only events for completed builds that have a specific completion status: Succeeded, PartiallySucceeded, Failed or Stopped.
 - `definition_name` (String) Include only events for completed builds for a specific pipeline.
 
 
@@ -102,7 +122,7 @@ Optional:
 Optional:
 
 - `branch` (String) Include only events for pull requests in a specific branch.
-- `merge_result` (String) Include only events for pull requests with a specific merge result.
+- `merge_result` (String) Include only events for pull requests with a specific merge result: Succeeded, Unsuccessful, Conflicts, Failure or RejectedByPolicy.
 - `pull_request_created_by` (String) Include only events for pull requests created by users in a specific group.
 - `pull_request_reviewers_contains` (String) Include only events for pull requests with reviewers in a specific group.
 - `repository_id` (String) Include only events for pull requests in a specific repository (repository ID). If not specified, all repositories in the project will trigger the event.
@@ -114,7 +134,7 @@ Optional:
 Optional:
 
 - `branch` (String) Include only events for pull requests in a specific branch.
-- `notification_type` (String) Include only events for pull requests with a specific change.
+- `notification_type` (String) Include only events for pull requests with a specific change: PushNotification, ReviewersUpdateNotification, StatusUpdateNotification or ReviewerVoteNotification.
 - `pull_request_created_by` (String) Include only events for pull requests created by users in a specific group.
 - `pull_request_reviewers_contains` (String) Include only events for pull requests with reviewers in a specific group.
 - `repository_id` (String) Include only events for pull requests in a specific repository (repository ID). If not specified, all repositories in the project will trigger the event.
@@ -135,7 +155,7 @@ Optional:
 
 Optional:
 
-- `project_id` (String) Include only events for repositories created in a specific project.
+- `project_id` (String) Include only events for repositories created in a specific project. The event has no project input of its own: this is always the top-level project_id (leave it unset, or set it to the same value).
 
 
 <a id="nestedblock--repository_deleted"></a>
@@ -175,7 +195,7 @@ Optional:
 
 Optional:
 
-- `project_id` (String) Include only events for service connections created in a specific project.
+- `project_id` (String) Include only events for service connections created in a specific project. The event has no project input of its own: this is always the top-level project_id (leave it unset, or set it to the same value).
 
 
 <a id="nestedblock--service_connection_updated"></a>
@@ -183,7 +203,7 @@ Optional:
 
 Optional:
 
-- `project_id` (String) Include only events for service connections updated in a specific project.
+- `project_id` (String) Include only events for service connections updated in a specific project. The event has no project input of its own: this is always the top-level project_id (leave it unset, or set it to the same value).
 
 
 <a id="nestedblock--tfvc_checkin"></a>
@@ -191,7 +211,7 @@ Optional:
 
 Required:
 
-- `path` (String) Include only events for check-ins that change files under a specific path.
+- `path` (String) Include only events for check-ins that change files under a specific path. Starts with $/ and has none of & < > ' ".
 
 
 <a id="nestedblock--work_item_commented"></a>
@@ -200,7 +220,7 @@ Required:
 Optional:
 
 - `area_path` (String) Include only events for work items under a specific area path.
-- `comment_pattern` (String) Include only events for work items with a comment that contains a specific string.
+- `comment_pattern` (String) Include only events for work items with a comment that contains a specific string. At least one non-whitespace character, none of & < > ' ", at most 1024 characters.
 - `tag` (String) Include only events for work items that contain a specific tag.
 - `work_item_type` (String) Include only events for work items of a specific type.
 
@@ -246,3 +266,43 @@ Optional:
 - `links_changed` (Boolean) Include only events for work items with one or more links added or removed.
 - `tag` (String) Include only events for work items that contain a specific tag.
 - `work_item_type` (String) Include only events for work items of a specific type.
+
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `display_name` (String) The identity display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The identity unique name (sign-in name).
+
+
+<a id="nestedatt--modified_by"></a>
+### Nested Schema for `modified_by`
+
+Read-Only:
+
+- `display_name` (String) The identity display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The identity unique name (sign-in name).
+
+
+<a id="nestedatt--subscriber"></a>
+### Nested Schema for `subscriber`
+
+Read-Only:
+
+- `display_name` (String) The identity display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The identity unique name (sign-in name).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by subscription ID. The basic auth password is never returned by the
+# service: set it again in the configuration.
+terraform import betterado_servicehook_webhook_tfs.example 00000000-0000-0000-0000-000000000000
+```

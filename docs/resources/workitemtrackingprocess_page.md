@@ -32,17 +32,53 @@ resource "betterado_workitemtrackingprocess_page" "example" {
 
 ### Optional
 
+- `contribution` (Attributes List) The extension contribution that renders the page. At most one block. (see [below for nested schema](#nestedatt--contribution))
+- `is_contribution` (Boolean) Whether the page is an extension contribution. Set it together with `contribution`.
 - `order` (Number) Order in which the page should appear in the layout.
 - `visible` (Boolean) A value indicating if the page should be visible or not.
 
 ### Read-Only
 
 - `id` (String) The ID of the page.
+- `inherited` (Boolean) Whether the page has been inherited from a parent layout.
+- `locked` (Boolean) Whether user operations on the page and its contents are not permitted.
+- `overridden` (Boolean) Whether the page has been overridden by a child layout.
+- `page_type` (String) The type of the page as the service reports it (`custom`, `history`, `links` or `attachments`). Pages created by this resource are always `custom`.
 - `sections` (Attributes List) The sections of the page. (see [below for nested schema](#nestedatt--sections))
+
+<a id="nestedatt--contribution"></a>
+### Nested Schema for `contribution`
+
+Required:
+
+- `contribution_id` (String) The id of the contribution.
+
+Optional:
+
+- `height` (Number) The height of the contribution.
+- `inputs` (Map of String) Key value pairs for the contribution inputs.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution is shown on deleted work items.
+
 
 <a id="nestedatt--sections"></a>
 ### Nested Schema for `sections`
 
 Read-Only:
 
+- `groups` (Attributes List) The groups in the section, in the order the service returns them. (see [below for nested schema](#nestedatt--sections--groups))
 - `id` (String) The ID of the section.
+- `overridden` (Boolean) Whether the section has been overridden by a child layout.
+
+<a id="nestedatt--sections--groups"></a>
+### Nested Schema for `sections.groups`
+
+Read-Only:
+
+- `height` (Number) The height of the group when it is a contribution.
+- `id` (String) The ID of the group.
+- `inherited` (Boolean) Whether the group was inherited from a parent layout.
+- `is_contribution` (Boolean) Whether the group is an extension contribution.
+- `label` (String) The label of the group.
+- `order` (Number) The order of the group in the section.
+- `overridden` (Boolean) Whether the group has been overridden by a child layout.
+- `visible` (Boolean) Whether the group is visible.

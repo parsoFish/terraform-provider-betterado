@@ -139,6 +139,26 @@ func (bdFwKeepStateForUnknownInt64Impl) PlanModifyInt64(_ context.Context, req p
 	resp.PlanValue = req.StateValue
 }
 
+// bdFwKeepStateForUnknownBoolImpl is the Bool counterpart of bdFwKeepStateForUnknownImpl.
+type bdFwKeepStateForUnknownBoolImpl struct{}
+
+func bdFwKeepStateForUnknownBool() planmodifier.Bool { return bdFwKeepStateForUnknownBoolImpl{} }
+
+func (bdFwKeepStateForUnknownBoolImpl) Description(_ context.Context) string {
+	return "keep the prior state value, including null, when the plan value is unknown"
+}
+
+func (d bdFwKeepStateForUnknownBoolImpl) MarkdownDescription(ctx context.Context) string {
+	return d.Description(ctx)
+}
+
+func (bdFwKeepStateForUnknownBoolImpl) PlanModifyBool(_ context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
+	if req.State.Raw.IsNull() || !req.PlanValue.IsUnknown() {
+		return
+	}
+	resp.PlanValue = req.StateValue
+}
+
 // bdFwKeepWhileRepoUnchangedImpl keeps the prior value of a repository-derived computed attribute
 // (url, name) only while repo_id and repo_type are unchanged; once either changes the service
 // reports new values, so the plan value stays unknown.

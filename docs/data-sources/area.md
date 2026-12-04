@@ -13,7 +13,7 @@ Reads an area (classification node) from an Azure DevOps project.
 ## Example Usage
 
 ```terraform
-# Look up the root area node (with children) for a project.
+# Look up the root area node (with its direct children) for a project.
 data "betterado_area" "root" {
   project_id     = "00000000-0000-0000-0000-000000000000"
   fetch_children = true
@@ -22,7 +22,19 @@ data "betterado_area" "root" {
 # Look up a specific area path.
 data "betterado_area" "sprint" {
   project_id = "00000000-0000-0000-0000-000000000000"
-  path       = "MyArea/SubArea"
+  path       = "/MyArea/SubArea"
+}
+
+# Read the whole tree below an area, three levels deep. The children are listed
+# depth first, each placed in the tree by its path.
+data "betterado_area" "tree" {
+  project_id = "00000000-0000-0000-0000-000000000000"
+  path       = "/MyArea"
+  depth      = 3
+}
+
+output "area_node_id" {
+  value = data.betterado_area.sprint.node_id
 }
 ```
 
@@ -35,23 +47,29 @@ data "betterado_area" "sprint" {
 
 ### Optional
 
-- `fetch_children` (Boolean) Whether to fetch child nodes. Defaults to true.
+- `depth` (Number) How many levels of descendants to fetch: 0 for none, 1 for direct children, 2 and more for the deeper tree. Conflicts with fetch_children, which is the same as depth 1 or 0.
+- `fetch_children` (Boolean) Whether to fetch child nodes (one level). Defaults to true. Conflicts with depth.
 - `path` (String) The path of the area node.
 
 ### Read-Only
 
-- `children` (Attributes List) The child classification nodes. (see [below for nested schema](#nestedatt--children))
+- `attributes` (Map of String) The node's attribute dictionary. Empty for most area nodes.
+- `children` (Attributes List) The descendant classification nodes, depth first: the direct children, or with depth above 1 every node down to that depth, each placed in the tree by its path. (see [below for nested schema](#nestedatt--children))
 - `has_children` (Boolean) Whether the area node has children.
 - `id` (String) The identifier of the classification node.
 - `name` (String) The name of the area node.
+- `node_id` (Number) The integer id of the area node, as used by work item reclassification and some REST calls.
+- `structure_type` (String) The structure type of the node: area.
 
 <a id="nestedatt--children"></a>
 ### Nested Schema for `children`
 
 Read-Only:
 
+- `attributes` (Map of String) The attribute dictionary of the child classification node.
 - `has_children` (Boolean) Whether the child classification node has children.
 - `id` (String) The identifier of the child classification node.
 - `name` (String) The name of the child classification node.
+- `node_id` (Number) The integer id of the child classification node.
 - `path` (String) The path of the child classification node.
 - `project_id` (String) The project ID of the child classification node.

@@ -92,8 +92,8 @@ func flattenGitPullRequest(prev gitPullRequestModel, pr *git.GitPullRequest, fro
 		m.ID = types.StringValue(fmt.Sprintf("%s/%d", m.RepositoryID.ValueString(), m.PullRequestID.ValueInt64()))
 	}
 
-	if pr.SourceRefName != nil {
-		m.SourceBranch = gitPullRequestKeep(prev.SourceBranch, *pr.SourceRefName, gitPullRequestSameBranch)
+	if source := gitPullRequestSourceRef(pr); source != "" {
+		m.SourceBranch = gitPullRequestKeep(prev.SourceBranch, source, gitPullRequestSameBranch)
 	}
 	if pr.TargetRefName != nil {
 		m.TargetBranch = gitPullRequestKeep(prev.TargetBranch, *pr.TargetRefName, gitPullRequestSameBranch)
@@ -132,12 +132,14 @@ func flattenGitPullRequest(prev gitPullRequestModel, pr *git.GitPullRequest, fro
 		m.Labels = types.SetValueMust(types.StringType, []attr.Value{})
 	}
 
-	m.LastMergeCommitID = types.StringNull()
-	if pr.LastMergeCommit != nil && pr.LastMergeCommit.CommitId != nil {
-		m.LastMergeCommitID = types.StringValue(*pr.LastMergeCommit.CommitId)
+	m = gitPullRequestWithMergeState(m, pr)
+	m.MergeOptions, d = flattenGitPullRequestMergeOptions(prev.MergeOptions, pr.MergeOptions, bool(fromWrite))
+	diags.Append(d...)
+	m.SourceRepositoryID = gitPullRequestSourceRepository(prev.SourceRepositoryID, pr.ForkSource, bool(fromWrite))
+	m.WorkItemIDs = gitPullRequestWorkItemSet(prev.WorkItemIDs, pr.WorkItemRefs)
+	if !gitPullRequestKnown(prev.Properties) {
+		m.Properties = types.MapValueMust(types.StringType, map[string]attr.Value{})
 	}
-	m.HasMultipleMergeBases = types.BoolValue(pr.HasMultipleMergeBases != nil && *pr.HasMultipleMergeBases)
-	m.CommitIDs = gitPullRequestCommitList(prev.CommitIDs, pr.Commits)
 	return m, diags
 }
 
