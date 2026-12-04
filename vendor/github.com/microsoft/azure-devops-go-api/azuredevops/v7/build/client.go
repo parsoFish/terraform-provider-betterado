@@ -1578,7 +1578,7 @@ func (client *ClientImpl) GetBuildProperties(ctx context.Context, args GetBuildP
 	}
 
 	var responseValue interface{}
-	err = client.Client.UnmarshalBody(resp, responseValue)
+	err = client.Client.UnmarshalBody(resp, &responseValue)
 	return responseValue, err
 }
 
