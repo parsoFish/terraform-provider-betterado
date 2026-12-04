@@ -205,8 +205,14 @@ func serviceEndpointAzureClassicOps() se27Ops[serviceEndpointAzureClassicModel] 
 		},
 		FromWrite: func(plan serviceEndpointAzureClassicModel, _ *serviceendpoint.ServiceEndpoint) (serviceEndpointAzureClassicModel, error) {
 			state := plan
-			scheme, _ := serviceEndpointAzureClassicScheme(plan)
-			endpointURL, _ := serviceEndpointAzureClassicURL(plan.Environment.ValueString())
+			scheme, err := serviceEndpointAzureClassicScheme(plan)
+			if err != nil {
+				return state, err
+			}
+			endpointURL, err := serviceEndpointAzureClassicURL(plan.Environment.ValueString())
+			if err != nil {
+				return state, err
+			}
 			state.URL = types.StringValue(endpointURL)
 			state.Authorization = se27AuthMap(scheme)
 			return state, nil

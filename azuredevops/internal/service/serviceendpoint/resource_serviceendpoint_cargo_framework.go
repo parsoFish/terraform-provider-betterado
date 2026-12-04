@@ -151,7 +151,10 @@ func serviceEndpointCargoOps() se27Ops[serviceEndpointCargoModel] {
 		},
 		FromWrite: func(plan serviceEndpointCargoModel, _ *serviceendpoint.ServiceEndpoint) (serviceEndpointCargoModel, error) {
 			state := plan
-			scheme, _ := serviceEndpointCargoScheme(plan)
+			scheme, err := serviceEndpointCargoScheme(plan)
+			if err != nil {
+				return state, err
+			}
 			state.Authorization = se27AuthMap(scheme)
 			return state, nil
 		},
