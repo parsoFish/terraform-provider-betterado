@@ -80,10 +80,11 @@ func TestAccCheckEnvironment(t *testing.T) {
 }
 
 func hclBranchControlCheckResourceBasicEnvironment(projectID string, checkName string, branches string) string {
+	environmentName := testutils.GenerateResourceName()
 	return fmt.Sprintf(`
 resource "betterado_environment" "environment" {
   project_id = %q
-  name       = "environment_test"
+  name       = "%s"
 }
 
 resource "betterado_check_branch_control" "test" {
@@ -92,7 +93,7 @@ resource "betterado_check_branch_control" "test" {
   target_resource_id   = betterado_environment.environment.id
   target_resource_type = "environment"
   allowed_branches     = "%s"
-}`, projectID, projectID, checkName, branches)
+}`, projectID, environmentName, projectID, checkName, branches)
 }
 
 func TestAccCheckQueue(t *testing.T) {
