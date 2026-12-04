@@ -171,6 +171,77 @@ func TestAccDataProfile_notFound(t *testing.T) {
 	})
 }
 
+// profileAccApplicationContainerEnv names a profile (id or "me") for which the
+// service returns an application attribute container. The default profile
+// request does not return one, so this test is opt-in.
+const profileAccApplicationContainerEnv = "AZDO_TEST_PROFILE_APPLICATION_CONTAINER"
+
+// profileAccAttributeRevisionEnv names a core attribute (for example
+// DisplayName) for which the service returns a per-attribute revision. The
+// live service omits it, so this test is opt-in.
+const profileAccAttributeRevisionEnv = "AZDO_TEST_PROFILE_ATTRIBUTE_REVISION"
+
+// TestAccDataProfile_applicationContainer reads a profile that has application
+// attributes and asserts application_container is populated. It skips unless
+// AZDO_TEST_PROFILE_APPLICATION_CONTAINER names such a profile. The
+// withAttributes/partition request parameters belong to accounts-profile-02b
+// (items 045/046); until they exist the profile must be one for which the
+// service already returns the container.
+func TestAccDataProfile_applicationContainer(t *testing.T) {
+	profileID := os.Getenv(profileAccApplicationContainerEnv)
+	if profileID == "" {
+		t.Skipf("Skip test due to %s not set", profileAccApplicationContainerEnv)
+	}
+	config := fmt.Sprintf(`data "betterado_profile" "container" { id = %q }`, profileID)
+	addr := "data.betterado_profile.container"
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(addr, "application_container.container_name"),
+					resource.TestCheckResourceAttrSet(addr, "application_container.attributes.%"),
+				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+// TestAccDataProfile_coreAttributeRevision asserts the per-attribute revision
+// of a core attribute. It skips unless AZDO_TEST_PROFILE_ATTRIBUTE_REVISION
+// names a core attribute key for which the service returns a revision.
+func TestAccDataProfile_coreAttributeRevision(t *testing.T) {
+	key := os.Getenv(profileAccAttributeRevisionEnv)
+	if key == "" {
+		t.Skipf("Skip test due to %s not set", profileAccAttributeRevisionEnv)
+	}
+	config := `data "betterado_profile" "me" { id = "me" }`
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(profileAccAddr, fmt.Sprintf("core_attributes.%s.revision", key)),
+				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 // profileAccProfileURL is the organisation-scoped profile URL for id.
 func profileAccProfileURL(id string) (string, string) {
 	orgName := extractOrgNameFromURL(os.Getenv("AZDO_ORG_SERVICE_URL"))
