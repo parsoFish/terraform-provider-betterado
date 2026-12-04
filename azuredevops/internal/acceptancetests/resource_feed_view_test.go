@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -161,6 +162,10 @@ func TestAccFeedViewResource_orgFeed(t *testing.T) {
 	})
 }
 
+// feedViewStableReads is how many consecutive reads must agree before a
+// read-back is trusted.
+const feedViewStableReads = 4
+
 func feedViewImportID(tf string) resource.ImportStateIdFunc {
 	return func(s *terraform.State) (string, error) {
 		rs, ok := s.RootModule().Resources[tf]
@@ -184,22 +189,36 @@ func checkFeedViewLive(tf, name string, visibility feedapi.FeedVisibility) resou
 			return fmt.Errorf("building the API client: %w", err)
 		}
 		feedID, projectID, viewID := rs.Primary.Attributes["feed_id"], rs.Primary.Attributes["project_id"], rs.Primary.ID
-		// The service serves a write on every replica only after a moment: wait
-		// until the read-back agrees before judging it.
+		// The service serves a write on every replica only after a moment, and
+		// replicas can disagree until then: wait until several consecutive reads
+		// agree before judging it.
 		var view *feedapi.FeedView
+		agreeing := 0
 		if err := testutils.EventuallyGone(func() error {
+			agreeing++
+			defer func() {
+				if agreeing > 0 && agreeing < feedViewStableReads {
+					time.Sleep(time.Second)
+				}
+			}()
 			var gerr error
 			view, gerr = clients.FeedClient.GetFeedView(clients.Ctx, feedapi.GetFeedViewArgs{
 				FeedId: &feedID, ViewId: &viewID, Project: nilIfEmptyStr(projectID),
 			})
 			if gerr != nil {
+				agreeing = 0
 				return fmt.Errorf("reading view %s: %w", viewID, gerr)
 			}
 			if view.Name == nil || *view.Name != name {
+				agreeing = 0
 				return fmt.Errorf("the service reports view name %v, want %q", feedViewStr(view.Name), name)
 			}
 			if view.Visibility == nil || *view.Visibility != visibility {
+				agreeing = 0
 				return fmt.Errorf("the service reports visibility %v, want %q", view.Visibility, visibility)
+			}
+			if agreeing < feedViewStableReads {
+				return fmt.Errorf("only %d consecutive reads agree so far", agreeing)
 			}
 			return nil
 		}); err != nil {
