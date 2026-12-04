@@ -355,3 +355,124 @@ func TestUnitTestFlakySettings_DataSourceReadsTheSettings(t *testing.T) {
 	assert.True(t, got.IsFlakyBugCreated.IsNull())
 	assert.Equal(t, "disabled", got.AdvancedSystemDetectionMode.ValueString())
 }
+
+// The service cannot unset the bug setting once it holds a value: a project that never set
+// it is restored to false, and one that already reports null is left alone.
+func TestUnitTestFlakySettings_RestoreSetsAnUnsetBugFlagToFalseOnlyWhenTheProjectNowHoldsOne(t *testing.T) {
+	testFlakySettingsFastSettle(t)
+	original := testFlakySettingsServed(true, false, "system") // the bug flag is null
+	encoded, err := json.Marshal(original)
+	require.NoError(t, err)
+	private := testResultRetentionFakePrivate{testFlakySettingsOriginalKey: encoded}
+
+	changed := testFlakySettingsServed(true, true, "system")
+	changed.IsFlakyBugCreated = converter.Bool(true)
+	restored := testFlakySettingsServed(true, false, "system")
+	restored.IsFlakyBugCreated = converter.Bool(false)
+	fake := &testFlakySettingsFake{reads: []*testflakysettings.FlakySettings{changed, restored}}
+	diags := testFlakySettingsTestResource(fake).restore(context.Background(), testFlakySettingsTestProject, private)
+	require.False(t, diags.HasError(), "%v", diags)
+	require.Len(t, fake.sent, 1)
+	assert.False(t, *fake.sent[0].IsFlakyBugCreated)
+
+	untouched := &testFlakySettingsFake{reads: []*testflakysettings.FlakySettings{original}}
+	diags = testFlakySettingsTestResource(untouched).restore(context.Background(), testFlakySettingsTestProject, private)
+	require.False(t, diags.HasError(), "%v", diags)
+	require.Len(t, untouched.sent, 1)
+	assert.Nil(t, untouched.sent[0].IsFlakyBugCreated)
+}
+
+func TestUnitTestFlakySettings_ExpandSendsNoPipelinesWithCustomDetection(t *testing.T) {
+	plan := testFlakySettingsOpenPlan()
+	plan.FlakyDetectionType = types.StringValue(testflakysettings.FlakyDetectionTypeCustom)
+	plan.AllPipelinesAllowed = types.BoolValue(true)
+	got, diags := testFlakySettingsExpand(context.Background(), &plan)
+	require.False(t, diags.HasError())
+	assert.Equal(t, "custom", *got.FlakyDetection.FlakyDetectionType)
+	assert.Nil(t, got.FlakyDetection.FlakyDetectionPipelines, "the service refuses a pipelines list next to custom detection")
+}
+
+func testFlakySettingsConfigFor(t *testing.T, r *TestFlakySettingsResource, m testFlakySettingsModel) tfsdk.Config {
+	t.Helper()
+	var schemaResp resource.SchemaResponse
+	r.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+	plan := tfsdk.Plan{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(context.Background()), nil)}
+	require.False(t, plan.Set(context.Background(), &m).HasError())
+	return tfsdk.Config{Schema: schemaResp.Schema, Raw: plan.Raw}
+}
+
+func TestUnitTestFlakySettings_ValidateConfigRequiresPipelinesWhenCoverageIsLimited(t *testing.T) {
+	r := testFlakySettingsTestResource(&testFlakySettingsFake{})
+	ids, d := types.SetValueFrom(context.Background(), types.Int64Type, []int64{7})
+	require.False(t, d.HasError())
+	empty, d := types.SetValueFrom(context.Background(), types.Int64Type, []int64{})
+	require.False(t, d.HasError())
+
+	base := func() testFlakySettingsModel {
+		return testFlakySettingsModel{
+			ID: types.StringNull(), ProjectID: types.StringValue(testFlakySettingsTestProject), FlakyDetectionType: types.StringNull(),
+			AllPipelinesAllowed: types.BoolNull(), AllowedPipelineIDs: types.SetNull(types.Int64Type), FlakyInSummaryReport: types.BoolNull(),
+			ManualMarkUnmarkFlaky: types.BoolNull(), IsFlakyBugCreated: types.BoolNull(), AdvancedSystemDetectionMode: types.StringNull(),
+		}
+	}
+	limited := func(mutate func(*testFlakySettingsModel)) testFlakySettingsModel {
+		m := base()
+		m.AllPipelinesAllowed = types.BoolValue(false)
+		mutate(&m)
+		return m
+	}
+	for name, c := range map[string]struct {
+		model    testFlakySettingsModel
+		hasError bool
+	}{
+		"coverage left open":            {base(), false},
+		"all pipelines":                 {func() testFlakySettingsModel { m := base(); m.AllPipelinesAllowed = types.BoolValue(true); return m }(), false},
+		"limited without pipelines":     {limited(func(*testFlakySettingsModel) {}), true},
+		"limited with an empty list":    {limited(func(m *testFlakySettingsModel) { m.AllowedPipelineIDs = empty }), true},
+		"limited with pipelines":        {limited(func(m *testFlakySettingsModel) { m.AllowedPipelineIDs = ids }), false},
+		"limited, custom detection":     {limited(func(m *testFlakySettingsModel) { m.FlakyDetectionType = types.StringValue("custom") }), false},
+		"limited, pipelines unknown":    {limited(func(m *testFlakySettingsModel) { m.AllowedPipelineIDs = types.SetUnknown(types.Int64Type) }), false},
+		"limited, detection unknown":    {limited(func(m *testFlakySettingsModel) { m.FlakyDetectionType = types.StringUnknown() }), false},
+		"limited, system, no pipelines": {limited(func(m *testFlakySettingsModel) { m.FlakyDetectionType = types.StringValue("system") }), true},
+	} {
+		resp := resource.ValidateConfigResponse{}
+		r.ValidateConfig(context.Background(), resource.ValidateConfigRequest{Config: testFlakySettingsConfigFor(t, r, c.model)}, &resp)
+		assert.Equal(t, c.hasError, resp.Diagnostics.HasError(), name)
+	}
+}
+
+// A new detection type changes the coverage the service reports: ModifyPlan reopens the
+// pipeline attributes the configuration leaves out, so they are not carried over from state.
+func TestUnitTestFlakySettings_ModifyPlanReopensCoverageWhenTheTypeChanges(t *testing.T) {
+	r := testFlakySettingsTestResource(&testFlakySettingsFake{})
+	model := testFlakySettingsModel{
+		ID: types.StringValue(testFlakySettingsTestProject), ProjectID: types.StringValue(testFlakySettingsTestProject),
+		FlakyDetectionType: types.StringValue("system"), AllPipelinesAllowed: types.BoolValue(true), AllowedPipelineIDs: types.SetNull(types.Int64Type),
+		FlakyInSummaryReport: types.BoolValue(true), ManualMarkUnmarkFlaky: types.BoolValue(false), IsFlakyBugCreated: types.BoolValue(false),
+		AdvancedSystemDetectionMode: types.StringValue("disabled"),
+	}
+	var schemaResp resource.SchemaResponse
+	r.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+	state := tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(context.Background()), nil)}
+	require.False(t, state.Set(context.Background(), &model).HasError())
+
+	planned := model
+	planned.FlakyDetectionType = types.StringValue("custom")
+	config := planned
+	config.AllPipelinesAllowed, config.AllowedPipelineIDs = types.BoolNull(), types.SetNull(types.Int64Type)
+	for name, c := range map[string]struct {
+		planModel   testFlakySettingsModel
+		wantUnknown bool
+	}{"type changed": {planned, true}, "type unchanged": {model, false}} {
+		plan := tfsdk.Plan{Schema: schemaResp.Schema, Raw: state.Raw}
+		require.False(t, plan.Set(context.Background(), &c.planModel).HasError())
+		cfg := testFlakySettingsConfigFor(t, r, config)
+		resp := resource.ModifyPlanResponse{Plan: plan}
+		r.ModifyPlan(context.Background(), resource.ModifyPlanRequest{Config: cfg, State: state, Plan: plan}, &resp)
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		var got testFlakySettingsModel
+		require.False(t, resp.Plan.Get(context.Background(), &got).HasError())
+		assert.Equal(t, c.wantUnknown, got.AllPipelinesAllowed.IsUnknown(), name)
+		assert.Equal(t, c.wantUnknown, got.AllowedPipelineIDs.IsUnknown(), name)
+	}
+}
