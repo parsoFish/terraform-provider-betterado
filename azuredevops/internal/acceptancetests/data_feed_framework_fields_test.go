@@ -66,7 +66,8 @@ func feedDataSourceFieldsMatchAPI(dsNode, feedNode string) resource.TestCheckFun
 			identifier = name
 		}
 		projectID := feedRes.Primary.Attributes["project_id"]
-		return testutils.EventuallyGone(func() error {
+		var lastFeed *feedapi.Feed
+		err = testutils.EventuallyGone(func() error {
 			f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
 				FeedId:  &identifier,
 				Project: nilIfEmptyStr(projectID),
@@ -74,8 +75,7 @@ func feedDataSourceFieldsMatchAPI(dsNode, feedNode string) resource.TestCheckFun
 			if err != nil {
 				return err
 			}
-			_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-data-source",
-				fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, identifier), f)
+			lastFeed = f
 
 			attrs := ds.Primary.Attributes
 			want := map[string]string{
@@ -140,6 +140,11 @@ func feedDataSourceFieldsMatchAPI(dsNode, feedNode string) resource.TestCheckFun
 				if u.Status != nil {
 					wantSrc["status"] = string(*u.Status)
 				}
+				if u.StatusDetails != nil {
+					for j, d := range *u.StatusDetails {
+						wantSrc[fmt.Sprintf("status_details.%d.reason", j)] = feedDataSourceFieldsStr(d.Reason)
+					}
+				}
 				if wantSrc["id"] == "" {
 					return fmt.Errorf("the API returned no id for upstream source %d", i)
 				}
@@ -151,6 +156,12 @@ func feedDataSourceFieldsMatchAPI(dsNode, feedNode string) resource.TestCheckFun
 			}
 			return nil
 		})
+		// Evidence once per check, from the read that matched, not per retry.
+		if err == nil && dsNode == "data.betterado_feed.test" {
+			_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-data-source",
+				fmt.Sprintf("%s/%s/_apis/packaging/feeds/%s", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, identifier), lastFeed)
+		}
+		return err
 	}
 }
 
@@ -171,7 +182,7 @@ func TestAccFeedDataSourceFramework_projectUpstreamsAndView(t *testing.T) {
 		CheckDestroy:             checkFeedFrameworkDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclFeedDataSourceFields(feedName, true, feedDataSourceFieldsTwoSources),
+				Config: hclFeedDataSourceFields(feedName, true, feedDataSourceFieldsTwoSources, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(dsNode, "project_name", "data.betterado_project.test", "name"),
 					resource.TestCheckResourceAttrSet(dsNode, "project_visibility"),
@@ -209,13 +220,21 @@ func TestAccFeedDataSourceFramework_projectUpstreamsAndView(t *testing.T) {
 			},
 			// Idempotency: no perpetual diff.
 			{
-				Config:             hclFeedDataSourceFields(feedName, true, feedDataSourceFieldsTwoSources),
+				Config:             hclFeedDataSourceFields(feedName, true, feedDataSourceFieldsTwoSources, true),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Update: upstreams disabled and the list replaced.
+			// Update, resource only: upstreams disabled and the list replaced.
+			// The data sources are not in this step's config: the service is
+			// eventually consistent after a write and a data source read in
+			// the same apply pass can return the stale feed.
 			{
-				Config: hclFeedDataSourceFields(feedName, false, feedDataSourceFieldsOneSource),
+				Config: hclFeedDataSourceFields(feedName, false, feedDataSourceFieldsOneSource, false),
+				Check:  feedDataSourceFieldsUpdateVisible(feedNode),
+			},
+			// The data sources read the updated feed.
+			{
+				Config: hclFeedDataSourceFields(feedName, false, feedDataSourceFieldsOneSource, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(dsNode, "upstream_enabled", "false"),
 					resource.TestCheckResourceAttrSet(dsNode, "upstream_enabled_changed_date"),
@@ -227,7 +246,7 @@ func TestAccFeedDataSourceFramework_projectUpstreamsAndView(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclFeedDataSourceFields(feedName, false, feedDataSourceFieldsOneSource),
+				Config:             hclFeedDataSourceFields(feedName, false, feedDataSourceFieldsOneSource, true),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -256,8 +275,8 @@ const feedDataSourceFieldsOneSource = `[
     },
   ]`
 
-func hclFeedDataSourceFields(feedName string, upstreamEnabled bool, sources string) string {
-	return fmt.Sprintf(`
+func hclFeedDataSourceFields(feedName string, upstreamEnabled bool, sources string, withDataSources bool) string {
+	config := fmt.Sprintf(`
 data "betterado_project" "test" {
   name = %[1]q
 }
@@ -272,7 +291,11 @@ resource "betterado_feed" "test" {
     permanent_delete = true
   }
 }
-
+`, SharedFixtureProjectName, feedName, upstreamEnabled, sources)
+	if !withDataSources {
+		return config
+	}
+	return config + fmt.Sprintf(`
 data "betterado_feed" "test" {
   feed_id    = betterado_feed.test.id
   project_id = betterado_feed.test.project_id
@@ -282,5 +305,39 @@ data "betterado_feed" "local" {
   name       = "${betterado_feed.test.name}@Local"
   project_id = betterado_feed.test.project_id
 }
-`, SharedFixtureProjectName, feedName, upstreamEnabled, sources)
+`)
+}
+
+// feedDataSourceFieldsUpdateVisible polls the API until the update of the
+// data source test (upstreams disabled, one npm upstream) is visible, so the
+// next step's data source reads see it.
+func feedDataSourceFieldsUpdateVisible(feedNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		feedRes, ok := s.RootModule().Resources[feedNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", feedNode)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("getting direct client: %w", err)
+		}
+		id := feedRes.Primary.ID
+		projectID := feedRes.Primary.Attributes["project_id"]
+		return testutils.EventuallyGone(func() error {
+			f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+				FeedId:  &id,
+				Project: nilIfEmptyStr(projectID),
+			})
+			if err != nil {
+				return err
+			}
+			if f.UpstreamEnabled != nil && *f.UpstreamEnabled {
+				return fmt.Errorf("feed %s still reports upstream_enabled true", id)
+			}
+			if f.UpstreamSources == nil || len(*f.UpstreamSources) != 1 {
+				return fmt.Errorf("feed %s does not yet report exactly one upstream source", id)
+			}
+			return nil
+		})
+	}
 }
