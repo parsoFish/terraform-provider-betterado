@@ -12,12 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 var (
 	_ resource.Resource              = (*ServiceEndpointAzureServiceBusResource)(nil)
 	_ resource.ResourceWithConfigure = (*ServiceEndpointAzureServiceBusResource)(nil)
+
+	_ resource.ResourceWithImportState = (*ServiceEndpointAzureServiceBusResource)(nil)
 )
 
 // ── plan modifier / default helpers ──────────────────────────────────────────
@@ -246,6 +249,10 @@ func (r *ServiceEndpointAzureServiceBusResource) Read(ctx context.Context, req r
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -255,6 +262,13 @@ func (r *ServiceEndpointAzureServiceBusResource) Read(ctx context.Context, req r
 	}
 	r.flattenEndpoint(ctx, ep, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The connection string is never returned by the API, so it stays null after import
+// and the first plan shows it as an in-place update unless the configuration is changed.
+func (r *ServiceEndpointAzureServiceBusResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 func (r *ServiceEndpointAzureServiceBusResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
