@@ -58,10 +58,10 @@ func publishersFlattenInputDescriptors(ctx context.Context, descriptors *[]formi
 				m.MaxLength = types.Int64Value(int64(*v.MaxLength))
 			}
 			if v.MinValue != nil {
-				m.MinValue = types.StringValue(v.MinValue.Text('f', -1))
+				m.MinValue = consumerBoundValue(v.MinValue)
 			}
 			if v.MaxValue != nil {
-				m.MaxValue = types.StringValue(v.MaxValue.Text('f', -1))
+				m.MaxValue = consumerBoundValue(v.MaxValue)
 			}
 			m.Pattern = publishersOptString(v.Pattern)
 		}

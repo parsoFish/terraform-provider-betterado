@@ -5,7 +5,6 @@ package servicehook
 import (
 	"context"
 	"errors"
-	"math/big"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -195,7 +194,7 @@ func TestUnitServicehookPublishers_FlattensEventsAndInputDescriptors(t *testing.
 		DependencyInputIds: &[]string{"projectId"},
 		Validation: &forminput.InputValidation{
 			DataType: &dataType, IsRequired: converter.Bool(true), MinLength: converter.Int(1), MaxLength: converter.Int(50),
-			MinValue: big.NewFloat(1.5), Pattern: converter.String("^a$"),
+			MinValue: servicehookPublishersFloat(1.5), Pattern: converter.String("^a$"),
 		},
 		Values: &forminput.InputValues{
 			DefaultValue: converter.String("all"), IsLimitedToPossibleValues: converter.Bool(true),
@@ -271,3 +270,5 @@ func TestUnitServicehookPublishers_Configure(t *testing.T) {
 	d.Configure(context.Background(), datasource.ConfigureRequest{ProviderData: &client.AggregatedClient{}}, &resp)
 	assert.NotNil(t, d.client)
 }
+
+func servicehookPublishersFloat(f float64) *float64 { return &f }

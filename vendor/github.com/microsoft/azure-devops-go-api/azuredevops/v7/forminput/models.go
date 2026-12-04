@@ -8,10 +8,6 @@
 
 package forminput
 
-import (
-	"math/big"
-)
-
 // Enumerates data types that are supported as subscription input values.
 type InputDataType string
 
@@ -140,11 +136,11 @@ type InputValidation struct {
 	// Gets or sets the maximum length of this descriptor.
 	MaxLength *int `json:"maxLength,omitempty"`
 	// Gets or sets the minimum value for this descriptor.
-	MaxValue *big.Float `json:"maxValue,omitempty"`
+	MaxValue *float64 `json:"maxValue,omitempty"`
 	// Gets or sets the minimum length of this descriptor.
 	MinLength *int `json:"minLength,omitempty"`
 	// Gets or sets the minimum value for this descriptor.
-	MinValue *big.Float `json:"minValue,omitempty"`
+	MinValue *float64 `json:"minValue,omitempty"`
 	// Gets or sets the pattern to validate.
 	Pattern *string `json:"pattern,omitempty"`
 	// Gets or sets the error on pattern mismatch.
