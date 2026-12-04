@@ -3,6 +3,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -37,8 +38,9 @@ func checkSvcEpGoneEventually(resourceType string) resource.TestCheckFunc {
 		if err != nil {
 			return fmt.Errorf("checkSvcEpGoneEventually: build client: %w", err)
 		}
-		for _, res := range s.RootModule().Resources {
-			if res.Type != resourceType {
+		for key, res := range s.RootModule().Resources {
+			// Data sources of the same type are in the state too and carry no ID.
+			if res.Type != resourceType || strings.HasPrefix(key, "data.") {
 				continue
 			}
 			id, err := uuid.Parse(res.Primary.ID)
@@ -68,32 +70,40 @@ func checkSvcEpGoneEventually(resourceType string) resource.TestCheckFunc {
 }
 
 // captureSvcEpEvidence performs a live GET of the service endpoint and stores
-// the response as live evidence under the given label. Best effort: a capture
-// failure never fails the test.
+// the response as live evidence under the given label. Best effort: when the
+// endpoint cannot be read the evidence is skipped and the test is not failed.
 func captureSvcEpEvidence(label, tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
+		if id, ep, ok := fetchSvcEpForEvidence(s, tfNode); ok {
+			endpointURL := fmt.Sprintf("%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), id)
+			_ = testutils.CaptureLiveEvidence(label, endpointURL, ep)
 		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
-			serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
-		if err != nil || ep == nil {
-			return nil
-		}
-		endpointURL := fmt.Sprintf("%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), id)
-		_ = testutils.CaptureLiveEvidence(label, endpointURL, ep)
 		return nil
 	}
+}
+
+// fetchSvcEpForEvidence reads the endpoint behind a resource node; ok is false
+// when any step is unavailable.
+func fetchSvcEpForEvidence(s *terraform.State, tfNode string) (uuid.UUID, *serviceendpoint.ServiceEndpoint, bool) {
+	res, found := s.RootModule().Resources[tfNode]
+	if !found {
+		return uuid.Nil, nil, false
+	}
+	id, err := uuid.Parse(res.Primary.ID)
+	if err != nil {
+		return uuid.Nil, nil, false
+	}
+	clients, err := getDirectClient()
+	if err != nil {
+		return uuid.Nil, nil, false
+	}
+	projectID := res.Primary.Attributes["project_id"]
+	ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+		serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
+	if err != nil || ep == nil {
+		return uuid.Nil, nil, false
+	}
+	return id, ep, true
 }
 
 // svcEpImportID returns "<project_id>/<service_endpoint_id>" for the node.
