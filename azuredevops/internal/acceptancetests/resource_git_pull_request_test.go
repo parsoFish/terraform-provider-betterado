@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -25,6 +26,8 @@ const gitPullRequestNode = "betterado_git_pull_request.test"
 func TestAccGitPullRequest_basic(t *testing.T) {
 	repoName := testutils.GenerateResourceName()
 	labelA, labelB, labelC := testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()
+	// A pull request label is a tag definition of the project and outlives the pull request.
+	gitPullRequestRemoveLabelDefinitionsAfter(t, labelA, labelB, labelC)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
@@ -447,6 +450,29 @@ func checkGitPullRequestLive(check func(pr *git.GitPullRequest) error) resource.
 		}
 		return check(pr)
 	}
+}
+
+// gitPullRequestRemoveLabelDefinitionsAfter deletes, once the test and its destroy are done, the tag
+// definitions the test's labels created in the shared fixture project. A definition that was never
+// created (the run failed before it was used) is already gone; any other error fails the test.
+func gitPullRequestRemoveLabelDefinitionsAfter(t *testing.T, names ...string) {
+	t.Helper()
+	t.Cleanup(func() {
+		clients, err := getDirectClient()
+		if err != nil {
+			t.Errorf("removing the label definitions %v: %v", names, err)
+			return
+		}
+		for _, name := range names {
+			err := clients.WorkItemTrackingClient.DeleteTag(clients.Ctx, workitemtracking.DeleteTagArgs{
+				Project:     converter.String(SharedFixtureProjectName),
+				TagIdOrName: converter.String(name),
+			})
+			if err != nil && !utils.ResponseWasNotFound(err) {
+				t.Errorf("removing the label definition %q from %s: %v", name, SharedFixtureProjectName, err)
+			}
+		}
+	})
 }
 
 // checkGitPullRequestLiveLabels asserts the live labels of the pull request are exactly these.
