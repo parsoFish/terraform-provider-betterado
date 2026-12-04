@@ -40,6 +40,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -99,6 +100,7 @@ type AggregatedClient struct {
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
 	GitExtrasClient               gitextras.Client
+	GitTemplatesClient            gittemplates.Client
 	PoolMetadataClient            poolmetadata.Client
 	WitProcessFieldClient         witprocessfield.Client
 }
@@ -309,6 +311,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	gitExtrasClient := gitextras.NewClient(ctx, connection)
 
+	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 
@@ -350,6 +353,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ServiceHooksClient:            serviceHooksClient,
 		SecurityRolesClient:           securityRolesClient,
 		GitExtrasClient:               gitExtrasClient,
+		GitTemplatesClient:            gitTemplatesClient,
 		PoolMetadataClient:            poolMetadataClient,
 		WitProcessFieldClient:         witProcessFieldClient,
 		Ctx:                           ctx,
