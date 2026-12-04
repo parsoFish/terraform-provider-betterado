@@ -14,20 +14,15 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-func hclBuildSourceBranchesDataSource(repoName, branchName string, byName bool) string {
-	name := ""
-	if byName {
-		name = `branch_name    = "refs/heads/${betterado_git_repository_branch.test.name}"`
-	}
+func hclBuildSourceBranchesDataSource(repoName, branchName string) string {
 	return build06AccRepoHCL(repoName, branchName) + fmt.Sprintf(`
 data "betterado_build_source_branches" "test" {
   project_id    = data.betterado_project.test.id
   provider_name = "TfsGit"
   repository    = betterado_git_repository.test.id
-  %s
   depends_on    = [betterado_git_repository_branch.test]
 }
-`, name)
+`)
 }
 
 func checkBuildSourceBranchesLive() resource.TestCheckFunc {
@@ -72,7 +67,7 @@ func TestAccBuildSourceBranchesDataSource_azureReposGit(t *testing.T) {
 		CheckDestroy:             build06AccCheckRepoGone,
 		Steps: []resource.TestStep{
 			{
-				Config: hclBuildSourceBranchesDataSource(repoName, branchName, false),
+				Config: hclBuildSourceBranchesDataSource(repoName, branchName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(node, "branches.#", "2"),
 					resource.TestCheckTypeSetElemAttrPair(node, "branches.*", "betterado_git_repository.test", "default_branch"),
@@ -82,13 +77,9 @@ func TestAccBuildSourceBranchesDataSource_azureReposGit(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclBuildSourceBranchesDataSource(repoName, branchName, false),
+				Config:             hclBuildSourceBranchesDataSource(repoName, branchName),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config: hclBuildSourceBranchesDataSource(repoName, branchName, true),
-				Check:  checkBuildSourceBranchesContains(node, "refs/heads/"+branchName),
 			},
 		},
 	})

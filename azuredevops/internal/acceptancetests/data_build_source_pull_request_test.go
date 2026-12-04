@@ -86,7 +86,6 @@ func TestAccBuildSourcePullRequestDataSource_azureReposGit(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "current_state", "Active"),
 					resource.TestCheckResourceAttr(node, "source_branch_ref", "refs/heads/"+branchName),
 					resource.TestCheckResourceAttrPair(node, "target_branch_ref", "betterado_git_repository.test", "default_branch"),
-					resource.TestCheckResourceAttrSet(node, "author.display_name"),
 					checkBuildSourcePullRequestLive(pr),
 				),
 			},

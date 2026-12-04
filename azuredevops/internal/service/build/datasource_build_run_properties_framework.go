@@ -70,7 +70,7 @@ func (d *BuildRunPropertiesDataSource) Schema(_ context.Context, _ datasource.Sc
 			"filter": schema.SetAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
-				Description: "Property names to return. When unset every property of the run is returned. A name may end in `*` to match a prefix.",
+				Description: "Property names to return. When unset every property of the run is returned.",
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
 					setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
@@ -125,7 +125,9 @@ func (d *BuildRunPropertiesDataSource) Read(ctx context.Context, req datasource.
 }
 
 // buildRunPropertiesFlatten reads the properties collection the service returns: an object whose
-// "value" member maps each property name to its value. A value that is not text is kept as JSON.
+// "value" member maps each property name to its value. The service wraps each value with its type
+// ({"$type": "System.String", "$value": "..."}); the wrapper is removed. A value that is not text
+// is kept as JSON.
 // A response of any other shape is an error, never an empty result.
 func buildRunPropertiesFlatten(collection interface{}) (map[string]string, error) {
 	properties := map[string]string{}
@@ -142,15 +144,29 @@ func buildRunPropertiesFlatten(collection interface{}) (map[string]string, error
 		return nil, fmt.Errorf("the properties collection holds %T instead of an object of values", raw)
 	}
 	for name, value := range values {
-		if text, isText := value.(string); isText {
-			properties[name] = text
-			continue
-		}
-		encoded, err := json.Marshal(value)
+		text, err := buildRunPropertyText(value)
 		if err != nil {
 			return nil, fmt.Errorf("encoding the value of property %q: %w", name, err)
 		}
-		properties[name] = string(encoded)
+		properties[name] = text
 	}
 	return properties, nil
+}
+
+// buildRunPropertyText returns the text of one property value. The service sends each value as
+// {"$type": ..., "$value": ...}; a bare value (older routes send them) is read as it is.
+func buildRunPropertyText(value interface{}) (string, error) {
+	if typed, ok := value.(map[string]interface{}); ok {
+		if inner, wrapped := typed["$value"]; wrapped {
+			value = inner
+		}
+	}
+	if text, isText := value.(string); isText {
+		return text, nil
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return "", err
+	}
+	return string(encoded), nil
 }

@@ -62,11 +62,12 @@ func TestBuildRunPropertiesDataSource_ReadsTextAndStructuredValues(t *testing.T)
 			require.NotNil(t, args.Filter)
 			assert.Equal(t, []string{"team.*"}, *args.Filter)
 			return map[string]interface{}{
-				"count": float64(3),
+				"count": float64(4),
 				"value": map[string]interface{}{
-					"team.owner":  "ada",
-					"team.score":  float64(7),
-					"team.nested": map[string]interface{}{"a": true},
+					"team.owner":  map[string]interface{}{"$type": "System.String", "$value": "ada"},
+					"team.score":  map[string]interface{}{"$type": "System.Int32", "$value": float64(7)},
+					"team.nested": map[string]interface{}{"$type": "System.Object", "$value": map[string]interface{}{"a": true}},
+					"team.bare":   "plain",
 				},
 			}, nil
 		},
@@ -77,7 +78,7 @@ func TestBuildRunPropertiesDataSource_ReadsTextAndStructuredValues(t *testing.T)
 	var got buildRunPropertiesModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
 	assert.Equal(t, "proj/129", got.ID.ValueString())
-	assert.Equal(t, map[string]string{"team.owner": "ada", "team.score": "7", "team.nested": `{"a":true}`}, got.Properties)
+	assert.Equal(t, map[string]string{"team.owner": "ada", "team.score": "7", "team.nested": `{"a":true}`, "team.bare": "plain"}, got.Properties)
 	assert.Equal(t, []string{"team.*"}, got.Filter)
 }
 
@@ -133,7 +134,7 @@ func TestBuildGetBuildProperties_VendoredSDKReturnsTheCollection(t *testing.T) {
 			_, _ = w.Write([]byte(build06PropertiesLocations))
 		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/my-project/_apis/build/builds/129/properties"):
 			gotFilter = r.URL.Query().Get("filter")
-			_, _ = w.Write([]byte(`{"count":1,"value":{"team.owner":"ada"}}`))
+			_, _ = w.Write([]byte(`{"count":1,"value":{"team.owner":{"$type":"System.String","$value":"ada"}}}`))
 		default:
 			http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, http.StatusTeapot)
 		}

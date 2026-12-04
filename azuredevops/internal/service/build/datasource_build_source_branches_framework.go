@@ -75,7 +75,7 @@ func (d *BuildSourceBranchesDataSource) Schema(_ context.Context, _ datasource.S
 			},
 			"branch_name": schema.StringAttribute{
 				Optional:    true,
-				Description: "Checks for this branch specifically. The data source fails when the branch does not exist.",
+				Description: "Checks for this branch specifically; the data source fails when the branch does not exist. Azure Repos Git (`TfsGit`) does not support this lookup and always reports the branch as missing: leave it unset there and read `branches`.",
 				Validators:  build06NonEmptyValidators(),
 			},
 			"branches": schema.ListAttribute{
