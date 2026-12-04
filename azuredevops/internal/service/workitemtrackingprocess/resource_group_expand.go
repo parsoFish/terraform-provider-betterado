@@ -75,9 +75,6 @@ func expandGroupControls(ctx context.Context, controls types.List) (*[]workitemt
 		if !cm.Watermark.IsNull() && !cm.Watermark.IsUnknown() {
 			c.Watermark = converter.String(cm.Watermark.ValueString())
 		}
-		if !cm.Height.IsNull() && !cm.Height.IsUnknown() && cm.Height.ValueInt64() != 0 {
-			c.Height = converter.Int(int(cm.Height.ValueInt64()))
-		}
 		c.IsContribution = converter.Bool(cm.IsContribution.ValueBool())
 		if !cm.Contribution.IsNull() && !cm.Contribution.IsUnknown() {
 			var contribModels []groupContributionModel

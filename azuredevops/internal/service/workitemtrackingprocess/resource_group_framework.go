@@ -128,7 +128,6 @@ type groupControlModel struct {
 	Visible        types.Bool   `tfsdk:"visible"`
 	ReadOnly       types.Bool   `tfsdk:"read_only"`
 	Order          types.Int64  `tfsdk:"order"`
-	Height         types.Int64  `tfsdk:"height"`
 	Metadata       types.String `tfsdk:"metadata"`
 	Watermark      types.String `tfsdk:"watermark"`
 	Inherited      types.Bool   `tfsdk:"inherited"`
@@ -182,7 +181,6 @@ var groupControlAttrTypes = map[string]attr.Type{
 	"visible":         types.BoolType,
 	"read_only":       types.BoolType,
 	"order":           types.Int64Type,
-	"height":          types.Int64Type,
 	"metadata":        types.StringType,
 	"watermark":       types.StringType,
 	"inherited":       types.BoolType,
@@ -349,11 +347,6 @@ func (r *groupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 						"order": schema.Int64Attribute{
 							Computed:    true,
 							Description: "Order of the control in the group.",
-						},
-						"height": schema.Int64Attribute{
-							Optional:    true,
-							Computed:    true,
-							Description: "Height of the control, for HTML controls.",
 						},
 						"metadata": schema.StringAttribute{
 							Optional:    true,

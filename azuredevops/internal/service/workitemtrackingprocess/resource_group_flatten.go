@@ -158,7 +158,8 @@ func flattenGroupContribution(contrib *workitemtrackingprocess.WitContribution) 
 }
 
 func flattenGroupControl(c workitemtrackingprocess.Control) (attr.Value, error) {
-	contribList := types.ListValueMust(groupContributionObjectType, []attr.Value{})
+	// No contribution reads back as null, matching an omitted `contribution` in configuration.
+	contribList := types.ListNull(groupContributionObjectType)
 	if c.Contribution != nil {
 		l, err := flattenGroupContribution(c.Contribution)
 		if err != nil {
@@ -174,7 +175,6 @@ func flattenGroupControl(c workitemtrackingprocess.Control) (attr.Value, error) 
 		"visible":         types.BoolValue(converter.ToBool(c.Visible, true)),
 		"read_only":       types.BoolValue(converter.ToBool(c.ReadOnly, false)),
 		"order":           types.Int64Value(int64(converter.ToInt(c.Order, 0))),
-		"height":          types.Int64Value(int64(converter.ToInt(c.Height, 0))),
 		"metadata":        types.StringValue(converter.ToString(c.Metadata, "")),
 		"watermark":       types.StringValue(converter.ToString(c.Watermark, "")),
 		"inherited":       types.BoolValue(converter.ToBool(c.Inherited, false)),

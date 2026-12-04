@@ -6,10 +6,12 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -256,6 +258,7 @@ func TestAccWorkitemtrackingprocessGroup_WithMultipleControlTypes(t *testing.T) 
 			// when a previous test run left it installed. We install it directly via
 			// the API and clean up in CheckDestroy instead.
 			testutils.EnsureExtensionInstalled(t, multivaluePublisher, multivalueExtension)
+			witGroupWaitForExtensionContribution(t, multivaluePublisher, multivalueExtension)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy: func(s *terraform.State) error {
@@ -464,7 +467,7 @@ func groupImportStateIdFunc(resourceName string) resource.ImportStateIdFunc {
 }
 
 // TestAccWorkitemtrackingprocessGroup_Attributes covers the computed layout flags, the
-// HTML control height, an in-place update that leaves the control list alone, and a
+// an in-place update that leaves the control list alone, and a
 // control list change (the group update API carries no controls, so it replaces the group).
 func TestAccWorkitemtrackingprocessGroup_Attributes(t *testing.T) {
 	workItemTypeName := testutils.GenerateWorkItemTypeName()
@@ -489,7 +492,6 @@ func TestAccWorkitemtrackingprocessGroup_Attributes(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "height"),
 					resource.TestCheckResourceAttr(tfNode, "control.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "control.0.id", "System.Description"),
-					resource.TestCheckResourceAttr(tfNode, "control.0.height", "300"),
 					resource.TestCheckResourceAttr(tfNode, "control.0.inherited", "false"),
 					resource.TestCheckResourceAttr(tfNode, "control.0.overridden", "false"),
 					resource.TestCheckResourceAttrWith(tfNode, "id", func(value string) error {
@@ -512,7 +514,6 @@ func TestAccWorkitemtrackingprocessGroup_Attributes(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "label", "Attributes Group Renamed"),
 					resource.TestCheckResourceAttr(tfNode, "visible", "false"),
 					resource.TestCheckResourceAttr(tfNode, "control.#", "1"),
-					resource.TestCheckResourceAttr(tfNode, "control.0.height", "300"),
 					resource.TestCheckResourceAttrWith(tfNode, "id", func(value string) error {
 						if value != firstGroupID {
 							return fmt.Errorf("a label change must update in place: group id changed from %s to %s", firstGroupID, value)
@@ -607,18 +608,16 @@ func TestAccWorkitemtrackingprocessGroup_Contribution(t *testing.T) {
 const witGroupHTMLControl = `
   control = [
     {
-      id     = "System.Description"
-      label  = "Description"
-      height = 300
+      id    = "System.Description"
+      label = "Description"
     },
   ]`
 
 const witGroupTwoControls = `
   control = [
     {
-      id     = "System.Description"
-      label  = "Description"
-      height = 300
+      id    = "System.Description"
+      label = "Description"
     },
     {
       id    = "System.Title"
@@ -664,4 +663,33 @@ resource "betterado_workitemtrackingprocess_group" "test" {
   ]
 }
 `, workItemType, height, contributionID, height)
+}
+
+// witGroupWaitForExtensionContribution waits until a freshly installed extension's
+// contributions are known to the organisation: a layout write that references the
+// contribution right after the install is rejected with VS403120 until they are.
+func witGroupWaitForExtensionContribution(t *testing.T, publisher, extension string) {
+	t.Helper()
+	clients, err := getGroupDirectClient()
+	if err != nil {
+		t.Fatalf("building client: %v", err)
+	}
+	const (
+		timeout  = 2 * time.Minute
+		interval = 3 * time.Second
+		settle   = 20 * time.Second
+	)
+	deadline := time.Now().Add(timeout)
+	for {
+		installed, err := clients.ExtensionManagementClient.GetInstalledExtensionByName(context.Background(),
+			extensionmanagement.GetInstalledExtensionByNameArgs{PublisherName: &publisher, ExtensionName: &extension})
+		if err == nil && installed != nil && installed.Contributions != nil && len(*installed.Contributions) > 0 {
+			time.Sleep(settle)
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("extension %s.%s still has no contributions after %s (last error: %v)", publisher, extension, timeout, err)
+		}
+		time.Sleep(interval)
+	}
 }

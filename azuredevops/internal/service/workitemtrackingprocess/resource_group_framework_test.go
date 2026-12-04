@@ -188,7 +188,7 @@ func TestUnitGroupResource_ReadFlattensNewAttributes(t *testing.T) {
 		ContributionId: strPtr("pub.ext.group"), Height: intPtr(80), Inputs: &inputs,
 	}
 	controls := []workitemtrackingprocess.Control{{
-		Id: strPtr("System.Description"), Label: strPtr("Description"), Order: intPtr(0), Height: intPtr(200),
+		Id: strPtr("System.Description"), Label: strPtr("Description"), Order: intPtr(0),
 		Contribution: &workitemtrackingprocess.WitContribution{ContributionId: strPtr("pub.ext.control"), Inputs: &inputs},
 	}}
 	g.Controls = &controls
@@ -223,7 +223,7 @@ func TestUnitGroupResource_ReadFlattensNewAttributes(t *testing.T) {
 	var controlModels []groupControlModel
 	require.False(t, got.Controls.ElementsAs(context.Background(), &controlModels, false).HasError())
 	require.Len(t, controlModels, 1)
-	assert.Equal(t, int64(200), controlModels[0].Height.ValueInt64())
+	assert.Equal(t, "pub.ext.control", groupTestControlContributionID(t, controlModels[0]))
 }
 
 func TestUnitGroupResource_ReadWithoutContributionIsNull(t *testing.T) {
@@ -297,38 +297,6 @@ func TestUnitGroupResource_CreateSendsContributionFieldsAndSurvivesStaleRead(t *
 	assert.Equal(t, int64(90), got.Height.ValueInt64())
 }
 
-func TestUnitGroupResource_CreateSendsControlHeight(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
-
-	var sent *workitemtrackingprocess.Group
-	mock.EXPECT().AddGroup(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, args workitemtrackingprocess.AddGroupArgs) (*workitemtrackingprocess.Group, error) {
-			sent = args.Group
-			return &workitemtrackingprocess.Group{Id: strPtr(groupTestID)}, nil
-		},
-	)
-	written := groupTestAPIGroup("g", true)
-	written.Controls = &[]workitemtrackingprocess.Control{{Id: strPtr("System.Description"), Order: intPtr(0), Height: intPtr(150)}}
-	mock.EXPECT().GetProcessWorkItemType(gomock.Any(), gomock.Any()).Return(groupTestLayout(written), nil).MinTimes(1)
-	r := groupTestResource(t, mock)
-
-	plan := groupTestPlanModel("g")
-	plan.Controls = types.ListValueMust(groupControlObjectType, []attr.Value{
-		groupTestControlObject("System.Description", types.Int64Value(150)),
-	})
-
-	schemaResp, objType := groupTestSchema(t, r)
-	resp := &resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(objType, nil)}}
-	r.Create(context.Background(), resource.CreateRequest{Plan: groupTestRawPlan(t, r, plan)}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-
-	require.NotNil(t, sent.Controls)
-	require.Len(t, *sent.Controls, 1)
-	require.NotNil(t, (*sent.Controls)[0].Height)
-	assert.Equal(t, 150, *(*sent.Controls)[0].Height)
-}
-
 func TestUnitGroupResource_CreateTimesOutWhenNeverVisible(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkitemtrackingprocessClient(ctrl)
@@ -345,8 +313,8 @@ func TestUnitGroupResource_CreateTimesOutWhenNeverVisible(t *testing.T) {
 }
 
 // groupTestConfigControl is a control as written in configuration: only the id
-// (and optionally a height) set, every computed field null.
-func groupTestConfigControl(id string, height types.Int64) attr.Value {
+// set, every computed field null.
+func groupTestConfigControl(id string) attr.Value {
 	return types.ObjectValueMust(groupControlAttrTypes, map[string]attr.Value{
 		"id":              types.StringValue(id),
 		"label":           types.StringNull(),
@@ -354,7 +322,6 @@ func groupTestConfigControl(id string, height types.Int64) attr.Value {
 		"visible":         types.BoolNull(),
 		"read_only":       types.BoolNull(),
 		"order":           types.Int64Null(),
-		"height":          height,
 		"metadata":        types.StringNull(),
 		"watermark":       types.StringNull(),
 		"inherited":       types.BoolNull(),
@@ -364,7 +331,7 @@ func groupTestConfigControl(id string, height types.Int64) attr.Value {
 	})
 }
 
-func groupTestControlObject(id string, height types.Int64) attr.Value {
+func groupTestControlObject(id string) attr.Value {
 	return types.ObjectValueMust(groupControlAttrTypes, map[string]attr.Value{
 		"id":              types.StringValue(id),
 		"label":           types.StringUnknown(),
@@ -372,7 +339,6 @@ func groupTestControlObject(id string, height types.Int64) attr.Value {
 		"visible":         types.BoolValue(true),
 		"read_only":       types.BoolValue(false),
 		"order":           types.Int64Unknown(),
-		"height":          height,
 		"metadata":        types.StringUnknown(),
 		"watermark":       types.StringUnknown(),
 		"inherited":       types.BoolUnknown(),
@@ -453,7 +419,7 @@ func groupTestControls(objs ...attr.Value) types.List {
 }
 
 // groupTestStoredControl is a control as read back from the service.
-func groupTestStoredControl(id string, height int64) types.Object {
+func groupTestStoredControl(id string) types.Object {
 	return types.ObjectValueMust(groupControlAttrTypes, map[string]attr.Value{
 		"id":              types.StringValue(id),
 		"label":           types.StringValue(id),
@@ -461,13 +427,12 @@ func groupTestStoredControl(id string, height int64) types.Object {
 		"visible":         types.BoolValue(true),
 		"read_only":       types.BoolValue(false),
 		"order":           types.Int64Value(0),
-		"height":          types.Int64Value(height),
 		"metadata":        types.StringValue(""),
 		"watermark":       types.StringValue(""),
 		"inherited":       types.BoolValue(false),
 		"overridden":      types.BoolValue(false),
 		"is_contribution": types.BoolValue(false),
-		"contribution":    types.ListValueMust(groupContributionObjectType, []attr.Value{}),
+		"contribution":    types.ListNull(groupContributionObjectType),
 	})
 }
 
@@ -491,39 +456,45 @@ func groupTestRunControlsModifier(t *testing.T, plan, cfg, state types.List) boo
 }
 
 func TestUnitGroupControlsRequireReplace(t *testing.T) {
-	stored := groupTestControls(groupTestStoredControl("System.Title", 0))
+	stored := groupTestControls(groupTestStoredControl("System.Title"))
 	unknownList := types.ListUnknown(groupControlObjectType)
 
 	t.Run("computed list left unplanned does not replace", func(t *testing.T) {
 		assert.False(t, groupTestRunControlsModifier(t, unknownList, types.ListNull(groupControlObjectType), stored))
 	})
 	t.Run("identical list with computed fields unknown does not replace", func(t *testing.T) {
-		plan := groupTestControls(groupTestControlObject("System.Title", types.Int64Unknown()))
-		cfg := groupTestControls(groupTestConfigControl("System.Title", types.Int64Null()))
+		plan := groupTestControls(groupTestControlObject("System.Title"))
+		cfg := groupTestControls(groupTestConfigControl("System.Title"))
 		assert.False(t, groupTestRunControlsModifier(t, plan, cfg, stored))
 	})
 	t.Run("changed control id replaces", func(t *testing.T) {
-		plan := groupTestControls(groupTestControlObject("System.Description", types.Int64Unknown()))
-		cfg := groupTestControls(groupTestConfigControl("System.Description", types.Int64Null()))
+		plan := groupTestControls(groupTestControlObject("System.Description"))
+		cfg := groupTestControls(groupTestConfigControl("System.Description"))
 		assert.True(t, groupTestRunControlsModifier(t, plan, cfg, stored))
 	})
-	t.Run("changed height replaces", func(t *testing.T) {
-		plan := groupTestControls(groupTestControlObject("System.Title", types.Int64Value(300)))
-		cfg := groupTestControls(groupTestConfigControl("System.Title", types.Int64Value(300)))
+	t.Run("changed label replaces", func(t *testing.T) {
+		changed := func(base attr.Value, label types.String) attr.Value {
+			obj := base.(types.Object)
+			attrs := obj.Attributes()
+			attrs["label"] = label
+			return types.ObjectValueMust(groupControlAttrTypes, attrs)
+		}
+		plan := groupTestControls(changed(groupTestControlObject("System.Title"), types.StringValue("Renamed")))
+		cfg := groupTestControls(changed(groupTestConfigControl("System.Title"), types.StringValue("Renamed")))
 		assert.True(t, groupTestRunControlsModifier(t, plan, cfg, stored))
 	})
 	t.Run("added control replaces", func(t *testing.T) {
 		plan := groupTestControls(
-			groupTestControlObject("System.Title", types.Int64Unknown()),
-			groupTestControlObject("System.Description", types.Int64Unknown()),
+			groupTestControlObject("System.Title"),
+			groupTestControlObject("System.Description"),
 		)
-		cfg := groupTestControls(groupTestConfigControl("System.Title", types.Int64Null()), groupTestConfigControl("System.Description", types.Int64Null()))
+		cfg := groupTestControls(groupTestConfigControl("System.Title"), groupTestConfigControl("System.Description"))
 		assert.True(t, groupTestRunControlsModifier(t, plan, cfg, stored))
 	})
 	t.Run("removed control replaces", func(t *testing.T) {
-		two := groupTestControls(groupTestStoredControl("System.Title", 0), groupTestStoredControl("System.Description", 0))
-		plan := groupTestControls(groupTestControlObject("System.Title", types.Int64Unknown()))
-		cfg := groupTestControls(groupTestConfigControl("System.Title", types.Int64Null()))
+		two := groupTestControls(groupTestStoredControl("System.Title"), groupTestStoredControl("System.Description"))
+		plan := groupTestControls(groupTestControlObject("System.Title"))
+		cfg := groupTestControls(groupTestConfigControl("System.Title"))
 		assert.True(t, groupTestRunControlsModifier(t, plan, cfg, two))
 	})
 	t.Run("unknown configuration replaces", func(t *testing.T) {
@@ -533,7 +504,7 @@ func TestUnitGroupControlsRequireReplace(t *testing.T) {
 		r := NewGroupResource()
 		schemaResp, objType := groupTestSchema(t, r)
 		req := planmodifier.ListRequest{
-			PlanValue: groupTestControls(groupTestControlObject("System.Title", types.Int64Unknown())),
+			PlanValue: groupTestControls(groupTestControlObject("System.Title")),
 			State:     tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(objType, nil)},
 			Plan:      groupTestRawPlan(t, r, groupTestState()),
 		}
@@ -553,4 +524,12 @@ func TestUnitGroupResource_SchemaExposesNewAttributes(t *testing.T) {
 	assert.True(t, schemaResp.Schema.Attributes["inherited"].IsComputed())
 	assert.True(t, schemaResp.Schema.Attributes["overridden"].IsComputed())
 	assert.False(t, schemaResp.Schema.Attributes["inherited"].IsOptional())
+}
+
+func groupTestControlContributionID(t *testing.T, c groupControlModel) string {
+	t.Helper()
+	var contribs []groupContributionModel
+	require.False(t, c.Contribution.ElementsAs(context.Background(), &contribs, false).HasError())
+	require.Len(t, contribs, 1)
+	return contribs[0].ContributionID.ValueString()
 }
