@@ -149,7 +149,7 @@ func (r *poolProjectResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	api := r.newAPI(r.client)
-	exclude := map[uuid.UUID]struct{}{}
+	exclude := poolRejectedSnapshot()
 	lastMismatch := ""
 	for attempt := 0; attempt < poolMaxServeAttempts; attempt++ {
 		id, state, mismatch, ok := r.poolServeOnce(ctx, api, req, resp, name, exclude)
@@ -164,6 +164,7 @@ func (r *poolProjectResource) Create(ctx context.Context, req resource.CreateReq
 		// another template, or one whose default team cannot be renamed): put it
 		// back and try another.
 		exclude[id] = struct{}{}
+		poolReject(id)
 		lastMismatch = mismatch
 		log.Printf("[pool] %s rejected: %s", id, mismatch)
 		if err := r.poolReleaseFresh(api, id); err != nil {

@@ -52,7 +52,7 @@ const (
 	poolDefaultTeamSuffix  = " Team"
 	poolWellFormedState    = "wellFormed"
 	poolMaxRestoreAttempts = 6
-	poolMaxServeAttempts   = 8
+	poolMaxServeAttempts   = 12
 	poolRestoreWait        = 90 * time.Second
 	poolTeamRenameWait     = 20 * time.Second
 	poolSoftDeleteWait     = 90 * time.Second
@@ -164,6 +164,30 @@ var poolInFlight = struct {
 	sync.Mutex
 	ids map[uuid.UUID]struct{}
 }{ids: map[uuid.UUID]struct{}{}}
+
+// poolRejected holds the projects this process found unusable (another template, a
+// default team that cannot be renamed), so parallel tests do not each rediscover them.
+var poolRejected = struct {
+	sync.Mutex
+	ids map[uuid.UUID]struct{}
+}{ids: map[uuid.UUID]struct{}{}}
+
+func poolReject(id uuid.UUID) {
+	poolRejected.Lock()
+	defer poolRejected.Unlock()
+	poolRejected.ids[id] = struct{}{}
+}
+
+// poolRejectedSnapshot returns a copy of the rejected ids.
+func poolRejectedSnapshot() map[uuid.UUID]struct{} {
+	poolRejected.Lock()
+	defer poolRejected.Unlock()
+	out := make(map[uuid.UUID]struct{}, len(poolRejected.ids))
+	for id := range poolRejected.ids {
+		out[id] = struct{}{}
+	}
+	return out
+}
 
 func poolClaim(id uuid.UUID) bool {
 	poolInFlight.Lock()

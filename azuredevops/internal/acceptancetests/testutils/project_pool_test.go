@@ -496,6 +496,9 @@ func poolTestPlan(t *testing.T, known map[string]string) tfsdk.Plan {
 }
 
 func poolTestWrapper(api poolAPI) *poolProjectResource {
+	poolRejected.Lock()
+	poolRejected.ids = map[uuid.UUID]struct{}{}
+	poolRejected.Unlock()
 	wrapper := poolWrapProjectResource(coreservice.NewProjectResource()).(*poolProjectResource)
 	wrapper.client = &client.AggregatedClient{}
 	wrapper.newAPI = func(*client.AggregatedClient) poolAPI { return api }
