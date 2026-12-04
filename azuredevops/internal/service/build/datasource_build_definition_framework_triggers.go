@@ -1,8 +1,9 @@
 package build
 
-// datasource_build_definition_framework_triggers.go — the trigger and designer-job attributes of
+// datasource_build_definition_framework_triggers.go — the trigger attributes of
 // data.betterado_build_definition: the full ci_trigger, pull_request_trigger and
-// gated_check_in_trigger, and the server execution options of the designer jobs.
+// gated_check_in_trigger, the build completion trigger and the schedules. The designer jobs are in
+// datasource_build_definition_framework_jobs.go.
 //
 // The nested objects are the resource's own (bdFwCIObjType, bdFwPRObjType, bdFwGatedObjType), so
 // one flatten serves both the resource and the data source.
@@ -11,27 +12,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/model"
-)
-
-var (
-	bddsDsJobTargetObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
-		"server_execution_options_type": types.StringType,
-	}}
-	bddsDsJobObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
-		"name":                          types.StringType,
-		"ref_name":                      types.StringType,
-		"condition":                     types.StringType,
-		"job_timeout_in_minutes":        types.Int64Type,
-		"job_cancel_timeout_in_minutes": types.Int64Type,
-		"job_authorization_scope":       types.StringType,
-		"dependencies":                  types.ListType{ElemType: bdFwJobDependencyObjType},
-		"target":                        types.ListType{ElemType: bddsDsJobTargetObjType},
-	}}
 )
 
 // bddsDsFilterListAttribute is the computed include/exclude filter list (branch and path filters).
@@ -119,40 +101,6 @@ func bddsDsGatedTriggerAttribute() schema.Attribute {
 	}
 }
 
-func bddsDsJobsAttribute() schema.Attribute {
-	return schema.ListNestedAttribute{
-		Computed:    true,
-		Description: "The jobs (phases) of a classic designer pipeline; empty for a YAML pipeline.",
-		NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-			"name":                          schema.StringAttribute{Computed: true, Description: "The display name of the job."},
-			"ref_name":                      schema.StringAttribute{Computed: true, Description: "The reference name of the job, which other jobs name in `dependencies.scope`."},
-			"condition":                     schema.StringAttribute{Computed: true, Description: "The condition under which the job runs."},
-			"job_timeout_in_minutes":        schema.Int64Attribute{Computed: true, Description: "The job execution timeout in minutes."},
-			"job_cancel_timeout_in_minutes": schema.Int64Attribute{Computed: true, Description: "The job cancel timeout in minutes."},
-			"job_authorization_scope":       schema.StringAttribute{Computed: true, Description: "The authorization scope of the job: `projectCollection` or `project`."},
-			"dependencies": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The jobs this job depends on.",
-				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-					"scope": schema.StringAttribute{Computed: true, Description: "The reference name of the job depended on."},
-					"event": schema.StringAttribute{Computed: true, Description: "The event of that job this job waits for."},
-				}},
-			},
-			"target": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "Where the job runs.",
-				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-					"server_execution_options_type": schema.StringAttribute{
-						Computed: true,
-						Description: "The execution options type of an agentless (server) job: `None`, `Multi-Configuration` or `Multi-Agent`. " +
-							"Null for a job that runs on an agent.",
-					},
-				}},
-			},
-		}},
-	}
-}
-
 // bddsDsCompletionTriggerAttribute is the build completion trigger: the definition whose
 // completion queues this one.
 func bddsDsCompletionTriggerAttribute() schema.Attribute {
@@ -214,60 +162,4 @@ func bddsDsFlattenTriggers(ctx context.Context, triggers []interface{}) (bddsDsT
 		ci: scratch.CITrigger, pr: pr, gated: scratch.GatedCheckInTrigger,
 		completion: scratch.BuildCompletionTrigger, schedules: scratch.Schedules,
 	}, nil
-}
-
-// bddsDsFlattenJobs maps the designer phases of the process onto jobs. A process without phases
-// (a YAML pipeline) yields an empty list.
-func bddsDsFlattenJobs(ctx context.Context, process interface{}) (types.List, error) {
-	empty := types.ListValueMust(bddsDsJobObjType, []attr.Value{})
-	pm, ok := process.(map[string]interface{})
-	if !ok {
-		return empty, nil
-	}
-	phases, _ := pm["phases"].([]interface{})
-	jobs := make([]attr.Value, 0, len(phases))
-	for i, raw := range phases {
-		phase, ok := raw.(map[string]interface{})
-		if !ok {
-			return empty, fmt.Errorf("phase %d of the process is not an object", i)
-		}
-		target, _ := phase["target"].(map[string]interface{})
-		serverType := types.StringNull()
-		if targetType, ok := bdFwProcIntValue(target, "type"); ok && targetType != 1 {
-			// A server job carries its execution options type; an agent job's are its own block.
-			exec, _ := target["executionOptions"].(map[string]interface{})
-			execType, _ := bdFwProcIntValue(exec, "type")
-			name, known := model.JobExecutionOptionsTypValueTypeMap[execType]
-			if !known {
-				return empty, fmt.Errorf("phase %d: unknown execution options type %d", i, execType)
-			}
-			serverType = types.StringValue(name)
-		}
-		targetObj := types.ObjectValueMust(bddsDsJobTargetObjType.AttrTypes, map[string]attr.Value{"server_execution_options_type": serverType})
-		deps := []buildDefinitionJobDependencyModel{}
-		if rawDeps, ok := phase["dependencies"].([]interface{}); ok {
-			for j, rd := range rawDeps {
-				d, ok := rd.(map[string]interface{})
-				if !ok {
-					return empty, fmt.Errorf("phase %d: dependency %d is not an object", i, j)
-				}
-				deps = append(deps, buildDefinitionJobDependencyModel{Scope: bdFwProcString(d, "scope"), Event: bdFwProcString(d, "event")})
-			}
-		}
-		depList, err := bdFwListOf(ctx, bdFwJobDependencyObjType, deps)
-		if err != nil {
-			return empty, fmt.Errorf("phase %d: dependencies: %w", i, err)
-		}
-		jobs = append(jobs, types.ObjectValueMust(bddsDsJobObjType.AttrTypes, map[string]attr.Value{
-			"name":                          bdFwProcString(phase, "name"),
-			"ref_name":                      bdFwProcString(phase, "refName"),
-			"condition":                     bdFwProcString(phase, "condition"),
-			"job_timeout_in_minutes":        bdFwProcInt(phase, "jobTimeoutInMinutes"),
-			"job_cancel_timeout_in_minutes": bdFwProcInt(phase, "jobCancelTimeoutInMinutes"),
-			"job_authorization_scope":       bdFwProcString(phase, "jobAuthorizationScope"),
-			"dependencies":                  depList,
-			"target":                        types.ListValueMust(bddsDsJobTargetObjType, []attr.Value{targetObj}),
-		}))
-	}
-	return types.ListValueMust(bddsDsJobObjType, jobs), nil
 }

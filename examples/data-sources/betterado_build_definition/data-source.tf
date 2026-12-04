@@ -20,3 +20,16 @@ data "betterado_build_definition" "by_id" {
 output "build_definition_schedules" {
   value = data.betterado_build_definition.by_id.schedules
 }
+
+# The steps of every job of a classic designer pipeline, its build options and process type.
+output "build_definition_job_steps" {
+  value = [for job in data.betterado_build_definition.by_id.jobs : job.steps]
+}
+
+output "build_definition_options" {
+  value = data.betterado_build_definition.by_id.option
+}
+
+output "build_definition_process_type" {
+  value = data.betterado_build_definition.by_id.process_type
+}

@@ -82,6 +82,11 @@ type buildDefinitionDataSourceModel struct {
 	DropLocation           types.String `tfsdk:"drop_location"`
 	JobCancelTimeoutMins   types.Int64  `tfsdk:"job_cancel_timeout_in_minutes"`
 	JobTimeoutMins         types.Int64  `tfsdk:"job_timeout_in_minutes"`
+
+	Option            types.List   `tfsdk:"option"`
+	ProcessParameters types.List   `tfsdk:"process_parameters"`
+	ProcessResources  types.Object `tfsdk:"process_resources"`
+	ProcessType       types.Int64  `tfsdk:"process_type"`
 }
 
 // ── Metadata / Schema ────────────────────────────────────────────────────────
@@ -213,6 +218,9 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 	for name, a := range bddsDsFieldAttributes() {
 		resp.Schema.Attributes[name] = a
 	}
+	for name, a := range bddsDsProcessAttributes() {
+		resp.Schema.Attributes[name] = a
+	}
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -338,6 +346,11 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		return
 	}
 	model.Jobs = jobs
+
+	if err := bddsDsFlattenProcess(ctx, def, len(jobs.Elements()) > 0, &model); err != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("mapping the process of build definition %d: %s", *def.Id, err))
+		return
+	}
 
 	// Variables.
 	varObjType := bddsDsVariableObjectType()
