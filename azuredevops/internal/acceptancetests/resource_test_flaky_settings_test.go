@@ -137,8 +137,7 @@ func testFlakySettingsAccCheckRestored(original **testflakysettings.FlakySetting
 				if want := *original; want == nil || *got.FlakyInSummaryReport != *want.FlakyInSummaryReport ||
 					*got.ManualMarkUnmarkFlaky != *want.ManualMarkUnmarkFlaky ||
 					*got.FlakyDetection.FlakyDetectionType != *want.FlakyDetection.FlakyDetectionType ||
-					(got.IsFlakyBugCreated == nil) != (want.IsFlakyBugCreated == nil) ||
-					(got.IsFlakyBugCreated != nil && *got.IsFlakyBugCreated != *want.IsFlakyBugCreated) {
+					testFlakySettingsAccBugFlag(got) != testFlakySettingsAccBugFlag(want) {
 					return fmt.Errorf("the settings were not restored: want %+v, the service holds %+v", want, got)
 				}
 				return nil
@@ -146,6 +145,12 @@ func testFlakySettingsAccCheckRestored(original **testflakysettings.FlakySetting
 		}
 		return nil
 	}
+}
+
+// testFlakySettingsAccBugFlag is the bug setting as a destroy restores it: the service
+// cannot unset it, so a project that never set it is restored to false.
+func testFlakySettingsAccBugFlag(s *testflakysettings.FlakySettings) bool {
+	return s.IsFlakyBugCreated != nil && *s.IsFlakyBugCreated
 }
 
 func hclTestFlakySettings(settings string) string {

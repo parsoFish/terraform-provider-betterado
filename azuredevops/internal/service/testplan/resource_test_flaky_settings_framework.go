@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testflakysettings"
 )
 
@@ -26,6 +28,7 @@ var (
 	_ resource.Resource                = (*TestFlakySettingsResource)(nil)
 	_ resource.ResourceWithConfigure   = (*TestFlakySettingsResource)(nil)
 	_ resource.ResourceWithImportState = (*TestFlakySettingsResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*TestFlakySettingsResource)(nil)
 )
 
 // TestFlakySettingsResource is the terraform-plugin-framework implementation of
@@ -122,6 +125,28 @@ func (r *TestFlakySettingsResource) Configure(_ context.Context, req resource.Co
 		return
 	}
 	r.client = agg
+}
+
+// ModifyPlan reopens the pipeline coverage when the detection type changes: the service
+// decides what coverage the new type carries (custom detection has none), so values
+// carried over from state would be rejected as inconsistent after apply.
+func (r *TestFlakySettingsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state, config testFlakySettingsModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() || plan.FlakyDetectionType.IsUnknown() || plan.FlakyDetectionType.Equal(state.FlakyDetectionType) {
+		return
+	}
+	if config.AllPipelinesAllowed.IsNull() {
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("all_pipelines_allowed"), types.BoolUnknown())...)
+	}
+	if config.AllowedPipelineIDs.IsNull() {
+		resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("allowed_pipeline_ids"), types.SetUnknown(types.Int64Type))...)
+	}
 }
 
 // testFlakySettingsOriginalKey is the private-state key under which Create keeps the
@@ -259,8 +284,20 @@ func (r *TestFlakySettingsResource) restore(ctx context.Context, projectID strin
 		diags.AddError("decoding the original flaky test settings", err.Error())
 		return diags
 	}
-	// A value the project did not report is put back as an explicit null.
-	original.ClearIsFlakyBugCreated = original.IsFlakyBugCreated == nil
+	// The service cannot unset the bug setting once it holds a value (it ignores a
+	// null): when the project never set it, the nearest thing to restore is false.
+	if original.IsFlakyBugCreated == nil {
+		current, err := r.client.TestFlakySettingsClient.GetFlakySettings(ctx, projectID)
+		if err != nil {
+			if !utils.ResponseWasNotFound(err) {
+				diags.AddError("reading the flaky test settings before restoring them", err.Error())
+			}
+			return diags
+		}
+		if current.IsFlakyBugCreated != nil {
+			original.IsFlakyBugCreated = converter.Bool(false)
+		}
+	}
 	if _, err := r.write(ctx, projectID, &original); err != nil && !utils.ResponseWasNotFound(err) {
 		diags.AddError("restoring the original flaky test settings", err.Error())
 	}

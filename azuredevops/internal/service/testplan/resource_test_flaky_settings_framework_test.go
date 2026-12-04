@@ -241,11 +241,12 @@ func TestUnitTestFlakySettings_RestoreIgnoresAGoneProjectAndReportsOtherErrors(t
 	private := testResultRetentionFakePrivate{testFlakySettingsOriginalKey: encoded}
 
 	gone := http.StatusNotFound
-	diags := testFlakySettingsTestResource(&testFlakySettingsFake{updateErr: azuredevops.WrappedError{StatusCode: &gone}}).
+	served := []*testflakysettings.FlakySettings{testFlakySettingsServed(true, false, "system")}
+	diags := testFlakySettingsTestResource(&testFlakySettingsFake{reads: served, updateErr: azuredevops.WrappedError{StatusCode: &gone}}).
 		restore(context.Background(), testFlakySettingsTestProject, private)
 	require.False(t, diags.HasError(), "%v", diags)
 
-	diags = testFlakySettingsTestResource(&testFlakySettingsFake{updateErr: errors.New("refused")}).
+	diags = testFlakySettingsTestResource(&testFlakySettingsFake{reads: served, updateErr: errors.New("refused")}).
 		restore(context.Background(), testFlakySettingsTestProject, private)
 	require.True(t, diags.HasError())
 }

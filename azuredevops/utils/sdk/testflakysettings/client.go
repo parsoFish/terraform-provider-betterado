@@ -51,23 +51,6 @@ type FlakySettings struct {
 	FlakyInSummaryReport        *bool           `json:"flakyInSummaryReport,omitempty"`
 	IsFlakyBugCreated           *bool           `json:"isFlakyBugCreated,omitempty"`
 	ManualMarkUnmarkFlaky       *bool           `json:"manualMarkUnmarkFlaky,omitempty"`
-	// ClearIsFlakyBugCreated sends an explicit null for IsFlakyBugCreated, which the
-	// service reports as null until someone sets it. It is not part of the service's
-	// model and applies to a write only.
-	ClearIsFlakyBugCreated bool `json:"-"`
-}
-
-// MarshalJSON writes the settings, with isFlakyBugCreated as an explicit null when
-// ClearIsFlakyBugCreated is set and the value itself is not.
-func (s FlakySettings) MarshalJSON() ([]byte, error) {
-	type plain FlakySettings
-	if !s.ClearIsFlakyBugCreated || s.IsFlakyBugCreated != nil {
-		return json.Marshal(plain(s))
-	}
-	return json.Marshal(struct {
-		plain
-		IsFlakyBugCreated *bool `json:"isFlakyBugCreated"`
-	}{plain: plain(s)})
 }
 
 // ResultsSettings is the body of the settings route, for both the read and the update.

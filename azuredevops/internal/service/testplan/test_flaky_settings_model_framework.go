@@ -67,7 +67,9 @@ func testFlakySettingsExpand(ctx context.Context, m *testFlakySettingsModel) (*t
 		sort.Ints(allowed)
 		pipelines.AllowedPipelines = &allowed
 	}
-	if pipelines.IsAllPipelinesAllowed != nil || pipelines.AllowedPipelines != nil {
+	// The service refuses a pipelines list next to custom detection.
+	custom := detection.FlakyDetectionType != nil && *detection.FlakyDetectionType == testflakysettings.FlakyDetectionTypeCustom
+	if !custom && (pipelines.IsAllPipelinesAllowed != nil || pipelines.AllowedPipelines != nil) {
 		detection.FlakyDetectionPipelines = pipelines
 	}
 	if detection.FlakyDetectionType != nil || detection.FlakyDetectionPipelines != nil {
@@ -176,9 +178,6 @@ func testFlakySettingsUnapplied(sent, got *testflakysettings.FlakySettings) []st
 		pending = append(pending, "flaky_in_summary_report")
 	}
 	if sent.IsFlakyBugCreated != nil && !testFlakySettingsEqual(sent.IsFlakyBugCreated, got.IsFlakyBugCreated) {
-		pending = append(pending, "is_flaky_bug_created")
-	}
-	if sent.ClearIsFlakyBugCreated && sent.IsFlakyBugCreated == nil && got.IsFlakyBugCreated != nil {
 		pending = append(pending, "is_flaky_bug_created")
 	}
 	if sent.ManualMarkUnmarkFlaky != nil && !testFlakySettingsEqual(sent.ManualMarkUnmarkFlaky, got.ManualMarkUnmarkFlaky) {
