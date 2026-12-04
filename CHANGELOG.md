@@ -16,7 +16,6 @@ FEATURES:
 * **New Data Source:** `betterado_wikis` lists the wikis (project wiki and code wikis) of a project
 * **New Data Source:** `betterado_wiki_pages` lists the ids and paths of all pages of a wiki, following the service's continuation token
 * **New Data Source:** `betterado_securityrole_assignments` lists the role assignments (identity, role, access) of a resource within a security role scope.
-* `betterado_securityrole_assignment` can now be imported using `<scope>/<resource_id>/<identity_id>`.
 
 ENHANCEMENTS:
 
@@ -24,8 +23,6 @@ ENHANCEMENTS:
 * resource `betterado_wiki`: import also accepts `<project>/<wiki name>`; `project_id`, `repository_id` and `name` are validated at plan time; a codeWiki must set `repository_id`, `mapped_path` and `version` (or `versions`) and a projectWiki may not
 * `betterado_wiki_page` gains `order` to position a page among its siblings and `comment` to set the commit message of each page operation
 * `betterado_wiki_page` gains the computed attributes `git_item_path`, `is_parent_page`, `is_non_conformant` and `remote_url`
-* `betterado_securityrole_assignment` exposes the computed attributes `identity_display_name`, `identity_unique_name`, `role_display_name`, `role_allow_permissions`, `role_deny_permissions`, `role_identifier`, `role_description`, `access` and `access_display_name`.
-* `betterado_securityrole_assignment` accepts a `timeouts` block for create, update and delete (default 10 minutes).
 
 BUG FIXES:
 
@@ -38,10 +35,6 @@ BUG FIXES:
 * `betterado_wiki_page` decides a page is gone from the HTTP status, not from the error text, and refreshes `path` when the page was moved outside Terraform
 * `betterado_securityrole_definitions` data source `id` is now derived from `scope` instead of a new random value on every read.
 * `betterado_securityrole_assignment` no longer risks a provider panic when the service returns an assignment without an identity; an identity with no assignment is reported as not found.
-* `betterado_securityrole_assignment` now forces a new resource when `scope` or `identity_id` changes instead of leaving the previous assignment behind.
-* `betterado_securityrole_assignment` detects an explicit assignment removed outside Terraform while the role is still inherited, and plans to recreate it.
-* `betterado_securityrole_assignment` no longer shows a perpetual diff for an upper-case `identity_id`.
-* `betterado_securityrole_assignment` fails fast on authentication and bad-request errors while waiting for the assignment, honours cancellation, waits for two consistent reads, and works for per-object scopes (service connections) whose role definition reports a different scope.
 
 ## 2.0.1 (2026-07-11)
 
