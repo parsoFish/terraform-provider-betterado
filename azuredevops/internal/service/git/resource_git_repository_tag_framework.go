@@ -62,8 +62,8 @@ func gitTagParseID(id string) (repoID, name string, err error) {
 
 // ---------- Create -----------------------------------------------------------
 
-// Create makes the tag and builds state from the writes' own responses: the ref update result and, for an
-// annotated tag, the created tag object. No read is issued after the write, so a stale read cannot reach state.
+// Create makes the tag and builds state from the write's own response: the created tag object for an annotated
+// tag (which also creates the ref), the target commit for a lightweight tag (a ref update). No read is issued after the write, so a stale read cannot reach state.
 func (r *gitRepositoryTagResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan gitRepositoryTagModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -104,16 +104,20 @@ func (r *gitRepositoryTagResource) Create(ctx context.Context, req resource.Crea
 		snap.Annotated = tag
 	}
 
-	if err := updateRefsFramework(r.clients, git.UpdateRefsArgs{
-		RefUpdates: &[]git.GitRefUpdate{{
-			Name:        converter.String(REF_TAG_PREFIX + name),
-			NewObjectId: converter.String(snap.ObjectID),
-			OldObjectId: converter.String(gitTagZeroObjectID),
-		}},
-		RepositoryId: converter.String(repoID),
-	}); err != nil {
-		resp.Diagnostics.AddError("Error creating tag", fmt.Sprintf("Creating tag %q: %v", name, err))
-		return
+	// Creating an annotated tag creates refs/tags/<name> as well (a second ref update fails with staleOldObjectId);
+	// only a lightweight tag needs the ref written here.
+	if plan.AnnotatedTag.IsNull() {
+		if err := updateRefsFramework(r.clients, git.UpdateRefsArgs{
+			RefUpdates: &[]git.GitRefUpdate{{
+				Name:        converter.String(REF_TAG_PREFIX + name),
+				NewObjectId: converter.String(snap.ObjectID),
+				OldObjectId: converter.String(gitTagZeroObjectID),
+			}},
+			RepositoryId: converter.String(repoID),
+		}); err != nil {
+			resp.Diagnostics.AddError("Error creating tag", fmt.Sprintf("Creating tag %q: %v", name, err))
+			return
+		}
 	}
 
 	plan.ID = types.StringValue(gitTagID(repoID, name))

@@ -193,7 +193,7 @@ func TestGitRepositoryTag_createLightweightBuildsStateFromTheWriteAlone(t *testi
 	assert.True(t, got.TaggedDate.IsNull())
 }
 
-func TestGitRepositoryTag_createAnnotatedCreatesTheObjectThenTheRef(t *testing.T) {
+func TestGitRepositoryTag_createAnnotatedCreatesTheTagAndItsRef(t *testing.T) {
 	r, gitMock := gitTagTestResource(t)
 	gitMock.EXPECT().GetRepository(gomock.Any(), gomock.Any()).Return(gitTagAPIRepo(), nil)
 
@@ -204,14 +204,7 @@ func TestGitRepositoryTag_createAnnotatedCreatesTheObjectThenTheRef(t *testing.T
 			sent = a
 			return gitTagAPIAnnotated("first release\n"), nil
 		})
-	gitMock.EXPECT().UpdateRefs(gomock.Any(), git.UpdateRefsArgs{
-		RefUpdates: &[]git.GitRefUpdate{{
-			Name:        converter.String("refs/tags/" + gitTagTestName),
-			NewObjectId: converter.String(gitTagTestObject),
-			OldObjectId: converter.String(gitTagZeroObjectID),
-		}},
-		RepositoryId: converter.String(gitTagTestRepoID.String()),
-	}).Return(gitTagUpdateOK(), nil)
+	// No UpdateRefs expectation: creating the annotated tag creates the ref.
 
 	annotated := gitTagAnnotatedObject(types.StringValue("first release"), types.StringValue("Tag Er"), types.StringUnknown())
 	resp := &resource.CreateResponse{State: gitTagEmptyState(t)}
@@ -251,7 +244,7 @@ func TestGitRepositoryTag_createErrorsAreReported(t *testing.T) {
 		assert.True(t, resp.State.Raw.IsNull(), "no state for a tag that was not created")
 	})
 
-	t.Run("the annotated tag object is rejected, no ref is written", func(t *testing.T) {
+	t.Run("the annotated tag is rejected", func(t *testing.T) {
 		r, gitMock := gitTagTestResource(t)
 		gitMock.EXPECT().GetRepository(gomock.Any(), gomock.Any()).Return(gitTagAPIRepo(), nil)
 		gitMock.EXPECT().CreateAnnotatedTag(gomock.Any(), gomock.Any()).Return(nil, gitTagStatusErr(http.StatusBadRequest))
