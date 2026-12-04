@@ -68,6 +68,16 @@ func envelopeCheckAgainstAPI(node string, wantDisabled bool) resource.TestCheckF
 		if got := ep.CreationDate.Time.UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano); got != attrs["creation_date"] {
 			return fmt.Errorf("the API reports creationDate=%s, state has %q", got, attrs["creation_date"])
 		}
+		if ep.ModificationDate != nil && !ep.ModificationDate.Time.IsZero() {
+			if got := ep.ModificationDate.Time.UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano); got != attrs["modification_date"] {
+				return fmt.Errorf("the API reports modificationDate=%s, state has %q", got, attrs["modification_date"])
+			}
+		} else if attrs["modification_date"] != "" {
+			return fmt.Errorf("state has modification_date=%q, the API reports none", attrs["modification_date"])
+		}
+		if ep.ModifiedBy != nil && ep.ModifiedBy.Id != nil && *ep.ModifiedBy.Id != attrs["modified_by.id"] {
+			return fmt.Errorf("the API reports modifiedBy=%+v, state has %q", ep.ModifiedBy, attrs["modified_by.id"])
+		}
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		url := fmt.Sprintf("%s/%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", orgURL, attrs["project_id"], attrs["id"])
 		_ = testutils.CaptureLiveEvidence("acceptance-resource-serviceendpoint-envelope", url, ep)
@@ -122,8 +132,8 @@ type envelopeCase struct {
 	hcl          func(extra string) string
 	// firstExtra and updateExtra are the writable values of step 1 and of the update.
 	firstExtra, updateExtra string
-	// updateChecks are asserted after the update, next to the shared ones.
-	updateChecks []resource.TestCheckFunc
+	// service_management_reference is not exercised: the service echoes the value
+	// of a write but does not store it on this organisation (a read returns null).
 	importIgnore []string
 	withImport   bool
 }
@@ -157,13 +167,15 @@ func (c envelopeCase) steps() []resource.TestStep {
 			resource.TestCheckResourceAttr(c.dataNode, "service_endpoint_project_references.#", "1"),
 		)
 	}
-	update := append([]resource.TestCheckFunc{
+	update := []resource.TestCheckFunc{
 		resource.TestCheckResourceAttr(c.node, "is_disabled", "true"),
 		resource.TestCheckResourceAttr(c.node, "owner", "library"),
 		resource.TestCheckResourceAttrSet(c.node, "created_by.id"),
+		resource.TestCheckResourceAttrSet(c.node, "creation_date"),
 		resource.TestCheckResourceAttrSet(c.node, "modification_date"),
+		resource.TestCheckResourceAttrSet(c.node, "modified_by.id"),
 		envelopeCheckAgainstAPI(c.node, true),
-	}, c.updateChecks...)
+	}
 	if c.dataNode != "" {
 		update = append(update, resource.TestCheckResourceAttr(c.dataNode, "is_disabled", "true"))
 	}
@@ -223,16 +235,13 @@ resource "betterado_serviceendpoint_generic" "test" {
 data "betterado_serviceendpoint_generic" "test" {
   project_id          = betterado_serviceendpoint_generic.test.project_id
   service_endpoint_id = betterado_serviceendpoint_generic.test.id
+  depends_on          = [betterado_serviceendpoint_generic.test]
 }`, SharedFixtureProjectName, name, extra)
 		},
 		firstExtra:   `  owner = "library"`,
-		updateExtra:  "  is_disabled                  = true\n  service_management_reference = \"envelope-ref\"",
+		updateExtra:  "  is_disabled = true",
 		importIgnore: []string{"password"},
 		withImport:   true,
-		updateChecks: []resource.TestCheckFunc{
-			resource.TestCheckResourceAttr("betterado_serviceendpoint_generic.test", "service_management_reference", "envelope-ref"),
-			resource.TestCheckResourceAttr("data.betterado_serviceendpoint_generic.test", "service_management_reference", "envelope-ref"),
-		},
 	}.run(t)
 }
 
@@ -266,10 +275,11 @@ resource "betterado_serviceendpoint_generic_v2" "test" {
 data "betterado_serviceendpoint_generic_v2" "test" {
   project_id = betterado_serviceendpoint_generic_v2.test.project_id
   id         = betterado_serviceendpoint_generic_v2.test.id
+  depends_on = [betterado_serviceendpoint_generic_v2.test]
 }`, SharedFixtureProjectName, name, extra)
 		},
 		firstExtra:   `  owner = "library"`,
-		updateExtra:  "  is_disabled                  = true\n  service_management_reference = \"envelope-ref\"",
+		updateExtra:  "  is_disabled = true",
 		importIgnore: []string{"authorization_parameters"},
 		withImport:   true,
 	}.run(t)
