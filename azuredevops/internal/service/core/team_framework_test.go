@@ -285,21 +285,47 @@ func TestTeamWrittenFromResponse(t *testing.T) {
 }
 
 // A rename read straight back can return the old name. State must hold the
-// name the update's own response reported, however long the read stays stale.
-func TestSettleTeamAfterWrite_NameComesFromTheWriteResponseNotTheRead(t *testing.T) {
+// name the update's own response reported, and the apply must wait until the
+// reads show it too.
+func TestSettleTeamAfterWrite_NameComesFromTheWriteResponseAndTheReadIsWaitedOn(t *testing.T) {
 	t.Parallel()
 	stale := teamModel{Name: types.StringValue("old"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m")}
 	want := teamModel{Name: types.StringValue("new"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m")}
 	written := teamWritten{Name: types.StringValue("new"), Description: types.StringValue("d")}
 
-	for _, reads := range [][]teamModel{{stale, stale, want}, {stale}} {
-		calls := 0
-		model := teamModel{ID: types.StringValue("id")}
-		err := settleTeamAfterWrite(context.Background(), &model, written, want, fakeTeamReader(reads, &calls), fastTeamConverge)
-		require.NoError(t, err)
-		assert.Equal(t, "new", model.Name.ValueString())
-		assert.Equal(t, "id", model.ID.ValueString(), "attributes the read does not touch survive")
-	}
+	calls := 0
+	model := teamModel{ID: types.StringValue("id")}
+	err := settleTeamAfterWrite(context.Background(), &model, written, want, fakeTeamReader([]teamModel{stale, stale, want}, &calls), fastTeamConverge)
+	require.NoError(t, err)
+	assert.Equal(t, "new", model.Name.ValueString())
+	assert.Equal(t, "id", model.ID.ValueString(), "attributes the read does not touch survive")
+	assert.GreaterOrEqual(t, calls, 4, "the stale reads were not taken as the answer")
+}
+
+func TestSettleTeamAfterWrite_NameThatNeverShowsIsAnErrorNotStaleState(t *testing.T) {
+	t.Parallel()
+	stale := teamModel{Name: types.StringValue("old"), Description: types.StringValue("d")}
+	want := teamModel{Name: types.StringValue("new"), Description: types.StringValue("d")}
+	written := teamWritten{Name: types.StringValue("new"), Description: types.StringValue("d")}
+
+	calls := 0
+	err := settleTeamAfterWrite(context.Background(), &teamModel{}, written, want, fakeTeamReader([]teamModel{stale}, &calls), fastTeamConverge)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "name")
+}
+
+// With no wait needed for the members, one read fills the rest and the name
+// still comes from the write.
+func TestSettleTeamAfterWrite_NameFromResponseWhenNothingElseIsCompared(t *testing.T) {
+	t.Parallel()
+	read := teamModel{Name: types.StringValue("old"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m")}
+	written := teamWritten{Name: types.StringValue("new"), Description: types.StringValue("d")}
+	want := teamModel{Administrators: types.SetUnknown(types.StringType), Members: types.SetUnknown(types.StringType)}
+
+	calls := 0
+	model := teamModel{}
+	require.NoError(t, settleTeamAfterWrite(context.Background(), &model, written, want, fakeTeamReader([]teamModel{read}, &calls), fastTeamConverge))
+	assert.Equal(t, "new", model.Name.ValueString())
 }
 
 func TestSettleTeamAfterWrite_WaitsForMembersTheServiceLags(t *testing.T) {

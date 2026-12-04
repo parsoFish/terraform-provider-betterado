@@ -105,10 +105,10 @@ func checkTeamLive(tfNode, wantName, wantDescription string) resource.TestCheckF
 			return fmt.Errorf("reading team %s: %w", rs.Primary.ID, err)
 		}
 		if team.Name == nil || *team.Name != wantName {
-			return fmt.Errorf("live team name = %v, want %q", team.Name, wantName)
+			return fmt.Errorf("live team name = %q, want %q", stringOrEmpty(team.Name), wantName)
 		}
 		if team.Description == nil || *team.Description != wantDescription {
-			return fmt.Errorf("live team description = %v, want %q", team.Description, wantDescription)
+			return fmt.Errorf("live team description = %q, want %q", stringOrEmpty(team.Description), wantDescription)
 		}
 		if team.ProjectName == nil || rs.Primary.Attributes["project_name"] != *team.ProjectName {
 			return fmt.Errorf("project_name = %q, live = %v", rs.Primary.Attributes["project_name"], team.ProjectName)
@@ -124,6 +124,14 @@ func checkTeamLive(tfNode, wantName, wantDescription string) resource.TestCheckF
 		_ = testutils.CaptureLiveEvidence("acceptance-resource-team", apiURL, team)
 		return nil
 	}
+}
+
+// stringOrEmpty renders an optional API string for a failure message.
+func stringOrEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // checkTeamIdentityAttributes asserts the computed read-only attributes are set.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 )
@@ -43,7 +44,8 @@ type teamReader func(ctx context.Context, model *teamModel) error
 // teamWritten is what a write itself said it stored: the name and description
 // from the service's response to the create or update call. A read straight
 // after a write can still return the previous values, so state takes these two
-// attributes from here and never from that read.
+// attributes from here and never from a read. The read is still waited on (see
+// settleTeamAfterWrite) so that whatever reads the team next sees the write.
 type teamWritten struct {
 	Name        types.String
 	Description types.String
@@ -106,19 +108,16 @@ func setMatches(got, want types.Set) bool {
 
 // settleTeamAfterWrite builds the state of a team after a write. The name and
 // description come from the write's own response (written). The administrators
-// and members have no such response, so the team is read until
-// cfg.stableReads reads in a row show what was written (want), and the read
-// supplies every other attribute. It fails when the service has not shown the
-// write within cfg.timeout or when ctx ends first; the model then holds the
-// last read and the caller must not store it.
+// and members have no such response, so they come from the read. The team is
+// read until cfg.stableReads reads in a row show everything that was written
+// (want), so that the service's lagging reads have caught up before the apply
+// returns; the read supplies every other attribute. It fails when the service
+// has not shown the write within cfg.timeout or when ctx ends first; the model
+// then holds the last read and the caller must not store it.
 func settleTeamAfterWrite(ctx context.Context, model *teamModel, written teamWritten, want teamModel, read teamReader, cfg teamConvergeConfig) error {
-	// The write's response vouches for these two; the read is not asked.
-	want.Name = types.StringNull()
-	want.Description = types.StringNull()
-
 	// With nothing left to compare one read is enough to fill the other attributes.
 	needStable := cfg.stableReads
-	if (want.Administrators.IsNull() || want.Administrators.IsUnknown()) && (want.Members.IsNull() || want.Members.IsUnknown()) {
+	if !teamHasWant(want) {
 		needStable = 1
 	}
 
@@ -157,6 +156,12 @@ func settleTeamAfterWrite(ctx context.Context, model *teamModel, written teamWri
 		model.Description = written.Description
 	}
 	return nil
+}
+
+// teamHasWant reports whether want names any value to wait for.
+func teamHasWant(want teamModel) bool {
+	known := func(v attr.Value) bool { return !v.IsNull() && !v.IsUnknown() }
+	return known(want.Name) || known(want.Description) || known(want.Administrators) || known(want.Members)
 }
 
 func describeTeamAttributes(names []string) string {
