@@ -39,6 +39,7 @@ func TestFrameworkProvider_RegistersFeed05(t *testing.T) {
 	for _, name := range []string{
 		"betterado_feed_view",
 		"betterado_feed_global_permission",
+		"betterado_feed_package_upstreaming_behavior",
 	} {
 		assert.True(t, resources[name], "resource %s must be registered", name)
 	}
@@ -46,6 +47,7 @@ func TestFrameworkProvider_RegistersFeed05(t *testing.T) {
 		"betterado_feed_view",
 		"betterado_deleted_feeds",
 		"betterado_feed_global_permissions",
+		"betterado_feed_package_upstreaming_behavior",
 	} {
 		assert.True(t, dataSources[name], "data source %s must be registered", name)
 	}
