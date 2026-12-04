@@ -15,6 +15,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/accounts"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/approvalsandchecks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/build"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/collection"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/extension"
@@ -548,6 +549,9 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		taskagent.NewElasticPoolResource,
 		taskagent.NewVariableGroupResource,
 		taskagent.NewVariableGroupVariableResource,
+		collection.NewCollectionResource,
+		collection.NewCollectionAvatarResource,
+		collection.NewCollectionPropertiesResource,
 	}
 }
 
@@ -834,5 +838,6 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		extensionmanagement.NewExtensionsDataSource,
 		extensionmanagement.NewExtensionStatesDataSource,
 		extensionmanagement.NewExtensionScopesDataSource,
+		collection.NewCollectionAvatarDataSource,
 	}
 }

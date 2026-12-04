@@ -1,0 +1,164 @@
+//go:build all || collection
+
+package collection
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/stretchr/testify/require"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgcollection"
+)
+
+func collectionPropertiesTestResource(f *collectionFake) *collectionPropertiesResource {
+	return &collectionPropertiesResource{collections: f, settle: collectionTestSettle()}
+}
+
+func collectionPropertiesTestMap(t *testing.T, props map[string]string) types.Map {
+	t.Helper()
+	m, diags := types.MapValueFrom(context.Background(), types.StringType, props)
+	require.False(t, diags.HasError())
+	return m
+}
+
+func collectionPropertiesTestPlan(t *testing.T, props map[string]string) collectionPropertiesModel {
+	return collectionPropertiesModel{ID: types.StringUnknown(), CollectionID: types.StringUnknown(), Properties: collectionPropertiesTestMap(t, props)}
+}
+
+func collectionPropertiesTestState(t *testing.T, props map[string]string) collectionPropertiesModel {
+	return collectionPropertiesModel{ID: types.StringValue(collectionTestID), CollectionID: types.StringValue(collectionTestID), Properties: collectionPropertiesTestMap(t, props)}
+}
+
+func collectionPropertiesTestGot(t *testing.T, m collectionPropertiesModel) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	require.False(t, m.Properties.ElementsAs(context.Background(), &out, false).HasError())
+	return out
+}
+
+func TestCollectionPropertiesDiff(t *testing.T) {
+	ops := collectionPropertiesDiff(
+		map[string]string{"keep": "1", "change": "1", "drop": "1"},
+		map[string]string{"keep": "1", "change": "2", "new": "3"},
+	)
+	require.Equal(t, []orgcollection.PropertyPatchOperation{
+		{Op: "add", Path: "/change", Value: "2"},
+		{Op: "add", Path: "/new", Value: "3"},
+		{Op: "remove", Path: "/drop"},
+	}, ops)
+	require.Empty(t, collectionPropertiesDiff(map[string]string{"a": "1"}, map[string]string{"a": "1"}))
+}
+
+func TestCollectionPropertyPointerEscapes(t *testing.T) {
+	require.Equal(t, "/a~1b~0c", collectionPropertyPointer("a/b~c"))
+}
+
+func TestCollectionPropertyString(t *testing.T) {
+	require.Equal(t, "plain", collectionPropertyString("plain"))
+	require.Equal(t, "typed", collectionPropertyString(map[string]interface{}{"$type": "System.String", "$value": "typed"}))
+	require.Equal(t, "42", collectionPropertyString(float64(42)))
+	require.Equal(t, "true", collectionPropertyString(true))
+}
+
+func TestCollectionPropertiesCreateWaitsOutStaleReads(t *testing.T) {
+	f := newCollectionFake()
+	f.staleReads = 3
+	r := collectionPropertiesTestResource(f)
+	resp, got := collectionTestCreate(t, resource.Resource(r), collectionPropertiesTestPlan(t, map[string]string{"a": "1", "b": "2"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, map[string]string{"a": "1", "b": "2"}, collectionPropertiesTestGot(t, got))
+	require.Equal(t, collectionTestID, got.ID.ValueString())
+	require.Len(t, f.patches, 1)
+}
+
+func TestCollectionPropertiesCreateTimesOutWhenBagNeverShowsTheWrite(t *testing.T) {
+	f := newCollectionFake()
+	f.staleReads = 1 << 20
+	r := collectionPropertiesTestResource(f)
+	r.settle.timeout = 30 * time.Millisecond
+	resp, _ := collectionTestCreate(t, resource.Resource(r), collectionPropertiesTestPlan(t, map[string]string{"a": "1"}))
+	require.True(t, resp.Diagnostics.HasError())
+	require.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "timed out")
+}
+
+func TestCollectionPropertiesCreateSurfacesPatchError(t *testing.T) {
+	f := newCollectionFake()
+	f.patchErr = collectionTestStatusError(400)
+	resp, _ := collectionTestCreate(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestPlan(t, map[string]string{"a": "1"}))
+	require.True(t, resp.Diagnostics.HasError())
+}
+
+func TestCollectionPropertiesReadTracksOnlyManagedKeys(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Properties = map[string]interface{}{"a": "1", "unmanaged": "x"}
+	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "0", "b": "2"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, map[string]string{"a": "1"}, collectionPropertiesTestGot(t, got), "drifted value read, missing key dropped, unmanaged key ignored")
+}
+
+func TestCollectionPropertiesReadRemovesWhenEveryKeyIsGone(t *testing.T) {
+	f := newCollectionFake()
+	resp, _ := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1"}))
+	require.False(t, resp.Diagnostics.HasError())
+	require.True(t, resp.State.Raw.IsNull())
+}
+
+func TestCollectionPropertiesReadImportTakesWholeBag(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Properties = map[string]interface{}{"a": "1", "b": map[string]interface{}{"$value": "2"}}
+	state := collectionPropertiesModel{ID: types.StringValue(collectionTestID), CollectionID: types.StringValue(collectionTestID), Properties: types.MapNull(types.StringType)}
+	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), state)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, map[string]string{"a": "1", "b": "2"}, collectionPropertiesTestGot(t, got))
+}
+
+func TestCollectionPropertiesReadRefusesAnotherCollection(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Properties = map[string]interface{}{"a": "1"}
+	state := collectionPropertiesTestState(t, map[string]string{"a": "1"})
+	state.ID = types.StringValue("22222222-2222-2222-2222-222222222222")
+	resp, _ := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), state)
+	require.True(t, resp.Diagnostics.HasError())
+}
+
+func TestCollectionPropertiesUpdateAddsChangesAndRemoves(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Properties = map[string]interface{}{"keep": "1", "change": "1", "drop": "1"}
+	f.staleReads = 2
+	state := collectionPropertiesTestState(t, map[string]string{"keep": "1", "change": "1", "drop": "1"})
+	plan := collectionPropertiesTestPlan(t, map[string]string{"keep": "1", "change": "2", "new": "3"})
+	plan.ID, plan.CollectionID = state.ID, state.CollectionID
+	resp, got := collectionTestUpdate(t, resource.Resource(collectionPropertiesTestResource(f)), state, plan)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, map[string]string{"keep": "1", "change": "2", "new": "3"}, collectionPropertiesTestGot(t, got))
+	require.NotContains(t, f.record.Properties, "drop")
+}
+
+func TestCollectionPropertiesDeleteRemovesOnlyManagedKeysThatRemain(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Properties = map[string]interface{}{"a": "1", "unmanaged": "x"}
+	f.staleReads = 2
+	resp := collectionTestDelete(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1", "already-gone": "2"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Len(t, f.patches, 1)
+	require.Equal(t, []orgcollection.PropertyPatchOperation{{Op: "remove", Path: "/a"}}, f.patches[0])
+	require.Contains(t, f.record.Properties, "unmanaged")
+}
+
+func TestCollectionPropertiesDeleteWithNothingLeftWritesNothing(t *testing.T) {
+	f := newCollectionFake()
+	resp := collectionTestDelete(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1"}))
+	require.False(t, resp.Diagnostics.HasError())
+	require.Empty(t, f.patches)
+}
+
+func TestCollectionPropertiesImportRequiresID(t *testing.T) {
+	r := collectionPropertiesTestResource(newCollectionFake())
+	resp := &resource.ImportStateResponse{State: collectionTestEmptyState(t, collectionTestSchema(t, r))}
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: ""}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+}
