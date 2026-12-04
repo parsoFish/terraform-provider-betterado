@@ -5,14 +5,17 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
-	"sort"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -26,53 +29,131 @@ func build03AccFixtureEnabled(t *testing.T) {
 	testutils.PreCheck(t, nil)
 }
 
-// build03AccRun is a completed run of the shared fixture project that tests read or protect.
+// build03AccRun is a completed run of a pipeline a test created.
 type build03AccRun struct {
-	BuildID       int
-	DefinitionID  int
-	ChangeCommits int
+	BuildID      int
+	BuildIDText  string // BuildID as text, for the attribute checks that take a pointer
+	DefinitionID int
 }
 
-// build03AccFixtureRun finds the oldest completed run of the shared fixture project that has at
-// least one change. It is the run the project keeps for good: runs of the other tests' pipelines
-// are deleted with their pipelines, so a lease or a read must not depend on one of those.
-// The test is skipped when the acceptance tests are not enabled or no such run exists.
-func build03AccFixtureRun(t *testing.T) build03AccRun {
-	t.Helper()
-	build03AccFixtureEnabled(t)
+// build03AccRunTimeout bounds how long a test waits for the first run of its pipeline to complete.
+const build03AccRunTimeout = 10 * time.Minute
+
+// build03AccRunHCL declares the shared fixture project, its repository, and a pipeline that
+// queues a run when it is created. varName names a number variable (default 0) the later steps
+// of the test use for the ID of that run: build03AccAwaitRun sets it from the environment.
+func build03AccRunHCL(pipelineName, varName string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "fixture" {
+  name = %[1]q
+}
+
+data "betterado_git_repository" "fixture" {
+  project_id = data.betterado_project.fixture.id
+  name       = %[1]q
+}
+
+variable "%[3]s" {
+  type    = number
+  default = 0
+}
+
+resource "betterado_build_definition" "run" {
+  project_id     = data.betterado_project.fixture.id
+  name           = %[2]q
+  skip_first_run = false
+
+  repository {
+    repo_type   = "TfsGit"
+    repo_id     = data.betterado_git_repository.fixture.id
+    branch_name = "refs/heads/main"
+    yml_path    = "azure-pipelines.yml"
+  }
+}
+`, SharedFixtureProjectName, pipelineName, varName)
+}
+
+// build03AccAwaitRun waits until the pipeline the first step created has a completed run, then
+// exports its ID to the Terraform variable varName (through TF_VAR_<varName>, which the later steps
+// read) and stores the run in *run. Terraform cannot queue a run and name it in one apply, and a
+// test may only write through Terraform, so the run comes from the pipeline's first-run switch.
+func build03AccAwaitRun(t *testing.T, varName string, run *build03AccRun) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		defIDText, err := build03AccAttr(s, "betterado_build_definition.run", "id")
+		if err != nil {
+			return err
+		}
+		defID, err := strconv.Atoi(defIDText)
+		if err != nil {
+			return fmt.Errorf("pipeline id %q is not a number", defIDText)
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return err
+		}
+		status := build.BuildStatusValues.Completed
+		deadline := time.Now().Add(build03AccRunTimeout)
+		for {
+			got, listErr := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
+				Project:      converter.String(SharedFixtureProjectName),
+				Definitions:  &[]int{defID},
+				StatusFilter: &status,
+				Top:          converter.Int(1),
+			})
+			if listErr != nil {
+				return fmt.Errorf("listing the runs of pipeline %d: %w", defID, listErr)
+			}
+			if len(got.Value) > 0 && got.Value[0].Id != nil {
+				*run = build03AccRun{BuildID: *got.Value[0].Id, BuildIDText: strconv.Itoa(*got.Value[0].Id), DefinitionID: defID}
+				break
+			}
+			if !time.Now().Before(deadline) {
+				return fmt.Errorf("pipeline %d had no completed run after %s", defID, build03AccRunTimeout)
+			}
+			time.Sleep(10 * time.Second)
+		}
+		envName := "TF_VAR_" + varName
+		if err := os.Setenv(envName, strconv.Itoa(run.BuildID)); err != nil {
+			return fmt.Errorf("setting %s: %w", envName, err)
+		}
+		t.Cleanup(func() { _ = os.Unsetenv(envName) })
+		return nil
+	}
+}
+
+// checkBuild03AccPipelinesDestroyed asserts the pipeline of the run fixture, and with it the run, is gone.
+func checkBuild03AccPipelinesDestroyed(s *terraform.State) error {
 	clients, err := testutils.GetDirectClient()
 	if err != nil {
-		t.Fatalf("building the ADO client: %v", err)
+		return err
 	}
-	status := build.BuildStatusValues.Completed
-	got, err := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
-		Project:      converter.String(SharedFixtureProjectName),
-		StatusFilter: &status,
-		Top:          converter.Int(100),
-	})
-	if err != nil {
-		t.Fatalf("listing the completed runs of %s: %v", SharedFixtureProjectName, err)
-	}
-	// The service lists newest first and returns nothing for an ascending order: sort here.
-	runs := append([]build.Build(nil), got.Value...)
-	sort.Slice(runs, func(i, j int) bool {
-		return runs[i].Id != nil && runs[j].Id != nil && *runs[i].Id < *runs[j].Id
-	})
-	for _, b := range runs {
-		if b.Id == nil || b.Definition == nil || b.Definition.Id == nil {
+	for _, res := range s.RootModule().Resources {
+		if res.Type != "betterado_build_definition" {
 			continue
 		}
-		changes, err := clients.BuildClient.GetBuildChanges(clients.Ctx, build.GetBuildChangesArgs{
-			Project: converter.String(SharedFixtureProjectName),
-			BuildId: b.Id,
+		defID, err := strconv.Atoi(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("pipeline id %q is not a number", res.Primary.ID)
+		}
+		project := res.Primary.Attributes["project_id"]
+		err = testutils.EventuallyGone(func() error {
+			_, getErr := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
+				Project:      &project,
+				DefinitionId: &defID,
+			})
+			if getErr == nil {
+				return fmt.Errorf("pipeline %d still exists", defID)
+			}
+			if utils.ResponseWasNotFound(getErr) {
+				return nil
+			}
+			return getErr
 		})
-		if err != nil || len(changes.Value) == 0 {
-			continue
+		if err != nil {
+			return err
 		}
-		return build03AccRun{BuildID: *b.Id, DefinitionID: *b.Definition.Id, ChangeCommits: len(changes.Value)}
 	}
-	t.Skipf("%s has no completed run with a change", SharedFixtureProjectName)
-	return build03AccRun{}
+	return nil
 }
 
 // build03AccProjectHCL declares the shared fixture project as a data source named `fixture`.

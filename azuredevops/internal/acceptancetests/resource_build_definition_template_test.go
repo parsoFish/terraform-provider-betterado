@@ -29,8 +29,8 @@ resource "betterado_build_definition_template" "test" {
       "system.debug" = { value = "%[4]s", allowOverride = true }
     }
     process = {
-      type   = 1
-      phases = [{ name = "Phase 1", refName = "Phase_1", jobAuthorizationScope = "projectCollection" }]
+      type         = 2
+      yamlFilename = "azure-pipelines.yml"
     }
     jobAuthorizationScope = "projectCollection"
   })

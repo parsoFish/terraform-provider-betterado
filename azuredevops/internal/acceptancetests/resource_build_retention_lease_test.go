@@ -13,41 +13,56 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-func hclBuildRetentionLease(run build03AccRun, owner string, days int, protect bool) string {
-	return build03AccProjectHCL() + fmt.Sprintf(`
+const buildRetentionLeaseRunVar = "build03_lease_run"
+
+func hclBuildRetentionLease(pipelineName, owner string, days int, protect bool) string {
+	return build03AccRunHCL(pipelineName, buildRetentionLeaseRunVar) + fmt.Sprintf(`
 resource "betterado_build_retention_lease" "test" {
   project_id       = data.betterado_project.fixture.id
-  run_id           = %d
-  definition_id    = %d
+  run_id           = var.build03_lease_run
+  definition_id    = betterado_build_definition.run.id
   owner_id         = %q
   days_valid       = %d
   protect_pipeline = %t
 }
-`, run.BuildID, run.DefinitionID, owner, days, protect)
+`, owner, days, protect)
 }
 
-// TestAccBuildRetentionLease_basic leases the fixture project's persistent run under an owner of
-// its own, then changes the lease's duration and pipeline protection, imports it, and checks each
-// state against the API. The lease is removed on destroy.
+// TestAccBuildRetentionLease_basic leases a run of a pipeline the test creates (a pipeline that
+// queues a run when created, on the fixture project's repository) under an owner of its own, then
+// changes the lease's duration and pipeline protection, imports it, and checks each state against
+// the API. The lease is removed on destroy, before the pipeline.
 func TestAccBuildRetentionLease_basic(t *testing.T) {
-	run := build03AccFixtureRun(t)
+	build03AccFixtureEnabled(t)
+	pipeline := testutils.GenerateResourceName()
 	owner := testutils.GenerateResourceName()
+	var run build03AccRun
 	tf := "betterado_build_retention_lease.test"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkBuildRetentionLeaseDestroyed(run.BuildID),
+		CheckDestroy: func(s *terraform.State) error {
+			if err := checkBuildRetentionLeaseDestroyed(s); err != nil {
+				return err
+			}
+			return checkBuild03AccPipelinesDestroyed(s)
+		},
 		Steps: []resource.TestStep{
 			{
-				Config: hclBuildRetentionLease(run, owner, 30, false),
+				Config: build03AccRunHCL(pipeline, buildRetentionLeaseRunVar),
+				Check:  build03AccAwaitRun(t, buildRetentionLeaseRunVar, &run),
+			},
+			{
+				Config: hclBuildRetentionLease(pipeline, owner, 30, false),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tf, "id"),
-					resource.TestCheckResourceAttr(tf, "run_id", fmt.Sprint(run.BuildID)),
-					resource.TestCheckResourceAttr(tf, "definition_id", fmt.Sprint(run.DefinitionID)),
+					resource.TestCheckResourceAttrPtr(tf, "run_id", &run.BuildIDText),
+					resource.TestCheckResourceAttrPair(tf, "definition_id", "betterado_build_definition.run", "id"),
 					resource.TestCheckResourceAttr(tf, "owner_id", owner),
 					resource.TestCheckResourceAttr(tf, "days_valid", "30"),
 					resource.TestCheckResourceAttr(tf, "protect_pipeline", "false"),
@@ -57,13 +72,13 @@ func TestAccBuildRetentionLease_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclBuildRetentionLease(run, owner, 30, false),
+				Config:             hclBuildRetentionLease(pipeline, owner, 30, false),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			// Update: a longer lease that also protects the pipeline.
 			{
-				Config: hclBuildRetentionLease(run, owner, 90, true),
+				Config: hclBuildRetentionLease(pipeline, owner, 90, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tf, "days_valid", "90"),
 					resource.TestCheckResourceAttr(tf, "protect_pipeline", "true"),
@@ -71,7 +86,7 @@ func TestAccBuildRetentionLease_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclBuildRetentionLease(run, owner, 90, true),
+				Config:             hclBuildRetentionLease(pipeline, owner, 90, true),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -137,37 +152,38 @@ func checkBuildRetentionLeaseLive(tfNode, owner string, days int, protect bool) 
 	}
 }
 
-// checkBuildRetentionLeaseDestroyed asserts the lease is no longer listed among the leases of the run.
-func checkBuildRetentionLeaseDestroyed(runID int) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		clients, err := testutils.GetDirectClient()
+// checkBuildRetentionLeaseDestroyed asserts the leases of the state are gone from the service. The
+// service answers a lease it does not have with HTTP 404, or with a 500 NullReferenceException.
+func checkBuildRetentionLeaseDestroyed(s *terraform.State) error {
+	clients, err := testutils.GetDirectClient()
+	if err != nil {
+		return err
+	}
+	for _, res := range s.RootModule().Resources {
+		if res.Type != "betterado_build_retention_lease" {
+			continue
+		}
+		id, err := strconv.Atoi(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("lease id %q is not a number", res.Primary.ID)
+		}
+		err = testutils.EventuallyGone(func() error {
+			_, getErr := clients.BuildClient.GetRetentionLease(clients.Ctx, build.GetRetentionLeaseArgs{
+				Project: converter.String(SharedFixtureProjectName),
+				LeaseId: converter.Int(id),
+			})
+			if getErr == nil {
+				return fmt.Errorf("lease %d still exists", id)
+			}
+			if utils.ResponseWasNotFound(getErr) ||
+				(utils.ResponseWasStatusCode(getErr, 500) && utils.ResponseWasTypeKey(getErr, "NullReferenceException")) {
+				return nil
+			}
+			return getErr
+		})
 		if err != nil {
 			return err
 		}
-		for _, res := range s.RootModule().Resources {
-			if res.Type != "betterado_build_retention_lease" {
-				continue
-			}
-			id := res.Primary.ID
-			err := testutils.EventuallyGone(func() error {
-				list, listErr := clients.BuildClient.GetRetentionLeasesForBuild(clients.Ctx, build.GetRetentionLeasesForBuildArgs{
-					Project: converter.String(SharedFixtureProjectName),
-					BuildId: converter.Int(runID),
-				})
-				if listErr != nil {
-					return listErr
-				}
-				for _, l := range *list {
-					if l.LeaseId != nil && strconv.Itoa(*l.LeaseId) == id {
-						return fmt.Errorf("lease %s still exists", id)
-					}
-				}
-				return nil
-			})
-			if err != nil {
-				return err
-			}
-		}
-		return nil
 	}
+	return nil
 }

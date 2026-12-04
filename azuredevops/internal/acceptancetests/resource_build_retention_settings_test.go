@@ -69,7 +69,9 @@ resource "betterado_build_retention_settings" "test" {
 }
 
 data "betterado_build_retention_settings" "test" {
-  project_id = betterado_build_retention_settings.test.project_id
+  project_id = data.betterado_project.fixture.id
+
+  depends_on = [betterado_build_retention_settings.test]
 }
 `,
 		build03AccRetentionStep(prior.PurgeRuns, step),
