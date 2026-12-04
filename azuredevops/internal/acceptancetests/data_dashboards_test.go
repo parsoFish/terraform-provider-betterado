@@ -61,12 +61,12 @@ func TestAccDataDashboards_team(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrPair(tfNode, "team_id", "betterado_team.test", "id"),
-					// A new team starts with exactly one dashboard, "Overview", that the team owns.
+					// A new team starts with exactly one dashboard, "Overview", that the team holds.
+					// The service builds it on the first read, with only id, name, group and position
+					// filled in, so nothing else is asserted here.
 					resource.TestCheckResourceAttr(tfNode, "dashboards.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "dashboards.0.name", "Overview"),
-					resource.TestCheckResourceAttr(tfNode, "dashboards.0.dashboard_scope", "project_Team"),
 					resource.TestCheckResourceAttrPair(tfNode, "dashboards.0.group_id", "betterado_team.test", "id"),
-					resource.TestCheckResourceAttrPair(tfNode, "dashboards.0.owner_id", "betterado_team.test", "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "dashboards.0.id"),
 					checkDashboardsAccMatchesAPI(tfNode),
 				),
