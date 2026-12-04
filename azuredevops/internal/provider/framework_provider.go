@@ -803,6 +803,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		workitemtrackingprocess.NewFieldsDataSource,
 		workitemtrackingprocess.NewSystemControlsDataSource,
 		workitemtrackingprocess.NewWorkItemTypeBehaviorsDataSource,
+		permissions.NewWorkItemTrackingProcessPermissionsDataSource,
 		taskagent.NewTaskGroupDataSource,
 		taskagent.NewAgentPoolDataSource,
 		taskagent.NewAgentPoolsDataSource,
