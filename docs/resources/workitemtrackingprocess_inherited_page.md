@@ -33,4 +33,87 @@ resource "betterado_workitemtrackingprocess_inherited_page" "example" {
 
 ### Read-Only
 
+- `contribution` (Attributes) The contribution of the page, when it is one. (see [below for nested schema](#nestedatt--contribution))
 - `id` (String) The ID of the page (same as page_id).
+- `inherited` (Boolean) Whether the page is inherited from the parent layout.
+- `is_contribution` (Boolean) Whether the page is a contribution.
+- `locked` (Boolean) Whether user operations on the page and its contents are blocked.
+- `overridden` (Boolean) Whether the page has been customised (true once the inherited page is overridden).
+- `page_type` (String) The type of the page (custom, history, links or attachments).
+- `sections` (Attributes List) The sections of the page, with their groups and controls. (see [below for nested schema](#nestedatt--sections))
+
+<a id="nestedatt--contribution"></a>
+### Nested Schema for `contribution`
+
+Read-Only:
+
+- `contribution_id` (String) The id of the contribution.
+- `height` (Number) The height of the contribution.
+- `inputs_json` (String) The contribution inputs, JSON encoded.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution is shown on a deleted work item.
+
+
+<a id="nestedatt--sections"></a>
+### Nested Schema for `sections`
+
+Read-Only:
+
+- `groups` (Attributes List) List of groups in the section. (see [below for nested schema](#nestedatt--sections--groups))
+- `id` (String) The ID of the section.
+- `overridden` (Boolean) Whether the section is overridden by a child layout.
+
+<a id="nestedatt--sections--groups"></a>
+### Nested Schema for `sections.groups`
+
+Read-Only:
+
+- `contribution` (Attributes) The contribution of the node. (see [below for nested schema](#nestedatt--sections--groups--contribution))
+- `controls` (Attributes List) List of controls in the group. (see [below for nested schema](#nestedatt--sections--groups--controls))
+- `height` (Number) The height of the contribution.
+- `id` (String) The ID of the group.
+- `inherited` (Boolean) Whether the node is inherited from a parent layout.
+- `is_contribution` (Boolean) Whether the node is a contribution.
+- `label` (String) The label of the node.
+- `order` (Number) The order in which the node appears in its parent.
+- `overridden` (Boolean) Whether the node is overridden by a child layout.
+- `visible` (Boolean) Whether the node is visible.
+
+<a id="nestedatt--sections--groups--contribution"></a>
+### Nested Schema for `sections.groups.contribution`
+
+Read-Only:
+
+- `contribution_id` (String) The id of the contribution.
+- `height` (Number) The height of the contribution.
+- `inputs_json` (String) The contribution inputs, JSON encoded.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution is shown on a deleted work item.
+
+
+<a id="nestedatt--sections--groups--controls"></a>
+### Nested Schema for `sections.groups.controls`
+
+Read-Only:
+
+- `contribution` (Attributes) The contribution of the node. (see [below for nested schema](#nestedatt--sections--groups--controls--contribution))
+- `control_type` (String) The type of the control.
+- `height` (Number) The height of the control, for html controls.
+- `id` (String) The ID of the control.
+- `inherited` (Boolean) Whether the node is inherited from a parent layout.
+- `is_contribution` (Boolean) Whether the node is a contribution.
+- `label` (String) The label of the node.
+- `metadata` (String) The inner text of the control.
+- `order` (Number) The order in which the node appears in its parent.
+- `overridden` (Boolean) Whether the node is overridden by a child layout.
+- `read_only` (Boolean) Whether the control is read only.
+- `visible` (Boolean) Whether the node is visible.
+- `watermark` (String) The watermark text of the control.
+
+<a id="nestedatt--sections--groups--controls--contribution"></a>
+### Nested Schema for `sections.groups.controls.contribution`
+
+Read-Only:
+
+- `contribution_id` (String) The id of the contribution.
+- `height` (Number) The height of the contribution.
+- `inputs_json` (String) The contribution inputs, JSON encoded.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution is shown on a deleted work item.

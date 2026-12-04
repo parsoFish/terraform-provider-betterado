@@ -11,13 +11,19 @@ package workitemtrackingprocess
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -93,6 +99,13 @@ type inheritedPageResourceModel struct {
 	WorkItemTypeID types.String `tfsdk:"work_item_type_id"`
 	PageID         types.String `tfsdk:"page_id"`
 	Label          types.String `tfsdk:"label"`
+	PageType       types.String `tfsdk:"page_type"`
+	Locked         types.Bool   `tfsdk:"locked"`
+	Inherited      types.Bool   `tfsdk:"inherited"`
+	Overridden     types.Bool   `tfsdk:"overridden"`
+	IsContribution types.Bool   `tfsdk:"is_contribution"`
+	Contribution   types.Object `tfsdk:"contribution"`
+	Sections       types.List   `tfsdk:"sections"`
 }
 
 // ── Metadata ───────────────────────────────────────────────────────────────────
@@ -138,6 +151,43 @@ func (r *inheritedPageResource) Schema(_ context.Context, _ resource.SchemaReque
 			"label": schema.StringAttribute{
 				Required:    true,
 				Description: "Label for the page.",
+			},
+			"page_type": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The type of the page (custom, history, links or attachments).",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"locked": schema.BoolAttribute{
+				Computed:      true,
+				Description:   "Whether user operations on the page and its contents are blocked.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
+			"inherited": schema.BoolAttribute{
+				Computed:      true,
+				Description:   "Whether the page is inherited from the parent layout.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
+			"overridden": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the page has been customised (true once the inherited page is overridden).",
+			},
+			"is_contribution": schema.BoolAttribute{
+				Computed:      true,
+				Description:   "Whether the page is a contribution.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
+			"contribution": schema.SingleNestedAttribute{
+				Computed:      true,
+				Description:   "The contribution of the page, when it is one.",
+				Attributes:    witResourceAttributes(witContributionFields),
+				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
+			},
+			"sections": schema.ListNestedAttribute{
+				Computed:    true,
+				Description: "The sections of the page, with their groups and controls.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: witResourceAttributes(witSectionFields),
+				},
 			},
 		},
 	}
@@ -193,15 +243,10 @@ func (r *inheritedPageResource) Create(ctx context.Context, req resource.CreateR
 	// The ID is the page_id.
 	model.ID = types.StringValue(pageID)
 
-	// Apply the label customisation.
-	if err := r.applyLabel(ctx, model); err != nil {
-		resp.Diagnostics.AddError("Create error (update label)", err.Error())
-		return
-	}
-
-	// Read back for authoritative state.
-	if err := r.readIntoModel(ctx, &model); err != nil {
-		resp.Diagnostics.AddError("Create error (read-back)", err.Error())
+	// Apply the label customisation and build state from what the service reports once it
+	// reflects the write.
+	if err := r.applyCustomisation(ctx, &model); err != nil {
+		resp.Diagnostics.AddError("Create error (customise page)", err.Error())
 		return
 	}
 
@@ -223,7 +268,12 @@ func (r *inheritedPageResource) Read(ctx context.Context, req resource.ReadReque
 	}
 
 	if err := r.readIntoModel(ctx, &model); err != nil {
-		resp.State.RemoveResource(ctx)
+		if errors.Is(err, errInheritedPageGone) {
+			// Deleted outside Terraform.
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 
@@ -247,13 +297,8 @@ func (r *inheritedPageResource) Update(ctx context.Context, req resource.UpdateR
 
 	plan.ID = currentState.ID
 
-	if err := r.applyLabel(ctx, plan); err != nil {
+	if err := r.applyCustomisation(ctx, &plan); err != nil {
 		resp.Diagnostics.AddError("Update error", err.Error())
-		return
-	}
-
-	if err := r.readIntoModel(ctx, &plan); err != nil {
-		resp.Diagnostics.AddError("Update error (read-back)", err.Error())
 		return
 	}
 
@@ -334,40 +379,108 @@ func (r *inheritedPageResource) getPage(ctx context.Context, processID, witRefNa
 	return findPageByIDFramework(workItemType.Layout, pageID), nil
 }
 
-// readIntoModel fetches the page and writes its fields into model.
+// errInheritedPageGone means the page (or its work item type or process) no longer exists.
+var errInheritedPageGone = errors.New("inherited page not found")
+
+// inheritedPageMinPollInterval is the wait between reads while the service catches up with a
+// write. Set to 0 in tests.
+var inheritedPageMinPollInterval = 2 * time.Second
+
+// inheritedPageSettleTimeout bounds the wait for a write to become visible.
+const inheritedPageSettleTimeout = 2 * time.Minute
+
+// readIntoModel fetches the page and writes its fields into model. A page that no longer exists
+// is reported as errInheritedPageGone; every other failure is returned as is.
 func (r *inheritedPageResource) readIntoModel(ctx context.Context, model *inheritedPageResourceModel) error {
 	pageID := model.ID.ValueString()
 
 	page, err := r.getPage(ctx, model.ProcessID.ValueString(), model.WorkItemTypeID.ValueString(), pageID)
 	if err != nil {
+		if witNotFound(err) {
+			return fmt.Errorf("%w: %s", errInheritedPageGone, err)
+		}
 		return fmt.Errorf("getting page %q: %w", pageID, err)
 	}
 	if page == nil {
-		return fmt.Errorf("not found")
+		return fmt.Errorf("%w: page %q is not in the layout", errInheritedPageGone, pageID)
 	}
 
-	if page.Label != nil {
-		model.Label = types.StringValue(*page.Label)
+	if diags := inheritedPageFlatten(model, page); diags.HasError() {
+		return fmt.Errorf("flattening page %q: %s", pageID, diags)
 	}
-	// Ensure page_id matches id in state.
-	model.PageID = types.StringValue(pageID)
-
 	return nil
 }
 
-// applyLabel sends an UpdatePage call to apply the desired label on the inherited page.
-func (r *inheritedPageResource) applyLabel(ctx context.Context, model inheritedPageResourceModel) error {
+// inheritedPageFlatten writes the API page into model. Nothing is mutated but model.
+func inheritedPageFlatten(model *inheritedPageResourceModel, page *workitemtrackingprocess.Page) diag.Diagnostics {
+	var b witBuilder
+	if page.Label != nil {
+		model.Label = types.StringValue(*page.Label)
+	}
+	model.PageType = types.StringNull()
+	if page.PageType != nil {
+		model.PageType = types.StringValue(string(*page.PageType))
+	}
+	// The service leaves a false flag out of the response.
+	model.Locked = types.BoolValue(page.Locked != nil && *page.Locked)
+	model.Inherited = types.BoolValue(page.Inherited != nil && *page.Inherited)
+	model.Overridden = types.BoolValue(page.Overridden != nil && *page.Overridden)
+	model.IsContribution = types.BoolValue(page.IsContribution != nil && *page.IsContribution)
+	model.Contribution = b.contribution(page.Contribution)
+	model.Sections = b.sections(page.Sections)
+	// Ensure page_id matches id in state.
+	model.PageID = model.ID
+	return b.diags
+}
+
+// inheritedPageReflects reports whether page carries the label the model asks for.
+func inheritedPageReflects(page *workitemtrackingprocess.Page, want inheritedPageResourceModel) bool {
+	return page != nil && page.Label != nil && *page.Label == want.Label.ValueString()
+}
+
+// applyCustomisation sends the desired label and fills model from the service once a read of
+// the layout reflects it. The PATCH response is a partial page (no order, locked, inherited or
+// overridden), so state is never built from it.
+//
+// The service accepts visible and order in the PATCH body of an inherited page but never applies
+// them to the layout it serves (verified live: a page patched with visible=false and order=3
+// still reads visible=true and its original order), so neither is exposed as a setting.
+func (r *inheritedPageResource) applyCustomisation(ctx context.Context, model *inheritedPageResourceModel) error {
 	pageID := model.ID.ValueString()
 	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
-	_, err := r.client.WorkItemTrackingProcessClient.UpdatePage(ctx, workitemtrackingprocess.UpdatePageArgs{
+	if _, err := r.client.WorkItemTrackingProcessClient.UpdatePage(ctx, workitemtrackingprocess.UpdatePageArgs{
 		ProcessId:  processID,
 		WitRefName: &witRefName,
-		Page: &workitemtrackingprocess.Page{
-			Id:    &pageID,
-			Label: converter.String(model.Label.ValueString()),
-		},
+		Page:       &workitemtrackingprocess.Page{Id: &pageID, Label: converter.String(model.Label.ValueString())},
+	}); err != nil {
+		return fmt.Errorf("updating page %q: %w", pageID, err)
+	}
+
+	want := *model
+	raw, err := pollUntilConsistent(ctx, inheritedPageSettleTimeout, inheritedPageMinPollInterval, 1, func() (interface{}, string, error) {
+		page, err := r.getPage(ctx, model.ProcessID.ValueString(), witRefName, pageID)
+		if err != nil {
+			return nil, "", fmt.Errorf("getting page %q: %w", pageID, err)
+		}
+		if page == nil {
+			return nil, "", fmt.Errorf("page %q is not in the layout after the update", pageID)
+		}
+		if !inheritedPageReflects(page, want) {
+			return page, "pending", nil
+		}
+		return page, "consistent", nil
 	})
-	return err
+	if err != nil {
+		return fmt.Errorf("waiting for page %q to reflect the update: %w", pageID, err)
+	}
+	settled, ok := raw.(*workitemtrackingprocess.Page)
+	if !ok || settled == nil {
+		return fmt.Errorf("waiting for page %q: unexpected result %T", pageID, raw)
+	}
+	if diags := inheritedPageFlatten(model, settled); diags.HasError() {
+		return fmt.Errorf("flattening page %q: %s", pageID, diags)
+	}
+	return nil
 }
