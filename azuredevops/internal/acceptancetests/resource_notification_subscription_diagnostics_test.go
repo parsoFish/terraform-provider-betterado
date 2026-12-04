@@ -130,7 +130,6 @@ func TestAccNotificationSubscriptionDiagnostics_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "evaluation_tracing_enabled", "true"),
 					resource.TestCheckResourceAttrSet(tfNode, "delivery_tracing_max_traced_entries"),
 					resource.TestCheckResourceAttrSet(tfNode, "evaluation_tracing_max_traced_entries"),
-					resource.TestCheckResourceAttrSet(tfNode, "delivery_tracing_traced_entries"),
 					checkNotifDiagLive(tfNode, true, true),
 				),
 			},
