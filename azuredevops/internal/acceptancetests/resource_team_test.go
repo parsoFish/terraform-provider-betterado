@@ -104,11 +104,33 @@ func checkTeamLive(tfNode, wantName, wantDescription string) resource.TestCheckF
 		if err != nil {
 			return fmt.Errorf("reading team %s: %w", rs.Primary.ID, err)
 		}
-		if team.Name == nil || *team.Name != wantName {
-			return fmt.Errorf("live team name = %q, want %q", stringOrEmpty(team.Name), wantName)
+		// A GET by id keeps serving a team's previous name and description for
+		// minutes after a rename (observed: still the old name 60 s later, flipping
+		// between old and new), so the project's team list is the authority here,
+		// as it is for the destroy check.
+		teams, err := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			ProjectId: converter.String(projectID),
+			Top:       converter.Int(teamTopForDestroyCheck),
+		})
+		if err != nil {
+			return fmt.Errorf("listing the teams of project %s: %w", projectID, err)
 		}
-		if team.Description == nil || *team.Description != wantDescription {
-			return fmt.Errorf("live team description = %q, want %q", stringOrEmpty(team.Description), wantDescription)
+		var listed *adocore.WebApiTeam
+		if teams != nil {
+			for i := range *teams {
+				if t := &(*teams)[i]; t.Id != nil && strings.EqualFold(t.Id.String(), rs.Primary.ID) {
+					listed = t
+				}
+			}
+		}
+		if listed == nil {
+			return fmt.Errorf("team %s is not in the team list of project %s", rs.Primary.ID, projectID)
+		}
+		if listed.Name == nil || *listed.Name != wantName {
+			return fmt.Errorf("live team name = %q, want %q", stringOrEmpty(listed.Name), wantName)
+		}
+		if listed.Description == nil || *listed.Description != wantDescription {
+			return fmt.Errorf("live team description = %q, want %q", stringOrEmpty(listed.Description), wantDescription)
 		}
 		if team.ProjectName == nil || rs.Primary.Attributes["project_name"] != *team.ProjectName {
 			return fmt.Errorf("project_name = %q, live = %v", rs.Primary.Attributes["project_name"], team.ProjectName)
