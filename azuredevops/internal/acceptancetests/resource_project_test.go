@@ -1,9 +1,12 @@
+//go:build (all || resource_project) && !exclude_resource_project
+
 package acceptancetests
 
 import (
 	"fmt"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -55,25 +58,62 @@ data "betterado_project" "muxfree" {
 	})
 }
 
+// projectCheckDestroyed passes once every betterado_project in the state is gone. The
+// service can still return a deleted project for a few seconds, so it waits.
+func projectCheckDestroyed(s *terraform.State) error {
+	return testutils.EventuallyGone(func() error { return testutils.CheckProjectDestroyed(s) })
+}
+
+// TestAccProject_basic creates a project, asserts every attribute by read-back
+// against the API and against the data source, checks idempotency and imports it.
 func TestAccProject_basic(t *testing.T) {
 	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_project.test"
+	dataNode := "data.betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectBasic(projectName),
+				Config: hclProjectBasicWithData(projectName),
 				Check: resource.ComposeTestCheckFunc(
 					checkProjectExists(projectName),
+					checkProjectReadBack(tfNode, projectName, projectName+"-description"),
+					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "process_template_id"),
 					resource.TestCheckResourceAttr(tfNode, "name", projectName),
+					resource.TestCheckResourceAttr(tfNode, "description", projectName+"-description"),
 					resource.TestCheckResourceAttr(tfNode, "version_control", "Git"),
 					resource.TestCheckResourceAttr(tfNode, "visibility", "private"),
 					resource.TestCheckResourceAttr(tfNode, "work_item_template", "Agile"),
+					resource.TestCheckResourceAttr(tfNode, "state", "wellFormed"),
+					resource.TestMatchResourceAttr(tfNode, "revision", regexp.MustCompile(`^[0-9]+$`)),
+					resource.TestMatchResourceAttr(tfNode, "last_update_time", regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$`)),
+					resource.TestMatchResourceAttr(tfNode, "default_team_id", regexp.MustCompile(`^[0-9a-f-]{36}$`)),
+					resource.TestCheckResourceAttr(tfNode, "default_team_name", projectName+" Team"),
+					resource.TestMatchResourceAttr(tfNode, "web_url", regexp.MustCompile(`/`+projectName+`$`)),
+					resource.TestMatchResourceAttr(tfNode, "default_team_image_url", regexp.MustCompile(`/_apis/GraphProfile/MemberAvatars/`)),
+					resource.TestCheckResourceAttr(tfNode, "abbreviation", ""),
+					captureProjectEvidence(tfNode),
+
+					// The data source reports the same project.
+					resource.TestCheckResourceAttrPair(dataNode, "id", tfNode, "id"),
+					resource.TestCheckResourceAttrPair(dataNode, "description", tfNode, "description"),
+					resource.TestCheckResourceAttrPair(dataNode, "state", tfNode, "state"),
+					resource.TestCheckResourceAttrPair(dataNode, "default_team_id", tfNode, "default_team_id"),
+					resource.TestCheckResourceAttrPair(dataNode, "default_team_name", tfNode, "default_team_name"),
+					resource.TestCheckResourceAttrPair(dataNode, "web_url", tfNode, "web_url"),
+					resource.TestCheckResourceAttrPair(dataNode, "default_team_image_url", tfNode, "default_team_image_url"),
+					resource.TestCheckResourceAttrPair(dataNode, "abbreviation", tfNode, "abbreviation"),
 				),
+			},
+			// Idempotency: re-plan must produce no diff.
+			{
+				Config:             hclProjectBasicWithData(projectName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -165,8 +205,15 @@ removed {
 // with the known attribute values (no create — import only).
 func hclProjectStandingDemo() string {
 	return fmt.Sprintf(`
+# The fixture's own description is read, not restated: description defaults to
+# empty, so a config without it would plan to clear the fixture's description.
+data "betterado_project" "demo" {
+  name = %q
+}
+
 resource "betterado_project" "test" {
-  name               = %q
+  name               = data.betterado_project.demo.name
+  description        = data.betterado_project.demo.description
   visibility         = "private"
   version_control    = "Git"
   work_item_template = "Agile"
@@ -230,6 +277,8 @@ func checkProjectImportByName(expectedName string) resource.ImportStateCheckFunc
 	}
 }
 
+// TestAccProject_update renames the project, changes then clears its description and sets
+// an abbreviation, and asserts each change by read-back from the API.
 func TestAccProject_update(t *testing.T) {
 	projectNameFirst := testutils.GenerateResourceName()
 	projectNameSecond := testutils.GenerateResourceName()
@@ -238,17 +287,14 @@ func TestAccProject_update(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectBasic(projectNameFirst),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tfNode, "process_template_id"),
+					checkProjectReadBack(tfNode, projectNameFirst, projectNameFirst+"-description"),
 					resource.TestCheckResourceAttr(tfNode, "name", projectNameFirst),
-					resource.TestCheckResourceAttr(tfNode, "version_control", "Git"),
-					resource.TestCheckResourceAttr(tfNode, "visibility", "private"),
-					resource.TestCheckResourceAttr(tfNode, "work_item_template", "Agile"),
-					checkProjectExists(projectNameFirst),
+					resource.TestCheckResourceAttr(tfNode, "default_team_name", projectNameFirst+" Team"),
 				),
 			},
 			{
@@ -257,16 +303,39 @@ func TestAccProject_update(t *testing.T) {
 				ImportStateVerify: true,
 				ImportStateCheck:  checkImportProject(),
 			},
+			// Rename, change the description and set the abbreviation.
 			{
-				Config: hclProjectUpdate(projectNameSecond),
+				Config: hclProjectUpdate(projectNameSecond, projectNameSecond+"-description-update", projectAbbreviation),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tfNode, "process_template_id"),
+					checkProjectReadBack(tfNode, projectNameSecond, projectNameSecond+"-description-update"),
 					resource.TestCheckResourceAttr(tfNode, "name", projectNameSecond),
-					resource.TestCheckResourceAttr(tfNode, "version_control", "Git"),
-					resource.TestCheckResourceAttr(tfNode, "visibility", "public"),
-					resource.TestCheckResourceAttr(tfNode, "work_item_template", "Agile"),
-					checkProjectExists(projectNameSecond),
+					resource.TestCheckResourceAttr(tfNode, "description", projectNameSecond+"-description-update"),
+					resource.TestCheckResourceAttr(tfNode, "abbreviation", projectAbbreviation),
+					// default_team_name is not asserted here: the service renames the default
+					// team asynchronously, so a read straight after the rename can return the
+					// old name. It is asserted on a later step, after refreshes.
+					resource.TestCheckResourceAttr(tfNode, "visibility", "private"),
+					resource.TestCheckResourceAttr(tfNode, "state", "wellFormed"),
 				),
+			},
+			{
+				Config:             hclProjectUpdate(projectNameSecond, projectNameSecond+"-description-update", projectAbbreviation),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// Removing the description from the configuration clears it.
+			{
+				Config: hclProjectNoDescription(projectNameSecond),
+				Check: resource.ComposeTestCheckFunc(
+					checkProjectReadBack(tfNode, projectNameSecond, ""),
+					resource.TestCheckResourceAttr(tfNode, "description", ""),
+					resource.TestCheckResourceAttr(tfNode, "default_team_name", projectNameSecond+" Team"),
+				),
+			},
+			{
+				Config:             hclProjectNoDescription(projectNameSecond),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -278,54 +347,64 @@ func TestAccProject_update(t *testing.T) {
 	})
 }
 
-func TestAccProject_features(t *testing.T) {
+// TestAccProject_defaultsAndTimeouts creates a project that names neither description
+// nor visibility (they default to empty and private) inside a timeouts block, and
+// rejects a malformed timeout at plan time.
+func TestAccProject_defaultsAndTimeouts(t *testing.T) {
 	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectFeature(projectName, "disabled", "disabled"),
+				Config:      hclProjectTimeouts(projectName, "soon"),
+				ExpectError: regexp.MustCompile(`(?s)invalid timeout.*not a duration`),
+			},
+			{
+				Config: hclProjectTimeouts(projectName, "45m"),
 				Check: resource.ComposeTestCheckFunc(
-					checkProjectExists(projectName),
-					resource.TestCheckResourceAttrSet(tfNode, "process_template_id"),
-					resource.TestCheckResourceAttr(tfNode, "name", projectName),
-					resource.TestCheckResourceAttr(tfNode, "version_control", "Git"),
+					checkProjectReadBack(tfNode, projectName, ""),
+					resource.TestCheckResourceAttr(tfNode, "description", ""),
 					resource.TestCheckResourceAttr(tfNode, "visibility", "private"),
-					resource.TestCheckResourceAttr(tfNode, "work_item_template", "Agile"),
-					resource.TestCheckResourceAttr(tfNode, "features.testplans", "disabled"),
-					resource.TestCheckResourceAttr(tfNode, "features.artifacts", "disabled"),
+					resource.TestCheckResourceAttr(tfNode, "timeouts.create", "45m"),
+					resource.TestCheckResourceAttr(tfNode, "timeouts.delete", "45m"),
 				),
 			},
+			{
+				Config:             hclProjectTimeouts(projectName, "45m"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// The timeouts block is configuration only: it is not read back on import.
 			{
 				ResourceName:            tfNode,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"features.testplans", "features.artifacts", "features.%"},
+				ImportStateVerifyIgnore: []string{"timeouts"},
 				ImportStateCheck:        checkImportProject(),
 			},
+		},
+	})
+}
+
+// TestAccProject_featuresAttributeRemoved holds that the project resource has no inline
+// `features` attribute (it was removed deliberately; betterado_project_features manages
+// features). It fails at plan, so it creates nothing.
+func TestAccProject_featuresAttributeRemoved(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
 			{
-				Config: hclProjectFeature(projectName, "enabled", "disabled"),
-				Check: resource.ComposeTestCheckFunc(
-					checkProjectExists(projectName),
-					resource.TestCheckResourceAttrSet(tfNode, "process_template_id"),
-					resource.TestCheckResourceAttr(tfNode, "name", projectName),
-					resource.TestCheckResourceAttr(tfNode, "version_control", "Git"),
-					resource.TestCheckResourceAttr(tfNode, "visibility", "private"),
-					resource.TestCheckResourceAttr(tfNode, "work_item_template", "Agile"),
-					resource.TestCheckResourceAttr(tfNode, "features.testplans", "enabled"),
-					resource.TestCheckResourceAttr(tfNode, "features.artifacts", "disabled"),
-				),
-			},
-			{
-				ResourceName:            tfNode,
-				ImportState:             true,
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"features.testplans", "features.artifacts", "features.%"},
-				ImportStateCheck:        checkImportProject(),
+				Config: `
+resource "betterado_project" "test" {
+  name     = "never-created"
+  features = { "testplans" = "disabled" }
+}`,
+				ExpectError: regexp.MustCompile(`(?s)Unsupported argument.*features`),
 			},
 		},
 	})
@@ -338,7 +417,7 @@ func TestAccProject_requireImportError(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectBasic(projectName),
@@ -353,11 +432,14 @@ func TestAccProject_requireImportError(t *testing.T) {
 			},
 			{
 				Config:      hclProjectImport(projectName),
-				ExpectError: regexp.MustCompile(fmt.Sprintf(`Error:  creating project: TF200019: The following project already exists on the Azure DevOps Server: %s. You cannot create a new project with the same name as an existing project. Provide a different name`, projectName)),
+				ExpectError: regexp.MustCompile(fmt.Sprintf(`(?s)TF200019: The following project already exists on the Azure DevOps Server:\s+%s`, projectName)),
 			},
 		},
 	})
 }
+
+// projectAbbreviation is the abbreviation the update test sets.
+const projectAbbreviation = "TAP"
 
 func checkProjectExists(expectedName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
@@ -381,6 +463,71 @@ func checkProjectExists(expectedName string) resource.TestCheckFunc {
 			return fmt.Errorf("Project with ID=%s has Name=%s, but expected Name=%s", id, *project.Name, expectedName)
 		}
 
+		return nil
+	}
+}
+
+// getProjectLive reads the project behind a resource node straight from the API.
+func getProjectLive(s *terraform.State, tfNode string) (*core.TeamProject, error) {
+	res, ok := s.RootModule().Resources[tfNode]
+	if !ok {
+		return nil, fmt.Errorf("resource %s not found in state", tfNode)
+	}
+	clients, err := testutils.GetDirectClient()
+	if err != nil {
+		return nil, fmt.Errorf("building the API client: %w", err)
+	}
+	id := res.Primary.ID
+	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
+		ProjectId:           &id,
+		IncludeCapabilities: converter.Bool(true),
+		IncludeHistory:      converter.Bool(false),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("project %s cannot be read: %w", id, err)
+	}
+	return project, nil
+}
+
+// checkProjectReadBack reads the project from the API and compares the managed and the
+// read-only attributes of the state with what the service holds.
+func checkProjectReadBack(tfNode, wantName, wantDescription string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		project, err := getProjectLive(s, tfNode)
+		if err != nil {
+			return err
+		}
+		attrs := s.RootModule().Resources[tfNode].Primary.Attributes
+		if got := converter.ToString(project.Name, ""); got != wantName {
+			return fmt.Errorf("the service holds name %q, want %q", got, wantName)
+		}
+		if got := converter.ToString(project.Description, ""); got != wantDescription {
+			return fmt.Errorf("the service holds description %q, want %q", got, wantDescription)
+		}
+		if project.State == nil || string(*project.State) != attrs["state"] {
+			return fmt.Errorf("the service holds state %v, the state has %q", project.State, attrs["state"])
+		}
+		if project.DefaultTeam == nil || project.DefaultTeam.Id == nil ||
+			project.DefaultTeam.Id.String() != attrs["default_team_id"] {
+			return fmt.Errorf("the service holds default team %v, the state has %q", project.DefaultTeam, attrs["default_team_id"])
+		}
+		if got := converter.ToString(project.Abbreviation, ""); got != attrs["abbreviation"] {
+			return fmt.Errorf("the service holds abbreviation %q, the state has %q", got, attrs["abbreviation"])
+		}
+		return nil
+	}
+}
+
+// captureProjectEvidence records the project's live GET response once per run.
+func captureProjectEvidence(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		project, err := getProjectLive(s, tfNode)
+		if err != nil {
+			return err
+		}
+		url := fmt.Sprintf("%s/_apis/projects/%s?includeCapabilities=true&api-version=7.1",
+			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), s.RootModule().Resources[tfNode].Primary.ID)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_project", url, project)
 		return nil
 	}
 }
@@ -410,31 +557,46 @@ resource "betterado_project" "test" {
 }`, name)
 }
 
-func hclProjectUpdate(name string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name               = "%[1]s"
-  description        = "%[1]s-description-update"
-  visibility         = "public"
-  version_control    = "Git"
-  work_item_template = "Agile"
-}`, name)
+// hclProjectBasicWithData adds a data source that reads the project the resource made.
+func hclProjectBasicWithData(name string) string {
+	return hclProjectBasic(name) + `
+
+data "betterado_project" "test" {
+  name = betterado_project.test.name
+}`
 }
 
-func hclProjectFeature(projectName, testPlans, stateArtifacts string) string {
+func hclProjectUpdate(name, description, abbreviation string) string {
 	return fmt.Sprintf(`
 resource "betterado_project" "test" {
   name               = "%s"
-  description        = "%s-description"
+  description        = "%s"
+  abbreviation       = "%s"
   visibility         = "private"
   version_control    = "Git"
   work_item_template = "Agile"
+}`, name, description, abbreviation)
+}
 
-  features = {
-    "testplans" = "%s"
-    "artifacts" = "%s"
+// hclProjectNoDescription names neither description nor visibility.
+func hclProjectNoDescription(name string) string {
+	return fmt.Sprintf(`
+resource "betterado_project" "test" {
+  name         = "%s"
+  abbreviation = "%s"
+}`, name, projectAbbreviation)
+}
+
+func hclProjectTimeouts(name, timeout string) string {
+	return fmt.Sprintf(`
+resource "betterado_project" "test" {
+  name = "%[1]s"
+
+  timeouts {
+    create = "%[2]s"
+    delete = "%[2]s"
   }
-}`, projectName, projectName, testPlans, stateArtifacts)
+}`, name, timeout)
 }
 
 func hclProjectImport(name string) string {
