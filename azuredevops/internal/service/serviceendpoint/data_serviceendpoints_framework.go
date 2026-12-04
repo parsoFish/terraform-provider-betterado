@@ -145,7 +145,7 @@ func (d *ServiceEndpointsDataSource) Schema(_ context.Context, _ datasource.Sche
 						"name":        schema.StringAttribute{Computed: true, Description: "The service endpoint name."},
 						"type":        schema.StringAttribute{Computed: true, Description: "The service endpoint type."},
 						"url":         schema.StringAttribute{Computed: true, Description: "The URL of the service endpoint."},
-						"owner":       schema.StringAttribute{Computed: true, Description: "The owner of the service endpoint, `library` or `agentcloud`."},
+						"owner":       schema.StringAttribute{Computed: true, Description: "The owner of the service endpoint as the service reports it, for example `Library`."},
 						"is_ready":    schema.BoolAttribute{Computed: true, Description: "Whether the service endpoint is ready for use."},
 						"is_shared":   schema.BoolAttribute{Computed: true, Description: "Whether the service endpoint is shared with other projects."},
 						"description": schema.StringAttribute{Computed: true, Description: "The description of the service endpoint."},

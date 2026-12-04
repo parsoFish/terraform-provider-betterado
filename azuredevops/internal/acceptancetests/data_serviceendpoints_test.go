@@ -43,7 +43,7 @@ func TestAccServiceEndpoints_dataSource(t *testing.T) {
 					resource.TestCheckResourceAttr(all, "endpoints.0.name", nameA),
 					resource.TestCheckResourceAttr(all, "endpoints.0.type", "generic"),
 					resource.TestCheckResourceAttr(all, "endpoints.0.url", "https://list-a.example.com"),
-					resource.TestCheckResourceAttr(all, "endpoints.0.owner", "library"),
+					resource.TestCheckResourceAttr(all, "endpoints.0.owner", "Library"),
 					resource.TestCheckResourceAttr(all, "endpoints.0.is_ready", "true"),
 					resource.TestCheckResourceAttr(all, "endpoints.0.is_shared", "false"),
 					resource.TestCheckResourceAttr(all, "endpoints.0.description", "first a"),
