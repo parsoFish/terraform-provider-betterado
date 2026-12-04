@@ -5,6 +5,7 @@ package core
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -276,8 +277,8 @@ func TestProjectDataSource_ProjectIDMustBeAUUID(t *testing.T) {
 	assert.False(t, runProjectIDFormatValidators(t, types.StringNull()))
 	assert.False(t, runProjectIDFormatValidators(t, types.StringUnknown()))
 	assert.False(t, runProjectIDFormatValidators(t, types.StringValue(testProjectID.String())))
-	assert.False(t, runProjectIDFormatValidators(t, types.StringValue("6DDB680C-093D-4953-9561-2266EB7AF800")))
-	for _, bad := range []string{"", "my-project", "not-a-uuid", "6ddb680c093d495395612266eb7af800", "6ddb680c-093d-4953-9561-2266eb7af80"} {
+	assert.False(t, runProjectIDFormatValidators(t, types.StringValue(strings.ToUpper(testProjectID.String()))))
+	for _, bad := range []string{"", "my-project", "not-a-uuid", strings.ReplaceAll(testProjectID.String(), "-", ""), testProjectID.String()[:35]} {
 		assert.True(t, runProjectIDFormatValidators(t, types.StringValue(bad)), "%q", bad)
 	}
 }

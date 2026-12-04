@@ -118,7 +118,7 @@ func TestAccProject_dataSource_lookupValidation(t *testing.T) {
 				Config: fmt.Sprintf(`
 data "betterado_project" "test" {
   name       = %q
-  project_id = "6ddb680c-093d-4953-9561-2266eb7af800"
+  project_id = "11111111-1111-1111-1111-111111111111"
 }`, SharedFixtureProjectName),
 				ExpectError: regexp.MustCompile(`(?s)2 attributes specified when one \(and only one\) of`),
 			},
