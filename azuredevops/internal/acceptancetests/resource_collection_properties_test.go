@@ -32,6 +32,11 @@ resource "betterado_collection_properties" "test" {
 // (value "" asserts the key is absent). The service keys the bag
 // case-insensitively and types the values, so both are normalised here.
 func collectionPropertiesCheckLive(t *testing.T, key, value string) error {
+	// The service answers reads from replicas that lag a write by a few seconds.
+	return testutils.EventuallyGone(func() error { return collectionPropertiesReadLive(t, key, value) })
+}
+
+func collectionPropertiesReadLive(t *testing.T, key, value string) error {
 	own, err := collectionLiveClient(t).GetCollectionWithProperties(context.Background())
 	if err != nil {
 		return err
@@ -70,14 +75,12 @@ func TestAccCollectionProperties_basic(t *testing.T) {
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy: func(_ *terraform.State) error {
-			return testutils.EventuallyGone(func() error {
-				for _, key := range []string{keyA, keyB} {
-					if err := collectionPropertiesCheckLive(t, key, ""); err != nil {
-						return err
-					}
+			for _, key := range []string{keyA, keyB} {
+				if err := collectionPropertiesCheckLive(t, key, ""); err != nil {
+					return err
 				}
-				return nil
-			})
+			}
+			return nil
 		},
 		Steps: []resource.TestStep{
 			{
@@ -128,9 +131,7 @@ func TestAccCollectionProperties_basic(t *testing.T) {
 				Config: collectionPropertiesConfig(keyA, "", "changed"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(addr, "properties.%", "1"),
-					func(*terraform.State) error {
-						return testutils.EventuallyGone(func() error { return collectionPropertiesCheckLive(t, keyB, "") })
-					},
+					func(*terraform.State) error { return collectionPropertiesCheckLive(t, keyB, "") },
 				),
 			},
 		},
