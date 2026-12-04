@@ -18,7 +18,7 @@ import (
 // list data source in the shared fixture project: two generic endpoints are
 // created, then listed through each filter. The endpoints are named so the
 // name ordering of the list is known. The update step changes a description
-// and the list follows.
+// and the list follows; two rejected filter combinations come first.
 func TestAccServiceEndpoints_dataSource(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	nameA, nameB := name+"-a", name+"-b"
@@ -35,6 +35,18 @@ func TestAccServiceEndpoints_dataSource(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkSvcEpGoneEventually("betterado_serviceendpoint_generic"),
 		Steps: []resource.TestStep{
+			// Rejected configurations come first: the post-test destroy runs
+			// with the last config, which must be a valid one.
+			{
+				Config:      hclServiceEndpointsListBadFilter(`action_filter = "admin"`),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)action_filter.*must be one of`),
+			},
+			{
+				Config:      hclServiceEndpointsListBadFilter("type = \"generic\"\n  owner = \"library\""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)type.*owner|owner.*type`),
+			},
 			{
 				Config: first,
 				Check: resource.ComposeTestCheckFunc(
@@ -89,16 +101,6 @@ func TestAccServiceEndpoints_dataSource(t *testing.T) {
 				Config:             updated,
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config:      hclServiceEndpointsListBadFilter(`action_filter = "admin"`),
-				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)action_filter.*must be one of`),
-			},
-			{
-				Config:      hclServiceEndpointsListBadFilter("type = \"generic\"\n  owner = \"library\""),
-				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)type.*owner|owner.*type`),
 			},
 		},
 	})
