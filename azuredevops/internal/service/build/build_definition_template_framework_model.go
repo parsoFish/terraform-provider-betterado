@@ -99,14 +99,14 @@ func buildDefinitionTemplateBody(current types.String, t *build.BuildDefinitionT
 		return types.StringValue(served), nil
 	}
 	var want, got any
-	if err := json.Unmarshal([]byte(current.ValueString()), &want); err != nil {
-		return types.StringValue(served), nil
-	}
-	if err := json.Unmarshal([]byte(served), &got); err != nil {
-		return types.StringNull(), fmt.Errorf("decoding the served template: %w", err)
-	}
-	if buildDefinitionTemplateJSONSubset(want, got) {
-		return current, nil
+	// A current value that is not JSON cannot be what the service serves: the served body replaces it.
+	if json.Unmarshal([]byte(current.ValueString()), &want) == nil {
+		if err := json.Unmarshal([]byte(served), &got); err != nil {
+			return types.StringNull(), fmt.Errorf("decoding the served template: %w", err)
+		}
+		if buildDefinitionTemplateJSONSubset(want, got) {
+			return current, nil
+		}
 	}
 	return types.StringValue(served), nil
 }
