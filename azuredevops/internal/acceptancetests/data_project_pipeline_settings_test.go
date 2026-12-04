@@ -22,6 +22,7 @@ var projectPipelineSettingsDataAttrs = append([]projectPipelineSettingsForksAttr
 	{"status_badges_are_private", "statusBadgesArePrivate"},
 	{"enforce_job_scope_for_release", "enforceJobAuthScopeForReleases"},
 	{"allow_projects_to_enable_pipeline_failure_analysis", "allowProjectsToEnablePipelineFailureAnalysis"},
+	{"audit_enforce_settable_var", "auditEnforceSettableVar"},
 	{"builds_enabled_for_forks", "buildsEnabledForForks"},
 	{"disable_classic_build_pipeline_creation", "disableClassicBuildPipelineCreation"},
 	{"disable_classic_pipeline_creation", "disableClassicPipelineCreation"},
