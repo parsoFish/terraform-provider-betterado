@@ -531,5 +531,8 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		taskagent.NewAgentQueueDataSource,
 		taskagent.NewEnvironmentDataSource,
 		taskagent.NewVariableGroupDataSource,
+		extensionmanagement.NewExtensionsDataSource,
+		extensionmanagement.NewExtensionStatesDataSource,
+		extensionmanagement.NewExtensionScopesDataSource,
 	}
 }
