@@ -15,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -142,7 +141,6 @@ type controlResourceModel struct {
 	Order          types.Int64  `tfsdk:"order"`
 	Visible        types.Bool   `tfsdk:"visible"`
 	ReadOnly       types.Bool   `tfsdk:"read_only"`
-	Height         types.Int64  `tfsdk:"height"`
 	Metadata       types.String `tfsdk:"metadata"`
 	Watermark      types.String `tfsdk:"watermark"`
 	ControlType    types.String `tfsdk:"control_type"`
@@ -234,14 +232,6 @@ func (r *controlResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Computed:    true,
 				Default:     controlStaticBoolDefault{value: false},
 				Description: "Whether the control is read-only.",
-			},
-			"height": schema.Int64Attribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Height of the control, for HTML controls (for example `System.Description`). `0` when the service reports no height.",
-				PlanModifiers: []planmodifier.Int64{
-					int64planmodifier.UseStateForUnknown(),
-				},
 			},
 			"metadata": schema.StringAttribute{
 				Optional:    true,
@@ -585,17 +575,13 @@ const controlWriteTimeout = 2 * time.Minute
 var errControlWriteNotVisible = errors.New("the layout does not yet show the written control")
 
 // controlWriteVisible reports whether the read-back control carries the fields a
-// write sets deterministically (label, visibility, read-only, height). Order is
+// write sets deterministically (label, visibility, read-only). Order is
 // left out: the service normalises positions.
 func controlWriteVisible(written, read controlResourceModel) bool {
 	if !written.Label.IsNull() && !written.Label.IsUnknown() && written.Label.ValueString() != read.Label.ValueString() {
 		return false
 	}
 	if written.Visible.ValueBool() != read.Visible.ValueBool() || written.ReadOnly.ValueBool() != read.ReadOnly.ValueBool() {
-		return false
-	}
-	if !written.Height.IsNull() && !written.Height.IsUnknown() && written.Height.ValueInt64() > 0 &&
-		written.Height.ValueInt64() != read.Height.ValueInt64() {
 		return false
 	}
 	return true

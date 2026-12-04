@@ -46,11 +46,6 @@ func expandControl(ctx context.Context, m controlResourceModel) (*workitemtracki
 	if !m.Watermark.IsNull() && !m.Watermark.IsUnknown() {
 		control.Watermark = converter.String(m.Watermark.ValueString())
 	}
-	// A zero height is the server's "not set"; only a positive height is sent.
-	if !m.Height.IsNull() && !m.Height.IsUnknown() && m.Height.ValueInt64() > 0 {
-		height := int(m.Height.ValueInt64())
-		control.Height = &height
-	}
 	if !m.Contribution.IsNull() && !m.Contribution.IsUnknown() {
 		var contribModels []controlContributionModel
 		diags.Append(m.Contribution.ElementsAs(ctx, &contribModels, false)...)
@@ -165,7 +160,6 @@ func flattenControl(model *controlResourceModel, c *workitemtrackingprocess.Cont
 	model.Inherited = types.BoolValue(converter.ToBool(c.Inherited, false))
 	model.Overridden = types.BoolValue(converter.ToBool(c.Overridden, false))
 	model.IsContribution = types.BoolValue(converter.ToBool(c.IsContribution, false))
-	model.Height = types.Int64Value(int64(converter.ToInt(c.Height, 0)))
 	if c.Order != nil {
 		model.Order = types.Int64Value(int64(*c.Order))
 	} else {

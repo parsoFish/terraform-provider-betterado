@@ -78,7 +78,6 @@ func TestAccWorkitemtrackingprocessControl_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "read_only", "false"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "order"),
-					resource.TestCheckResourceAttr(tfNode, "height", "0"),
 					resource.TestCheckResourceAttr(tfNode, "inherited", "false"),
 					resource.TestCheckResourceAttr(tfNode, "overridden", "false"),
 					resource.TestCheckResourceAttr(tfNode, "control_type", "FieldControl"),
@@ -270,130 +269,6 @@ func TestAccWorkitemtrackingprocessControl_Contribution(t *testing.T) {
 			},
 		},
 	})
-}
-
-func TestAccWorkitemtrackingprocessControl_Height(t *testing.T) {
-	workItemTypeName := testutils.GenerateWorkItemTypeName()
-	processName := testutils.GenerateResourceName()
-	tfNode := "betterado_workitemtrackingprocess_control.test"
-
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
-		Steps: []resource.TestStep{
-			{
-				// The service refuses to add an HTML control to an existing group, so the control
-				// resource takes over the one every new work item type already has (System.Description).
-				Config: basicWorkItemType(workItemTypeName, processName),
-			},
-			{
-				Config: htmlControl(workItemTypeName, processName, 150),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(tfNode, "control_id", "System.Description"),
-					resource.TestCheckResourceAttr(tfNode, "control_type", "HtmlFieldControl"),
-					resource.TestCheckResourceAttr(tfNode, "height", "150"),
-					controlHeightMatchesAPI(tfNode, 150),
-				),
-			},
-			{
-				Config:             htmlControl(workItemTypeName, processName, 150),
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config: htmlControl(workItemTypeName, processName, 260),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(tfNode, "height", "260"),
-					controlHeightMatchesAPI(tfNode, 260),
-				),
-			},
-			{
-				ResourceName:      tfNode,
-				ImportStateIdFunc: controlImportStateIdFunc(tfNode),
-				ImportState:       true,
-				ImportStateVerify: true,
-			},
-		},
-	})
-}
-
-// controlHeightMatchesAPI asserts the layout the service serves carries the height.
-func controlHeightMatchesAPI(tfNode string, want int) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return fmt.Errorf("resource not found: %s", tfNode)
-		}
-		clients, err := getControlDirectClient()
-		if err != nil {
-			return err
-		}
-		witRefName := rs.Primary.Attributes["work_item_type_reference_name"]
-		expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout
-		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(),
-			workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-				ProcessId:  converter.UUID(rs.Primary.Attributes["process_id"]),
-				WitRefName: &witRefName,
-				Expand:     &expand,
-			})
-		if err != nil {
-			return err
-		}
-		if workItemType.Layout == nil || workItemType.Layout.Pages == nil {
-			return fmt.Errorf("the work item type has no layout")
-		}
-		for _, page := range *workItemType.Layout.Pages {
-			if page.Sections == nil {
-				continue
-			}
-			for _, section := range *page.Sections {
-				if section.Groups == nil {
-					continue
-				}
-				for _, group := range *section.Groups {
-					if group.Id == nil || *group.Id != rs.Primary.Attributes["group_id"] || group.Controls == nil {
-						continue
-					}
-					for _, control := range *group.Controls {
-						if control.Id != nil && *control.Id == rs.Primary.ID {
-							if control.Height == nil || *control.Height != want {
-								return fmt.Errorf("the service reports height %v, want %d", control.Height, want)
-							}
-							url := fmt.Sprintf("https://dev.azure.com/_apis/work/processdefinitions/%s/workItemTypes/%s/layout?api-version=7.1", rs.Primary.Attributes["process_id"], witRefName)
-							_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-control-html", url, control)
-							return nil
-						}
-					}
-				}
-			}
-		}
-		return fmt.Errorf("control %s not found in the layout", rs.Primary.ID)
-	}
-}
-
-func htmlControl(workItemTypeName string, processName string, height int) string {
-	workItemType := basicWorkItemType(workItemTypeName, processName)
-	return fmt.Sprintf(`
-%s
-
-locals {
-  description_group_id = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].groups[0].id
-}
-
-import {
-  to = betterado_workitemtrackingprocess_control.test
-  id = "${betterado_workitemtrackingprocess_process.test.id}/${betterado_workitemtrackingprocess_workitemtype.test.reference_name}/${local.description_group_id}/System.Description"
-}
-
-resource "betterado_workitemtrackingprocess_control" "test" {
-  process_id                    = betterado_workitemtrackingprocess_process.test.id
-  work_item_type_reference_name = betterado_workitemtrackingprocess_workitemtype.test.reference_name
-  group_id                      = local.description_group_id
-  control_id                    = "System.Description"
-  height                        = %d
-}
-`, workItemType, height)
 }
 
 func basicControl(workItemTypeName string, processName string) string {

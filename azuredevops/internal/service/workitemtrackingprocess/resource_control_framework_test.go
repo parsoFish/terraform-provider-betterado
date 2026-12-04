@@ -84,7 +84,7 @@ func TestUnitControlResource_ReadKeepsStateOnOtherErrors(t *testing.T) {
 	assert.False(t, resp.State.Raw.IsNull(), "a transient error must not drop the resource from state")
 }
 
-func TestUnitControlResource_ReadFlattensHeightAndNonStringInputs(t *testing.T) {
+func TestUnitControlResource_ReadFlattensNonStringInputs(t *testing.T) {
 	inputs := map[string]interface{}{
 		"FieldName": "System.Tags",
 		"IsNumeric": true,
@@ -94,7 +94,7 @@ func TestUnitControlResource_ReadFlattensHeightAndNonStringInputs(t *testing.T) 
 	}
 	mock := azdosdkmocks.NewMockWorkitemtrackingprocessClient(gomock.NewController(t))
 	mock.EXPECT().GetProcessWorkItemType(gomock.Any(), gomock.Any()).Return(controlTestWorkItemType(workitemtrackingprocess.Control{
-		Id: strPtr(controlTestID), Height: intPtr(120), Visible: boolPtr(true), IsContribution: boolPtr(true),
+		Id: strPtr(controlTestID), Visible: boolPtr(true), IsContribution: boolPtr(true),
 		Contribution: &workitemtrackingprocess.WitContribution{
 			ContributionId: strPtr("pub.ext.control"), Height: intPtr(50), Inputs: &inputs,
 		},
@@ -104,8 +104,6 @@ func TestUnitControlResource_ReadFlattensHeightAndNonStringInputs(t *testing.T) 
 
 	var model controlResourceModel
 	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.EqualValues(t, 120, model.Height.ValueInt64())
-
 	var contribs []controlContributionModel
 	require.False(t, model.Contribution.ElementsAs(context.Background(), &contribs, false).HasError())
 	require.Len(t, contribs, 1)
@@ -137,11 +135,10 @@ func TestUnitControlResource_ReadLeavesNoUnknownWhenServiceOmitsProperties(t *te
 		IsUnknown() bool
 	}{
 		"metadata": model.Metadata, "watermark": model.Watermark, "inherited": model.Inherited,
-		"overridden": model.Overridden, "height": model.Height, "order": model.Order, "control_type": model.ControlType,
+		"overridden": model.Overridden, "order": model.Order, "control_type": model.ControlType,
 	} {
 		assert.False(t, v.IsNull() || v.IsUnknown(), "%s must be a known value after read", name)
 	}
-	assert.EqualValues(t, 0, model.Height.ValueInt64())
 	assert.False(t, model.Inherited.ValueBool())
 }
 
@@ -151,15 +148,15 @@ func TestUnitControlResource_UpdateWaitsForTheLayoutToShowTheWrite(t *testing.T)
 	schemaResp, objType := resourceSchemaType(t, r)
 
 	stale := controlTestWorkItemType(workitemtrackingprocess.Control{
-		Id: strPtr(controlTestID), Label: strPtr("old"), Visible: boolPtr(true), ReadOnly: boolPtr(false), Height: intPtr(0),
+		Id: strPtr(controlTestID), Label: strPtr("old"), Visible: boolPtr(true), ReadOnly: boolPtr(false),
 	})
 	fresh := controlTestWorkItemType(workitemtrackingprocess.Control{
-		Id: strPtr(controlTestID), Label: strPtr("new"), Visible: boolPtr(true), ReadOnly: boolPtr(false), Height: intPtr(200),
+		Id: strPtr(controlTestID), Label: strPtr("new"), Visible: boolPtr(true), ReadOnly: boolPtr(false),
 	})
 	mock.EXPECT().UpdateControl(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args workitemtrackingprocess.UpdateControlArgs) (*workitemtrackingprocess.Control, error) {
-			require.NotNil(t, args.Control.Height, "a configured height is sent")
-			assert.Equal(t, 200, *args.Control.Height)
+			require.NotNil(t, args.Control.Label)
+			assert.Equal(t, "new", *args.Control.Label)
 			return &workitemtrackingprocess.Control{Id: strPtr(controlTestID)}, nil
 		},
 	)
@@ -173,7 +170,6 @@ func TestUnitControlResource_UpdateWaitsForTheLayoutToShowTheWrite(t *testing.T)
 		"label":           tftypes.NewValue(tftypes.String, "new"),
 		"visible":         tftypes.NewValue(tftypes.Bool, true),
 		"read_only":       tftypes.NewValue(tftypes.Bool, false),
-		"height":          tftypes.NewValue(tftypes.Number, 200),
 		"is_contribution": tftypes.NewValue(tftypes.Bool, false),
 	}))
 	resp := &resource.UpdateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: state}}
@@ -186,7 +182,6 @@ func TestUnitControlResource_UpdateWaitsForTheLayoutToShowTheWrite(t *testing.T)
 	var model controlResourceModel
 	require.False(t, resp.State.Get(context.Background(), &model).HasError())
 	assert.Equal(t, "new", model.Label.ValueString(), "state is built from the read that shows the write, not the stale one")
-	assert.EqualValues(t, 200, model.Height.ValueInt64())
 }
 
 func TestUnitControlInputString(t *testing.T) {
