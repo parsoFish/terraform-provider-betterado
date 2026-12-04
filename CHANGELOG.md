@@ -75,6 +75,21 @@ FEATURES:
 * **New Data Source:** `betterado_proxies` lists the organisation's proxy registrations.
 * **New Resource:** `betterado_tag_definition` manages a Tagging-service tag definition of a project (name, active), with import.
 * **New Data Source:** `betterado_tag_definitions` lists the tag definitions of a project, optionally with the inactive ones.
+* **New Resource:** `betterado_workitemtrackingprocess_behavior` manages a custom backlog-level behavior of an inherited process (name, colour, parent behavior, reference name; import by `<process_id>/<reference_name>`).
+* **New Data Source:** `betterado_workitemtrackingprocess_behavior` reads a system or custom behavior of a process, with its colour, rank, customization, parent and fields.
+* `betterado_workitemtrackingprocess_page` accepts `is_contribution` and `contribution` for extension-contributed pages.
+* New data source `betterado_workitemtrackingprocess_rule` reads one work item type rule, including system rules.
+* New data source `betterado_workitemtrackingprocess_behaviors` lists the behaviors of a process, system behaviors included, with `abstract`, `overridden`, `custom`, `icon` and `fields` from the process admin route.
+* new data source betterado_workitemtrackingprocess_field reads a field as assigned to a work item type of a process.
+* **New Resource:** `betterado_workitemtrackingprocess_workitemtype_behavior` (associate a work item type with a backlog behavior and mark it the default)
+* **New Data Source:** `betterado_workitemtrackingprocess_workitemtype_behavior`
+* New data source `betterado_workitemtrackingprocess_process_fields` lists every field (reference name, name, type, description, `is_identity`, `is_locked`, url) of a process.
+* **New Resource:** `betterado_workitemtrackingprocess_inherited_workitemtype` customizes the color, description, icon and enabled flag of a system or inherited work item type of a derived process
+* **New Data Source:** `betterado_workitemtrackingprocess_state` reads one work item state by id or name
+* **New Data Source:** `betterado_workitemtrackingprocess_layout` reads the form layout (pages, sections, groups, controls, system controls, extensions) of a work item type, system types included
+* **New Data Source:** `betterado_workitemtrackingprocess_fields` lists the fields of a work item type
+* **New Data Source:** `betterado_workitemtrackingprocess_system_controls` lists the edited system controls of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_workitemtype_behaviors` lists the backlog behaviors a work item type of a process is associated with.
 
 ENHANCEMENTS:
 
@@ -154,6 +169,16 @@ ENHANCEMENTS:
 * data source betterado_teams: each listed team now has descriptor, project_name, identity_url and identity_descriptor; new optional arguments skip and mine.
 * `betterado_team_members` can now be imported with `<project_id>/<team_id>` (imported in `add` mode with every current member).
 * `betterado_team_administrators` can be imported with `<project_id>/<team_id>` or `<project_id>/<team_id>/<mode>`.
+* betterado_workitemtrackingprocess_inherited_control now exports the computed attributes control_type, inherited, overridden, is_contribution, height and contribution.
+* betterado_workitemtrackingprocess_inherited_page exports page_type, locked, inherited, overridden, is_contribution, contribution and sections (with groups and controls).
+* `betterado_workitemtrackingprocess_page` exports `page_type`, `locked`, `inherited`, `overridden`, `sections[*].overridden` and `sections[*].groups`.
+* `betterado_workitemtrackingprocess_system_control` gains `metadata` and `watermark` (writable) and `is_contribution` (computed).
+* `betterado_workitemtrackingprocess_rule` exposes the computed `customization_type` (`system`, `inherited` or `custom`).
+* resource betterado_workitemtrackingprocess_field now exports the computed attributes name, description and type.
+* resource betterado_workitemtrackingprocess_field waits for the service to reflect a create or update before writing state.
+* `betterado_workitemtrackingprocess_inherited_state` now exposes the computed attributes `color`, `state_category`, `order` and `customization_type`.
+* `betterado_workitemtrackingprocess_state` exposes the computed `customization_type` and `hidden` attributes
+* `betterado_workitemtrackingprocess_workitemtypes` data source returns `behaviors`, `states` and `layout` for every work item type
 
 BUG FIXES:
 
@@ -241,6 +266,17 @@ BUG FIXES:
 * destroying `betterado_team_members` no longer fails when the team or project was already deleted outside Terraform.
 * `betterado_team_administrators` no longer hides the removal of every managed administrator outside Terraform, waits for the service to show a change, and can be destroyed after its team or project was deleted.
 * `betterado_project_tags` is removed from state when its project was deleted outside Terraform, can be destroyed after that, and waits for the service to show a change.
+* betterado_workitemtrackingprocess_inherited_control no longer leaves label unknown after apply, no longer drops the resource from state on a read error other than not-found, and waits for the layout to reflect a customisation before storing state.
+* betterado_workitemtrackingprocess_inherited_page no longer drops itself from state when a read fails for a reason other than the page being gone; the error is reported.
+* betterado_workitemtrackingprocess_inherited_page waits for the service to reflect a label change before saving state.
+* `betterado_workitemtrackingprocess_page` no longer drops the resource from state on any read error (auth, throttling, 5xx); only a not-found removes it. Create and update take state from the write response and wait for the layout when the response is incomplete.
+* `betterado_workitemtrackingprocess_system_control` no longer drops the resource from state when reading the controls fails for a reason other than the control being gone; create and update take state from the write response.
+* betterado_workitemtrackingprocess_field allow_groups is now write-only (the API never returns it), so it is no longer stored in state or shown as drift after import; changing only allow_groups does not trigger an update.
+* `betterado_workitemtrackingprocess_control` no longer fails apply with unknown `inherited`, `overridden`, `metadata` and `watermark` values when the service omits them.
+* `betterado_workitemtrackingprocess_control` Read removes the resource from state only when the control is gone (404); other errors are reported instead of silently dropping the resource.
+* `betterado_workitemtrackingprocess_control` keeps non-string contribution input values (booleans, numbers, objects) instead of dropping them on read.
+* `betterado_workitemtrackingprocess_control` waits for the layout to show an update before building state.
+* work item type `states[*].hidden` reads `false` instead of null for a visible state
 
 ## 2.0.1 (2026-07-11)
 
