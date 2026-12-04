@@ -41,6 +41,22 @@ FEATURES:
 * betterado_build_definition gains `tags` and `variable_groups`.
 * betterado_build_definition exports the computed `uri`, `type`, `web_url` and `yaml_errors`.
 * data.betterado_build_definition can look a definition up by `definition_id` as an alternative to `name`.
+* Add the `betterado_branch_policy_min_reviewers` data source, which reads one Minimum number of reviewers policy configuration by project and ID.
+* **New Data Source**: `betterado_branch_policy_status_check` reads a status check branch policy configuration by project and policy id.
+* New data source `betterado_repository_policy_max_file_size` reads one File size restriction policy configuration.
+* Add the `betterado_branch_policy_auto_reviewers` data source, which reads one Required reviewers policy configuration by project and ID.
+* New data source `betterado_branch_policy_build_validation` reads a Build validation branch policy configuration by project and id.
+* **New Data Source:** `betterado_branch_policy_comment_resolution`
+* New data source `betterado_branch_policy_merge_types` reads a Require a merge strategy branch policy.
+* **New Data Source:** `betterado_branch_policy_work_item_linking`
+* New data source `betterado_repository_policy_case_enforcement` reads one Git repository settings policy configuration.
+* New data source `betterado_repository_policy_author_email_pattern` reads one Commit author email validation policy configuration.
+* New data source `betterado_repository_policy_file_path_pattern` reads a File name restriction policy configuration.
+* **New Data Source:** `betterado_repository_policy_max_path_length`
+* new data source betterado_repository_policy_reserved_names
+* **New Data Source:** `betterado_policy_types` lists the policy types available in a project
+* **New Data Source:** `betterado_policy_type` reads one policy type by ID
+* **New Data Source:** `betterado_policy_configurations` lists a project's policy configurations, optionally filtered by policy type or scope, including those created outside Terraform
 
 ENHANCEMENTS:
 
@@ -90,6 +106,28 @@ ENHANCEMENTS:
 * data.betterado_build_definition reports `option`, `process_parameters`, `process_resources` and `process_type`.
 * data.betterado_build_definition reports `tags`, `variable_groups`, `properties`, `retention_rule`, `uri`, `type`, `quality`, `queue_id`, `web_url` and `yaml_errors`.
 * data.betterado_build_definition reports the `checkout_submodules`, `clean`, `root_folder` and `properties` of its `repository`.
+* `betterado_branch_policy_min_reviewers` exposes the computed `revision`, `created_by` and `created_date` attributes and the optional `is_enterprise_managed` attribute.
+* `betterado_branch_policy_min_reviewers` validates `settings.scope.match_type` (Exact, Prefix or DefaultBranch; default Exact).
+* `betterado_branch_policy_status_check`: new computed attributes `revision`, `created_by` and `created_date`, and a new optional `is_enterprise_managed` attribute.
+* `betterado_branch_policy_status_check`: create and update now take state from the service's write response instead of a follow-up read.
+* `betterado_repository_policy_max_file_size` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed` and `use_uncompressed_size`.
+* `betterado_repository_policy_max_file_size.max_file_size` accepts any positive size in MiB (for example 25 or 1.5), no longer only 1, 2, 5, 10, 50, 100 and 200.
+* `betterado_branch_policy_auto_reviewers` exposes the computed `revision`, `created_by` and `created_date` attributes and the optional `is_enterprise_managed` attribute.
+* `betterado_branch_policy_auto_reviewers` validates `settings.scope.match_type` (Exact, Prefix or DefaultBranch; default Exact).
+* `betterado_branch_policy_build_validation` exposes the computed `revision`, `created_by` and `created_date` attributes.
+* `betterado_branch_policy_build_validation` accepts `is_enterprise_managed` and reads it back.
+* `betterado_branch_policy_build_validation` builds its state from the create and update responses instead of a read issued straight after the write.
+* `betterado_branch_policy_comment_resolution`: new computed attributes `revision`, `created_by` and `created_date`, and new optional `is_enterprise_managed`
+* `betterado_branch_policy_comment_resolution`: `settings.scope.match_type` is validated (Exact, Prefix, DefaultBranch) and defaults to Exact
+* `betterado_branch_policy_merge_types` gains computed `revision`, `created_by` and `created_date`, and optional `is_enterprise_managed`.
+* `betterado_branch_policy_merge_types` Create and Update build state from the write response instead of a read issued straight after the write.
+* resource/betterado_branch_policy_work_item_linking: add `revision`, `created_by` and `created_date` computed attributes and an optional `is_enterprise_managed` attribute
+* `betterado_repository_policy_case_enforcement` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed`.
+* `betterado_repository_policy_case_enforcement` accepts the other settings of the Git repository settings policy: `reject_dot_git`, `revert_enabled`, `strict_vote_mode`, `repo_pull_request_as_draft_by_default`, `repo_pull_request_auto_complete_by_default`, `inherit_pull_request_creation_mode`, `optimized_by_default`, `detect_rename_false_positives_by_default`, `copilot_reviewer_enabled`, `copilot_review_effort_level`, `gvfs_only`, `gvfs_exempt_users`, `gvfs_allowed_version_ranges`, `allowed_fork_targets` and `breadcrumb_days`.
+* `betterado_repository_policy_author_email_pattern` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed`.
+* `betterado_repository_policy_file_path_pattern` exposes `revision`, `created_by` and `created_date` and accepts `is_enterprise_managed`.
+* `betterado_repository_policy_max_path_length` - add computed `revision`, `created_by`, `created_date` and optional `is_enterprise_managed`
+* betterado_repository_policy_reserved_names: new computed attributes revision, created_by and created_date, and an optional is_enterprise_managed
 
 BUG FIXES:
 
@@ -145,6 +183,29 @@ BUG FIXES:
 * data.betterado_build_definition read `repository.yml_path` from the TFVC workspace mapping property; it now reads the pipeline YAML file name.
 * data.betterado_build_definition always returned an empty `agent_specification`; it now reports the agent specification the service holds.
 * data.betterado_build_definition `schedules` was always empty; its `days_to_build` is now a set of day names and `branch_filter` a list, matching the resource.
+* `betterado_branch_policy_min_reviewers` returns an error instead of crashing the provider when the `settings` block is omitted.
+* `betterado_branch_policy_min_reviewers` builds its state from the create/update response, so a stale read after a write no longer gives an inconsistent result.
+* `betterado_branch_policy_min_reviewers` with `on_push_reset_all_votes = true` no longer fails with an inconsistent result: `on_push_reset_approved_votes` now reads back false whenever all votes are reset.
+* `betterado_branch_policy_status_check`: an absent `settings` block, or more than one, is now a validation error instead of a provider panic.
+* `betterado_branch_policy_status_check`: `scope.match_type` is validated against Exact, Prefix and DefaultBranch and defaults to Exact.
+* `betterado_branch_policy_status_check`: an unexpected type for `policyApplicability` or `filenamePatterns` in the API response is reported as an error instead of a panic or a silently emptied list.
+* `betterado_repository_policy_max_file_size` no longer truncates a size that is not a whole number of MiB on read, and builds its state from the write response instead of a read straight after the write.
+* `betterado_branch_policy_auto_reviewers` returns an error instead of crashing the provider when the `settings` block is omitted.
+* `betterado_branch_policy_auto_reviewers` builds its state from the create/update response, so a stale read after a write no longer gives an inconsistent result.
+* `betterado_branch_policy_build_validation` with no `settings` block, or more than one, is now a validation error instead of a provider panic.
+* `betterado_branch_policy_build_validation` rejects a `scope.match_type` other than Exact, Prefix or DefaultBranch at plan time and defaults it to Exact.
+* `betterado_branch_policy_comment_resolution`: omitting the `settings` block is a validation error instead of a provider panic
+* `betterado_branch_policy_comment_resolution`: state after create and update is built from the write response rather than a read-back that can be stale
+* `betterado_branch_policy_merge_types` returns a validation error instead of panicking when the `settings` block is omitted.
+* `betterado_branch_policy_merge_types` rejects an invalid `settings.scope.match_type` at plan time and defaults it to `Exact`.
+* resource/betterado_branch_policy_work_item_linking: an omitted or repeated `settings` block is rejected at validation instead of panicking the provider
+* resource/betterado_branch_policy_work_item_linking: `settings.scope.match_type` is validated against Exact, Prefix and DefaultBranch and defaults to Exact
+* resource/betterado_branch_policy_work_item_linking: Create and Update build state from the write response instead of a read that can return the previous object
+* `betterado_repository_policy_case_enforcement` builds its state from the write response instead of a read straight after the write.
+* `betterado_repository_policy_author_email_pattern` builds its state after create and update from the service's write response instead of an immediately repeated read, which the eventually consistent service can answer with the previous revision.
+* `betterado_repository_policy_file_path_pattern` builds its state from the create/update response instead of a read straight after the write, and reads an empty pattern list as an empty list.
+* `betterado_repository_policy_max_path_length` - state after create and update is built from the write response instead of a read issued straight after the write; a configuration without a `maxPathLength` setting is reported instead of read as 0
+* betterado_repository_policy_reserved_names: state after create and update is built from the write response instead of a read that can return the previous revision
 
 ## 2.0.1 (2026-07-11)
 
