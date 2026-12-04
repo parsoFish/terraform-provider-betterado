@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 )
@@ -29,7 +30,16 @@ func tfsComputedString(v *string) types.String {
 	return types.StringValue(*v)
 }
 
-// tfsIdentity flattens an IdentityRef into created_by.
+// tfsComputedTime formats an optional server-computed timestamp as RFC 3339,
+// null when the service sent none.
+func tfsComputedTime(t *azuredevops.Time) types.String {
+	if t == nil {
+		return types.StringNull()
+	}
+	return types.StringValue(t.Time.UTC().Format(time.RFC3339Nano))
+}
+
+// tfsIdentity flattens an IdentityRef into an identity attribute (created_by, modified_by, subscriber).
 func tfsIdentity(id *webapi.IdentityRef) types.Object {
 	if id == nil {
 		return types.ObjectNull(tfsIdentityAttrTypes)
@@ -82,9 +92,18 @@ func (r *servicehookWebhookTfsResource) flattenSubscription(ctx context.Context,
 	model.ActionDescription = tfsComputedString(sub.ActionDescription)
 	model.EventDescription = tfsComputedString(sub.EventDescription)
 	model.CreatedBy = tfsIdentity(sub.CreatedBy)
-	model.CreatedDate = types.StringNull()
-	if sub.CreatedDate != nil {
-		model.CreatedDate = types.StringValue(sub.CreatedDate.Time.UTC().Format(time.RFC3339Nano))
+	model.CreatedDate = tfsComputedTime(sub.CreatedDate)
+	model.ModifiedDate = tfsComputedTime(sub.ModifiedDate)
+	model.LastProbationRetryDate = tfsComputedTime(sub.LastProbationRetryDate)
+	model.ModifiedBy = tfsIdentity(sub.ModifiedBy)
+	model.Subscriber = tfsIdentity(sub.Subscriber)
+	model.ProbationRetries = types.Int64Null()
+	if sub.ProbationRetries != nil {
+		model.ProbationRetries = types.Int64Value(int64(*sub.ProbationRetries))
+	}
+	model.Status = types.StringNull()
+	if sub.Status != nil {
+		model.Status = types.StringValue(string(*sub.Status))
 	}
 
 	if sub.ConsumerInputs != nil {
@@ -130,6 +149,9 @@ func (r *servicehookWebhookTfsResource) flattenSubscription(ctx context.Context,
 	if sub.PublisherInputs != nil {
 		pi := *sub.PublisherInputs
 		model.ProjectID = types.StringValue(pi["projectId"])
+		model.TeamID = tfsOptionalString(pi["teamId"])
+		model.SubscriberID = tfsOptionalString(pi["subscriberId"])
+		model.TfsSubscriptionID = tfsOptionalString(pi["tfsSubscriptionId"])
 
 		// What the plan or state said about links_changed, before the blocks are rebuilt.
 		var priorCreatedLinks, priorUpdatedLinks types.Bool = types.BoolNull(), types.BoolNull()

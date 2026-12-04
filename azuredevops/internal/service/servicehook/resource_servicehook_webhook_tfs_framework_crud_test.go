@@ -227,11 +227,13 @@ func TestServicehookWebhookTfs_Update_StateComesFromTheWriteResponseNotARead(t *
 
 	// No GetSubscription expectation: the stale read after a write is the
 	// failure being guarded (an unexpected call fails the test).
-	m.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).Return(
-		tfsTestSubscription("git.push",
-			nil,
-			map[string]string{"url": "https://example.com/renamed", "businessJustification": "changed"}), nil,
-	)
+	// The response carries the subscriber: a missing one is read separately
+	// (see the server fields tests).
+	replaced := tfsTestSubscription("git.push",
+		nil,
+		map[string]string{"url": "https://example.com/renamed", "businessJustification": "changed"})
+	replaced.Subscriber = &webapi.IdentityRef{Id: converter.String("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")}
+	m.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).Return(replaced, nil)
 
 	resp := &resource.UpdateResponse{State: tfsState(t, tfsPriorState(t))}
 	r.Update(context.Background(), resource.UpdateRequest{Plan: tfsPlan(t, plan), State: tfsState(t, tfsPriorState(t))}, resp)
