@@ -8,12 +8,14 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"testing"
 
 	"github.com/google/uuid"
 	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
@@ -197,4 +199,91 @@ func checkBuildDefinitionPermissionsDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
+}
+
+// hclBuildDefinitionPermissionsExternalConfig describes the permissions of the
+// project's Readers group on a build definition that Terraform does not manage.
+func hclBuildDefinitionPermissionsExternalConfig(definitionID int, permissions map[string]string) string {
+	keys := make([]string, 0, len(permissions))
+	for k := range permissions {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var lines []string
+	for _, k := range keys {
+		lines = append(lines, fmt.Sprintf("    %s = %q", k, permissions[k]))
+	}
+	return fmt.Sprintf(`
+data "betterado_project" "project" {
+  name = %q
+}
+
+data "betterado_group" "readers" {
+  project_id = data.betterado_project.project.id
+  name       = "Readers"
+}
+
+resource "betterado_build_definition_permissions" "permissions" {
+  project_id          = data.betterado_project.project.id
+  build_definition_id = "%d"
+  principal           = data.betterado_group.readers.id
+
+  permissions = {
+%s
+  }
+}
+`, SharedFixtureProjectName, definitionID, strings.Join(lines, "\n"))
+}
+
+// createBuildDefinitionPermissionsExternalDefinition makes a build definition in the
+// shared fixture project through the API, and removes it when the test ends.
+func createBuildDefinitionPermissionsExternalDefinition(t *testing.T) (string, int) {
+	t.Helper()
+	clients, err := testutils.GetDirectClient()
+	if err != nil {
+		t.Fatalf("direct client: %v", err)
+	}
+	project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	if err != nil || project == nil || project.Id == nil {
+		t.Fatalf("looking up the shared fixture project: %v", err)
+	}
+	projectID := project.Id.String()
+	created, err := clients.BuildClient.CreateDefinition(clients.Ctx, build.CreateDefinitionArgs{
+		Project: converter.String(projectID),
+		Definition: &build.BuildDefinition{
+			Name: converter.String(testutils.GenerateResourceName()),
+			Queue: &build.AgentPoolQueue{
+				Pool: &build.TaskAgentPoolReference{Name: converter.String("Azure Pipelines")},
+			},
+			Repository: &build.BuildRepository{
+				Type:          converter.String("GitHub"),
+				Id:            converter.String("repoOrg/repoName"),
+				DefaultBranch: converter.String("refs/heads/master"),
+			},
+			Process: &build.YamlProcess{YamlFilename: converter.String("path/to/yaml")},
+		},
+	})
+	if err != nil || created == nil || created.Id == nil {
+		t.Fatalf("creating the build definition: %v", err)
+	}
+	definitionID := *created.Id
+	t.Cleanup(func() { deleteBuildDefinitionPermissionsExternalDefinition(t, projectID, definitionID) })
+	return projectID, definitionID
+}
+
+// deleteBuildDefinitionPermissionsExternalDefinition deletes the definition the test
+// made; one that is already gone is fine.
+func deleteBuildDefinitionPermissionsExternalDefinition(t *testing.T, projectID string, definitionID int) {
+	t.Helper()
+	clients, err := testutils.GetDirectClient()
+	if err != nil {
+		t.Fatalf("direct client: %v", err)
+	}
+	err = clients.BuildClient.DeleteDefinition(clients.Ctx, build.DeleteDefinitionArgs{
+		Project:      converter.String(projectID),
+		DefinitionId: converter.Int(definitionID),
+	})
+	if err != nil && !utils.ResponseWasNotFound(err) {
+		t.Fatalf("deleting build definition %d: %v", definitionID, err)
+	}
 }

@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -11,9 +12,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // TestAccBuildDefinitionPermissions_SetPermissions sets four permissions in mixed
@@ -217,63 +216,46 @@ func TestAccBuildDefinitionPermissions_Replace(t *testing.T) {
 }
 
 // TestAccBuildDefinitionPermissions_DefinitionDeletedOutOfBand deletes the build
-// definition behind Terraform's back: the permissions resource must leave state
-// (the next apply recreates both) instead of failing the refresh.
+// definition behind Terraform's back: the permissions resource must leave state on
+// the next refresh instead of failing it. The definition is made through the API and
+// not by Terraform, so the test measures this resource alone.
 func TestAccBuildDefinitionPermissions_DefinitionDeletedOutOfBand(t *testing.T) {
-	definitionName := testutils.GenerateResourceName()
-	config := hclBuildDefinitionPermissionsConfig(definitionName, `\`, nil, map[string]string{
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("TF_ACC not set")
+	}
+	projectID, definitionID := createBuildDefinitionPermissionsExternalDefinition(t)
+	config := hclBuildDefinitionPermissionsExternalConfig(definitionID, map[string]string{
 		"ViewBuilds":   "allow",
 		"DeleteBuilds": "deny",
 	})
-	var projectID string
-	var firstDefinitionID int
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkBuildDefinitionPermissionsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
-				Check: func(s *terraform.State) error {
-					rs, ok := s.RootModule().Resources[buildDefinitionPermissionsNode]
-					if !ok {
-						return fmt.Errorf("resource %s not found in state", buildDefinitionPermissionsNode)
-					}
-					id, err := strconv.Atoi(rs.Primary.Attributes["build_definition_id"])
-					if err != nil {
-						return err
-					}
-					projectID, firstDefinitionID = rs.Primary.Attributes["project_id"], id
-					return nil
-				},
-			},
-			{
-				PreConfig: func() {
-					clients, err := testutils.GetDirectClient()
-					if err != nil {
-						t.Fatalf("direct client: %v", err)
-					}
-					if err := clients.BuildClient.DeleteDefinition(clients.Ctx, build.DeleteDefinitionArgs{
-						Project:      converter.String(projectID),
-						DefinitionId: converter.Int(firstDefinitionID),
-					}); err != nil {
-						t.Fatalf("deleting build definition %d out of band: %v", firstDefinitionID, err)
-					}
-				},
-				Config: config,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrWith(buildDefinitionPermissionsNode, "build_definition_id", func(v string) error {
-						if v == strconv.Itoa(firstDefinitionID) {
-							return fmt.Errorf("permissions still point at the deleted build definition %s", v)
-						}
-						return nil
-					}),
+					resource.TestCheckResourceAttr(buildDefinitionPermissionsNode, "build_definition_id", strconv.Itoa(definitionID)),
 					checkBuildDefinitionPermissionsLive(buildDefinitionPermissionsNode, false, map[string]string{
 						"ViewBuilds":   "allow",
 						"DeleteBuilds": "deny",
 					}),
 				),
+			},
+			{
+				PreConfig: func() {
+					deleteBuildDefinitionPermissionsExternalDefinition(t, projectID, definitionID)
+				},
+				RefreshState: true,
+				// the refresh drops the resource, so the plan that follows wants to create it again
+				ExpectNonEmptyPlan: true,
+				Check: func(s *terraform.State) error {
+					if _, ok := s.RootModule().Resources[buildDefinitionPermissionsNode]; ok {
+						return fmt.Errorf("%s is still in state although its build definition %d is gone", buildDefinitionPermissionsNode, definitionID)
+					}
+					return nil
+				},
 			},
 		},
 	})
