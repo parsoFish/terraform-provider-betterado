@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
@@ -52,6 +53,34 @@ func teamMembersAccLive(clients *client.AggregatedClient, projectID, teamID stri
 	return out, nil
 }
 
+// teamMembersAccLiveIdentity returns the subject descriptors of the team's
+// direct members as the identity service reports them, the view the resource
+// itself reads. The team API (teamMembersAccLive) also lists the team's
+// administrators and updates on its own schedule.
+func teamMembersAccLiveIdentity(clients *client.AggregatedClient, teamID string) ([]string, error) {
+	legacy, err := clients.IdentityClient.ReadMembers(clients.Ctx, identity.ReadMembersArgs{ContainerId: converter.String(teamID)})
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	if legacy == nil || len(*legacy) == 0 {
+		return out, nil
+	}
+	ids, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{Descriptors: converter.String(strings.Join(*legacy, ","))})
+	if err != nil {
+		return nil, err
+	}
+	if ids != nil {
+		for _, i := range *ids {
+			if i.SubjectDescriptor != nil {
+				out = append(out, *i.SubjectDescriptor)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
 // teamMembersAccStateMembers returns the members recorded in the state of node.
 func teamMembersAccStateMembers(s *terraform.State, node string) ([]string, error) {
 	rs, ok := s.RootModule().Resources[node]
@@ -82,7 +111,7 @@ func teamMembersAccCheckLive(node string, exact bool) resource.TestCheckFunc {
 			return err
 		}
 		return testutils.EventuallyGone(func() error {
-			live, err := teamMembersAccLive(clients, rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"])
+			live, err := teamMembersAccLiveIdentity(clients, rs.Primary.Attributes["team_id"])
 			if err != nil {
 				return err
 			}

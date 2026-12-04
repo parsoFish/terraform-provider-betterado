@@ -69,7 +69,7 @@ func teamMembersAccRemoveReaders(t *testing.T, rec *teamMembersAccRecord) func()
 			t.Fatalf("removing the readers group from the team: %v", err)
 		}
 		if err := testutils.EventuallyGone(func() error {
-			live, err := teamMembersAccLive(clients, rec.projectID, rec.teamID)
+			live, err := teamMembersAccLiveIdentity(clients, rec.teamID)
 			if err != nil {
 				return err
 			}
@@ -85,6 +85,38 @@ func teamMembersAccRemoveReaders(t *testing.T, rec *teamMembersAccRecord) func()
 	}
 }
 
+// teamMembersAccCheckGroupAbsent asserts that the group behind a data source
+// node is not a member of the team any more.
+func teamMembersAccCheckGroupAbsent(groupNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[teamMembersAccNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", teamMembersAccNode)
+		}
+		group, ok := s.RootModule().Resources[groupNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", groupNode)
+		}
+		descriptor := group.Primary.Attributes["descriptor"]
+		clients, err := teamMembersAccClient()
+		if err != nil {
+			return err
+		}
+		return testutils.EventuallyGone(func() error {
+			live, err := teamMembersAccLiveIdentity(clients, rs.Primary.Attributes["team_id"])
+			if err != nil {
+				return err
+			}
+			for _, d := range live {
+				if d == descriptor {
+					return fmt.Errorf("%s is still a member of the team", groupNode)
+				}
+			}
+			return nil
+		})
+	}
+}
+
 // teamMembersAccCheckAbsent asserts that none of the members the resource
 // managed is a member of the team any more.
 func teamMembersAccCheckAbsent(rec *teamMembersAccRecord) resource.TestCheckFunc {
@@ -94,7 +126,7 @@ func teamMembersAccCheckAbsent(rec *teamMembersAccRecord) resource.TestCheckFunc
 			return err
 		}
 		return testutils.EventuallyGone(func() error {
-			live, err := teamMembersAccLive(clients, rec.projectID, rec.teamID)
+			live, err := teamMembersAccLiveIdentity(clients, rec.teamID)
 			if err != nil {
 				return err
 			}
@@ -274,6 +306,7 @@ func TestAccTeamMembers_CreateAndUpdate_Overwrite(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(teamMembersAccNode, "members.#", "1"),
 					teamMembersAccCheckLive(teamMembersAccNode, true),
+					teamMembersAccCheckGroupAbsent("data.betterado_group.contributors"),
 				),
 			},
 			// Import always adopts in "add" mode, so the mode is the one thing it cannot know.
