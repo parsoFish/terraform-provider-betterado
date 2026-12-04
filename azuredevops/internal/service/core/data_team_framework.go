@@ -222,6 +222,8 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	}
 	model.Descriptor = types.StringValue(*descriptor.Value)
 
+	model.ProjectName, model.IdentityURL, model.IdentityDescriptor = flattenTeamIdentityFields(team)
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 

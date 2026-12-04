@@ -201,6 +201,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	planned := model
 
 	projectID := model.ProjectID.ValueString()
 	teamData := adocore.WebApiTeam{
@@ -242,7 +243,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 		}
 	}
 
-	if err := r.readTeamIntoModel(ctx, &model); err != nil {
+	if err := r.readTeamConverged(ctx, &model, planned); err != nil {
 		resp.Diagnostics.AddError("reading team after create", err.Error())
 		return
 	}
@@ -335,7 +336,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		}
 	}
 
-	if err := r.readTeamIntoModel(ctx, &plan); err != nil {
+	if err := r.readTeamConverged(ctx, &plan, plan); err != nil {
 		resp.Diagnostics.AddError("reading team after update", err.Error())
 		return
 	}

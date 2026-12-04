@@ -202,3 +202,31 @@ func TestFlattenTeamIdentityFields(t *testing.T) {
 func pathRoot(name string) path.Path { return path.Root(name) }
 
 func pathExprRoot(name string) path.Expression { return path.MatchRoot(name) }
+
+func TestTeamMatchesWant(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	set := func(values ...string) types.Set {
+		s, diags := types.SetValueFrom(ctx, types.StringType, values)
+		require.False(t, diags.HasError())
+		return s
+	}
+	got := teamModel{
+		Name:           types.StringValue("n"),
+		Description:    types.StringValue("d"),
+		Administrators: set("a"),
+		Members:        set("m1", "m2"),
+	}
+
+	assert.True(t, teamMatchesWant(got, got), "identical")
+	assert.True(t, teamMatchesWant(got, teamModel{
+		Name:           types.StringValue("n"),
+		Description:    types.StringUnknown(),
+		Administrators: types.SetUnknown(types.StringType),
+		Members:        types.SetNull(types.StringType),
+	}), "unknown and null wants are not compared")
+	assert.False(t, teamMatchesWant(got, teamModel{Name: types.StringValue("other")}), "stale name")
+	assert.False(t, teamMatchesWant(got, teamModel{Description: types.StringValue("other")}), "stale description")
+	assert.False(t, teamMatchesWant(got, teamModel{Members: set("m1")}), "a removed member still listed")
+	assert.False(t, teamMatchesWant(got, teamModel{Administrators: set("a", "b")}), "an added administrator not yet listed")
+}
