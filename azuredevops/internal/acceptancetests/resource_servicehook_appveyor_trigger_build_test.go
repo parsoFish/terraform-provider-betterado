@@ -44,7 +44,7 @@ func TestAccServicehookAppveyorTriggerBuild_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	node := appveyorTriggerBuildType + ".test"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: appveyorTriggerBuildType,
 		node:         node,
 		consumer:     "appVeyor",

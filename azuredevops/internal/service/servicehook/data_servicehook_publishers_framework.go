@@ -106,14 +106,14 @@ func (d *servicehookPublishersDataSource) Read(ctx context.Context, req datasour
 	}
 	sort.Strings(ids)
 
-	publishers, err := listAllPublishers(d.client, ids, inputs)
+	publishers, err := publishersListAll(d.client, ids, inputs)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 
 	model.ID = types.StringValue(publishersFilterID(ids, inputs))
-	model.Publishers, diags = flattenPublishers(ctx, publishers)
+	model.Publishers, diags = publishersFlattenList(ctx, publishers)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -121,11 +121,11 @@ func (d *servicehookPublishersDataSource) Read(ctx context.Context, req datasour
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// listAllPublishers collects the publishers of the organisation host and of the
+// publishersListAll collects the publishers of the organisation host and of the
 // release host. A publisher served by both is returned once, from the
 // organisation host. With a filter it runs the publishers query on each host,
 // without one it lists them. The result is ordered by publisher id.
-func listAllPublishers(c *client.AggregatedClient, ids []string, inputs map[string]string) ([]servicehooks.Publisher, error) {
+func publishersListAll(c *client.AggregatedClient, ids []string, inputs map[string]string) ([]servicehooks.Publisher, error) {
 	if c.ServiceHooksClient == nil {
 		return nil, fmt.Errorf("provider has no service hooks client")
 	}
@@ -205,33 +205,33 @@ func publishersFilterID(ids []string, inputs map[string]string) string {
 	return fmt.Sprintf("servicehook-publishers-%x", h.Sum(nil))
 }
 
-func flattenPublishers(ctx context.Context, publishers []servicehooks.Publisher) ([]publisherModel, diag.Diagnostics) {
+func publishersFlattenList(ctx context.Context, publishers []servicehooks.Publisher) ([]publishersItemModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	out := make([]publisherModel, 0, len(publishers))
+	out := make([]publishersItemModel, 0, len(publishers))
 	for _, p := range publishers {
-		inputs, d := flattenInputDescriptors(ctx, p.InputDescriptors)
+		inputs, d := publishersFlattenInputDescriptors(ctx, p.InputDescriptors)
 		diags.Append(d...)
-		events := make([]eventTypeModel, 0)
+		events := make([]publishersEventTypeModel, 0)
 		if p.SupportedEvents != nil {
 			for _, e := range *p.SupportedEvents {
-				eventInputs, d := flattenInputDescriptors(ctx, e.InputDescriptors)
+				eventInputs, d := publishersFlattenInputDescriptors(ctx, e.InputDescriptors)
 				diags.Append(d...)
-				versions, d := types.ListValueFrom(ctx, types.StringType, derefStrings(e.SupportedResourceVersions))
+				versions, d := types.ListValueFrom(ctx, types.StringType, publishersDerefStrings(e.SupportedResourceVersions))
 				diags.Append(d...)
-				events = append(events, eventTypeModel{
-					ID:                        optString(e.Id),
-					Name:                      optString(e.Name),
-					Description:               optString(e.Description),
+				events = append(events, publishersEventTypeModel{
+					ID:                        publishersOptString(e.Id),
+					Name:                      publishersOptString(e.Name),
+					Description:               publishersOptString(e.Description),
 					SupportedResourceVersions: versions,
 					InputDescriptors:          eventInputs,
 				})
 			}
 		}
-		out = append(out, publisherModel{
-			ID:                  optString(p.Id),
-			Name:                optString(p.Name),
-			Description:         optString(p.Description),
-			ServiceInstanceType: optString(p.ServiceInstanceType),
+		out = append(out, publishersItemModel{
+			ID:                  publishersOptString(p.Id),
+			Name:                publishersOptString(p.Name),
+			Description:         publishersOptString(p.Description),
+			ServiceInstanceType: publishersOptString(p.ServiceInstanceType),
 			InputDescriptors:    inputs,
 			SupportedEvents:     events,
 		})

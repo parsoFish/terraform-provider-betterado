@@ -11,8 +11,8 @@ import (
 // consumer is Azure App Service and whose action deploys a web app.
 func NewServicehookAzureAppServiceDeployWebAppResource() resource.Resource {
 	basicAuth := []validator.String{
-		stringvalidator.LengthBetween(1, basicAuthMaxLength),
-		stringvalidator.RegexMatches(noWhitespaceRegexp, "must not contain whitespace"),
+		stringvalidator.LengthBetween(1, consumerActionBasicAuthMaxLength),
+		stringvalidator.RegexMatches(consumerActionNoWhitespaceRegexp, "must not contain whitespace"),
 	}
 	return newConsumerActionResource(consumerActionSpec{
 		TypeSuffix:  "azure_app_service_deploy_web_app",
@@ -27,7 +27,7 @@ func NewServicehookAzureAppServiceDeployWebAppResource() resource.Resource {
 				Description: "The URL to which an HTTP POST will be sent. Using HTTP is not recommended.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(httpURLRegexp, "must be an absolute http or https URL"),
+					stringvalidator.RegexMatches(consumerActionHTTPURLRegexp, "must be an absolute http or https URL"),
 				},
 			},
 			{
@@ -43,7 +43,7 @@ func NewServicehookAzureAppServiceDeployWebAppResource() resource.Resource {
 				Sensitive:   true,
 				Validators:  basicAuth,
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

@@ -19,13 +19,13 @@ func NewServicehookAzureServiceBusServiceBusQueueSendResource() resource.Resourc
 		ActionID:    "serviceBusQueueSend",
 		Description: "Manages a service hooks subscription that sends a message to an Azure Service Bus queue.",
 		Inputs: []consumerActionInput{
-			serviceBusConnectionStringInput(),
+			consumerActionServiceBusConnectionStringInput(),
 			{
 				Attr:        "queue_name",
 				Key:         "queueName",
 				Description: "The name of the queue to send the message to. The service creates the queue when it does not exist and the connection string has the permission.",
 				Required:    true,
-				Validators:  serviceBusNameValidators(),
+				Validators:  consumerActionServiceBusNameValidators(),
 			},
 			{
 				Attr:        "bypass_serializer",
@@ -51,7 +51,7 @@ func NewServicehookAzureServiceBusServiceBusQueueSendResource() resource.Resourc
 				Description: "The detailed messages to send: `text`, `html`, `markdown` or `none`. Unset sends all.",
 				Validators:  messages,
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

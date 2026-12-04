@@ -52,18 +52,18 @@ type consumerActionSpec struct {
 
 // Names of the attributes every consumer action resource has.
 const (
-	attrID                = "id"
-	attrPublisherID       = "publisher_id"
-	attrEventType         = "event_type"
-	attrPublisherInputs   = "publisher_inputs"
-	attrStatus            = "status"
-	attrResourceVersion   = "resource_version"
-	attrEventDescription  = "event_description"
-	attrActionDescription = "action_description"
+	consumerActionAttrID                = "id"
+	consumerActionAttrPublisherID       = "publisher_id"
+	consumerActionAttrEventType         = "event_type"
+	consumerActionAttrPublisherInputs   = "publisher_inputs"
+	consumerActionAttrStatus            = "status"
+	consumerActionAttrResourceVersion   = "resource_version"
+	consumerActionAttrEventDescription  = "event_description"
+	consumerActionAttrActionDescription = "action_description"
 )
 
-// attributeGetter is what tfsdk.Plan, tfsdk.State and tfsdk.Config share.
-type attributeGetter interface {
+// consumerActionAttributeGetter is what tfsdk.Plan, tfsdk.State and tfsdk.Config share.
+type consumerActionAttributeGetter interface {
 	GetAttribute(ctx context.Context, p path.Path, target interface{}) diag.Diagnostics
 }
 
@@ -103,47 +103,47 @@ func (r *consumerActionResource) Schema(_ context.Context, _ resource.SchemaRequ
 	}
 
 	attrs := map[string]schema.Attribute{
-		attrID: schema.StringAttribute{
+		consumerActionAttrID: schema.StringAttribute{
 			Computed:      true,
 			Description:   "The subscription ID.",
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
-		attrPublisherID: schema.StringAttribute{
+		consumerActionAttrPublisherID: schema.StringAttribute{
 			Required:      true,
 			Description:   "The publisher of the event, for example `tfs`. Changing it replaces the subscription.",
 			PlanModifiers: replace,
 			Validators:    nonEmpty,
 		},
-		attrEventType: schema.StringAttribute{
+		consumerActionAttrEventType: schema.StringAttribute{
 			Required:      true,
 			Description:   eventDescription,
 			PlanModifiers: replace,
 			Validators:    eventValidators,
 		},
-		attrPublisherInputs: schema.MapAttribute{
+		consumerActionAttrPublisherInputs: schema.MapAttribute{
 			Optional:    true,
 			ElementType: types.StringType,
 			Description: "Inputs of the publisher event type, for example `projectId` or `branch`. Only the keys set here are tracked: inputs the service defaults on its own are not read back into this map.",
 		},
-		attrStatus: schema.StringAttribute{
+		consumerActionAttrStatus: schema.StringAttribute{
 			Optional:      true,
 			Computed:      true,
 			Description:   "The status of the subscription: " + strings.Join(subscriptionStatuses, ", ") + ". The service sets `enabled` on creation; a user can set `enabled` or `disabledByUser`.",
 			Validators:    []validator.String{stringvalidator.OneOf(subscriptionStatuses...)},
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
-		attrResourceVersion: schema.StringAttribute{
+		consumerActionAttrResourceVersion: schema.StringAttribute{
 			Optional:      true,
 			Computed:      true,
 			Description:   "The version of the event payload resource the consumer receives. The service picks the event type's version when unset.",
 			Validators:    nonEmpty,
 			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 		},
-		attrEventDescription: schema.StringAttribute{
+		consumerActionAttrEventDescription: schema.StringAttribute{
 			Computed:    true,
 			Description: "The service's description of the event the subscription listens to.",
 		},
-		attrActionDescription: schema.StringAttribute{
+		consumerActionAttrActionDescription: schema.StringAttribute{
 			Computed:    true,
 			Description: "The service's description of the action the subscription performs.",
 		},
@@ -185,17 +185,17 @@ func (r *consumerActionResource) Configure(_ context.Context, req resource.Confi
 }
 
 // load reads every attribute of the resource from a plan or state.
-func (r *consumerActionResource) load(ctx context.Context, g attributeGetter) (map[string]attr.Value, diag.Diagnostics) {
+func (r *consumerActionResource) load(ctx context.Context, g consumerActionAttributeGetter) (map[string]attr.Value, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	values := map[string]attr.Value{}
-	for _, name := range []string{attrID, attrPublisherID, attrEventType, attrStatus, attrResourceVersion, attrEventDescription, attrActionDescription} {
+	for _, name := range []string{consumerActionAttrID, consumerActionAttrPublisherID, consumerActionAttrEventType, consumerActionAttrStatus, consumerActionAttrResourceVersion, consumerActionAttrEventDescription, consumerActionAttrActionDescription} {
 		var v types.String
 		diags.Append(g.GetAttribute(ctx, path.Root(name), &v)...)
 		values[name] = v
 	}
 	var publisherInputs types.Map
-	diags.Append(g.GetAttribute(ctx, path.Root(attrPublisherInputs), &publisherInputs)...)
-	values[attrPublisherInputs] = publisherInputs
+	diags.Append(g.GetAttribute(ctx, path.Root(consumerActionAttrPublisherInputs), &publisherInputs)...)
+	values[consumerActionAttrPublisherInputs] = publisherInputs
 	for _, in := range r.spec.Inputs {
 		if in.Bool {
 			var v types.Bool
@@ -246,18 +246,18 @@ func (r *consumerActionResource) asModel(values map[string]attr.Value) (subscrip
 		return out
 	}
 	return subscriptionModel{
-		ID:                      values[attrID].(types.String),
-		PublisherID:             values[attrPublisherID].(types.String),
-		EventType:               values[attrEventType].(types.String),
+		ID:                      values[consumerActionAttrID].(types.String),
+		PublisherID:             values[consumerActionAttrPublisherID].(types.String),
+		EventType:               values[consumerActionAttrEventType].(types.String),
 		ConsumerID:              types.StringValue(r.spec.ConsumerID),
 		ConsumerActionID:        types.StringValue(r.spec.ActionID),
-		PublisherInputs:         values[attrPublisherInputs].(types.Map),
+		PublisherInputs:         values[consumerActionAttrPublisherInputs].(types.Map),
 		ConsumerInputs:          toMap(plain),
 		SensitiveConsumerInputs: toMap(secret),
-		Status:                  values[attrStatus].(types.String),
-		ResourceVersion:         values[attrResourceVersion].(types.String),
-		EventDescription:        values[attrEventDescription].(types.String),
-		ActionDescription:       values[attrActionDescription].(types.String),
+		Status:                  values[consumerActionAttrStatus].(types.String),
+		ResourceVersion:         values[consumerActionAttrResourceVersion].(types.String),
+		EventDescription:        values[consumerActionAttrEventDescription].(types.String),
+		ActionDescription:       values[consumerActionAttrActionDescription].(types.String),
 	}, diags
 }
 
@@ -268,14 +268,14 @@ func (r *consumerActionResource) store(ctx context.Context, state *tfsdk.State, 
 	var diags diag.Diagnostics
 	set := func(name string, v attr.Value) { diags.Append(state.SetAttribute(ctx, path.Root(name), v)...) }
 
-	set(attrID, m.ID)
-	set(attrPublisherID, m.PublisherID)
-	set(attrEventType, m.EventType)
-	set(attrPublisherInputs, m.PublisherInputs)
-	set(attrStatus, m.Status)
-	set(attrResourceVersion, m.ResourceVersion)
-	set(attrEventDescription, m.EventDescription)
-	set(attrActionDescription, m.ActionDescription)
+	set(consumerActionAttrID, m.ID)
+	set(consumerActionAttrPublisherID, m.PublisherID)
+	set(consumerActionAttrEventType, m.EventType)
+	set(consumerActionAttrPublisherInputs, m.PublisherInputs)
+	set(consumerActionAttrStatus, m.Status)
+	set(consumerActionAttrResourceVersion, m.ResourceVersion)
+	set(consumerActionAttrEventDescription, m.EventDescription)
+	set(consumerActionAttrActionDescription, m.ActionDescription)
 
 	returned, d := stringMapFrom(ctx, m.ConsumerInputs)
 	diags.Append(d...)
@@ -402,9 +402,9 @@ func (r *consumerActionResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 	if importing {
-		if got := deref(sub.ConsumerId); got != r.spec.ConsumerID || deref(sub.ConsumerActionId) != r.spec.ActionID {
+		if got := consumerActionDeref(sub.ConsumerId); got != r.spec.ConsumerID || consumerActionDeref(sub.ConsumerActionId) != r.spec.ActionID {
 			resp.Diagnostics.AddError("Import error", fmt.Sprintf("subscription %s is a %s/%s subscription, not %s/%s; import it as betterado_servicehook_subscription",
-				id, got, deref(sub.ConsumerActionId), r.spec.ConsumerID, r.spec.ActionID))
+				id, got, consumerActionDeref(sub.ConsumerActionId), r.spec.ConsumerID, r.spec.ActionID))
 			return
 		}
 	}
@@ -428,7 +428,7 @@ func (r *consumerActionResource) Update(ctx context.Context, req resource.Update
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	values[attrID] = prior[attrID]
+	values[consumerActionAttrID] = prior[consumerActionAttrID]
 	r.unknownToNull(values)
 	model, diags := r.asModel(values)
 	resp.Diagnostics.Append(diags...)
@@ -471,13 +471,13 @@ func (r *consumerActionResource) Delete(ctx context.Context, req resource.Delete
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	idValue, _ := values[attrID].(types.String)
+	idValue, _ := values[consumerActionAttrID].(types.String)
 	id, err := uuid.Parse(idValue.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("parsing subscription ID %q: %s", idValue.ValueString(), err))
 		return
 	}
-	publisher, _ := values[attrPublisherID].(types.String)
+	publisher, _ := values[consumerActionAttrPublisherID].(types.String)
 	hooks, err := hooksClientFor(r.client, publisher.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", err.Error())
@@ -498,10 +498,10 @@ func (r *consumerActionResource) ImportState(ctx context.Context, req resource.I
 		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("the import ID must be the subscription id (a UUID), got %q: %s", req.ID, err))
 		return
 	}
-	resource.ImportStatePassthroughID(ctx, path.Root(attrID), req, resp)
+	resource.ImportStatePassthroughID(ctx, path.Root(consumerActionAttrID), req, resp)
 }
 
-func deref(s *string) string {
+func consumerActionDeref(s *string) string {
 	if s == nil {
 		return ""
 	}
