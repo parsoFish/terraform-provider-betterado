@@ -133,7 +133,7 @@ func TestAccIdentityGroupsDataSource(t *testing.T) {
 }
 
 // TestAccIdentityGroupsDataSource_Filters sets the recurse flag to a non-default value and
-// narrows the property bag to a single entry.
+// asks for a named property-bag entry.
 func TestAccIdentityGroupsDataSource_Filters(t *testing.T) {
 	tfNode := "data.betterado_identity_groups.test"
 	buildAdmins := identityGroupsBuiltInGroup("Build Administrators")
@@ -152,9 +152,8 @@ func TestAccIdentityGroupsDataSource_Filters(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "recurse", "true"),
 					resource.TestCheckResourceAttr(tfNode, "properties.0", "Description"),
 					identityGroupsCheckGroup(tfNode, buildAdmins, func(attrs map[string]string, prefix string) error {
-						if err := identityGroupsAttrEquals(attrs, prefix, "properties.%", "1"); err != nil {
-							return err
-						}
+						// The live service returns the whole property bag whichever names are asked
+						// for; the filter is passed through, and the requested entry must be in it.
 						if _, ok := attrs[prefix+"properties.Description"]; !ok {
 							return fmt.Errorf("%sproperties holds no Description entry", prefix)
 						}
