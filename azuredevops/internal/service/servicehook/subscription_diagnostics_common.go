@@ -1,0 +1,211 @@
+package servicehook
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"time"
+
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
+)
+
+const (
+	diagnosticsSettleTimeout  = 30 * time.Second
+	diagnosticsSettleInterval = time.Second
+)
+
+// subscriptionIDPattern matches the canonical textual form of a subscription id.
+var subscriptionIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// diagnosticsSettleWait bounds the read-after-write poll; tests shorten it.
+var diagnosticsSettleWait = struct {
+	timeout  time.Duration
+	interval time.Duration
+}{diagnosticsSettleTimeout, diagnosticsSettleInterval}
+
+// tracingAttrTypes is the object type of one diagnostic setting
+// (delivery_results, delivery_tracing, evaluation_tracing).
+var tracingAttrTypes = map[string]attr.Type{
+	"enabled":            types.BoolType,
+	"start_date":         types.StringType,
+	"end_date":           types.StringType,
+	"max_traced_entries": types.Int64Type,
+	"traced_entries":     types.Int64Type,
+}
+
+// subscriptionDiagnosticsModel is the state of the resource and, with only
+// subscription_id configured, of the data source.
+type subscriptionDiagnosticsModel struct {
+	ID                types.String `tfsdk:"id"`
+	SubscriptionID    types.String `tfsdk:"subscription_id"`
+	DeliveryResults   types.Object `tfsdk:"delivery_results"`
+	DeliveryTracing   types.Object `tfsdk:"delivery_tracing"`
+	EvaluationTracing types.Object `tfsdk:"evaluation_tracing"`
+}
+
+// tracingModel is one diagnostic setting as the user sees it.
+type tracingModel struct {
+	Enabled          types.Bool   `tfsdk:"enabled"`
+	StartDate        types.String `tfsdk:"start_date"`
+	EndDate          types.String `tfsdk:"end_date"`
+	MaxTracedEntries types.Int64  `tfsdk:"max_traced_entries"`
+	TracedEntries    types.Int64  `tfsdk:"traced_entries"`
+}
+
+// expandTracingEnabled returns the writable part of one setting, or nil when
+// the user did not set `enabled` (null or unknown), so it is left untouched.
+func expandTracingEnabled(ctx context.Context, obj types.Object) (*notification.UpdateSubscripitonTracingParameters, diag.Diagnostics) {
+	if obj.IsNull() || obj.IsUnknown() {
+		return nil, nil
+	}
+	var m tracingModel
+	diags := obj.As(ctx, &m, basetypes.ObjectAsOptions{})
+	if diags.HasError() {
+		return nil, diags
+	}
+	if m.Enabled.IsNull() || m.Enabled.IsUnknown() {
+		return nil, nil
+	}
+	enabled := m.Enabled.ValueBool()
+	return &notification.UpdateSubscripitonTracingParameters{Enabled: &enabled}, nil
+}
+
+// expandDiagnosticsParameters builds the PUT body from the planned model.
+func expandDiagnosticsParameters(ctx context.Context, model subscriptionDiagnosticsModel) (*notification.UpdateSubscripitonDiagnosticsParameters, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	params := &notification.UpdateSubscripitonDiagnosticsParameters{}
+	var d diag.Diagnostics
+	params.DeliveryResults, d = expandTracingEnabled(ctx, model.DeliveryResults)
+	diags.Append(d...)
+	params.DeliveryTracing, d = expandTracingEnabled(ctx, model.DeliveryTracing)
+	diags.Append(d...)
+	params.EvaluationTracing, d = expandTracingEnabled(ctx, model.EvaluationTracing)
+	diags.Append(d...)
+	return params, diags
+}
+
+// diagnosticsParametersEmpty reports whether nothing would be written.
+func diagnosticsParametersEmpty(p *notification.UpdateSubscripitonDiagnosticsParameters) bool {
+	return p.DeliveryResults == nil && p.DeliveryTracing == nil && p.EvaluationTracing == nil
+}
+
+// resetDiagnosticsParameters switches every diagnostic setting off.
+func resetDiagnosticsParameters() *notification.UpdateSubscripitonDiagnosticsParameters {
+	off := func() *notification.UpdateSubscripitonTracingParameters {
+		v := false
+		return &notification.UpdateSubscripitonTracingParameters{Enabled: &v}
+	}
+	return &notification.UpdateSubscripitonDiagnosticsParameters{
+		DeliveryResults:   off(),
+		DeliveryTracing:   off(),
+		EvaluationTracing: off(),
+	}
+}
+
+// flattenTracing converts one API setting to an object value. A missing
+// setting becomes a null object.
+func flattenTracing(t *notification.SubscriptionTracing) (types.Object, diag.Diagnostics) {
+	if t == nil {
+		return types.ObjectNull(tracingAttrTypes), nil
+	}
+	m := tracingModel{
+		Enabled:          types.BoolPointerValue(t.Enabled),
+		StartDate:        flattenTime(t.StartDate),
+		EndDate:          flattenTime(t.EndDate),
+		MaxTracedEntries: intPointerValue(t.MaxTracedEntries),
+		TracedEntries:    intPointerValue(t.TracedEntries),
+	}
+	return types.ObjectValueFrom(context.Background(), tracingAttrTypes, m)
+}
+
+// flattenDiagnostics writes the API object into the model, keeping id and
+// subscription_id as they are.
+func flattenDiagnostics(subscriptionID string, d *notification.SubscriptionDiagnostics, model *subscriptionDiagnosticsModel) diag.Diagnostics {
+	var diags, dd diag.Diagnostics
+	if d == nil {
+		d = &notification.SubscriptionDiagnostics{}
+	}
+	model.ID = types.StringValue(subscriptionID)
+	model.SubscriptionID = types.StringValue(subscriptionID)
+	model.DeliveryResults, dd = flattenTracing(d.DeliveryResults)
+	diags.Append(dd...)
+	model.DeliveryTracing, dd = flattenTracing(d.DeliveryTracing)
+	diags.Append(dd...)
+	model.EvaluationTracing, dd = flattenTracing(d.EvaluationTracing)
+	diags.Append(dd...)
+	return diags
+}
+
+// diagnosticsReflect reports whether the settings the write asked for are what
+// the service now returns.
+func diagnosticsReflect(want *notification.UpdateSubscripitonDiagnosticsParameters, got *notification.SubscriptionDiagnostics) bool {
+	if got == nil {
+		return false
+	}
+	match := func(w *notification.UpdateSubscripitonTracingParameters, g *notification.SubscriptionTracing) bool {
+		if w == nil || w.Enabled == nil {
+			return true
+		}
+		return g != nil && g.Enabled != nil && *g.Enabled == *w.Enabled
+	}
+	return match(want.DeliveryResults, got.DeliveryResults) &&
+		match(want.DeliveryTracing, got.DeliveryTracing) &&
+		match(want.EvaluationTracing, got.EvaluationTracing)
+}
+
+// putDiagnostics writes the settings and returns the state they produced. The
+// service is eventually consistent: the PUT response is trusted only when it
+// shows what was written, otherwise the GET is polled (bounded, honouring ctx)
+// until it does.
+func putDiagnostics(ctx context.Context, c servicehooks.Client, subscriptionID string, params *notification.UpdateSubscripitonDiagnosticsParameters) (*notification.SubscriptionDiagnostics, error) {
+	written, err := c.UpdateSubscriptionDiagnostics(ctx, servicehooks.UpdateSubscriptionDiagnosticsArgs{
+		SubscriptionId:   &subscriptionID,
+		UpdateParameters: params,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if diagnosticsReflect(params, written) {
+		return written, nil
+	}
+
+	deadline := time.Now().Add(diagnosticsSettleWait.timeout)
+	for {
+		got, err := c.GetSubscriptionDiagnostics(ctx, servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &subscriptionID})
+		if err != nil {
+			return nil, err
+		}
+		if diagnosticsReflect(params, got) {
+			return got, nil
+		}
+		if !time.Now().Before(deadline) {
+			return nil, fmt.Errorf("diagnostics of subscription %s did not reflect the written settings within %s", subscriptionID, diagnosticsSettleWait.timeout)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(diagnosticsSettleWait.interval):
+		}
+	}
+}
+
+// flattenTime renders an API timestamp as RFC 3339 in UTC; absent or zero is null.
+func flattenTime(t *azuredevops.Time) types.String {
+	if t == nil || t.Time.IsZero() {
+		return types.StringNull()
+	}
+	return types.StringValue(t.Time.UTC().Format(time.RFC3339Nano))
+}
+
+func intPointerValue(v *int) types.Int64 {
+	if v == nil {
+		return types.Int64Null()
+	}
+	return types.Int64Value(int64(*v))
+}
