@@ -629,7 +629,7 @@ resource "betterado_servicehook_webhook_tfs" "bad" {
   }
 }
 `,
-			expect: `(?s)HTTP\\s+header\\s+name`,
+			expect: `(?s)HTTP\s+header\s+name`,
 		},
 		{
 			// header value
@@ -643,7 +643,7 @@ resource "betterado_servicehook_webhook_tfs" "bad" {
   }
 }
 `,
-			expect: `(?s)HTTP\\s+header\\s+value`,
+			expect: `(?s)HTTP\s+header\s+value`,
 		},
 		{
 			// repository_created project
