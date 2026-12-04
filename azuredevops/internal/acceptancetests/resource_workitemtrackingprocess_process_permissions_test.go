@@ -93,7 +93,7 @@ func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_SystemProce
 		CheckDestroy:             checkWitProcessPermissionsCleared(witProcessPermissionsAccNode, "Create"),
 		Steps: []resource.TestStep{
 			{
-				Config: hclWitProcessPermissionsSystem(`Create = "Allow"`),
+				Config: hclWitProcessPermissionsSystem(`Create = "allow"`),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(witProcessPermissionsAccNode, "process_id", agileSystemProcessTypeId),
 					resource.TestCheckResourceAttrSet(witProcessPermissionsAccNode, "principal"),
@@ -103,7 +103,7 @@ func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_SystemProce
 				),
 			},
 			{
-				Config:             hclWitProcessPermissionsSystem(`Create = "Allow"`),
+				Config:             hclWitProcessPermissionsSystem(`Create = "allow"`),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
