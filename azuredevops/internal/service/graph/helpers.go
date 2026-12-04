@@ -41,11 +41,19 @@ func getProjectDescriptor(clients *client.AggregatedClient, projectID string) (s
 // getGroupsForDescriptor fetches all groups under the given project descriptor
 // (or all collection-level groups when projectDescriptor is empty).
 func getGroupsForDescriptor(clients *client.AggregatedClient, projectDescriptor string) (*[]graph.GraphGroup, error) {
+	return getGroupsForDescriptorOfTypes(clients, projectDescriptor, nil)
+}
+
+// getGroupsForDescriptorOfTypes is getGroupsForDescriptor restricted to the
+// given subject types (nil: every type). The service applies the filter after
+// it pages, so a page can be empty and still carry a continuation token; every
+// page is requested with the same filter.
+func getGroupsForDescriptorOfTypes(clients *client.AggregatedClient, projectDescriptor string, subjectTypes *[]string) (*[]graph.GraphGroup, error) {
 	var groups []graph.GraphGroup
 	var currentToken string
 
 	for hasMore := true; hasMore; {
-		newGroups, latestToken, err := getGroupsWithContinuationToken(clients, projectDescriptor, currentToken)
+		newGroups, latestToken, err := getGroupsWithContinuationToken(clients, projectDescriptor, subjectTypes, currentToken)
 		currentToken = latestToken
 		if err != nil {
 			return nil, err
@@ -85,8 +93,8 @@ func groupInScope(grp graph.GraphGroup, projectDescriptor string) bool {
 }
 
 // getGroupsWithContinuationToken fetches one page of groups from the API.
-func getGroupsWithContinuationToken(clients *client.AggregatedClient, projectDescriptor string, continuationToken string) (*[]graph.GraphGroup, string, error) {
-	args := graph.ListGroupsArgs{}
+func getGroupsWithContinuationToken(clients *client.AggregatedClient, projectDescriptor string, subjectTypes *[]string, continuationToken string) (*[]graph.GraphGroup, string, error) {
+	args := graph.ListGroupsArgs{SubjectTypes: subjectTypes}
 	if projectDescriptor != "" {
 		args.ScopeDescriptor = &projectDescriptor
 	}
