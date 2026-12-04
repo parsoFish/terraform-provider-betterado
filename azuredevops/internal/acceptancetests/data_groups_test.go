@@ -144,8 +144,24 @@ func testAccCheckGroupsDataSourceOnlyDescriptorPrefix(tfNode, prefix string) res
 	}
 }
 
-// testAccCheckGroupsDataSourceMatchesAPI compares every listed group's description,
-// subject_kind and is_deleted with what the service returns for the same descriptor.
+// groupsDataSourceBuiltInNames are the default groups of a project. Other tests create
+// and delete groups in the shared project while this one runs, so only groups nobody
+// deletes are compared with the API: a group deleted between the listing and the
+// lookup would differ in is_deleted without the data source being wrong.
+var groupsDataSourceBuiltInNames = map[string]bool{
+	"Project Administrators":         true,
+	"Project Valid Users":            true,
+	"Contributors":                   true,
+	"Readers":                        true,
+	"Build Administrators":           true,
+	"Endpoint Administrators":        true,
+	"Endpoint Creators":              true,
+	"Project Collection Valid Users": true,
+}
+
+// testAccCheckGroupsDataSourceMatchesAPI compares the description, subject_kind and
+// is_deleted of every listed built-in group with what the service returns for the same
+// descriptor.
 func testAccCheckGroupsDataSourceMatchesAPI(tfNode, prefix string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		if err := testAccCheckGroupsDataSourceOnlyDescriptorPrefix(tfNode, prefix)(s); err != nil {
@@ -162,6 +178,9 @@ func testAccCheckGroupsDataSourceMatchesAPI(tfNode, prefix string) resource.Test
 				continue
 			}
 			base := strings.TrimSuffix(k, "descriptor")
+			if !groupsDataSourceBuiltInNames[res.Primary.Attributes[base+"display_name"]] {
+				continue
+			}
 			grp, err := clients.GraphClient.GetGroup(clients.Ctx, graph.GetGroupArgs{
 				GroupDescriptor: converter.String(descriptor),
 			})
@@ -186,7 +205,7 @@ func testAccCheckGroupsDataSourceMatchesAPI(tfNode, prefix string) resource.Test
 			checked++
 		}
 		if checked == 0 {
-			return fmt.Errorf("%s lists no group to compare with the API", tfNode)
+			return fmt.Errorf("%s lists no built-in group to compare with the API", tfNode)
 		}
 		return nil
 	}
