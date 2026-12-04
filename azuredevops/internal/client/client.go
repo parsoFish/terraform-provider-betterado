@@ -42,6 +42,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
@@ -108,6 +109,7 @@ type AggregatedClient struct {
 	ServiceHooksClient            servicehooks.Client
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
+	FeedPackagesClient            feedpackages.Client
 	PoolMetadataClient            poolmetadata.Client
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
@@ -331,6 +333,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	cargoClient := cargo.NewClient(connection)
 	packageUpstreamingClient := packageupstreaming.NewClient(connection, cargoClient)
 
+	feedPackagesClient := feedpackages.NewClient(connection)
+
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
@@ -379,6 +383,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		WitProcessTemplateClient:      witProcessTemplateClient,
 		ServiceHooksClient:            serviceHooksClient,
 		SecurityRolesClient:           securityRolesClient,
+		FeedPackagesClient:            feedPackagesClient,
 		PoolMetadataClient:            poolMetadataClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
