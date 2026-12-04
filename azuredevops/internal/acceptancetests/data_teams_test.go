@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
-	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -13,8 +12,10 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// teamsDescriptorPattern is the shape of a team's graph subject descriptor.
-var teamsDescriptorPattern = regexp.MustCompile(`^vssgp\.`)
+// teamsOrganisationOptInEnv names the opt-in for the organisation-scoped
+// listing: the unscoped read walks every team of every project, so it is run
+// only against an organisation the operator states holds fixture projects only.
+const teamsOrganisationOptInEnv = "AZDO_TEST_TEAMS_ORG_FIXTURE_ONLY"
 
 // TestAccTeams_DataSource_basic reads the teams of the betterado-standing-demo
 // fixture project so that the captured evidence honestly references the standing-demo
@@ -161,4 +162,62 @@ data "betterado_teams" "test" {
   depends_on = [betterado_team.a, betterado_team.b]
 }
 `, projectID, nameA, nameB, extra)
+}
+
+// TestAccTeams_DataSource_organisationScope reads the teams without a
+// project_id (the GetAllTeams route) and finds a team created in the fixture
+// project among them. It skips unless the operator opts in, because the
+// unscoped read touches every project of the organisation.
+func TestAccTeams_DataSource_organisationScope(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	if os.Getenv(teamsOrganisationOptInEnv) == "" {
+		t.Skip("Skip test due to " + teamsOrganisationOptInEnv + " not set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
+	name := testutils.GenerateResourceName()
+
+	tfNode := "data.betterado_teams.all"
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkTeamDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclTeamsDataSourceOrganisation(projectID, name),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(tfNode, "teams.#"),
+					resource.TestCheckNoResourceAttr(tfNode, "project_id"),
+					resource.TestCheckTypeSetElemNestedAttrs(tfNode, "teams.*", map[string]string{
+						"name":         name,
+						"project_id":   projectID,
+						"project_name": SharedFixtureProjectName,
+					}),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "teams.*.id", "betterado_team.a", "id"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "teams.*.descriptor", "betterado_team.a", "descriptor"),
+				),
+			},
+			{
+				Config:             hclTeamsDataSourceOrganisation(projectID, name),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+func hclTeamsDataSourceOrganisation(projectID, name string) string {
+	return fmt.Sprintf(`
+resource "betterado_team" "a" {
+  project_id  = %[1]q
+  name        = %[2]q
+  description = "listed by the organisation-scoped teams data source"
+}
+
+data "betterado_teams" "all" {
+  depends_on = [betterado_team.a]
+}
+`, projectID, name)
 }
