@@ -23,14 +23,18 @@ import (
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*TeamMembersResource)(nil)
-	_ resource.ResourceWithConfigure = (*TeamMembersResource)(nil)
+	_ resource.Resource                = (*TeamMembersResource)(nil)
+	_ resource.ResourceWithConfigure   = (*TeamMembersResource)(nil)
+	_ resource.ResourceWithImportState = (*TeamMembersResource)(nil)
 )
 
 // TeamMembersResource is the terraform-plugin-framework implementation of
 // betterado_team_members.
 type TeamMembersResource struct {
 	client *client.AggregatedClient
+	// converge bounds the wait for membership reads to show a write; the zero
+	// value means the package default.
+	converge teamConvergeConfig
 }
 
 // NewTeamMembersResource returns a new resource.Resource.
@@ -168,13 +172,15 @@ func (r *TeamMembersResource) Create(ctx context.Context, req resource.CreateReq
 		}
 	}
 
+	if err := r.settleMembers(ctx, team, members, strings.EqualFold(model.Mode.ValueString(), "overwrite")); err != nil {
+		resp.Diagnostics.AddError("waiting for the team members to settle", err.Error())
+		return
+	}
+
 	model.ID = types.StringValue(team.ProjectId.String() + "/" + team.Id.String())
-	// For Create, use the plan values for non-computed attributes so the
-	// framework's plan-vs-state consistency check passes. The Azure DevOps API
-	// may not immediately reflect membership changes, which would cause
-	// readIntoModel to return a null/empty members set and trigger "Provider
-	// produced inconsistent result after apply". Subsequent Read calls refresh
-	// state from the API.
+	// State is built from what was written (the plan), never from a read issued
+	// straight after the write: the service's membership reads lag it. The wait
+	// above makes the next Read agree with it.
 	model.ProjectID = types.StringValue(team.ProjectId.String())
 	model.TeamID = types.StringValue(team.Id.String())
 	// members is already set from the plan via req.Plan.Get above
@@ -247,11 +253,13 @@ func (r *TeamMembersResource) Update(ctx context.Context, req resource.UpdateReq
 		}
 	}
 
-	// Azure DevOps membership changes propagate asynchronously. Use the plan
-	// values as the new state (same as Create) so the post-apply plan-
-	// consistency check passes even if the API has not yet reflected the
-	// new members. A subsequent Read (e.g. terraform refresh) will re-read
-	// from the API once propagation has completed.
+	if err := r.settleMembers(ctx, team, newMembers, strings.EqualFold(plan.Mode.ValueString(), "overwrite")); err != nil {
+		resp.Diagnostics.AddError("waiting for the team members to settle", err.Error())
+		return
+	}
+
+	// State is built from what was written (the plan), as in Create; the wait
+	// above makes the next Read agree with it.
 	plan.ProjectID = types.StringValue(team.ProjectId.String())
 	plan.TeamID = types.StringValue(team.Id.String())
 	// plan.Members already holds the desired set from req.Plan.Get
@@ -267,6 +275,11 @@ func (r *TeamMembersResource) Delete(ctx context.Context, req resource.DeleteReq
 
 	team, err := r.getTeam(ctx, model)
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			// The team (or its project) was deleted outside Terraform: its
+			// membership went with it, so there is nothing left to remove.
+			return
+		}
 		resp.Diagnostics.AddError("reading team during delete", err.Error())
 		return
 	}
@@ -305,33 +318,18 @@ func (r *TeamMembersResource) readIntoModel(ctx context.Context, model *teamMemb
 		return err
 	}
 
-	var currentMembers []string
-	model.Members.ElementsAs(ctx, &currentMembers, false)
-	stateSet := make(map[string]bool, len(currentMembers))
-	for _, m := range currentMembers {
-		stateSet[m] = true
-	}
-
-	// Use a non-nil slice so that types.SetValueFrom produces an empty Set
-	// (not a null Set) when no members match.
-	result := make([]string, 0)
+	var managed []string
+	model.Members.ElementsAs(ctx, &managed, false)
+	reported := make([]string, 0, allMembers.Len())
 	for _, m := range allMembers.List() {
-		s := m.(string)
-		if strings.EqualFold("overwrite", mode) || stateSet[s] {
-			result = append(result, s)
-		}
+		reported = append(reported, m.(string))
 	}
 
-	// Azure DevOps membership changes propagate asynchronously. The API may
-	// return a partial (stale) member list immediately after adding members.
-	// In "add" mode, fall back to state values whenever the API returns fewer
-	// members than the state knows about — a subset result means propagation is
-	// still in progress. In "overwrite" mode the API is authoritative so we
-	// accept whatever it returns. A subsequent refresh will re-read the
-	// membership once propagation has completed.
-	if !strings.EqualFold("overwrite", mode) && len(result) < len(currentMembers) {
-		result = currentMembers
-	}
+	// The service is authoritative: a managed member it no longer reports is
+	// dropped from state so that the plan re-adds it. Members written a moment
+	// ago are not at risk of being dropped here, because Create and Update wait
+	// until the service reports them before they return.
+	result := teamMembersVisible(reported, managed, strings.EqualFold("overwrite", mode))
 
 	membersVal, diags := types.SetValueFrom(ctx, types.StringType, result)
 	if diags.HasError() {
