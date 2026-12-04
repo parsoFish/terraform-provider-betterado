@@ -32,6 +32,11 @@ func witTagTestDef(name string) workitemtracking.WorkItemTagDefinition {
 	return workitemtracking.WorkItemTagDefinition{Id: &witTagTestID, Name: converter.String(name), LastUpdated: &when}
 }
 
+func witTagTestDefPtr(name string) *workitemtracking.WorkItemTagDefinition {
+	def := witTagTestDef(name)
+	return &def
+}
+
 func witTagTestResource(t *testing.T) (*WorkItemTagResource, *azdosdkmocks.MockWorkitemtrackingClient) {
 	t.Helper()
 	c, mock := witMiscTestClient(t)
@@ -105,6 +110,7 @@ func TestWorkItemTag_Create_AdoptsTagThatAppearsLate(t *testing.T) {
 			},
 		),
 	)
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("wanted"), nil)
 
 	resp := witMiscTestResourceCreate(t, r, witTagTestPlan("wanted"))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -125,6 +131,7 @@ func TestWorkItemTag_Create_RenamesWhenCasingDiffers(t *testing.T) {
 			return &def, nil
 		},
 	)
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("Wanted"), nil)
 
 	resp := witMiscTestResourceCreate(t, r, witTagTestPlan("Wanted"))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -183,19 +190,18 @@ func TestWorkItemTag_Read_OtherErrorIsNotTreatedAsGone(t *testing.T) {
 	assert.False(t, resp.State.Raw.IsNull())
 }
 
-// The rename answer is the state: a stale GetTag after the PATCH cannot reach it.
-func TestWorkItemTag_Update_StateFromWriteResponse(t *testing.T) {
+// State comes from the GET Read uses, after the PATCH.
+func TestWorkItemTag_Update_StateFromGet(t *testing.T) {
 	r, mock := witTagTestResource(t)
 	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args workitemtracking.UpdateTagArgs) (*workitemtracking.WorkItemTagDefinition, error) {
 			assert.Equal(t, witMiscTestProjectID, *args.Project)
 			assert.Equal(t, witTagTestID.String(), *args.TagIdOrName)
 			assert.Equal(t, "new-name", *args.TagData.Name)
-			def := witTagTestDef("new-name")
-			return &def, nil
+			return witTagTestDefPtr("new-name"), nil
 		},
 	)
-	// No GetTag is expected: gomock fails the test on an unexpected call.
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil)
 
 	plan := witTagTestPlan("new-name")
 	plan.ID = types.StringValue(witTagTestID.String())
@@ -204,6 +210,54 @@ func TestWorkItemTag_Update_StateFromWriteResponse(t *testing.T) {
 	got := witTagTestStateOf(t, resp.State)
 	assert.Equal(t, "new-name", got.Name.ValueString())
 	assert.Equal(t, "2026-03-04T05:06:07Z", got.LastUpdated.ValueString())
+}
+
+// The service answers GetTag with the old name for a few polls after the rename:
+// the state waits for the new name and takes last_updated from that GET.
+func TestWorkItemTag_Update_StaleGetAfterRenameIsPolled(t *testing.T) {
+	witMiscTestShortPoll(t)
+	r, mock := witTagTestResource(t)
+	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil)
+	fresh := witTagTestDefPtr("new-name")
+	later := azuredevops.Time{Time: time.Date(2026, 3, 4, 5, 6, 8, 123456700, time.UTC)}
+	fresh.LastUpdated = &later
+	gomock.InOrder(
+		mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("old-name"), nil).Times(2),
+		mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(fresh, nil),
+	)
+
+	plan := witTagTestPlan("new-name")
+	plan.ID = types.StringValue(witTagTestID.String())
+	resp := witMiscTestResourceUpdate(t, r, witTagTestState("old-name"), plan)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	got := witTagTestStateOf(t, resp.State)
+	assert.Equal(t, "new-name", got.Name.ValueString())
+	assert.Equal(t, "2026-03-04T05:06:08.1234567Z", got.LastUpdated.ValueString())
+}
+
+func TestWorkItemTag_Update_NeverSettlingTimesOut(t *testing.T) {
+	witMiscTestShortPoll(t)
+	r, mock := witTagTestResource(t)
+	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil)
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("old-name"), nil).MinTimes(1)
+
+	plan := witTagTestPlan("new-name")
+	plan.ID = types.StringValue(witTagTestID.String())
+	resp := witMiscTestResourceUpdate(t, r, witTagTestState("old-name"), plan)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "timed out")
+}
+
+func TestWorkItemTag_Update_GetErrorIsReturned(t *testing.T) {
+	r, mock := witTagTestResource(t)
+	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil)
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(nil, witMiscTestServerError())
+
+	plan := witTagTestPlan("new-name")
+	plan.ID = types.StringValue(witTagTestID.String())
+	resp := witMiscTestResourceUpdate(t, r, witTagTestState("old-name"), plan)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "server error")
 }
 
 func TestWorkItemTag_Update_ErrorIsReturned(t *testing.T) {

@@ -16,10 +16,18 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-// boardsGithubReposAccHCL attaches the repository to the connection of the shared fixture project.
-func boardsGithubReposAccHCL(connection, repoURL string) string {
+// boardsGithubRepoAccSecondEnv names a second GitHub repository URL for the update test.
+const boardsGithubRepoAccSecondEnv = "AZDO_TEST_BOARDS_GITHUB_REPO_URL_2"
+
+// boardsGithubReposAccHCL attaches the repositories to the connection of the shared fixture project.
+func boardsGithubReposAccHCL(connection string, repoURLs ...string) string {
+	quoted := make([]string, len(repoURLs))
+	for i, u := range repoURLs {
+		quoted[i] = fmt.Sprintf("%q", u)
+	}
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = "%s"
@@ -28,10 +36,36 @@ data "betterado_project" "project" {
 resource "betterado_boards_github_connection_repos" "test" {
   project_id      = data.betterado_project.project.id
   connection_id   = "%s"
-  repository_urls = ["%s"]
+  repository_urls = [%s]
 }
-`, SharedFixtureProjectName, connection, repoURL)
+`, SharedFixtureProjectName, connection, strings.Join(quoted, ", "))
 }
+
+// boardsGithubReposAccDestroyed asserts the repositories are no longer attached
+// after destroy. A connection that is gone counts as detached; any other error
+// (authentication, server, network) fails the check.
+func boardsGithubReposAccDestroyed(project, connection string, repoURLs ...string) error {
+	return testutils.EventuallyGone(func() error {
+		attached, err := boardsGithubReposAccAttached(project, connection)
+		if err != nil {
+			if utils.ResponseWasNotFound(err) || utils.ResponseWasTypeKey(err, boardsGithubReposAccGoneTypeKey) {
+				return nil
+			}
+			return fmt.Errorf("reading the repositories of connection %s after destroy: %w", connection, err)
+		}
+		for _, u := range repoURLs {
+			for _, a := range attached {
+				if a == strings.ToLower(strings.TrimRight(u, "/")) {
+					return fmt.Errorf("repository %s is still attached after destroy", u)
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// boardsGithubReposAccGoneTypeKey is the type key of the 500 answer for a connection that does not exist.
+const boardsGithubReposAccGoneTypeKey = "GitHubBoardsConnectionDoesNotExistException"
 
 // boardsGithubReposAccAttached lists the repository URLs attached to the connection, straight from the API.
 func boardsGithubReposAccAttached(project, connection string) ([]string, error) {
@@ -90,21 +124,13 @@ func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
 		t.Skipf("%s and %s not set: a Boards GitHub connection needs a GitHub account and is made in the portal", boardsGithubAccConnectionEnv, boardsGithubAccRepoEnv)
 	}
 	node := "betterado_boards_github_connection_repos.test"
+	project := ResolveFixtureProjectID(t)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy: func(s *terraform.State) error {
-			attached, err := boardsGithubReposAccAttached(ResolveFixtureProjectID(t), connection)
-			if err != nil {
-				return nil // the connection itself is gone
-			}
-			for _, a := range attached {
-				if a == strings.ToLower(strings.TrimRight(repoURL, "/")) {
-					return fmt.Errorf("repository %s is still attached after destroy", repoURL)
-				}
-			}
-			return nil
+		CheckDestroy: func(_ *terraform.State) error {
+			return boardsGithubReposAccDestroyed(project, connection, repoURL)
 		},
 		Steps: []resource.TestStep{
 			{
@@ -115,6 +141,7 @@ func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "repository_urls.#", "1"),
 					resource.TestCheckTypeSetElemAttr(node, "repository_urls.*", repoURL),
 					boardsGithubReposAccCheckAttached(node, repoURL, true),
+					boardsGithubReposAccCaptureEvidence(project, connection),
 				),
 			},
 			{
@@ -126,6 +153,84 @@ func TestAccBoardsGithubConnectionRepos_basic(t *testing.T) {
 				ResourceName:      node,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// boardsGithubReposAccCaptureEvidence records the live repositories of the connection once per run.
+func boardsGithubReposAccCaptureEvidence(project, connection string) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		if err != nil {
+			return err
+		}
+		id, err := uuid.Parse(connection)
+		if err != nil {
+			return err
+		}
+		repos, err := clients.WorkItemTrackingClient.GetGithubConnectionRepositories(clients.Ctx, workitemtracking.GetGithubConnectionRepositoriesArgs{Project: &project, ConnectionId: &id})
+		if err != nil {
+			return err
+		}
+		url := fmt.Sprintf("%s/%s/_apis/githubconnections/%s/repos?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), project, connection)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-boards_github_connection_repos", url, repos)
+		return nil
+	}
+}
+
+// TestAccBoardsGithubConnectionRepos_update changes the managed set: it adds a
+// second repository, then drops the first, and asserts each attach and detach
+// by reading the connection back. It needs a second GitHub repository
+// (AZDO_TEST_BOARDS_GITHUB_REPO_URL_2) next to the first.
+func TestAccBoardsGithubConnectionRepos_update(t *testing.T) {
+	connection, repoURL, repoURL2 := os.Getenv(boardsGithubAccConnectionEnv), os.Getenv(boardsGithubAccRepoEnv), os.Getenv(boardsGithubRepoAccSecondEnv)
+	if connection == "" || repoURL == "" || repoURL2 == "" {
+		t.Skipf("%s, %s and %s not set: a Boards GitHub connection needs a GitHub account and is made in the portal", boardsGithubAccConnectionEnv, boardsGithubAccRepoEnv, boardsGithubRepoAccSecondEnv)
+	}
+	node := "betterado_boards_github_connection_repos.test"
+	project := ResolveFixtureProjectID(t)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy: func(_ *terraform.State) error {
+			return boardsGithubReposAccDestroyed(project, connection, repoURL, repoURL2)
+		},
+		Steps: []resource.TestStep{
+			{
+				Config: boardsGithubReposAccHCL(connection, repoURL),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "repository_urls.#", "1"),
+					boardsGithubReposAccCheckAttached(node, repoURL, true),
+					boardsGithubReposAccCheckAttached(node, repoURL2, false),
+				),
+			},
+			// Add the second repository.
+			{
+				Config: boardsGithubReposAccHCL(connection, repoURL, repoURL2),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "repository_urls.#", "2"),
+					resource.TestCheckTypeSetElemAttr(node, "repository_urls.*", repoURL),
+					resource.TestCheckTypeSetElemAttr(node, "repository_urls.*", repoURL2),
+					boardsGithubReposAccCheckAttached(node, repoURL, true),
+					boardsGithubReposAccCheckAttached(node, repoURL2, true),
+				),
+			},
+			// Drop the first: it is detached, the second stays.
+			{
+				Config: boardsGithubReposAccHCL(connection, repoURL2),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "repository_urls.#", "1"),
+					resource.TestCheckTypeSetElemAttr(node, "repository_urls.*", repoURL2),
+					boardsGithubReposAccCheckAttached(node, repoURL, false),
+					boardsGithubReposAccCheckAttached(node, repoURL2, true),
+				),
+			},
+			{
+				Config:             boardsGithubReposAccHCL(connection, repoURL2),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

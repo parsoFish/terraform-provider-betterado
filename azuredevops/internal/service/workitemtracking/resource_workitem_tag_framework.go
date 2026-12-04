@@ -152,7 +152,16 @@ func (r *WorkItemTagResource) Create(ctx context.Context, req resource.CreateReq
 		found = renamed
 	}
 
-	if err := witTagStateFrom(&plan, found); err != nil {
+	// The listing carries millisecond timestamps and the PATCH answer may be
+	// ahead of the read side: state is built from the single-tag GET, the one
+	// source Read and import use, once it shows the planned name.
+	settled, err := r.awaitName(ctx, project, *found.Id, name)
+	if err != nil {
+		resp.Diagnostics.AddError("Error adopting work item tag", err.Error())
+		return
+	}
+
+	if err := witTagStateFrom(&plan, settled); err != nil {
 		resp.Diagnostics.AddError("Error adopting work item tag", err.Error())
 		return
 	}
@@ -199,14 +208,20 @@ func (r *WorkItemTagResource) Update(ctx context.Context, req resource.UpdateReq
 		resp.Diagnostics.AddError("Error updating work item tag", fmt.Sprintf("the tag id %q in state is not a UUID: %v", state.ID.ValueString(), err))
 		return
 	}
-	// The PATCH answers with the renamed definition: state is built from that,
-	// not from a read issued straight after the write.
-	renamed, err := r.rename(ctx, plan.ProjectID.ValueString(), id, plan.Name.ValueString())
+	project, name := plan.ProjectID.ValueString(), plan.Name.ValueString()
+	if _, err := r.rename(ctx, project, id, name); err != nil {
+		resp.Diagnostics.AddError("Error renaming work item tag", err.Error())
+		return
+	}
+	// The service is eventually consistent after the PATCH, and the PATCH answer
+	// and the GET differ in timestamp precision: poll the GET Read uses until it
+	// shows the new name and build state from that.
+	settled, err := r.awaitName(ctx, project, id, name)
 	if err != nil {
 		resp.Diagnostics.AddError("Error renaming work item tag", err.Error())
 		return
 	}
-	if err := witTagStateFrom(&plan, renamed); err != nil {
+	if err := witTagStateFrom(&plan, settled); err != nil {
 		resp.Diagnostics.AddError("Error renaming work item tag", err.Error())
 		return
 	}
@@ -273,4 +288,29 @@ func (r *WorkItemTagResource) rename(ctx context.Context, project string, id uui
 		return nil, fmt.Errorf("UpdateTag(%s): %w", idString, err)
 	}
 	return tag, nil
+}
+
+// awaitName polls GetTag (bounded, context-aware) until the tag with the given
+// id carries the given name, and returns that definition.
+func (r *WorkItemTagResource) awaitName(ctx context.Context, project string, id uuid.UUID, name string) (*workitemtracking.WorkItemTagDefinition, error) {
+	idString := id.String()
+	var settled *workitemtracking.WorkItemTagDefinition
+	err := witMiscPoll(ctx, witMiscPollTimeout, witMiscPollInterval, fmt.Sprintf("tag %s to be named %q", idString, name), func() (bool, error) {
+		tag, getErr := r.client.WorkItemTrackingClient.GetTag(ctx, workitemtracking.GetTagArgs{
+			Project:     &project,
+			TagIdOrName: &idString,
+		})
+		if getErr != nil {
+			return false, fmt.Errorf("GetTag(%s): %w", idString, getErr)
+		}
+		if tag == nil || tag.Name == nil || *tag.Name != name {
+			return false, nil
+		}
+		settled = tag
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return settled, nil
 }
