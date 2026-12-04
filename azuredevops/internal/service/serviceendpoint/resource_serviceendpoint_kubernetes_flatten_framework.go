@@ -9,10 +9,10 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 )
 
-// endpointValue returns the value stored under key, looking in the endpoint's
+// seKubernetesEndpointValue returns the value stored under key, looking in the endpoint's
 // authorization parameters first and its data second. ok is false when the
 // key is absent or empty.
-func endpointValue(ep *serviceendpoint.ServiceEndpoint, key string) (string, bool) {
+func seKubernetesEndpointValue(ep *serviceendpoint.ServiceEndpoint, key string) (string, bool) {
 	if ep == nil {
 		return "", false
 	}
@@ -29,9 +29,9 @@ func endpointValue(ep *serviceendpoint.ServiceEndpoint, key string) (string, boo
 	return "", false
 }
 
-// endpointBool is endpointValue parsed as a boolean.
-func endpointBool(ep *serviceendpoint.ServiceEndpoint, key string) (bool, bool) {
-	v, ok := endpointValue(ep, key)
+// seKubernetesEndpointBool is seKubernetesEndpointValue parsed as a boolean.
+func seKubernetesEndpointBool(ep *serviceendpoint.ServiceEndpoint, key string) (bool, bool) {
+	v, ok := seKubernetesEndpointValue(ep, key)
 	if !ok {
 		return false, false
 	}
@@ -62,7 +62,7 @@ func parseKubernetesClusterID(id string) (subscription, resourceGroup, cluster s
 // seKubernetesStringOrPrior keeps a Required or defaulted attribute stable:
 // the API's value when present, else the prior value, else the fallback.
 func seKubernetesStringOrPrior(ep *serviceendpoint.ServiceEndpoint, key string, prior types.String, fallback string) types.String {
-	if v, ok := endpointValue(ep, key); ok {
+	if v, ok := seKubernetesEndpointValue(ep, key); ok {
 		return types.StringValue(v)
 	}
 	if !prior.IsNull() && !prior.IsUnknown() {
@@ -128,14 +128,14 @@ func seKubernetesFlattenAzureSubscription(ep *serviceendpoint.ServiceEndpoint, p
 	}
 
 	clusterSub, clusterRG, clusterName := "", "", ""
-	if id, ok := endpointValue(ep, seKubKeyClusterID); ok {
+	if id, ok := seKubernetesEndpointValue(ep, seKubKeyClusterID); ok {
 		clusterSub, clusterRG, clusterName = parseKubernetesClusterID(id)
 	}
-	out.SubscriptionID = firstNonEmpty(ep, seKubKeySubscriptionID, clusterSub, p.SubscriptionID)
-	out.ResourceGroupID = stringOrPrior(clusterRG, p.ResourceGroupID)
-	out.ClusterName = stringOrPrior(clusterName, p.ClusterName)
+	out.SubscriptionID = seKubernetesFirstNonEmpty(ep, seKubKeySubscriptionID, clusterSub, p.SubscriptionID)
+	out.ResourceGroupID = seKubernetesValueOrPrior(clusterRG, p.ResourceGroupID)
+	out.ClusterName = seKubernetesValueOrPrior(clusterName, p.ClusterName)
 
-	if b, ok := endpointBool(ep, seKubKeyClusterAdmin); ok {
+	if b, ok := seKubernetesEndpointBool(ep, seKubKeyClusterAdmin); ok {
 		out.ClusterAdmin = types.BoolValue(b)
 	} else if !p.ClusterAdmin.IsNull() && !p.ClusterAdmin.IsUnknown() {
 		out.ClusterAdmin = p.ClusterAdmin
@@ -143,17 +143,17 @@ func seKubernetesFlattenAzureSubscription(ep *serviceendpoint.ServiceEndpoint, p
 		out.ClusterAdmin = types.BoolValue(false)
 	}
 
-	spnID, ok := endpointValue(ep, seKubKeySPNID)
+	spnID, ok := seKubernetesEndpointValue(ep, seKubKeySPNID)
 	out.SPNID = seKubernetesOptionalString(spnID, ok, p.SPNID, hasPrior)
-	method, ok := endpointValue(ep, seKubKeySPNCreationMethod)
+	method, ok := seKubernetesEndpointValue(ep, seKubKeySPNCreationMethod)
 	out.SPNCreationMethod = seKubernetesOptionalString(method, ok, p.SPNCreationMethod, hasPrior)
-	fetch, ok := endpointValue(ep, seKubKeyAccessTokenMethod)
+	fetch, ok := seKubernetesEndpointValue(ep, seKubKeyAccessTokenMethod)
 	out.AzureAccessTokenFetchingMethod = seKubernetesOptionalString(fetch, ok, p.AzureAccessTokenFetchingMethod, hasPrior)
-	opType, ok := endpointValue(ep, seKubKeyOperationType)
+	opType, ok := seKubernetesEndpointValue(ep, seKubKeyOperationType)
 	out.OperationType = seKubernetesOptionalString(opType, ok, p.OperationType, hasPrior)
-	create, ok := endpointBool(ep, seKubKeyCreateNamespace)
+	create, ok := seKubernetesEndpointBool(ep, seKubKeyCreateNamespace)
 	out.CreateNamespace = seKubernetesOptionalBool(create, ok, p.CreateNamespace, hasPrior)
-	reuse, ok := endpointBool(ep, seKubKeyCreateOrReuseNS)
+	reuse, ok := seKubernetesEndpointBool(ep, seKubKeyCreateOrReuseNS)
 	out.CreateOrReuseNamespace = seKubernetesOptionalBool(reuse, ok, p.CreateOrReuseNamespace, hasPrior)
 	return out
 }
@@ -169,7 +169,7 @@ func seKubernetesFlattenKubeconfig(ep *serviceendpoint.ServiceEndpoint, prior *s
 		KubeConfig:     p.KubeConfig,
 		ClusterContext: seKubernetesStringOrPrior(ep, seKubKeyClusterContext, p.ClusterContext, ""),
 	}
-	out.AcceptUntrustedCerts = boolOrPrior(ep, seKubKeyAcceptUntrustedCert, p.AcceptUntrustedCerts, true)
+	out.AcceptUntrustedCerts = seKubernetesBoolOrPrior(ep, seKubKeyAcceptUntrustedCert, p.AcceptUntrustedCerts, true)
 	return out
 }
 
@@ -183,8 +183,8 @@ func seKubernetesFlattenServiceAccount(ep *serviceendpoint.ServiceEndpoint, prio
 	return seKubernetesServiceAccountModel{
 		CACert:                  p.CACert,
 		Token:                   p.Token,
-		AcceptUntrustedCerts:    boolOrPrior(ep, seKubKeyAcceptUntrustedCert, p.AcceptUntrustedCerts, false),
-		IsCreatedFromSecretYaml: boolOrPrior(ep, seKubKeyIsFromSecretYaml, p.IsCreatedFromSecretYaml, false),
+		AcceptUntrustedCerts:    seKubernetesBoolOrPrior(ep, seKubKeyAcceptUntrustedCert, p.AcceptUntrustedCerts, false),
+		IsCreatedFromSecretYaml: seKubernetesBoolOrPrior(ep, seKubKeyIsFromSecretYaml, p.IsCreatedFromSecretYaml, false),
 	}
 }
 
@@ -193,7 +193,7 @@ func seKubernetesFlattenServiceAccount(ep *serviceendpoint.ServiceEndpoint, prio
 // else null.
 func seKubernetesServerNames(ep *serviceendpoint.ServiceEndpoint, prior serviceEndpointKubernetesModel) (serviceAccountName, secretName, roleBindingName types.String) {
 	pick := func(key string, prior types.String) types.String {
-		if v, ok := endpointValue(ep, key); ok {
+		if v, ok := seKubernetesEndpointValue(ep, key); ok {
 			return types.StringValue(v)
 		}
 		if prior.IsNull() || prior.IsUnknown() {
@@ -206,14 +206,14 @@ func seKubernetesServerNames(ep *serviceendpoint.ServiceEndpoint, prior serviceE
 		pick(seKubKeyRoleBindingName, prior.RoleBindingName)
 }
 
-func firstNonEmpty(ep *serviceendpoint.ServiceEndpoint, key, fromCluster string, prior types.String) types.String {
-	if v, ok := endpointValue(ep, key); ok {
+func seKubernetesFirstNonEmpty(ep *serviceendpoint.ServiceEndpoint, key, fromCluster string, prior types.String) types.String {
+	if v, ok := seKubernetesEndpointValue(ep, key); ok {
 		return types.StringValue(v)
 	}
-	return stringOrPrior(fromCluster, prior)
+	return seKubernetesValueOrPrior(fromCluster, prior)
 }
 
-func stringOrPrior(v string, prior types.String) types.String {
+func seKubernetesValueOrPrior(v string, prior types.String) types.String {
 	if v != "" {
 		return types.StringValue(v)
 	}
@@ -223,8 +223,8 @@ func stringOrPrior(v string, prior types.String) types.String {
 	return prior
 }
 
-func boolOrPrior(ep *serviceendpoint.ServiceEndpoint, key string, prior types.Bool, fallback bool) types.Bool {
-	if b, ok := endpointBool(ep, key); ok {
+func seKubernetesBoolOrPrior(ep *serviceendpoint.ServiceEndpoint, key string, prior types.Bool, fallback bool) types.Bool {
+	if b, ok := seKubernetesEndpointBool(ep, key); ok {
 		return types.BoolValue(b)
 	}
 	if !prior.IsNull() && !prior.IsUnknown() {

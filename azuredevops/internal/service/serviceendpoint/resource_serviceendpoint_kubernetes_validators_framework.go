@@ -45,21 +45,21 @@ func (seKubernetesAuthBlockValidator) ValidateResource(ctx context.Context, req 
 			if d := r.Config.GetAttribute(ctx, path.Root("azure_subscription"), &v); d.HasError() {
 				return 0, false, fmt.Errorf("%v", d)
 			}
-			return blockCount(v)
+			return seKubernetesBlockCount(v)
 		}},
 		{seKubernetesAuthKubeconfig, "kubeconfig", func(ctx context.Context, r resource.ValidateConfigRequest) (int, bool, error) {
 			var v types.List
 			if d := r.Config.GetAttribute(ctx, path.Root("kubeconfig"), &v); d.HasError() {
 				return 0, false, fmt.Errorf("%v", d)
 			}
-			return blockCount(v)
+			return seKubernetesBlockCount(v)
 		}},
 		{seKubernetesAuthServiceAccount, "service_account", func(ctx context.Context, r resource.ValidateConfigRequest) (int, bool, error) {
 			var v types.List
 			if d := r.Config.GetAttribute(ctx, path.Root("service_account"), &v); d.HasError() {
 				return 0, false, fmt.Errorf("%v", d)
 			}
-			return blockCount(v)
+			return seKubernetesBlockCount(v)
 		}},
 	}
 
@@ -85,9 +85,9 @@ func (seKubernetesAuthBlockValidator) ValidateResource(ctx context.Context, req 
 	}
 }
 
-// blockCount returns the number of elements of a block collection; known is
+// seKubernetesBlockCount returns the number of elements of a block collection; known is
 // false while the collection is not yet known.
-func blockCount(v interface {
+func seKubernetesBlockCount(v interface {
 	IsUnknown() bool
 	IsNull() bool
 	Elements() []attr.Value

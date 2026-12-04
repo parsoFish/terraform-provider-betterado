@@ -186,7 +186,7 @@ func (d *ServiceEndpointKubernetesDataSource) Read(ctx context.Context, req data
 		{seKubKeySecretName, &config.SecretName},
 		{seKubKeyRoleBindingName, &config.RoleBindingName},
 	} {
-		if v, ok := endpointValue(ep, name.key); ok {
+		if v, ok := seKubernetesEndpointValue(ep, name.key); ok {
 			*name.dst = types.StringValue(v)
 		} else {
 			*name.dst = types.StringValue("")
@@ -200,9 +200,9 @@ func (d *ServiceEndpointKubernetesDataSource) Read(ctx context.Context, req data
 		config.AzureSubscription = append(config.AzureSubscription, seKubernetesAzureSubData{
 			AzureEnvironment: s.AzureEnvironment, ClusterName: s.ClusterName, SubscriptionID: s.SubscriptionID,
 			SubscriptionName: s.SubscriptionName, TenantID: s.TenantID, ResourceGroupID: s.ResourceGroupID,
-			Namespace: s.Namespace, ClusterAdmin: s.ClusterAdmin, SPNID: nullToEmpty(s.SPNID),
-			SPNCreationMethod:              nullToEmpty(s.SPNCreationMethod),
-			AzureAccessTokenFetchingMethod: nullToEmpty(s.AzureAccessTokenFetchingMethod),
+			Namespace: s.Namespace, ClusterAdmin: s.ClusterAdmin, SPNID: seKubernetesNullToEmpty(s.SPNID),
+			SPNCreationMethod:              seKubernetesNullToEmpty(s.SPNCreationMethod),
+			AzureAccessTokenFetchingMethod: seKubernetesNullToEmpty(s.AzureAccessTokenFetchingMethod),
 		})
 	}
 	config.Kubeconfig = make([]seKubernetesKubeconfigData, 0, len(state.Kubeconfig))
@@ -221,9 +221,9 @@ func (d *ServiceEndpointKubernetesDataSource) Read(ctx context.Context, req data
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }
 
-// nullToEmpty returns "" for a null string, as the typed data sources do for
+// seKubernetesNullToEmpty returns "" for a null string, as the typed data sources do for
 // values the endpoint does not carry.
-func nullToEmpty(v types.String) types.String {
+func seKubernetesNullToEmpty(v types.String) types.String {
 	if v.IsNull() || v.IsUnknown() {
 		return types.StringValue("")
 	}

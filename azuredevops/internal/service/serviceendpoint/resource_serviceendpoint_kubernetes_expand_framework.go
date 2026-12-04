@@ -87,16 +87,16 @@ func seKubernetesBuildEndpointFrom(plan serviceEndpointKubernetesModel, prior *s
 			seKubKeyAzureEnvironment: sub.AzureEnvironment.ValueString(),
 			seKubKeyAzureTenantID:    sub.TenantID.ValueString(),
 		}
-		putString(params, seKubKeySPNID, sub.SPNID)
+		seKubernetesPutString(params, seKubKeySPNID, sub.SPNID)
 		var priorSub seKubernetesAzureSubModel
 		hasPrior := prior != nil && len(prior.AzureSubscription) > 0
 		if hasPrior {
 			priorSub = prior.AzureSubscription[0]
 		}
-		putSecret(params, seKubKeySPNKey, sub.SPNKey, hasPrior, priorSub.SPNKey)
-		putString(params, seKubKeySPNCreationMethod, sub.SPNCreationMethod)
-		putSecret(params, seKubKeyAzureAccessToken, sub.AzureAccessToken, hasPrior, priorSub.AzureAccessToken)
-		putString(params, seKubKeyAccessTokenMethod, sub.AzureAccessTokenFetchingMethod)
+		seKubernetesPutSecret(params, seKubKeySPNKey, sub.SPNKey, hasPrior, priorSub.SPNKey)
+		seKubernetesPutString(params, seKubKeySPNCreationMethod, sub.SPNCreationMethod)
+		seKubernetesPutSecret(params, seKubKeyAzureAccessToken, sub.AzureAccessToken, hasPrior, priorSub.AzureAccessToken)
+		seKubernetesPutString(params, seKubKeyAccessTokenMethod, sub.AzureAccessTokenFetchingMethod)
 		ep.Authorization = &serviceendpoint.EndpointAuthorization{
 			Parameters: &params,
 			Scheme:     converter.String(seKubernetesSchemeKubernetes),
@@ -109,9 +109,9 @@ func seKubernetesBuildEndpointFrom(plan serviceEndpointKubernetesModel, prior *s
 			seKubKeyNamespace:         sub.Namespace.ValueString(),
 			seKubKeyClusterAdmin:      strconv.FormatBool(sub.ClusterAdmin.ValueBool()),
 		}
-		putBool(data, seKubKeyCreateNamespace, sub.CreateNamespace)
-		putBool(data, seKubKeyCreateOrReuseNS, sub.CreateOrReuseNamespace)
-		putString(data, seKubKeyOperationType, sub.OperationType)
+		seKubernetesPutBool(data, seKubKeyCreateNamespace, sub.CreateNamespace)
+		seKubernetesPutBool(data, seKubKeyCreateOrReuseNS, sub.CreateOrReuseNamespace)
+		seKubernetesPutString(data, seKubKeyOperationType, sub.OperationType)
 		ep.Data = &data
 
 	case seKubernetesAuthKubeconfig:
@@ -140,7 +140,7 @@ func seKubernetesBuildEndpointFrom(plan serviceEndpointKubernetesModel, prior *s
 			seKubKeyAPIToken:           sa.Token.ValueString(),
 			seKubKeyServiceAccountCert: sa.CACert.ValueString(),
 		}
-		putBool(params, seKubKeyIsFromSecretYaml, sa.IsCreatedFromSecretYaml)
+		seKubernetesPutBool(params, seKubKeyIsFromSecretYaml, sa.IsCreatedFromSecretYaml)
 		ep.Authorization = &serviceendpoint.EndpointAuthorization{
 			Parameters: &params,
 			Scheme:     converter.String(seKubernetesSchemeToken),
@@ -157,18 +157,18 @@ func seKubernetesBuildEndpointFrom(plan serviceEndpointKubernetesModel, prior *s
 	return ep, nil
 }
 
-// putString stores v under key when it is a known, non-null value.
-func putString(m map[string]string, key string, v types.String) {
+// seKubernetesPutString stores v under key when it is a known, non-null value.
+func seKubernetesPutString(m map[string]string, key string, v types.String) {
 	if v.IsNull() || v.IsUnknown() {
 		return
 	}
 	m[key] = v.ValueString()
 }
 
-// putSecret stores a secret under key. On an update where the value is the one
+// seKubernetesPutSecret stores a secret under key. On an update where the value is the one
 // already held (hasPrior and equal to prior) it is sent empty, see
 // seKubernetesBuildEndpointFrom.
-func putSecret(m map[string]string, key string, v types.String, hasPrior bool, prior types.String) {
+func seKubernetesPutSecret(m map[string]string, key string, v types.String, hasPrior bool, prior types.String) {
 	if v.IsNull() || v.IsUnknown() {
 		return
 	}
@@ -178,8 +178,8 @@ func putSecret(m map[string]string, key string, v types.String, hasPrior bool, p
 	m[key] = v.ValueString()
 }
 
-// putBool stores v under key when it is a known, non-null value.
-func putBool(m map[string]string, key string, v types.Bool) {
+// seKubernetesPutBool stores v under key when it is a known, non-null value.
+func seKubernetesPutBool(m map[string]string, key string, v types.Bool) {
 	if v.IsNull() || v.IsUnknown() {
 		return
 	}
