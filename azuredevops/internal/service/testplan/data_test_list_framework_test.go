@@ -13,8 +13,8 @@ import (
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
@@ -686,8 +686,8 @@ func TestUnitTestSessions_ReadFlattensSessionsAndPassesFilters(t *testing.T) {
 	}).Return(&[]test.TestSession{
 		{
 			Id: &sessionID, Title: converter.String("Explore checkout"), State: &state, Source: &source, Comment: converter.String("c"),
-			Area:  &test.ShallowReference{Name: converter.String("proj\\Area")},
-			Owner: &webapi.IdentityRef{Id: converter.String("owner-1"), DisplayName: converter.String("Ada")},
+			Area:      &test.ShallowReference{Name: converter.String("proj\\Area")},
+			Owner:     &webapi.IdentityRef{Id: converter.String("owner-1"), DisplayName: converter.String("Ada")},
 			StartDate: testListDate("2026-05-06T07:08:09Z"), EndDate: testListDate("2026-05-06T08:00:00Z"), LastUpdatedDate: testListDate("2026-05-06T08:01:00Z"),
 			Revision: &rev, Url: converter.String("https://x/session/11"),
 		},
