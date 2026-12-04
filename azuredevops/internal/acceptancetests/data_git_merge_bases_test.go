@@ -20,7 +20,7 @@ const (
 	gitMergeBasesNode    = "data.betterado_git_merge_bases.diverged"
 	gitMergeBasesSelf    = "data.betterado_git_merge_bases.same"
 	gitMergeBasesFeature = "data.betterado_git_commits.feature_tip"
-	gitMergeBasesMaster  = "data.betterado_git_commits.master_tip"
+	gitMergeBasesHistory = "data.betterado_git_commits.feature_history"
 )
 
 // TestAccDataSourceGitMergeBases_diverged reads the merge base of two branches that each hold a commit the
@@ -40,8 +40,7 @@ func TestAccDataSourceGitMergeBases_diverged(t *testing.T) {
 					resource.TestCheckResourceAttr(gitMergeBasesNode, "merge_base_commit_ids.#", "1"),
 					resource.TestCheckResourceAttrPair(gitMergeBasesNode, "merge_base_commit_id", gitMergeBasesNode, "merge_base_commit_ids.0"),
 					// feature holds the initial commit and one more: the merge base is the initial commit.
-					resource.TestCheckResourceAttrPair(gitMergeBasesNode, "merge_base_commit_id", gitMergeBasesFeature, "commits.0.parents.0"),
-					resource.TestCheckResourceAttrPair(gitMergeBasesNode, "merge_base_commit_id", gitMergeBasesMaster, "commits.0.parents.0"),
+					resource.TestCheckResourceAttrPair(gitMergeBasesNode, "merge_base_commit_id", gitMergeBasesHistory, "commits.1.commit_id"),
 
 					resource.TestCheckResourceAttr(gitMergeBasesSelf, "merge_base_commit_ids.#", "1"),
 					resource.TestCheckResourceAttrPair(gitMergeBasesSelf, "merge_base_commit_id", gitMergeBasesFeature, "commits.0.commit_id"),
@@ -126,6 +125,13 @@ data "betterado_git_commits" "feature_tip" {
   repository_id = betterado_git_repository.test.id
   branch        = "feature"
   max_commits   = 1
+  depends_on    = [betterado_git_repository_file.change]
+}
+
+data "betterado_git_commits" "feature_history" {
+  project_id    = data.betterado_project.test.id
+  repository_id = betterado_git_repository.test.id
+  branch        = "feature"
   depends_on    = [betterado_git_repository_file.change]
 }
 

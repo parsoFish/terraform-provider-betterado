@@ -83,7 +83,6 @@ var gitCommitsItemAttrTypes = map[string]attr.Type{
 	"comment_truncated": types.BoolType,
 	"author":            types.ObjectType{AttrTypes: gitCommitsUserAttrTypes},
 	"committer":         types.ObjectType{AttrTypes: gitCommitsUserAttrTypes},
-	"parents":           types.ListType{ElemType: types.StringType},
 	"remote_url":        types.StringType,
 }
 
@@ -235,12 +234,7 @@ func (d *gitCommitsDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 						"comment_truncated": schema.BoolAttribute{Computed: true, Description: "Whether `comment` is cut short."},
 						"author":            user("author"),
 						"committer":         user("committer"),
-						"parents": schema.ListAttribute{
-							Computed:    true,
-							ElementType: types.StringType,
-							Description: "The ids of the parent commits.",
-						},
-						"remote_url": schema.StringAttribute{Computed: true, Description: "The web URL of the commit."},
+						"remote_url":        schema.StringAttribute{Computed: true, Description: "The web URL of the commit."},
 					},
 				},
 			},
@@ -364,16 +358,6 @@ func gitCommitsUser(u *git.GitUserDate) types.Object {
 	})
 }
 
-func gitCommitsStringList(values *[]string) types.List {
-	elems := make([]attr.Value, 0)
-	if values != nil {
-		for _, v := range *values {
-			elems = append(elems, types.StringValue(v))
-		}
-	}
-	return types.ListValueMust(types.StringType, elems)
-}
-
 func (d *gitCommitsDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured with Azure DevOps credentials.")
@@ -416,7 +400,6 @@ func (d *gitCommitsDataSource) Read(ctx context.Context, req datasource.ReadRequ
 			"comment_truncated": types.BoolValue(converter.ToBool(c.CommentTruncated, false)),
 			"author":            gitCommitsUser(c.Author),
 			"committer":         gitCommitsUser(c.Committer),
-			"parents":           gitCommitsStringList(c.Parents),
 			"remote_url":        types.StringValue(converter.ToString(c.RemoteUrl, "")),
 		})
 		resp.Diagnostics.Append(diags...)

@@ -50,9 +50,6 @@ func TestAccDataSourceGitCommits_search(t *testing.T) {
 					resource.TestCheckResourceAttrSet(gitCommitsAllNode, "commits.0.author.date"),
 					resource.TestCheckResourceAttrSet(gitCommitsAllNode, "commits.0.committer.name"),
 					resource.TestCheckResourceAttrSet(gitCommitsAllNode, "commits.0.remote_url"),
-					resource.TestCheckResourceAttr(gitCommitsAllNode, "commits.0.parents.#", "1"),
-					resource.TestCheckResourceAttrPair(gitCommitsAllNode, "commits.0.parents.0", gitCommitsAllNode, "commits.1.commit_id"),
-					resource.TestCheckResourceAttr(gitCommitsAllNode, "commits.1.parents.#", "0"),
 
 					// What feature holds beyond master: the one commit.
 					resource.TestCheckResourceAttr(gitCommitsAheadNode, "commits.#", "1"),
