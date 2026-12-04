@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -12,13 +14,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointNuGetResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointNuGetResource)(nil)
+	_ resource.Resource                     = (*ServiceEndpointNuGetResource)(nil)
+	_ resource.ResourceWithConfigure        = (*ServiceEndpointNuGetResource)(nil)
+	_ resource.ResourceWithImportState      = (*ServiceEndpointNuGetResource)(nil)
+	_ resource.ResourceWithConfigValidators = (*ServiceEndpointNuGetResource)(nil)
 )
 
 type seNuGetRequiresReplaceModifier struct{}
@@ -155,6 +160,30 @@ func (r *ServiceEndpointNuGetResource) Schema(_ context.Context, _ resource.Sche
 	}
 }
 
+// ConfigValidators requires exactly one authentication method (API key,
+// personal access token, or username with password): with none the API call
+// fails at apply, and with several only one would silently win.
+func (r *ServiceEndpointNuGetResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
+	return []resource.ConfigValidator{
+		resourcevalidator.ExactlyOneOf(
+			path.MatchRoot("api_key"),
+			path.MatchRoot("personal_access_token"),
+			path.MatchRoot("username"),
+		),
+		resourcevalidator.RequiredTogether(
+			path.MatchRoot("username"),
+			path.MatchRoot("password"),
+		),
+	}
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may
+// be given by name). The API key, personal access token and password are never returned by the
+// API, so they stay null after import and are ignored when the import is verified.
+func (r *ServiceEndpointNuGetResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
+}
+
 func (r *ServiceEndpointNuGetResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -240,6 +269,10 @@ func (r *ServiceEndpointNuGetResource) Read(ctx context.Context, req resource.Re
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
