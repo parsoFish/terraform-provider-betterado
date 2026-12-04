@@ -36,14 +36,10 @@ func buildUEConfig(t *testing.T, attrOverrides map[string]tftypes.Value) tfsdk.C
 	r.Schema(context.Background(), resource.SchemaRequest{}, schemaResp)
 
 	tfType := schemaResp.Schema.Type().TerraformType(context.Background())
-	base := map[string]tftypes.Value{
-		"id":                   tftypes.NewValue(tftypes.String, nil),
-		"principal_name":       tftypes.NewValue(tftypes.String, nil),
-		"origin_id":            tftypes.NewValue(tftypes.String, nil),
-		"origin":               tftypes.NewValue(tftypes.String, nil),
-		"account_license_type": tftypes.NewValue(tftypes.String, nil),
-		"licensing_source":     tftypes.NewValue(tftypes.String, nil),
-		"descriptor":           tftypes.NewValue(tftypes.String, nil),
+	// Every attribute of the schema is null unless the test overrides it.
+	base := map[string]tftypes.Value{}
+	for name, attrType := range tfType.(tftypes.Object).AttributeTypes {
+		base[name] = tftypes.NewValue(attrType, nil)
 	}
 	for k, v := range attrOverrides {
 		base[k] = v
@@ -184,7 +180,8 @@ func TestUserEntitlementResource_FlattenNormalisesCase(t *testing.T) {
 			LicensingSource:    &lsVal,
 		},
 	}
-	flattenUserEntitlementFramework(model, ue)
+	diags := flattenUserEntitlementFramework(context.Background(), model, ue)
+	require.False(t, diags.HasError(), "%v", diags)
 
 	assert.Equal(t, "express", model.AccountLicenseType.ValueString(),
 		"flattenUserEntitlementFramework should normalise AccountLicenseType to lower-case")
