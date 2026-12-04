@@ -16,6 +16,8 @@ const (
 	svcEpBitBucketType          = "betterado_serviceendpoint_bitbucket"
 	svcEpBitBucketEvidenceLabel = "acceptance-resource-serviceendpoint-bitbucket"
 	svcEpBitBucketOAuthEnv      = "AZDO_TEST_BITBUCKET_OAUTH_CONFIGURATION_ID"
+	svcEpBitBucketEmailEnv      = "AZDO_TEST_BITBUCKET_EMAIL"
+	svcEpBitBucketAPITokenEnv   = "AZDO_TEST_BITBUCKET_API_TOKEN"
 )
 
 // TestAccServiceEndpointBitBucket_tokenImportAndDataSource covers the Token
@@ -52,8 +54,10 @@ func TestAccServiceEndpointBitBucket_tokenImportAndDataSource(t *testing.T) {
 					resource.TestCheckNoResourceAttr(node, "password"),
 					resource.TestCheckResourceAttrSet(node, "project_id"),
 					resource.TestCheckResourceAttrSet(node, "id"),
-					resource.TestCheckResourceAttrWith(node, "display_name", func(string) error { return nil }),
-					resource.TestCheckResourceAttrWith(node, "avatar_url", func(string) error { return nil }),
+					// The service records the owner only after it verified the credentials against
+					// Bitbucket; fake credentials leave both empty (see _tokenOwnerMetadata).
+					resource.TestCheckResourceAttr(node, "display_name", ""),
+					resource.TestCheckResourceAttr(node, "avatar_url", ""),
 					captureSvcEpEvidence(svcEpBitBucketEvidenceLabel, node),
 				),
 			},
@@ -213,6 +217,44 @@ func TestAccServiceEndpointBitBucket_oauth(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 				ImportStateIdFunc: svcEpImportID(node),
+			},
+		},
+	})
+}
+
+// TestAccServiceEndpointBitBucket_tokenOwnerMetadata checks the computed owner
+// metadata (display_name, avatar_url) that the service records from Bitbucket.
+// It needs a real Atlassian email and API token, which no test fixture holds:
+// it runs only when AZDO_TEST_BITBUCKET_EMAIL and AZDO_TEST_BITBUCKET_API_TOKEN
+// are set.
+func TestAccServiceEndpointBitBucket_tokenOwnerMetadata(t *testing.T) {
+	email, apiToken := os.Getenv(svcEpBitBucketEmailEnv), os.Getenv(svcEpBitBucketAPITokenEnv)
+	if email == "" || apiToken == "" {
+		t.Skipf("a real Bitbucket Cloud account is needed: %s or %s not set", svcEpBitBucketEmailEnv, svcEpBitBucketAPITokenEnv)
+	}
+	name := testutils.GenerateResourceName()
+	node := svcEpBitBucketType + ".test"
+
+	config := hclSvcEndpointBitBucketToken(name, email, apiToken, "owner metadata")
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpBitBucketType),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(node, "display_name"),
+					resource.TestCheckResourceAttrSet(node, "avatar_url"),
+				),
+			},
+			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(node),
+				ImportStateVerifyIgnore: []string{"api_token"},
 			},
 		},
 	})
