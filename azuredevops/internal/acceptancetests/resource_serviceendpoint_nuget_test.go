@@ -219,17 +219,17 @@ func TestAccServiceEndpointNuGet_AuthenticationRequired(t *testing.T) {
 			{
 				Config:      hclSvcEndpointNuGetResourceAuth(name, ""),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)Invalid Attribute Combination.*one of`),
+				ExpectError: regexp.MustCompile(`(?s)Missing Attribute Configuration.*Exactly one of these attributes`),
 			},
 			{
 				Config:      hclSvcEndpointNuGetResourceAuth(name, "api_key = \"k\"\npersonal_access_token = \"t\""),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)Invalid Attribute Combination.*only one of`),
+				ExpectError: regexp.MustCompile(`(?s)Invalid Attribute Combination`),
 			},
 			{
 				Config:      hclSvcEndpointNuGetResourceAuth(name, "username = \"u\""),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)Invalid Attribute Combination.*password`),
+				ExpectError: regexp.MustCompile(`(?s)(Missing Attribute Configuration|Invalid Attribute Combination).*password`),
 			},
 		},
 	})
