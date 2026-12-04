@@ -11,6 +11,7 @@ const (
 	ServicePrincipal           EndpointAuthenticationScheme = "ServicePrincipal"
 	ManagedServiceIdentity     EndpointAuthenticationScheme = "ManagedServiceIdentity"
 	WorkloadIdentityFederation EndpointAuthenticationScheme = "WorkloadIdentityFederation"
+	PublishProfile             EndpointAuthenticationScheme = "PublishProfile"
 )
 
 type EndpointCreationMode string
