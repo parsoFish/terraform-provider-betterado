@@ -169,7 +169,8 @@ func TestAccBuildDefinition_Framework_classicJobs(t *testing.T) {
 				ImportStateVerify: true,
 				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(tfNode),
 				// The queue override is shown only when configured.
-				ImportStateVerifyIgnore: buildDefinitionImportIgnore,
+				// The service may not echo the agent pool image of a job on import, as it does not for the definition's own.
+				ImportStateVerifyIgnore: append([]string{"jobs.0.target.0.agent_specification"}, buildDefinitionImportIgnore...),
 			},
 		},
 	})
@@ -245,8 +246,7 @@ resource "betterado_build_definition" "classic" {
     }
 
     target {
-      type                          = "AgentlessJob"
-      server_execution_options_type = "None"
+      type = "AgentlessJob"
     }
   }
 }

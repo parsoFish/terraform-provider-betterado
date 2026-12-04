@@ -307,6 +307,35 @@ func TestFlattenJobs_ServerExecutionOptionsType(t *testing.T) {
 	assert.Empty(t, targets[0].ExecutionOptions.Elements(), "a block the configuration omits stays absent")
 }
 
+// An agentless job whose configuration sets the default type "None" keeps it, and an import (no prior
+// value) leaves it null: the default type is not reported, so the acceptance configuration omits it.
+func TestFlattenJobs_ServerExecutionOptionsTypeNone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	raw := `{"type":1,"phases":[{"name":"G","refName":"G","jobAuthorizationScope":"projectCollection",
+	  "target":{"type":2,"executionOptions":{"type":0}},"steps":[]}]}`
+
+	prior := objList(t, bdFwJobObjType, completeJob(buildDefinitionJobModel{
+		Name: types.StringValue("G"), RefName: types.StringValue("G"),
+		Target: objList(t, bdFwJobTargetObjType, completeTarget(buildDefinitionJobTargetModel{
+			Type:                       types.StringValue("AgentlessJob"),
+			ServerExecutionOptionsType: types.StringValue("None"),
+			ExecutionOptions:           types.ListValueMust(bdFwJobExecutionOptionsObjType, nil),
+		})),
+	}))
+	got, err := flattenBdFwJobs(ctx, decodeProcess(t, raw), prior)
+	require.NoError(t, err)
+	var gotJobs []buildDefinitionJobModel
+	require.False(t, got.ElementsAs(ctx, &gotJobs, false).HasError())
+	var targets []buildDefinitionJobTargetModel
+	require.False(t, gotJobs[0].Target.ElementsAs(ctx, &targets, false).HasError())
+	assert.Equal(t, "None", targets[0].ServerExecutionOptionsType.ValueString())
+
+	jobs := jobsFromAPI(t, raw)
+	require.False(t, jobs[0].Target.ElementsAs(ctx, &targets, false).HasError())
+	assert.True(t, targets[0].ServerExecutionOptionsType.IsNull(), "an import does not report the default type")
+}
+
 func TestFlattenJobs_QueueIsReadWhenConfigured(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
