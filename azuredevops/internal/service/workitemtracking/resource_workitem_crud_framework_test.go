@@ -77,7 +77,6 @@ func workItemTestExistingModel(title string) workItemModel {
 	m.AreaPath = types.StringValue("proj")
 	m.IterationPath = types.StringValue("proj")
 	m.Description = types.StringValue("")
-	m.DestroyOnDelete = types.BoolValue(false)
 	return m
 }
 
@@ -95,7 +94,6 @@ func TestWorkItemCreate_sendsRequestFlagsAndUsesTheWriteResponse(t *testing.T) {
 	plan.Rev = types.Int64Unknown()
 	plan.BypassRules = types.BoolValue(true)
 	plan.SuppressNotifications = types.BoolValue(true)
-	plan.DestroyOnDelete = types.BoolValue(false)
 	plan.ParentID = types.Int64Value(3)
 
 	mock.EXPECT().CreateWorkItem(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -293,7 +291,7 @@ func TestWorkItemImportState_readsTheWorkItem(t *testing.T) {
 	var got workItemModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
 	assert.Equal(t, "imported", got.Title.ValueString())
-	assert.False(t, got.DestroyOnDelete.ValueBool())
+	assert.True(t, got.DestroyOnDelete.IsNull(), "a request-time setting is not read from the service")
 	assert.True(t, got.Relation.IsNull())
 }
 
@@ -356,11 +354,11 @@ func TestWorkItemDataSource_notFoundIsAnError(t *testing.T) {
 
 func TestWorkItemSchema_shape(t *testing.T) {
 	s := workItemTestResourceSchema(t).Schema
-	for _, n := range []string{"assigned_to", "destroy_on_delete"} {
+	for _, n := range []string{"assigned_to"} {
 		assert.True(t, s.Attributes[n].IsOptional(), n)
 		assert.True(t, s.Attributes[n].IsComputed(), n)
 	}
-	for _, n := range []string{"relation", "attachment", "bypass_rules", "suppress_notifications"} {
+	for _, n := range []string{"relation", "attachment", "destroy_on_delete", "bypass_rules", "suppress_notifications"} {
 		assert.True(t, s.Attributes[n].IsOptional(), n)
 		assert.False(t, s.Attributes[n].IsComputed(), n)
 	}

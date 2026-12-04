@@ -390,7 +390,6 @@ func (r *WorkItemResource) ImportState(ctx context.Context, req resource.ImportS
 	state := workItemNullModel()
 	state.ProjectID = types.StringValue(parts[0])
 	state.ID = types.StringValue(parts[1])
-	state.DestroyOnDelete = types.BoolValue(false)
 	// Zero out optional collections so the read can populate them cleanly.
 	state.CustomFields = types.MapValueMust(types.StringType, map[string]attr.Value{})
 	state.Tags = types.SetValueMust(types.StringType, []attr.Value{})

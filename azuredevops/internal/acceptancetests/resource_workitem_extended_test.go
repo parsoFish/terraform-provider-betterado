@@ -222,7 +222,6 @@ func TestAccWorkItem_computedFields(t *testing.T) {
 		resource.TestCheckResourceAttr(tfNode, "fields.System.Title", title),
 		resource.TestCheckResourceAttr(tfNode, "comment_count", "0"),
 		resource.TestCheckResourceAttrPair(tfNode, "team_project", "data.betterado_project.test", "name"),
-		resource.TestCheckResourceAttr(tfNode, "destroy_on_delete", "false"),
 		resource.TestMatchResourceAttr(tfNode, "relations.#", regexp.MustCompile(`^\d+$`)),
 		workItemExtCheckBoardFields(tfNode),
 		captureWorkItemEvidence(tfNode),

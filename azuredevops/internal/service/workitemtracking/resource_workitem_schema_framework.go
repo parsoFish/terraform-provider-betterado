@@ -5,7 +5,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -199,9 +198,7 @@ func workItemSchema() schema.Schema {
 			},
 			"destroy_on_delete": schema.BoolAttribute{
 				Optional:    true,
-				Computed:    true,
-				Default:     booldefault.StaticBool(false),
-				Description: "Permanently destroy the work item on delete instead of moving it to the recycle bin. Needs the project permission to permanently delete work items. Defaults to false.",
+				Description: "Permanently destroy the work item on delete instead of moving it to the recycle bin. Needs the project permission to permanently delete work items. Not set (false) moves it to the recycle bin.",
 			},
 			"bypass_rules": schema.BoolAttribute{
 				Optional:    true,
