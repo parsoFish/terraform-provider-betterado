@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointAzureDevOpsResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointAzureDevOpsResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointAzureDevOpsResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointAzureDevOpsResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointAzureDevOpsResource)(nil)
 )
 
 // ── local plan modifier + default helpers ─────────────────────────────────────
@@ -267,6 +269,10 @@ func (r *ServiceEndpointAzureDevOpsResource) Read(ctx context.Context, req resou
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -301,6 +307,13 @@ func (r *ServiceEndpointAzureDevOpsResource) Read(ctx context.Context, req resou
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The service never returns the personal access token, so a configuration shows it as a
+// change on the first plan after import.
+func (r *ServiceEndpointAzureDevOpsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
+}
 
 func (r *ServiceEndpointAzureDevOpsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
