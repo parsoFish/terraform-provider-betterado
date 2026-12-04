@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"sort"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -123,14 +125,16 @@ func (r *ProjectFeaturesResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	if err := r.applyFeatureStates(ctx, projectID, features); err != nil {
+	confirmed, err := r.applyFeatureStates(ctx, projectID, features)
+	if err != nil {
 		resp.Diagnostics.AddError("setting project features", err.Error())
 		return
 	}
 
+	// The state is built from what the write itself returned, never from a read
+	// issued straight after it: the service can still serve the old states then.
 	model.ID = types.StringValue(projectID)
-
-	d = r.readFeaturesIntoModel(ctx, &model)
+	model.Features, d = types.MapValueFrom(ctx, types.StringType, confirmed)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -146,9 +150,14 @@ func (r *ProjectFeaturesResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
-	d := r.readFeaturesIntoModel(ctx, &model)
+	found, d := r.readFeaturesIntoModel(ctx, &model)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !found {
+		// The project was deleted outside Terraform.
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
@@ -174,12 +183,13 @@ func (r *ProjectFeaturesResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
-	if err := r.applyFeatureStates(ctx, projectID, features); err != nil {
+	confirmed, err := r.applyFeatureStates(ctx, projectID, features)
+	if err != nil {
 		resp.Diagnostics.AddError("updating project features", err.Error())
 		return
 	}
 
-	d = r.readFeaturesIntoModel(ctx, &plan)
+	plan.Features, d = types.MapValueFrom(ctx, types.StringType, confirmed)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -209,7 +219,7 @@ func (r *ProjectFeaturesResource) Delete(ctx context.Context, req resource.Delet
 		features[k] = string(featuremanagement.ContributedFeatureEnabledValueValues.Enabled)
 	}
 
-	if err := r.applyFeatureStates(ctx, projectID, features); err != nil {
+	if _, err := r.applyFeatureStates(ctx, projectID, features); err != nil {
 		resp.Diagnostics.AddError("restoring project features on delete", err.Error())
 		return
 	}
@@ -239,9 +249,14 @@ func (r *ProjectFeaturesResource) ImportState(ctx context.Context, req resource.
 		Features:  featuresVal,
 	}
 
-	diags := r.readFeaturesIntoModel(ctx, &model)
+	found, diags := r.readFeaturesIntoModel(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !found {
+		resp.Diagnostics.AddError("project not found",
+			fmt.Sprintf("Project %q does not exist, so it has no features to import", projectID))
 		return
 	}
 
@@ -266,10 +281,9 @@ func featuresFromMap(ctx context.Context, m types.Map) (map[string]string, diag.
 
 // readFeaturesIntoModel fetches the current feature states from ADO and updates
 // model.Features with only the keys already present in model.Features (matching
-// SDKv2 filter behaviour — we only track what the config declares).
-func (r *ProjectFeaturesResource) readFeaturesIntoModel(ctx context.Context, model *projectFeaturesModel) diag.Diagnostics {
-	var diags diag.Diagnostics
-
+// SDKv2 filter behaviour — we only track what the config declares). found is
+// false, with no error, when the project no longer exists.
+func (r *ProjectFeaturesResource) readFeaturesIntoModel(ctx context.Context, model *projectFeaturesModel) (found bool, diags diag.Diagnostics) {
 	projectID := model.ProjectID.ValueString()
 	if projectID == "" {
 		projectID = model.ID.ValueString()
@@ -279,14 +293,17 @@ func (r *ProjectFeaturesResource) readFeaturesIntoModel(ctx context.Context, mod
 	tracked, d := featuresFromMap(ctx, model.Features)
 	diags.Append(d...)
 	if diags.HasError() {
-		return diags
+		return false, diags
 	}
 
 	// Fetch all feature states from ADO.
 	allStates, err := getProjectFeatureStates(ctx, r.client.FeatureManagementClient, projectID)
 	if err != nil {
+		if projectFeaturesWasNotFound(err) {
+			return false, diags
+		}
 		diags.AddError("reading project feature states", err.Error())
-		return diags
+		return false, diags
 	}
 
 	// Build the new features map containing only the keys the config manages.
@@ -300,10 +317,10 @@ func (r *ProjectFeaturesResource) readFeaturesIntoModel(ctx context.Context, mod
 	featuresVal, d2 := types.MapValueFrom(ctx, types.StringType, updated)
 	diags.Append(d2...)
 	if diags.HasError() {
-		return diags
+		return false, diags
 	}
 	model.Features = featuresVal
-	return diags
+	return true, diags
 }
 
 // GetProjectFeatureStatesForEvidence is an exported helper for acceptance tests
@@ -319,18 +336,29 @@ func GetProjectFeatureStatesForEvidence(clients *client.AggregatedClient, projec
 	return *states, nil
 }
 
+// projectFeaturesPollTimeout and projectFeaturesPollInterval bound the wait for
+// a read to reflect a write whose own response carried no state.
+var (
+	projectFeaturesPollTimeout  = 60 * time.Second
+	projectFeaturesPollInterval = 2 * time.Second
+)
+
 // applyFeatureStates calls the ADO featuremanagement API to set the given
-// feature → state mapping for a project. It verifies the returned state from
+// feature → state mapping for a project and returns the state of each feature
+// as confirmed by the service. It verifies the returned state from
 // SetFeatureStateForScope matches the intended state — if the API accepts the
 // request but silently ignores it (e.g. license restrictions on TestPlans), a
 // clear error is returned rather than letting Terraform emit a misleading
-// "inconsistent result after apply" panic.
-func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projectID string, features map[string]string) error {
+// "inconsistent result after apply" panic. When a write response carries no
+// state, the read is polled (bounded) until it reflects what was written.
+func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projectID string, features map[string]string) (map[string]string, error) {
+	confirmed := make(map[string]string, len(features))
+	unconfirmed := make(map[string]string)
 	for k, v := range features {
 		enabledValue := featuremanagement.ContributedFeatureEnabledValue(v)
 		featureAPIID, ok := projectFeatureNameMapReverse[ProjectFeatureType(k)]
 		if !ok {
-			return fmt.Errorf("unknown feature: %s, available: boards, repositories, pipelines, testplans, artifacts", k)
+			return nil, fmt.Errorf("unknown feature: %s, available: boards, repositories, pipelines, testplans, artifacts", k)
 		}
 		result, err := r.client.FeatureManagementClient.SetFeatureStateForScope(ctx, featuremanagement.SetFeatureStateForScopeArgs{
 			Feature: &featuremanagement.ContributedFeatureState{
@@ -347,21 +375,66 @@ func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projec
 			ScopeValue: &projectID,
 		})
 		if err != nil {
-			return fmt.Errorf("failed to update feature %s: %w", k, err)
+			return nil, fmt.Errorf("failed to update feature %s: %w", k, err)
+		}
+		if result == nil || result.State == nil {
+			unconfirmed[k] = v
+			continue
 		}
 		// Verify the API actually applied the requested state. Some features
 		// (e.g. ms.vss-test-web.test / testplans) require specific licensing;
 		// the API returns HTTP 200 but leaves the state unchanged. Surface this
 		// as an explicit error so callers see a meaningful message instead of a
 		// Terraform "inconsistent result after apply" panic.
-		if result != nil && result.State != nil && string(*result.State) != v {
-			return fmt.Errorf(
+		if string(*result.State) != v {
+			return nil, fmt.Errorf(
 				"feature %q: requested state %q but ADO returned %q — "+
 					"the feature may not be available in this project or organization "+
 					"(check licensing; TestPlans requires a Basic+TestPlans or Visual Studio subscription)",
 				k, v, string(*result.State),
 			)
 		}
+		confirmed[k] = string(*result.State)
 	}
-	return nil
+
+	if len(unconfirmed) > 0 {
+		if err := r.awaitFeatureStates(ctx, projectID, unconfirmed); err != nil {
+			return nil, err
+		}
+		for k, v := range unconfirmed {
+			confirmed[k] = v
+		}
+	}
+	return confirmed, nil
+}
+
+// awaitFeatureStates polls the project's feature states until every entry of
+// want is read back, the context ends, or projectFeaturesPollTimeout passes.
+func (r *ProjectFeaturesResource) awaitFeatureStates(ctx context.Context, projectID string, want map[string]string) error {
+	deadline := time.Now().Add(projectFeaturesPollTimeout)
+	for {
+		states, err := getProjectFeatureStates(ctx, r.client.FeatureManagementClient, projectID)
+		if err != nil {
+			return err
+		}
+		var pending []string
+		for k, v := range want {
+			if got, ok := (*states)[ProjectFeatureType(k)]; !ok || string(got) != v {
+				pending = append(pending, k)
+			}
+		}
+		if len(pending) == 0 {
+			return nil
+		}
+		sort.Strings(pending)
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("timed out after %s waiting for project %s to report the requested states of features %v",
+				projectFeaturesPollTimeout, projectID, pending)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for project %s to report the requested states of features %v: %w", projectID, pending, ctx.Err())
+		case <-time.After(projectFeaturesPollInterval):
+		}
+	}
 }

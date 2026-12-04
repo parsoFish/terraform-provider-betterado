@@ -19,7 +19,7 @@ import (
 // TestAccProjectFeatures_roundtrip exercises the full lifecycle of
 // betterado_project_features on the framework provider:
 //
-//	apply (disable features) → read-back → idempotency re-plan → update (re-enable) → destroy
+//	apply (disable features) → read-back → idempotency re-plan → update (re-enable) → import → destroy
 //
 // It uses GetProviderFactories so both betterado_project (framework) and
 // betterado_project_features (framework) are available in the same test.
@@ -38,35 +38,126 @@ func TestAccProjectFeatures_roundtrip(t *testing.T) {
 	// if set (for local dev overrides).
 	testutils.PreCheck(t, nil)
 	projectID := resolveStandingDemoProjectID(t)
+	projectFeaturesAccRequireRestorable(t, projectID)
 
 	tfNode := "betterado_project_features.test"
 
-	resource.ParallelTest(t, resource.TestCase{
+	// Serial, not parallel: the data source test toggles the same project's features.
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             projectFeaturesAccCheckRestored(projectID),
 		Steps: []resource.TestStep{
 			// Step 1: disable artifacts and boards (license-free features).
 			{
 				Config: hclProjectFeatureBasic(projectID, "disabled", "disabled"),
 				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "id", projectID),
+					resource.TestCheckResourceAttr(tfNode, "features.%", "2"),
 					resource.TestCheckResourceAttr(tfNode, "features.artifacts", "disabled"),
 					resource.TestCheckResourceAttr(tfNode, "features.boards", "disabled"),
+					projectFeaturesAccCheckAPI(tfNode, map[string]string{"artifacts": "disabled", "boards": "disabled"}),
 					captureProjectFeaturesEvidence(tfNode),
 				),
-				// Idempotency: re-plan after apply must produce no diff.
+			},
+			// Step 2: idempotency, the same config plans no change.
+			{
+				Config:             hclProjectFeatureBasic(projectID, "disabled", "disabled"),
+				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Step 2: re-enable artifacts, keep boards disabled.
+			// Step 3: re-enable artifacts, keep boards disabled.
 			{
 				Config: hclProjectFeatureBasic(projectID, "enabled", "disabled"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "features.artifacts", "enabled"),
 					resource.TestCheckResourceAttr(tfNode, "features.boards", "disabled"),
+					projectFeaturesAccCheckAPI(tfNode, map[string]string{"artifacts": "enabled", "boards": "disabled"}),
 				),
 				ExpectNonEmptyPlan: false,
 			},
+			// Step 4: import by project id. Import reads every feature the service
+			// reports, while the config manages two, so the features the config
+			// does not declare are left out of the comparison.
+			{
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"features.%", "features.repositories", "features.pipelines", "features.testplans"},
+			},
 		},
 	})
+}
+
+// projectFeaturesAccClientsE builds an API client from the environment the live wrapper provides.
+func projectFeaturesAccClientsE() (*client.AggregatedClient, error) {
+	return client.GetAzdoClient(
+		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
+		os.Getenv("AZDO_ORG_SERVICE_URL"),
+	)
+}
+
+func projectFeaturesAccClients(t testing.TB) *client.AggregatedClient {
+	t.Helper()
+	clients, err := projectFeaturesAccClientsE()
+	if err != nil {
+		t.Fatalf("GetAzdoClient: %v", err)
+	}
+	return clients
+}
+
+// projectFeaturesAccRequireRestorable skips the test unless boards and artifacts
+// are enabled on the project: the resource restores them to "enabled" on destroy,
+// so any other prior value could not be put back.
+func projectFeaturesAccRequireRestorable(t *testing.T, projectID string) {
+	t.Helper()
+	states, err := core.GetProjectFeatureStatesForEvidence(projectFeaturesAccClients(t), projectID)
+	if err != nil {
+		t.Fatalf("reading the prior feature states: %v", err)
+	}
+	for _, name := range []core.ProjectFeatureType{core.ProjectFeatureTypeValues.Boards, core.ProjectFeatureTypeValues.Artifacts} {
+		if string(states[name]) != "enabled" {
+			t.Skipf("feature %q is %q on the fixture project; destroy restores it to enabled, so the prior value cannot be restored", name, states[name])
+		}
+	}
+}
+
+// projectFeaturesAccCheckAPI asserts the live API reports the wanted states.
+func projectFeaturesAccCheckAPI(tfNode string, want map[string]string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		return projectFeaturesAccExpectStates(rs.Primary.ID, want)
+	}
+}
+
+func projectFeaturesAccExpectStates(projectID string, want map[string]string) error {
+	clients, err := projectFeaturesAccClientsE()
+	if err != nil {
+		return err
+	}
+	states, err := core.GetProjectFeatureStatesForEvidence(clients, projectID)
+	if err != nil {
+		return err
+	}
+	for name, state := range want {
+		if got := string(states[core.ProjectFeatureType(name)]); got != state {
+			return fmt.Errorf("feature %q is %q in Azure DevOps, expected %q", name, got, state)
+		}
+	}
+	return nil
+}
+
+// projectFeaturesAccCheckRestored is the CheckDestroy: destroying the resource
+// puts the managed features back to enabled.
+func projectFeaturesAccCheckRestored(projectID string) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		return testutils.EventuallyGone(func() error {
+			return projectFeaturesAccExpectStates(projectID, map[string]string{"artifacts": "enabled", "boards": "enabled"})
+		})
+	}
 }
 
 // captureProjectFeaturesEvidence reads back the feature states via the ADO REST
@@ -96,7 +187,7 @@ func captureProjectFeaturesEvidence(tfNode string) resource.TestCheckFunc {
 					"%s/_apis/FeatureManagement/FeatureStatesForScope/host/project/%s?api-version=7.1",
 					orgURL, projectID,
 				)
-				_ = testutils.CaptureLiveEvidence("project-features", apiURL, states)
+				_ = testutils.CaptureLiveEvidence("acceptance-resource-project_features", apiURL, states)
 			}
 		}
 

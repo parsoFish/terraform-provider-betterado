@@ -9,8 +9,10 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
@@ -333,33 +336,47 @@ var projectFeatureNameMapReverse = map[ProjectFeatureType]string{
 }
 
 // getProjectFeatureStates fetches the current enable/disable state for all
-// known ADO project features on the given project.
+// known ADO project features on the given project. The returned error wraps the
+// SDK error, so projectFeaturesWasNotFound can still recognise a missing project.
 func getProjectFeatureStates(ctx context.Context, fc featuremanagement.Client, projectID string) (*map[ProjectFeatureType]featuremanagement.ContributedFeatureEnabledValue, error) {
+	featureIDs := make([]string, 0, len(projectFeatureNameMap))
+	for id := range projectFeatureNameMap {
+		featureIDs = append(featureIDs, id)
+	}
+	sort.Strings(featureIDs)
+
 	states, err := fc.QueryFeatureStates(ctx, featuremanagement.QueryFeatureStatesArgs{
 		Query: &featuremanagement.ContributedFeatureStateQuery{
-			FeatureIds: &[]string{
-				"ms.vss-work.agile",
-				"ms.vss-code.version-control",
-				"ms.vss-build.pipelines",
-				"ms.vss-test-web.test",
-				"ms.azure-artifacts.feature",
-			},
+			FeatureIds: &featureIDs,
 			ScopeValues: &map[string]string{
 				"project": projectID,
 			},
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("Get project features error, project: %s, error: %+v", projectID, err)
+		return nil, fmt.Errorf("Get project features error, project: %s, error: %w", projectID, err)
+	}
+	if states == nil || states.FeatureStates == nil {
+		return nil, fmt.Errorf("Get project features error, project: %s: the service returned no feature states", projectID)
 	}
 
 	featureStates := make(map[ProjectFeatureType]featuremanagement.ContributedFeatureEnabledValue)
 	for k, v := range projectFeatureNameMap {
-		if state, ok := (*states.FeatureStates)[k]; ok {
+		if state, ok := (*states.FeatureStates)[k]; ok && state.State != nil {
 			featureStates[v] = *state.State
 		}
 	}
 	return &featureStates, nil
+}
+
+// projectFeaturesWasNotFound reports whether err (possibly wrapped) says the
+// project the feature states were requested for does not exist.
+func projectFeaturesWasNotFound(err error) bool {
+	var wrapped azuredevops.WrappedError
+	if errors.As(err, &wrapped) {
+		return utils.ResponseWasNotFound(wrapped)
+	}
+	return false
 }
 
 // ── Process template helpers ──────────────────────────────────────────────────
