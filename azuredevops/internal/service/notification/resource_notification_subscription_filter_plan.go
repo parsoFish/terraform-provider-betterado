@@ -37,7 +37,7 @@ func notifSubValidateFilterConfig(config *notificationSubscriptionModel) diag.Di
 		return diags
 	}
 	rolesSet := !config.FilterInclusions.IsNull() || !config.FilterExclusions.IsNull()
-	artifactSet := !config.FilterArtifactID.IsNull() || !config.FilterArtifactType.IsNull() || !config.FilterArtifactURI.IsNull()
+	artifactSet := !config.FilterArtifactID.IsNull() || !config.FilterArtifactType.IsNull()
 	switch filterType {
 	case notifSubFilterTypeActor:
 		if config.FilterInclusions.IsNull() {
@@ -47,7 +47,7 @@ func notifSubValidateFilterConfig(config *notificationSubscriptionModel) diag.Di
 		}
 		if artifactSet {
 			diags.AddAttributeError(path.Root("filter_type"), "Conflicting filter settings",
-				"filter_artifact_id, filter_artifact_type and filter_artifact_uri apply to filter_type Artifact only.")
+				"filter_artifact_id and filter_artifact_type apply to filter_type Artifact only.")
 		}
 	case notifSubFilterTypeArtifact:
 		diags.Append(notifSubValidateArtifactConfig(config, structured)...)
@@ -63,7 +63,7 @@ func notifSubValidateFilterConfig(config *notificationSubscriptionModel) diag.Di
 		}
 		if artifactSet {
 			diags.AddAttributeError(path.Root("filter_type"), "Conflicting filter settings",
-				"filter_artifact_id, filter_artifact_type and filter_artifact_uri apply to filter_type Artifact only.")
+				"filter_artifact_id and filter_artifact_type apply to filter_type Artifact only.")
 		}
 	}
 	return diags
@@ -134,16 +134,9 @@ func notifSubDescribeGroups(groups []notifSubCriteriaCanonicalGroup) string {
 // notifSubValidateArtifactConfig checks the settings of an Artifact (follow) filter.
 func notifSubValidateArtifactConfig(config *notificationSubscriptionModel, structured bool) diag.Diagnostics {
 	var diags diag.Diagnostics
-	byURI := !config.FilterArtifactURI.IsNull()
-	byIDAndType := !config.FilterArtifactID.IsNull() || !config.FilterArtifactType.IsNull()
-	switch {
-	case byURI && byIDAndType:
-		diags.AddAttributeError(path.Root("filter_artifact_uri"), "Conflicting filter settings",
-			"filter_artifact_uri cannot be combined with filter_artifact_id or filter_artifact_type: the service "+
-				"refuses a request that carries both (\"Artifact Uri specified, artifact type and name will be ignored\").")
-	case !byURI && (config.FilterArtifactID.IsNull() || config.FilterArtifactType.IsNull()):
+	if config.FilterArtifactID.IsNull() || config.FilterArtifactType.IsNull() {
 		diags.AddAttributeError(path.Root("filter_artifact_id"), "Missing artifact",
-			"filter_type Artifact needs filter_artifact_id together with filter_artifact_type, or filter_artifact_uri.")
+			"filter_type Artifact needs filter_artifact_id together with filter_artifact_type.")
 	}
 	if !config.SubscriptionType.IsNull() && !config.SubscriptionType.IsUnknown() && config.SubscriptionType.ValueString() != "" {
 		diags.AddAttributeError(path.Root("subscription_type"), "Invalid subscription_type",

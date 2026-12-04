@@ -369,6 +369,15 @@ func TestAccNotificationSubscription_followArtifact(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkNotificationSubscriptionDestroyed,
 		Steps: []resource.TestStep{
+			// The service refuses a write that carries the URI, so the attribute is read-only.
+			{
+				Config: hclNotificationSubscriptionFilter(notificationSubscriptionFilterAccArgs{
+					SubscriberID: selfID, SubscriptionType: "", ChannelType: "User", Description: "follow by uri", FollowTitles: titles,
+					Extra: "filter_type = \"Artifact\"\nfilter_artifact_uri = \"vstfs:///WorkItemTracking/WorkItem/1\"",
+				}),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`filter_artifact_uri`),
+			},
 			{
 				Config: hclNotificationSubscriptionFilter(follow(0, "follow the first item")),
 				Check: resource.ComposeTestCheckFunc(

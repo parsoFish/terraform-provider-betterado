@@ -222,7 +222,7 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 				Computed: true,
 				Description: "Filter type: `Expression` (the default; conditions in `filter_criteria` or `filter_clause`), " +
 					"`Actor` (roles in `filter_inclusions` and `filter_exclusions`) or `Artifact` (follow the artifact in " +
-					"`filter_artifact_id` and `filter_artifact_type`, or `filter_artifact_uri`). The service rejects every " +
+					"`filter_artifact_id` and `filter_artifact_type`). The service rejects every " +
 					"other filter type. Changing to or from `Artifact` forces a new subscription.",
 				Validators: []validator.String{notifSubFilterTypeValidator()},
 				PlanModifiers: []planmodifier.String{

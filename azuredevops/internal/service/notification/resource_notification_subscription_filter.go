@@ -1,6 +1,7 @@
 package notification
 
 import (
+	"context"
 	"sort"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -144,10 +146,42 @@ func notifSubFilterSchemaAttributes() map[string]schema.Attribute {
 			"subscription of filter type `Artifact` follows. Use with `filter_artifact_type`."),
 		"filter_artifact_type": notifSubArtifactStringAttribute("Type of the artifact that a subscription of filter type " +
 			"`Artifact` follows (for example `WorkItem`). Use with `filter_artifact_id`."),
-		"filter_artifact_uri": notifSubArtifactStringAttribute("URI of the artifact that a subscription of filter type " +
-			"`Artifact` follows (for example `vstfs:///WorkItemTracking/WorkItem/42`). Alternative to `filter_artifact_id` " +
-			"and `filter_artifact_type`, which the service then fills in; it reports the URI for those two as well."),
+		"filter_artifact_uri": schema.StringAttribute{
+			Computed: true,
+			Description: "URI of the artifact that a subscription of filter type `Artifact` follows (for example " +
+				"`vstfs:///WorkItemTracking/WorkItem/42`), filled in by the service. It cannot be set: the service refuses a " +
+				"request that carries the URI without `filter_artifact_id` and `filter_artifact_type`, even for an existing " +
+				"work item, and refuses one that carries both.",
+			PlanModifiers: []planmodifier.String{notifSubArtifactURIPlanModifier{}},
+		},
 	}
+}
+
+// notifSubArtifactURIPlanModifier keeps the service-filled URI while the artifact stays the same.
+// A different artifact replaces the subscription, so its URI is unknown until the apply.
+type notifSubArtifactURIPlanModifier struct{}
+
+func (notifSubArtifactURIPlanModifier) Description(_ context.Context) string {
+	return "keeps the prior value while filter_artifact_id and filter_artifact_type are unchanged"
+}
+
+func (m notifSubArtifactURIPlanModifier) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (notifSubArtifactURIPlanModifier) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if !req.PlanValue.IsUnknown() || req.StateValue.IsNull() {
+		return
+	}
+	for _, name := range []string{"filter_artifact_id", "filter_artifact_type"} {
+		var planned, prior types.String
+		resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root(name), &planned)...)
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root(name), &prior)...)
+		if resp.Diagnostics.HasError() || planned.IsUnknown() || !planned.Equal(prior) {
+			return
+		}
+	}
+	resp.PlanValue = req.StateValue
 }
 
 func notifSubArtifactStringAttribute(description string) schema.StringAttribute {
@@ -280,10 +314,7 @@ func notifSubExpandFilterDetails(filter *notificationapi.ISubscriptionFilter, mo
 		filter.EventType = nil
 		filter.ArtifactId = notifSubNonEmptyString(model.FilterArtifactID)
 		filter.ArtifactType = notifSubNonEmptyString(model.FilterArtifactType)
-		// The service rejects a URI that arrives together with an id and a type.
-		if filter.ArtifactId == nil && filter.ArtifactType == nil {
-			filter.ArtifactUri = notifSubNonEmptyString(model.FilterArtifactURI)
-		}
+		// The URI is never sent: the service refuses it alone and refuses it with an id and a type.
 	}
 }
 

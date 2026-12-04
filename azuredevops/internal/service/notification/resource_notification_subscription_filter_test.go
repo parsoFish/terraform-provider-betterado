@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -203,11 +204,13 @@ func TestNotifSubFilter_ArtifactIsSentWithoutAnEventType(t *testing.T) {
 	assert.Equal(t, "WorkItem", *filter.ArtifactType)
 	assert.Nil(t, filter.ArtifactUri, "the service refuses a URI together with an id and a type")
 
-	byURI := notifSubFilterTestArtifactModel()
-	byURI.FilterArtifactID, byURI.FilterArtifactType = types.StringUnknown(), types.StringNull()
-	byURI.FilterArtifactURI = types.StringValue("vstfs:///WorkItemTracking/WorkItem/452")
-	uriFilter := expandNotificationSubscription(&byURI).Filter
-	assert.Equal(t, "vstfs:///WorkItemTracking/WorkItem/452", *uriFilter.ArtifactUri)
+	// The service refuses the URI alone as well (live: "cannot follow artifact ... It either does not
+	// exist or you do not have access to it"), so a URI in the model is never sent.
+	withURI := notifSubFilterTestArtifactModel()
+	withURI.FilterArtifactID, withURI.FilterArtifactType = types.StringNull(), types.StringNull()
+	withURI.FilterArtifactURI = types.StringValue("vstfs:///WorkItemTracking/WorkItem/452")
+	uriFilter := expandNotificationSubscription(&withURI).Filter
+	assert.Nil(t, uriFilter.ArtifactUri)
 	assert.Nil(t, uriFilter.ArtifactId)
 }
 
@@ -244,19 +247,13 @@ func TestNotifSubFilter_ValidateConfigArtifact(t *testing.T) {
 		m.FilterArtifactID, m.FilterArtifactType = types.StringValue("1"), types.StringValue("WorkItem")
 	}
 	assert.Empty(t, notifSubFilterTestValidate(t, notifSubFilterTestConfig(valid)))
-	assert.Empty(t, notifSubFilterTestValidate(t, notifSubFilterTestConfig(func(m *notificationSubscriptionModel) {
-		valid(m)
-		m.FilterArtifactID, m.FilterArtifactType = types.StringNull(), types.StringNull()
-		m.FilterArtifactURI = types.StringValue("vstfs:///WorkItemTracking/WorkItem/1")
-	})))
 	for name, mutate := range map[string]func(*notificationSubscriptionModel){
 		"no artifact": func(m *notificationSubscriptionModel) {
 			m.FilterArtifactID, m.FilterArtifactType = types.StringNull(), types.StringNull()
 		},
-		"id without type":      func(m *notificationSubscriptionModel) { m.FilterArtifactType = types.StringNull() },
-		"uri with id and type": func(m *notificationSubscriptionModel) { m.FilterArtifactURI = types.StringValue("vstfs:///x") },
-		"event type":           func(m *notificationSubscriptionModel) { m.SubscriptionType = types.StringValue(notifSubTestEventType) },
-		"criteria":             func(m *notificationSubscriptionModel) { m.FilterCriteria = types.StringValue(`{}`) },
+		"id without type": func(m *notificationSubscriptionModel) { m.FilterArtifactType = types.StringNull() },
+		"event type":      func(m *notificationSubscriptionModel) { m.SubscriptionType = types.StringValue(notifSubTestEventType) },
+		"criteria":        func(m *notificationSubscriptionModel) { m.FilterCriteria = types.StringValue(`{}`) },
 		"roles": func(m *notificationSubscriptionModel) {
 			m.FilterInclusions = notifSubFilterTestStringSet("Assigned To")
 		},
@@ -275,7 +272,7 @@ func TestNotifSubFilter_ValidateConfigArtifact(t *testing.T) {
 }
 
 func TestNotifSubFilter_ArtifactChangesRequireReplace(t *testing.T) {
-	for _, attrName := range []string{"filter_artifact_id", "filter_artifact_type", "filter_artifact_uri"} {
+	for _, attrName := range []string{"filter_artifact_id", "filter_artifact_type"} {
 		assert.True(t, notifSubTestRequiresReplace(t, attrName, "1", "2"), "%s change must force replacement", attrName)
 		assert.False(t, notifSubTestRequiresReplace(t, attrName, "1", "1"))
 	}
@@ -283,6 +280,37 @@ func TestNotifSubFilter_ArtifactChangesRequireReplace(t *testing.T) {
 	assert.True(t, notifSubTestRequiresReplace(t, "filter_type", "Expression", "Artifact"))
 	assert.False(t, notifSubTestRequiresReplace(t, "filter_type", "Expression", "Actor"), "Expression and Actor update in place")
 	assert.False(t, notifSubTestRequiresReplace(t, "filter_type", "Actor", "Expression"))
+}
+
+func TestNotifSubFilter_ArtifactURIIsComputedOnly(t *testing.T) {
+	attribute, ok := notifSubTestSchema(t).Attributes["filter_artifact_uri"].(schema.StringAttribute)
+	require.True(t, ok)
+	assert.True(t, attribute.Computed)
+	assert.False(t, attribute.Optional, "the service refuses every write that carries the URI")
+	assert.False(t, attribute.Required)
+}
+
+func TestNotifSubFilter_ArtifactURIKeepsStateOnlyForTheSameArtifact(t *testing.T) {
+	const uri = "vstfs:///WorkItemTracking/WorkItem/452"
+	run := func(plannedID, plannedType types.String) types.String {
+		prior := notifSubFilterTestArtifactModel()
+		prior.FilterArtifactURI = types.StringValue(uri)
+		planned := notifSubFilterTestArtifactModel()
+		planned.FilterArtifactID, planned.FilterArtifactType = plannedID, plannedType
+		planned.FilterArtifactURI = types.StringUnknown()
+		resp := &planmodifier.StringResponse{PlanValue: types.StringUnknown()}
+		notifSubArtifactURIPlanModifier{}.PlanModifyString(context.Background(), planmodifier.StringRequest{
+			Path:       path.Root("filter_artifact_uri"),
+			Plan:       tfsdk.Plan{Schema: notifSubTestSchema(t), Raw: notifSubTestRaw(t, planned)},
+			State:      tfsdk.State{Schema: notifSubTestSchema(t), Raw: notifSubTestRaw(t, prior)},
+			StateValue: prior.FilterArtifactURI, PlanValue: types.StringUnknown(),
+		}, resp)
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		return resp.PlanValue
+	}
+	assert.Equal(t, types.StringValue(uri), run(types.StringValue("452"), types.StringValue("WorkItem")), "same artifact keeps the URI")
+	assert.True(t, run(types.StringValue("999"), types.StringValue("WorkItem")).IsUnknown(), "a different artifact replaces the subscription")
+	assert.True(t, run(types.StringUnknown(), types.StringValue("WorkItem")).IsUnknown(), "an id known after apply leaves the URI unknown")
 }
 
 func TestNotifSubFilter_FilterTypeReplaceIgnoresUnknownPlan(t *testing.T) {
