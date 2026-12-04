@@ -71,6 +71,38 @@ type ContainerResourceParameters struct {
 type CreatePipelineConfigurationParameters struct {
 	// Type of configuration.
 	Type *ConfigurationType `json:"type,omitempty"`
+	// Path of the pipeline's YAML file within the repository (yaml configurations).
+	Path *string `json:"path,omitempty"`
+	// Repository that holds the pipeline's YAML file (yaml configurations).
+	Repository *ConfigurationRepository `json:"repository,omitempty"`
+}
+
+// The repository a pipeline configuration points at. Added to the fork: the upstream model carries no repository on a configuration.
+type ConfigurationRepository struct {
+	// Repository ID (a GUID for Azure Repos Git, owner/name for GitHub).
+	Id *string `json:"id,omitempty"`
+	// Repository name.
+	Name *string `json:"name,omitempty"`
+	// Full repository name (owner/name) for GitHub-style repositories.
+	FullName *string `json:"fullName,omitempty"`
+	// Repository type.
+	Type *RepositoryType `json:"type,omitempty"`
+	// Service connection that grants access to the repository.
+	Connection *ConfigurationRepositoryConnection `json:"connection,omitempty"`
+}
+
+// Reference to the service connection a pipeline configuration uses.
+type ConfigurationRepositoryConnection struct {
+	// Service endpoint ID.
+	Id *string `json:"id,omitempty"`
+}
+
+// A page of pipelines together with the token that fetches the next page. Added to the fork.
+type PipelinePage struct {
+	// Pipelines on this page.
+	Value []Pipeline
+	// Continuation token for the next page; empty on the last page.
+	ContinuationToken string
 }
 
 // Parameters to create a pipeline.
@@ -167,6 +199,10 @@ type PipelineBase struct {
 
 type PipelineConfiguration struct {
 	Type *ConfigurationType `json:"type,omitempty"`
+	// Path of the pipeline's YAML file within the repository.
+	Path *string `json:"path,omitempty"`
+	// Repository that holds the pipeline's YAML file.
+	Repository *ConfigurationRepository `json:"repository,omitempty"`
 }
 
 // A reference to a Pipeline.
@@ -222,6 +258,7 @@ type repositoryTypeValuesType struct {
 	AzureReposGit           RepositoryType
 	GitHubEnterprise        RepositoryType
 	AzureReposGitHyphenated RepositoryType
+	BitBucket               RepositoryType
 }
 
 var RepositoryTypeValues = repositoryTypeValuesType{
@@ -230,6 +267,7 @@ var RepositoryTypeValues = repositoryTypeValuesType{
 	AzureReposGit:           "azureReposGit",
 	GitHubEnterprise:        "gitHubEnterprise",
 	AzureReposGitHyphenated: "azureReposGitHyphenated",
+	BitBucket:               "bitBucket",
 }
 
 type Run struct {
