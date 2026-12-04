@@ -34,60 +34,81 @@ var (
 	notificationSubscriberSettleInterval = 2 * time.Second
 )
 
-// notificationSubscriberPatch writes the settings and waits until a read
-// reflects the object the write returned. The returned object is what state is
-// built from.
+// notificationSubscriberPatch writes the settings and waits until a read serves
+// what was written. The wait is for the values that were sent, never for the
+// write's own response: that response can itself carry the old settings. The
+// returned object is the read that matched, and state is built from it.
 func notificationSubscriberPatch(ctx context.Context, c *client.AggregatedClient, id string, params *notificationapi.NotificationSubscriberUpdateParameters) (*notificationapi.NotificationSubscriber, error) {
 	subscriberID, err := uuid.Parse(id)
 	if err != nil {
 		return nil, fmt.Errorf("invalid subscriber id %q: %w", id, err)
 	}
-	written, err := c.NotificationClient.UpdateSubscriber(ctx, notificationapi.UpdateSubscriberArgs{
+	if _, err := c.NotificationClient.UpdateSubscriber(ctx, notificationapi.UpdateSubscriberArgs{
 		SubscriberId:     &subscriberID,
 		UpdateParameters: params,
-	})
-	if err != nil {
+	}); err != nil {
 		return nil, err
 	}
-	if err := notificationSubscriberWaitFor(ctx, c, id, written); err != nil {
-		return nil, err
-	}
-	return written, nil
+	return notificationSubscriberWaitFor(ctx, c, id, params)
 }
 
-// notificationSubscriberWaitFor polls the subscriber until its delivery
-// preference and preferred email equal those of want. It stops with an error at
-// the timeout, when the context ends, or on a read error.
-func notificationSubscriberWaitFor(ctx context.Context, c *client.AggregatedClient, id string, want *notificationapi.NotificationSubscriber) error {
-	if want == nil {
-		return nil
-	}
-	wantPref := notificationSubscriberPriorOf(want)
+// notificationSubscriberWaitFor polls the subscriber until it serves every value
+// set in sent (a field left nil in sent is not compared) and returns that read.
+// It stops with an error at the timeout, when the context ends, or on a read
+// error.
+func notificationSubscriberWaitFor(ctx context.Context, c *client.AggregatedClient, id string, sent *notificationapi.NotificationSubscriberUpdateParameters) (*notificationapi.NotificationSubscriber, error) {
 	deadline := time.Now().Add(notificationSubscriberSettleTimeout)
 	for {
 		got, err := notificationSubscriberGet(ctx, c, id)
 		if err != nil {
-			return fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, err)
+			return nil, fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, err)
 		}
-		if notificationSubscriberPriorOf(got) == wantPref {
-			return nil
+		if notificationSubscriberServes(got, sent) {
+			return got, nil
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("subscriber %s still serves delivery preference %q and email %q after %s; the write returned %q and %q",
-				id, notificationSubscriberPriorOf(got).DeliveryPreference, notificationSubscriberPriorOf(got).PreferredEmailAddress,
-				notificationSubscriberSettleTimeout, wantPref.DeliveryPreference, wantPref.PreferredEmailAddress)
+			have := notificationSubscriberPriorOf(got)
+			return nil, fmt.Errorf("subscriber %s still serves delivery preference %q and email %q after %s; the write sent %s",
+				id, have.DeliveryPreference, have.PreferredEmailAddress,
+				notificationSubscriberSettleTimeout, notificationSubscriberDescribeSent(sent))
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, ctx.Err())
+			return nil, fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, ctx.Err())
 		case <-time.After(notificationSubscriberSettleInterval):
 		}
 	}
 }
 
+// notificationSubscriberServes reports whether s carries every value set in sent.
+func notificationSubscriberServes(s *notificationapi.NotificationSubscriber, sent *notificationapi.NotificationSubscriberUpdateParameters) bool {
+	if sent == nil {
+		return true
+	}
+	if sent.DeliveryPreference != nil && !notificationSubscriberPreferenceIs(s, string(*sent.DeliveryPreference)) {
+		return false
+	}
+	if sent.PreferredEmailAddress != nil && !notificationSubscriberEmailIs(s, *sent.PreferredEmailAddress) {
+		return false
+	}
+	return true
+}
+
+func notificationSubscriberDescribeSent(sent *notificationapi.NotificationSubscriberUpdateParameters) string {
+	pref, email := "(unchanged)", "(unchanged)"
+	if sent.DeliveryPreference != nil {
+		pref = fmt.Sprintf("%q", string(*sent.DeliveryPreference))
+	}
+	if sent.PreferredEmailAddress != nil {
+		email = fmt.Sprintf("%q", *sent.PreferredEmailAddress)
+	}
+	return fmt.Sprintf("delivery preference %s and email %s", pref, email)
+}
+
 // notificationSubscriberCreate adopts the subscriber: it records the settings
 // found, applies the configured ones and returns state built from the write's
-// own response (the service can serve a stale read straight after a write).
+// own settled read (the service can serve a stale read straight after a write,
+// and a stale write response).
 func notificationSubscriberCreate(ctx context.Context, c *client.AggregatedClient, plan *notificationSubscriberModel) (notificationSubscriberPrior, *notificationSubscriberModel, error) {
 	id := plan.SubscriberID.ValueString()
 	current, err := notificationSubscriberGet(ctx, c, id)
@@ -109,7 +130,7 @@ func notificationSubscriberCreate(ctx context.Context, c *client.AggregatedClien
 }
 
 // notificationSubscriberUpdate sends only the attributes that differ from the
-// current service values and returns state built from the PATCH response.
+// current service values and returns state built from the read that served the write.
 func notificationSubscriberUpdate(ctx context.Context, c *client.AggregatedClient, id string, plan notificationSubscriberModel) (*notificationSubscriberModel, error) {
 	current, err := notificationSubscriberGet(ctx, c, id)
 	if err != nil {

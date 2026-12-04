@@ -165,6 +165,28 @@ func TestNotificationSubscriberCreate_StateFromWriteResponse(t *testing.T) {
 	assert.Equal(t, "a@b.c", state.PreferredEmailAddress.ValueString())
 }
 
+// The write's own response can carry the old settings: the wait must be for the
+// values that were sent, and state must come from the read that served them.
+func TestNotificationSubscriberCreate_StaleWriteResponse(t *testing.T) {
+	notificationSubscriberTestFastSettle(t, time.Minute)
+	c, mock := notificationSubscriberTestClient(t)
+	stale := notificationSubscriberTestObject("eachMember", "", "isTeam")
+	fresh := notificationSubscriberTestObject("noDelivery", "a@b.c", "isTeam")
+
+	gomock.InOrder(
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).Times(1),
+		mock.EXPECT().UpdateSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).Times(1),
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).Times(1),
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(fresh, nil).Times(1),
+	)
+
+	_, state, err := notificationSubscriberCreate(context.Background(), c,
+		notificationSubscriberTestPlan(types.StringValue("noDelivery"), types.StringValue("a@b.c")))
+	require.NoError(t, err)
+	assert.Equal(t, "noDelivery", state.DeliveryPreference.ValueString())
+	assert.Equal(t, "a@b.c", state.PreferredEmailAddress.ValueString())
+}
+
 func TestNotificationSubscriberCreate_NothingConfiguredOnlyAdopts(t *testing.T) {
 	c, mock := notificationSubscriberTestClient(t)
 	mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(notificationSubscriberTestObject("eachMember", "", "isTeam"), nil).Times(1)
@@ -215,14 +237,16 @@ func TestNotificationSubscriberUpdate_StateFromWriteResponse(t *testing.T) {
 // ── settle ────────────────────────────────────────────────────────────────────
 
 func TestNotificationSubscriberWaitFor(t *testing.T) {
-	want := notificationSubscriberTestObject("noDelivery", "a@b.c", "")
+	noDelivery := notificationapi.NotificationSubscriberDeliveryPreferenceValues.NoDelivery
+	email := "a@b.c"
+	want := &notificationapi.NotificationSubscriberUpdateParameters{DeliveryPreference: &noDelivery, PreferredEmailAddress: &email}
 	stale := notificationSubscriberTestObject("eachMember", "", "")
 
 	t.Run("times out with both values in the error", func(t *testing.T) {
 		notificationSubscriberTestFastSettle(t, 20*time.Millisecond)
 		c, mock := notificationSubscriberTestClient(t)
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).MinTimes(1)
-		err := notificationSubscriberWaitFor(context.Background(), c, notificationSubscriberTestID, want)
+		_, err := notificationSubscriberWaitFor(context.Background(), c, notificationSubscriberTestID, want)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "eachMember")
 		assert.Contains(t, err.Error(), "noDelivery")
@@ -233,14 +257,35 @@ func TestNotificationSubscriberWaitFor(t *testing.T) {
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).AnyTimes()
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		err := notificationSubscriberWaitFor(ctx, c, notificationSubscriberTestID, want)
+		_, err := notificationSubscriberWaitFor(ctx, c, notificationSubscriberTestID, want)
 		require.ErrorIs(t, err, context.Canceled)
 	})
 	t.Run("a read error stops the wait", func(t *testing.T) {
 		notificationSubscriberTestFastSettle(t, time.Minute)
 		c, mock := notificationSubscriberTestClient(t)
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(nil, notificationSubscriberTestErr(http.StatusForbidden, "")).Times(1)
-		require.Error(t, notificationSubscriberWaitFor(context.Background(), c, notificationSubscriberTestID, want))
+		_, err := notificationSubscriberWaitFor(context.Background(), c, notificationSubscriberTestID, want)
+		require.Error(t, err)
+	})
+	t.Run("returns the read that served the written values", func(t *testing.T) {
+		notificationSubscriberTestFastSettle(t, time.Minute)
+		c, mock := notificationSubscriberTestClient(t)
+		fresh := notificationSubscriberTestObject("noDelivery", "a@b.c", "isTeam")
+		gomock.InOrder(
+			mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).Times(2),
+			mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(fresh, nil).Times(1),
+		)
+		got, err := notificationSubscriberWaitFor(context.Background(), c, notificationSubscriberTestID, want)
+		require.NoError(t, err)
+		assert.Same(t, fresh, got)
+	})
+	t.Run("only the values that were sent are compared", func(t *testing.T) {
+		notificationSubscriberTestFastSettle(t, time.Minute)
+		c, mock := notificationSubscriberTestClient(t)
+		onlyPref := &notificationapi.NotificationSubscriberUpdateParameters{DeliveryPreference: &noDelivery}
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(notificationSubscriberTestObject("noDelivery", "other@b.c", ""), nil).Times(1)
+		_, err := notificationSubscriberWaitFor(context.Background(), c, notificationSubscriberTestID, onlyPref)
+		require.NoError(t, err)
 	})
 }
 
@@ -267,6 +312,29 @@ func TestNotificationSubscriberRestore(t *testing.T) {
 		)
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(notificationSubscriberTestObject("eachMember", "", ""), nil)
 		require.NoError(t, notificationSubscriberRestore(context.Background(), c, state, prior))
+	})
+	t.Run("a stale write response does not end the wait", func(t *testing.T) {
+		notificationSubscriberTestFastSettle(t, time.Minute)
+		c, mock := notificationSubscriberTestClient(t)
+		changed := notificationSubscriberTestObject("preferredEmailAddress", "a@b.c", "")
+		restored := notificationSubscriberTestObject("eachMember", "", "")
+		gomock.InOrder(
+			mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(changed, nil).Times(1),
+			mock.EXPECT().UpdateSubscriber(gomock.Any(), gomock.Any()).Return(changed, nil).Times(1),
+			mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(changed, nil).Times(2),
+			mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(restored, nil).Times(1),
+		)
+		require.NoError(t, notificationSubscriberRestore(context.Background(), c, state, prior))
+	})
+	t.Run("never serving the restored values is an error", func(t *testing.T) {
+		notificationSubscriberTestFastSettle(t, 20*time.Millisecond)
+		c, mock := notificationSubscriberTestClient(t)
+		changed := notificationSubscriberTestObject("preferredEmailAddress", "a@b.c", "")
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(changed, nil).MinTimes(2)
+		mock.EXPECT().UpdateSubscriber(gomock.Any(), gomock.Any()).Return(changed, nil).Times(1)
+		err := notificationSubscriberRestore(context.Background(), c, state, prior)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "preferredEmailAddress")
 	})
 	t.Run("already restored sends nothing", func(t *testing.T) {
 		c, mock := notificationSubscriberTestClient(t)

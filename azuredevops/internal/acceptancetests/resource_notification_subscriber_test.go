@@ -127,13 +127,27 @@ func notificationSubscriberFromState(s *terraform.State, tfNode string) (*notifi
 	return clients.NotificationClient.GetSubscriber(clients.Ctx, notificationapi.GetSubscriberArgs{SubscriberId: &id})
 }
 
-func checkNotificationSubscriberOnService(tfNode, preference, email string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
+// notificationSubscriberAccEventuallyServes re-reads the subscriber behind the
+// named state node until the service serves the wanted settings, and returns the
+// last read. The service is eventually consistent after a write, so a check that
+// looks once fails at random; one that never sees the wanted settings still fails.
+func notificationSubscriberAccEventuallyServes(s *terraform.State, tfNode, preference, email string) (*notificationapi.NotificationSubscriber, error) {
+	var last *notificationapi.NotificationSubscriber
+	err := testutils.EventuallyGone(func() error {
 		sub, err := notificationSubscriberFromState(s, tfNode)
 		if err != nil {
 			return err
 		}
-		if err := checkNotificationSubscriberValues(sub, preference, email); err != nil {
+		last = sub
+		return checkNotificationSubscriberValues(sub, preference, email)
+	})
+	return last, err
+}
+
+func checkNotificationSubscriberOnService(tfNode, preference, email string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		sub, err := notificationSubscriberAccEventuallyServes(s, tfNode, preference, email)
+		if err != nil {
 			return err
 		}
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
@@ -147,11 +161,8 @@ func checkNotificationSubscriberOnService(tfNode, preference, email string) reso
 // a betterado_team node, which carries the id of the team identity.
 func checkNotificationSubscriberTeamSettings(teamNode, preference, email string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		sub, err := notificationSubscriberFromState(s, teamNode)
-		if err != nil {
-			return err
-		}
-		return checkNotificationSubscriberValues(sub, preference, email)
+		_, err := notificationSubscriberAccEventuallyServes(s, teamNode, preference, email)
+		return err
 	}
 }
 
