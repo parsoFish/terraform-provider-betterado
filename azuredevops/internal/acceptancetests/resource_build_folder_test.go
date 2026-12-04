@@ -1,3 +1,5 @@
+//go:build (all || resource_build_folder) && !exclude_resource_build_folder
+
 package acceptancetests
 
 import (
@@ -11,21 +13,21 @@ import (
 )
 
 func TestAccBuildFolder_basic(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	name := testutils.GenerateResourceName()
+	path := `\test folder ` + name
 
 	tfNode := "betterado_build_folder.test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             checkBuildFolderFrameworkDestroyed(),
 		Steps: []resource.TestStep{
 			{
-				Config: buildFolderBasic(projectName, "\\\\test folder", "Acceptance Test Folder"),
+				Config: buildFolderBasic(path, "Acceptance Test Folder"),
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckProjectExists(projectName),
 					resource.TestCheckResourceAttrSet(tfNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfNode, "path"),
-					resource.TestCheckResourceAttrSet(tfNode, "description"),
+					resource.TestCheckResourceAttr(tfNode, "path", path),
+					resource.TestCheckResourceAttr(tfNode, "description", "Acceptance Test Folder"),
 				),
 			},
 			{
@@ -39,19 +41,20 @@ func TestAccBuildFolder_basic(t *testing.T) {
 }
 
 func TestAccBuildFolder_update(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	name := testutils.GenerateResourceName()
+	path := `\test folder ` + name
+	updatedPath := path + ` update`
 
 	tfNode := "betterado_build_folder.test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             checkBuildFolderFrameworkDestroyed(),
 		Steps: []resource.TestStep{
 			{
-				Config: buildFolderBasic(projectName, "\\\\test folder", "Acceptance Test Folder"),
+				Config: buildFolderBasic(path, "Acceptance Test Folder"),
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckProjectExists(projectName),
-					resource.TestCheckResourceAttr(tfNode, "path", `\test folder`),
+					resource.TestCheckResourceAttr(tfNode, "path", path),
 				),
 			},
 			{
@@ -61,10 +64,9 @@ func TestAccBuildFolder_update(t *testing.T) {
 				ImportStateVerify: true,
 			},
 			{
-				Config: buildFolderBasic(projectName, "\\\\test folderupdate", "Acceptance Test Folder"),
+				Config: buildFolderBasic(updatedPath, "Acceptance Test Folder"),
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckProjectExists(projectName),
-					resource.TestCheckResourceAttr(tfNode, "path", `\test folderupdate`),
+					resource.TestCheckResourceAttr(tfNode, "path", updatedPath),
 				),
 			},
 			{
@@ -74,10 +76,9 @@ func TestAccBuildFolder_update(t *testing.T) {
 				ImportStateVerify: true,
 			},
 			{
-				Config: buildFolderBasic(projectName, "\\\\test folder", "Acceptance Test Folder"),
+				Config: buildFolderBasic(path, "Acceptance Test Folder"),
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckProjectExists(projectName),
-					resource.TestCheckResourceAttr(tfNode, "path", `\test folder`),
+					resource.TestCheckResourceAttr(tfNode, "path", path),
 				),
 			},
 			{
@@ -91,18 +92,16 @@ func TestAccBuildFolder_update(t *testing.T) {
 }
 
 func TestAccBuildFolder_requiresImportErrorStep(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	name := testutils.GenerateResourceName()
+	path := `\test folder ` + name
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             checkBuildFolderFrameworkDestroyed(),
 		Steps: []resource.TestStep{
 			{
-				Config: buildFolderBasic(projectName, "\\\\test folder", "Acceptance Test Folder"),
-				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckProjectExists(projectName),
-				),
+				Config: buildFolderBasic(path, "Acceptance Test Folder"),
 			},
 			{
 				ResourceName:      "betterado_build_folder.test",
@@ -111,16 +110,17 @@ func TestAccBuildFolder_requiresImportErrorStep(t *testing.T) {
 				ImportStateVerify: true,
 			},
 			{
-				Config:      buildFolderRequiresImport(projectName, "\\\\test folder", "Acceptance Test Folder"),
-				ExpectError: buildFolderRequiresImportError(`\\test folder\\`, projectName),
+				Config:      buildFolderRequiresImport(path, "Acceptance Test Folder"),
+				ExpectError: buildFolderRequiresImportError(),
 			},
 		},
 	})
 }
 
-func buildFolderRequiresImportError(resourceName, projectName string) *regexp.Regexp {
-	message := `failed creating resource Build Folder, Folder %[1]s already exists for project %[2]s.`
-	return regexp.MustCompile(fmt.Sprintf(message, resourceName, projectName))
+// buildFolderRequiresImportError matches the service's refusal to create a folder
+// that already exists, which the resource returns as its create error.
+func buildFolderRequiresImportError() *regexp.Regexp {
+	return regexp.MustCompile(`Folder .+ already exists for project`)
 }
 
 func importBuildFolderID(resName string) func(state *terraform.State) (string, error) {
@@ -132,26 +132,18 @@ func importBuildFolderID(resName string) func(state *terraform.State) (string, e
 	}
 }
 
-func buildFolderBasic(projectName, path, description string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "project" {
-  name               = "%[1]s"
-  description        = "%[1]s-description"
-  visibility         = "private"
-  version_control    = "Git"
-  work_item_template = "Agile"
-}
-
+func buildFolderBasic(path, description string) string {
+	return buildFolderStandingProject + fmt.Sprintf(`
 resource "betterado_build_folder" "test" {
-  project_id  = betterado_project.project.id
-  path        = "%[2]s"
-  description = "%[3]s"
+  project_id  = data.betterado_project.project.id
+  path        = %[1]q
+  description = %[2]q
 }
-`, projectName, path, description)
+`, path, description)
 }
 
-func buildFolderRequiresImport(projectName, path, description string) string {
-	basicConfig := buildFolderBasic(projectName, path, description)
+func buildFolderRequiresImport(path, description string) string {
+	basicConfig := buildFolderBasic(path, description)
 	return fmt.Sprintf(`
 
 
