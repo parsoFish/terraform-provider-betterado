@@ -429,6 +429,8 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		core.NewProjectFeaturesResource,
 		core.NewProjectPipelineSettingsResource,
 		core.NewProjectTagsResource,
+		core.NewConnectedServiceResource,
+		core.NewProjectAvatarResource,
 		core.NewTeamResource,
 		core.NewTeamAdministratorsResource,
 		core.NewTeamMembersResource,
