@@ -29,6 +29,9 @@ FEATURES:
 * **New Data Source:** `betterado_workitemtrackingprocess_states` reads the states, system states included, of a work item type in a process.
 * **New Data Source:** `betterado_workitemtrackingprocess_process_field` reads one field of a process's field catalogue by reference name.
 * betterado_group can be imported by descriptor.
+* data betterado_variable_group: look a group up by `variable_group_id` as an alternative to `name` (exactly one is required).
+* resource/betterado_agent_pool: new optional `agent_cloud_id`, `auto_size`, `options` and `metadata` arguments and computed `owner`, `created_by`, `created_on`, `is_hosted`, `is_legacy`, `size`, `target_size`, `scope` and `properties` attributes.
+* data source/betterado_agent_pool: look a pool up by `pool_id` as well as by `name`, and return `agent_cloud_id`, `auto_size`, `options`, `owner`, `created_by`, `created_on`, `is_hosted`, `is_legacy`, `size`, `target_size`, `scope` and `properties`.
 
 ENHANCEMENTS:
 
@@ -56,6 +59,14 @@ ENHANCEMENTS:
 * betterado_group gains member_of (parent groups joined at creation and reconciled on update; only the listed parents are managed), is_deleted, and now accepts a chosen group_id (storage key) and descriptor at creation.
 * betterado_group validates scope as a UUID, group_id as a UUID and descriptor as a well-formed group descriptor at plan time.
 * data betterado_group exposes description, mail, domain, principal_name, subject_kind and is_deleted, and finds a group by descriptor, group_id or origin_id as well as by name.
+* `betterado_agent_queue`: new `authorize_pipelines` argument authorizes all pipelines to use the queue at creation and can be changed in place; it tracks the current setting when omitted.
+* `betterado_agent_queue`: new computed attributes `pool_name`, `pool_is_hosted`, `pool_is_legacy`, `pool_type`, `pool_options`, `pool_scope` and `pool_size` describing the backing agent pool.
+* `data.betterado_agent_queue`: new `queue_id` argument to look a queue up by id, and new computed `pool_name`, `pool_is_hosted`, `pool_is_legacy`, `pool_type`, `pool_options`, `pool_scope` and `pool_size` attributes.
+* betterado_variable_group: new `variable[].is_read_only` attribute, and computed `type`, `is_shared`, `created_by`, `created_on`, `modified_by`, `modified_on` and `key_vault[].last_refreshed_on`; the data source exposes the same.
+* `betterado_environment` resource and data source: new computed attributes `created_by`, `created_on`, `last_modified_by`, `last_modified_on` and `resources` (the resources registered in the environment, with id, name, type and tags).
+* `betterado_environment` resource: `project_id` must be a UUID and `name` is validated against the Azure DevOps environment-name rules at plan time.
+* `betterado_environment` data source: exactly one of `environment_id` and `name` must be set, `project_id` must be a UUID and `name` must not be blank; previously a missing or doubled lookup key returned an arbitrary environment.
+* resource/betterado_agent_pool: `name` rejects blank values and `pool_type` is validated against automation and deployment.
 
 BUG FIXES:
 
@@ -93,6 +104,15 @@ BUG FIXES:
 * betterado_group reports a failed storage key lookup instead of silently storing a null group_id.
 * renaming or re-describing a betterado_group updates it in place (computed origin_id and mail no longer force a replacement), and the write waits until the Graph service serves the new values consistently.
 * the betterado_group and betterado_groups data sources no longer panic on a group without a domain or display name, and organisation-scope lookups find Entra and AD groups.
+* `betterado_agent_queue`: `name` and `agent_pool_id` are now validated as mutually exclusive and one is required; previously both set gave an inconsistent result after apply and neither sent an empty name to the API.
+* data betterado_variable_group: `allow_access` now reflects the group's pipeline authorisation instead of always being false.
+* data betterado_variable_group: a `name` lookup now matches the exact name and fails when no group, or more than one group, has it instead of silently returning the first wildcard hit.
+* betterado_variable_group: updating a group that was shared with other projects no longer drops those project references.
+* betterado_variable_group: a failed removal of the pipeline authorisation during delete is reported as a warning instead of being discarded.
+* betterado_variable_group: plan-time validation restored: `project_id` and `key_vault.service_endpoint_id` must be UUIDs, `name` and `key_vault.name` must not be blank, at least one `variable`, at most one `key_vault`, `value`/`secret_value`/`is_secret` cannot be combined with `key_vault` or with each other.
+* data betterado_variable_group: `project_id` must be a UUID and `name` must not be blank.
+* resource/betterado_agent_pool: `pool_type = "Automation"` (the documented spelling) no longer fails with an inconsistent-result error after apply or plans a replacement on every run.
+* resource/betterado_agent_pool: apply waits until the service reports the written `name`, `options`, `auto_size` and `metadata`, so a lagging read no longer fails with an inconsistent-result error.
 
 ## 2.0.1 (2026-07-11)
 
