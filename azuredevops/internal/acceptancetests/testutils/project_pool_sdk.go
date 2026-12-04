@@ -40,7 +40,11 @@ func (a *sdkPoolAPI) ListDeleted(ctx context.Context) ([]poolProject, error) {
 			if ref.Id == nil || ref.Name == nil {
 				continue
 			}
-			out = append(out, poolProject{ID: *ref.Id, Name: *ref.Name})
+			project := poolProject{ID: *ref.Id, Name: *ref.Name}
+			if ref.LastUpdateTime != nil {
+				project.LastUpdate = ref.LastUpdateTime.Time
+			}
+			out = append(out, project)
 		}
 		if resp.ContinuationToken == "" {
 			return out, nil
@@ -133,4 +137,21 @@ func (a *sdkPoolAPI) ListTeams(ctx context.Context, projectID uuid.UUID) ([]pool
 		}
 	}
 	return nil, fmt.Errorf("the team list did not end after %d pages", poolMaxListPages)
+}
+
+func (a *sdkPoolAPI) RestoreOnly(ctx context.Context, id uuid.UUID) error {
+	state := core.ProjectStateValues.WellFormed
+	_, err := a.client.CoreClient.UpdateProject(ctx, core.UpdateProjectArgs{
+		ProjectId:     &id,
+		ProjectUpdate: &core.TeamProject{State: &state},
+	})
+	return err
+}
+
+func (a *sdkPoolAPI) RenameProject(ctx context.Context, id uuid.UUID, name string) error {
+	_, err := a.client.CoreClient.UpdateProject(ctx, core.UpdateProjectArgs{
+		ProjectId:     &id,
+		ProjectUpdate: &core.TeamProject{Name: &name},
+	})
+	return err
 }
