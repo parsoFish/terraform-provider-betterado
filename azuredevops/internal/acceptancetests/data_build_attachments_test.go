@@ -4,7 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
-	"regexp"
+	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -15,49 +15,62 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// build04AccAttachmentType is the attachment type that pipeline runs upload their markdown summaries as.
-const build04AccAttachmentType = "Distributedtask.Core.Summary"
+func hclBuildAttachmentsDataSource(repoName, pipelineName string) string {
+	return build04AccRunHCL(repoName, pipelineName) + fmt.Sprintf(`
+data "betterado_build" "latest" {
+  project_id = data.betterado_project.fixture.id
+  definition = betterado_build_definition.run.id
+}
 
-func hclBuildAttachmentsDataSource(buildID int) string {
-	return build04AccProjectHCL() + fmt.Sprintf(`
 data "betterado_build_attachments" "test" {
   project_id = data.betterado_project.fixture.id
-  build_id   = %d
+  build_id   = data.betterado_build.latest.build_id
   type       = %q
 }
 
 data "betterado_build_attachments" "none" {
   project_id = data.betterado_project.fixture.id
-  build_id   = %[1]d
+  build_id   = data.betterado_build.latest.build_id
   type       = "test-acc-no-such-type"
 }
-`, buildID, build04AccAttachmentType)
+`, build04AccAttachmentType)
 }
 
-// TestAccBuildAttachmentsDataSource_basic reads the attachments of a completed run of the fixture
-// project by type, and checks them against the service's own answer. A type no task uploaded reads
-// as an empty list.
+// TestAccBuildAttachmentsDataSource_basic creates a repository and a pipeline on it that uploads
+// one attachment to its run, waits for the completed run, and reads the attachments of that run by
+// type: the one the pipeline uploaded, checked against the service's own answer, and a type no task
+// uploaded, which reads as an empty list.
 func TestAccBuildAttachmentsDataSource_basic(t *testing.T) {
-	runs := build04AccCompletedRuns(t)
-	buildID := *runs[0].Id
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("TF_ACC not set")
+	}
+	repo, pipeline := testutils.GenerateResourceName(), testutils.GenerateResourceName()
+	var run build04AccRun
 	ds := "data.betterado_build_attachments.test"
 	none := "data.betterado_build_attachments.none"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkBuild04AccRunFixtureDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclBuildAttachmentsDataSource(buildID),
+				Config: build04AccRunHCL(repo, pipeline),
+				Check:  build04AccAwaitRun(&run),
+			},
+			{
+				Config: hclBuildAttachmentsDataSource(repo, pipeline),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestMatchResourceAttr(ds, "id", regexp.MustCompile(fmt.Sprintf(`/%d/%s$`, buildID, regexp.QuoteMeta(build04AccAttachmentType)))),
-					resource.TestCheckResourceAttrSet(ds, "attachments.#"),
+					resource.TestCheckResourceAttrSet(ds, "id"),
+					resource.TestCheckResourceAttr(ds, "attachments.#", "1"),
+					resource.TestCheckResourceAttr(ds, "attachments.0.name", build04AccAttachmentName),
+					resource.TestCheckResourceAttrSet(ds, "attachments.0.url"),
 					resource.TestCheckResourceAttr(none, "attachments.#", "0"),
-					checkBuildAttachmentsMatchAPI(ds, buildID),
+					checkBuildAttachmentsMatchAPI(ds, &run),
 				),
 			},
 			{
-				Config:             hclBuildAttachmentsDataSource(buildID),
+				Config:             hclBuildAttachmentsDataSource(repo, pipeline),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -65,25 +78,26 @@ func TestAccBuildAttachmentsDataSource_basic(t *testing.T) {
 	})
 }
 
-func checkBuildAttachmentsMatchAPI(tfNode string, buildID int) resource.TestCheckFunc {
+func checkBuildAttachmentsMatchAPI(tfNode string, run *build04AccRun) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		clients, err := testutils.GetDirectClient()
 		if err != nil {
 			return err
 		}
 		list, err := clients.BuildClient.GetAttachments(clients.Ctx, build.GetAttachmentsArgs{
-			Project: converter.String(SharedFixtureProjectName), BuildId: converter.Int(buildID), Type: converter.String(build04AccAttachmentType),
+			Project: converter.String(SharedFixtureProjectName), BuildId: converter.Int(run.BuildID), Type: converter.String(build04AccAttachmentType),
 		})
 		if err != nil {
-			return fmt.Errorf("reading the attachments of build %d: %w", buildID, err)
+			return fmt.Errorf("reading the attachments of build %d: %w", run.BuildID, err)
 		}
 		_ = testutils.CaptureLiveEvidence("acceptance-data-build-attachments",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d/attachments/%s?api-version=7.1-preview.2", build04AccOrgURL(), SharedFixtureProjectName, buildID, build04AccAttachmentType), list)
-		checks := []resource.TestCheckFunc{resource.TestCheckResourceAttr(tfNode, "attachments.#", fmt.Sprint(len(*list)))}
+			fmt.Sprintf("%s/%s/_apis/build/builds/%d/attachments/%s?api-version=7.1-preview.2", build04AccOrgURL(), SharedFixtureProjectName, run.BuildID, build04AccAttachmentType), list)
+		checks := []resource.TestCheckFunc{
+			resource.TestCheckResourceAttr(tfNode, "attachments.#", fmt.Sprint(len(*list))),
+			resource.TestCheckResourceAttr(tfNode, "id", fmt.Sprintf("%s/%d/%s", s.RootModule().Resources["data.betterado_project.fixture"].Primary.ID, run.BuildID, build04AccAttachmentType)),
+		}
 		for i, a := range *list {
-			checks = append(checks,
-				resource.TestCheckResourceAttr(tfNode, fmt.Sprintf("attachments.%d.name", i), *a.Name),
-				resource.TestCheckResourceAttrSet(tfNode, fmt.Sprintf("attachments.%d.url", i)))
+			checks = append(checks, resource.TestCheckResourceAttr(tfNode, fmt.Sprintf("attachments.%d.name", i), *a.Name))
 		}
 		return resource.ComposeTestCheckFunc(checks...)(s)
 	}
