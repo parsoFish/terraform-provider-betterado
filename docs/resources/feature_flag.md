@@ -3,12 +3,12 @@
 page_title: "betterado_feature_flag Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages the explicit state of an Azure DevOps feature flag (Feature Management) for a project, or for the whole organization when scope_name and scope_value are omitted. Destroying the resource resets the feature to its default ("undefined").
 ---
 
 # betterado_feature_flag (Resource)
 
-
+Manages the explicit state of an Azure DevOps feature flag (Feature Management) for a project, or for the whole organization when scope_name and scope_value are omitted. Destroying the resource resets the feature to its default ("undefined").
 
 ## Example Usage
 
@@ -17,11 +17,21 @@ data "betterado_project" "example" {
   name = "MyProject"
 }
 
+# Project scope: the state of a feature for one project.
 resource "betterado_feature_flag" "example" {
   feature_id  = "ms.vss-work.agile"
   scope_name  = "project"
   scope_value = data.betterado_project.example.id
   state       = "enabled"
+
+  change_reason      = "Enabled by Terraform"
+  change_reason_code = "terraform"
+}
+
+# Organization scope: omit scope_name and scope_value.
+resource "betterado_feature_flag" "organization" {
+  feature_id = "ms.vss-web.additional-preview-themes-feature"
+  state      = "enabled"
 }
 ```
 
@@ -31,14 +41,29 @@ resource "betterado_feature_flag" "example" {
 ### Required
 
 - `feature_id` (String) The full contribution id of the feature (e.g. "ms.vss-work.agile").
-- `scope_name` (String) The setting scope name (e.g. "project", "host").
-- `scope_value` (String) The scope value (project ID for project-scope; empty string for host-scope).
 - `state` (String) The desired feature state. Must be "enabled" or "disabled".
 
 ### Optional
 
-- `reason` (String) Reason for the feature state.
+- `change_reason` (String) Free-text reason for the change, recorded by the service when the state is set. Not returned by the API, so it is not read back or imported.
+- `change_reason_code` (String) Short reason code for the change, recorded by the service when the state is set. Not returned by the API, so it is not read back or imported.
+- `scope_name` (String) The setting scope name. The only named scope is "project". Omit together with scope_value to manage the organization-wide state.
+- `scope_value` (String) The scope value: the project id (UUID) when scope_name is "project". Omit together with scope_name to manage the organization-wide state.
 
 ### Read-Only
 
+- `id` (String) The resource id: "<feature_id>/<scope_name>/<scope_value>" for a project feature, "<feature_id>" for the organization-wide state.
 - `overridden` (Boolean) Whether the feature state has been set by an override rule.
+- `reason` (String) Reason the service reports for the feature state (output only).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Project scope: <feature_id>/<scope_name>/<scope_value>
+terraform import betterado_feature_flag.example ms.vss-work.agile/project/00000000-0000-0000-0000-000000000000
+
+# Organization scope: <feature_id>
+terraform import betterado_feature_flag.organization ms.vss-web.additional-preview-themes-feature
+```
