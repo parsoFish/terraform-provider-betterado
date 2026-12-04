@@ -3,6 +3,8 @@ package taskagent
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
@@ -26,13 +28,15 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			// ── Top-level scalars ──────────────────────────────────────────
 			"project_id": schema.StringAttribute{
-				Required: true,
+				Required:   true,
+				Validators: []validator.String{taskGroupUUIDString()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
 			},
 			"name": schema.StringAttribute{
-				Required: true,
+				Required:   true,
+				Validators: []validator.String{taskGroupNotBlank()},
 			},
 			"friendly_name": schema.StringAttribute{
 				Required:   true,
@@ -168,12 +172,13 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"version": schema.ListNestedAttribute{
 				Optional:      true,
 				Computed:      true,
+				Validators:    []validator.List{listvalidator.SizeBetween(1, 1)},
 				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"major": schema.Int64Attribute{Required: true},
-						"minor": schema.Int64Attribute{Required: true},
-						"patch": schema.Int64Attribute{Required: true},
+						"major": schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(0)}},
+						"minor": schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(0)}},
+						"patch": schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(0)}},
 						"is_test": schema.BoolAttribute{
 							Optional: true,
 							Computed: true,
@@ -261,12 +266,13 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			// ── Nested: task ──────────────────────────────────────────────
 			"task": schema.ListNestedAttribute{
-				Required: true,
+				Required:   true,
+				Validators: []validator.List{listvalidator.SizeAtLeast(1)},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"display_name": schema.StringAttribute{Required: true},
-						"task_id":      schema.StringAttribute{Required: true},
-						"task_version": schema.StringAttribute{Required: true},
+						"display_name": schema.StringAttribute{Required: true, Validators: []validator.String{taskGroupNotBlank()}},
+						"task_id":      schema.StringAttribute{Required: true, Validators: []validator.String{taskGroupUUIDString()}},
+						"task_version": schema.StringAttribute{Required: true, Validators: []validator.String{taskGroupNotBlank()}},
 						"task_definition_type": schema.StringAttribute{
 							Optional: true,
 							Computed: true,

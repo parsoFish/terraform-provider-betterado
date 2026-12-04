@@ -86,6 +86,7 @@ func (d *TaskGroupDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project the task group belongs to.",
+				Validators:  []validator.String{taskGroupUUIDString()},
 			},
 			"name": schema.StringAttribute{
 				Computed:    true,
