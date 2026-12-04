@@ -15,13 +15,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointGitHubResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointGitHubResource)(nil)
+	_ resource.Resource                   = (*ServiceEndpointGitHubResource)(nil)
+	_ resource.ResourceWithConfigure      = (*ServiceEndpointGitHubResource)(nil)
+	_ resource.ResourceWithImportState    = (*ServiceEndpointGitHubResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*ServiceEndpointGitHubResource)(nil)
 )
 
 // ── local plan modifier + default helpers ─────────────────────────────────────
@@ -152,12 +155,30 @@ func (r *ServiceEndpointGitHubResource) Schema(_ context.Context, _ resource.Sch
 					stringvalidator.ConflictsWith(path.MatchRoot("personal_access_token")),
 				},
 			},
+			// GitHub App (Azure Pipelines) authentication: scheme InstallationToken
+			"installation_name": schema.StringAttribute{
+				Optional:    true,
+				Description: "The name of the GitHub account the Azure Pipelines GitHub App is installed on. Selects GitHub App (InstallationToken) authentication.",
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+					stringvalidator.ConflictsWith(
+						path.MatchRoot("personal_access_token"),
+						path.MatchRoot("oauth_configuration_id"),
+					),
+				},
+			},
+			"app_configuration_id": schema.StringAttribute{
+				Optional:    true,
+				Description: "The authentication configuration ID of the GitHub App installation. Only valid together with installation_name.",
+				Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
+			},
 			"authorization": schema.MapAttribute{
 				Computed:    true,
 				ElementType: types.StringType,
 				Description: "Specifies the authorization scheme.",
 			},
 		},
+		Blocks: seGitHubAuthBlocks(),
 	}
 }
 
@@ -187,29 +208,35 @@ type serviceEndpointGitHubModel struct {
 	Description          types.String `tfsdk:"description"`
 	PersonalAccessToken  types.String `tfsdk:"personal_access_token"`
 	OAuthConfigurationID types.String `tfsdk:"oauth_configuration_id"`
+	InstallationName     types.String `tfsdk:"installation_name"`
+	AppConfigurationID   types.String `tfsdk:"app_configuration_id"`
 	Authorization        types.Map    `tfsdk:"authorization"`
+
+	AuthPersonal []seGitHubAuthPersonalModel `tfsdk:"auth_personal"`
+	AuthOAuth    []seGitHubAuthOAuthModel    `tfsdk:"auth_oauth"`
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project>/<endpoint id>"; the
+// project may be given as ID or name. The token is never returned by the
+// API, so an imported endpoint has none in state: Read fills in the rest.
+func (r *ServiceEndpointGitHubResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 // ── Create ────────────────────────────────────────────────────────────────────
 
-func (r *ServiceEndpointGitHubResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
+// seGitHubEndpoint builds the API object for a plan. id is nil on create.
+func seGitHubEndpoint(plan serviceEndpointGitHubModel, id *uuid.UUID, projectID uuid.UUID) (*serviceendpoint.ServiceEndpoint, string, error) {
+	scheme, params, err := seGitHubBuildAuth(plan)
+	if err != nil {
+		return nil, "", err
 	}
-	var plan serviceEndpointGitHubModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
 	name := plan.ServiceEndpointName.ValueString()
 	description := plan.Description.ValueString()
-
-	scheme, params := seGitHubBuildAuth(plan)
-
-	endpoint := &serviceendpoint.ServiceEndpoint{
+	return &serviceendpoint.ServiceEndpoint{
+		Id:          id,
 		Name:        converter.String(name),
 		Owner:       converter.String("library"),
 		Description: converter.String(description),
@@ -226,13 +253,42 @@ func (r *ServiceEndpointGitHubResource) Create(ctx context.Context, req resource
 				Description:      converter.String(description),
 			},
 		},
+	}, scheme, nil
+}
+
+func (r *ServiceEndpointGitHubResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	if r.client == nil {
+		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
+		return
+	}
+	var plan serviceEndpointGitHubModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
+	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Invalid project ID", err.Error())
+		return
+	}
+	endpoint, scheme, err := seGitHubEndpoint(plan, nil, projectID)
+	if err != nil {
+		resp.Diagnostics.AddError("Error building service endpoint", err.Error())
+		return
+	}
+
+	// State is built from the plan and the write's own response: a read
+	// straight after the write may still return the old object.
 	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{
 		Endpoint: endpoint,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating service endpoint", err.Error())
+		return
+	}
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating service endpoint", "the API returned no endpoint ID")
 		return
 	}
 
@@ -255,7 +311,11 @@ func (r *ServiceEndpointGitHubResource) Read(ctx context.Context, req resource.R
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, err := uuid.Parse(state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 
 	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
@@ -263,6 +323,10 @@ func (r *ServiceEndpointGitHubResource) Read(ctx context.Context, req resource.R
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -279,17 +343,17 @@ func (r *ServiceEndpointGitHubResource) Read(ctx context.Context, req resource.R
 	}
 
 	scheme := ""
-	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
-		scheme = *ep.Authorization.Scheme
-	}
-	// For OAuth, update oauth_configuration_id from API; PAT is write-only (preserve state).
-	if scheme == "OAuth" && ep.Authorization != nil && ep.Authorization.Parameters != nil {
-		if v, ok := (*ep.Authorization.Parameters)["ConfigurationId"]; ok {
-			state.OAuthConfigurationID = types.StringValue(v)
+	var params map[string]string
+	if ep.Authorization != nil {
+		if ep.Authorization.Scheme != nil {
+			scheme = *ep.Authorization.Scheme
+		}
+		if ep.Authorization.Parameters != nil {
+			params = *ep.Authorization.Parameters
 		}
 	}
-	// NOTE: PAT is never returned by the API; preserve the state value.
-
+	// NOTE: the token is never returned by the API; its state value is kept.
+	seGitHubApplyRead(&state, scheme, params)
 	state.Authorization = seGitHubBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -313,38 +377,26 @@ func (r *ServiceEndpointGitHubResource) Update(ctx context.Context, req resource
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-
-	scheme, params := seGitHubBuildAuth(plan)
-
-	endpoint := &serviceendpoint.ServiceEndpoint{
-		Id:          &endpointID,
-		Name:        converter.String(name),
-		Owner:       converter.String("library"),
-		Description: converter.String(description),
-		Type:        converter.String("github"),
-		Url:         converter.String("https://github.com"),
-		Authorization: &serviceendpoint.EndpointAuthorization{
-			Parameters: &params,
-			Scheme:     converter.String(scheme),
-		},
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
-		},
+	endpointID, err := uuid.Parse(state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+		return
+	}
+	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Invalid project ID", err.Error())
+		return
+	}
+	endpoint, scheme, err := seGitHubEndpoint(plan, &endpointID, projectID)
+	if err != nil {
+		resp.Diagnostics.AddError("Error building service endpoint", err.Error())
+		return
 	}
 
-	_, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
+	if _, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
 		Endpoint:   endpoint,
 		EndpointId: &endpointID,
-	})
-	if err != nil {
+	}); err != nil {
 		resp.Diagnostics.AddError("Error updating service endpoint", err.Error())
 		return
 	}
@@ -368,9 +420,12 @@ func (r *ServiceEndpointGitHubResource) Delete(ctx context.Context, req resource
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := state.ProjectID.ValueString()
-	projectIDs := []string{projectID}
+	endpointID, err := uuid.Parse(state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+		return
+	}
+	projectIDs := []string{state.ProjectID.ValueString()}
 
 	if err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
 		EndpointId: &endpointID,
@@ -382,25 +437,8 @@ func (r *ServiceEndpointGitHubResource) Delete(ctx context.Context, req resource
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-// seGitHubBuildAuth determines the auth scheme and parameters from the model.
-func seGitHubBuildAuth(m serviceEndpointGitHubModel) (scheme string, params map[string]string) {
-	if !m.OAuthConfigurationID.IsNull() && !m.OAuthConfigurationID.IsUnknown() && m.OAuthConfigurationID.ValueString() != "" {
-		return "OAuth", map[string]string{
-			"ConfigurationId": m.OAuthConfigurationID.ValueString(),
-			"AccessToken":     "",
-		}
-	}
-	if !m.PersonalAccessToken.IsNull() && !m.PersonalAccessToken.IsUnknown() && m.PersonalAccessToken.ValueString() != "" {
-		return "Token", map[string]string{
-			"AccessToken": m.PersonalAccessToken.ValueString(),
-		}
-	}
-	return "InstallationToken", map[string]string{}
-}
-
 // seGitHubBuildAuthMap constructs the authorization computed map attribute.
 func seGitHubBuildAuthMap(ctx context.Context, scheme string) types.Map {
-	elems := map[string]string{"scheme": scheme}
-	m, _ := types.MapValueFrom(ctx, types.StringType, elems)
+	m, _ := types.MapValueFrom(ctx, types.StringType, map[string]string{"scheme": scheme})
 	return m
 }

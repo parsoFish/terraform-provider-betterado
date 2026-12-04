@@ -31,9 +31,12 @@ type ServiceEndpointGitHubDataSource struct {
 
 // serviceEndpointGitHubDataModel is the data source state model.
 type serviceEndpointGitHubDataModel struct {
-	ProjectID           types.String `tfsdk:"project_id"`
-	ServiceEndpointID   types.String `tfsdk:"service_endpoint_id"`
-	ServiceEndpointName types.String `tfsdk:"service_endpoint_name"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	ServiceEndpointID    types.String `tfsdk:"service_endpoint_id"`
+	ServiceEndpointName  types.String `tfsdk:"service_endpoint_name"`
+	Description          types.String `tfsdk:"description"`
+	OAuthConfigurationID types.String `tfsdk:"oauth_configuration_id"`
+	Authorization        types.Map    `tfsdk:"authorization"`
 }
 
 func (d *ServiceEndpointGitHubDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -57,6 +60,19 @@ func (d *ServiceEndpointGitHubDataSource) Schema(_ context.Context, _ datasource
 				Optional:    true,
 				Computed:    true,
 				Description: "The service endpoint name.",
+			},
+			"description": schema.StringAttribute{
+				Computed:    true,
+				Description: "The service endpoint description.",
+			},
+			"oauth_configuration_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The OAuth configuration ID. Null unless the endpoint authenticates through OAuth.",
+			},
+			"authorization": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The authorization scheme of the endpoint.",
 			},
 		},
 	}
@@ -133,6 +149,23 @@ func (d *ServiceEndpointGitHubDataSource) Read(ctx context.Context, req datasour
 	if ep.Name != nil {
 		config.ServiceEndpointName = types.StringValue(*ep.Name)
 	}
+	config.Description = types.StringNull()
+	if ep.Description != nil {
+		config.Description = types.StringValue(*ep.Description)
+	}
+	scheme := ""
+	config.OAuthConfigurationID = types.StringNull()
+	if ep.Authorization != nil {
+		if ep.Authorization.Scheme != nil {
+			scheme = *ep.Authorization.Scheme
+		}
+		if ep.Authorization.Parameters != nil && (scheme == seGitHubSchemeOAuth || scheme == seGitHubSchemeOAuthLegacy) {
+			if v, ok := (*ep.Authorization.Parameters)[seGitHubParamConfigurationID]; ok {
+				config.OAuthConfigurationID = types.StringValue(v)
+			}
+		}
+	}
+	config.Authorization = seGitHubBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }

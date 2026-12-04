@@ -43,6 +43,7 @@ func TestAccServiceEndpointGitHub_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "description", "Managed by Terraform"),
+					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "Token"),
 					captureServiceEndpointGitHubEvidence(tfSvcEpNode),
 				),
 			},
@@ -51,6 +52,14 @@ func TestAccServiceEndpointGitHub_basic(t *testing.T) {
 				Config:             config,
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
+			},
+			{
+				// the token is write-only: the API never returns it
+				ResourceName:            tfSvcEpNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       testutils.ComputeProjectQualifiedResourceImportID(tfSvcEpNode),
+				ImportStateVerifyIgnore: []string{"personal_access_token"},
 			},
 		},
 	})
@@ -65,7 +74,7 @@ func TestAccServiceEndpointGitHub_PersonalTokenBasic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, &[]string{"AZDO_GITHUB_SERVICE_CONNECTION_PAT"}) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkServiceEndpointGitHubDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: personTokenConfigBasic(projectName, serviceEndpointName),
@@ -91,7 +100,7 @@ func TestAccServiceEndpointGitHub_PersonalTokenUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, &[]string{"AZDO_GITHUB_SERVICE_CONNECTION_PAT"}) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkServiceEndpointGitHubDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: personTokenConfigBasic(projectName, serviceEndpointNameFirst),
@@ -122,15 +131,28 @@ func TestAccServiceEndpointGitHub_OauthBasic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, &[]string{"AZDO_GITHUB_SERVICE_CONNECTION_PAT"}) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkServiceEndpointGitHubDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: oauthConfigBasic(projectName, serviceEndpointName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
+					resource.TestCheckResourceAttr(tfSvcEpNode, "oauth_configuration_id", "xxxx-xxxx-xxxx-xxxx-xxxx"),
+					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "OAuth2"),
 					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
 				),
+			},
+			{
+				Config:             oauthConfigBasic(projectName, serviceEndpointName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      tfSvcEpNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(tfSvcEpNode),
 			},
 		},
 	})
@@ -147,7 +169,7 @@ func TestAccServiceEndpointGitHub_OauthUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, &[]string{"AZDO_GITHUB_SERVICE_CONNECTION_PAT"}) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkServiceEndpointGitHubDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: oauthConfigBasic(projectName, serviceEndpointNameFirst),
@@ -180,7 +202,7 @@ func TestAccServiceEndpointGitHub_CreateAndUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, &[]string{"AZDO_GITHUB_SERVICE_CONNECTION_PAT"}) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkServiceEndpointGitHubDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: testutils.HclServiceEndpointGitHubResource(projectName, serviceEndpointNameFirst),
@@ -293,13 +315,19 @@ func checkServiceEndpointGitHubDestroyed(resourceType string) resource.TestCheck
 				return fmt.Errorf("invalid service endpoint ID %q: %w", res.Primary.ID, err)
 			}
 			projectID := res.Primary.Attributes["project_id"]
-			ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
-				serviceendpoint.GetServiceEndpointDetailsArgs{
-					EndpointId: &id,
-					Project:    &projectID,
-				})
-			if err == nil && ep != nil && ep.Id != nil {
-				return fmt.Errorf("service endpoint %s still exists after destroy", id)
+			// The service can still return a deleted endpoint for a few seconds.
+			if err := testutils.EventuallyGone(func() error {
+				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+					serviceendpoint.GetServiceEndpointDetailsArgs{
+						EndpointId: &id,
+						Project:    &projectID,
+					})
+				if err == nil && ep != nil && ep.Id != nil {
+					return fmt.Errorf("service endpoint %s still exists after destroy", id)
+				}
+				return nil
+			}); err != nil {
+				return err
 			}
 		}
 		return nil
