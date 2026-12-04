@@ -246,7 +246,7 @@ resource "betterado_branch_policy_min_reviewers" "test" {
   project_id = %q
 }
 `, projectID),
-				ExpectError: regexp.MustCompile(`(?s)Invalid Attribute Value.*settings`),
+				ExpectError: regexp.MustCompile(`(?s)Invalid Block.*settings`),
 			},
 		},
 	})
