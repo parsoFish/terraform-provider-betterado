@@ -5,6 +5,17 @@ changelog starts at the first public release of the fork. The inherited history
 from the upstream `microsoft/azuredevops` provider is preserved in
 [`CHANGELOG-upstream.md`](./CHANGELOG-upstream.md).
 
+## [Unreleased]
+
+FEATURES:
+
+* **New Data Source:** `betterado_securityrole_assignments` lists the role assignments (identity, role, access) of a resource within a security role scope
+
+BUG FIXES:
+
+* data source `betterado_securityrole_definitions`: `id` is now derived from `scope` instead of a new random value on every read
+* resource `betterado_securityrole_assignment`: no longer risks a provider panic when the service returns an assignment without an identity; an identity with no assignment is reported as not found
+
 ## 2.0.1 (2026-07-11)
 
 ENHANCEMENTS:
@@ -14,8 +25,6 @@ ENHANCEMENTS:
 * provider: `ARM_AUXILIARY_TENANT_IDS` env-var fallback for `auxiliary_tenant_ids` is now active and trims whitespace from each comma-separated element (e.g. `"tenant-a, tenant-b"` → `["tenant-a", "tenant-b"]`). The legacy SDKv2 provider silently discarded this env var (EnvDefaultFunc on TypeList is a no-op); this is intentional new behavior in the framework port.
 * provider: explicit `use_cli = false` in HCL is now correctly honoured when `ARM_USE_CLI` is unset — CLI auth is not re-enabled by the env-var default path. Previously the null/false distinction was collapsed, making `use_cli = false` ineffective without also setting `ARM_USE_CLI=false` in the environment (security fix).
 * provider: malformed boolean env vars (e.g. `ARM_USE_CLI=flase`) now produce a provider warning diagnostic naming the variable and the bad value, instead of silently treating it as unset.
-
-## [Unreleased]
 
 ## [2.0.2] - 2026-09-25
 
