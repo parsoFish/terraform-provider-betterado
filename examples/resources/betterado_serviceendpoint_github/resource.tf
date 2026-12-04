@@ -14,6 +14,25 @@ resource "betterado_serviceendpoint_github" "oauth_example" {
   description            = "GitHub connection via OAuth"
 }
 
+# The same PAT connection, with the auth_personal block. Leave
+# personal_access_token out to take the token from the
+# AZDO_GITHUB_SERVICE_CONNECTION_PAT environment variable.
+resource "betterado_serviceendpoint_github" "block_example" {
+  project_id            = var.project_id
+  service_endpoint_name = "my-github-pat-block"
+
+  auth_personal {
+    personal_access_token = var.github_pat
+  }
+}
+
+# GitHub App (Azure Pipelines) connection.
+resource "betterado_serviceendpoint_github" "app_example" {
+  project_id            = var.project_id
+  service_endpoint_name = "my-github-app"
+  installation_name     = "my-github-account"
+}
+
 variable "project_id" {
   type = string
 }

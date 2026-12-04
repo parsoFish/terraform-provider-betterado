@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointSnykResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointSnykResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointSnykResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointSnykResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointSnykResource)(nil)
 )
 
 type seSnykRequiresReplaceModifier struct{}
@@ -235,6 +237,10 @@ func (r *ServiceEndpointSnykResource) Read(ctx context.Context, req resource.Rea
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -260,6 +266,13 @@ func (r *ServiceEndpointSnykResource) Read(ctx context.Context, req resource.Rea
 	state.Authorization = seSnykBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The service never returns the API token, so it stays null in the imported state:
+// the first plan after import shows it as a change until the configuration's value is applied.
+func (r *ServiceEndpointSnykResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 func (r *ServiceEndpointSnykResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

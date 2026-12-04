@@ -1,15 +1,17 @@
-# GitLab service connection using username and password (API token).
+# GitLab service connection using a username and an API token.
 resource "betterado_serviceendpoint_gitlab" "example" {
   project_id            = var.project_id
   service_endpoint_name = "my-gitlab"
+  url                   = "https://gitlab.example.com"
   username              = "myuser"
-  password              = var.gitlab_token
+  api_token             = var.gitlab_token
   description           = "GitLab connection"
 }
 
 variable "project_id" {
   type = string
 }
+
 variable "gitlab_token" {
   type      = string
   sensitive = true

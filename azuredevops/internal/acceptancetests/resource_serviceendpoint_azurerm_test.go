@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // TestAccServiceEndpointAzureRm_CreateAndUpdate verifies the framework-migrated
@@ -53,6 +55,14 @@ func TestAccServiceEndpointAzureRm_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "azurerm_subscription_id"),
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "azurerm_subscription_name"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "credentials.0.serviceprincipalid", serviceprincipalidFirst),
+					resource.TestCheckResourceAttr(tfSvcEpNode, "scope_level", "Subscription"),
+					resource.TestCheckResourceAttr(tfSvcEpNode, "creation_mode", "Manual"),
+					resource.TestCheckResourceAttr(tfSvcEpNode, "identity_type", "AppRegistrationManual"),
+					// the service fills these only for automatically created connections
+					resource.TestCheckNoResourceAttr(tfSvcEpNode, "app_object_id"),
+					resource.TestCheckNoResourceAttr(tfSvcEpNode, "spn_object_id"),
+					resource.TestCheckNoResourceAttr(tfSvcEpNode, "az_spn_role_assignment_id"),
+					resource.TestCheckNoResourceAttr(tfSvcEpNode, "az_spn_role_permissions"),
 					captureServiceEndpointAzureRMEvidence(tfSvcEpNode),
 				),
 			},
@@ -72,6 +82,14 @@ func TestAccServiceEndpointAzureRm_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "azurerm_subscription_name"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "credentials.0.serviceprincipalid", serviceprincipalidSecond),
 				),
+			},
+			{
+				// import: the service never returns the secret, everything else must round-trip
+				ResourceName:            tfSvcEpNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       azureRMImportStateID(tfSvcEpNode),
+				ImportStateVerifyIgnore: []string{"credentials.0.serviceprincipalkey"},
 			},
 		},
 	})
@@ -109,8 +127,8 @@ func checkServiceEndpointAzureRMDestroyed(resourceType string) resource.TestChec
 		if err != nil {
 			return fmt.Errorf("checkServiceEndpointAzureRMDestroyed: build client: %w", err)
 		}
-		for _, res := range s.RootModule().Resources {
-			if res.Type != resourceType {
+		for key, res := range s.RootModule().Resources {
+			if res.Type != resourceType || strings.HasPrefix(key, "data.") {
 				continue
 			}
 			id, err := uuid.Parse(res.Primary.ID)
@@ -118,16 +136,38 @@ func checkServiceEndpointAzureRMDestroyed(resourceType string) resource.TestChec
 				return fmt.Errorf("invalid service endpoint ID %q: %w", res.Primary.ID, err)
 			}
 			projectID := res.Primary.Attributes["project_id"]
-			ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
-				serviceendpoint.GetServiceEndpointDetailsArgs{
-					EndpointId: &id,
-					Project:    &projectID,
-				})
-			if err == nil && ep != nil && ep.Id != nil {
-				return fmt.Errorf("service endpoint %s still exists after destroy", id)
+			if err := testutils.EventuallyGone(func() error {
+				ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+					serviceendpoint.GetServiceEndpointDetailsArgs{
+						EndpointId: &id,
+						Project:    &projectID,
+					})
+				if err != nil {
+					if utils.ResponseWasNotFound(err) {
+						return nil
+					}
+					return fmt.Errorf("looking up service endpoint %s: %w", id, err)
+				}
+				if ep != nil && ep.Id != nil {
+					return fmt.Errorf("service endpoint %s still exists after destroy", id)
+				}
+				return nil
+			}); err != nil {
+				return err
 			}
 		}
 		return nil
+	}
+}
+
+// azureRMImportStateID builds the import ID "<project_id>/<service_endpoint_id>" from state.
+func azureRMImportStateID(tfNode string) resource.ImportStateIdFunc {
+	return func(s *terraform.State) (string, error) {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return "", fmt.Errorf("%s not found in state", tfNode)
+		}
+		return strings.Join([]string{res.Primary.Attributes["project_id"], res.Primary.ID}, "/"), nil
 	}
 }
 

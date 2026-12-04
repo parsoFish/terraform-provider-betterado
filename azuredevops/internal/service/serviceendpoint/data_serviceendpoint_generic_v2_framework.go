@@ -3,10 +3,13 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -14,8 +17,9 @@ import (
 
 // Compile-time interface checks.
 var (
-	_ datasource.DataSource              = (*ServiceEndpointGenericV2DataSource)(nil)
-	_ datasource.DataSourceWithConfigure = (*ServiceEndpointGenericV2DataSource)(nil)
+	_ datasource.DataSource                     = (*ServiceEndpointGenericV2DataSource)(nil)
+	_ datasource.DataSourceWithConfigure        = (*ServiceEndpointGenericV2DataSource)(nil)
+	_ datasource.DataSourceWithConfigValidators = (*ServiceEndpointGenericV2DataSource)(nil)
 )
 
 // NewServiceEndpointGenericV2DataSource is the constructor for the framework provider.
@@ -40,6 +44,12 @@ type serviceEndpointGenericV2DataModel struct {
 	AuthorizationScheme types.String `tfsdk:"authorization_scheme"`
 	AuthorizationParams types.Map    `tfsdk:"authorization_parameters"`
 	Data                types.Map    `tfsdk:"data"`
+	Parameters          types.Map    `tfsdk:"parameters"`
+	SharedProjectIDs    types.Set    `tfsdk:"shared_project_ids"`
+	IsReady             types.Bool   `tfsdk:"is_ready"`
+	IsShared            types.Bool   `tfsdk:"is_shared"`
+	Owner               types.String `tfsdk:"owner"`
+	CreatedBy           types.Object `tfsdk:"created_by"`
 }
 
 func (d *ServiceEndpointGenericV2DataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -82,15 +92,55 @@ func (d *ServiceEndpointGenericV2DataSource) Schema(_ context.Context, _ datasou
 			},
 			"authorization_parameters": schema.MapAttribute{
 				Computed:    true,
+				Sensitive:   true,
 				ElementType: types.StringType,
-				Description: "A map of authorization parameters for the service connection.",
+				Description: "A map of the authorization parameters the service reports for the service connection. Secret values are never returned.",
 			},
 			"data": schema.MapAttribute{
 				Computed:    true,
 				ElementType: types.StringType,
 				Description: "A map of endpoint-specific data parameters.",
 			},
+			"parameters": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The same map as `data`, under the name the betterado_serviceendpoint_generic_v2 resource uses, so a data source can feed a resource.",
+			},
+			"shared_project_ids": schema.SetAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The IDs of the other projects the service connection is shared with. The project in `project_id` is not listed.",
+			},
+			"is_ready": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the service connection is ready for use.",
+			},
+			"is_shared": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the service connection is shared with other projects.",
+			},
+			"owner": schema.StringAttribute{
+				Computed:    true,
+				Description: "The owner of the service connection.",
+			},
+			"created_by": schema.SingleNestedAttribute{
+				Computed:    true,
+				Description: "The identity that created the service connection.",
+				Attributes: map[string]schema.Attribute{
+					"id":           schema.StringAttribute{Computed: true, Description: "The identity ID."},
+					"display_name": schema.StringAttribute{Computed: true, Description: "The display name."},
+					"unique_name":  schema.StringAttribute{Computed: true, Description: "The unique name, usually the sign-in address."},
+					"descriptor":   schema.StringAttribute{Computed: true, Description: "The identity descriptor."},
+				},
+			},
 		},
+	}
+}
+
+// ConfigValidators requires exactly one of id and name.
+func (d *ServiceEndpointGenericV2DataSource) ConfigValidators(_ context.Context) []datasource.ConfigValidator {
+	return []datasource.ConfigValidator{
+		datasourcevalidator.ExactlyOneOf(path.MatchRoot("id"), path.MatchRoot("name")),
 	}
 }
 
@@ -202,17 +252,28 @@ func (d *ServiceEndpointGenericV2DataSource) Read(ctx context.Context, req datas
 		config.AuthorizationParams = m
 	}
 
-	if ep.Data != nil && len(*ep.Data) > 0 {
-		m, diags := types.MapValueFrom(ctx, types.StringType, *ep.Data)
-		resp.Diagnostics.Append(diags...)
-		if !diags.HasError() {
-			config.Data = m
-		}
+	data := map[string]string{}
+	if ep.Data != nil {
+		data = *ep.Data
 	}
-	if config.Data.IsNull() || config.Data.IsUnknown() {
-		m, _ := types.MapValueFrom(ctx, types.StringType, map[string]string{})
-		config.Data = m
+	dataMap, diags := types.MapValueFrom(ctx, types.StringType, data)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
+	config.Data = dataMap
+	config.Parameters = dataMap
+
+	shared, diags := seGenericV2SharedProjectSet(ep, projectID, types.SetValueMust(types.StringType, nil))
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	config.SharedProjectIDs = shared
+	config.IsReady = seGenericV2BoolOrFalse(ep.IsReady)
+	config.IsShared = seGenericV2BoolOrFalse(ep.IsShared)
+	config.Owner = types.StringValue(strings.ToLower(endpointString(ep.Owner).ValueString()))
+	config.CreatedBy = seGenericV2CreatedBy(ep.CreatedBy)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }
