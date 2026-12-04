@@ -205,11 +205,62 @@ func workItemExtConfig(body string) string {
 	return sharedProjectDataSource() + body
 }
 
+// workItemExtCheckComment asserts that the comment attributes equal what the service
+// holds: comment_count is System.CommentCount and comment_version_ref is the
+// commentVersionRef of the current revision, with every member set.
+func workItemExtCheckComment(tfNode string, wantCount int) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		wi, err := workItemExtGet(s, tfNode)
+		if err != nil {
+			return err
+		}
+		if wi.Fields == nil {
+			return fmt.Errorf("the service returned no fields")
+		}
+		held, ok := (*wi.Fields)["System.CommentCount"]
+		if !ok {
+			return fmt.Errorf("the service holds no System.CommentCount")
+		}
+		if got := fmt.Sprintf("%v", held); got != strconv.Itoa(wantCount) {
+			return fmt.Errorf("the service holds System.CommentCount %s, expected %d", got, wantCount)
+		}
+		ref := wi.CommentVersionRef
+		if ref == nil || ref.CommentId == nil || ref.Version == nil || ref.Url == nil {
+			return fmt.Errorf("the service returned no complete commentVersionRef after a comment was added: %+v", ref)
+		}
+		attrs := s.RootModule().Resources[tfNode].Primary.Attributes
+		for attr, want := range map[string]string{
+			"comment_count":                  strconv.Itoa(wantCount),
+			"comment_version_ref.comment_id": strconv.Itoa(*ref.CommentId),
+			"comment_version_ref.version":    strconv.Itoa(*ref.Version),
+			"comment_version_ref.url":        *ref.Url,
+		} {
+			if got := attrs[attr]; got != want {
+				return fmt.Errorf("%s is %q, the service holds %q", attr, got, want)
+			}
+		}
+		return nil
+	}
+}
+
+// workItemExtCommentConfig adds a comment to the work item through System.History.
+func workItemExtCommentConfig(title, comment string) string {
+	return workItemExtConfig(fmt.Sprintf(`
+resource "betterado_workitem" "test" {
+  title                  = %[1]q
+  project_id             = data.betterado_project.test.id
+  type                   = "Issue"
+  additional_fields_json = jsonencode({ "System.History" = %[2]q })
+}
+`, title, comment))
+}
+
 // TestAccWorkItem_computedFields asserts every server-computed attribute after create,
 // after an update (the volatile ones move) and on import.
 func TestAccWorkItem_computedFields(t *testing.T) {
 	title := testutils.GenerateResourceName()
 	titleUpdated := testutils.GenerateResourceName()
+	comment := "comment " + testutils.GenerateResourceName()
 	tfNode := "betterado_workitem.test"
 	var revBefore, changedBefore, watermarkBefore string
 
@@ -259,11 +310,29 @@ func TestAccWorkItem_computedFields(t *testing.T) {
 					workItemExtChanged(tfNode, "watermark", &watermarkBefore),
 				),
 			},
+			// A comment is added through System.History: comment_count follows the
+			// service and comment_version_ref names the comment version.
 			{
-				ResourceName:      tfNode,
-				ImportState:       true,
-				ImportStateVerify: true,
-				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(tfNode),
+				Config: workItemExtCommentConfig(titleUpdated, comment),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "comment_count", "1"),
+					resource.TestCheckResourceAttrSet(tfNode, "comment_version_ref.comment_id"),
+					resource.TestCheckResourceAttrSet(tfNode, "comment_version_ref.version"),
+					resource.TestCheckResourceAttrSet(tfNode, "comment_version_ref.url"),
+					workItemExtCheckComment(tfNode, 1),
+				),
+			},
+			{
+				Config:             workItemExtCommentConfig(titleUpdated, comment),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       testutils.ComputeProjectQualifiedResourceImportID(tfNode),
+				ImportStateVerifyIgnore: []string{"additional_fields_json"},
 			},
 		},
 	})
