@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -49,14 +50,12 @@ data "betterado_build_changes" "test" {
 
 // TestAccBuildChangesDataSource_basic creates a repository, a pipeline on it that runs when
 // created, and waits for the completed run. It reads that run's changes (checked against the API's
-// own answer) and limited by top. A second commit to the repository triggers a second run of the
-// pipeline, and the changes from the first run to the second are read as a range and checked
-// against the API's own answer for the range.
+// own answer) and limited by top. The range between two runs is TestAccBuildChangesDataSource_range.
 func TestAccBuildChangesDataSource_basic(t *testing.T) {
 	build03AccFixtureEnabled(t)
 	repo := testutils.GenerateResourceName()
 	pipeline := testutils.GenerateResourceName()
-	var first, second build03AccRun
+	var first build03AccRun
 	tf := "data.betterado_build_changes.test"
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -89,6 +88,39 @@ func TestAccBuildChangesDataSource_basic(t *testing.T) {
 				Config: hclBuildChangesDataSourceTop(repo, pipeline),
 				Check:  resource.TestCheckResourceAttr(tf, "changes.#", "1"),
 			},
+		},
+	})
+}
+
+// buildChangesCIEnv names the opt-in for the range test: set it to any value when the
+// organisation queues a CI run for a push made through the REST API.
+const buildChangesCIEnv = "AZDO_TEST_BUILD_CI_TRIGGER"
+
+// TestAccBuildChangesDataSource_range reads the changes from a pipeline's first run to its second.
+// Terraform cannot queue a second run of one pipeline, and the service only compares two runs of
+// the same pipeline, so the second run has to come from the pipeline's CI trigger: a second
+// commit to the repository. The organisation this suite runs against queues no CI run for a push
+// made through the REST API (a push 10 minutes ago still had no run), so the test skips unless
+// AZDO_TEST_BUILD_CI_TRIGGER is set.
+func TestAccBuildChangesDataSource_range(t *testing.T) {
+	build03AccFixtureEnabled(t)
+	if os.Getenv(buildChangesCIEnv) == "" {
+		t.Skip(buildChangesCIEnv + " not set: the organisation must queue a CI run for a push through the REST API")
+	}
+	repo := testutils.GenerateResourceName()
+	pipeline := testutils.GenerateResourceName()
+	var first, second build03AccRun
+	tf := "data.betterado_build_changes.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkBuild03AccPipelinesDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: build03AccRepoRunHCL(repo, pipeline, buildChangesRunVar, false),
+				Check:  build03AccAwaitRun(t, buildChangesRunVar, &first),
+			},
 			{
 				Config: build03AccRepoRunHCL(repo, pipeline, buildChangesRunVar, true),
 				Check:  build03AccAwaitSecondRun(t, buildChangesRunVar, &first, &second),
@@ -99,6 +131,11 @@ func TestAccBuildChangesDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tf, "changes.0.id"),
 					checkBuildChangesRangeMatchAPI(tf, &first, &second),
 				),
+			},
+			{
+				Config:             hclBuildChangesDataSourceRange(repo, pipeline),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})
