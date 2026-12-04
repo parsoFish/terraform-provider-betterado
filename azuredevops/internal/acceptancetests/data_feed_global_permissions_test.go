@@ -28,6 +28,10 @@ data "betterado_feed_global_permissions" "test" {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkFeedGlobalPermissionDestroyed,
 		Steps: []resource.TestStep{
+			// The service lists a role grant a moment after it is written, so
+			// the grant is applied on its own first and the data source is added
+			// in the next step.
+			{Config: feedGlobalPermissionTestConfig(groupName, "feedCreator")},
 			{
 				Config: cfg,
 				Check: resource.ComposeTestCheckFunc(

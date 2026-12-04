@@ -183,28 +183,36 @@ func feedPermissionAccTrue() *bool {
 // the identity with the wanted role.
 func feedPermissionAccCheckRole(node string, want feedapi.FeedRole) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		rows, url, err := feedPermissionAccGet(s, node)
-		if err != nil {
-			return err
-		}
-		identityID := s.RootModule().Resources[node].Primary.Attributes["identity_id"]
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-permission", url, rows)
-
-		var direct []feedapi.FeedPermission
-		for _, row := range *rows {
-			if row.IdentityId != nil && strings.EqualFold(row.IdentityId.String(), identityID) &&
-				(row.IsInheritedRole == nil || !*row.IsInheritedRole) {
-				direct = append(direct, row)
-			}
-		}
-		if len(direct) != 1 {
-			return fmt.Errorf("expected one direct permission row for identity %s, got %d (%v)", identityID, len(direct), direct)
-		}
-		if direct[0].Role == nil || *direct[0].Role != want {
-			return fmt.Errorf("API role = %v, want %s", direct[0].Role, want)
-		}
-		return nil
+		// A permission row written a moment ago can be missing from the list for
+		// a few seconds, so the check polls like a destroy check does.
+		return testutils.EventuallyGone(func() error {
+			return feedPermissionAccCheckRoleOnce(s, node, want)
+		})
 	}
+}
+
+func feedPermissionAccCheckRoleOnce(s *terraform.State, node string, want feedapi.FeedRole) error {
+	rows, url, err := feedPermissionAccGet(s, node)
+	if err != nil {
+		return err
+	}
+	identityID := s.RootModule().Resources[node].Primary.Attributes["identity_id"]
+	_ = testutils.CaptureLiveEvidence("acceptance-resource-feed-permission", url, rows)
+
+	var direct []feedapi.FeedPermission
+	for _, row := range *rows {
+		if row.IdentityId != nil && strings.EqualFold(row.IdentityId.String(), identityID) &&
+			(row.IsInheritedRole == nil || !*row.IsInheritedRole) {
+			direct = append(direct, row)
+		}
+	}
+	if len(direct) != 1 {
+		return fmt.Errorf("expected one direct permission row for identity %s, got %d (%v)", identityID, len(direct), direct)
+	}
+	if direct[0].Role == nil || *direct[0].Role != want {
+		return fmt.Errorf("API role = %v, want %s", direct[0].Role, want)
+	}
+	return nil
 }
 
 // feedPermissionAccCheckID asserts the id is derived from the configuration

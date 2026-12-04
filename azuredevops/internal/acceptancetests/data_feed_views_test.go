@@ -34,6 +34,10 @@ data "betterado_feed_views" "by_name" {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             feedListSupportFeedDestroyed,
 		Steps: []resource.TestStep{
+			// The service lists no views for a feed in the instant after it is
+			// created, so the feed is applied on its own first and the data
+			// sources are added in the next step.
+			{Config: feedListSupportFeedHCL(feedName)},
 			{
 				Config: cfg,
 				Check: resource.ComposeTestCheckFunc(
