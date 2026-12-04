@@ -197,8 +197,8 @@ func TestSeGitHubBuildAuth(t *testing.T) {
 		{name: "flat pat", model: serviceEndpointGitHubModel{PersonalAccessToken: str("t")}, wantScheme: "Token", wantParams: map[string]string{"AccessToken": "t"}},
 		{name: "pat block", model: serviceEndpointGitHubModel{AuthPersonal: []seGitHubAuthPersonalModel{{PersonalAccessToken: str("b")}}}, wantScheme: "Token", wantParams: map[string]string{"AccessToken": "b"}},
 		{name: "pat block takes env", env: "e", model: serviceEndpointGitHubModel{AuthPersonal: []seGitHubAuthPersonalModel{{PersonalAccessToken: types.StringNull()}}}, wantScheme: "Token", wantParams: map[string]string{"AccessToken": "e"}},
-		{name: "flat oauth", model: serviceEndpointGitHubModel{OAuthConfigurationID: str("c")}, wantScheme: "OAuth2", wantParams: map[string]string{"ConfigurationId": "c"}},
-		{name: "oauth block", model: serviceEndpointGitHubModel{AuthOAuth: []seGitHubAuthOAuthModel{{OAuthConfigurationID: str("c")}}}, wantScheme: "OAuth2", wantParams: map[string]string{"ConfigurationId": "c"}},
+		{name: "flat oauth", model: serviceEndpointGitHubModel{OAuthConfigurationID: str("c")}, wantScheme: "OAuth", wantParams: map[string]string{"ConfigurationId": "c", "AccessToken": ""}},
+		{name: "oauth block", model: serviceEndpointGitHubModel{AuthOAuth: []seGitHubAuthOAuthModel{{OAuthConfigurationID: str("c")}}}, wantScheme: "OAuth", wantParams: map[string]string{"ConfigurationId": "c", "AccessToken": ""}},
 		{name: "installation", model: serviceEndpointGitHubModel{InstallationName: str("acct")}, wantScheme: "InstallationToken", wantParams: map[string]string{"installationName": "acct"}},
 		{
 			name:       "installation with app configuration",
@@ -234,7 +234,7 @@ func TestServiceEndpointGitHub_CreateSendsScheme(t *testing.T) {
 		wantParams map[string]string
 	}{
 		{"flat pat", map[string]tftypes.Value{"personal_access_token": ghStr("tok")}, "Token", map[string]string{"AccessToken": "tok"}},
-		{"oauth block", map[string]tftypes.Value{"auth_oauth": ghBlock(t, obj, "auth_oauth", "oauth_configuration_id", ghStr("cfg"))}, "OAuth2", map[string]string{"ConfigurationId": "cfg"}},
+		{"oauth block", map[string]tftypes.Value{"auth_oauth": ghBlock(t, obj, "auth_oauth", "oauth_configuration_id", ghStr("cfg"))}, "OAuth", map[string]string{"ConfigurationId": "cfg", "AccessToken": ""}},
 		{"installation", map[string]tftypes.Value{"installation_name": ghStr("acct"), "app_configuration_id": ghStr("app")}, "InstallationToken", map[string]string{"installationName": "acct", "ConfigurationId": "app"}},
 	}
 	for _, tc := range cases {
@@ -296,7 +296,7 @@ func TestServiceEndpointGitHub_UpdateBuildsStateFromPlan(t *testing.T) {
 		func(_ context.Context, args serviceendpoint.UpdateServiceEndpointArgs) (*serviceendpoint.ServiceEndpoint, error) {
 			assert.Equal(t, ghEndpointID, *args.EndpointId)
 			assert.Equal(t, ghEndpointID, *args.Endpoint.Id)
-			assert.Equal(t, "OAuth2", *args.Endpoint.Authorization.Scheme)
+			assert.Equal(t, "OAuth", *args.Endpoint.Authorization.Scheme)
 			assert.Equal(t, "renamed", *args.Endpoint.Name)
 			return args.Endpoint, nil
 		},
@@ -318,7 +318,7 @@ func TestServiceEndpointGitHub_UpdateBuildsStateFromPlan(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, "renamed", ghStateStr(t, resp.State, "service_endpoint_name").ValueString())
 	assert.Equal(t, ghEndpointID.String(), ghStateStr(t, resp.State, "id").ValueString())
-	assert.Equal(t, "OAuth2", ghAuthScheme(t, resp.State))
+	assert.Equal(t, "OAuth", ghAuthScheme(t, resp.State))
 }
 
 // ── import and read ───────────────────────────────────────────────────────────

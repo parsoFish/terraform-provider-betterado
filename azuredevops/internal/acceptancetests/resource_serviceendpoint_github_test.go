@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -139,7 +140,7 @@ func TestAccServiceEndpointGitHub_OauthBasic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "oauth_configuration_id", "xxxx-xxxx-xxxx-xxxx-xxxx"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "OAuth2"),
+					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "OAuth"),
 					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
 				),
 			},
@@ -306,8 +307,9 @@ func checkServiceEndpointGitHubDestroyed(resourceType string) resource.TestCheck
 		if err != nil {
 			return fmt.Errorf("checkServiceEndpointGitHubDestroyed: build client: %w", err)
 		}
-		for _, res := range s.RootModule().Resources {
-			if res.Type != resourceType {
+		for key, res := range s.RootModule().Resources {
+			// data sources of the same type are in state too, and are not destroyed
+			if res.Type != resourceType || strings.HasPrefix(key, "data.") {
 				continue
 			}
 			id, err := uuid.Parse(res.Primary.ID)

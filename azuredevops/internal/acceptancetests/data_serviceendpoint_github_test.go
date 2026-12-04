@@ -107,7 +107,7 @@ data "betterado_serviceendpoint_github" "test" {
 					resource.TestCheckResourceAttr(tfNode, "service_endpoint_name", name),
 					resource.TestCheckResourceAttr(tfNode, "description", "read by the data source"),
 					resource.TestCheckResourceAttr(tfNode, "oauth_configuration_id", "oauth-config-ds"),
-					resource.TestCheckResourceAttr(tfNode, "authorization.scheme", "OAuth2"),
+					resource.TestCheckResourceAttr(tfNode, "authorization.scheme", "OAuth"),
 				),
 			},
 		},

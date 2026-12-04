@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"testing"
 
@@ -121,7 +122,7 @@ func TestAccServiceEndpointGitHub_authOAuthBlock(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(node, "auth_oauth.#", "1"),
 					resource.TestCheckResourceAttr(node, "auth_oauth.0.oauth_configuration_id", "oauth-config-one"),
-					resource.TestCheckResourceAttr(node, "authorization.scheme", "OAuth2"),
+					resource.TestCheckResourceAttr(node, "authorization.scheme", "OAuth"),
 					testutils.CheckServiceEndpointExistsWithName(node, name),
 				),
 			},
@@ -141,8 +142,17 @@ func TestAccServiceEndpointGitHub_authOAuthBlock(t *testing.T) {
 }
 
 // TestAccServiceEndpointGitHub_installationToken sets the GitHub App
-// (InstallationToken) scheme: installation_name and app_configuration_id.
+// (InstallationToken) scheme: installation_name and app_configuration_id. The
+// service validates the installation against GitHub ("The provided
+// Installation id (IdToken) for this endpoint is invalid"), so the test needs
+// an organisation where the Azure Pipelines GitHub App is installed and skips
+// without it.
 func TestAccServiceEndpointGitHub_installationToken(t *testing.T) {
+	installationName := os.Getenv("AZDO_TEST_GITHUB_APP_INSTALLATION_NAME")
+	configurationID := os.Getenv("AZDO_TEST_GITHUB_APP_CONFIGURATION_ID")
+	if installationName == "" || configurationID == "" {
+		t.Skip("AZDO_TEST_GITHUB_APP_INSTALLATION_NAME / AZDO_TEST_GITHUB_APP_CONFIGURATION_ID not set: needs the Azure Pipelines GitHub App installed on a GitHub account")
+	}
 	name := testutils.GenerateResourceName()
 	node := "betterado_serviceendpoint_github.test"
 
@@ -154,25 +164,18 @@ func TestAccServiceEndpointGitHub_installationToken(t *testing.T) {
 		CheckDestroy:             checkServiceEndpointGitHubDestroyed("betterado_serviceendpoint_github"),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointGitHubInstallation(name, "app-account-one", "app-config-one"),
+				Config: hclSvcEndpointGitHubInstallation(name, installationName, configurationID),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "installation_name", "app-account-one"),
-					resource.TestCheckResourceAttr(node, "app_configuration_id", "app-config-one"),
+					resource.TestCheckResourceAttr(node, "installation_name", installationName),
+					resource.TestCheckResourceAttr(node, "app_configuration_id", configurationID),
 					resource.TestCheckResourceAttr(node, "authorization.scheme", "InstallationToken"),
 					testutils.CheckServiceEndpointExistsWithName(node, name),
 				),
 			},
 			{
-				Config:             hclSvcEndpointGitHubInstallation(name, "app-account-one", "app-config-one"),
+				Config:             hclSvcEndpointGitHubInstallation(name, installationName, configurationID),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config: hclSvcEndpointGitHubInstallation(name, "app-account-two", "app-config-two"),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "installation_name", "app-account-two"),
-					resource.TestCheckResourceAttr(node, "app_configuration_id", "app-config-two"),
-				),
 			},
 			{
 				ResourceName:      node,

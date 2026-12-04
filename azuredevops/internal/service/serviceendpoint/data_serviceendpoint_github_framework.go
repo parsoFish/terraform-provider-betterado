@@ -159,7 +159,7 @@ func (d *ServiceEndpointGitHubDataSource) Read(ctx context.Context, req datasour
 		if ep.Authorization.Scheme != nil {
 			scheme = *ep.Authorization.Scheme
 		}
-		if ep.Authorization.Parameters != nil && (scheme == seGitHubSchemeOAuth || scheme == seGitHubSchemeOAuthLegacy) {
+		if ep.Authorization.Parameters != nil && (scheme == seGitHubSchemeOAuth || scheme == seGitHubSchemeOAuthV2) {
 			if v, ok := (*ep.Authorization.Parameters)[seGitHubParamConfigurationID]; ok {
 				config.OAuthConfigurationID = types.StringValue(v)
 			}

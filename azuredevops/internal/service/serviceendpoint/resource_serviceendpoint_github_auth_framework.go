@@ -15,12 +15,17 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// The authentication schemes the github endpoint type offers (GET
-// _apis/serviceendpoint/types?type=github) and the parameter names of each.
+// The authentication schemes of the github endpoint type and the parameter
+// names of each. The catalogue (GET _apis/serviceendpoint/types?type=github)
+// names the OAuth scheme "OAuth2", but a create under that name is refused
+// unless the request carries the AccessToken of a completed OAuth flow
+// ("Authorization parameter 'AccessToken' must be supplied to complete OAuth
+// flow"), which Terraform cannot supply. The legacy name "OAuth" with an empty
+// AccessToken is accepted and is what the resource sends; both are read.
 const (
 	seGitHubSchemeToken             = "Token"
-	seGitHubSchemeOAuth             = "OAuth2"
-	seGitHubSchemeOAuthLegacy       = "OAuth"
+	seGitHubSchemeOAuth             = "OAuth"
+	seGitHubSchemeOAuthV2           = "OAuth2"
 	seGitHubSchemeInstallationToken = "InstallationToken"
 
 	seGitHubParamAccessToken      = "AccessToken"
@@ -154,7 +159,10 @@ func seGitHubValidateEnvPAT(ctx context.Context, authPersonal types.List) diag.D
 // fallback to a scheme that cannot work.
 func seGitHubBuildAuth(m serviceEndpointGitHubModel) (scheme string, params map[string]string, err error) {
 	if id := seGitHubOAuthID(m); id != "" {
-		return seGitHubSchemeOAuth, map[string]string{seGitHubParamConfigurationID: id}, nil
+		return seGitHubSchemeOAuth, map[string]string{
+			seGitHubParamConfigurationID: id,
+			seGitHubParamAccessToken:     "",
+		}, nil
 	}
 	if token := seGitHubPAT(m); token != "" {
 		return seGitHubSchemeToken, map[string]string{seGitHubParamAccessToken: token}, nil
@@ -211,7 +219,7 @@ func seGitHubKnownString(v types.String) string {
 // goes).
 func seGitHubApplyRead(state *serviceEndpointGitHubModel, scheme string, params map[string]string) {
 	switch scheme {
-	case seGitHubSchemeOAuth, seGitHubSchemeOAuthLegacy:
+	case seGitHubSchemeOAuth, seGitHubSchemeOAuthV2:
 		id, ok := params[seGitHubParamConfigurationID]
 		if !ok {
 			return
