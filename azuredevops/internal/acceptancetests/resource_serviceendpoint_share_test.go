@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"testing"
 
@@ -19,19 +20,38 @@ const svcEpShareEvidenceLabel = "acceptance-resource-serviceendpoint-share"
 
 var regexpSvcEpShareOwnProject = regexp.MustCompile(`(?s)Invalid shared project`)
 
+// svcEpShareTargetProjectEnv names the environment variable that holds the name
+// of a second project to share into. The organisation is at its project cap, so
+// the test cannot create one; the operator provides a project of their own.
+const svcEpShareTargetProjectEnv = "AZDO_TEST_SERVICEENDPOINT_SHARE_PROJECT"
+
+// svcEpShareTargetProject returns the name of the project to share into and
+// skips the test when none is provided.
+func svcEpShareTargetProject(t *testing.T) string {
+	t.Helper()
+	name := os.Getenv(svcEpShareTargetProjectEnv)
+	if name == "" {
+		t.Skipf("sharing needs a second, pre-existing project (the organisation cannot take another one): %s not set", svcEpShareTargetProjectEnv)
+	}
+	if name == SharedFixtureProjectName {
+		t.Fatalf("%s must name a project other than %s", svcEpShareTargetProjectEnv, SharedFixtureProjectName)
+	}
+	return name
+}
+
 // TestAccServiceEndpointShare_complete shares a generic service connection of
-// the shared fixture project into a throwaway second project: the names default
+// the shared fixture project into a second, operator-provided project: the names default
 // to those of the connection, a configured name and description replace the
 // share, import round-trips by ID and by project names, and removing the share
 // leaves the connection in its own project and takes it out of the other.
 func TestAccServiceEndpointShare_complete(t *testing.T) {
+	targetName := svcEpShareTargetProject(t)
 	endpointName := testutils.GenerateResourceName()
-	targetName := testutils.GenerateResourceName()
 	sharedName := endpointName + "-shared"
 	resourceType := "betterado_serviceendpoint_share"
 	node := resourceType + ".test"
 	endpointNode := "betterado_serviceendpoint_generic.test"
-	targetNode := "betterado_project.project"
+	targetNode := "data.betterado_project.target"
 
 	defaults := hclSvcEpShare(endpointName, targetName, "")
 	custom := hclSvcEpShare(endpointName, targetName, fmt.Sprintf(`name        = %q
@@ -116,22 +136,24 @@ resource "betterado_serviceendpoint_share" "test" {
 	})
 }
 
-// hclSvcEpShareBase returns the HCL every step shares: the fixture project, a
-// throwaway second project and a generic connection in the fixture project.
+// hclSvcEpShareBase returns the HCL every step shares: the fixture project, the
+// project to share into and a generic connection in the fixture project.
 func hclSvcEpShareBase(endpointName, targetName string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "home" {
   name = %[3]q
 }
 
-%[2]s
+data "betterado_project" "target" {
+  name = %[2]q
+}
 
 resource "betterado_serviceendpoint_generic" "test" {
   project_id            = data.betterado_project.home.id
   service_endpoint_name = %[1]q
   server_url            = "https://share.example.com"
 }
-`, endpointName, testutils.HclProjectResource(targetName), SharedFixtureProjectName)
+`, endpointName, targetName, SharedFixtureProjectName)
 }
 
 // hclSvcEpShare returns the base plus the share; extra is spliced in as attributes.
@@ -140,7 +162,7 @@ func hclSvcEpShare(endpointName, targetName, extra string) string {
 resource "betterado_serviceendpoint_share" "test" {
   service_endpoint_id = betterado_serviceendpoint_generic.test.id
   project_id          = data.betterado_project.home.id
-  shared_project_id   = betterado_project.project.id
+  shared_project_id   = data.betterado_project.target.id
   %[1]s
 }
 `, extra)
@@ -161,7 +183,7 @@ func svcEpShareImportID(node string, byName bool) resource.ImportStateIdFunc {
 		}
 		project, shared := res.Primary.Attributes["project_id"], res.Primary.Attributes["shared_project_id"]
 		if byName {
-			target, ok := s.RootModule().Resources["betterado_project.project"]
+			target, ok := s.RootModule().Resources["data.betterado_project.target"]
 			if !ok {
 				return "", fmt.Errorf("the target project is not in state")
 			}
@@ -194,16 +216,16 @@ func checkSvcEpSharedInto(endpointNode, targetNode, wantName string, wantShared 
 		var found *serviceendpoint.ServiceEndpointProjectReference
 		if ep.ServiceEndpointProjectReferences != nil {
 			for i, ref := range *ep.ServiceEndpointProjectReferences {
-				if ref.ProjectReference != nil && ref.ProjectReference.Id != nil && ref.ProjectReference.Id.String() == target.Primary.ID {
+				if ref.ProjectReference != nil && ref.ProjectReference.Id != nil && ref.ProjectReference.Id.String() == target.Primary.Attributes["id"] {
 					found = &(*ep.ServiceEndpointProjectReferences)[i]
 				}
 			}
 		}
 		switch {
 		case wantShared && found == nil:
-			return fmt.Errorf("the API does not list the connection as shared into project %s", target.Primary.ID)
+			return fmt.Errorf("the API does not list the connection as shared into project %s", target.Primary.Attributes["id"])
 		case !wantShared && found != nil:
-			return fmt.Errorf("the API still lists the connection as shared into project %s", target.Primary.ID)
+			return fmt.Errorf("the API still lists the connection as shared into project %s", target.Primary.Attributes["id"])
 		case wantShared && (found.Name == nil || *found.Name != wantName):
 			return fmt.Errorf("the API holds the shared connection under the name %v, want %q", found.Name, wantName)
 		}
