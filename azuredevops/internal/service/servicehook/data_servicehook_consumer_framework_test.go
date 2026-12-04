@@ -4,8 +4,8 @@ package servicehook
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"math/big"
 	"net/http"
 	"testing"
 
@@ -68,6 +68,7 @@ func consumerDSClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.Moc
 func consumerDSDescriptors() *[]forminput.InputDescriptor {
 	mode := forminput.InputModeValues.Combo
 	dataType := forminput.InputDataTypeValues.String
+	minValue, maxValue := 0.5, 10.0
 	return &[]forminput.InputDescriptor{
 		{
 			Id:                         converter.String("topicName"),
@@ -83,8 +84,8 @@ func consumerDSDescriptors() *[]forminput.InputDescriptor {
 				IsRequired:                  converter.Bool(true),
 				MinLength:                   converter.Int(1),
 				MaxLength:                   converter.Int(50),
-				MinValue:                    big.NewFloat(0.5),
-				MaxValue:                    big.NewFloat(10),
+				MinValue:                    &minValue,
+				MaxValue:                    &maxValue,
 				Pattern:                     converter.String("^[a-z]+$"),
 				PatternMismatchErrorMessage: converter.String("letters only"),
 			},
@@ -446,4 +447,20 @@ func consumerDSStrings(t *testing.T, elements []attr.Value) []string {
 		out = append(out, str.ValueString())
 	}
 	return out
+}
+
+// The service writes the bounds of a number input as JSON numbers (`"minValue": 0.0`).
+// The SDK model must read them: listing the consumers failed on exactly that.
+func TestUnitServicehookConsumers_SDKReadsNumericBounds(t *testing.T) {
+	body := `[{"id":"x","actions":[{"id":"y","inputDescriptors":[{"id":"ttl","validation":{"dataType":"number","minValue":0.0,"maxValue":604800.0}}]}]}]`
+
+	var consumers []servicehooks.Consumer
+	require.NoError(t, json.Unmarshal([]byte(body), &consumers))
+
+	flat, diags := flattenConsumer(context.Background(), consumers[0])
+	require.False(t, diags.HasError(), "%v", diags)
+	validation := flat.Actions[0].InputDescriptors[0].Validation
+	require.NotNil(t, validation)
+	assert.Equal(t, "0", validation.MinValue.ValueString())
+	assert.Equal(t, "604800", validation.MaxValue.ValueString())
 }

@@ -34,7 +34,7 @@ data "betterado_servicehook_consumer_actions" "service_bus" {
 					resource.TestCheckResourceAttr(node, "id", "azureServiceBus/actions"),
 					resource.TestCheckResourceAttr(node, "actions.#", "3"),
 					resource.TestCheckResourceAttr(node, "actions.0.consumer_id", "azureServiceBus"),
-					resource.TestCheckTypeSetElemAttr(node, "actions.*.id", "serviceBusTopicSend"),
+					resource.TestCheckResourceAttr(node, "actions.2.id", "serviceBusTopicSend"),
 				),
 			},
 			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},

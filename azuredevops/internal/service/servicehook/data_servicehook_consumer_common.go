@@ -3,7 +3,7 @@ package servicehook
 import (
 	"context"
 	"fmt"
-	"math/big"
+	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -250,11 +250,11 @@ func consumerIntValue(i *int) types.Int64 {
 	return types.Int64Value(int64(*i))
 }
 
-func consumerBigFloatValue(f *big.Float) types.String {
+func consumerBoundValue(f *float64) types.String {
 	if f == nil {
 		return types.StringNull()
 	}
-	return types.StringValue(f.Text('f', -1))
+	return types.StringValue(strconv.FormatFloat(*f, 'f', -1, 64))
 }
 
 // consumerStringList builds a list; a missing list is empty, not null, so a
@@ -298,8 +298,8 @@ func flattenInputDescriptors(ctx context.Context, in *[]forminput.InputDescripto
 				IsRequired:                  consumerBoolValue(v.IsRequired),
 				MinLength:                   consumerIntValue(v.MinLength),
 				MaxLength:                   consumerIntValue(v.MaxLength),
-				MinValue:                    consumerBigFloatValue(v.MinValue),
-				MaxValue:                    consumerBigFloatValue(v.MaxValue),
+				MinValue:                    consumerBoundValue(v.MinValue),
+				MaxValue:                    consumerBoundValue(v.MaxValue),
 				Pattern:                     consumerStringValue(v.Pattern),
 				PatternMismatchErrorMessage: consumerStringValue(v.PatternMismatchErrorMessage),
 				DataType:                    types.StringNull(),
