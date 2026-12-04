@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -185,6 +186,7 @@ func TestAccGitRepository_importGitRepository(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGitRepositoryImport(gitRepoName),
@@ -210,6 +212,7 @@ func TestAccGitRepository_import_by_name(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGitRepositoryBasic(gitRepoName, "Clean"),
@@ -224,7 +227,7 @@ func TestAccGitRepository_import_by_name(t *testing.T) {
 				ResourceName:            tfRepoNode,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"initialization"},
+				ImportStateVerifyIgnore: []string{"initialization", "size"}, // the service recomputes size after the write
 				ImportStateId:           fmt.Sprintf("%s/%s", SharedFixtureProjectName, gitRepoName),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(tfRepoNode, "name", gitRepoName),
@@ -426,7 +429,7 @@ func captureGitEvidence(s *terraform.State, tfNode string) {
 
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	liveURL := fmt.Sprintf("%s/_apis/git/repositories/%s?api-version=7.0", orgURL, repoID)
-	_ = testutils.CaptureLiveEvidence("acceptance-resource", liveURL, repo)
+	_ = testutils.CaptureLiveEvidence("acceptance-resource-git_repository", liveURL, repo)
 }
 
 // checkGitRepoExists verifies (1) the resource is in state and (2) exists in AzDO
@@ -460,7 +463,9 @@ func checkGitRepoExists(expectedName string) resource.TestCheckFunc {
 }
 
 // checkGitRepoDestroyed verifies every betterado_git_repository resource in the
-// state no longer exists in AzDO. Uses direct client — safe with muxed provider factories.
+// state no longer exists in AzDO. Uses direct client — safe with muxed provider
+// factories. The service can serve a deleted repository for a few seconds, so the
+// lookup is retried until it reports the repository gone.
 func checkGitRepoDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {
@@ -475,14 +480,26 @@ func checkGitRepoDestroyed(s *terraform.State) error {
 		repoID := resource.Primary.ID
 		projectID := resource.Primary.Attributes["project_id"]
 
-		// indicates the git repository still exists - this should fail the test
-		if _, err := readGitRepo(clients, repoID, projectID); err == nil {
-			return fmt.Errorf("repository with ID %s should not exist", repoID)
+		err := testutils.EventuallyGone(func() error {
+			_, err := readGitRepo(clients, repoID, projectID)
+			if err == nil {
+				return fmt.Errorf("repository with ID %s should not exist", repoID)
+			}
+			if errors.Is(err, errGitRepoNotFound) {
+				return nil
+			}
+			return fmt.Errorf("looking up repository %s: %w", repoID, err)
+		})
+		if err != nil {
+			return err
 		}
 	}
 
 	return nil
 }
+
+// errGitRepoNotFound is returned by readGitRepo when the repository is not in the project.
+var errGitRepoNotFound = errors.New("repository not found")
 
 // readGitRepo looks up an Azure Git Repository by ID, falling back to hidden-repo
 // scan when the repository is disabled.
@@ -509,6 +526,9 @@ func readGitRepo(clients *client.AggregatedClient, repoID string, projectID stri
 				repo = &gitRepo
 				break
 			}
+		}
+		if repo == nil {
+			return nil, fmt.Errorf("%w: %s", errGitRepoNotFound, repoID)
 		}
 	}
 	if err != nil {

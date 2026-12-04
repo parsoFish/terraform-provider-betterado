@@ -58,6 +58,10 @@ func newTestModel(t *testing.T) buildDefinitionModel {
 		URL:                 types.StringValue(""),
 		ReportBuildStatus:   types.BoolValue(true),
 		Name:                types.StringUnknown(),
+		CheckoutSubmodules:  types.BoolUnknown(),
+		Clean:               types.StringUnknown(),
+		RootFolder:          types.StringUnknown(),
+		Properties:          types.MapUnknown(types.StringType),
 	}
 	repoList, diags := types.ListValueFrom(context.Background(), bdFwRepoObjType, []buildDefinitionRepositoryModel{repo})
 	require.False(t, diags.HasError(), "%s", diags)
@@ -93,13 +97,31 @@ func newTestModel(t *testing.T) buildDefinitionModel {
 		CreatedDate:               types.StringUnknown(),
 		DraftOf:                   types.ObjectUnknown(bdFwDefRefObjType.AttrTypes),
 		Drafts:                    types.ListUnknown(bdFwDefRefObjType),
+		Jobs:                      types.ListNull(bdFwJobObjType),
+		LatestBuild:               types.ObjectUnknown(bdFwLatestBuildObjType.AttrTypes),
+		Quality:                   types.StringUnknown(),
+		QueueID:                   types.Int64Unknown(),
+		ProcessType:               types.Int64Unknown(),
+		ProcessResources:          types.ObjectUnknown(bdFwProcessResourcesObjType.AttrTypes),
+		LatestCompletedBuild:      types.ObjectUnknown(bdFwLatestBuildObjType.AttrTypes),
+		Properties:                types.MapUnknown(types.StringType),
+		Option:                    types.ListNull(bdFwOptionObjType),
+		RetentionRule:             types.ListNull(bdFwRetentionObjType),
+		ProcessParameters:         types.ListNull(bdFwProcessParametersObjType),
+		Schedules:                 types.ListNull(bdFwScheduleObjType),
+		Tags:                      types.SetNull(types.StringType),
+		VariableGroups:            types.SetNull(types.Int64Type),
+		URI:                       types.StringUnknown(),
+		Type:                      types.StringUnknown(),
+		WebURL:                    types.StringUnknown(),
+		YamlErrors:                types.ListUnknown(types.StringType),
 	}
 }
 
 func prModel(t *testing.T, useYAML bool, initial, comment string) types.List {
 	t.Helper()
 	forks, diags := types.ListValueFrom(context.Background(), bdFwForksObjType, []buildDefinitionForksModel{{
-		Enabled: types.BoolValue(false), ShareSecrets: types.BoolValue(false),
+		Enabled: types.BoolValue(false), ShareSecrets: types.BoolValue(false), AllowFullAccessToken: types.BoolValue(false),
 	}})
 	require.False(t, diags.HasError(), "%s", diags)
 	override := types.ListValueMust(bdFwPROverrideObjType, []attr.Value{})
@@ -189,17 +211,19 @@ func TestUpdateBdFwDefinition_RetriesOnlyStale(t *testing.T) {
 			c.EXPECT().GetDefinition(ctx, gomock.Any()).Return(&build.BuildDefinition{Revision: converter.Int(5)}, nil),
 			c.EXPECT().UpdateDefinition(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, a build.UpdateDefinitionArgs) (*build.BuildDefinition, error) {
 				assert.Equal(t, 5, *a.Definition.Revision)
-				return &build.BuildDefinition{}, nil
+				return &build.BuildDefinition{Id: converter.Int(7)}, nil
 			}),
 		)
-		require.NoError(t, updateBdFwDefinition(ctx, c, project, defID, def))
+		got, err := updateBdFwDefinition(ctx, c, project, defID, def)
+		require.NoError(t, err)
+		assert.Equal(t, 7, *got.Id, "the definition the service returned for the retried write is what state is built from")
 	})
 
 	t.Run("a 400 validation error is returned without retry", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		c := azdosdkmocks.NewMockBuildClient(ctrl)
 		c.EXPECT().UpdateDefinition(ctx, gomock.Any()).Return(nil, wrapped(400, "ArgumentException")).Times(1)
-		err := updateBdFwDefinition(ctx, c, project, defID, &build.BuildDefinition{})
+		_, err := updateBdFwDefinition(ctx, c, project, defID, &build.BuildDefinition{})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "updating build definition")
 	})
@@ -213,7 +237,8 @@ func TestUpdateBdFwDefinition_RetriesOnlyStale(t *testing.T) {
 			c.EXPECT().GetDefinition(ctx, gomock.Any()).Return(&build.BuildDefinition{Revision: converter.Int(2)}, nil),
 			c.EXPECT().UpdateDefinition(ctx, gomock.Any()).Return(nil, stale),
 		)
-		require.Error(t, updateBdFwDefinition(ctx, c, project, defID, &build.BuildDefinition{}))
+		_, err := updateBdFwDefinition(ctx, c, project, defID, &build.BuildDefinition{})
+		require.Error(t, err)
 	})
 }
 

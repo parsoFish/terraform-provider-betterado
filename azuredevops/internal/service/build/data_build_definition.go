@@ -432,8 +432,9 @@ func getBuildDefinitionsByNameAndProject(clients *client.AggregatedClient, name 
 	buildDefinitions := make([]build.BuildDefinition, 0, len(builds.Value))
 	for _, buildDefinition := range builds.Value {
 		buildDetails, err := clients.BuildClient.GetDefinition(clients.Ctx, build.GetDefinitionArgs{
-			Project:      &projectID,
-			DefinitionId: buildDefinition.Id,
+			Project:         &projectID,
+			DefinitionId:    buildDefinition.Id,
+			PropertyFilters: bddsDsPropertyFilters(),
 		})
 		if err != nil {
 			return nil, err

@@ -11,9 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 var (
@@ -50,6 +48,9 @@ var witElemAttrTypes = map[string]attr.Type{
 	"parent_work_item_reference_name": types.StringType,
 	"customization":                   types.StringType,
 	"url":                             types.StringType,
+	"behaviors":                       witBehaviorsField.attrType(),
+	"states":                          witStatesField.attrType(),
+	"layout":                          witDataSourceLayoutField.attrType(),
 }
 var witElemObjectType = types.ObjectType{AttrTypes: witElemAttrTypes}
 
@@ -114,6 +115,9 @@ func (d *workItemTypesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 							Computed:    true,
 							Description: "URL of the work item type.",
 						},
+						"behaviors": witBehaviorsField.dataSourceAttribute(),
+						"states":    witStatesField.dataSourceAttribute(),
+						"layout":    witDataSourceLayoutField.dataSourceAttribute(),
 					},
 				},
 			},
@@ -153,12 +157,8 @@ func (d *workItemTypesDataSource) Read(ctx context.Context, req datasource.ReadR
 	}
 
 	processID := model.ProcessID.ValueString()
-	expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.None
 
-	wits, err := d.client.WorkItemTrackingProcessClient.GetProcessWorkItemTypes(ctx, workitemtrackingprocess.GetProcessWorkItemTypesArgs{
-		ProcessId: converter.UUID(processID),
-		Expand:    &expand,
-	})
+	wits, err := witTypesFetchExpanded(ctx, d.client, processID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading work item types for process %s: %s", processID, err))
 		return
@@ -166,8 +166,9 @@ func (d *workItemTypesDataSource) Read(ctx context.Context, req datasource.ReadR
 
 	model.ID = types.StringValue(processID)
 
-	elems := make([]attr.Value, 0, len(*wits))
-	for _, wit := range *wits {
+	var b witBuilder
+	elems := make([]attr.Value, 0, len(wits))
+	for _, wit := range wits {
 		attrs := map[string]attr.Value{
 			"reference_name":                  types.StringValue(witStrVal(wit.ReferenceName)),
 			"name":                            types.StringValue(witStrVal(wit.Name)),
@@ -178,6 +179,9 @@ func (d *workItemTypesDataSource) Read(ctx context.Context, req datasource.ReadR
 			"parent_work_item_reference_name": types.StringValue(""),
 			"customization":                   types.StringValue(""),
 			"url":                             types.StringValue(witStrVal(wit.Url)),
+			"behaviors":                       b.behaviors(wit.Behaviors),
+			"states":                          b.states(wit.States),
+			"layout":                          b.layoutFull(wit.Layout),
 		}
 		if wit.Description != nil {
 			attrs["description"] = types.StringValue(*wit.Description)
@@ -200,6 +204,7 @@ func (d *workItemTypesDataSource) Read(ctx context.Context, req datasource.ReadR
 		elems = append(elems, obj)
 	}
 
+	resp.Diagnostics.Append(b.diags...)
 	witSet, d2 := types.SetValue(witElemObjectType, elems)
 	resp.Diagnostics.Append(d2...)
 	model.WorkItemTypes = witSet

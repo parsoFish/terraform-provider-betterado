@@ -1,0 +1,136 @@
+package workitemtracking
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+)
+
+// Compile-time interface checks.
+var (
+	_ datasource.DataSource              = (*WorkItemTagDataSource)(nil)
+	_ datasource.DataSourceWithConfigure = (*WorkItemTagDataSource)(nil)
+)
+
+// WorkItemTagDataSource is the framework implementation of the betterado_workitem_tag data source.
+type WorkItemTagDataSource struct {
+	client *client.AggregatedClient
+}
+
+// NewWorkItemTagDataSource returns a new datasource.DataSource for betterado_workitem_tag.
+func NewWorkItemTagDataSource() datasource.DataSource {
+	return &WorkItemTagDataSource{}
+}
+
+// workItemTagDataModel is the model of the betterado_workitem_tag data source.
+type workItemTagDataModel struct {
+	ID          types.String `tfsdk:"id"`
+	ProjectID   types.String `tfsdk:"project_id"`
+	Name        types.String `tfsdk:"name"`
+	LastUpdated types.String `tfsdk:"last_updated"`
+}
+
+func (d *WorkItemTagDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_workitem_tag"
+}
+
+func (d *WorkItemTagDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "Reads a work item tag definition of an Azure DevOps project by name or by ID.",
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The ID of the tag definition. Exactly one of `id` or `name` must be set.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+					stringvalidator.ExactlyOneOf(path.MatchRoot("name")),
+				},
+			},
+			"project_id": schema.StringAttribute{
+				Required:    true,
+				Description: "The ID of the project the tag belongs to.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+				},
+			},
+			"name": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The name of the tag (case-insensitive). Exactly one of `id` or `name` must be set.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(witMiscNonBlankRegexp, witMiscBlankMessage),
+				},
+			},
+			"last_updated": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the tag definition was last updated (RFC 3339).",
+			},
+		},
+	}
+}
+
+func (d *WorkItemTagDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+	c, diags := witMiscClientFromProviderData(req.ProviderData)
+	resp.Diagnostics.Append(diags...)
+	if c != nil {
+		d.client = c
+	}
+}
+
+func (d *WorkItemTagDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	if d.client == nil {
+		resp.Diagnostics.AddError("Client not configured", "betterado_workitem_tag data source Read: provider client not configured")
+		return
+	}
+	var model workItemTagDataModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	project := model.ProjectID.ValueString()
+
+	tags, err := witTagList(ctx, d.client.WorkItemTrackingClient, project)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading work item tag", fmt.Sprintf("listing tags of project %s: %v", project, err))
+		return
+	}
+
+	var tag *workitemtracking.WorkItemTagDefinition
+	if !model.ID.IsNull() && !model.ID.IsUnknown() {
+		id, parseErr := uuid.Parse(model.ID.ValueString())
+		if parseErr != nil {
+			resp.Diagnostics.AddAttributeError(path.Root("id"), "Invalid tag ID", parseErr.Error())
+			return
+		}
+		if tag = witTagFindByID(tags, id); tag == nil {
+			resp.Diagnostics.AddError("Work item tag not found", fmt.Sprintf("project %s has no tag with id %s", project, id))
+			return
+		}
+	} else {
+		name := model.Name.ValueString()
+		if tag = witTagFind(tags, name); tag == nil {
+			resp.Diagnostics.AddError("Work item tag not found", fmt.Sprintf("project %s has no tag named %q", project, name))
+			return
+		}
+	}
+
+	f, err := witTagFlatten(tag)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading work item tag", err.Error())
+		return
+	}
+	model.ID = f.ID
+	model.Name = f.Name
+	model.LastUpdated = f.LastUpdated
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}

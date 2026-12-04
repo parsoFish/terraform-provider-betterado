@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -18,8 +21,9 @@ import (
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ExtensionInstallResource)(nil)
-	_ resource.ResourceWithConfigure = (*ExtensionInstallResource)(nil)
+	_ resource.Resource                = (*ExtensionInstallResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ExtensionInstallResource)(nil)
+	_ resource.ResourceWithImportState = (*ExtensionInstallResource)(nil)
 )
 
 // ExtensionInstallResource is the terraform-plugin-framework implementation of
@@ -111,11 +115,34 @@ func (m useStateForUnknownStringModifier) PlanModifyString(_ context.Context, re
 
 // extensionInstallModel is the Terraform state model for betterado_extension_install.
 type extensionInstallModel struct {
-	ID          types.String `tfsdk:"id"`
-	PublisherID types.String `tfsdk:"publisher_id"`
-	ExtensionID types.String `tfsdk:"extension_id"`
-	Version     types.String `tfsdk:"version"`
-	Disabled    types.Bool   `tfsdk:"disabled"`
+	ID                             types.String  `tfsdk:"id"`
+	PublisherID                    types.String  `tfsdk:"publisher_id"`
+	ExtensionID                    types.String  `tfsdk:"extension_id"`
+	Version                        types.String  `tfsdk:"version"`
+	Disabled                       types.Bool    `tfsdk:"disabled"`
+	UninstallReason                types.String  `tfsdk:"uninstall_reason"`
+	UninstallReasonCode            types.String  `tfsdk:"uninstall_reason_code"`
+	ExtensionName                  types.String  `tfsdk:"extension_name"`
+	PublisherName                  types.String  `tfsdk:"publisher_name"`
+	Scope                          types.List    `tfsdk:"scope"`
+	BaseURI                        types.String  `tfsdk:"base_uri"`
+	FallbackBaseURI                types.String  `tfsdk:"fallback_base_uri"`
+	MarketplaceBaseURI             types.String  `tfsdk:"marketplace_base_uri"`
+	Demands                        types.List    `tfsdk:"demands"`
+	EventCallbacks                 types.Object  `tfsdk:"event_callbacks"`
+	Files                          types.List    `tfsdk:"files"`
+	Flags                          types.String  `tfsdk:"flags"`
+	Language                       types.String  `tfsdk:"language"`
+	Licensing                      types.List    `tfsdk:"licensing"`
+	ManifestVersion                types.Float64 `tfsdk:"manifest_version"`
+	RestrictedTo                   types.List    `tfsdk:"restricted_to"`
+	ServiceInstanceType            types.String  `tfsdk:"service_instance_type"`
+	LastPublished                  types.String  `tfsdk:"last_published"`
+	RegistrationID                 types.String  `tfsdk:"registration_id"`
+	InstallStateLastUpdated        types.String  `tfsdk:"install_state_last_updated"`
+	InstallStateInstallationIssues types.List    `tfsdk:"install_state_installation_issues"`
+	InstallStateFlags              types.String  `tfsdk:"install_state_flags"`
+	LastVersionCheck               types.String  `tfsdk:"last_version_check"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -167,9 +194,15 @@ func (r *ExtensionInstallResource) Schema(_ context.Context, _ resource.SchemaRe
 			"disabled": schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
-				Description: "Whether the extension is disabled. Defaults to false.",
+				Description: "Whether the extension is disabled. Defaults to false. When unset, the current state of the extension is kept.",
+				PlanModifiers: []planmodifier.Bool{
+					extensionInstallUseStateForUnknownBool(),
+				},
 			},
 		},
+	}
+	for name, attribute := range extensionInstallSchemaAttributes() {
+		resp.Schema.Attributes[name] = attribute
 	}
 }
 
@@ -221,10 +254,25 @@ func (r *ExtensionInstallResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	model.ID = types.StringValue(fmt.Sprintf("%s/%s", *installed.PublisherId, *installed.ExtensionId))
-	r.flattenIntoModel(&model, installed)
+	model.ID = types.StringValue(fmt.Sprintf("%s/%s", publisherID, extensionID))
+	if installed != nil && installed.PublisherId != nil && installed.ExtensionId != nil {
+		model.ID = types.StringValue(fmt.Sprintf("%s/%s", *installed.PublisherId, *installed.ExtensionId))
+	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	// A new installation is enabled; a configured disabled = true has to be applied with a second call.
+	expect := extensionInstallExpectation{version: model.Version.ValueString()}
+	if !model.Disabled.IsNull() && !model.Disabled.IsUnknown() {
+		disabled := model.Disabled.ValueBool()
+		expect.disabled = &disabled
+		if disabled {
+			if err := r.setInstalledExtensionDisabled(ctx, publisherID, extensionID, installed, true); err != nil {
+				resp.Diagnostics.AddError("Error disabling extension", err.Error())
+				return
+			}
+		}
+	}
+
+	r.writeObservedState(ctx, &model, publisherID, extensionID, expect, &resp.State, &resp.Diagnostics)
 }
 
 func (r *ExtensionInstallResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -237,11 +285,7 @@ func (r *ExtensionInstallResource) Read(ctx context.Context, req resource.ReadRe
 	publisherID := model.PublisherID.ValueString()
 	extensionID := model.ExtensionID.ValueString()
 
-	installed, err := r.client.ExtensionManagementClient.GetInstalledExtensionByName(ctx,
-		extensionmanagement.GetInstalledExtensionByNameArgs{
-			PublisherName: &publisherID,
-			ExtensionName: &extensionID,
-		})
+	observation, err := r.readInstalledExtension(ctx, publisherID, extensionID)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -253,13 +297,12 @@ func (r *ExtensionInstallResource) Read(ctx context.Context, req resource.ReadRe
 		)
 		return
 	}
-
-	if installed == nil {
+	if observation == nil {
 		resp.State.RemoveResource(ctx)
 		return
 	}
 
-	r.flattenIntoModel(&model, installed)
+	applyExtensionInstallObservation(&model, observation)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -279,40 +322,33 @@ func (r *ExtensionInstallResource) Update(ctx context.Context, req resource.Upda
 	publisherID := plan.PublisherID.ValueString()
 	extensionID := plan.ExtensionID.ValueString()
 
-	flags := extensionmanagement.ExtensionStateFlagsValues.None
-	if !plan.Disabled.IsNull() && !plan.Disabled.IsUnknown() && plan.Disabled.ValueBool() {
-		flags = extensionmanagement.ExtensionStateFlagsValues.Disabled
+	// The disabled flag the extension must end up with: the planned one, or the current one when the plan leaves
+	// it unknown.
+	disabled := state.Disabled.ValueBool()
+	if !plan.Disabled.IsNull() && !plan.Disabled.IsUnknown() {
+		disabled = plan.Disabled.ValueBool()
+	}
+	wantedVersion := ""
+	if !plan.Version.IsNull() && !plan.Version.IsUnknown() {
+		wantedVersion = plan.Version.ValueString()
 	}
 
-	updateArgs := extensionmanagement.UpdateInstalledExtensionArgs{
-		Extension: &extensionmanagement.InstalledExtension{
-			PublisherId: &publisherID,
-			ExtensionId: &extensionID,
-			InstallState: &extensionmanagement.InstalledExtensionState{
-				Flags: converter.ToPtr(flags),
-			},
-		},
-	}
-
-	if !plan.Version.IsNull() && !plan.Version.IsUnknown() && plan.Version.ValueString() != "" {
-		updateArgs.Extension.Version = converter.String(plan.Version.ValueString())
-	}
-
-	updated, err := r.client.ExtensionManagementClient.UpdateInstalledExtension(ctx, updateArgs)
-	if err != nil {
-		resp.Diagnostics.AddError(
-			"Error updating extension",
-			fmt.Sprintf("Update extension for Publisher: %s, Name: %s. Error: %v", publisherID, extensionID, err),
-		)
-		return
+	// Only a change of the disabled flag or of the version reaches the service: the uninstall reason attributes
+	// are kept in state and sent on destroy.
+	if disabled != state.Disabled.ValueBool() || (wantedVersion != "" && wantedVersion != state.Version.ValueString()) {
+		pinned := &extensionmanagement.InstalledExtension{}
+		if wantedVersion != "" {
+			pinned.Version = converter.String(wantedVersion)
+		}
+		if err := r.setInstalledExtensionDisabled(ctx, publisherID, extensionID, pinned, disabled); err != nil {
+			resp.Diagnostics.AddError("Error updating extension", err.Error())
+			return
+		}
 	}
 
 	plan.ID = state.ID
-	if updated != nil {
-		r.flattenIntoModel(&plan, updated)
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	expect := extensionInstallExpectation{disabled: &disabled, version: wantedVersion}
+	r.writeObservedState(ctx, &plan, publisherID, extensionID, expect, &resp.State, &resp.Diagnostics)
 }
 
 func (r *ExtensionInstallResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -325,17 +361,86 @@ func (r *ExtensionInstallResource) Delete(ctx context.Context, req resource.Dele
 	publisherID := model.PublisherID.ValueString()
 	extensionID := model.ExtensionID.ValueString()
 
-	err := r.client.ExtensionManagementClient.UninstallExtensionByName(ctx,
-		extensionmanagement.UninstallExtensionByNameArgs{
-			PublisherName: &publisherID,
-			ExtensionName: &extensionID,
-		})
-	if err != nil {
+	args := extensionmanagement.UninstallExtensionByNameArgs{
+		PublisherName: &publisherID,
+		ExtensionName: &extensionID,
+	}
+	if !model.UninstallReason.IsNull() && !model.UninstallReason.IsUnknown() && model.UninstallReason.ValueString() != "" {
+		args.Reason = converter.String(model.UninstallReason.ValueString())
+	}
+	if !model.UninstallReasonCode.IsNull() && !model.UninstallReasonCode.IsUnknown() && model.UninstallReasonCode.ValueString() != "" {
+		args.ReasonCode = converter.String(model.UninstallReasonCode.ValueString())
+	}
+
+	if err := r.client.ExtensionManagementClient.UninstallExtensionByName(ctx, args); err != nil {
+		if utils.ResponseWasNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError(
 			"Error uninstalling extension",
 			fmt.Sprintf("Uninstalling extension for Publisher: %s, Name: %s. Error: %v", publisherID, extensionID, err),
 		)
 	}
+}
+
+// ── Import ────────────────────────────────────────────────────────────────────
+
+// ImportState accepts <publisher_id>/<extension_id>; the Read that follows fills in the rest.
+func (r *ExtensionInstallResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	parts := strings.Split(req.ID, "/")
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		resp.Diagnostics.AddError(
+			"Invalid Import ID",
+			fmt.Sprintf("Expected import ID in the format <publisher_id>/<extension_id>, got: %q", req.ID),
+		)
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("publisher_id"), parts[0])...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("extension_id"), parts[1])...)
+}
+
+// ── Write helpers ─────────────────────────────────────────────────────────────
+
+// setInstalledExtensionDisabled enables or disables an installed extension. The extension argument carries the
+// version to pin, when one is wanted; only its Version is read.
+func (r *ExtensionInstallResource) setInstalledExtensionDisabled(ctx context.Context, publisherID, extensionID string, extension *extensionmanagement.InstalledExtension, disabled bool) error {
+	flags := extensionmanagement.ExtensionStateFlagsValues.None
+	if disabled {
+		flags = extensionmanagement.ExtensionStateFlagsValues.Disabled
+	}
+
+	body := &extensionmanagement.InstalledExtension{
+		PublisherId: &publisherID,
+		ExtensionId: &extensionID,
+		InstallState: &extensionmanagement.InstalledExtensionState{
+			Flags: converter.ToPtr(flags),
+		},
+	}
+	if extension != nil && extension.Version != nil && *extension.Version != "" {
+		body.Version = converter.String(*extension.Version)
+	}
+
+	if _, err := r.client.ExtensionManagementClient.UpdateInstalledExtension(ctx,
+		extensionmanagement.UpdateInstalledExtensionArgs{Extension: body}); err != nil {
+		return fmt.Errorf("update extension for Publisher: %s, Name: %s. Error: %v", publisherID, extensionID, err)
+	}
+	return nil
+}
+
+// writeObservedState builds the state after a write. The write responses do not carry the whole object (no assets,
+// no state), so the state is built from a read that is polled until it shows what was written.
+func (r *ExtensionInstallResource) writeObservedState(ctx context.Context, model *extensionInstallModel, publisherID, extensionID string, expect extensionInstallExpectation, state *tfsdk.State, diags *diag.Diagnostics) {
+	observation, err := r.waitForInstalledExtension(ctx, publisherID, extensionID, expect)
+	if err != nil {
+		diags.AddError(
+			"Error reading extension after write",
+			fmt.Sprintf("Extension Publisher: %s, Name: %s. Error: %v", publisherID, extensionID, err),
+		)
+		return
+	}
+	applyExtensionInstallObservation(model, observation)
+	diags.Append(state.Set(ctx, model)...)
 }
 
 // ── Expand / Flatten helpers ──────────────────────────────────────────────────
@@ -382,21 +487,20 @@ func flattenExtensionInstall(model *extensionInstallModel, ext *extensionmanagem
 		model.Version = types.StringValue("")
 	}
 
-	disabled := false
-	if ext.InstallState != nil && ext.InstallState.Flags != nil {
-		flagsStr := string(*ext.InstallState.Flags)
-		flags := strings.Split(flagsStr, ",")
-		for _, flag := range flags {
-			if flag == string(extensionmanagement.ExtensionStateFlagsValues.Disabled) {
-				disabled = true
-				break
-			}
-		}
+	var flags *extensionmanagement.ExtensionStateFlags
+	if ext.InstallState != nil {
+		flags = ext.InstallState.Flags
 	}
-	model.Disabled = types.BoolValue(disabled)
+	model.Disabled = types.BoolValue(extensionInstallIsDisabled(flags))
+
+	flattenExtensionInstallDetails(model, ext)
 }
 
-// flattenIntoModel is a convenience wrapper for CRUD methods.
-func (r *ExtensionInstallResource) flattenIntoModel(model *extensionInstallModel, ext *extensionmanagement.InstalledExtension) {
-	flattenExtensionInstall(model, ext)
+// applyExtensionInstallObservation fills the model from one read: the installed extension and its state.
+func applyExtensionInstallObservation(model *extensionInstallModel, observation *extensionInstallObservation) {
+	flattenExtensionInstall(model, observation.extension)
+	flattenExtensionInstallState(model, observation.state)
+	if model.ID.IsNull() || model.ID.IsUnknown() {
+		model.ID = types.StringValue(fmt.Sprintf("%s/%s", model.PublisherID.ValueString(), model.ExtensionID.ValueString()))
+	}
 }

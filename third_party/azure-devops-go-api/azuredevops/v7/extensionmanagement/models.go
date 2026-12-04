@@ -774,6 +774,8 @@ type InstalledExtension struct {
 	Flags *ExtensionFlags `json:"flags,omitempty"`
 	// Information about this particular installation of the extension
 	InstallState *InstalledExtensionState `json:"installState,omitempty"`
+	// Base uri of the extension assets on the Marketplace CDN (returned by the service, absent from the generated SDK model)
+	MarketplaceBaseUri *string `json:"marketplaceBaseUri,omitempty"`
 	// This represents the date/time the extensions was last updated in the gallery. This doesnt mean this version was updated the value represents changes to any and all versions of the extension.
 	LastPublished *azuredevops.Time `json:"lastPublished,omitempty"`
 	// Unique id of the publisher of this extension

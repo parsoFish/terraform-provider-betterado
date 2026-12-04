@@ -24,7 +24,17 @@ const (
 	settingsSourceTypeYAML       = 2
 	// defaultPRInitialBranch is the pull_request_trigger.initial_branch schema default.
 	defaultPRInitialBranch = "Managed by Terraform"
+
+	commentRequiredNone                    = ""
+	commentRequiredAll                     = "All"
+	commentRequiredNonTeamMembers          = "NonTeamMembers"
+	commentRequiredNonTeamAndNonContribute = "NonTeamMembersAndNonContributors"
 )
+
+// bdFwCommentRequiredValues are the accepted values of pull_request_trigger.comment_required.
+var bdFwCommentRequiredValues = []string{
+	commentRequiredNone, commentRequiredAll, commentRequiredNonTeamMembers, commentRequiredNonTeamAndNonContribute,
+}
 
 var (
 	bdFwFilterObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
@@ -52,8 +62,9 @@ var (
 		"path_filter":   bdFwFilterListType,
 	}}
 	bdFwForksObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
-		"enabled":       types.BoolType,
-		"share_secrets": types.BoolType,
+		"enabled":                 types.BoolType,
+		"share_secrets":           types.BoolType,
+		"allow_full_access_token": types.BoolType,
 	}}
 	bdFwPRObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
 		"use_yaml":         types.BoolType,
@@ -97,6 +108,11 @@ func expandBdFwTriggers(ctx context.Context, model buildDefinitionModel) ([]inte
 	}
 	all = append(all, completion...)
 	if t, err := expandBdFwGatedTrigger(ctx, model.GatedCheckInTrigger); err != nil {
+		return nil, err
+	} else if t != nil {
+		all = append(all, t)
+	}
+	if t, err := expandBdFwScheduleTrigger(ctx, model.Schedules); err != nil {
 		return nil, err
 	} else if t != nil {
 		all = append(all, t)
@@ -158,10 +174,11 @@ func expandBdFwPRTrigger(ctx context.Context, list types.List) (map[string]inter
 	pt := prs[0]
 	commentRequired := pt.CommentRequired.ValueString()
 	trigger := map[string]interface{}{
-		"triggerType":                          string(build.DefinitionTriggerTypeValues.PullRequest),
-		"autoCancel":                           true,
-		"isCommentRequiredForPullRequest":      commentRequired != "",
-		"requireCommentsForNonTeamMembersOnly": commentRequired == "NonTeamMembers",
+		"triggerType":                                       string(build.DefinitionTriggerTypeValues.PullRequest),
+		"autoCancel":                                        true,
+		"isCommentRequiredForPullRequest":                   commentRequired != commentRequiredNone,
+		"requireCommentsForNonTeamMembersOnly":              commentRequired == commentRequiredNonTeamMembers,
+		"requireCommentsForNonTeamMemberAndNonContributors": commentRequired == commentRequiredNonTeamAndNonContribute,
 	}
 
 	if !pt.Forks.IsNull() && !pt.Forks.IsUnknown() {
@@ -171,8 +188,9 @@ func expandBdFwPRTrigger(ctx context.Context, list types.List) (map[string]inter
 		}
 		if len(forks) > 0 {
 			trigger["forks"] = map[string]interface{}{
-				"enabled":      forks[0].Enabled.ValueBool(),
-				"allowSecrets": forks[0].ShareSecrets.ValueBool(),
+				"enabled":              forks[0].Enabled.ValueBool(),
+				"allowSecrets":         forks[0].ShareSecrets.ValueBool(),
+				"allowFullAccessToken": forks[0].AllowFullAccessToken.ValueBool(),
 			}
 		}
 	}
@@ -308,6 +326,7 @@ func (r *BuildDefinitionResource) flattenTriggersIntoModel(ctx context.Context, 
 		prTriggers         []buildDefinitionPRTriggerModel
 		completionTriggers []buildDefinitionCompletionTriggerModel
 		gatedTriggers      []buildDefinitionGatedTriggerModel
+		schedules          []buildDefinitionScheduleModel
 	)
 
 	for _, raw := range triggers {
@@ -343,6 +362,12 @@ func (r *BuildDefinitionResource) flattenTriggersIntoModel(ctx context.Context, 
 				return err
 			}
 			gatedTriggers = append(gatedTriggers, gt)
+		case strings.EqualFold(triggerType, string(build.DefinitionTriggerTypeValues.Schedule)):
+			sched, err := bdFwFlattenScheduleTrigger(ctx, ms)
+			if err != nil {
+				return err
+			}
+			schedules = append(schedules, sched...)
 		}
 	}
 
@@ -358,6 +383,9 @@ func (r *BuildDefinitionResource) flattenTriggersIntoModel(ctx context.Context, 
 	}
 	if model.GatedCheckInTrigger, err = bdFwListFrom(ctx, bdFwGatedObjType, gatedTriggers); err != nil {
 		return fmt.Errorf("gated_check_in_trigger: %w", err)
+	}
+	if model.Schedules, err = bdFwListFrom(ctx, bdFwScheduleObjType, schedules); err != nil {
+		return fmt.Errorf("schedules: %w", err)
 	}
 	return nil
 }
@@ -441,24 +469,29 @@ func bdFwFlattenPRTrigger(ctx context.Context, ms map[string]interface{}, isYaml
 
 	required, _ := ms["isCommentRequiredForPullRequest"].(bool)
 	nonTeamOnly, _ := ms["requireCommentsForNonTeamMembersOnly"].(bool)
+	nonContributors, _ := ms["requireCommentsForNonTeamMemberAndNonContributors"].(bool)
 	switch {
+	case required && nonContributors:
+		pt.CommentRequired = types.StringValue(commentRequiredNonTeamAndNonContribute)
 	case required && nonTeamOnly:
-		pt.CommentRequired = types.StringValue("NonTeamMembers")
+		pt.CommentRequired = types.StringValue(commentRequiredNonTeamMembers)
 	case required:
-		pt.CommentRequired = types.StringValue("All")
+		pt.CommentRequired = types.StringValue(commentRequiredAll)
 	default:
-		pt.CommentRequired = types.StringValue("")
+		pt.CommentRequired = types.StringValue(commentRequiredNone)
 	}
 
-	forksEnabled, shareSecrets := false, false
+	forksEnabled, shareSecrets, fullAccess := false, false, false
 	if forkMap, ok := ms["forks"].(map[string]interface{}); ok {
 		forksEnabled, _ = forkMap["enabled"].(bool)
 		shareSecrets, _ = forkMap["allowSecrets"].(bool)
+		fullAccess, _ = forkMap["allowFullAccessToken"].(bool)
 	}
 	var err error
 	if pt.Forks, err = bdFwListFrom(ctx, bdFwForksObjType, []buildDefinitionForksModel{{
-		Enabled:      types.BoolValue(forksEnabled),
-		ShareSecrets: types.BoolValue(shareSecrets),
+		Enabled:              types.BoolValue(forksEnabled),
+		ShareSecrets:         types.BoolValue(shareSecrets),
+		AllowFullAccessToken: types.BoolValue(fullAccess),
 	}}); err != nil {
 		return pt, fmt.Errorf("pull_request_trigger forks: %w", err)
 	}

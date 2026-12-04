@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -90,6 +91,11 @@ func TestAccAreaDataSource_Read(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "path"),
 					resource.TestCheckResourceAttrSet(tfNode, "name"),
 					resource.TestCheckResourceAttrSet(tfNode, "has_children"),
+					resource.TestCheckResourceAttrSet(tfNode, "node_id"),
+					resource.TestCheckResourceAttr(tfNode, "structure_type", "area"),
+					resource.TestCheckResourceAttrSet(tfNode, "attributes.%"),
+					resource.TestCheckResourceAttr(tfNode, "path", "/"),
+					resource.TestCheckResourceAttr(tfNode, "depth", "1"),
 					captureAreaEvidence(tfNode),
 				),
 			},
@@ -111,7 +117,140 @@ func TestAccAreaDataSource_ReadNoChildren(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "path"),
 					resource.TestCheckResourceAttrSet(tfNode, "name"),
 					resource.TestCheckResourceAttrSet(tfNode, "has_children"),
+					resource.TestCheckResourceAttrSet(tfNode, "node_id"),
+					resource.TestCheckResourceAttr(tfNode, "structure_type", "area"),
+					resource.TestCheckResourceAttr(tfNode, "depth", "0"),
+					resource.TestCheckResourceAttr(tfNode, "children.#", "0"),
 				),
+			},
+		},
+	})
+}
+
+// hclAreaDataSourceTree creates root > child > grand in the shared fixture project
+// and reads the root and a nested path back through the data source. Every data
+// source depends on the resources through the paths it reads.
+func hclAreaDataSourceTree(root, child, grand string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "shared" {
+  name = %[1]q
+}
+
+resource "betterado_area" "root" {
+  project_id = data.betterado_project.shared.id
+  name       = %[2]q
+}
+
+resource "betterado_area" "child" {
+  project_id = data.betterado_project.shared.id
+  path       = betterado_area.root.full_path
+  name       = %[3]q
+}
+
+resource "betterado_area" "grand" {
+  project_id = data.betterado_project.shared.id
+  path       = betterado_area.child.full_path
+  name       = %[4]q
+}
+
+# The root of the subtree, one level deep (the default).
+data "betterado_area" "subtree" {
+  project_id = data.betterado_project.shared.id
+  path       = betterado_area.grand.path
+  depends_on = [betterado_area.grand]
+}
+
+# The same subtree, two levels deep.
+data "betterado_area" "deep" {
+  project_id = data.betterado_project.shared.id
+  path       = betterado_area.root.full_path
+  depth      = 2
+  depends_on = [betterado_area.grand]
+}
+
+# A nested path lookup of the leaf.
+data "betterado_area" "leaf" {
+  project_id = data.betterado_project.shared.id
+  path       = betterado_area.grand.full_path
+}
+`, SharedFixtureProjectName, root, child, grand)
+}
+
+// TestAccAreaDataSource_Children creates a three-level subtree with the area
+// resource and asserts the children list contents, the nested path lookup, the
+// integer node ids and the depth argument.
+func TestAccAreaDataSource_Children(t *testing.T) {
+	root := testutils.GenerateResourceName()
+	child := testutils.GenerateResourceName()
+	grand := testutils.GenerateResourceName()
+	one, deep, leaf := "data.betterado_area.subtree", "data.betterado_area.deep", "data.betterado_area.leaf"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkAreaDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclAreaDataSourceTree(root, child, grand),
+				Check: resource.ComposeTestCheckFunc(
+					// Default depth: the direct children of the child area (the leaf).
+					resource.TestCheckResourceAttr(one, "name", child),
+					resource.TestCheckResourceAttr(one, "path", "/"+root+"/"+child),
+					resource.TestCheckResourceAttr(one, "depth", "1"),
+					resource.TestCheckResourceAttr(one, "has_children", "true"),
+					resource.TestCheckResourceAttr(one, "structure_type", "area"),
+					resource.TestCheckResourceAttrPair(one, "node_id", "betterado_area.child", "node_id"),
+					resource.TestCheckResourceAttrPair(one, "id", "betterado_area.child", "id"),
+					resource.TestCheckResourceAttr(one, "children.#", "1"),
+					resource.TestCheckResourceAttr(one, "children.0.name", grand),
+					resource.TestCheckResourceAttr(one, "children.0.path", "/"+root+"/"+child+"/"+grand),
+					resource.TestCheckResourceAttr(one, "children.0.has_children", "false"),
+					resource.TestCheckResourceAttrPair(one, "children.0.node_id", "betterado_area.grand", "node_id"),
+					resource.TestCheckResourceAttrPair(one, "children.0.id", "betterado_area.grand", "id"),
+					resource.TestCheckResourceAttrPair(one, "children.0.project_id", "data.betterado_project.shared", "id"),
+					resource.TestCheckResourceAttr(one, "children.0.attributes.%", "0"),
+					// Depth 2 from the root: the child and the grandchild, depth first.
+					resource.TestCheckResourceAttr(deep, "depth", "2"),
+					resource.TestCheckResourceAttr(deep, "children.#", "2"),
+					resource.TestCheckResourceAttr(deep, "children.0.name", child),
+					resource.TestCheckResourceAttr(deep, "children.0.has_children", "true"),
+					resource.TestCheckResourceAttrPair(deep, "children.0.node_id", "betterado_area.child", "node_id"),
+					resource.TestCheckResourceAttr(deep, "children.1.name", grand),
+					resource.TestCheckResourceAttr(deep, "children.1.path", "/"+root+"/"+child+"/"+grand),
+					resource.TestCheckResourceAttrPair(deep, "children.1.node_id", "betterado_area.grand", "node_id"),
+					// Nested path lookup of the leaf.
+					resource.TestCheckResourceAttr(leaf, "name", grand),
+					resource.TestCheckResourceAttr(leaf, "path", "/"+root+"/"+child+"/"+grand),
+					resource.TestCheckResourceAttr(leaf, "has_children", "false"),
+					resource.TestCheckResourceAttr(leaf, "children.#", "0"),
+					resource.TestCheckResourceAttrPair(leaf, "node_id", "betterado_area.grand", "node_id"),
+					resource.TestCheckResourceAttrPair(leaf, "id", "betterado_area.grand", "id"),
+					resource.TestCheckResourceAttr(leaf, "attributes.%", "0"),
+				),
+			},
+		},
+	})
+}
+
+// TestAccAreaDataSource_DepthConflictsWithFetchChildren rejects both arguments.
+func TestAccAreaDataSource_DepthConflictsWithFetchChildren(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+data "betterado_project" "shared" {
+  name = %q
+}
+
+data "betterado_area" "both" {
+  project_id     = data.betterado_project.shared.id
+  fetch_children = true
+  depth          = 2
+}
+`, SharedFixtureProjectName),
+				ExpectError: regexp.MustCompile(`(?s)depth.*fetch_children|fetch_children.*depth`),
 			},
 		},
 	})

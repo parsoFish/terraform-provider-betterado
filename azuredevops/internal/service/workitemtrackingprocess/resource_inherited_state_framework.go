@@ -106,6 +106,11 @@ type inheritedStateResourceModel struct {
 	WorkItemType types.String `tfsdk:"work_item_type_id"`
 	Name         types.String `tfsdk:"name"`
 	Visible      types.Bool   `tfsdk:"visible"`
+
+	Color             types.String `tfsdk:"color"`
+	StateCategory     types.String `tfsdk:"state_category"`
+	Order             types.Int64  `tfsdk:"order"`
+	CustomizationType types.String `tfsdk:"customization_type"`
 }
 
 // ── Metadata ───────────────────────────────────────────────────────────────────
@@ -155,6 +160,28 @@ func (r *inheritedStateResource) Schema(_ context.Context, _ resource.SchemaRequ
 				PlanModifiers: []planmodifier.Bool{
 					inheritedStateUseStateForUnknownBool{},
 				},
+			},
+			"color": schema.StringAttribute{
+				Computed:    true,
+				Description: "Color of the state, as a hex string without `#`. The service does not allow it to be changed on an inherited state.",
+				PlanModifiers: []planmodifier.String{
+					inheritedStateUseStateForUnknownString{},
+				},
+			},
+			"state_category": schema.StringAttribute{
+				Computed:    true,
+				Description: "Category of the state (`Proposed`, `InProgress`, `Resolved`, `Completed` or `Removed`).",
+				PlanModifiers: []planmodifier.String{
+					inheritedStateUseStateForUnknownString{},
+				},
+			},
+			"order": schema.Int64Attribute{
+				Computed:    true,
+				Description: "Order of the state within its category. Hiding or showing the state moves it.",
+			},
+			"customization_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "How the state is customized: `system` while it is untouched, `inherited` once the process overrides it (for example by hiding it).",
 			},
 		},
 	}
@@ -422,6 +449,18 @@ func (r *inheritedStateResource) flattenInheritedState(model *inheritedStateReso
 	if s.Name != nil {
 		model.Name = types.StringValue(*s.Name)
 	}
+
+	// A property the service omits becomes its zero value, never null: these
+	// attributes keep their prior state across plans, and a null would show as a
+	// perpetual "known after apply".
+	model.Color = types.StringValue(converter.ToString(s.Color, ""))
+	model.StateCategory = types.StringValue(converter.ToString(s.StateCategory, ""))
+	model.Order = types.Int64Value(int64(converter.ToInt(s.Order, 0)))
+	customization := ""
+	if s.CustomizationType != nil {
+		customization = string(*s.CustomizationType)
+	}
+	model.CustomizationType = types.StringValue(customization)
 
 	// hidden=nil or hidden=false → visible=true; hidden=true → visible=false.
 	if s.Hidden != nil {

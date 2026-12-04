@@ -53,11 +53,15 @@ resource "betterado_branch_policy_status_check" "example" {
 
 - `blocking` (Boolean)
 - `enabled` (Boolean)
+- `is_enterprise_managed` (Boolean) When true the policy requires the Manage Enterprise Policies permission to edit or delete.
 - `settings` (Block List) (see [below for nested schema](#nestedblock--settings))
 
 ### Read-Only
 
+- `created_by` (String) The display name of the identity that created the current revision of the policy.
+- `created_date` (String) The RFC 3339 timestamp of the current revision; the service resets it on every update.
 - `id` (String) The ID of this resource.
+- `revision` (Number) The server-assigned revision number of the policy configuration; it increases with every update.
 
 <a id="nestedblock--settings"></a>
 ### Nested Schema for `settings`

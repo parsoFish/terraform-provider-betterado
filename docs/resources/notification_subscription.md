@@ -35,10 +35,96 @@ resource "betterado_notification_subscription" "example" {
   subscription_type = "ms.vss-work.workitem-changed-event"
   subscriber_id     = data.betterado_identity_user.subscriber.id
   channel_type      = "EmailHtml"
-  channel_address   = "team@example.com"
+
+  # The address must belong to a member of the organization; setting it turns on
+  # channel_use_custom_address.
+  channel_address = "team@example.com"
+  description     = "Mail the team when a bug changes"
 
   # Optional: override filter type (defaults to "Expression")
   filter_type = "Expression"
+
+  # Optional: only match bugs. Key order and whitespace do not matter.
+  filter_criteria = jsonencode({
+    clauses = [{
+      fieldName = "System.WorkItemType"
+      operator  = "="
+      value     = "Bug"
+    }]
+  })
+}
+
+# Subscribe a group and stop its members from opting out. admin_settings only
+# takes effect when subscriber_id is a group or team.
+resource "betterado_notification_subscription" "group" {
+  project_id        = data.betterado_project.example.id
+  subscription_type = "ms.vss-work.workitem-changed-event"
+  subscriber_id     = "00000000-0000-0000-0000-000000000000" # identity ID of a group
+  channel_type      = "Group"
+
+  admin_settings = {
+    block_user_opt_out = true
+  }
+}
+
+# Scope a subscription to the whole organization by leaving project_id out, and
+# switch it off with an explanation. status is `enabled` or `disabled`.
+resource "betterado_notification_subscription" "organization" {
+  subscription_type = "ms.vss-work.workitem-changed-event"
+  subscriber_id     = data.betterado_identity_user.subscriber.id
+  channel_type      = "EmailHtml"
+
+  status         = "disabled"
+  status_message = "Paused while the board is reorganised"
+}
+
+# Describe the conditions as clauses instead of JSON. filter_clause and filter_criteria
+# describe the same criteria, so set one of them. The service derives the group levels
+# and lists the groups innermost first: list them in that order.
+resource "betterado_notification_subscription" "structured" {
+  project_id        = data.betterado_project.example.id
+  subscription_type = "ms.vss-work.workitem-changed-event"
+  subscriber_id     = data.betterado_identity_user.subscriber.id
+  channel_type      = "EmailHtml"
+
+  filter_clause = [
+    { field_name = "System.WorkItemType", value = "Bug" },
+    { logical_operator = "And", field_name = "System.State", operator = "<>", value = "Closed" },
+    { logical_operator = "And", field_name = "System.Title", operator = "Contains", value = "crash" },
+  ]
+  filter_group = [{ start = 2, end = 3 }]
+}
+
+# An Actor filter matches on the roles of the people involved in the event.
+resource "betterado_notification_subscription" "actor" {
+  project_id        = data.betterado_project.example.id
+  subscription_type = "ms.vss-work.workitem-changed-event"
+  subscriber_id     = data.betterado_identity_user.subscriber.id
+  channel_type      = "EmailHtml"
+
+  filter_type       = "Actor"
+  filter_inclusions = ["Assigned To", "Created By"]
+  filter_exclusions = ["Changed By"]
+}
+
+# Follow one work item. A follow subscription has no event type, so subscription_type is
+# empty; the service only lets an identity follow an artifact for itself, so subscriber_id
+# is the identity that owns the credentials Terraform runs with.
+resource "betterado_workitem" "followed" {
+  project_id = data.betterado_project.example.id
+  type       = "Issue"
+  title      = "Follow me"
+}
+
+resource "betterado_notification_subscription" "follow" {
+  project_id        = data.betterado_project.example.id
+  subscription_type = ""
+  subscriber_id     = data.betterado_identity_user.subscriber.id
+  channel_type      = "User"
+
+  filter_type          = "Artifact"
+  filter_artifact_id   = betterado_workitem.followed.id
+  filter_artifact_type = "WorkItem"
 }
 ```
 
@@ -47,21 +133,112 @@ resource "betterado_notification_subscription" "example" {
 
 ### Required
 
-- `channel_type` (String) Delivery channel type (e.g. `EmailHtml`, `ServiceHooks`).
-- `project_id` (String) The ID of the Azure DevOps project that scopes this subscription.
-- `subscriber_id` (String) The subscriber identity descriptor or group descriptor.
-- `subscription_type` (String) The event type ID (e.g. `ms.vss-work.workitem-changed-event`).
+- `channel_type` (String) Delivery channel type. One of `EmailHtml`, `EmailPlaintext`, `User` or `Group`; the service rejects every other channel type on a user-created subscription (`Block`, `MessageQueue`, `ServiceBus`, `ServiceHooks`, `Unsupported`, `UserSystem`).
+- `subscriber_id` (String) The identity ID (UUID, not the descriptor) of the user, group or team that receives the notifications. The service cannot change the subscriber of a subscription, so changing it forces a new subscription.
+- `subscription_type` (String) The event type ID (e.g. `ms.vss-work.workitem-changed-event`); an empty string for a subscription of `filter_type` `Artifact`, which follows an artifact and has no event type. Changing it forces a new subscription.
 
 ### Optional
 
-- `channel_address` (String) Email address for EmailHtml channel. Leave empty for other channel types.
-- `filter_criteria` (String) Serialised expression criteria (JSON string).
-- `filter_type` (String) Filter type identifier. Defaults to `Expression`.
+- `admin_settings` (Attributes) Admin-managed settings of a group subscription. The service returns and honours them only when `subscriber_id` is a group or team. (see [below for nested schema](#nestedatt--admin_settings))
+- `channel_address` (String) Custom delivery address of the channel. It must be the e-mail address of a member of the organization. Setting it turns `channel_use_custom_address` on; the service ignores an address while that is off.
+- `channel_use_custom_address` (Boolean) Whether `channel_address` overrides the subscriber's default address. Defaults to true when `channel_address` is set and to false otherwise.
+- `description` (String) Description of the subscription. The service cannot clear a description once set: removing it from the configuration keeps the current value.
+- `filter_artifact_id` (String) Identity of the artifact (for a work item, its id) that a subscription of filter type `Artifact` follows. Use with `filter_artifact_type`. Changing it forces a new subscription.
+- `filter_artifact_type` (String) Type of the artifact that a subscription of filter type `Artifact` follows (for example `WorkItem`). Use with `filter_artifact_id`. Changing it forces a new subscription.
+- `filter_clause` (Attributes List) The structured form of `filter_criteria`: the clauses of the expression filter, in order. Cannot be combined with `filter_criteria`, which then reports the same criteria as JSON. Not set on an imported subscription: its criteria are read into `filter_criteria`. (see [below for nested schema](#nestedatt--filter_clause))
+- `filter_criteria` (String) Expression filter criteria as a JSON object with `clauses`, `groups` and `maxGroupLevel`. Key order, whitespace and the service's defaulted fields (clause `index`, an empty `logicalOperator`, operator `=`) do not matter. When unset, the service's default is read back.
+- `filter_exclusions` (Set of String) Roles a subscription of filter type `Actor` excludes. Not allowed for any other filter type. Removing it from the configuration keeps the current value; set it to an empty set to clear it.
+- `filter_group` (Attributes List) Parenthesised groups of clauses of the structured criteria. Requires `filter_clause`. List the groups the way the service reports them: innermost groups first, then by `start`. (see [below for nested schema](#nestedatt--filter_group))
+- `filter_inclusions` (Set of String) Roles a subscription of filter type `Actor` includes (for example `Assigned To`). Required for filter type `Actor` and not allowed for any other. The service does not check the role names.
+- `filter_type` (String) Filter type: `Expression` (the default; conditions in `filter_criteria` or `filter_clause`), `Actor` (roles in `filter_inclusions` and `filter_exclusions`) or `Artifact` (follow the artifact in `filter_artifact_id` and `filter_artifact_type`). The service rejects every other filter type. Changing to or from `Artifact` forces a new subscription.
+- `project_id` (String) The ID (UUID) of the Azure DevOps project that scopes this subscription. Omit it for a subscription scoped to the whole organization. Changing it forces a new subscription.
+- `status` (String) Subscription status: `enabled` or `disabled`. The service can also report a status of its own (for example `disabledByAdmin` or `jailedByNotificationsVolume`), which is read back as is.
+- `status_message` (String) Message that explains the status. Removing it from the configuration keeps the current value; set it to an empty string to clear it.
 
 ### Read-Only
 
+- `diagnostics` (Attributes) Read-only diagnostics state of the subscription. The service omits a tracing block that was never switched on, in which case its `*_enabled` flag is false and its other values are null. (see [below for nested schema](#nestedatt--diagnostics))
+- `extended_properties` (Map of String) Extra properties the service attaches to the subscription.
+- `filter_artifact_uri` (String) URI of the artifact that a subscription of filter type `Artifact` follows (for example `vstfs:///WorkItemTracking/WorkItem/42`), filled in by the service. It cannot be set: the service refuses a request that carries the URI without `filter_artifact_id` and `filter_artifact_type`, even for an existing work item, and refuses one that carries both.
+- `filter_max_group_level` (Number) Deepest nesting level of the criteria, derived by the service from `filter_group` (0 without groups). A written value is ignored.
+- `flags` (String) Read-only flags the service reports for the subscription, comma separated (for example `none` or `groupSubscription, canOptOut`).
 - `id` (String) The ID of the notification subscription.
-- `status` (String) Subscription status returned by the API.
+- `last_modified_by_descriptor` (String) Descriptor of the user that last modified (or created) the subscription.
+- `last_modified_by_display_name` (String) Display name of the user that last modified (or created) the subscription.
+- `last_modified_by_id` (String) Identity ID of the user that last modified (or created) the subscription.
+- `last_modified_by_is_deleted_in_origin` (Boolean) Whether the identity that last modified the subscription was deleted in its origin directory.
+- `modified_date` (String) RFC 3339 time the subscription was last modified (or created).
+- `permissions` (String) What the calling identity may do with the subscription, comma separated (`view`, `edit`, `delete`).
+- `scope_name` (String) Display name of the scope of the subscription, when the service reports one.
+- `subscriber_descriptor` (String) Descriptor of the subscriber identity.
+- `subscriber_display_name` (String) Display name of the subscriber identity.
+- `subscriber_is_deleted_in_origin` (Boolean) Whether the subscriber identity was deleted in its origin directory.
+- `user_settings` (Attributes) Settings of the calling identity for a group subscription. The service reports them only for subscriptions shared with a group or team; for a personal subscription this is null. (see [below for nested schema](#nestedatt--user_settings))
+
+<a id="nestedatt--admin_settings"></a>
+### Nested Schema for `admin_settings`
+
+Optional:
+
+- `block_user_opt_out` (Boolean) When true, members of the subscribed group cannot opt out of the subscription.
+
+
+<a id="nestedatt--filter_clause"></a>
+### Nested Schema for `filter_clause`
+
+Required:
+
+- `field_name` (String) Reference name of the field the clause tests (for example `System.WorkItemType`).
+- `value` (String) Value the field is compared with.
+
+Optional:
+
+- `index` (Number) Position of the clause, starting at 1. Defaults to the position of the clause in the list.
+- `logical_operator` (String) `And` or `Or`, joining the clause to the one before it. Empty for the first clause (the default).
+- `operator` (String) Comparison operator (for example `=`, `<>`, `Contains`). Defaults to `=`.
+
+
+<a id="nestedatt--filter_group"></a>
+### Nested Schema for `filter_group`
+
+Required:
+
+- `end` (Number) Index of the last clause in the group.
+- `start` (Number) Index of the first clause in the group.
+
+Read-Only:
+
+- `level` (Number) Nesting level of the group, derived by the service: 0 for a group with no group inside it, one more than the deepest group inside it otherwise. A written level is ignored.
+
+
+<a id="nestedatt--diagnostics"></a>
+### Nested Schema for `diagnostics`
+
+Read-Only:
+
+- `delivery_results_enabled` (Boolean) Whether retaining delivery results (service hook subscriptions) is enabled.
+- `delivery_results_end_date` (String) RFC 3339 time until which retaining delivery results (service hook subscriptions) runs.
+- `delivery_results_max_traced_entries` (Number) Maximum number of entries recorded when retaining delivery results (service hook subscriptions).
+- `delivery_results_start_date` (String) RFC 3339 time at which retaining delivery results (service hook subscriptions) started.
+- `delivery_results_traced_entries` (Number) Remaining entry count for retaining delivery results (service hook subscriptions).
+- `delivery_tracing_enabled` (Boolean) Whether tracing notification delivery is enabled.
+- `delivery_tracing_end_date` (String) RFC 3339 time until which tracing notification delivery runs.
+- `delivery_tracing_max_traced_entries` (Number) Maximum number of entries recorded when tracing notification delivery.
+- `delivery_tracing_start_date` (String) RFC 3339 time at which tracing notification delivery started.
+- `delivery_tracing_traced_entries` (Number) Remaining entry count for tracing notification delivery.
+- `evaluation_tracing_enabled` (Boolean) Whether tracing event matching is enabled.
+- `evaluation_tracing_end_date` (String) RFC 3339 time until which tracing event matching runs.
+- `evaluation_tracing_max_traced_entries` (Number) Maximum number of entries recorded when tracing event matching.
+- `evaluation_tracing_start_date` (String) RFC 3339 time at which tracing event matching started.
+- `evaluation_tracing_traced_entries` (Number) Remaining entry count for tracing event matching.
+
+
+<a id="nestedatt--user_settings"></a>
+### Nested Schema for `user_settings`
+
+Read-Only:
+
+- `opted_out` (Boolean) Whether the calling identity opted out of receiving the group subscription.
 
 ## Import
 

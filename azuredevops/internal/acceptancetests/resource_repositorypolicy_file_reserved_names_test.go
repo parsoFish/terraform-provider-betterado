@@ -1,3 +1,5 @@
+//go:build (all || resource_repository_policy_reserved_names) && !exclude_resource_repository_policy_reserved_names
+
 package acceptancetests
 
 import (
@@ -29,6 +31,7 @@ func testAccRepoPolicyReservedNamesBasic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyReservedNamesDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyReservedNamesBasic(projectID, repoName),
@@ -53,6 +56,7 @@ func testAccRepoPolicyReservedNamesUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyReservedNamesDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyReservedNamesBasic(projectID, repoName),
@@ -82,6 +86,7 @@ func testAccProjectPolicyReservedNamesBasic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyReservedNamesDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectPolicyReservedNamesBasic(projectID, repoName),
@@ -106,6 +111,7 @@ func testAccProjectPolicyReservedNamesUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyReservedNamesDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectPolicyReservedNamesBasic(projectID, repoName),
@@ -189,4 +195,64 @@ resource "betterado_repository_policy_reserved_names" "test" {
   blocking   = true
   depends_on = [betterado_git_repository.test]
 }`, repoBlock, projectID)
+}
+
+// TestAccRepositoryPolicyReservedNames_attributes sets every added attribute to a non-default
+// value, then changes them: the policy disabled and non-blocking, then enabled and blocking,
+// with the enterprise flag flipping each time.
+func TestAccRepositoryPolicyReservedNames_attributes(t *testing.T) {
+	projectID := SharedFixtureProjectID(t)
+	repoName := testutils.GenerateResourceName()
+	node := "betterado_repository_policy_reserved_names.test"
+	repoNode := "betterado_git_repository.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyReservedNamesDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclRepoPolicyReservedNames(projectID, repoName, false, false, true),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "enabled", "false"),
+					resource.TestCheckResourceAttr(node, "blocking", "false"),
+					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "true"),
+					resource.TestCheckResourceAttr(node, "revision", "1"),
+					resource.TestCheckResourceAttrSet(node, "created_by"),
+					resource.TestCheckResourceAttrSet(node, "created_date"),
+					resource.TestCheckResourceAttrPair(node, "repository_ids.0", repoNode, "id"),
+					checkRepoPolicyReservedNamesAgainstAPIForRepo(node, repoNode, false, false, true),
+					captureRepoPolicyReservedNamesEvidence(node),
+				),
+			},
+			{
+				Config:             hclRepoPolicyReservedNames(projectID, repoName, false, false, true),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclRepoPolicyReservedNames(projectID, repoName, true, true, false),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "enabled", "true"),
+					resource.TestCheckResourceAttr(node, "blocking", "true"),
+					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "false"),
+					resource.TestCheckResourceAttr(node, "revision", "2"),
+					resource.TestCheckResourceAttrSet(node, "created_by"),
+					resource.TestCheckResourceAttrSet(node, "created_date"),
+					checkRepoPolicyReservedNamesAgainstAPIForRepo(node, repoNode, true, true, false),
+				),
+			},
+			{
+				Config:             hclRepoPolicyReservedNames(projectID, repoName, true, true, false),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      node,
+				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(node),
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
 }

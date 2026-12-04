@@ -13,4 +13,7 @@ resource "betterado_repository_policy_max_file_size" "example" {
   blocking       = true
   repository_ids = [data.betterado_git_repository.example.id]
   max_file_size  = 10
+
+  # Optional: size the uncompressed content of a file, not its stored size.
+  use_uncompressed_size = false
 }

@@ -2,6 +2,7 @@ package testutils
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -49,13 +50,22 @@ func CheckProjectExists(expectedName string) resource.TestCheckFunc {
 }
 
 // CheckProjectDestroyed verifies that all projects referenced in the state are destroyed. This will be invoked
-// *after* terraform destroys the resource but *before* the state is wiped clean.
+// *after* terraform destroys the resource but *before* the state is wiped clean. The service keeps answering for
+// a soft-deleted project for a while, so each lookup is retried (EventuallyGone) before it counts as a failure.
 func CheckProjectDestroyed(s *terraform.State) error {
 	clients, err := getProjectClient()
 	if err != nil {
 		return fmt.Errorf("getProjectClient: %v", err)
 	}
+	read := func(id string) error {
+		_, err := readProject(clients, id)
+		return err
+	}
+	return checkProjectsGone(s, read, goneTimeout, goneInterval)
+}
 
+// checkProjectsGone verifies that read fails (the project does not exist) for every project in the state.
+func checkProjectsGone(s *terraform.State, read func(id string) error, timeout, interval time.Duration) error {
 	// verify that every project referenced in the state does not exist in AzDO
 	for _, resource := range s.RootModule().Resources {
 		if resource.Type != "betterado_project" {
@@ -63,10 +73,15 @@ func CheckProjectDestroyed(s *terraform.State) error {
 		}
 
 		id := resource.Primary.ID
-
-		// indicates the project still exists - this should fail the test
-		if _, err := readProject(clients, id); err == nil {
-			return fmt.Errorf("project with ID %s should not exist", id)
+		err := eventuallyGone(timeout, interval, func() error {
+			// indicates the project still exists - this should fail the test
+			if err := read(id); err == nil {
+				return fmt.Errorf("project with ID %s should not exist", id)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
 	}
 

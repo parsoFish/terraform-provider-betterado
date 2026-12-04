@@ -1,3 +1,5 @@
+//go:build (all || resource_repository_policy_max_path_length) && !exclude_resource_repository_policy_max_path_length
+
 package acceptancetests
 
 import (
@@ -29,6 +31,7 @@ func testAccRepoPolicyPathLengthBasic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxPathLengthDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyPathLengthBasic(projectID, repoName),
@@ -54,6 +57,7 @@ func testAccRepoPolicyPathLengthUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxPathLengthDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyPathLengthBasic(projectID, repoName),
@@ -84,6 +88,7 @@ func testAccProjectPolicyPathLengthBasic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxPathLengthDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectPolicyPathLengthBasic(projectID, repoName),
@@ -109,6 +114,7 @@ func testAccProjectPolicyPathLengthUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxPathLengthDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectPolicyPathLengthBasic(projectID, repoName),
@@ -197,4 +203,59 @@ resource "betterado_repository_policy_max_path_length" "test" {
   max_path_length = 1000
   depends_on      = [betterado_git_repository.test]
 }`, repoBlock, projectID)
+}
+
+// TestAccRepositoryPolicyMaxPathLength_attributes sets every added attribute to a non-default
+// value, then changes them: a length that is not one of the usual defaults, and the enterprise flag.
+func TestAccRepositoryPolicyMaxPathLength_attributes(t *testing.T) {
+	projectID := SharedFixtureProjectID(t)
+	repoName := testutils.GenerateResourceName()
+	node := "betterado_repository_policy_max_path_length.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxPathLengthDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclRepoPolicyMaxPathLength(projectID, repoName, 321, true),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "max_path_length", "321"),
+					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "true"),
+					resource.TestCheckResourceAttr(node, "revision", "1"),
+					resource.TestCheckResourceAttrSet(node, "created_by"),
+					resource.TestCheckResourceAttrSet(node, "created_date"),
+					checkRepoPolicyMaxPathLengthAgainstAPI(node, 321, true),
+					captureRepoPolicyMaxPathLengthEvidence(node),
+				),
+			},
+			{
+				Config:             hclRepoPolicyMaxPathLength(projectID, repoName, 321, true),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclRepoPolicyMaxPathLength(projectID, repoName, 1234, false),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "max_path_length", "1234"),
+					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "false"),
+					resource.TestCheckResourceAttr(node, "revision", "2"),
+					resource.TestCheckResourceAttrSet(node, "created_by"),
+					resource.TestCheckResourceAttrSet(node, "created_date"),
+					checkRepoPolicyMaxPathLengthAgainstAPI(node, 1234, false),
+				),
+			},
+			{
+				Config:             hclRepoPolicyMaxPathLength(projectID, repoName, 1234, false),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      node,
+				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(node),
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
 }
