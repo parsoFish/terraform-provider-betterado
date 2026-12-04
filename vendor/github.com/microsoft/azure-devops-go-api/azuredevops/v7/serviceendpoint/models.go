@@ -427,17 +427,27 @@ type ServiceEndpoint struct {
 	Authorization *EndpointAuthorization `json:"authorization,omitempty"`
 	// Gets or sets the identity reference for the user who created the Service endpoint.
 	CreatedBy *webapi.IdentityRef `json:"createdBy,omitempty"`
-	Data      *map[string]string  `json:"data,omitempty"`
+	// Creation time of the service endpoint (REST 7.2; returned by the service, absent from the 7.1 SDK).
+	CreationDate *azuredevops.Time  `json:"creationDate,omitempty"`
+	Data         *map[string]string `json:"data,omitempty"`
 	// Gets or sets the description of endpoint.
 	Description *string `json:"description,omitempty"`
 	// This is a deprecated field.
 	GroupScopeId *uuid.UUID `json:"groupScopeId,omitempty"`
 	// Gets or sets the identifier of this endpoint.
 	Id *uuid.UUID `json:"id,omitempty"`
+	// Whether the service endpoint is disabled (REST 7.2; writable).
+	IsDisabled *bool `json:"isDisabled,omitempty"`
+	// Whether the service endpoint is outdated, for example needs re-authorization (REST 7.2).
+	IsOutdated *bool `json:"isOutdated,omitempty"`
 	// EndPoint state indicator
 	IsReady *bool `json:"isReady,omitempty"`
 	// Indicates whether service endpoint is shared with other projects or not.
 	IsShared *bool `json:"isShared,omitempty"`
+	// Last modification time of the service endpoint (REST 7.2).
+	ModificationDate *azuredevops.Time `json:"modificationDate,omitempty"`
+	// Identity that last modified the service endpoint (REST 7.2).
+	ModifiedBy *webapi.IdentityRef `json:"modifiedBy,omitempty"`
 	// Gets or sets the friendly name of the endpoint.
 	Name *string `json:"name,omitempty"`
 	// Error message during creation/deletion of endpoint
@@ -448,6 +458,8 @@ type ServiceEndpoint struct {
 	ReadersGroup *webapi.IdentityRef `json:"readersGroup,omitempty"`
 	// All other project references where the service endpoint is shared.
 	ServiceEndpointProjectReferences *[]ServiceEndpointProjectReference `json:"serviceEndpointProjectReferences,omitempty"`
+	// Service Tree ID of the service endpoint (REST 7.2).
+	ServiceManagementReference *string `json:"serviceManagementReference,omitempty"`
 	// Gets or sets the type of the endpoint.
 	Type *string `json:"type,omitempty"`
 	// Gets or sets the url of the endpoint.
