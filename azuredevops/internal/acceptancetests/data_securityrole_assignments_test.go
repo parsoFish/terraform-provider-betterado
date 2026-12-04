@@ -165,11 +165,18 @@ func checkSecRoleEnvironmentDestroyed(s *terraform.State) error {
 		if err != nil {
 			return fmt.Errorf("environment ID %q cannot be parsed: %w", res.Primary.ID, err)
 		}
-		if _, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
-			Project:       converter.String(res.Primary.Attributes["project_id"]),
-			EnvironmentId: &id,
-		}); err == nil {
-			return fmt.Errorf("environment %d still exists after destroy", id)
+		project := res.Primary.Attributes["project_id"]
+		// The service can keep serving a deleted environment for a few seconds.
+		if err := testutils.EventuallyGone(func() error {
+			if _, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+				Project:       converter.String(project),
+				EnvironmentId: &id,
+			}); err == nil {
+				return fmt.Errorf("environment %d still exists after destroy", id)
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 	return nil
