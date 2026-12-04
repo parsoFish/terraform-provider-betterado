@@ -1,15 +1,14 @@
 package pipelines
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -25,8 +24,10 @@ import (
 // ── Compile-time interface checks ─────────────────────────────────────────────
 
 var (
-	_ resource.Resource              = (*PipelineResource)(nil)
-	_ resource.ResourceWithConfigure = (*PipelineResource)(nil)
+	_ resource.Resource                     = (*PipelineResource)(nil)
+	_ resource.ResourceWithConfigure        = (*PipelineResource)(nil)
+	_ resource.ResourceWithImportState      = (*PipelineResource)(nil)
+	_ resource.ResourceWithConfigValidators = (*PipelineResource)(nil)
 )
 
 // ── Static default helpers ────────────────────────────────────────────────────
@@ -115,6 +116,9 @@ func (r *PipelineResource) Metadata(_ context.Context, req resource.MetadataRequ
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 
+// pipelineGUIDPattern matches a service connection id.
+var pipelineGUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
 func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Pipelines v2 pipeline (`_apis/pipelines`) in Azure DevOps. " +
@@ -141,24 +145,51 @@ func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Default:             defaultString(`\`),
 			},
 			"configuration_type": schema.StringAttribute{
-				Optional:            true,
-				Computed:            true,
-				MarkdownDescription: "The configuration type. Allowed values: `yaml`, `designerJson`, `justInTime`. Defaults to `yaml`. Changing this forces a new resource.",
-				Default:             defaultString("yaml"),
-				PlanModifiers:       []planmodifier.String{requiresReplace()},
+				Optional: true,
+				Computed: true,
+				MarkdownDescription: "The configuration type. Allowed values: `" + strings.Join(pipelineConfigurationTypes, "`, `") +
+					"`. Defaults to `yaml`. Changing this forces a new resource.",
+				Default:       defaultString(pipelineConfigurationTypeYAML),
+				PlanModifiers: []planmodifier.String{requiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.OneOf("yaml", "designerJson", "justInTime"),
+					stringvalidator.OneOf(pipelineConfigurationTypes...),
+				},
+			},
+			"repo_type": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				MarkdownDescription: "The type of the repository that contains the YAML pipeline file. Allowed values: `" +
+					strings.Join(pipelineRepositoryTypes, "`, `") + "`. Defaults to `azureReposGit`. Changing this forces a new resource.",
+				Default:       defaultString(pipelineRepositoryTypeAzureRepos),
+				PlanModifiers: []planmodifier.String{requiresReplace()},
+				Validators: []validator.String{
+					stringvalidator.OneOf(pipelineRepositoryTypes...),
 				},
 			},
 			"repo_id": schema.StringAttribute{
-				Optional:            true,
-				MarkdownDescription: "The ID (GUID) of the Azure Repos Git repository that contains the YAML pipeline file. Required when `configuration_type` is `yaml`.",
-				PlanModifiers:       []planmodifier.String{requiresReplace()},
+				Optional: true,
+				MarkdownDescription: "The ID of the repository that contains the YAML pipeline file (the GUID of an Azure Repos Git repository). " +
+					"When `configuration_type` is `yaml`, `yaml_path` and one of `repo_id` or `repo_name` are required. Changing this forces a new resource.",
+				PlanModifiers: []planmodifier.String{requiresReplace()},
+			},
+			"repo_name": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "The full name of the repository that contains the YAML pipeline file, for repositories identified by name " +
+					"(for example `owner/repository` on GitHub). Changing this forces a new resource.",
+				PlanModifiers: []planmodifier.String{requiresReplace()},
+			},
+			"repo_service_connection_id": schema.StringAttribute{
+				Optional: true,
+				MarkdownDescription: "The ID of the service connection (for example a `betterado_serviceendpoint_github`) that grants access to the repository. " +
+					"Needed for repositories outside Azure Repos. Changing this forces a new resource.",
+				PlanModifiers: []planmodifier.String{requiresReplace()},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(pipelineGUIDPattern, "must be a service connection ID (a GUID)"),
+				},
 			},
 			"yaml_path": schema.StringAttribute{
 				Optional:            true,
 				MarkdownDescription: "The path of the YAML pipeline definition file within the repository (e.g. `/azure-pipelines.yml`). Required when `configuration_type` is `yaml`.",
-				PlanModifiers:       []planmodifier.String{requiresReplace()},
 			},
 			"revision": schema.Int64Attribute{
 				Computed:            true,
@@ -167,6 +198,10 @@ func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"url": schema.StringAttribute{
 				Computed:            true,
 				MarkdownDescription: "The URL of the pipeline.",
+			},
+			"web_url": schema.StringAttribute{
+				Computed:            true,
+				MarkdownDescription: "The URL of the pipeline's page in the Azure DevOps portal.",
 				PlanModifiers:       []planmodifier.String{useStateForUnknown()},
 			},
 		},
@@ -194,35 +229,48 @@ func (r *PipelineResource) Configure(_ context.Context, req resource.ConfigureRe
 
 // pipelineModel is the Terraform state model for betterado_pipeline.
 type pipelineModel struct {
-	ID                types.String `tfsdk:"id"`
-	ProjectID         types.String `tfsdk:"project_id"`
-	Name              types.String `tfsdk:"name"`
-	Folder            types.String `tfsdk:"folder"`
-	ConfigurationType types.String `tfsdk:"configuration_type"`
-	RepoID            types.String `tfsdk:"repo_id"`
-	YAMLPath          types.String `tfsdk:"yaml_path"`
-	Revision          types.Int64  `tfsdk:"revision"`
-	URL               types.String `tfsdk:"url"`
+	ID                      types.String `tfsdk:"id"`
+	ProjectID               types.String `tfsdk:"project_id"`
+	Name                    types.String `tfsdk:"name"`
+	Folder                  types.String `tfsdk:"folder"`
+	ConfigurationType       types.String `tfsdk:"configuration_type"`
+	RepoType                types.String `tfsdk:"repo_type"`
+	RepoID                  types.String `tfsdk:"repo_id"`
+	RepoName                types.String `tfsdk:"repo_name"`
+	RepoServiceConnectionID types.String `tfsdk:"repo_service_connection_id"`
+	YAMLPath                types.String `tfsdk:"yaml_path"`
+	Revision                types.Int64  `tfsdk:"revision"`
+	URL                     types.String `tfsdk:"url"`
+	WebURL                  types.String `tfsdk:"web_url"`
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
 func (r *PipelineResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var model pipelineModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
+	var plan pipelineModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	project := model.ProjectID.ValueString()
-	pipeline, err := createPipelineRaw(ctx, r.client, project, model)
+	project := plan.ProjectID.ValueString()
+	name := plan.Name.ValueString()
+	folder := plan.Folder.ValueString()
+	// State comes from the response to the write, never from a read issued straight after it.
+	pipeline, err := r.client.PipelinesClient.CreatePipeline(ctx, adoPipelines.CreatePipelineArgs{
+		Project: &project,
+		InputParameters: &adoPipelines.CreatePipelineParameters{
+			Name:          &name,
+			Folder:        &folder,
+			Configuration: expandPipelineConfiguration(plan),
+		},
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating pipeline", err.Error())
 		return
 	}
 
-	flattenPipeline(pipeline, &model)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPipeline(pipeline, plan))...)
 }
 
 func (r *PipelineResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -252,8 +300,7 @@ func (r *PipelineResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	flattenPipeline(pipeline, &model)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPipeline(pipeline, model))...)
 }
 
 func (r *PipelineResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -276,45 +323,13 @@ func (r *PipelineResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
-	// Re-read to get current revision for optimistic concurrency.
-	current, err := r.client.PipelinesClient.GetPipeline(ctx, adoPipelines.GetPipelineArgs{
-		Project:    &project,
-		PipelineId: &pipelineID,
-	})
+	updated, err := updatePipeline(ctx, r.client.BuildClient, r.client.PipelinesClient, project, pipelineID, state, plan, pipelineReadAfterWrite)
 	if err != nil {
-		resp.Diagnostics.AddError("Error reading pipeline before update", err.Error())
+		resp.Diagnostics.AddError("Error updating pipeline", err.Error())
 		return
 	}
 
-	name := plan.Name.ValueString()
-	folder := plan.Folder.ValueString()
-	patchBody := map[string]interface{}{
-		"name":     name,
-		"folder":   folder,
-		"revision": current.Revision,
-	}
-
-	updated, err := patchPipeline(ctx, r.client, project, pipelineID, patchBody)
-	if err != nil {
-		// Optimistic concurrency failure — retry once with a fresh read.
-		currentRetry, rerr := r.client.PipelinesClient.GetPipeline(ctx, adoPipelines.GetPipelineArgs{
-			Project:    &project,
-			PipelineId: &pipelineID,
-		})
-		if rerr != nil {
-			resp.Diagnostics.AddError("Error re-reading pipeline for retry", rerr.Error())
-			return
-		}
-		patchBody["revision"] = currentRetry.Revision
-		updated, err = patchPipeline(ctx, r.client, project, pipelineID, patchBody)
-		if err != nil {
-			resp.Diagnostics.AddError("Error updating pipeline", err.Error())
-			return
-		}
-	}
-
-	flattenPipeline(updated, &plan)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPipeline(updated, plan))...)
 }
 
 func (r *PipelineResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -341,127 +356,33 @@ func (r *PipelineResource) Delete(ctx context.Context, req resource.DeleteReques
 	}
 }
 
-// ── Expand / Flatten helpers ──────────────────────────────────────────────────
+// ── ImportState ───────────────────────────────────────────────────────────────
 
-// createPipelineRawBody is the extended JSON body for POST _apis/pipelines.
-// The SDK's CreatePipelineConfigurationParameters only has Type; for YAML
-// pipelines the API also requires Path and Repository.
-type createPipelineRawBody struct {
-	Name          string                      `json:"name"`
-	Folder        string                      `json:"folder"`
-	Configuration createPipelineRawConfigBody `json:"configuration"`
-}
-
-type createPipelineRawConfigBody struct {
-	Type       string                     `json:"type"`
-	Path       string                     `json:"path,omitempty"`
-	Repository *createPipelineRawRepoBody `json:"repository,omitempty"`
-}
-
-type createPipelineRawRepoBody struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
-}
-
-// createPipelineRaw POSTs the full pipeline create body via raw HTTP so we can
-// include the YAML path and repository fields that the SDK omits.
-func createPipelineRaw(ctx context.Context, agg *client.AggregatedClient, project string, model pipelineModel) (*adoPipelines.Pipeline, error) {
-	impl, ok := agg.PipelinesClient.(*adoPipelines.ClientImpl)
-	if !ok {
-		return nil, fmt.Errorf("createPipelineRaw: cannot access underlying azuredevops.Client")
-	}
-
-	body := createPipelineRawBody{
-		Name:   model.Name.ValueString(),
-		Folder: model.Folder.ValueString(),
-		Configuration: createPipelineRawConfigBody{
-			Type: model.ConfigurationType.ValueString(),
-		},
-	}
-
-	if !model.RepoID.IsNull() && !model.RepoID.IsUnknown() && model.RepoID.ValueString() != "" {
-		body.Configuration.Repository = &createPipelineRawRepoBody{
-			ID:   model.RepoID.ValueString(),
-			Type: "azureReposGit",
-		}
-	}
-	if !model.YAMLPath.IsNull() && !model.YAMLPath.IsUnknown() && model.YAMLPath.ValueString() != "" {
-		body.Configuration.Path = model.YAMLPath.ValueString()
-	}
-
-	bodyBytes, err := json.Marshal(body)
+// ImportState supports `terraform import betterado_pipeline.x "<project_id>/<pipeline_id>"`.
+// Only the identifying attributes are set here; the Read that follows populates the rest.
+func (r *PipelineResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	projectID, pipelineID, err := parsePipelineImportID(req.ID)
 	if err != nil {
-		return nil, err
+		resp.Diagnostics.AddError("Invalid import ID", err.Error())
+		return
 	}
-
-	routeValues := map[string]string{"project": project}
-	resp, err := impl.Client.Send(ctx, http.MethodPost, pipelineLocationID, "7.1-preview.1", routeValues, nil, bytes.NewReader(bodyBytes), "application/json", "application/json", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var result adoPipelines.Pipeline
-	if err := impl.Client.UnmarshalBody(resp, &result); err != nil {
-		return nil, err
-	}
-	return &result, nil
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), pipelineID)...)
 }
 
-// flattenPipeline writes the API response into the Terraform state model.
-func flattenPipeline(p *adoPipelines.Pipeline, model *pipelineModel) {
-	if p.Id != nil {
-		model.ID = types.StringValue(strconv.Itoa(*p.Id))
+// parsePipelineImportID splits "<project_id>/<pipeline_id>" and validates both parts.
+func parsePipelineImportID(id string) (projectID, pipelineID string, err error) {
+	parts := strings.Split(id, "/")
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		return "", "", fmt.Errorf("expected format '<project_id>/<pipeline_id>', got %q", id)
 	}
-	if p.Name != nil {
-		model.Name = types.StringValue(*p.Name)
+	if _, convErr := strconv.Atoi(parts[1]); convErr != nil {
+		return "", "", fmt.Errorf("pipeline id %q in import ID %q is not a number", parts[1], id)
 	}
-	if p.Folder != nil {
-		model.Folder = types.StringValue(*p.Folder)
-	}
-	if p.Revision != nil {
-		model.Revision = types.Int64Value(int64(*p.Revision))
-	}
-	if p.Url != nil {
-		model.URL = types.StringValue(*p.Url)
-	}
-	if p.Configuration != nil && p.Configuration.Type != nil {
-		model.ConfigurationType = types.StringValue(string(*p.Configuration.Type))
-	}
+	return parts[0], parts[1], nil
 }
 
-// ── REST helpers for Update/Delete (not in SDK v7 client interface) ───────────
-
-// pipelineLocationID is the resource location ID for the Pipelines v2 endpoint.
-var pipelineLocationID = uuid.MustParse("28e1305e-2afe-47bf-abaf-cbb0e6a91988")
-
-// patchPipeline performs a PATCH on _apis/pipelines/{pipelineId}.
-func patchPipeline(ctx context.Context, agg *client.AggregatedClient, project string, pipelineID int, body map[string]interface{}) (*adoPipelines.Pipeline, error) {
-	impl, ok := agg.PipelinesClient.(*adoPipelines.ClientImpl)
-	if !ok {
-		return nil, fmt.Errorf("patchPipeline: cannot access underlying azuredevops.Client")
-	}
-
-	bodyBytes, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-
-	routeValues := map[string]string{
-		"project":    project,
-		"pipelineId": strconv.Itoa(pipelineID),
-	}
-
-	resp, err := impl.Client.Send(ctx, http.MethodPatch, pipelineLocationID, "7.1-preview.1", routeValues, nil, bytes.NewReader(bodyBytes), "application/json", "application/json", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var result adoPipelines.Pipeline
-	if err := impl.Client.UnmarshalBody(resp, &result); err != nil {
-		return nil, err
-	}
-	return &result, nil
-}
+// ── Update helpers ────────────────────────────────────────────────────────────
 
 // deletePipeline removes the pipeline by deleting its backing build definition.
 //
