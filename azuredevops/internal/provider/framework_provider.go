@@ -709,6 +709,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		graph.NewUsersDataSource,
 		graph.NewGroupsDataSource,
 		graph.NewServicePrincipalDataSource,
+		graph.NewGraphMembersDataSource,
 		identity.NewIdentityGroupDataSource,
 		identity.NewIdentityGroupsDataSource,
 		identity.NewIdentityUserDataSource,
