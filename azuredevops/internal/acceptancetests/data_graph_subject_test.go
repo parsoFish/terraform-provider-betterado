@@ -58,6 +58,57 @@ func TestAccGraphSubjectDataSource_batch(t *testing.T) {
 	})
 }
 
+// TestAccGraphSubjectDataSource_scope resolves a project scope descriptor, a
+// subject kind other than a group, and asserts it against the service's lookup.
+func TestAccGraphSubjectDataSource_scope(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: hclGraphSubjectScope(),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(graphSubjectDataNode, "subjects.%", "1"),
+					resource.TestCheckResourceAttr(graphSubjectDataNode, "descriptors.#", "1"),
+					checkGraphSubjectScopeKind(),
+					checkGraphSubjectMatchesAPI(graphSubjectDataNode),
+				),
+			},
+			{
+				Config:             hclGraphSubjectScope(),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+func hclGraphSubjectScope() string {
+	return hclGroupSharedProject() + `
+data "betterado_descriptor" "project" {
+  storage_key = data.betterado_project.shared.id
+}
+
+data "betterado_graph_subject" "test" {
+  descriptors = [data.betterado_descriptor.project.descriptor]
+}
+`
+}
+
+func checkGraphSubjectScopeKind() resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources["data.betterado_descriptor.project"]
+		if !ok {
+			return fmt.Errorf("not found: data.betterado_descriptor.project")
+		}
+		prefix := fmt.Sprintf("subjects.%s.", res.Primary.Attributes["descriptor"])
+		return resource.ComposeTestCheckFunc(
+			resource.TestCheckResourceAttr(graphSubjectDataNode, prefix+"subject_kind", "scope"),
+			resource.TestCheckResourceAttr(graphSubjectDataNode, prefix+"display_name", SharedFixtureProjectName),
+		)(s)
+	}
+}
+
 // TestAccGraphSubjectDataSource_unknownDescriptor asserts a descriptor the
 // service cannot resolve is an error, not an empty result.
 func TestAccGraphSubjectDataSource_unknownDescriptor(t *testing.T) {
