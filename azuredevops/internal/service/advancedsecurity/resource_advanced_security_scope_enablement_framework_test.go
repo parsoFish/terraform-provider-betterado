@@ -31,6 +31,7 @@ func organizationEnablementUnknownPlan(secret, code types.Bool) organizationEnab
 		EnableSecretProtectionOnCreate: secret,
 		EnableCodeSecurityOnCreate:     code,
 		IsBundledSKU:                   types.BoolUnknown(),
+		Repositories:                   types.ListUnknown(advsecRepositoryObjectType),
 	}
 }
 
@@ -65,9 +66,9 @@ func TestOrganizationEnablement_Create_SendsTheSetDefaultAndListsTheRepositories
 	assert.True(t, state.EnableSecretProtectionOnCreate.ValueBool())
 	assert.False(t, state.EnableCodeSecurityOnCreate.IsUnknown())
 	assert.False(t, state.EnableCodeSecurityOnCreate.ValueBool())
-	require.Len(t, state.Repositories, 2)
-	assert.Equal(t, "p-a", state.Repositories[0].ProjectID.ValueString(), "repositories are ordered by project and repository")
-	assert.True(t, state.Repositories[1].SecretProtectionEnabled.ValueBool())
+	require.Len(t, advsecRepositoriesOf(t, state.Repositories), 2)
+	assert.Equal(t, "p-a", advsecRepositoriesOf(t, state.Repositories)[0].ProjectID.ValueString(), "repositories are ordered by project and repository")
+	assert.True(t, advsecRepositoriesOf(t, state.Repositories)[1].SecretProtectionEnabled.ValueBool())
 }
 
 func TestOrganizationEnablement_Update_WaitsForAStaleRead(t *testing.T) {
@@ -76,9 +77,10 @@ func TestOrganizationEnablement_Update_WaitsForAStaleRead(t *testing.T) {
 	f.staleReads = 3
 	r := &OrganizationEnablementResource{client: f.aggregated()}
 
-	current := organizationEnablementModel{ID: types.StringValue(advsecTestOrganizationURL), EnableSecretProtectionOnCreate: types.BoolValue(false), EnableCodeSecurityOnCreate: types.BoolValue(false), IsBundledSKU: types.BoolValue(false)}
+	current := organizationEnablementModel{ID: types.StringValue(advsecTestOrganizationURL), EnableSecretProtectionOnCreate: types.BoolValue(false), EnableCodeSecurityOnCreate: types.BoolValue(false), IsBundledSKU: types.BoolValue(false), Repositories: types.ListNull(advsecRepositoryObjectType)}
 	plan := current
 	plan.EnableCodeSecurityOnCreate = types.BoolValue(true)
+	plan.Repositories = types.ListUnknown(advsecRepositoryObjectType)
 	resp := &resource.UpdateResponse{State: advsecStateOf(t, r, current)}
 	r.Update(context.Background(), resource.UpdateRequest{Plan: advsecPlanOf(t, r, plan), State: advsecStateOf(t, r, current)}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -143,6 +145,7 @@ func projectEnablementUnknownPlan(secret, code types.Bool) projectEnablementMode
 		EnableSecretProtectionOnCreate: secret,
 		EnableCodeSecurityOnCreate:     code,
 		IsBundledSKU:                   types.BoolUnknown(),
+		Repositories:                   types.ListUnknown(advsecRepositoryObjectType),
 	}
 }
 
@@ -170,7 +173,7 @@ func TestProjectEnablement_Create_WritesToTheProjectAndWaitsForAStaleRead(t *tes
 	assert.Equal(t, advsecTestProject, state.ID.ValueString())
 	assert.True(t, state.EnableCodeSecurityOnCreate.ValueBool())
 	assert.False(t, state.EnableSecretProtectionOnCreate.ValueBool())
-	assert.Len(t, state.Repositories, 2)
+	assert.Len(t, advsecRepositoriesOf(t, state.Repositories), 2)
 }
 
 func TestProjectEnablement_Read_RemovesTheResourceWhenTheProjectIsGone(t *testing.T) {

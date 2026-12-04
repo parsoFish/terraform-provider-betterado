@@ -56,6 +56,10 @@ func (d *OrganizationEnablementDataSource) Read(ctx context.Context, _ datasourc
 		resp.Diagnostics.AddError("Error reading Advanced Security organization enablement", err.Error())
 		return
 	}
-	state := organizationEnablementFromAPI(d.client.OrganizationURL, got)
+	state, err := organizationEnablementFromAPI(d.client.OrganizationURL, got)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Advanced Security organization enablement", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

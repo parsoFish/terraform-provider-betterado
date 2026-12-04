@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -193,11 +194,30 @@ func advsecNullRaw(t *testing.T, r resource.Resource) tftypes.Value {
 	return tftypes.NewValue(advsecResourceSchema(t, r).Schema.Type().TerraformType(context.Background()), nil)
 }
 
+// advsecWithRepositoriesList gives a model whose repositories list was left at
+// its zero value a null list, which is what the schema needs to render it.
+func advsecWithRepositoriesList(model any) any {
+	switch m := model.(type) {
+	case organizationEnablementModel:
+		if m.Repositories.ElementType(context.Background()) == nil {
+			m.Repositories = types.ListNull(advsecRepositoryObjectType)
+		}
+		return m
+	case projectEnablementModel:
+		if m.Repositories.ElementType(context.Background()) == nil {
+			m.Repositories = types.ListNull(advsecRepositoryObjectType)
+		}
+		return m
+	}
+	return model
+}
+
 // advsecPlanOf renders a model as a plan; attributes the model leaves at their
 // zero value are null.
 func advsecPlanOf(t *testing.T, r resource.Resource, model any) tfsdk.Plan {
 	t.Helper()
 	plan := tfsdk.Plan{Schema: advsecResourceSchema(t, r).Schema, Raw: advsecNullRaw(t, r)}
+	model = advsecWithRepositoriesList(model)
 	require.False(t, plan.Set(context.Background(), model).HasError())
 	return plan
 }
@@ -206,6 +226,7 @@ func advsecPlanOf(t *testing.T, r resource.Resource, model any) tfsdk.Plan {
 func advsecStateOf(t *testing.T, r resource.Resource, model any) tfsdk.State {
 	t.Helper()
 	state := tfsdk.State{Schema: advsecResourceSchema(t, r).Schema, Raw: advsecNullRaw(t, r)}
+	model = advsecWithRepositoriesList(model)
 	require.False(t, state.Set(context.Background(), model).HasError())
 	return state
 }
@@ -231,3 +252,12 @@ func advsecDataSourceRead(t *testing.T, ds datasource.DataSource, values map[str
 }
 
 var advsecNotFound = advsecStatusError(http.StatusNotFound)
+
+// advsecRepositoriesOf converts a repositories list of a state to its entries.
+func advsecRepositoriesOf(t *testing.T, list types.List) []advsecRepositoryEntry {
+	t.Helper()
+	require.False(t, list.IsNull() || list.IsUnknown(), "the repositories list is known after the apply")
+	var entries []advsecRepositoryEntry
+	require.False(t, list.ElementsAs(context.Background(), &entries, false).HasError())
+	return entries
+}

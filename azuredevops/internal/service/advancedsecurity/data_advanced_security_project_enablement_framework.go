@@ -72,6 +72,10 @@ func (d *ProjectEnablementDataSource) Read(ctx context.Context, req datasource.R
 		resp.Diagnostics.AddError("Error reading Advanced Security project enablement", err.Error())
 		return
 	}
-	state := projectEnablementFromAPI(project, got)
+	state, err := projectEnablementFromAPI(project, got)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Advanced Security project enablement", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

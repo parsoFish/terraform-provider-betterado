@@ -40,12 +40,12 @@ type ProjectEnablementResource struct {
 }
 
 type projectEnablementModel struct {
-	ID                             types.String            `tfsdk:"id"`
-	ProjectID                      types.String            `tfsdk:"project_id"`
-	EnableSecretProtectionOnCreate types.Bool              `tfsdk:"enable_secret_protection_on_create"`
-	EnableCodeSecurityOnCreate     types.Bool              `tfsdk:"enable_code_security_on_create"`
-	IsBundledSKU                   types.Bool              `tfsdk:"is_bundled_sku"`
-	Repositories                   []advsecRepositoryEntry `tfsdk:"repositories"`
+	ID                             types.String `tfsdk:"id"`
+	ProjectID                      types.String `tfsdk:"project_id"`
+	EnableSecretProtectionOnCreate types.Bool   `tfsdk:"enable_secret_protection_on_create"`
+	EnableCodeSecurityOnCreate     types.Bool   `tfsdk:"enable_code_security_on_create"`
+	IsBundledSKU                   types.Bool   `tfsdk:"is_bundled_sku"`
+	Repositories                   types.List   `tfsdk:"repositories"`
 }
 
 func (r *ProjectEnablementResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -104,16 +104,20 @@ func (r *ProjectEnablementResource) ops(project string) (advsecScopeOps, bool) {
 
 // projectEnablementFromAPI fills the model from a read. The project is kept as
 // configured, since the service accepts a name where the read answers with IDs.
-func projectEnablementFromAPI(project string, got *advancedsecurity.ScopeEnablement) projectEnablementModel {
+func projectEnablementFromAPI(project string, got *advancedsecurity.ScopeEnablement) (projectEnablementModel, error) {
 	onCreate := advsecOnCreateFromAPI(got.EnablementOnCreateSettings)
+	repositories, err := advsecRepositoriesList(got.ReposEnablementStatus)
+	if err != nil {
+		return projectEnablementModel{}, err
+	}
 	return projectEnablementModel{
 		ID:                             types.StringValue(project),
 		ProjectID:                      types.StringValue(project),
 		EnableSecretProtectionOnCreate: onCreate.SecretProtection,
 		EnableCodeSecurityOnCreate:     onCreate.CodeSecurity,
 		IsBundledSKU:                   advsecBool(got.IsBundledSKU),
-		Repositories:                   advsecRepositoryEntries(got.ReposEnablementStatus),
-	}
+		Repositories:                   repositories,
+	}, nil
 }
 
 func (r *ProjectEnablementResource) apply(ctx context.Context, plan projectEnablementModel) (projectEnablementModel, error) {
@@ -126,7 +130,11 @@ func (r *ProjectEnablementResource) apply(ctx context.Context, plan projectEnabl
 	if err != nil {
 		return plan, err
 	}
-	return projectEnablementFromAPI(project, settled), nil
+	state, err := projectEnablementFromAPI(project, settled)
+	if err != nil {
+		return plan, err
+	}
+	return state, nil
 }
 
 func (r *ProjectEnablementResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -164,7 +172,11 @@ func (r *ProjectEnablementResource) Read(ctx context.Context, req resource.ReadR
 		resp.Diagnostics.AddError("Error reading Advanced Security project enablement", err.Error())
 		return
 	}
-	state := projectEnablementFromAPI(project, got)
+	state, err := projectEnablementFromAPI(project, got)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Advanced Security project enablement", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 

@@ -31,10 +31,10 @@ func TestOrganizationEnablementDataSource_ReadsTheDefaultsAndRepositories(t *tes
 	assert.True(t, state.EnableCodeSecurityOnCreate.ValueBool())
 	assert.False(t, state.EnableSecretProtectionOnCreate.ValueBool())
 	assert.True(t, state.IsBundledSKU.ValueBool())
-	require.Len(t, state.Repositories, 2)
-	assert.Equal(t, "p-a", state.Repositories[0].ProjectID.ValueString())
-	assert.True(t, state.Repositories[1].SecretProtectionEnabled.ValueBool())
-	assert.True(t, state.Repositories[1].CodeSecurityEnabled.IsNull(), "a field the service omits is null")
+	require.Len(t, advsecRepositoriesOf(t, state.Repositories), 2)
+	assert.Equal(t, "p-a", advsecRepositoriesOf(t, state.Repositories)[0].ProjectID.ValueString())
+	assert.True(t, advsecRepositoriesOf(t, state.Repositories)[1].SecretProtectionEnabled.ValueBool())
+	assert.True(t, advsecRepositoriesOf(t, state.Repositories)[1].CodeSecurityEnabled.IsNull(), "a field the service omits is null")
 }
 
 func TestOrganizationEnablementDataSource_NoRepositoriesIsAnEmptyList(t *testing.T) {
@@ -68,7 +68,7 @@ func TestProjectEnablementDataSource_ReadsTheProject(t *testing.T) {
 	require.False(t, resp.State.Get(context.Background(), &state).HasError())
 	assert.Equal(t, advsecTestProject, state.ProjectID.ValueString())
 	assert.Equal(t, advsecTestProject, state.ID.ValueString())
-	assert.Len(t, state.Repositories, 2)
+	assert.Len(t, advsecRepositoriesOf(t, state.Repositories), 2)
 	assert.False(t, state.EnableSecretProtectionOnCreate.ValueBool())
 }
 

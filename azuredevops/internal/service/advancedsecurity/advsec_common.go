@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
@@ -69,6 +70,35 @@ func advsecRepositoryEntryFromAPI(r advancedsecurity.RepoEnablement) advsecRepos
 		entry.MalwareAlertsEnabled = advsecBool(c.MalwareAlertsEnabled)
 	}
 	return entry
+}
+
+// advsecRepositoryObjectType is the type of one element of a repositories list.
+var advsecRepositoryObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"project_id":                            types.StringType,
+	"repository_id":                         types.StringType,
+	"is_bundled_sku":                        types.BoolType,
+	"secret_protection_enabled":             types.BoolType,
+	"secret_protection_last_changed_date":   types.StringType,
+	"secret_protection_changed_by":          types.StringType,
+	"code_security_enabled":                 types.BoolType,
+	"code_security_last_changed_date":       types.StringType,
+	"code_security_changed_by":              types.StringType,
+	"dependabot_enabled":                    types.BoolType,
+	"dependency_scanning_injection_enabled": types.BoolType,
+	"codeql_enabled":                        types.BoolType,
+	"autofix_enabled":                       types.BoolType,
+	"malware_alerts_enabled":                types.BoolType,
+}}
+
+// advsecRepositoriesList converts the repositories of a scope to the list the
+// organisation and project models hold. The list is a types.List, not a slice,
+// because the plan holds it as unknown until the apply has read it.
+func advsecRepositoriesList(list *[]advancedsecurity.RepoEnablement) (types.List, error) {
+	value, diags := types.ListValueFrom(context.Background(), advsecRepositoryObjectType, advsecRepositoryEntries(list))
+	if diags.HasError() {
+		return types.ListNull(advsecRepositoryObjectType), fmt.Errorf("converting the repositories to state: %v", diags.Errors())
+	}
+	return value, nil
 }
 
 // advsecRepositoryEntries converts the repositories of a scope, ordered by

@@ -36,11 +36,11 @@ type OrganizationEnablementResource struct {
 }
 
 type organizationEnablementModel struct {
-	ID                             types.String            `tfsdk:"id"`
-	EnableSecretProtectionOnCreate types.Bool              `tfsdk:"enable_secret_protection_on_create"`
-	EnableCodeSecurityOnCreate     types.Bool              `tfsdk:"enable_code_security_on_create"`
-	IsBundledSKU                   types.Bool              `tfsdk:"is_bundled_sku"`
-	Repositories                   []advsecRepositoryEntry `tfsdk:"repositories"`
+	ID                             types.String `tfsdk:"id"`
+	EnableSecretProtectionOnCreate types.Bool   `tfsdk:"enable_secret_protection_on_create"`
+	EnableCodeSecurityOnCreate     types.Bool   `tfsdk:"enable_code_security_on_create"`
+	IsBundledSKU                   types.Bool   `tfsdk:"is_bundled_sku"`
+	Repositories                   types.List   `tfsdk:"repositories"`
 }
 
 func (r *OrganizationEnablementResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -89,15 +89,19 @@ func (r *OrganizationEnablementResource) ops() (advsecScopeOps, bool) {
 	}, true
 }
 
-func organizationEnablementFromAPI(organizationURL string, got *advancedsecurity.ScopeEnablement) organizationEnablementModel {
+func organizationEnablementFromAPI(organizationURL string, got *advancedsecurity.ScopeEnablement) (organizationEnablementModel, error) {
 	onCreate := advsecOnCreateFromAPI(got.EnablementOnCreateSettings)
+	repositories, err := advsecRepositoriesList(got.ReposEnablementStatus)
+	if err != nil {
+		return organizationEnablementModel{}, err
+	}
 	return organizationEnablementModel{
 		ID:                             types.StringValue(organizationURL),
 		EnableSecretProtectionOnCreate: onCreate.SecretProtection,
 		EnableCodeSecurityOnCreate:     onCreate.CodeSecurity,
 		IsBundledSKU:                   advsecBool(got.IsBundledSKU),
-		Repositories:                   advsecRepositoryEntries(got.ReposEnablementStatus),
-	}
+		Repositories:                   repositories,
+	}, nil
 }
 
 func (r *OrganizationEnablementResource) organizationURL() string {
@@ -116,7 +120,11 @@ func (r *OrganizationEnablementResource) apply(ctx context.Context, plan organiz
 	if err != nil {
 		return plan, err
 	}
-	return organizationEnablementFromAPI(r.organizationURL(), settled), nil
+	state, err := organizationEnablementFromAPI(r.organizationURL(), settled)
+	if err != nil {
+		return plan, err
+	}
+	return state, nil
 }
 
 func (r *OrganizationEnablementResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -144,7 +152,11 @@ func (r *OrganizationEnablementResource) Read(ctx context.Context, _ resource.Re
 		resp.Diagnostics.AddError("Error reading Advanced Security organization enablement", err.Error())
 		return
 	}
-	state := organizationEnablementFromAPI(r.organizationURL(), got)
+	state, err := organizationEnablementFromAPI(r.organizationURL(), got)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Advanced Security organization enablement", err.Error())
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
