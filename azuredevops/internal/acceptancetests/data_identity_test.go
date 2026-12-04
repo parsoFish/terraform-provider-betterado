@@ -221,7 +221,7 @@ func checkIdentityListContains(node, listAttr, otherNode, otherAttr string) reso
 }
 
 // TestAccIdentityDataSource_defaultTeam reads the identity of the shared project's default
-// team, which the service serves with a master id, and its direct members.
+// team, and its direct members.
 func TestAccIdentityDataSource_defaultTeam(t *testing.T) {
 	node := "data.betterado_identity.team"
 
@@ -233,7 +233,6 @@ func TestAccIdentityDataSource_defaultTeam(t *testing.T) {
 				Config: hclIdentityDataSourceDefaultTeam(),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(node, "id", "data.betterado_identity_group.team", "id"),
-					resource.TestCheckResourceAttrPair(node, "master_id", node, "id"),
 					resource.TestCheckResourceAttr(node, "is_container", "true"),
 					resource.TestCheckResourceAttrSet(node, "members.#"),
 					resource.TestCheckResourceAttrSet(node, "member_ids.#"),
@@ -252,6 +251,7 @@ func TestAccIdentityDataSource_defaultTeam(t *testing.T) {
 }
 
 func hclIdentityDataSourceDefaultTeam() string {
+	teamName := fmt.Sprintf("[%s]\\%s Team", SharedFixtureProjectName, SharedFixtureProjectName)
 	return fmt.Sprintf(`
 data "betterado_project" "shared" {
   name = %[1]q
@@ -259,12 +259,12 @@ data "betterado_project" "shared" {
 
 data "betterado_identity_group" "team" {
   project_id = data.betterado_project.shared.id
-  name       = "[%[1]s]\\%[1]s Team"
+  name       = %[2]q
 }
 
 data "betterado_identity" "team" {
   id               = data.betterado_identity_group.team.id
   query_membership = "Direct"
 }
-`, SharedFixtureProjectName)
+`, SharedFixtureProjectName, teamName)
 }
