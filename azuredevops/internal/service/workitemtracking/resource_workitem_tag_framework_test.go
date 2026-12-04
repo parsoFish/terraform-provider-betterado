@@ -110,7 +110,7 @@ func TestWorkItemTag_Create_AdoptsTagThatAppearsLate(t *testing.T) {
 			},
 		),
 	)
-	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("wanted"), nil)
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("wanted"), nil).Times(witTagSettledReads)
 
 	resp := witMiscTestResourceCreate(t, r, witTagTestPlan("wanted"))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -131,7 +131,7 @@ func TestWorkItemTag_Create_RenamesWhenCasingDiffers(t *testing.T) {
 			return &def, nil
 		},
 	)
-	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("Wanted"), nil)
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("Wanted"), nil).Times(witTagSettledReads)
 
 	resp := witMiscTestResourceCreate(t, r, witTagTestPlan("Wanted"))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -201,7 +201,7 @@ func TestWorkItemTag_Update_StateFromGet(t *testing.T) {
 			return witTagTestDefPtr("new-name"), nil
 		},
 	)
-	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil)
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil).Times(witTagSettledReads)
 
 	plan := witTagTestPlan("new-name")
 	plan.ID = types.StringValue(witTagTestID.String())
@@ -223,6 +223,10 @@ func TestWorkItemTag_Update_StaleGetAfterRenameIsPolled(t *testing.T) {
 	fresh.LastUpdated = &later
 	gomock.InOrder(
 		mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("old-name"), nil).Times(2),
+		// A stale answer after a settled one restarts the count.
+		mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil).Times(2),
+		mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("old-name"), nil),
+		mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil).Times(witTagSettledReads-1),
 		mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(fresh, nil),
 	)
 
@@ -232,7 +236,18 @@ func TestWorkItemTag_Update_StaleGetAfterRenameIsPolled(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	got := witTagTestStateOf(t, resp.State)
 	assert.Equal(t, "new-name", got.Name.ValueString())
-	assert.Equal(t, "2026-03-04T05:06:08.1234567Z", got.LastUpdated.ValueString())
+	assert.Equal(t, "2026-03-04T05:06:08.123Z", got.LastUpdated.ValueString())
+}
+
+func TestWitTagFlatten_TruncatesLastUpdatedToMilliseconds(t *testing.T) {
+	for name, nanos := range map[string]int{"seven digits": 180368400, "milliseconds": 180000000} {
+		when := azuredevops.Time{Time: time.Date(2026, 12, 4, 11, 26, 45, nanos, time.UTC)}
+		def := witTagTestDef("x")
+		def.LastUpdated = &when
+		got, err := witTagFlatten(&def)
+		require.NoError(t, err, name)
+		assert.Equal(t, "2026-12-04T11:26:45.18Z", got.LastUpdated.ValueString(), name)
+	}
 }
 
 func TestWorkItemTag_Update_NeverSettlingTimesOut(t *testing.T) {

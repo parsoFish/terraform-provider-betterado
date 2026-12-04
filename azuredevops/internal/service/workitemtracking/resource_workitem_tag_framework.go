@@ -290,11 +290,18 @@ func (r *WorkItemTagResource) rename(ctx context.Context, project string, id uui
 	return tag, nil
 }
 
-// awaitName polls GetTag (bounded, context-aware) until the tag with the given
-// id carries the given name, and returns that definition.
+// witTagSettledReads is how many consecutive GetTag answers must carry the new
+// name before state is built: the service does not read monotonically after a
+// rename, so one answer with the new name does not mean the next has it.
+const witTagSettledReads = 3
+
+// awaitName polls GetTag (bounded, context-aware) until witTagSettledReads
+// consecutive answers show the tag with the given id under the given name, and
+// returns the last of them. A stale answer in between restarts the count.
 func (r *WorkItemTagResource) awaitName(ctx context.Context, project string, id uuid.UUID, name string) (*workitemtracking.WorkItemTagDefinition, error) {
 	idString := id.String()
 	var settled *workitemtracking.WorkItemTagDefinition
+	matches := 0
 	err := witMiscPoll(ctx, witMiscPollTimeout, witMiscPollInterval, fmt.Sprintf("tag %s to be named %q", idString, name), func() (bool, error) {
 		tag, getErr := r.client.WorkItemTrackingClient.GetTag(ctx, workitemtracking.GetTagArgs{
 			Project:     &project,
@@ -304,10 +311,12 @@ func (r *WorkItemTagResource) awaitName(ctx context.Context, project string, id 
 			return false, fmt.Errorf("GetTag(%s): %w", idString, getErr)
 		}
 		if tag == nil || tag.Name == nil || *tag.Name != name {
+			matches = 0
 			return false, nil
 		}
+		matches++
 		settled = tag
-		return true, nil
+		return matches >= witTagSettledReads, nil
 	})
 	if err != nil {
 		return nil, err

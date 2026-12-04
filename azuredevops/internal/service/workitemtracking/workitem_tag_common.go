@@ -14,6 +14,11 @@ import (
 // witTagMaxNameLength is the longest tag name Azure DevOps accepts.
 const witTagMaxNameLength = 400
 
+// witTagTimestampPrecision is the precision last_updated is kept at. The service
+// returns the same tag with a millisecond timestamp on one read and with seven
+// fractional digits on the next, so every read is truncated to the coarser one.
+const witTagTimestampPrecision = time.Millisecond
+
 // witTagFields are the attributes the tag resource and the tag data source share.
 type witTagFields struct {
 	ID          types.String
@@ -28,7 +33,7 @@ func witTagFlatten(tag *workitemtracking.WorkItemTagDefinition) (witTagFields, e
 	}
 	lastUpdated := types.StringNull()
 	if tag.LastUpdated != nil {
-		lastUpdated = types.StringValue(tag.LastUpdated.Time.UTC().Format(time.RFC3339Nano))
+		lastUpdated = types.StringValue(tag.LastUpdated.Time.UTC().Truncate(witTagTimestampPrecision).Format(time.RFC3339Nano))
 	}
 	return witTagFields{
 		ID:          types.StringValue(tag.Id.String()),
