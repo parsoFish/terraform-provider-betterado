@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
@@ -38,8 +40,12 @@ type iterationDataModel struct {
 	ProjectID     types.String `tfsdk:"project_id"`
 	Path          types.String `tfsdk:"path"`
 	FetchChildren types.Bool   `tfsdk:"fetch_children"`
+	Depth         types.Int64  `tfsdk:"depth"`
 	Name          types.String `tfsdk:"name"`
+	NodeID        types.Int64  `tfsdk:"node_id"`
+	StructureType types.String `tfsdk:"structure_type"`
 	HasChildren   types.Bool   `tfsdk:"has_children"`
+	Attributes    types.Map    `tfsdk:"attributes"`
 	Children      types.List   `tfsdk:"children"`
 }
 
@@ -73,24 +79,52 @@ func (d *IterationDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"fetch_children": schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
-				Description: "Whether to fetch child nodes. Defaults to true.",
+				Description: "Whether to fetch child nodes (one level). Defaults to true. Conflicts with depth.",
+			},
+			"depth": schema.Int64Attribute{
+				Optional: true,
+				Computed: true,
+				Description: "How many levels of descendants to fetch: 0 for none, 1 for direct children, 2 and more for the " +
+					"deeper tree. Conflicts with fetch_children, which is the same as depth 1 or 0.",
+				Validators: []validator.Int64{
+					int64validator.AtLeast(0),
+					int64validator.ConflictsWith(path.MatchRoot("fetch_children")),
+				},
 			},
 			"name": schema.StringAttribute{
 				Computed:    true,
 				Description: "The name of the iteration node.",
+			},
+			"node_id": schema.Int64Attribute{
+				Computed:    true,
+				Description: "The integer id of the iteration node, as used by work item reclassification and some REST calls.",
+			},
+			"structure_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The structure type of the node: iteration.",
+			},
+			"attributes": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The node's attribute dictionary: startDate and finishDate (RFC 3339) when the iteration has dates.",
 			},
 			"has_children": schema.BoolAttribute{
 				Computed:    true,
 				Description: "Whether the iteration node has children.",
 			},
 			"children": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The child classification nodes.",
+				Computed: true,
+				Description: "The descendant classification nodes, depth first: the direct children, or with depth above 1 " +
+					"every node down to that depth, each placed in the tree by its path.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
 							Computed:    true,
 							Description: "The identifier of the child classification node.",
+						},
+						"node_id": schema.Int64Attribute{
+							Computed:    true,
+							Description: "The integer id of the child classification node.",
 						},
 						"name": schema.StringAttribute{
 							Computed:    true,
@@ -107,6 +141,11 @@ func (d *IterationDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 						"has_children": schema.BoolAttribute{
 							Computed:    true,
 							Description: "Whether the child classification node has children.",
+						},
+						"attributes": schema.MapAttribute{
+							Computed:    true,
+							ElementType: types.StringType,
+							Description: "The attribute dictionary of the child classification node (its start and finish dates).",
 						},
 					},
 				},
@@ -153,6 +192,11 @@ func (d *IterationDataSource) Read(ctx context.Context, req datasource.ReadReque
 	if fetchChildren {
 		depth = 1
 	}
+	// An explicit depth wins; the validator rejects it together with fetch_children.
+	if !model.Depth.IsNull() && !model.Depth.IsUnknown() {
+		depth = int(model.Depth.ValueInt64())
+		fetchChildren = depth > 0
+	}
 
 	structureType := workitemtracking.TreeStructureGroupValues.Iterations
 	params := workitemtracking.GetClassificationNodeArgs{
@@ -162,8 +206,11 @@ func (d *IterationDataSource) Read(ctx context.Context, req datasource.ReadReque
 	}
 
 	if !model.Path.IsNull() && !model.Path.IsUnknown() && model.Path.ValueString() != "" {
-		trimmed := strings.TrimSpace(model.Path.ValueString())
-		params.Path = &trimmed
+		// The routes take the path without its leading slash; "/" is the root iteration.
+		trimmed := iterationAPIPath(strings.TrimSpace(model.Path.ValueString()))
+		if trimmed != "" {
+			params.Path = &trimmed
+		}
 	}
 
 	node, err := d.client.WorkItemTrackingClient.GetClassificationNode(d.client.Ctx, params)
@@ -195,12 +242,26 @@ func (d *IterationDataSource) Read(ctx context.Context, req datasource.ReadReque
 		model.HasChildren = types.BoolValue(false)
 	}
 	model.FetchChildren = types.BoolValue(fetchChildren)
+	model.Depth = types.Int64Value(int64(depth))
 
-	children, errs := classificationFlattenChildrenFramework(projectID, node.Children)
-	for _, e := range errs {
-		resp.Diagnostics.AddError("Read error", e.Error())
+	model.NodeID = types.Int64Null()
+	if node.Id != nil {
+		model.NodeID = types.Int64Value(int64(*node.Id))
 	}
-	if resp.Diagnostics.HasError() {
+	model.StructureType = types.StringNull()
+	if node.StructureType != nil {
+		model.StructureType = types.StringValue(string(*node.StructureType))
+	}
+	attrs, err := iterationAttributesToMap(node.Attributes)
+	if err != nil {
+		resp.Diagnostics.AddError("Read error", err.Error())
+		return
+	}
+	model.Attributes = attrs
+
+	children, err := iterationFlattenDescendants(projectID, node.Children)
+	if err != nil {
+		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 	model.Children = children

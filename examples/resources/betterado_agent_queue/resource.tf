@@ -15,4 +15,13 @@ resource "betterado_agent_pool" "example" {
 resource "betterado_agent_queue" "example" {
   project_id    = betterado_project.example.id
   agent_pool_id = betterado_agent_pool.example.id
+
+  # Let every pipeline of the project use the queue.
+  authorize_pipelines = true
+}
+
+# Alternatively, create a queue (and its pool) by name only.
+resource "betterado_agent_queue" "by_name" {
+  project_id = betterado_project.example.id
+  name       = "example-queue"
 }

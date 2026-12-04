@@ -2,37 +2,21 @@ package git
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
-
-// regexpHTTPSURL matches an http:// or https:// URL, or an empty string (for optional fields).
-var regexpHTTPSURL = regexp.MustCompile(`^(https?://\S+)?$`)
 
 // Compile-time interface checks.
 var (
@@ -43,117 +27,6 @@ var (
 	_ resource.ResourceWithConfigValidators = &gitRepositoryResource{}
 )
 
-// ---- plan-modifier / default helpers ----------------------------------------
-
-type gitStringDefault struct{ value string }
-
-func gitDefaultString(v string) defaults.String { return gitStringDefault{v} }
-func (d gitStringDefault) Description(_ context.Context) string {
-	return fmt.Sprintf("defaults to %q", d.value)
-}
-
-func (d gitStringDefault) MarkdownDescription(_ context.Context) string {
-	return fmt.Sprintf("defaults to %q", d.value)
-}
-
-func (d gitStringDefault) DefaultString(_ context.Context, _ defaults.StringRequest, resp *defaults.StringResponse) {
-	resp.PlanValue = types.StringValue(d.value)
-}
-
-type gitBoolDefault struct{ value bool }
-
-func gitDefaultBool(v bool) defaults.Bool { return gitBoolDefault{v} }
-func (d gitBoolDefault) Description(_ context.Context) string {
-	return fmt.Sprintf("defaults to %v", d.value)
-}
-
-func (d gitBoolDefault) MarkdownDescription(_ context.Context) string {
-	return fmt.Sprintf("defaults to %v", d.value)
-}
-
-func (d gitBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolRequest, resp *defaults.BoolResponse) {
-	resp.PlanValue = types.BoolValue(d.value)
-}
-
-type gitUseStateString struct{}
-
-func gitStateString() planmodifier.String { return gitUseStateString{} }
-func (m gitUseStateString) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m gitUseStateString) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m gitUseStateString) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.PlanValue.IsUnknown() || req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-type gitUseStateBoolMod struct{}
-
-func gitStateBool() planmodifier.Bool { return gitUseStateBoolMod{} }
-func (m gitUseStateBoolMod) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m gitUseStateBoolMod) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m gitUseStateBoolMod) PlanModifyBool(_ context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
-	if !req.PlanValue.IsUnknown() || req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-type gitUseStateInt64Mod struct{}
-
-func gitStateInt64() planmodifier.Int64 { return gitUseStateInt64Mod{} }
-func (m gitUseStateInt64Mod) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m gitUseStateInt64Mod) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m gitUseStateInt64Mod) PlanModifyInt64(_ context.Context, req planmodifier.Int64Request, resp *planmodifier.Int64Response) {
-	if !req.PlanValue.IsUnknown() || req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-type gitRequiresReplaceMod struct{}
-
-func gitRequiresReplace() planmodifier.String { return gitRequiresReplaceMod{} }
-func (m gitRequiresReplaceMod) Description(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m gitRequiresReplaceMod) MarkdownDescription(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m gitRequiresReplaceMod) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if req.StateValue.IsNull() || req.PlanValue.Equal(req.StateValue) {
-		return
-	}
-	resp.RequiresReplace = true
-}
-
-// ---- validators (via terraform-plugin-framework-validators) -----------------
-// Hand-rolled custom validators replaced with the official library:
-//   - listvalidator.SizeBetween(1,1)  — initialization block exactly-once check
-//   - stringvalidator.OneOf(...)      — enum checks for init_type and source_type
-//   - stringvalidator.RegexMatches    — URL format check for source_url
-//   - parent_repository_id requires an initialization block (ValidateConfig)
-
 // ---- gitRepositoryResource --------------------------------------------------
 
 type gitRepositoryResource struct {
@@ -162,188 +35,6 @@ type gitRepositoryResource struct {
 
 func NewGitRepositoryResource() resource.Resource {
 	return &gitRepositoryResource{}
-}
-
-// ---- Model types ------------------------------------------------------------
-
-type initializationModel struct {
-	InitType            types.String `tfsdk:"init_type"`
-	SourceType          types.String `tfsdk:"source_type"`
-	SourceURL           types.String `tfsdk:"source_url"`
-	ServiceConnectionID types.String `tfsdk:"service_connection_id"`
-	Username            types.String `tfsdk:"username"`
-	Password            types.String `tfsdk:"password"`
-}
-
-var initializationAttrTypes = map[string]attr.Type{
-	"init_type":             types.StringType,
-	"source_type":           types.StringType,
-	"source_url":            types.StringType,
-	"service_connection_id": types.StringType,
-	"username":              types.StringType,
-	"password":              types.StringType,
-}
-
-type gitRepositoryModel struct {
-	ID                 types.String `tfsdk:"id"`
-	ProjectID          types.String `tfsdk:"project_id"`
-	Name               types.String `tfsdk:"name"`
-	Initialization     types.List   `tfsdk:"initialization"`
-	ParentRepositoryID types.String `tfsdk:"parent_repository_id"`
-	DefaultBranch      types.String `tfsdk:"default_branch"`
-	Disabled           types.Bool   `tfsdk:"disabled"`
-	IsFork             types.Bool   `tfsdk:"is_fork"`
-	RemoteURL          types.String `tfsdk:"remote_url"`
-	Size               types.Int64  `tfsdk:"size"`
-	SSHURL             types.String `tfsdk:"ssh_url"`
-	URL                types.String `tfsdk:"url"`
-	WebURL             types.String `tfsdk:"web_url"`
-}
-
-// ---- Metadata ---------------------------------------------------------------
-
-func (r *gitRepositoryResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_git_repository"
-}
-
-// ---- Schema -----------------------------------------------------------------
-
-func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages a Git repository in Azure DevOps.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed:      true,
-				PlanModifiers: []planmodifier.String{gitStateString()},
-			},
-			"project_id": schema.StringAttribute{
-				Required:      true,
-				Description:   "The ID of the project the repository belongs to.",
-				PlanModifiers: []planmodifier.String{gitRequiresReplace()},
-			},
-			"name": schema.StringAttribute{
-				Required:    true,
-				Description: "The name of the git repository.",
-			},
-			"parent_repository_id": schema.StringAttribute{
-				Optional:    true,
-				Description: "The ID of a Git repository from which a fork is to be created.",
-			},
-			"default_branch": schema.StringAttribute{
-				Optional:      true,
-				Computed:      true,
-				Description:   "The ref of the default branch.",
-				PlanModifiers: []planmodifier.String{gitStateString()},
-			},
-			"disabled": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     gitDefaultBool(false),
-				Description: "Whether the repository is disabled.",
-			},
-			"is_fork": schema.BoolAttribute{
-				Computed:      true,
-				Description:   "True if the repository was created as a fork.",
-				PlanModifiers: []planmodifier.Bool{gitStateBool()},
-			},
-			"remote_url": schema.StringAttribute{
-				Computed:      true,
-				Description:   "Git HTTPS clone URL.",
-				PlanModifiers: []planmodifier.String{gitStateString()},
-			},
-			"size": schema.Int64Attribute{
-				Computed:      true,
-				Description:   "Size of the repository in bytes.",
-				PlanModifiers: []planmodifier.Int64{gitStateInt64()},
-			},
-			"ssh_url": schema.StringAttribute{
-				Computed:      true,
-				Description:   "Git SSH clone URL.",
-				PlanModifiers: []planmodifier.String{gitStateString()},
-			},
-			"url": schema.StringAttribute{
-				Computed:      true,
-				Description:   "REST API URL for the repository.",
-				PlanModifiers: []planmodifier.String{gitStateString()},
-			},
-			"web_url": schema.StringAttribute{
-				Computed:      true,
-				Description:   "Web URL for the repository.",
-				PlanModifiers: []planmodifier.String{gitStateString()},
-			},
-		},
-		Blocks: map[string]schema.Block{
-			"initialization": schema.ListNestedBlock{
-				Description: "How the repository is initialized. Exactly one block is required.",
-				Validators: []validator.List{
-					// listvalidator.SizeBetween from terraform-plugin-framework-validators
-					listvalidator.SizeBetween(1, 1),
-				},
-				NestedObject: schema.NestedBlockObject{
-					Attributes: map[string]schema.Attribute{
-						"init_type": schema.StringAttribute{
-							Required:    true,
-							Description: "The type of repository initialization. Valid values are `Clean`, `Fork`, `Import`, `Uninitialized`.",
-							Validators: []validator.String{
-								// stringvalidator.OneOf from terraform-plugin-framework-validators
-								stringvalidator.OneOf(
-									string(RepoInitTypeValues.Clean),
-									string(RepoInitTypeValues.Fork),
-									string(RepoInitTypeValues.Import),
-									string(RepoInitTypeValues.Uninitialized),
-								),
-							},
-							PlanModifiers: []planmodifier.String{gitRequiresReplace()},
-						},
-						"source_type": schema.StringAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     gitDefaultString(""),
-							Description: "Type of the source repository. Only `Git` is supported.",
-							Validators: []validator.String{
-								// stringvalidator.OneOf from terraform-plugin-framework-validators
-								stringvalidator.OneOf("Git", ""),
-							},
-							PlanModifiers: []planmodifier.String{gitRequiresReplace()},
-						},
-						"source_url": schema.StringAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     gitDefaultString(""),
-							Description: "The URL of the source repository. Must be a valid HTTP or HTTPS URL.",
-							Validators: []validator.String{
-								// stringvalidator.RegexMatches from terraform-plugin-framework-validators
-								// validates http:// or https:// URLs (empty string is also accepted — optional field)
-								stringvalidator.RegexMatches(
-									regexpHTTPSURL,
-									"must be a valid HTTP or HTTPS URL (or empty)",
-								),
-							},
-							PlanModifiers: []planmodifier.String{gitRequiresReplace()},
-						},
-						"service_connection_id": schema.StringAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     gitDefaultString(""),
-							Description: "The ID of a service connection for authentication when importing. Required with `source_url` and `source_type`. Conflicts with `username` and `password`.",
-						},
-						"username": schema.StringAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     gitDefaultString(""),
-							Description: "The username for importing a private repository. Required with `source_url` and `source_type`. Conflicts with `service_connection_id`.",
-						},
-						"password": schema.StringAttribute{
-							Optional:    true,
-							Sensitive:   true,
-							WriteOnly:   true,
-							Description: "The password for importing a private repository. Required with `source_url` and `source_type`. Conflicts with `service_connection_id`. This value is write-only and will not be stored in state.",
-						},
-					},
-				},
-			},
-		},
-	}
 }
 
 // ---- Configure --------------------------------------------------------------
@@ -359,124 +50,6 @@ func (r *gitRepositoryResource) Configure(_ context.Context, req resource.Config
 		return
 	}
 	r.client = c
-}
-
-// ---- ValidateConfig ---------------------------------------------------------
-// Implements RequiredWith / ConflictsWith parity with SDKv2 for nested
-// initialization block attributes.
-
-func (r *gitRepositoryResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var cfg gitRepositoryModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &cfg)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	if cfg.Initialization.IsUnknown() {
-		return
-	}
-
-	// parent_repository_id is only meaningful with an initialization block
-	// (init_type = "Fork"); the reverse is not required.
-	hasParent := !cfg.ParentRepositoryID.IsNull() && !cfg.ParentRepositoryID.IsUnknown() && cfg.ParentRepositoryID.ValueString() != ""
-	if hasParent && (cfg.Initialization.IsNull() || len(cfg.Initialization.Elements()) == 0) {
-		resp.Diagnostics.AddAttributeError(
-			path.Root("parent_repository_id"),
-			"Missing required block",
-			"\"parent_repository_id\" requires an \"initialization\" block with init_type = \"Fork\".",
-		)
-		return
-	}
-
-	if cfg.Initialization.IsNull() {
-		return
-	}
-
-	var initBlocks []initializationModel
-	resp.Diagnostics.Append(cfg.Initialization.ElementsAs(ctx, &initBlocks, false)...)
-	if resp.Diagnostics.HasError() || len(initBlocks) == 0 {
-		return
-	}
-
-	init := initBlocks[0]
-	basePath := path.Root("initialization").AtListIndex(0)
-
-	hasSourceURL := !init.SourceURL.IsNull() && !init.SourceURL.IsUnknown() && init.SourceURL.ValueString() != ""
-	hasSourceType := !init.SourceType.IsNull() && !init.SourceType.IsUnknown() && init.SourceType.ValueString() != ""
-	hasServiceConn := !init.ServiceConnectionID.IsNull() && !init.ServiceConnectionID.IsUnknown() && init.ServiceConnectionID.ValueString() != ""
-	hasUsername := !init.Username.IsNull() && !init.Username.IsUnknown() && init.Username.ValueString() != ""
-	hasPassword := !init.Password.IsNull() && !init.Password.IsUnknown() && init.Password.ValueString() != ""
-
-	// source_type RequiredWith source_url
-	if hasSourceType && !hasSourceURL {
-		resp.Diagnostics.AddAttributeError(
-			basePath.AtName("source_type"),
-			"Missing required attribute",
-			"\"source_type\" requires \"source_url\" to be set.",
-		)
-	}
-
-	// source_url RequiredWith source_type
-	if hasSourceURL && !hasSourceType {
-		resp.Diagnostics.AddAttributeError(
-			basePath.AtName("source_url"),
-			"Missing required attribute",
-			"\"source_url\" requires \"source_type\" to be set.",
-		)
-	}
-
-	// service_connection_id RequiredWith source_url + source_type
-	if hasServiceConn && (!hasSourceURL || !hasSourceType) {
-		resp.Diagnostics.AddAttributeError(
-			basePath.AtName("service_connection_id"),
-			"Missing required attribute",
-			"\"service_connection_id\" requires \"source_url\" and \"source_type\" to be set.",
-		)
-	}
-
-	// username RequiredWith source_url + source_type
-	if hasUsername && (!hasSourceURL || !hasSourceType) {
-		resp.Diagnostics.AddAttributeError(
-			basePath.AtName("username"),
-			"Missing required attribute",
-			"\"username\" requires \"source_url\" and \"source_type\" to be set.",
-		)
-	}
-
-	// password RequiredWith source_url + source_type
-	if hasPassword && (!hasSourceURL || !hasSourceType) {
-		resp.Diagnostics.AddAttributeError(
-			basePath.AtName("password"),
-			"Missing required attribute",
-			"\"password\" requires \"source_url\" and \"source_type\" to be set.",
-		)
-	}
-
-	// service_connection_id ConflictsWith username
-	if hasServiceConn && hasUsername {
-		resp.Diagnostics.AddAttributeError(
-			basePath.AtName("service_connection_id"),
-			"Conflicting attributes",
-			"\"service_connection_id\" cannot be set together with \"username\".",
-		)
-	}
-
-	// service_connection_id ConflictsWith password
-	if hasServiceConn && hasPassword {
-		resp.Diagnostics.AddAttributeError(
-			basePath.AtName("service_connection_id"),
-			"Conflicting attributes",
-			"\"service_connection_id\" cannot be set together with \"password\".",
-		)
-	}
-}
-
-// ---- ConfigValidators -------------------------------------------------------
-// ConfigValidators returns none: the parent_repository_id / initialization
-// constraint is one-directional (a fork needs its initialization block, a Clean
-// repository needs no parent) and is checked in ValidateConfig.
-func (r *gitRepositoryResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
-	return nil
 }
 
 // ---- ImportState ------------------------------------------------------------
@@ -501,6 +74,10 @@ func (r *gitRepositoryResource) ImportState(ctx context.Context, req resource.Im
 	state.URL = types.StringUnknown()
 	state.WebURL = types.StringUnknown()
 	state.ParentRepositoryID = types.StringNull()
+	state.ProjectName = types.StringUnknown()
+	state.IsInMaintenance = types.BoolUnknown()
+	state.ValidRemoteURLs = types.ListUnknown(types.StringType)
+	state.ParentRepository = types.ObjectUnknown(parentRepositoryAttrTypes)
 	state.Initialization = types.ListValueMust(types.ObjectType{AttrTypes: initializationAttrTypes}, []attr.Value{})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
@@ -522,6 +99,13 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// The password is write-only: it is in the configuration, never in the plan.
+	password, diags := configPassword(ctx, req.Config)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	initMeta.password = password
 	if !plan.DefaultBranch.IsNull() && !plan.DefaultBranch.IsUnknown() && plan.DefaultBranch.ValueString() != "" {
 		if strings.EqualFold(initMeta.initType, string(RepoInitTypeValues.Uninitialized)) {
 			resp.Diagnostics.AddError("Invalid configuration",
@@ -553,6 +137,9 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 				Name:    parentRepo.Name,
 				Project: parentRepo.Project,
 			}
+			if initMeta.sourceRef != "" {
+				createArgs.SourceRef = converter.String(initMeta.sourceRef)
+			}
 		}
 	}
 	createdRepo, err := r.client.GitReposClient.CreateRepository(r.client.Ctx, createArgs)
@@ -567,14 +154,28 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 		resp.Diagnostics.AddError("Failed to initialize repository", err.Error())
 		return
 	}
-	if !strings.EqualFold(initMeta.initType, string(RepoInitTypeValues.Uninitialized)) {
+	defaultBranch := ""
+	if !plan.DefaultBranch.IsNull() && !plan.DefaultBranch.IsUnknown() {
+		defaultBranch = plan.DefaultBranch.ValueString()
+	}
+	switch {
+	case initMeta.sourceRef != "":
+		// A fork limited to one source branch has no default branch until one is chosen.
+		if err = waitForRef(r.client, createdRepo.Id.String(), initMeta.sourceRef, 10*time.Minute); err != nil {
+			resp.Diagnostics.AddError("Waiting for the fork source branch", err.Error())
+			return
+		}
+		if defaultBranch == "" {
+			defaultBranch = initMeta.sourceRef
+		}
+	case !strings.EqualFold(initMeta.initType, string(RepoInitTypeValues.Uninitialized)):
 		if err = waitForBranch(r.client, createdRepo.Name, &projectID, 10*time.Minute); err != nil {
 			resp.Diagnostics.AddError("Waiting for repository branch", err.Error())
 			return
 		}
 	}
-	if !plan.DefaultBranch.IsNull() && !plan.DefaultBranch.IsUnknown() && plan.DefaultBranch.ValueString() != "" {
-		createdRepo.DefaultBranch = converter.String(plan.DefaultBranch.ValueString())
+	if defaultBranch != "" {
+		createdRepo.DefaultBranch = converter.String(defaultBranch)
 		if _, err = updateGitRepository(r.client, createdRepo, &projectID); err != nil {
 			resp.Diagnostics.AddError("Failed to set default branch", err.Error())
 			return
@@ -756,139 +357,4 @@ func (r *gitRepositoryResource) Delete(ctx context.Context, req resource.DeleteR
 	}); err != nil {
 		resp.Diagnostics.AddError("Failed to delete repository", err.Error())
 	}
-}
-
-// ---- Helpers ----------------------------------------------------------------
-
-func expandInitialization(ctx context.Context, initList types.List) (*repoInitializationMeta, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	if initList.IsNull() || initList.IsUnknown() || len(initList.Elements()) == 0 {
-		return &repoInitializationMeta{}, diags
-	}
-	var blocks []initializationModel
-	diags.Append(initList.ElementsAs(ctx, &blocks, false)...)
-	if diags.HasError() {
-		return nil, diags
-	}
-	b := blocks[0]
-	meta := &repoInitializationMeta{
-		initType:            b.InitType.ValueString(),
-		sourceType:          b.SourceType.ValueString(),
-		sourceURL:           b.SourceURL.ValueString(),
-		serviceConnectionID: b.ServiceConnectionID.ValueString(),
-		userName:            b.Username.ValueString(),
-		password:            b.Password.ValueString(),
-	}
-	if strings.EqualFold(meta.initType, "clean") {
-		meta.sourceType = ""
-		meta.sourceURL = ""
-		meta.serviceConnectionID = ""
-		meta.userName = ""
-		meta.password = ""
-	}
-	return meta, diags
-}
-
-func flattenGitRepositoryFramework(repo *git.GitRepository, prev gitRepositoryModel) gitRepositoryModel {
-	m := gitRepositoryModel{
-		ID:                 types.StringValue(repo.Id.String()),
-		Name:               types.StringValue(converter.ToString(repo.Name, "")),
-		DefaultBranch:      types.StringValue(converter.ToString(repo.DefaultBranch, "")),
-		Disabled:           types.BoolValue(converter.ToBool(repo.IsDisabled, false)),
-		IsFork:             types.BoolValue(converter.ToBool(repo.IsFork, false)),
-		RemoteURL:          types.StringValue(converter.ToString(repo.RemoteUrl, "")),
-		SSHURL:             types.StringValue(converter.ToString(repo.SshUrl, "")),
-		URL:                types.StringValue(converter.ToString(repo.Url, "")),
-		WebURL:             types.StringValue(converter.ToString(repo.WebUrl, "")),
-		Initialization:     prev.Initialization,
-		ParentRepositoryID: prev.ParentRepositoryID,
-	}
-	if repo.Project != nil && repo.Project.Id != nil {
-		m.ProjectID = types.StringValue(repo.Project.Id.String())
-	} else {
-		m.ProjectID = prev.ProjectID
-	}
-	if repo.Size != nil {
-		m.Size = types.Int64Value(int64(*repo.Size))
-	} else {
-		m.Size = types.Int64Value(0)
-	}
-	return m
-}
-
-func (r *gitRepositoryResource) initializeRepository(initialization *repoInitializationMeta, repository *git.GitRepository, projectID string) error {
-	if initialization == nil {
-		return nil
-	}
-	if strings.EqualFold(initialization.initType, string(RepoInitTypeValues.Import)) && strings.EqualFold(initialization.sourceType, "Git") {
-		importRequest := git.GitImportRequest{
-			Parameters: &git.GitImportRequestParameters{
-				GitSource: &git.GitImportGitSource{Url: &initialization.sourceURL},
-			},
-			Repository: repository,
-		}
-		if initialization.serviceConnectionID != "" {
-			importRequest.Parameters.ServiceEndpointId = converter.UUID(initialization.serviceConnectionID)
-			importRequest.Parameters.DeleteServiceEndpointAfterImportIsDone = converter.Bool(false)
-		} else if initialization.userName != "" || initialization.password != "" {
-			seName := fmt.Sprintf("Repository Import (%s)", uuid.New().String())
-			se, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(
-				r.client.Ctx,
-				serviceendpoint.CreateServiceEndpointArgs{
-					Endpoint: &serviceendpoint.ServiceEndpoint{
-						Authorization: &serviceendpoint.EndpointAuthorization{
-							Parameters: &map[string]string{
-								"username": initialization.userName,
-								"password": initialization.password,
-							},
-							Scheme: converter.String("UsernamePassword"),
-						},
-						Name:  &seName,
-						Type:  converter.String("git"),
-						Url:   &initialization.sourceURL,
-						Owner: converter.String("library"),
-						ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-							{
-								ProjectReference: &serviceendpoint.ProjectReference{
-									Id: converter.ToPtr(uuid.MustParse(projectID)),
-								},
-								Name: &seName,
-							},
-						},
-					},
-				},
-			)
-			if err != nil {
-				return err
-			}
-			importRequest.Parameters.ServiceEndpointId = se.Id
-			importRequest.Parameters.DeleteServiceEndpointAfterImportIsDone = converter.Bool(true)
-		}
-		_, importErr := r.client.GitReposClient.CreateImportRequest(r.client.Ctx, git.CreateImportRequestArgs{
-			ImportRequest: &importRequest,
-			Project:       &projectID,
-			RepositoryId:  repository.Name,
-		})
-		if importErr != nil {
-			var wrapperError *azuredevops.WrappedError
-			if errors.As(importErr, &wrapperError) {
-				if wrapperError.StatusCode != nil && *wrapperError.StatusCode == http.StatusBadRequest {
-					return fmt.Errorf("Import repository in Azure DevOps: %+v \nImport request cannot be processed due to one of the following reasons:\n\n\tClone URL is incorrect.\n\tClone URL requires authorization.\n", importErr)
-				}
-			}
-			cleanupErr := r.client.GitReposClient.DeleteRepository(r.client.Ctx, git.DeleteRepositoryArgs{
-				RepositoryId: repository.Id,
-			})
-			if cleanupErr != nil {
-				return fmt.Errorf("Creating repository in Azure DevOps: %+v", cleanupErr)
-			}
-			return fmt.Errorf("Import repository in Azure DevOps: %+v ", importErr)
-		}
-	}
-	if strings.EqualFold(initialization.initType, string(RepoInitTypeValues.Clean)) {
-		if err := initializeGitRepository(r.client, repository, repository.DefaultBranch); err != nil {
-			return fmt.Errorf("initializing repository in Azure DevOps: %+v", err)
-		}
-	}
-	return nil
 }

@@ -3,12 +3,12 @@
 page_title: "betterado_workitem Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages a work item.
 ---
 
 # betterado_workitem (Resource)
 
-
+Manages a work item.
 
 ## Example Usage
 
@@ -17,12 +17,44 @@ data "betterado_project" "example" {
   name = "my-project"
 }
 
-resource "betterado_workitem" "example" {
+resource "betterado_workitem" "related" {
   project_id = data.betterado_project.example.id
   type       = "Task"
-  title      = "My example work item"
+  title      = "A related work item"
+}
+
+resource "betterado_workitem" "example" {
+  project_id  = data.betterado_project.example.id
+  type        = "User Story"
+  title       = "My example work item"
   description = "Created by Terraform."
-  state      = "Active"
+  state       = "Active"
+  assigned_to = "someone@example.com"
+  tags        = ["terraform", "example"]
+
+  # Link to other work items and to the outside world.
+  relation = [
+    {
+      rel     = "System.LinkTypes.Related"
+      target  = betterado_workitem.related.id
+      comment = "see also"
+    },
+    {
+      rel    = "Hyperlink"
+      target = "https://example.com/spec"
+    },
+  ]
+
+  # Attach a file.
+  attachment = [
+    {
+      file_name      = "notes.txt"
+      content_base64 = base64encode("Attached by Terraform.")
+    },
+  ]
+
+  # Remove the work item permanently on destroy instead of moving it to the recycle bin.
+  destroy_on_delete = true
 }
 ```
 
@@ -33,29 +65,102 @@ resource "betterado_workitem" "example" {
 
 - `project_id` (String)
 - `title` (String)
-- `type` (String)
+- `type` (String) The work item type. Changing it moves the work item to the new type in place; the id, history and links are kept.
 
 ### Optional
 
-- `additional_fields_json` (String)
+- `additional_fields_json` (String) A JSON object of field reference names to values, for fields without their own attribute.
 - `area_path` (String)
+- `assigned_to` (String) The identity the work item is assigned to: a unique name (usually the e-mail address) or "Display Name <unique name>". Set it to an empty string to unassign.
+- `attachment` (Attributes Set) Files attached to the work item. Each file is uploaded and linked. Only the files declared here are managed; the content is never read back. (see [below for nested schema](#nestedatt--attachment))
+- `bypass_rules` (Boolean) Send the writes of this work item with bypassRules, so the work item type rules are not enforced (needed to set System.CreatedBy, System.CreatedDate or System.ChangedDate). Needs the project permission to bypass rules.
 - `custom_fields` (Map of String, Deprecated)
 - `description` (String)
+- `destroy_on_delete` (Boolean) Permanently destroy the work item on delete instead of moving it to the recycle bin. Needs the project permission to permanently delete work items. Not set (false) moves it to the recycle bin.
 - `iteration_path` (String)
 - `parent_id` (Number)
+- `relation` (Attributes Set) Links to manage, other than the parent link (parent_id) and attachments (attachment). Only the links declared here are managed; other links of the work item are left alone. Leave unset to manage none. (see [below for nested schema](#nestedatt--relation))
 - `state` (String)
-- `tags` (Set of String)
+- `suppress_notifications` (Boolean) Send the writes of this work item with suppressNotifications, so no notification is fired for them.
+- `tags` (Set of String) The tags of the work item. A tag must not contain ';', is trimmed by the service and is case-insensitive.
 
 ### Read-Only
 
+- `area_id` (Number) The node id of the area path.
+- `authorized_as` (String) The unique name of the identity the last change was authorized as.
+- `authorized_date` (String) When the current revision was authorized.
+- `board_column` (String) The board column of the work item (System.BoardColumn). Read-only: the service derives it from the state.
+- `board_column_done` (Boolean) Whether the work item is in the done sub-column of its board column (System.BoardColumnDone). Read-only.
+- `board_lane` (String) The board swimlane of the work item (System.BoardLane). Read-only.
+- `changed_by` (String) The unique name of the identity that last changed the work item.
+- `changed_date` (String) When the work item was last changed.
+- `comment_count` (Number) The number of comments on the work item.
+- `comment_version_ref` (Attributes) The comment version added in the current revision, when there is one. (see [below for nested schema](#nestedatt--comment_version_ref))
+- `created_by` (String) The unique name of the identity that created the work item.
+- `created_date` (String) When the work item was created.
+- `fields` (Map of String) Every field the service holds for the work item, by reference name. Identities are rendered by unique name, other non-scalar values as JSON.
 - `id` (String) The ID of this resource.
-- `relations` (Attributes List) (see [below for nested schema](#nestedatt--relations))
+- `iteration_id` (Number) The node id of the iteration path.
+- `reason` (String) The reason of the last state transition (System.Reason).
+- `relations` (Attributes List) Every link the work item holds, whoever created it. (see [below for nested schema](#nestedatt--relations))
+- `rev` (Number) The revision number of the work item.
+- `revised_date` (String) When the current revision ends (System.RevisedDate).
+- `state_change_date` (String) When the state last changed (Microsoft.VSTS.Common.StateChangeDate).
+- `team_project` (String) The name of the project the work item belongs to.
 - `url` (String)
+- `watermark` (Number) The watermark of the current revision, increasing with every change.
+
+<a id="nestedatt--attachment"></a>
+### Nested Schema for `attachment`
+
+Required:
+
+- `content_base64` (String) The file content, base64 encoded (for example filebase64("report.pdf")).
+- `file_name` (String) The name of the attached file.
+
+Optional:
+
+- `comment` (String) A comment stored with the attachment link.
+
+
+<a id="nestedatt--relation"></a>
+### Nested Schema for `relation`
+
+Required:
+
+- `rel` (String) The link type reference name, such as System.LinkTypes.Related, System.LinkTypes.Hierarchy-Forward, System.LinkTypes.Dependency-Forward, Hyperlink or ArtifactLink.
+- `target` (String) A work item id for work item links, otherwise the URI (a hyperlink URL, a vstfs:/// artifact URI).
+
+Optional:
+
+- `comment` (String) A comment stored with the link.
+- `name` (String) The link name; an artifact link needs one (for example Branch or Pull Request).
+
+
+<a id="nestedatt--comment_version_ref"></a>
+### Nested Schema for `comment_version_ref`
+
+Read-Only:
+
+- `comment_id` (Number)
+- `url` (String)
+- `version` (Number)
+
 
 <a id="nestedatt--relations"></a>
 ### Nested Schema for `relations`
 
 Read-Only:
 
+- `attributes` (Map of String) The link attributes the service holds, such as name, comment, isLocked and resourceSize.
 - `rel` (String)
 - `url` (String)
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import a work item by project id and work item id.
+terraform import betterado_workitem.example 00000000-0000-0000-0000-000000000000/42
+```

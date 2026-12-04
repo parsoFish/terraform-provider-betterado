@@ -46,7 +46,7 @@ func TestAccServicehookAzureAppServiceDeployWebApp_basic(t *testing.T) {
 	urlA := "https://" + name + ".scm.azurewebsites.net/deploy"
 	urlB := "https://" + name + "-b.scm.azurewebsites.net/deploy"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: azureAppServiceDeployWebAppType,
 		node:         node,
 		consumer:     "azureAppService",

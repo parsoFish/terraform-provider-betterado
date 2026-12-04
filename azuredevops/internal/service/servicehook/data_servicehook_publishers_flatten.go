@@ -8,29 +8,29 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/forminput"
 )
 
-// flattenInputDescriptors turns API input descriptors into the data source's
+// publishersFlattenInputDescriptors turns API input descriptors into the data source's
 // nested attribute. The result is never nil, so the attribute is an empty list
 // rather than null.
-func flattenInputDescriptors(ctx context.Context, descriptors *[]forminput.InputDescriptor) ([]inputDescriptorModel, diag.Diagnostics) {
+func publishersFlattenInputDescriptors(ctx context.Context, descriptors *[]forminput.InputDescriptor) ([]publishersInputDescriptorModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	out := make([]inputDescriptorModel, 0)
+	out := make([]publishersInputDescriptorModel, 0)
 	if descriptors == nil {
 		return out, diags
 	}
 	for _, in := range *descriptors {
-		dependencies, d := types.ListValueFrom(ctx, types.StringType, derefStrings(in.DependencyInputIds))
+		dependencies, d := types.ListValueFrom(ctx, types.StringType, publishersDerefStrings(in.DependencyInputIds))
 		diags.Append(d...)
 
-		m := inputDescriptorModel{
-			ID:                         optString(in.Id),
-			Name:                       optString(in.Name),
-			Description:                optString(in.Description),
-			Type:                       optString(in.Type),
-			GroupName:                  optString(in.GroupName),
-			ValueHint:                  optString(in.ValueHint),
-			IsConfidential:             optBool(in.IsConfidential),
-			UseInDefaultDescription:    optBool(in.UseInDefaultDescription),
-			HasDynamicValueInformation: optBool(in.HasDynamicValueInformation),
+		m := publishersInputDescriptorModel{
+			ID:                         publishersOptString(in.Id),
+			Name:                       publishersOptString(in.Name),
+			Description:                publishersOptString(in.Description),
+			Type:                       publishersOptString(in.Type),
+			GroupName:                  publishersOptString(in.GroupName),
+			ValueHint:                  publishersOptString(in.ValueHint),
+			IsConfidential:             publishersOptBool(in.IsConfidential),
+			UseInDefaultDescription:    publishersOptBool(in.UseInDefaultDescription),
+			HasDynamicValueInformation: publishersOptBool(in.HasDynamicValueInformation),
 			DependencyInputIDs:         dependencies,
 			DataType:                   types.StringNull(),
 			IsRequired:                 types.BoolNull(),
@@ -50,7 +50,7 @@ func flattenInputDescriptors(ctx context.Context, descriptors *[]forminput.Input
 			if v.DataType != nil {
 				m.DataType = types.StringValue(string(*v.DataType))
 			}
-			m.IsRequired = optBool(v.IsRequired)
+			m.IsRequired = publishersOptBool(v.IsRequired)
 			if v.MinLength != nil {
 				m.MinLength = types.Int64Value(int64(*v.MinLength))
 			}
@@ -63,12 +63,12 @@ func flattenInputDescriptors(ctx context.Context, descriptors *[]forminput.Input
 			if v.MaxValue != nil {
 				m.MaxValue = types.StringValue(v.MaxValue.Text('f', -1))
 			}
-			m.Pattern = optString(v.Pattern)
+			m.Pattern = publishersOptString(v.Pattern)
 		}
 		possible := []string{}
 		if v := in.Values; v != nil {
-			m.DefaultValue = optString(v.DefaultValue)
-			m.IsLimitedToPossibleValues = optBool(v.IsLimitedToPossibleValues)
+			m.DefaultValue = publishersOptString(v.DefaultValue)
+			m.IsLimitedToPossibleValues = publishersOptBool(v.IsLimitedToPossibleValues)
 			if v.PossibleValues != nil {
 				for _, pv := range *v.PossibleValues {
 					if pv.Value != nil {
@@ -84,21 +84,21 @@ func flattenInputDescriptors(ctx context.Context, descriptors *[]forminput.Input
 	return out, diags
 }
 
-func optString(s *string) types.String {
+func publishersOptString(s *string) types.String {
 	if s == nil {
 		return types.StringNull()
 	}
 	return types.StringValue(*s)
 }
 
-func optBool(b *bool) types.Bool {
+func publishersOptBool(b *bool) types.Bool {
 	if b == nil {
 		return types.BoolNull()
 	}
 	return types.BoolValue(*b)
 }
 
-func derefStrings(s *[]string) []string {
+func publishersDerefStrings(s *[]string) []string {
 	if s == nil {
 		return []string{}
 	}

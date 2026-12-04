@@ -3,12 +3,12 @@
 page_title: "betterado_workitemtrackingprocess_group Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages a group in an Azure DevOps process work item type layout.
 ---
 
 # betterado_workitemtrackingprocess_group (Resource)
 
-
+Manages a group in an Azure DevOps process work item type layout.
 
 ## Example Usage
 
@@ -35,40 +35,39 @@ resource "betterado_workitemtrackingprocess_group" "example" {
 
 ### Optional
 
-- `control` (Block List) Controls to be created with the group. Required for HTML controls which cannot be added to existing groups. This is mutally exclusive with the 'betterado_workitemtrackingprocess_control' resource. (see [below for nested schema](#nestedblock--control))
+- `control` (Attributes List) Controls to be created with the group. Required for HTML controls which cannot be added to existing groups. (see [below for nested schema](#nestedatt--control))
 - `order` (Number) Order in which the group should appear in the section.
-- `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 - `visible` (Boolean) A value indicating if the group should be hidden or not.
 
 ### Read-Only
 
-- `id` (String) The ID of this resource.
+- `id` (String) The ID of the group.
 
-<a id="nestedblock--control"></a>
+<a id="nestedatt--control"></a>
 ### Nested Schema for `control`
 
 Required:
 
-- `id` (String) The ID of the control. This is the field reference name (e.g., System.Description).
+- `id` (String) The ID of the control (field reference name).
 
 Optional:
 
-- `contribution` (Block List, Max: 1) Contribution for the control. (see [below for nested schema](#nestedblock--control--contribution))
-- `is_contribution` (Boolean) A value indicating if the control is a contribution (extension) control.
+- `contribution` (Attributes List) Contribution for the control. (see [below for nested schema](#nestedatt--control--contribution))
+- `is_contribution` (Boolean) Whether the control is a contribution.
 - `label` (String) Label for the control.
 - `metadata` (String) Inner text of the control.
-- `read_only` (Boolean) A value indicating if the control is read only.
-- `visible` (Boolean) A value indicating if the control should be hidden or not.
+- `read_only` (Boolean) Whether the control is read-only.
+- `visible` (Boolean) Whether the control is visible.
 - `watermark` (String) Watermark text for the textbox.
 
 Read-Only:
 
-- `control_type` (String) Type of the control (e.g., HtmlFieldControl, FieldControl).
-- `inherited` (Boolean) A value indicating whether this control has been inherited from a parent layout.
-- `order` (Number) Order in which the control appears in the group. Determined by the position in the control list.
-- `overridden` (Boolean) A value indicating whether this control has been overridden by a child layout.
+- `control_type` (String) Type of the control.
+- `inherited` (Boolean) Whether the control is inherited.
+- `order` (Number) Order of the control in the group.
+- `overridden` (Boolean) Whether the control is overridden.
 
-<a id="nestedblock--control--contribution"></a>
+<a id="nestedatt--control--contribution"></a>
 ### Nested Schema for `control.contribution`
 
 Required:
@@ -80,15 +79,3 @@ Optional:
 - `height` (Number) The height for the contribution.
 - `inputs` (Map of String) A dictionary holding key value pairs for contribution inputs.
 - `show_on_deleted_work_item` (Boolean) A value indicating if the contribution should be shown on deleted work item.
-
-
-
-<a id="nestedblock--timeouts"></a>
-### Nested Schema for `timeouts`
-
-Optional:
-
-- `create` (String)
-- `delete` (String)
-- `read` (String)
-- `update` (String)
