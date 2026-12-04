@@ -43,6 +43,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/environmentvm"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtreads"
@@ -134,6 +135,7 @@ type AggregatedClient struct {
 	GitExtrasClient               gitextras.Client
 	GitTemplatesClient            gittemplates.Client
 	PoolMetadataClient            poolmetadata.Client
+	EnvironmentVMClient           environmentvm.Client
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
 	PackagePromotionClient        packagepromotion.Client
@@ -391,6 +393,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
+	environmentVMClient := environmentvm.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
@@ -452,6 +455,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GitExtrasClient:               gitExtrasClient,
 		GitTemplatesClient:            gitTemplatesClient,
 		PoolMetadataClient:            poolMetadataClient,
+		EnvironmentVMClient:           environmentVMClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
