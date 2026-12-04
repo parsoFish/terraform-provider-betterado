@@ -511,6 +511,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		wiki.NewWikiPageDataSource,
 		pipelinesapproval.NewPipelineApprovalsDataSource,
 		core.NewProjectDataSource,
+		core.NewProjectPipelineSettingsDataSource,
 		core.NewProjectsDataSource,
 		core.NewTeamDataSource,
 		core.NewTeamsDataSource,

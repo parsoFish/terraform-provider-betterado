@@ -1631,6 +1631,24 @@ type PipelineGeneralSettings struct {
 	EnforceJobAuthScope *bool `json:"enforceJobAuthScope,omitempty"`
 	// If enabled, scope of access for all release pipelines reduces to the current project.
 	EnforceJobAuthScopeForReleases *bool `json:"enforceJobAuthScopeForReleases,omitempty"`
+	// Limit the job authorization scope of builds of pull requests from forks.
+	EnforceJobAuthScopeForForks *bool `json:"enforceJobAuthScopeForForks,omitempty"`
+	// Prevent builds of pull requests from forks from accessing secrets.
+	EnforceNoAccessToSecretsFromForks *bool `json:"enforceNoAccessToSecretsFromForks,omitempty"`
+	// Restricts the token scope for the GitHub repositories referenced by YAML pipelines.
+	EnforceReferencedGitHubRepoScopedToken *bool `json:"enforceReferencedGitHubRepoScopedToken,omitempty"`
+	// Master switch of the fork protections of the pipelines of the project.
+	ForkProtectionEnabled *bool `json:"forkProtectionEnabled,omitempty"`
+	// Require a comment before a build of a pull request from a fork runs.
+	IsCommentRequiredForPullRequest *bool `json:"isCommentRequiredForPullRequest,omitempty"`
+	// Whether pipeline failure analysis is enabled for the project.
+	ProjectPipelineFailureAnalysisEnabled *bool `json:"projectPipelineFailureAnalysisEnabled,omitempty"`
+	// Restrict the required-comment rule to pull requests from non team members and non contributors.
+	RequireCommentsForNonTeamMemberAndNonContributors *bool `json:"requireCommentsForNonTeamMemberAndNonContributors,omitempty"`
+	// Restrict the required-comment rule to pull requests from non team members.
+	RequireCommentsForNonTeamMembersOnly *bool `json:"requireCommentsForNonTeamMembersOnly,omitempty"`
+	// Restrict the use of end-of-life Node versions in tasks.
+	RestrictEolNodeVersions *bool `json:"restrictEolNodeVersions,omitempty"`
 	// Applies the stricter job authorization scope to the run-related APIs as well.
 	EnforceEvenStricterJobAuthScopeInRunRelatedApis *bool `json:"enforceEvenStricterJobAuthScopeInRunRelatedApis,omitempty"`
 	// Restricts the scope of access for all pipelines to only repositories explicitly referenced by the pipeline.
