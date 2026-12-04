@@ -36,6 +36,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/repository"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/profile"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/release"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/reporting"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/serviceendpoint"
@@ -552,6 +553,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		taskagent.NewVariableGroupVariableResource,
 		location.NewServiceDefinitionResource,
 		tfvc.NewBranchResource,
+		reporting.NewChartConfigurationResource,
 	}
 }
 

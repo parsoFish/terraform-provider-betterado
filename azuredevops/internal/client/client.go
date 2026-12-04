@@ -62,6 +62,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
@@ -149,6 +150,7 @@ type AggregatedClient struct {
 	WitColorIconClient            witcoloricon.Client
 	LocationClient                location.Client
 	TfvcClient                    tfvc.Client
+	ReportingChartClient          reportingchart.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -413,6 +415,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	// tfvc.NewClient would look the resource area up while the provider is
 	// configured; TFVC is a legacy source control type most organisations do not
 	// use, so the lookup is left to the first call.
+	reportingChartClient := reportingchart.NewClient(ctx, connection)
 	tfvcClient := &tfvc.ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 
 	aggregatedClient := &AggregatedClient{
@@ -479,6 +482,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		WitColorIconClient:            witColorIconClient,
 		LocationClient:                locationClient,
 		TfvcClient:                    tfvcClient,
+		ReportingChartClient:          reportingChartClient,
 		Ctx:                           ctx,
 	}
 
