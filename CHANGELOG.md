@@ -277,6 +277,8 @@ FEATURES:
 * betterado_workitemtrackingprocess_group: new optional `contribution`, `is_contribution` and `height` arguments for extension (contribution) groups, and computed `inherited` and `overridden` attributes.
 * New resource `betterado_branch_policy_copilot_code_review` and data source of the same name manage and read the Automatic Copilot code review branch policy.
 * New resource `betterado_branch_policy_proof_of_presence` and data source of the same name manage and read the Proof Of Presence branch policy (needs an organization connected to an Entra tenant).
+* **New Data Source:** `betterado_serviceendpoint_nexus`
+* **New Data Source:** `betterado_serviceendpoint_octopusdeploy`
 
 ENHANCEMENTS:
 
@@ -471,6 +473,7 @@ ENHANCEMENTS:
 * betterado_serviceendpoint_gitlab, betterado_serviceendpoint_incomingwebhook and betterado_serviceendpoint_jenkins support terraform import by <project id or name>/<service endpoint id>.
 * betterado_workitemtrackingprocess_group: create and update now wait until the layout reflects the write instead of trusting the first read.
 * `betterado_repository_policy_check_credentials` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed`.
+* `betterado_serviceendpoint_nexus` and `betterado_serviceendpoint_octopusdeploy`: support `terraform import` by `<project>/<endpoint id>`
 
 BUG FIXES:
 
@@ -645,6 +648,7 @@ BUG FIXES:
 * betterado_workitemtrackingprocess_group: changing the `control` list now replaces the group (the group update API cannot change controls) instead of being ignored or failing the post-apply consistency check.
 * betterado_workitemtrackingprocess_group: non-string contribution input values are kept (as JSON text) instead of being dropped on read, and controls without a contribution no longer fail with an inconsistent result after apply.
 * `betterado_repository_policy_check_credentials` builds its state from the write response instead of a read straight after the write.
+* `betterado_serviceendpoint_nexus` and `betterado_serviceendpoint_octopusdeploy`: a service endpoint deleted outside Terraform (404) is removed from state instead of failing the read
 
 ## 2.0.1 (2026-07-11)
 
