@@ -196,12 +196,7 @@ func build03AccOrgURL() string {
 }
 
 // build03AccPublishYAML is a pipeline that publishes one artifact (named build03AccArtifactName).
-const build03AccPublishYAML = `trigger:
-  branches:
-    include:
-      - master
-
-pool:
+const build03AccPublishYAML = `pool:
   vmImage: ubuntu-latest
 
 steps:
