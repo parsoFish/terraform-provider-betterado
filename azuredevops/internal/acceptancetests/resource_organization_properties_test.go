@@ -70,16 +70,31 @@ func organizationPropertiesAccFind(bag map[string]string, name string) (string, 
 	return "", false
 }
 
+// organizationPropertiesAccFixtureName reports whether a property name is a test
+// fixture of some run (the service upper-cases its first letter): other runs
+// write and remove their own at the same time, so the restore check leaves them
+// out. This test's own names are checked by CheckDestroy.
+func organizationPropertiesAccFixtureName(name string) bool {
+	lower := strings.ToLower(name)
+	return strings.HasPrefix(lower, "test-acc-") || strings.HasPrefix(lower, "test_acc_")
+}
+
 // organizationPropertiesAccChangedNames lists the names whose value differs
-// between two bags, never the values.
+// between two bags, never the values, leaving out fixture names.
 func organizationPropertiesAccChangedNames(before, after map[string]string) []string {
 	var changed []string
 	for k, v := range before {
+		if organizationPropertiesAccFixtureName(k) {
+			continue
+		}
 		if got, ok := after[k]; !ok || got != v {
 			changed = append(changed, k)
 		}
 	}
 	for k := range after {
+		if organizationPropertiesAccFixtureName(k) {
+			continue
+		}
 		if _, ok := before[k]; !ok {
 			changed = append(changed, k)
 		}
