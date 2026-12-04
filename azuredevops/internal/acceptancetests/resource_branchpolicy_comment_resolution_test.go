@@ -136,13 +136,9 @@ resource "betterado_branch_policy_comment_resolution" "test" {
 	})
 }
 
-// TestAccBranchPolicyCommentResolution_enterpriseManaged sets is_enterprise_managed,
-// which the service accepts only from an identity holding Manage Enterprise
-// Policies, so it is opt-in.
+// TestAccBranchPolicyCommentResolution_enterpriseManaged sets is_enterprise_managed
+// to a non-default value and reads it back; the policy is removed by the test.
 func TestAccBranchPolicyCommentResolution_enterpriseManaged(t *testing.T) {
-	if os.Getenv("AZDO_TEST_ENTERPRISE_POLICY") == "" {
-		t.Skip("AZDO_TEST_ENTERPRISE_POLICY not set: the identity needs the Manage Enterprise Policies permission")
-	}
 	projectID := SharedFixtureProjectID(t)
 	name := testutils.GenerateResourceName()
 	resourceNode := "betterado_branch_policy_comment_resolution.test"
