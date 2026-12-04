@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -32,6 +33,23 @@ func TestAccTaskGroupDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfDataNode, "description", tfResNode, "description"),
 					resource.TestCheckResourceAttrPair(tfDataNode, "category", tfResNode, "category"),
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "created_by", tfResNode, "created_by"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "created_on", tfResNode, "created_on"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "modified_by", tfResNode, "modified_by"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "modified_on", tfResNode, "modified_on"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "comment", tfResNode, "comment"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "deleted", tfResNode, "deleted"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "deprecated", tfResNode, "deprecated"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "disabled", tfResNode, "disabled"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "demands", tfResNode, "demands"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "execution", tfResNode, "execution"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "groups", tfResNode, "groups"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "data_source_bindings", tfResNode, "data_source_bindings"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "agent_execution", tfResNode, "agent_execution"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "host_type", tfResNode, "host_type"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "help_url", tfResNode, "help_url"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "input.0.validation.expression", tfResNode, "input.0.validation.expression"),
+					checkTaskGroupReadOnlyAttributes(tfDataNode),
 					captureTaskGroupDataSourceEvidence(tfResNode),
 				),
 			},
@@ -40,6 +58,29 @@ func TestAccTaskGroupDataSource_basic(t *testing.T) {
 				Config:             hclTaskGroupDataSourceBasic(name),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+func TestAccTaskGroupDataSource_invalidID(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[1]q
+}
+
+data "betterado_task_group" "test" {
+  project_id = data.betterado_project.test.id
+  id         = "not-a-uuid"
+}
+`, SharedFixtureProjectName),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`must\s+be\s+a\s+valid\s+UUID`),
 			},
 		},
 	})
