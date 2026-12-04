@@ -295,8 +295,26 @@ func poolRenameDefaultTeam(ctx context.Context, api poolAPI, id uuid.UUID, info 
 	if info.DefaultTeamName == want {
 		return nil
 	}
-	if info.DefaultTeamID == "" {
-		return fmt.Errorf("project pool: project %s reports no default team to rename", id)
+	// A project that was just restored can be served without its default team for a
+	// moment: wait for the team to be reported before renaming it.
+	teamDeadline := time.Now().Add(opts.TeamWait)
+	for info.DefaultTeamID == "" {
+		if !time.Now().Before(teamDeadline) {
+			return fmt.Errorf("project pool: project %s reports no default team to rename within %s", id, opts.TeamWait)
+		}
+		if err := poolSleep(ctx, opts.PollInterval); err != nil {
+			return fmt.Errorf("project pool: %w", err)
+		}
+		current, err := api.Get(ctx, id)
+		if err != nil {
+			return fmt.Errorf("project pool: reading project %s: %w", id, err)
+		}
+		if current != nil {
+			info = current
+		}
+	}
+	if info.DefaultTeamName == want {
+		return nil
 	}
 	if err := api.RenameTeam(ctx, id, info.DefaultTeamID, want); err != nil {
 		return fmt.Errorf("project pool: renaming the default team to %q: %w", want, err)

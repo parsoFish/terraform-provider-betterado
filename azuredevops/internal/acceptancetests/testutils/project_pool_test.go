@@ -346,7 +346,7 @@ func TestPoolRenameDefaultTeam(t *testing.T) {
 	}
 
 	// no default team reported
-	if err := poolRenameDefaultTeam(context.Background(), api, id, &poolProjectInfo{DefaultTeamName: "x"}, "n", poolTestOptions()); err == nil {
+	if err := poolRenameDefaultTeam(context.Background(), api, uuid.New(), &poolProjectInfo{DefaultTeamName: "x"}, "n", poolTestOptions()); err == nil {
 		t.Fatal("a project without a default team id must be an error")
 	}
 }
