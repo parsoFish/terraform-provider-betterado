@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -33,6 +34,49 @@ func svcEpFailedOperationRegexp(serviceMessage string) *regexp.Regexp {
 		`.*the` + sep + `operation` + sep + `failed:` + sep + strings.Join(quoted, sep))
 }
 
+// svcEpListedByName lists the service endpoints of the shared fixture project,
+// failed ones included, and returns the id of the one with the name ("" when
+// there is none).
+func svcEpListedByName(name string) (string, error) {
+	clients, err := getDirectClient()
+	if err != nil {
+		return "", fmt.Errorf("build client: %w", err)
+	}
+	project := SharedFixtureProjectName
+	includeFailed := true
+	eps, err := clients.ServiceEndpointClient.GetServiceEndpoints(clients.Ctx,
+		serviceendpoint.GetServiceEndpointsArgs{Project: &project, IncludeFailed: &includeFailed})
+	if err != nil {
+		return "", fmt.Errorf("listing the service endpoints of %s: %w", project, err)
+	}
+	if eps == nil {
+		return "", nil
+	}
+	for _, ep := range *eps {
+		if ep.Name != nil && *ep.Name == name {
+			return fmt.Sprint(ep.Id), nil
+		}
+	}
+	return "", nil
+}
+
+// requireSvcEpListedAfterFailure is a step's PreConfig: it fails the test
+// unless the endpoint the failed apply stored is listed in the project. It
+// proves the lookup in checkSvcEpNamedGoneEventually can see a failed endpoint,
+// so its later "gone" means gone and not "invisible".
+func requireSvcEpListedAfterFailure(t *testing.T, name string) func() {
+	return func() {
+		t.Helper()
+		id, err := svcEpListedByName(name)
+		if err != nil {
+			t.Fatalf("the failed apply must have left the endpoint %q tracked: %v", name, err)
+		}
+		if id == "" {
+			t.Fatalf("the failed apply left no service endpoint %q in the project: the provider did not store it, or the list hides failed endpoints", name)
+		}
+	}
+}
+
 // checkSvcEpNamedGoneEventually proves no service endpoint with the name is
 // left in the shared fixture project, failed ones included. It looks the name
 // up in the project instead of walking the state: after a failed create the
@@ -41,25 +85,13 @@ func svcEpFailedOperationRegexp(serviceMessage string) *regexp.Regexp {
 // nothing.
 func checkSvcEpNamedGoneEventually(name string) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("checkSvcEpNamedGoneEventually: build client: %w", err)
-		}
-		project := SharedFixtureProjectName
-		includeFailed := true
 		return testutils.EventuallyGone(func() error {
-			eps, err := clients.ServiceEndpointClient.GetServiceEndpoints(clients.Ctx,
-				serviceendpoint.GetServiceEndpointsArgs{Project: &project, IncludeFailed: &includeFailed})
+			id, err := svcEpListedByName(name)
 			if err != nil {
-				return fmt.Errorf("listing the service endpoints of %s: %w", project, err)
+				return err
 			}
-			if eps == nil {
-				return nil
-			}
-			for _, ep := range *eps {
-				if ep.Name != nil && *ep.Name == name {
-					return fmt.Errorf("service endpoint %q (%v) is still in project %s after destroy", name, ep.Id, project)
-				}
+			if id != "" {
+				return fmt.Errorf("service endpoint %q (%s) is still in project %s after destroy", name, id, SharedFixtureProjectName)
 			}
 			return nil
 		})

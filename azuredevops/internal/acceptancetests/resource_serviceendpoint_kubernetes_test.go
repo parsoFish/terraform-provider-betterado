@@ -51,6 +51,7 @@ func TestAccServiceEndpointKubernetes_azureSubscription_failedOperationIsAnError
 		Steps: []resource.TestStep{
 			{Config: config, ExpectError: failed},
 			{
+				PreConfig: requireSvcEpListedAfterFailure(t, name),
 				// the first apply stored the endpoint: it is tainted, so the plan replaces it
 				Config: config,
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{

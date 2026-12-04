@@ -332,6 +332,7 @@ func TestAccServiceEndpointAzureRm_PublishProfile_failedOperationIsAnError(t *te
 		Steps: []resource.TestStep{
 			{Config: config, ExpectError: failed},
 			{
+				PreConfig: requireSvcEpListedAfterFailure(t, name),
 				// the first apply stored the connection: it is tainted, so the plan replaces it
 				Config: config,
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
