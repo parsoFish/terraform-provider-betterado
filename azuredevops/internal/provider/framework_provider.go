@@ -455,6 +455,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		workitemtrackingprocess.NewRuleResource,
 		workitemtrackingprocess.NewBehaviorResource,
 		taskagent.NewAgentPoolResource,
+		taskagent.NewAgentCloudResource,
 		taskagent.NewAgentQueueResource,
 		taskagent.NewEnvironmentResource,
 		taskagent.NewEnvironmentResourceKubernetesResource,
