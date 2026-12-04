@@ -494,6 +494,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		identity.NewIdentityGroupsDataSource,
 		identity.NewIdentityUserDataSource,
 		workitemtracking.NewAreaDataSource,
+		workitemtracking.NewWorkItemDataSource,
 		workitemtracking.NewIterationDataSource,
 		notification.NewNotificationSubscriptionDataSource,
 		pipelines.NewPipelineDataSource,
