@@ -618,6 +618,8 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		serviceendpoint.NewServiceEndpointOpenshiftDataSource,
 		serviceendpoint.NewServiceEndpointRunPipelineDataSource,
 		serviceendpoint.NewServiceEndpointGitHubDataSource,
+		serviceendpoint.NewServiceEndpointNexusDataSource,
+		serviceendpoint.NewServiceEndpointOctopusDeployDataSource,
 		serviceendpoint.NewServiceEndpointKubernetesDataSource,
 		serviceendpoint.NewServiceEndpointGitHubEnterpriseDataSource,
 		serviceendpoint.NewServiceEndpointMavenDataSource,
