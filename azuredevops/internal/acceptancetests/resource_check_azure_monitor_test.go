@@ -114,7 +114,7 @@ func TestAccCheckAzureMonitor_lifecycle(t *testing.T) {
 // 1 filter by resource with non-default values, 2 filter by alert rule.
 func hclCheckAzureMonitor(projectID, endpointName, armName, groupName, displayName string, variant int) string {
 	group, resourceGroup := "null", "rg-contoso"
-	filterType, filterResource, filterRule := "null", "", ""
+	filterType, filterResource, filterRule := "", "", ""
 	severity, timeRange, states, conditions := "null", "", "null", "null"
 	retry, timeout := 0, 1440
 	if variant >= 1 {
