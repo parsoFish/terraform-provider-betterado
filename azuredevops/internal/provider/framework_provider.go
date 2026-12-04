@@ -481,6 +481,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		git.NewGitRepositoryDataSource,
 		git.NewGitRepositoriesDataSource,
 		git.NewGitRepositoryFileDataSource,
+		git.NewGitRepositoryBranchDataSource,
 		feed.NewFeedDataSource,
 		graph.NewDescriptorDataSource,
 		graph.NewStorageKeyDataSource,

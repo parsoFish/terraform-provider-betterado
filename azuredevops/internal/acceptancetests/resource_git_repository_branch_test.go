@@ -2,13 +2,16 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/tfhelper"
 )
 
@@ -27,10 +30,26 @@ func TestAccGitRepositoryBranch_fromBranch(t *testing.T) {
 					Config: hclGitRepoBranchesFromBranch(gitRepoName, branchName),
 					Check: resource.ComposeTestCheckFunc(
 						checkRepositoryBranchExist(branchName),
+						checkRepositoryBranchComputed(resNode),
 						resource.TestCheckResourceAttr(resNode, "name", branchName),
 						resource.TestCheckResourceAttr(resNode, "ref_branch", "master"),
+						resource.TestCheckResourceAttr(resNode, "is_locked", "false"),
+						resource.TestCheckResourceAttr(resNode, "locked_by", ""),
+						resource.TestCheckResourceAttr(resNode, "statuses.#", "0"),
 						resource.TestCheckResourceAttrSet(resNode, "last_commit_id"),
+						resource.TestCheckResourceAttrSet(resNode, "creator"),
+						resource.TestCheckResourceAttrSet(resNode, "last_commit_comment"),
+						resource.TestCheckResourceAttrSet(resNode, "last_commit_author.name"),
+						resource.TestCheckResourceAttrSet(resNode, "last_commit_author.email"),
+						resource.TestCheckResourceAttrSet(resNode, "last_commit_author.date"),
+						resource.TestCheckResourceAttrSet(resNode, "last_commit_committer.name"),
+						resource.TestCheckResourceAttrSet(resNode, "last_commit_committer.date"),
 					),
+				},
+				{
+					Config:             hclGitRepoBranchesFromBranch(gitRepoName, branchName),
+					PlanOnly:           true,
+					ExpectNonEmptyPlan: false,
 				},
 				{
 					ResourceName:            resNode,
@@ -63,6 +82,11 @@ func TestAccGitRepositoryBranch_fromCommit(t *testing.T) {
 						resource.TestCheckResourceAttrSet(resNode, "ref_commit_id"),
 						resource.TestCheckResourceAttrSet(resNode, "last_commit_id"),
 					),
+				},
+				{
+					Config:             hclGitRepoBranchesFromCommit(gitRepoName, branchName),
+					PlanOnly:           true,
+					ExpectNonEmptyPlan: false,
 				},
 				{
 					ResourceName:            resNode,
@@ -107,7 +131,7 @@ func TestAccGitRepositoryBranch_requireImportError(t *testing.T) {
 			Steps: []resource.TestStep{
 				{
 					Config:      hclGitRepoBranchesImportError(gitRepoName, branchName),
-					ExpectError: regexp.MustCompile(`Update refs failed. Update Status: staleOldObjectId`),
+					ExpectError: regexp.MustCompile(`Update refs failed\.\s+Update\s+Status:\s+staleOldObjectId`),
 				},
 			},
 		},
@@ -147,6 +171,61 @@ func checkRepositoryBranchExist(expectedName string) resource.TestCheckFunc {
 
 		if *branch.Name != expectedName {
 			return fmt.Errorf("Branch Name=%s, but expected Name=%s", *branch.Name, expectedName)
+		}
+		evidenceURL := fmt.Sprintf("%s/_apis/git/repositories/%s/stats/branches?name=%s&api-version=7.1",
+			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), repoId, branchName)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-git-repository-branch", evidenceURL, branch)
+		return nil
+	}
+}
+
+// checkRepositoryBranchComputed asserts the computed attributes of the node against
+// what the service serves for the branch, by read-back.
+func checkRepositoryBranchComputed(node string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[node]
+		if !ok {
+			return fmt.Errorf("Did not find `%s` in the TF state", node)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building direct client: %+v", err)
+		}
+		repoId, branchName, err := tfhelper.ParseGitRepoBranchID(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("Parse resource IDs: %w", err)
+		}
+		branch, err := clients.GitReposClient.GetBranch(clients.Ctx, git.GetBranchArgs{RepositoryId: &repoId, Name: &branchName})
+		if err != nil {
+			return fmt.Errorf("reading branch %s: %w", branchName, err)
+		}
+		attrs := res.Primary.Attributes
+		if got, want := attrs["last_commit_id"], *branch.Commit.CommitId; got != want {
+			return fmt.Errorf("last_commit_id = %q, the service serves %q", got, want)
+		}
+		if branch.Commit.Comment == nil || attrs["last_commit_comment"] != *branch.Commit.Comment {
+			return fmt.Errorf("last_commit_comment = %q, the service serves %v", attrs["last_commit_comment"], branch.Commit.Comment)
+		}
+		if branch.Commit.Author == nil || branch.Commit.Author.Name == nil || attrs["last_commit_author.name"] != *branch.Commit.Author.Name {
+			return fmt.Errorf("last_commit_author.name = %q, the service serves %+v", attrs["last_commit_author.name"], branch.Commit.Author)
+		}
+		if branch.Commit.Committer == nil || branch.Commit.Committer.Name == nil || attrs["last_commit_committer.name"] != *branch.Commit.Committer.Name {
+			return fmt.Errorf("last_commit_committer.name = %q, the service serves %+v", attrs["last_commit_committer.name"], branch.Commit.Committer)
+		}
+		refs, err := clients.GitReposClient.GetRefs(clients.Ctx, git.GetRefsArgs{
+			RepositoryId: &repoId,
+			Filter:       converter.String("heads/" + branchName),
+			Top:          converter.Int(1),
+		})
+		if err != nil || len(refs.Value) == 0 {
+			return fmt.Errorf("reading the ref of branch %s: %v", branchName, err)
+		}
+		creator := ""
+		if refs.Value[0].Creator != nil && refs.Value[0].Creator.DisplayName != nil {
+			creator = *refs.Value[0].Creator.DisplayName
+		}
+		if attrs["creator"] != creator {
+			return fmt.Errorf("creator = %q, the service serves %q", attrs["creator"], creator)
 		}
 		return nil
 	}
