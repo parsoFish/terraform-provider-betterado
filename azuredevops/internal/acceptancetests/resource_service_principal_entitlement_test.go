@@ -28,19 +28,102 @@ func TestAccServicePrincipalEntitlement_create(t *testing.T) {
 		CheckDestroy:             checkServicePrincipalEntitlementDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclServicePrincipalEntitlementResource(ServicePrincipalId),
+				// Mixed-case values are accepted and kept as configured.
+				Config: hclServicePrincipalEntitlementResource(ServicePrincipalId, "Express", "Account"),
 				Check: resource.ComposeTestCheckFunc(
 					checkServicePrincipalEntitlementExists(ServicePrincipalId),
 					resource.TestCheckResourceAttrSet(tfNode, "display_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "origin_id"),
+					resource.TestCheckResourceAttr(tfNode, "account_license_type", "Express"),
+					resource.TestCheckResourceAttr(tfNode, "licensing_source", "Account"),
+					resource.TestCheckResourceAttr(tfNode, "subject_kind", "servicePrincipal"),
+					resource.TestCheckResourceAttr(tfNode, "is_deleted_in_origin", "false"),
+					resource.TestCheckResourceAttrSet(tfNode, "principal_name"),
+					resource.TestCheckResourceAttrSet(tfNode, "domain"),
+					resource.TestCheckResourceAttrSet(tfNode, "meta_type"),
+					resource.TestCheckResourceAttrSet(tfNode, "application_id"),
+					resource.TestCheckResourceAttrSet(tfNode, "date_created"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_accessed_date"),
+					resource.TestCheckResourceAttrSet(tfNode, "assignment_source"),
+					resource.TestCheckResourceAttrSet(tfNode, "license_display_name"),
+					resource.TestCheckResourceAttrSet(tfNode, "license_status"),
+					resource.TestCheckResourceAttrSet(tfNode, "msdn_license_type"),
+					resource.TestCheckResourceAttrSet(tfNode, "group_assignments.#"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.#"),
 					captureServicePrincipalEntitlementEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must show no diff.
 			{
-				Config:             hclServicePrincipalEntitlementResource(ServicePrincipalId),
+				Config:             hclServicePrincipalEntitlementResource(ServicePrincipalId, "Express", "Account"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
+			},
+			// In-place licence update (PATCH /accessLevel).
+			{
+				Config: hclServicePrincipalEntitlementResource(ServicePrincipalId, "stakeholder", "account"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "account_license_type", "stakeholder"),
+					checkServicePrincipalEntitlementLicense(ServicePrincipalId, "stakeholder"),
+				),
+			},
+			{
+				Config:             hclServicePrincipalEntitlementResource(ServicePrincipalId, "stakeholder", "account"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// The service refreshes the last access time between the two reads.
+				ImportStateVerifyIgnore: []string{"last_accessed_date"},
+			},
+		},
+	})
+}
+
+func TestAccServicePrincipalEntitlement_projectEntitlements(t *testing.T) {
+	if os.Getenv("AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID") == "" {
+		t.Skip("Skip test due to `AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID` not set")
+	}
+	tfNode := "betterado_service_principal_entitlement.service_principal"
+	ServicePrincipalId := os.Getenv("AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID")
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, &[]string{"AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID"}) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkServicePrincipalEntitlementDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclServicePrincipalEntitlementProjects(ServicePrincipalId, "projectReader"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.#", "1"),
+					resource.TestCheckResourceAttrPair(tfNode, "project_entitlements.0.project_id", "data.betterado_project.project", "id"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.group_type", "projectReader"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.project_name"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.group_display_name"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.assignment_source"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.project_permission_inherited"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.team_ids.#"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.team_names.#"),
+				),
+			},
+			{
+				Config:             hclServicePrincipalEntitlementProjects(ServicePrincipalId, "projectReader"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// The project group is changed in place.
+			{
+				Config: hclServicePrincipalEntitlementProjects(ServicePrincipalId, "projectContributor"),
+				Check:  resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.group_type", "projectContributor"),
+			},
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+				// The service refreshes the last access time between the two reads.
+				ImportStateVerifyIgnore: []string{"last_accessed_date"},
 			},
 		},
 	})
@@ -81,6 +164,34 @@ func checkServicePrincipalEntitlementExists(expectedServicePrincipalId string) r
 	}
 }
 
+// checkServicePrincipalEntitlementLicense asserts the account licence type the service holds.
+func checkServicePrincipalEntitlementLicense(expectedServicePrincipalId, expected string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources["betterado_service_principal_entitlement.service_principal"]
+		if !ok {
+			return fmt.Errorf("Did not find a ServicePrincipalEntitlement in the TF state")
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("failed to build ADO client: %v", err)
+		}
+		id, err := uuid.Parse(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("Parsing ServicePrincipalEntitlement ID, got %s: %v", res.Primary.ID, err)
+		}
+		got, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(clients.Ctx, memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
+			ServicePrincipalId: &id,
+		})
+		if err != nil {
+			return fmt.Errorf("ServicePrincipalEntitlement with ID=%s (origin %s) cannot be found: %v", id, expectedServicePrincipalId, err)
+		}
+		if got.AccessLevel == nil || got.AccessLevel.AccountLicenseType == nil || !strings.EqualFold(string(*got.AccessLevel.AccountLicenseType), expected) {
+			return fmt.Errorf("ServicePrincipalEntitlement with ID=%s has account license type %v, expected %s", id, got.AccessLevel, expected)
+		}
+		return nil
+	}
+}
+
 // checkServicePrincipalEntitlementDestroyed verifies that all service principal
 // entitlements referenced in the state are destroyed after terraform destroy.
 // Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
@@ -101,18 +212,25 @@ func checkServicePrincipalEntitlementDestroyed(s *terraform.State) error {
 			return fmt.Errorf("Parsing ServicePrincipalEntitlement ID, got %s: %v", res.Primary.ID, err)
 		}
 
-		servicePrincipalEntitlement, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(clients.Ctx, memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
-			ServicePrincipalId: &id,
+		err = testutils.EventuallyGone(func() error {
+			servicePrincipalEntitlement, err := clients.MemberEntitleManagementClient.GetServicePrincipalEntitlement(clients.Ctx, memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
+				ServicePrincipalId: &id,
+			})
+			if err != nil {
+				if utils.ResponseWasNotFound(err) {
+					return nil
+				}
+				return fmt.Errorf("Bad: Get ServicePrincipalEntitlement: %+v", err)
+			}
+
+			if servicePrincipalEntitlement != nil && servicePrincipalEntitlement.AccessLevel != nil &&
+				servicePrincipalEntitlement.AccessLevel.Status != nil && string(*servicePrincipalEntitlement.AccessLevel.Status) != "none" {
+				return fmt.Errorf("Status should be none: %s", string(*servicePrincipalEntitlement.AccessLevel.Status))
+			}
+			return nil
 		})
 		if err != nil {
-			if utils.ResponseWasNotFound(err) {
-				return nil
-			}
-			return fmt.Errorf("Bad: Get ServicePrincipalEntitlement: %+v", err)
-		}
-
-		if servicePrincipalEntitlement != nil && servicePrincipalEntitlement.AccessLevel != nil && string(*servicePrincipalEntitlement.AccessLevel.Status) != "none" {
-			return fmt.Errorf("Status should be none: %s", string(*servicePrincipalEntitlement.AccessLevel.Status))
+			return err
 		}
 	}
 
@@ -151,11 +269,30 @@ func captureServicePrincipalEntitlementEvidence(tfNode string) resource.TestChec
 	}
 }
 
-func hclServicePrincipalEntitlementResource(servicePrincipalId string) string {
+func hclServicePrincipalEntitlementResource(servicePrincipalId, accountLicenseType, licensingSource string) string {
 	return fmt.Sprintf(`
 resource "betterado_service_principal_entitlement" "service_principal" {
   origin_id            = "%s"
   origin               = "aad"
-  account_license_type = "express"
-}`, servicePrincipalId)
+  account_license_type = "%s"
+  licensing_source     = "%s"
+}`, servicePrincipalId, accountLicenseType, licensingSource)
+}
+
+func hclServicePrincipalEntitlementProjects(servicePrincipalId, groupType string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "project" {
+  name = "betterado-standing-demo"
+}
+
+resource "betterado_service_principal_entitlement" "service_principal" {
+  origin_id = "%s"
+  origin    = "aad"
+  project_entitlements = [
+    {
+      project_id = data.betterado_project.project.id
+      group_type = "%s"
+    }
+  ]
+}`, servicePrincipalId, groupType)
 }
