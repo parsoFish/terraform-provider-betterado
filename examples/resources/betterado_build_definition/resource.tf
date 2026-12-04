@@ -7,9 +7,29 @@ data "betterado_git_repository" "example" {
   name       = "MyRepo"
 }
 
+resource "betterado_build_definition" "upstream" {
+  project_id = data.betterado_project.example.id
+  name       = "Upstream Pipeline"
+
+  repository {
+    repo_type   = "TfsGit"
+    repo_id     = data.betterado_git_repository.example.id
+    branch_name = data.betterado_git_repository.example.default_branch
+    yml_path    = "upstream.yml"
+  }
+}
+
 resource "betterado_build_definition" "example" {
   project_id = data.betterado_project.example.id
   name       = "My Pipeline"
+
+  description                   = "Builds and tests MyRepo."
+  build_number_format           = "$(Date:yyyyMMdd)$(Rev:.r)"
+  badge_enabled                 = true
+  job_timeout_in_minutes        = 45
+  job_cancel_timeout_in_minutes = 10
+  comment                       = "Managed by Terraform"
+  demands                       = ["npm"]
 
   repository {
     repo_type   = "TfsGit"
@@ -21,5 +41,30 @@ resource "betterado_build_definition" "example" {
   variable {
     name  = "MY_VAR"
     value = "hello"
+  }
+
+  variable {
+    name         = "MY_SECRET"
+    is_secret    = true
+    secret_value = "change-me"
+  }
+
+  ci_trigger {
+    override {
+      batch = true
+      branch_filter {
+        include = ["refs/heads/main"]
+        exclude = ["refs/heads/experimental"]
+      }
+    }
+  }
+
+  # Queue this pipeline when the upstream pipeline completes.
+  build_completion_trigger {
+    definition_id             = betterado_build_definition.upstream.id
+    requires_successful_build = true
+    branch_filter {
+      include = ["refs/heads/main"]
+    }
   }
 }
