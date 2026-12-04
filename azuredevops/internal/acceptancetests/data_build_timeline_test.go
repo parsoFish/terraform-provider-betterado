@@ -29,11 +29,25 @@ data "betterado_build_timeline" "stage" {
   build_id   = %[1]d
   stage_name = %[2]q
 }
+
+data "betterado_build_timeline" "by_id" {
+  project_id  = data.betterado_project.fixture.id
+  build_id    = %[1]d
+  timeline_id = data.betterado_build_timeline.test.resolved_timeline_id
+}
+
+data "betterado_build_timeline" "stage_by_id" {
+  project_id  = data.betterado_project.fixture.id
+  build_id    = %[1]d
+  timeline_id = data.betterado_build_timeline.test.resolved_timeline_id
+  stage_name  = %[2]q
+}
 `, buildID, stage)
 }
 
 // TestAccBuildTimelineDataSource_basic reads the timeline of a completed run of the fixture
-// project, and of one of its stages, and checks both against the service's own answer.
+// project, and of one of its stages, and checks both against the service's own answer. Both are
+// read again by the ID of the timeline, which the service serves on separate routes.
 func TestAccBuildTimelineDataSource_basic(t *testing.T) {
 	run, stage := build04AccStageRun(t, build04AccCompletedRuns(t))
 	buildID := *run.Id
@@ -59,6 +73,9 @@ func TestAccBuildTimelineDataSource_basic(t *testing.T) {
 					checkBuildTimelineHasStage(ds, stage),
 					checkBuildTimelineMatchesAPI(ds, buildID),
 					checkBuildStageTimelineMatchesAPI(stageDS, buildID, stage),
+					resource.TestCheckResourceAttrPair("data.betterado_build_timeline.by_id", "records.#", ds, "records.#"),
+					resource.TestCheckResourceAttrPair("data.betterado_build_timeline.by_id", "resolved_timeline_id", ds, "resolved_timeline_id"),
+					resource.TestCheckResourceAttrPair("data.betterado_build_timeline.stage_by_id", "records.#", stageDS, "records.#"),
 				),
 			},
 			{
