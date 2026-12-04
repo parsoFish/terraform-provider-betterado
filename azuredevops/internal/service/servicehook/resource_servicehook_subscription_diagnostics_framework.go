@@ -100,7 +100,7 @@ func (r *servicehookSubscriptionDiagnosticsResource) Schema(_ context.Context, _
 					stringvalidator.RegexMatches(subscriptionIDPattern, "must be a subscription id (a UUID)"),
 				},
 			},
-			"delivery_results":   diagnosticSettingAttribute("retaining the results of each delivery. The service rejects writes to it for webhook subscriptions (it is always on), so it is read-only", false),
+			"delivery_results":   diagnosticSettingAttribute("retaining the results of each delivery. The service rejects writes to it for the consumers this provider manages (webhook and storage queue subscriptions; it is always on), so it is read-only", false),
 			"delivery_tracing":   diagnosticSettingAttribute("troubleshooting notification delivery", true),
 			"evaluation_tracing": diagnosticSettingAttribute("troubleshooting event matching", true),
 		},

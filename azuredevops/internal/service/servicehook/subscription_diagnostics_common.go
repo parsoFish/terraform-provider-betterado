@@ -78,8 +78,9 @@ func expandTracingEnabled(ctx context.Context, obj types.Object) (*notification.
 
 // expandDiagnosticsParameters builds the PUT body from the planned model.
 // delivery_results is not part of it: the service rejects a write to it
-// ("This subscription does not support tracing delivery results"), so it is
-// read-only here.
+// ("This subscription does not support tracing delivery results": seen live on
+// both webhook and storage queue subscriptions, the two consumers this provider
+// manages), so it is read-only here.
 func expandDiagnosticsParameters(ctx context.Context, model subscriptionDiagnosticsModel) (*notification.UpdateSubscripitonDiagnosticsParameters, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	params := &notification.UpdateSubscripitonDiagnosticsParameters{}
