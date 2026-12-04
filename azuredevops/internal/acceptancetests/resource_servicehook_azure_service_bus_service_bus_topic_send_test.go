@@ -38,6 +38,7 @@ resource %[1]q "test" {
   messages_to_send          = "text"
   detailed_messages_to_send = "none"
   business_justification    = "feeds the build topic"
+  resource_version          = "1.0-preview.1"
   publisher_inputs = {
     projectId = %[2]q
     branch    = "refs/heads/main"
@@ -55,6 +56,7 @@ resource %[1]q "test" {
   messages_to_send          = "markdown"
   detailed_messages_to_send = "html"
   business_justification    = "feeds the second topic"
+  resource_version          = "1.0"
   status                    = "disabledByUser"
   publisher_inputs = {
     projectId = %[2]q
@@ -96,7 +98,7 @@ resource %[1]q "test" {
 					resource.TestCheckResourceAttr(node, "publisher_inputs.projectId", projectID),
 					resource.TestCheckResourceAttr(node, "publisher_inputs.branch", "refs/heads/main"),
 					resource.TestCheckResourceAttr(node, "publisher_inputs.%", "2"),
-					resource.TestCheckResourceAttrSet(node, "resource_version"),
+					resource.TestCheckResourceAttr(node, "resource_version", "1.0-preview.1"),
 					resource.TestCheckResourceAttrSet(node, "event_description"),
 					resource.TestCheckResourceAttrSet(node, "action_description"),
 					hooksTypedOnService(node, serviceBusEvidence, "azureServiceBus", "serviceBusTopicSend", "git.push", map[string]string{
@@ -117,6 +119,7 @@ resource %[1]q "test" {
 					resource.TestCheckResourceAttr(node, "detailed_messages_to_send", "html"),
 					resource.TestCheckResourceAttr(node, "business_justification", "feeds the second topic"),
 					resource.TestCheckResourceAttr(node, "status", "disabledByUser"),
+					resource.TestCheckResourceAttr(node, "resource_version", "1.0"),
 					resource.TestCheckResourceAttr(node, "publisher_inputs.branch", "refs/heads/release"),
 					hooksTypedOnService(node, serviceBusEvidence, "azureServiceBus", "serviceBusTopicSend", "git.push", map[string]string{
 						"topicName": "betterado-events.v2", "bypassSerializer": "false", "resourceDetailsToSend": "none",

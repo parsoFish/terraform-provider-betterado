@@ -150,7 +150,7 @@ func TestAccServicehookBambooQueueBuild_eventTypes(t *testing.T) {
 
 	config := hclBambooQueueBuild("push", projectID, "git.push", "", "") +
 		hclBambooQueueBuild("build", projectID, "build.complete", `    buildStatus = "Succeeded"`, "") +
-		hclBambooQueueBuild("tfvc", projectID, "tfvc.checkin", `    path = "$/"`, "")
+		hclBambooQueueBuild("tfvc", projectID, "tfvc.checkin", fmt.Sprintf(`    path = "$/%s"`, SharedFixtureProjectName), "")
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -164,7 +164,7 @@ func TestAccServicehookBambooQueueBuild_eventTypes(t *testing.T) {
 					resource.TestCheckResourceAttr(bambooType+".build", "event_type", "build.complete"),
 					resource.TestCheckResourceAttr(bambooType+".build", "publisher_inputs.buildStatus", "Succeeded"),
 					resource.TestCheckResourceAttr(bambooType+".tfvc", "event_type", "tfvc.checkin"),
-					resource.TestCheckResourceAttr(bambooType+".tfvc", "publisher_inputs.path", "$/"),
+					resource.TestCheckResourceAttr(bambooType+".tfvc", "publisher_inputs.path", "$/"+SharedFixtureProjectName),
 					hooksTypedOnService(bambooType+".build", "acceptance-resource-servicehook-bamboo-queue-build", "bamboo", "queueBuild", "build.complete",
 						map[string]string{"planName": "PROJ-PLAN"}, "password", "not-a-real-password"),
 					hooksTypedOnService(bambooType+".tfvc", "acceptance-resource-servicehook-bamboo-queue-build", "bamboo", "queueBuild", "tfvc.checkin",
