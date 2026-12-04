@@ -396,21 +396,18 @@ func (r *collectionPropertiesResource) Delete(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Invalid state", err.Error())
 		return
 	}
-	collectionID, bag, err := r.bag(ctx)
-	if err != nil {
-		resp.Diagnostics.AddError("Reading the collection property bag failed", err.Error())
+	if len(managed) == 0 {
 		return
 	}
-	// Remove only the managed keys the bag still holds: a remove of a missing key may be refused.
-	present := collectionSubset(bag, managed)
-	if len(present) == 0 {
-		return
-	}
-	if err := r.collections.PatchProperties(ctx, collectionID, collectionPropertiesDiff(present, nil)); err != nil {
+	collectionID := prior.ID.ValueString()
+	// Every managed key is removed without a read first: the service accepts the
+	// removal of a key that is not there, and a read from a replica that lags a
+	// write could miss a key that is, and leave it behind.
+	if err := r.collections.PatchProperties(ctx, collectionID, collectionPropertiesDiff(managed, nil)); err != nil {
 		resp.Diagnostics.AddError("Removing the collection properties failed", err.Error())
 		return
 	}
-	if _, err := r.settled(ctx, nil, collectionSortedKeys(present)); err != nil {
+	if _, err := r.settled(ctx, nil, collectionSortedKeys(managed)); err != nil {
 		resp.Diagnostics.AddError("The collection properties did not disappear", err.Error())
 	}
 }

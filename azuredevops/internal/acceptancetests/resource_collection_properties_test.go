@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgcollection"
 )
 
 func collectionPropertiesConfig(first, second, firstValue string) string {
@@ -70,6 +71,21 @@ func TestAccCollectionProperties_basic(t *testing.T) {
 	keyA := testutils.GenerateResourceName()
 	keyB := testutils.GenerateResourceName()
 	const addr = "betterado_collection_properties.test"
+
+	// Belt and braces: whatever the run did, remove exactly this test's two keys at the
+	// end (the service accepts the removal of a key that is not there).
+	t.Cleanup(func() {
+		live := collectionLiveClient(t)
+		own, err := live.GetCollection(context.Background())
+		if err != nil {
+			t.Errorf("reading the collection for cleanup: %v", err)
+			return
+		}
+		ops := []orgcollection.PropertyPatchOperation{{Op: "remove", Path: "/" + keyA}, {Op: "remove", Path: "/" + keyB}}
+		if err := live.PatchProperties(context.Background(), own.ID, ops); err != nil {
+			t.Errorf("removing the test's own property keys: %v", err)
+		}
+	})
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },

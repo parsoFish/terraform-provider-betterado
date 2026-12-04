@@ -190,22 +190,33 @@ func TestCollectionPropertiesUpdateAddsChangesAndRemoves(t *testing.T) {
 	require.NotContains(t, f.record.Properties, "drop")
 }
 
-func TestCollectionPropertiesDeleteRemovesOnlyManagedKeysThatRemain(t *testing.T) {
+func TestCollectionPropertiesDeleteRemovesOnlyManagedKeys(t *testing.T) {
 	f := newCollectionFake()
-	f.record.Properties = map[string]interface{}{"a": "1", "unmanaged": "x"}
+	f.record.Properties = map[string]interface{}{"A": "1", "unmanaged": "x"}
 	f.staleReads = 2
 	resp := collectionTestDelete(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1", "already-gone": "2"}))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Len(t, f.patches, 1)
-	require.Equal(t, []orgcollection.PropertyPatchOperation{{Op: "remove", Path: "/a"}}, f.patches[0])
+	require.Equal(t, []orgcollection.PropertyPatchOperation{{Op: "remove", Path: "/a"}, {Op: "remove", Path: "/already-gone"}}, f.patches[0])
 	require.Contains(t, f.record.Properties, "unmanaged")
+	require.NotContains(t, f.record.Properties, "A")
 }
 
-func TestCollectionPropertiesDeleteWithNothingLeftWritesNothing(t *testing.T) {
+func TestCollectionPropertiesDeleteRemovesWithoutReadingFirst(t *testing.T) {
 	f := newCollectionFake()
+	f.staleReads = 1 << 20 // a lagging replica that shows nothing
+	f.record.Properties = map[string]interface{}{}
+	r := collectionPropertiesTestResource(f)
+	resp := collectionTestDelete(t, resource.Resource(r), collectionPropertiesTestState(t, map[string]string{"a": "1"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Len(t, f.patches, 1, "the removal is sent even though no read shows the key")
+}
+
+func TestCollectionPropertiesDeleteSurfacesPatchError(t *testing.T) {
+	f := newCollectionFake()
+	f.patchErr = collectionTestStatusError(403)
 	resp := collectionTestDelete(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1"}))
-	require.False(t, resp.Diagnostics.HasError())
-	require.Empty(t, f.patches)
+	require.True(t, resp.Diagnostics.HasError())
 }
 
 func TestCollectionPropertiesImportRequiresID(t *testing.T) {
