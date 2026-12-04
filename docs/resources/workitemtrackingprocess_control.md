@@ -3,12 +3,12 @@
 page_title: "betterado_workitemtrackingprocess_control Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages a control in an Azure DevOps process work item type layout group.
 ---
 
 # betterado_workitemtrackingprocess_control (Resource)
 
-
+Manages a control in an Azure DevOps process work item type layout group.
 
 ## Example Usage
 
@@ -34,24 +34,23 @@ resource "betterado_workitemtrackingprocess_control" "example" {
 
 ### Optional
 
-- `contribution` (Block List, Max: 1) Contribution for the control. (see [below for nested schema](#nestedblock--contribution))
-- `is_contribution` (Boolean) A value indicating if the layout node is contribution or not.
+- `contribution` (Attributes List) Contribution for the control. (see [below for nested schema](#nestedatt--contribution))
+- `is_contribution` (Boolean) Whether the layout node is contribution or not.
 - `label` (String) Label for the field.
 - `metadata` (String) Inner text of the control.
 - `order` (Number) Order in which the control should appear in its group.
-- `read_only` (Boolean) A value indicating if the control is readonly.
-- `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
-- `visible` (Boolean) A value indicating if the control should be hidden or not.
+- `read_only` (Boolean) Whether the control is read-only.
+- `visible` (Boolean) Whether the control is visible.
 - `watermark` (String) Watermark text for the textbox.
 
 ### Read-Only
 
 - `control_type` (String) Type of the control.
-- `id` (String) The ID of this resource.
-- `inherited` (Boolean) A value indicating whether this layout node has been inherited from a parent layout.
-- `overridden` (Boolean) A value indicating whether this layout node has been overridden by a child layout.
+- `id` (String) The ID of the control.
+- `inherited` (Boolean) Whether this layout node has been inherited from a parent layout.
+- `overridden` (Boolean) Whether this layout node has been overridden by a child layout.
 
-<a id="nestedblock--contribution"></a>
+<a id="nestedatt--contribution"></a>
 ### Nested Schema for `contribution`
 
 Required:
@@ -61,16 +60,5 @@ Required:
 Optional:
 
 - `height` (Number) The height for the contribution.
-- `inputs` (Map of String) A dictionary holding key value pairs for contribution inputs.
-- `show_on_deleted_work_item` (Boolean) A value indicating if the contribution should be shown on deleted work item.
-
-
-<a id="nestedblock--timeouts"></a>
-### Nested Schema for `timeouts`
-
-Optional:
-
-- `create` (String)
-- `delete` (String)
-- `read` (String)
-- `update` (String)
+- `inputs` (Map of String) Key value pairs for contribution inputs.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution shows on deleted work items.

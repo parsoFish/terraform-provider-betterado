@@ -5,6 +5,8 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -110,6 +112,22 @@ func TestAccFeedDataSourceFramework_byId(t *testing.T) {
 					resource.TestCheckResourceAttrSet(dsNode, "feed_id"),
 					resource.TestCheckResourceAttrSet(dsNode, "id"),
 					resource.TestCheckResourceAttrSet(dsNode, "project_id"),
+					resource.TestCheckResourceAttr(dsNode, "description", "feed data source description"),
+					resource.TestCheckResourceAttr(dsNode, "badges_enabled", "true"),
+					resource.TestCheckResourceAttr(dsNode, "hide_deleted_package_versions", "true"),
+					resource.TestCheckResourceAttr(dsNode, "is_enabled", "true"),
+					resource.TestCheckResourceAttr(dsNode, "is_read_only", "false"),
+					resource.TestCheckResourceAttr(dsNode, "capabilities", "defaultCapabilities"),
+					resource.TestCheckResourceAttrSet(dsNode, "default_view_id"),
+					resource.TestCheckResourceAttrSet(dsNode, "fully_qualified_id"),
+					resource.TestCheckResourceAttrSet(dsNode, "fully_qualified_name"),
+					resource.TestCheckNoResourceAttr(dsNode, "deleted_date"),
+					resource.TestCheckNoResourceAttr(dsNode, "permanent_deleted_date"),
+					resource.TestCheckResourceAttrPair(dsNode, "default_view_id", "betterado_feed.test", "default_view_id"),
+					resource.TestCheckResourceAttrPair(dsNode, "fully_qualified_id", "betterado_feed.test", "fully_qualified_id"),
+					resource.TestCheckResourceAttrPair(dsNode, "fully_qualified_name", "betterado_feed.test", "fully_qualified_name"),
+					resource.TestCheckResourceAttrPair(dsNode, "capabilities", "betterado_feed.test", "capabilities"),
+					feedDataSourceMatchesAPI(dsNode),
 				),
 			},
 			// AC2: idempotency — no perpetual diff.
@@ -120,6 +138,67 @@ func TestAccFeedDataSourceFramework_byId(t *testing.T) {
 			},
 		},
 	})
+}
+
+// TestAccFeedDataSourceFramework_notFound verifies that a feed that does not
+// exist fails the read instead of yielding a data source with a null id.
+func TestAccFeedDataSourceFramework_notFound(t *testing.T) {
+	missing := testutils.GenerateResourceName()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      hclFeedDataSourceNotFound(missing),
+				ExpectError: regexp.MustCompile(`(?s)Feed not found.*` + regexp.QuoteMeta(missing)),
+			},
+		},
+	})
+}
+
+// feedDataSourceMatchesAPI asserts that the exposed fields equal what the API
+// returns for the feed (the read-back of the data source).
+func feedDataSourceMatchesAPI(dsNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[dsNode]
+		if !ok {
+			return fmt.Errorf("data source %s not found in state", dsNode)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("getting direct client: %w", err)
+		}
+		id := res.Primary.Attributes["feed_id"]
+		return testutils.EventuallyGone(func() error {
+			f, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{
+				FeedId:  &id,
+				Project: nilIfEmptyStr(res.Primary.Attributes["project_id"]),
+			})
+			if err != nil {
+				return err
+			}
+			attrs := res.Primary.Attributes
+			boolStr := func(p *bool) string { return strconv.FormatBool(p != nil && *p) }
+			want := map[string]string{
+				"description":                   *f.Description,
+				"badges_enabled":                boolStr(f.BadgesEnabled),
+				"hide_deleted_package_versions": boolStr(f.HideDeletedPackageVersions),
+				"is_enabled":                    boolStr(f.IsEnabled),
+				"is_read_only":                  boolStr(f.IsReadOnly),
+				"default_view_id":               f.DefaultViewId.String(),
+				"fully_qualified_id":            *f.FullyQualifiedId,
+				"fully_qualified_name":          *f.FullyQualifiedName,
+				"capabilities":                  string(*f.Capabilities),
+			}
+			for k, v := range want {
+				if attrs[k] != v {
+					return fmt.Errorf("%s is %q in state, %q in the API", k, attrs[k], v)
+				}
+			}
+			return nil
+		})
+	}
 }
 
 // captureFeedDataSourceEvidence fetches the feed from ADO and persists the
@@ -187,6 +266,20 @@ data "betterado_feed" "test" {
 }`, feedID)
 }
 
+// hclFeedDataSourceNotFound reads a feed that does not exist.
+func hclFeedDataSourceNotFound(name string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %q
+}
+
+data "betterado_feed" "test" {
+  name       = %q
+  project_id = data.betterado_project.test.id
+}
+`, SharedFixtureProjectName, name)
+}
+
 // hclFeedDataSourceFrameworkByName creates an org-scoped feed then reads it
 // back via the framework data source using name.
 func hclFeedDataSourceFrameworkByName(name string) string {
@@ -210,8 +303,15 @@ data "betterado_project" "test" {
 }
 
 resource "betterado_feed" "test" {
-  name       = %q
-  project_id = data.betterado_project.test.id
+  name                          = %q
+  project_id                    = data.betterado_project.test.id
+  description                   = "feed data source description"
+  badges_enabled                = true
+  hide_deleted_package_versions = true
+
+  features {
+    permanent_delete = true
+  }
 }
 
 data "betterado_feed" "test" {

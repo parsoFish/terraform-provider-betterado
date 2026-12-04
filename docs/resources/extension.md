@@ -3,12 +3,12 @@
 page_title: "betterado_extension Resource - betterado"
 subcategory: ""
 description: |-
-  Manages an Azure DevOps Extension installation.
+  Manages an Azure DevOps Extension installation. betterado_extension_install manages the same installed extension: declare only one of the two resources for an extension.
 ---
 
 # betterado_extension (Resource)
 
-Manages an Azure DevOps Extension installation.
+Manages an Azure DevOps Extension installation. `betterado_extension_install` manages the same installed extension: declare only one of the two resources for an extension.
 
 ## Example Usage
 
@@ -17,6 +17,10 @@ resource "betterado_extension" "example" {
   publisher_id = "ms-securitydevops"
   extension_id = "microsoft-security-devops-azdevops"
   disabled     = false
+
+  # Sent to the service when the extension is uninstalled on destroy.
+  uninstall_reason      = "no longer needed"
+  uninstall_reason_code = "other"
 }
 ```
 
@@ -31,11 +35,88 @@ resource "betterado_extension" "example" {
 ### Optional
 
 - `disabled` (Boolean) Whether the extension is disabled. Defaults to false when not set.
-- `version` (String) The version of the extension to install. If not specified, the latest version is installed.
+- `uninstall_reason` (String) The reason sent to the service when the extension is uninstalled on destroy. It is not read back, so it is not set by an import.
+- `uninstall_reason_code` (String) The reason code sent to the service when the extension is uninstalled on destroy. It is not read back, so it is not set by an import.
+- `version` (String) The version of the extension to install. If not specified, the latest version is installed. The service installs and keeps the latest published version of a Marketplace extension: setting a version other than the one installed fails the apply.
 
 ### Read-Only
 
+- `base_uri` (String) The CDN base URI of the installed version, which the relative URIs of the extension are resolved against.
+- `demands` (List of String) The explicit demands the extension declares.
+- `event_callbacks` (Attributes) The endpoints the service calls when an event of the extension occurs. Each attribute is the URI of one callback, null when the extension declares none. (see [below for nested schema](#nestedatt--event_callbacks))
 - `extension_name` (String) The display name of the extension.
+- `fallback_base_uri` (String) The secondary base URI of the installed version.
+- `files` (Attributes List) The asset files of the installed version. (see [below for nested schema](#nestedatt--files))
+- `flags` (String) The extension flags, a comma-separated list of `builtIn` and `trusted`.
 - `id` (String) The ID of this resource (publisher_id/extension_id).
+- `install_state_flags` (String) The state flags of the installation, a comma-separated list such as `none`, `disabled` or `builtIn, multiVersion, trusted`.
+- `install_state_installation_issues` (Attributes List) The warnings and errors found when the extension was installed. (see [below for nested schema](#nestedatt--install_state_installation_issues))
+- `install_state_last_updated` (String) The time the installation was last updated, in RFC 3339 format.
+- `language` (String) The language culture name set by the Marketplace.
+- `last_published` (String) The time the extension was last published to the Marketplace, in RFC 3339 format.
+- `last_version_check` (String) The time the service last checked for a new version of the extension, in RFC 3339 format.
+- `licensing` (Attributes) How the extension behaves with respect to licensing. (see [below for nested schema](#nestedatt--licensing))
+- `manifest_version` (Number) The version of the extension manifest format.
+- `marketplace_base_uri` (String) The Marketplace base URI of the installed version.
 - `publisher_name` (String) The display name of the publisher.
+- `registration_id` (String) The unique registration ID of the extension.
+- `restricted_to` (List of String) The default user claims that restrict the visibility of the extension's contributions.
 - `scope` (List of String) The list of OAuth scopes required by the extension.
+- `service_instance_type` (String) The ID of the service instance type that must be available to the organization for the extension to be installed.
+
+<a id="nestedatt--event_callbacks"></a>
+### Nested Schema for `event_callbacks`
+
+Read-Only:
+
+- `post_disable` (String) The URI called after the extension is disabled.
+- `post_enable` (String) The URI called after the extension is enabled.
+- `post_install` (String) The URI called after the extension is installed.
+- `post_uninstall` (String) The URI called after the extension is uninstalled.
+- `post_update` (String) The URI called after the extension is updated.
+- `pre_install` (String) The URI called before the extension is installed.
+- `version_check` (String) The URI called to determine the version of a multi-version extension.
+
+
+<a id="nestedatt--files"></a>
+### Nested Schema for `files`
+
+Read-Only:
+
+- `asset_type` (String) The asset type of the file.
+- `source` (String) The URL of the file.
+
+
+<a id="nestedatt--install_state_installation_issues"></a>
+### Nested Schema for `install_state_installation_issues`
+
+Read-Only:
+
+- `message` (String) The message of the issue.
+- `source` (String) The source of the issue, for example `Demands`.
+- `type` (String) The type of the issue, `warning` or `error`.
+
+
+<a id="nestedatt--licensing"></a>
+### Nested Schema for `licensing`
+
+Read-Only:
+
+- `overrides` (Attributes List) The contributions whose licensing behavior deviates from the default. (see [below for nested schema](#nestedatt--licensing--overrides))
+
+<a id="nestedatt--licensing--overrides"></a>
+### Nested Schema for `licensing.overrides`
+
+Read-Only:
+
+- `behavior` (String) How the inclusion of the contribution changes with licensing.
+- `id` (String) The fully qualified contribution ID.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<publisher_id>/<extension_id>". The uninstall reason is not read back.
+terraform import betterado_extension.example ms-securitydevops/microsoft-security-devops-azdevops
+```
