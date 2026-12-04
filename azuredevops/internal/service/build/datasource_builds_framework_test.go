@@ -122,7 +122,6 @@ func TestBuildsDataSource_ReadFlattensBuilds(t *testing.T) {
 			},
 			Tags:               &[]string{"nightly", "release"},
 			TriggerInfo:        &map[string]string{"ci.sourceBranch": "refs/heads/main"},
-			KeepForever:        converter.Bool(true),
 			Deleted:            converter.Bool(false),
 			Parameters:         converter.String(`{"k":"v"}`),
 			TemplateParameters: &map[string]string{"env": "prod"},
@@ -163,7 +162,6 @@ func TestBuildsDataSource_ReadFlattensBuilds(t *testing.T) {
 	assert.Equal(t, "nightly", b.Tags[0].ValueString())
 	assert.Equal(t, "refs/heads/main", b.TriggerInfo["ci.sourceBranch"].ValueString())
 	assert.Equal(t, "prod", b.TemplateParameters["env"].ValueString())
-	assert.True(t, b.KeepForever.ValueBool())
 	assert.False(t, b.Deleted.ValueBool())
 	assert.Equal(t, `{"k":"v"}`, b.Parameters.ValueString())
 

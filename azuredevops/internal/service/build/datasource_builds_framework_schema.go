@@ -181,7 +181,6 @@ func buildsItemAttributes() map[string]schema.Attribute {
 		"trigger_info":          schema.MapAttribute{Computed: true, ElementType: types.StringType, Description: "Source-provider specific information about what triggered the build."},
 		"template_parameters":   schema.MapAttribute{Computed: true, ElementType: types.StringType, Description: "The template parameters the build was queued with."},
 		"parameters":            str("The parameters the build was queued with, as a JSON string."),
-		"keep_forever":          schema.BoolAttribute{Computed: true, Description: "Whether the build is retained indefinitely."},
 		"deleted":               schema.BoolAttribute{Computed: true, Description: "Whether the build has been deleted (listed only with `deleted_filter`)."},
 		"retained_by_release":   schema.BoolAttribute{Computed: true, Description: "Whether a release retains the build."},
 	}

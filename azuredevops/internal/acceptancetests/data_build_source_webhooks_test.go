@@ -64,7 +64,8 @@ data "betterado_build_source_webhooks" "test" {
 			{
 				Config: hcl,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrPair(ds, "id", "data.betterado_project.test", "id"),
+					resource.TestCheckResourceAttrPair(ds, "project_id", "data.betterado_project.test", "id"),
+					resource.TestCheckResourceAttrSet(ds, "id"),
 					resource.TestCheckResourceAttr(ds, "provider_name", "TfsGit"),
 					resource.TestCheckResourceAttr(ds, "webhooks.#", "0"),
 					dataBuildSourceWebhooksCaptureEvidence(ds, "TfsGit"),

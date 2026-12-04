@@ -37,8 +37,9 @@ func dataBuildTagsCaptureEvidence(dsNode string) resource.TestCheckFunc {
 	}
 }
 
-// TestAccDataBuildTags_basic gives a build definition a tag no other object has, and reads the
-// project's tags back: the tag is in the set.
+// TestAccDataBuildTags_basic reads the project's tags before and after a build carries a tag no
+// other object has: the tag is absent first and in the set afterwards. The service lists the
+// tags of builds, so the test queues a build, cancels it and tags it.
 func TestAccDataBuildTags_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	tag := testutils.GenerateResourceName()
@@ -46,10 +47,9 @@ func TestAccDataBuildTags_basic(t *testing.T) {
 	ds := "data.betterado_build_tags.test"
 
 	hcl := fmt.Sprintf(`
-resource "betterado_build_definition" "tagged" {
+resource "betterado_build_definition" "runs" {
   project_id = %[1]q
   name       = %[2]q
-  tags       = [%[4]q]
 
   repository {
     repo_type   = "TfsGit"
@@ -61,9 +61,9 @@ resource "betterado_build_definition" "tagged" {
 
 data "betterado_build_tags" "test" {
   project_id = %[1]q
-  depends_on = [betterado_build_definition.tagged]
+  depends_on = [betterado_build_definition.runs]
 }
-`, fixture.ProjectID, name, fixture.RepoID, tag)
+`, fixture.ProjectID, name, fixture.RepoID)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -75,6 +75,18 @@ data "betterado_build_tags" "test" {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(ds, "id", fixture.ProjectID),
 					resource.TestCheckResourceAttr(ds, "project_id", fixture.ProjectID),
+					resource.TestCheckResourceAttrSet(ds, "tags.#"),
+					dataBuildTagsAbsent(ds, tag),
+				),
+			},
+			{
+				// The refresh before this step's plan reads the tag the PreConfig left on the build.
+				PreConfig: func() {
+					runAndCancelBuild(t, fixture, name)
+					dataBuildsTagLatestBuild(t, fixture.ProjectID, name, tag)
+				},
+				Config: hcl,
+				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckTypeSetElemAttr(ds, "tags.*", tag),
 					dataBuildTagsCaptureEvidence(ds),
 				),
@@ -82,4 +94,20 @@ data "betterado_build_tags" "test" {
 			{Config: hcl, PlanOnly: true, ExpectNonEmptyPlan: false},
 		},
 	})
+}
+
+// dataBuildTagsAbsent fails when the data source's tag set already holds the tag.
+func dataBuildTagsAbsent(dsNode, tag string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[dsNode]
+		if !ok {
+			return fmt.Errorf("%s not in state", dsNode)
+		}
+		for key, value := range res.Primary.Attributes {
+			if strings.HasPrefix(key, "tags.") && key != "tags.#" && value == tag {
+				return fmt.Errorf("%s: tag %q is listed before any build carries it", dsNode, tag)
+			}
+		}
+		return nil
+	}
 }

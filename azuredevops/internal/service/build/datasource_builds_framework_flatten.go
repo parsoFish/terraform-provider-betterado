@@ -43,7 +43,6 @@ type buildsDataItem struct {
 	TriggerInfo         map[string]types.String `tfsdk:"trigger_info"`
 	TemplateParameters  map[string]types.String `tfsdk:"template_parameters"`
 	Parameters          types.String            `tfsdk:"parameters"`
-	KeepForever         types.Bool              `tfsdk:"keep_forever"`
 	Deleted             types.Bool              `tfsdk:"deleted"`
 	RetainedByRelease   types.Bool              `tfsdk:"retained_by_release"`
 }
@@ -108,7 +107,6 @@ func flattenBuildsDataItem(b *build.Build) buildsDataItem {
 		TriggerInfo:         buildsStringMap(b.TriggerInfo),
 		TemplateParameters:  buildsStringMap(b.TemplateParameters),
 		Parameters:          types.StringPointerValue(b.Parameters),
-		KeepForever:         types.BoolPointerValue(b.KeepForever),
 		Deleted:             types.BoolPointerValue(b.Deleted),
 		RetainedByRelease:   types.BoolPointerValue(b.RetainedByRelease),
 	}
