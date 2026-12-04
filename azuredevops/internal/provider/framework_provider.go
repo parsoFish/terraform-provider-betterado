@@ -526,5 +526,9 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		taskagent.NewAgentQueueDataSource,
 		taskagent.NewEnvironmentDataSource,
 		taskagent.NewVariableGroupDataSource,
+		servicehook.NewServicehookConsumerActionDataSource,
+		servicehook.NewServicehookConsumerActionsDataSource,
+		servicehook.NewServicehookConsumerDataSource,
+		servicehook.NewServicehookConsumersDataSource,
 	}
 }
