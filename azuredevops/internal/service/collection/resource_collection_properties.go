@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -165,6 +166,41 @@ func (r *collectionPropertiesResource) bag(ctx context.Context) (string, map[str
 	return own.ID, bag, nil
 }
 
+// collectionPropertiesConfirmTimeout bounds how long a refresh keeps reading
+// while managed keys are missing from the bag: the service answers from replicas
+// that lag a write by a few seconds, so a key absent in one read may be there in the next.
+const collectionPropertiesConfirmTimeout = 12 * time.Second
+
+// confirmed reads the bag until every managed key is in it, or the confirm
+// window ends, and returns the last read. Keys still missing then are gone.
+func (r *collectionPropertiesResource) confirmed(ctx context.Context, managed map[string]string) (string, map[string]string, error) {
+	cfg := r.settle.withDefaults()
+	if cfg.timeout > collectionPropertiesConfirmTimeout {
+		cfg.timeout = collectionPropertiesConfirmTimeout
+	}
+	var id string
+	var bag map[string]string
+	timeout := time.NewTimer(cfg.timeout)
+	defer timeout.Stop()
+	for {
+		var err error
+		id, bag, err = r.bag(ctx)
+		if err != nil {
+			return "", nil, err
+		}
+		if len(collectionSubset(bag, managed)) == len(managed) {
+			return id, bag, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", nil, ctx.Err()
+		case <-timeout.C:
+			return id, bag, nil
+		case <-time.After(cfg.interval):
+		}
+	}
+}
+
 // settled waits until the bag shows wanted for every key in want and none of the
 // keys in gone, and returns the bag that did.
 func (r *collectionPropertiesResource) settled(ctx context.Context, want map[string]string, gone []string) (map[string]string, error) {
@@ -278,7 +314,7 @@ func (r *collectionPropertiesResource) Read(ctx context.Context, req resource.Re
 		resp.Diagnostics.AddError("Invalid state", err.Error())
 		return
 	}
-	collectionID, bag, err := r.bag(ctx)
+	collectionID, bag, err := r.confirmed(ctx, managed)
 	if err != nil {
 		resp.Diagnostics.AddError("Reading the collection property bag failed", err.Error())
 		return

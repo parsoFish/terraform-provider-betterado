@@ -100,6 +100,16 @@ func TestCollectionPropertiesReadTracksOnlyManagedKeys(t *testing.T) {
 	require.Equal(t, map[string]string{"a": "1"}, collectionPropertiesTestGot(t, got), "drifted value read, missing key dropped, unmanaged key ignored")
 }
 
+func TestCollectionPropertiesReadWaitsOutAReplicaThatLacksTheKey(t *testing.T) {
+	f := newCollectionFake()
+	f.staleReads = 3
+	f.queue(func() { f.record.Properties["A"] = "1" })
+	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.False(t, resp.State.Raw.IsNull(), "a key missing from one stale read does not remove the resource")
+	require.Equal(t, map[string]string{"a": "1"}, collectionPropertiesTestGot(t, got))
+}
+
 func TestCollectionPropertiesReadRemovesWhenEveryKeyIsGone(t *testing.T) {
 	f := newCollectionFake()
 	resp, _ := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1"}))
