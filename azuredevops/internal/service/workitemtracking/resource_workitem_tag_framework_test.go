@@ -110,7 +110,6 @@ func TestWorkItemTag_Create_AdoptsTagThatAppearsLate(t *testing.T) {
 			},
 		),
 	)
-	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("wanted"), nil).Times(witTagSettledReads)
 
 	resp := witMiscTestResourceCreate(t, r, witTagTestPlan("wanted"))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -131,7 +130,6 @@ func TestWorkItemTag_Create_RenamesWhenCasingDiffers(t *testing.T) {
 			return &def, nil
 		},
 	)
-	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("Wanted"), nil).Times(witTagSettledReads)
 
 	resp := witMiscTestResourceCreate(t, r, witTagTestPlan("Wanted"))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -190,18 +188,21 @@ func TestWorkItemTag_Read_OtherErrorIsNotTreatedAsGone(t *testing.T) {
 	assert.False(t, resp.State.Raw.IsNull())
 }
 
-// State comes from the GET Read uses, after the PATCH.
-func TestWorkItemTag_Update_StateFromGet(t *testing.T) {
+// State comes from the PATCH answer: a read right after the write may come from
+// a replica that still shows the old name, so no GET is issued.
+func TestWorkItemTag_Update_StateFromPatchAnswer(t *testing.T) {
 	r, mock := witTagTestResource(t)
+	answer := witTagTestDefPtr("new-name")
+	later := azuredevops.Time{Time: time.Date(2026, 3, 4, 5, 6, 8, 123456700, time.UTC)}
+	answer.LastUpdated = &later
 	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args workitemtracking.UpdateTagArgs) (*workitemtracking.WorkItemTagDefinition, error) {
 			assert.Equal(t, witMiscTestProjectID, *args.Project)
 			assert.Equal(t, witTagTestID.String(), *args.TagIdOrName)
 			assert.Equal(t, "new-name", *args.TagData.Name)
-			return witTagTestDefPtr("new-name"), nil
+			return answer, nil
 		},
 	)
-	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil).Times(witTagSettledReads)
 
 	plan := witTagTestPlan("new-name")
 	plan.ID = types.StringValue(witTagTestID.String())
@@ -209,15 +210,42 @@ func TestWorkItemTag_Update_StateFromGet(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	got := witTagTestStateOf(t, resp.State)
 	assert.Equal(t, "new-name", got.Name.ValueString())
-	assert.Equal(t, "2026-03-04T05:06:07Z", got.LastUpdated.ValueString())
+	assert.Equal(t, "2026-03-04T05:06:08.123Z", got.LastUpdated.ValueString())
 }
 
-// The service answers GetTag with the old name for a few polls after the rename:
-// the state waits for the new name and takes last_updated from that GET.
+// A read that is older than state is a stale replica, not a change outside
+// Terraform: state is kept. A newer one is taken.
+func TestWorkItemTag_Read_StaleReplicaKeepsState(t *testing.T) {
+	r, mock := witTagTestResource(t)
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("old-name"), nil)
+	state := witTagTestState("new-name")
+	state.LastUpdated = types.StringValue("2026-03-04T05:06:08.123Z")
+	resp := witMiscTestResourceRead(t, r, state)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	got := witTagTestStateOf(t, resp.State)
+	assert.Equal(t, "new-name", got.Name.ValueString())
+	assert.Equal(t, "2026-03-04T05:06:08.123Z", got.LastUpdated.ValueString())
+}
+
+func TestWorkItemTag_Read_NewerAnswerReplacesState(t *testing.T) {
+	r, mock := witTagTestResource(t)
+	newer := witTagTestDefPtr("renamed-outside")
+	when := azuredevops.Time{Time: time.Date(2026, 3, 4, 5, 6, 9, 0, time.UTC)}
+	newer.LastUpdated = &when
+	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(newer, nil)
+	resp := witMiscTestResourceRead(t, r, witTagTestState("new-name"))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	got := witTagTestStateOf(t, resp.State)
+	assert.Equal(t, "renamed-outside", got.Name.ValueString())
+	assert.Equal(t, "2026-03-04T05:06:09Z", got.LastUpdated.ValueString())
+}
+
+// When the PATCH answer does not carry the new name, the state waits for GetTag to
+// read it back: the service answers with the old name for a few polls.
 func TestWorkItemTag_Update_StaleGetAfterRenameIsPolled(t *testing.T) {
 	witMiscTestShortPoll(t)
 	r, mock := witTagTestResource(t)
-	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil)
+	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("old-name"), nil)
 	fresh := witTagTestDefPtr("new-name")
 	later := azuredevops.Time{Time: time.Date(2026, 3, 4, 5, 6, 8, 123456700, time.UTC)}
 	fresh.LastUpdated = &later
@@ -253,7 +281,7 @@ func TestWitTagFlatten_TruncatesLastUpdatedToMilliseconds(t *testing.T) {
 func TestWorkItemTag_Update_NeverSettlingTimesOut(t *testing.T) {
 	witMiscTestShortPoll(t)
 	r, mock := witTagTestResource(t)
-	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil)
+	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("old-name"), nil)
 	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("old-name"), nil).MinTimes(1)
 
 	plan := witTagTestPlan("new-name")
@@ -265,7 +293,7 @@ func TestWorkItemTag_Update_NeverSettlingTimesOut(t *testing.T) {
 
 func TestWorkItemTag_Update_GetErrorIsReturned(t *testing.T) {
 	r, mock := witTagTestResource(t)
-	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("new-name"), nil)
+	mock.EXPECT().UpdateTag(gomock.Any(), gomock.Any()).Return(witTagTestDefPtr("old-name"), nil)
 	mock.EXPECT().GetTag(gomock.Any(), gomock.Any()).Return(nil, witMiscTestServerError())
 
 	plan := witTagTestPlan("new-name")

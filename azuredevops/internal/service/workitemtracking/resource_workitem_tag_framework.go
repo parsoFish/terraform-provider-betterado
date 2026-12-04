@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
@@ -142,23 +143,21 @@ func (r *WorkItemTagResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	// The tag exists under another casing: rename it to the casing asked for.
+	// The tag exists under another casing: rename it to the casing asked for and
+	// take state from the PATCH answer (reads right after a write may still show
+	// the old name). Otherwise the listing entry is the tag as asked for.
+	settled := found
 	if found.Name == nil || *found.Name != name {
 		renamed, renameErr := r.rename(ctx, project, *found.Id, name)
 		if renameErr != nil {
 			resp.Diagnostics.AddError("Error renaming adopted work item tag", renameErr.Error())
 			return
 		}
-		found = renamed
-	}
-
-	// The listing carries millisecond timestamps and the PATCH answer may be
-	// ahead of the read side: state is built from the single-tag GET, the one
-	// source Read and import use, once it shows the planned name.
-	settled, err := r.awaitName(ctx, project, *found.Id, name)
-	if err != nil {
-		resp.Diagnostics.AddError("Error adopting work item tag", err.Error())
-		return
+		settled, err = r.settledAfterRename(ctx, project, *found.Id, name, renamed)
+		if err != nil {
+			resp.Diagnostics.AddError("Error adopting work item tag", err.Error())
+			return
+		}
 	}
 
 	if err := witTagStateFrom(&plan, settled); err != nil {
@@ -189,6 +188,13 @@ func (r *WorkItemTagResource) Read(ctx context.Context, req resource.ReadRequest
 		resp.Diagnostics.AddError("Error reading work item tag", fmt.Sprintf("GetTag(%s): %v", id, err))
 		return
 	}
+	if witTagReadIsStale(state.LastUpdated, tag) {
+		// A replica that has not seen the latest write answered: keep what state
+		// holds (the next read gets another replica).
+		tflog.Debug(ctx, "work item tag read is older than state, keeping state", map[string]any{"id": id})
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+		return
+	}
 	if err := witTagStateFrom(&state, tag); err != nil {
 		resp.Diagnostics.AddError("Error reading work item tag", err.Error())
 		return
@@ -209,14 +215,14 @@ func (r *WorkItemTagResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 	project, name := plan.ProjectID.ValueString(), plan.Name.ValueString()
-	if _, err := r.rename(ctx, project, id, name); err != nil {
+	renamed, err := r.rename(ctx, project, id, name)
+	if err != nil {
 		resp.Diagnostics.AddError("Error renaming work item tag", err.Error())
 		return
 	}
-	// The service is eventually consistent after the PATCH, and the PATCH answer
-	// and the GET differ in timestamp precision: poll the GET Read uses until it
-	// shows the new name and build state from that.
-	settled, err := r.awaitName(ctx, project, id, name)
+	// State is built from the PATCH answer: reads right after a write come from
+	// replicas that may still show the old name for minutes.
+	settled, err := r.settledAfterRename(ctx, project, id, name, renamed)
 	if err != nil {
 		resp.Diagnostics.AddError("Error renaming work item tag", err.Error())
 		return
@@ -288,6 +294,15 @@ func (r *WorkItemTagResource) rename(ctx context.Context, project string, id uui
 		return nil, fmt.Errorf("UpdateTag(%s): %w", idString, err)
 	}
 	return tag, nil
+}
+
+// settledAfterRename returns the tag as the PATCH answered when it carries the
+// new name, and otherwise polls GetTag until the new name is read back.
+func (r *WorkItemTagResource) settledAfterRename(ctx context.Context, project string, id uuid.UUID, name string, answer *workitemtracking.WorkItemTagDefinition) (*workitemtracking.WorkItemTagDefinition, error) {
+	if answer != nil && answer.Id != nil && answer.Name != nil && *answer.Name == name {
+		return answer, nil
+	}
+	return r.awaitName(ctx, project, id, name)
 }
 
 // witTagSettledReads is how many consecutive GetTag answers must carry the new

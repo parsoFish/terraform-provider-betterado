@@ -42,6 +42,22 @@ func witTagFlatten(tag *workitemtracking.WorkItemTagDefinition) (witTagFields, e
 	}, nil
 }
 
+// witTagReadIsStale reports whether an API answer is older than the state it
+// would replace. The service answers a tag read from replicas that, for minutes
+// after a rename, return the old name and the old timestamp at random: an answer
+// whose last_updated is before the one in state is such a read, not a change made
+// outside Terraform (which is always newer).
+func witTagReadIsStale(prior types.String, tag *workitemtracking.WorkItemTagDefinition) bool {
+	if prior.IsNull() || prior.IsUnknown() || tag == nil || tag.LastUpdated == nil {
+		return false
+	}
+	priorTime, err := time.Parse(time.RFC3339Nano, prior.ValueString())
+	if err != nil {
+		return false
+	}
+	return tag.LastUpdated.Time.UTC().Truncate(witTagTimestampPrecision).Before(priorTime)
+}
+
 // witTagList returns every tag definition of the project.
 func witTagList(ctx context.Context, c witTagLister, project string) ([]workitemtracking.WorkItemTagDefinition, error) {
 	tags, err := c.GetTags(ctx, workitemtracking.GetTagsArgs{Project: &project})
