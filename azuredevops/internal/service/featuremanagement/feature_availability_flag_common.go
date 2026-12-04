@@ -139,7 +139,7 @@ func featureAvailabilityFlagSettle(
 	}
 
 	deadline := time.Now().Add(timeout)
-	last := "no read yet"
+	var last string
 	for {
 		flag, err := featureAvailabilityFlagGet(ctx, c, lookup)
 		if err != nil {
