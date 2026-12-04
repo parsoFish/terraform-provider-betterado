@@ -163,7 +163,10 @@ func (r *GroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					groupUseStateForUnknown(),
 					groupRequiresReplace(),
 				},
-				Description: "The descriptor is the primary way to reference the graph subject while the system is running.",
+				Validators: []schemavalidator.String{
+					groupDescriptor(),
+				},
+				Description: "The descriptor is the primary way to reference the graph subject while the system is running. It is assigned by the service; set it only to create the group under a descriptor you choose (vssgp. followed by the base64url encoding of a group SID), and changing it replaces the group.",
 			},
 			"group_id": schema.StringAttribute{
 				Optional: true,

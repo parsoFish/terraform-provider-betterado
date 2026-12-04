@@ -4,6 +4,7 @@ package graph
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -601,4 +602,29 @@ func TestGroupMatchesPlan(t *testing.T) {
 	cleared := plan
 	cleared.Description = types.StringNull()
 	assert.True(t, groupMatchesPlan(unsetDescription, cleared, true))
+}
+
+func TestGroupDescriptor_Validator(t *testing.T) {
+	sid := func(s string) string { return "vssgp." + base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	cases := map[string]bool{
+		sid("S-1-9-1551374245-1234567890-1111111111-2222222222-3333333333-1-1-1-1"):  true,
+		sid("S-1-9-1551374245-3721265902-2789646924-2379284609-932064081-0-0-0-0-2"): true,
+		sid("S-1-9-123456789-1"):    false, // the service creates an unusable "ungrp." group for this
+		sid("S-1-5-21-1-2-3-4-5-6"): false,
+		"ungrp." + base64.RawURLEncoding.EncodeToString([]byte("S-1-9-1-2-3-4-5-6-7")): false,
+		"vssgp.not base64!": false,
+		"":                  false,
+	}
+	for value, valid := range cases {
+		resp := &validator.StringResponse{}
+		groupDescriptor().ValidateString(context.Background(), validator.StringRequest{
+			Path: path.Root("descriptor"), ConfigValue: types.StringValue(value),
+		}, resp)
+		assert.Equal(t, !valid, resp.Diagnostics.HasError(), value)
+	}
+	for _, v := range []types.String{types.StringNull(), types.StringUnknown()} {
+		resp := &validator.StringResponse{}
+		groupDescriptor().ValidateString(context.Background(), validator.StringRequest{Path: path.Root("descriptor"), ConfigValue: v}, resp)
+		assert.False(t, resp.Diagnostics.HasError())
+	}
 }
