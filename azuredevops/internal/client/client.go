@@ -37,6 +37,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tfvc"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -147,6 +148,7 @@ type AggregatedClient struct {
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
 	LocationClient                location.Client
+	TfvcClient                    tfvc.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -408,6 +410,10 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 	witColorIconClient := witcoloricon.NewClient(ctx, connection)
 	locationClient := location.NewClient(ctx, connection)
+	// tfvc.NewClient would look the resource area up while the provider is
+	// configured; TFVC is a legacy source control type most organisations do not
+	// use, so the lookup is left to the first call.
+	tfvcClient := &tfvc.ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
@@ -472,6 +478,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		PackageUpstreamingClient:      packageUpstreamingClient,
 		WitColorIconClient:            witColorIconClient,
 		LocationClient:                locationClient,
+		TfvcClient:                    tfvcClient,
 		Ctx:                           ctx,
 	}
 

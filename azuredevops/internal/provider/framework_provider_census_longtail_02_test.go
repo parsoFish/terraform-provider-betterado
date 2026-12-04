@@ -38,11 +38,14 @@ func TestFrameworkProvider_HasCensusLongtail02Registrations(t *testing.T) {
 
 	for _, name := range []string{
 		"betterado_location_service_definition",
+		"betterado_tfvc_branch",
 	} {
 		require.Equal(t, 1, resources[name], "%s must be registered exactly once in Resources()", name)
 	}
 	for _, name := range []string{
 		"betterado_location_service_definitions",
+		"betterado_tfvc_branches",
+		"betterado_tfvc_changeset",
 	} {
 		require.Equal(t, 1, dataSources[name], "%s must be registered exactly once in DataSources()", name)
 	}
