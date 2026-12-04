@@ -25,17 +25,23 @@ func tagDefinitionDirectClient() (*client.AggregatedClient, error) {
 	)
 }
 
-func hclTagDefinition(projectID, name string, active *bool) string {
-	activeLine := ""
-	if active != nil {
-		activeLine = fmt.Sprintf("\n  active     = %t", *active)
-	}
+func hclTagDefinition(projectID, name string) string {
 	return fmt.Sprintf(`
 resource "betterado_tag_definition" "test" {
   project_id = %q
-  name       = %q%s
+  name       = %q
 }
-`, projectID, name, activeLine)
+`, projectID, name)
+}
+
+func hclTagDefinitionWithActive(projectID, name string, active bool) string {
+	return fmt.Sprintf(`
+resource "betterado_tag_definition" "test" {
+  project_id = %q
+  name       = %q
+  active     = %t
+}
+`, projectID, name, active)
 }
 
 // tagDefinitionIDs reads the scope and tag ids of a tag definition node from state.
@@ -159,7 +165,6 @@ func TestAccTagDefinition_basic(t *testing.T) {
 	projectID := ResolveFixtureProjectID(t)
 	name := testutils.GenerateResourceName()
 	renamed := name + "-renamed"
-	inactive := false
 	tfNode := "betterado_tag_definition.test"
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -168,7 +173,7 @@ func TestAccTagDefinition_basic(t *testing.T) {
 		CheckDestroy:             checkTagDefinitionDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTagDefinition(projectID, name, nil),
+				Config: hclTagDefinition(projectID, name),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttr(tfNode, "project_id", projectID),
@@ -178,13 +183,13 @@ func TestAccTagDefinition_basic(t *testing.T) {
 				),
 			},
 			{
-				Config: hclTagDefinition(projectID, name, nil),
+				Config: hclTagDefinition(projectID, name),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},
 			},
 			{
-				Config: hclTagDefinition(projectID, renamed, &inactive),
+				Config: hclTagDefinitionWithActive(projectID, renamed, false),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", renamed),
 					resource.TestCheckResourceAttr(tfNode, "active", "false"),
@@ -205,7 +210,6 @@ func TestAccTagDefinition_basic(t *testing.T) {
 func TestAccTagDefinition_createInactive(t *testing.T) {
 	projectID := ResolveFixtureProjectID(t)
 	name := testutils.GenerateResourceName()
-	inactive, active := false, true
 	tfNode := "betterado_tag_definition.test"
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -214,20 +218,20 @@ func TestAccTagDefinition_createInactive(t *testing.T) {
 		CheckDestroy:             checkTagDefinitionDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTagDefinition(projectID, name, &inactive),
+				Config: hclTagDefinitionWithActive(projectID, name, false),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "active", "false"),
 					checkTagDefinitionLive(tfNode, name, false),
 				),
 			},
 			{
-				Config: hclTagDefinition(projectID, name, &inactive),
+				Config: hclTagDefinitionWithActive(projectID, name, false),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},
 			},
 			{
-				Config: hclTagDefinition(projectID, name, &active),
+				Config: hclTagDefinitionWithActive(projectID, name, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "active", "true"),
 					checkTagDefinitionLive(tfNode, name, true),
