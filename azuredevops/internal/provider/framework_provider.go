@@ -322,6 +322,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 
 func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 	return []func() resource.Resource{
+		accounts.NewOrganizationPropertiesResource,
 		dashboard.NewDashboardResource,
 		extension.NewExtensionResource,
 		taskagent.NewTaskGroupResource,
