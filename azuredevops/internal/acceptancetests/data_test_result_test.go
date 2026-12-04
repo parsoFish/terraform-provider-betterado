@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -43,6 +44,8 @@ type testResultAccFixture struct {
 	resultID        int
 	title           string
 	automatedName   string
+	automatedID     string
+	automatedTypeID string
 	bugID           string
 	configurationID string
 	ownerID         string
@@ -77,6 +80,8 @@ func newTestResultAccFixture(t *testing.T, buildID int) *testResultAccFixture {
 	// The service keeps one title per automated test (name and storage): a second
 	// result naming the same test is reported under the first one's title.
 	f.automatedName = name + ".Login"
+	f.automatedID = uuid.NewString()
+	f.automatedTypeID = uuid.NewString()
 
 	f.createBug(t, name)
 	f.discoverConfiguration(t)
@@ -215,6 +220,8 @@ func (f *testResultAccFixture) addResult(t *testing.T) {
 	result := test.TestCaseResult{
 		TestCaseTitle:        &f.title,
 		AutomatedTestName:    &f.automatedName,
+		AutomatedTestId:      &f.automatedID,
+		AutomatedTestTypeId:  &f.automatedTypeID,
 		AutomatedTestStorage: converter.String("betterado-acc.dll"),
 		AutomatedTestType:    converter.String("UnitTest"),
 		Outcome:              converter.String("Failed"),
@@ -260,6 +267,8 @@ func TestAccTestResultDataSource(t *testing.T) {
 		resource.TestCheckResourceAttr(tf, "outcome", "Failed"),
 		resource.TestCheckResourceAttr(tf, "error_message", "assertion failed"),
 		resource.TestCheckResourceAttr(tf, "automated_test_name", fixture.automatedName),
+		resource.TestCheckResourceAttr(tf, "automated_test_id", fixture.automatedID),
+		resource.TestCheckResourceAttr(tf, "automated_test_type_id", fixture.automatedTypeID),
 		resource.TestCheckResourceAttr(tf, "automated_test_storage", "betterado-acc.dll"),
 		resource.TestCheckResourceAttr(tf, "automated_test_type", "UnitTest"),
 		resource.TestCheckResourceAttr(tf, "comment", "created by the acceptance test"),
