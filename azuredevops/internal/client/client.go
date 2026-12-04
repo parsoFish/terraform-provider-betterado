@@ -39,6 +39,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentcapabilities"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -106,6 +107,7 @@ type AggregatedClient struct {
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
 	PoolMetadataClient            poolmetadata.Client
+	AgentCapabilitiesClient       agentcapabilities.Client
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
 	WitProcessFieldClient         witprocessfield.Client
@@ -324,6 +326,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	securityRolesClient := securityroles.NewClient(ctx, connection)
 
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
+	agentCapabilitiesClient := agentcapabilities.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
@@ -370,6 +373,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ServiceHooksClient:            serviceHooksClient,
 		SecurityRolesClient:           securityRolesClient,
 		PoolMetadataClient:            poolMetadataClient,
+		AgentCapabilitiesClient:       agentCapabilitiesClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
