@@ -77,6 +77,14 @@ func dashboardWidgetTypesAccCheckMatchesService(node string, scope dashboard.Wid
 					want[k] = *v
 				}
 			}
+			// A field the service omits must read back as null (absent from state).
+			setNullableStr := func(k string, v *string) {
+				if v != nil {
+					want[k] = *v
+				} else {
+					want[k] = ""
+				}
+			}
 			setBool := func(k string, v *bool) {
 				if v != nil {
 					want[k] = strconv.FormatBool(*v)
@@ -91,6 +99,9 @@ func dashboardWidgetTypesAccCheckMatchesService(node string, scope dashboard.Wid
 			setStr("catalog_info_url", w.CatalogInfoUrl)
 			setStr("loading_image_url", w.LoadingImageUrl)
 			setStr("configuration_contribution_id", w.ConfigurationContributionId)
+			setNullableStr("configuration_contribution_relative_id", w.ConfigurationContributionRelativeId)
+			setNullableStr("content_uri", w.ContentUri)
+			setNullableStr("default_settings", w.DefaultSettings)
 			setBool("is_enabled", w.IsEnabled)
 			setBool("is_visible_from_catalog", w.IsVisibleFromCatalog)
 			setBool("is_name_configurable", w.IsNameConfigurable)
