@@ -534,10 +534,11 @@ resource "betterado_workitem" "test" {
       rel     = "System.LinkTypes.Related"
       target  = betterado_workitem.target.id
       comment = %[2]q
-    },%[3]s%[4]s
+    },
+%[3]s
   ]
 }
-`, title, relatedComment, hyperlink, successor))
+`, title, relatedComment, hyperlink+successor))
 }
 
 // TestAccWorkItem_relations manages related, hyperlink and successor links: adds, edits a
