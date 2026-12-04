@@ -228,6 +228,8 @@ func TestDashboardUpdate_SendsNoWidgetsAndWaitsOutStaleReads(t *testing.T) {
 	require.NotNil(t, sent.Dashboard.Position)
 	assert.Equal(t, 2, *sent.Dashboard.Position)
 	assert.Equal(t, dashboardCRUDTestDashboard, *sent.DashboardId)
+	require.NotNil(t, sent.Dashboard.OwnerId, "the service refuses an update without the owner")
+	assert.Equal(t, dashboardCRUDTestTeam, *sent.Dashboard.OwnerId)
 
 	var got dashboardModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())

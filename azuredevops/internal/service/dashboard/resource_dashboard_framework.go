@@ -346,6 +346,11 @@ func (r *DashboardResource) Update(ctx context.Context, req resource.UpdateReque
 		Name:        converter.String(plan.Name.ValueString()),
 		Description: converter.String(plan.Description.ValueString()),
 	}
+	// The service refuses an update that does not name the owner ("Owner
+	// identity is invalid"); the owner never changes, so it is the one in state.
+	if ownerID, err := uuid.Parse(stateModel.OwnerID.ValueString()); err == nil {
+		body.OwnerId = &ownerID
+	}
 	if !plan.RefreshInterval.IsNull() && !plan.RefreshInterval.IsUnknown() {
 		ri := int(plan.RefreshInterval.ValueInt64())
 		body.RefreshInterval = &ri

@@ -84,7 +84,7 @@ func (r *DashboardResource) dashboardAwaitWrite(ctx context.Context, model *dash
 	}
 
 	deadline := time.Now().Add(cfg.timeout)
-	last := "not found"
+	var last string
 	for {
 		got, err := r.client.DashboardClient.GetDashboard(r.client.Ctx, args)
 		switch {
