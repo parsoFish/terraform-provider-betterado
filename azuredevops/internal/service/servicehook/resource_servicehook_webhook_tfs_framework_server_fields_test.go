@@ -4,6 +4,7 @@ package servicehook
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -318,4 +319,40 @@ func TestServicehookWebhookTfs_Read_ImportedHookHasTheServerFields(t *testing.T)
 	assert.Equal(t, tfsTestTeamID, got.TeamID.ValueString())
 	assert.True(t, got.SubscriberID.IsNull(), "an input the service does not hold is null")
 	assert.Equal(t, tfsTestTfsSubID, got.TfsSubscriptionID.ValueString())
+}
+
+func TestServicehookWebhookTfs_Update_SubscriberMissingFromTheWriteResponseIsRead(t *testing.T) {
+	t.Run("filled from the subscription", func(t *testing.T) {
+		r, m := tfsTestResource(t)
+		replaced := tfsTestSubscription("git.push", nil, nil) // no subscriber
+		m.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).Return(replaced, nil)
+		m.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
+			tfsTestSubscriptionWithServerFields("git.push", servicehooks.SubscriptionStatusValues.Enabled, nil), nil,
+		)
+
+		prior := tfsPriorState(t)
+		resp := &resource.UpdateResponse{State: tfsState(t, prior)}
+		r.Update(context.Background(), resource.UpdateRequest{Plan: tfsPlan(t, tfsPriorState(t)), State: tfsState(t, prior)}, resp)
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		assert.Equal(t, 0, resp.Diagnostics.WarningsCount())
+
+		got := tfsStateModel(t, resp.State)
+		assert.Equal(t, "Test Subscriber", tfsObjectString(t, got.Subscriber, "display_name"))
+	})
+
+	t.Run("a failed read is a warning and leaves it null", func(t *testing.T) {
+		r, m := tfsTestResource(t)
+		m.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).Return(tfsTestSubscription("git.push", nil, nil), nil)
+		m.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
+
+		prior := tfsPriorState(t)
+		resp := &resource.UpdateResponse{State: tfsState(t, prior)}
+		r.Update(context.Background(), resource.UpdateRequest{Plan: tfsPlan(t, tfsPriorState(t)), State: tfsState(t, prior)}, resp)
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		assert.Equal(t, 1, resp.Diagnostics.WarningsCount())
+
+		got := tfsStateModel(t, resp.State)
+		assert.True(t, got.Subscriber.IsNull())
+		assert.False(t, got.Subscriber.IsUnknown())
+	})
 }

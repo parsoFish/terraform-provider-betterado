@@ -78,7 +78,9 @@ func TestAccServicehookWebhookTfsFramework_teamAndSubscriber(t *testing.T) {
 	tfNode := "betterado_servicehook_webhook_tfs.scoped"
 	teamA := "betterado_team.a"
 	teamB := "betterado_team.b"
-	names := [2]string{testutils.GenerateResourceName(), testutils.GenerateResourceName()}
+	// The hook is filtered on a tag nothing carries: a work item deleted in the
+	// shared project by another run would otherwise put it on probation.
+	names := [3]string{testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()}
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -115,8 +117,8 @@ func TestAccServicehookWebhookTfsFramework_teamAndSubscriber(t *testing.T) {
 	})
 }
 
-// hclServicehookWebhookTfsTeamScoped: names are the two team names, which is "a" or "b", the team the hook is scoped to.
-func hclServicehookWebhookTfsTeamScoped(projectID string, names [2]string, which string) string {
+// hclServicehookWebhookTfsTeamScoped: names are the two team names and the unused tag, which is "a" or "b", the team the hook is scoped to.
+func hclServicehookWebhookTfsTeamScoped(projectID string, names [3]string, which string) string {
 	return fmt.Sprintf(`
 resource "betterado_team" "a" {
   project_id = %[1]q
@@ -133,9 +135,11 @@ resource "betterado_servicehook_webhook_tfs" "scoped" {
   url           = "https://example.com/webhook-team"
   team_id       = betterado_team.%[4]s.id
   subscriber_id = betterado_team.%[4]s.id
-  work_item_deleted {}
+  work_item_deleted {
+    tag = %[5]q
+  }
 }
-`, projectID, names[0], names[1], which)
+`, projectID, names[0], names[1], which, names[2])
 }
 
 // The repository events, each filtered on a repository; the update drops the
@@ -360,6 +364,8 @@ resource "betterado_servicehook_webhook_tfs" "updated" {
 func TestAccServicehookWebhookTfsFramework_tfvcCheckin(t *testing.T) {
 	fixture := SharedReleaseFixture(t)
 	tfNode := "betterado_servicehook_webhook_tfs.tfvc"
+	// The service requires the path to belong to the project.
+	tfvcRoot := "$/" + SharedFixtureProjectName
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -367,21 +373,21 @@ func TestAccServicehookWebhookTfsFramework_tfvcCheckin(t *testing.T) {
 		CheckDestroy:             checkServicehookWebhookTfsFrameworkDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclServicehookWebhookTfsTfvc(fixture.ProjectID, "$/src/app"),
+				Config: hclServicehookWebhookTfsTfvc(fixture.ProjectID, tfvcRoot+"/src/app"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "tfvc_checkin.#", "1"),
-					resource.TestCheckResourceAttr(tfNode, "tfvc_checkin.0.path", "$/src/app"),
+					resource.TestCheckResourceAttr(tfNode, "tfvc_checkin.0.path", tfvcRoot+"/src/app"),
 					tfsHookComputedChecks(tfNode),
 				),
 			},
 			{
-				Config:             hclServicehookWebhookTfsTfvc(fixture.ProjectID, "$/src/app"),
+				Config:             hclServicehookWebhookTfsTfvc(fixture.ProjectID, tfvcRoot+"/src/app"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: hclServicehookWebhookTfsTfvc(fixture.ProjectID, "$/docs"),
-				Check:  resource.TestCheckResourceAttr(tfNode, "tfvc_checkin.0.path", "$/docs"),
+				Config: hclServicehookWebhookTfsTfvc(fixture.ProjectID, tfvcRoot+"/docs"),
+				Check:  resource.TestCheckResourceAttr(tfNode, "tfvc_checkin.0.path", tfvcRoot+"/docs"),
 			},
 			tfsHookImportStep(tfNode),
 		},
@@ -403,64 +409,59 @@ resource "betterado_servicehook_webhook_tfs" "tfvc" {
 // The plan-time rejections of the status, team and subscriber inputs and of the
 // event filters: nothing is created.
 func TestAccServicehookWebhookTfsFramework_planValidationEventInputs(t *testing.T) {
-	const head = `
-resource "betterado_servicehook_webhook_tfs" "bad" {
-  project_id = "00000000-0000-0000-0000-000000000001"
-  url        = "https://example.com/hook"
-`
 	cases := []struct {
 		name, body, expect string
 	}{
 		{"status not writable", `  status = "disabledBySystem"
   git_push {}
-}`, `(?s)status`},
+`, `(?s)status`},
 		{"status unknown value", `  status = "paused"
   git_push {}
-}`, `(?s)status`},
+`, `(?s)status`},
 		{"team_id not a guid", `  team_id = "my-team"
   git_push {}
-}`, `(?s)team_id`},
+`, `(?s)team_id`},
 		{"subscriber_id not a guid", `  subscriber_id = "my-group"
   git_push {}
-}`, `(?s)subscriber_id`},
+`, `(?s)subscriber_id`},
 		{"repository_deleted repository_id", `  repository_deleted {
     repository_id = "not-a-guid"
   }
-}`, `(?s)repository_id`},
+`, `(?s)repository_id`},
 		{"repository_forked repository_id", `  repository_forked {
     repository_id = "not-a-guid"
   }
-}`, `(?s)repository_id`},
+`, `(?s)repository_id`},
 		{"repository_renamed repository_id", `  repository_renamed {
     repository_id = "not-a-guid"
   }
-}`, `(?s)repository_id`},
+`, `(?s)repository_id`},
 		{"repository_status_changed repository_id", `  repository_status_changed {
     repository_id = "not-a-guid"
   }
-}`, `(?s)repository_id`},
+`, `(?s)repository_id`},
 		{"tfvc path without the root", `  tfvc_checkin {
     path = "src/app"
   }
-}`, `(?s)path\s+must\s+start`},
+`, `(?s)path\s+must\s+start`},
 		{"tfvc path with a forbidden character", `  tfvc_checkin {
     path = "$/src&app"
   }
-}`, `(?s)path\s+must\s+start`},
+`, `(?s)path\s+must\s+start`},
 		{"comment_pattern only whitespace", `  work_item_commented {
     comment_pattern = "   "
   }
-}`, `(?s)comment_pattern`},
+`, `(?s)comment_pattern`},
 		{"comment_pattern forbidden character", `  work_item_commented {
     comment_pattern = "a<b"
   }
-}`, `(?s)comment_pattern`},
+`, `(?s)comment_pattern`},
 	}
 
 	steps := make([]resource.TestStep, 0, len(cases))
 	for _, c := range cases {
 		steps = append(steps, resource.TestStep{
-			Config:      head + c.body + "\n",
+			Config:      hclServicehookWebhookTfsBad(c.body),
 			PlanOnly:    true,
 			ExpectError: regexp.MustCompile(c.expect),
 		})
@@ -471,4 +472,16 @@ resource "betterado_servicehook_webhook_tfs" "bad" {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps:                    steps,
 	})
+}
+
+// hclServicehookWebhookTfsBad wraps the lines of a configuration that must be
+// rejected at plan time.
+func hclServicehookWebhookTfsBad(body string) string {
+	return fmt.Sprintf(`
+resource "betterado_servicehook_webhook_tfs" "bad" {
+  project_id = "00000000-0000-0000-0000-000000000001"
+  url        = "https://example.com/hook"
+%s
+}
+`, body)
 }
