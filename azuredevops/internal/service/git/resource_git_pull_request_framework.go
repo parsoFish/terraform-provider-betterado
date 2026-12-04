@@ -187,6 +187,10 @@ func (r *gitPullRequestResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 
+	if pr.Labels, err = r.getPullRequestLabels(ctx, ref); err != nil {
+		resp.Diagnostics.AddError("Error reading pull request", err.Error())
+		return
+	}
 	next, diags := flattenGitPullRequest(state, pr, false)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
@@ -109,4 +110,23 @@ func (r *gitPullRequestResource) waitForReflect(ctx context.Context, ref gitPull
 		return nil, fmt.Errorf("pull request %s did not show the change within %s%s", ref, r.settleTimeout, detail)
 	}
 	return pr, nil
+}
+
+// getPullRequestLabels reads the labels of the pull request: the pull request itself does not carry them.
+func (r *gitPullRequestResource) getPullRequestLabels(ctx context.Context, ref gitPullRequestRef) (*[]core.WebApiTagDefinition, error) {
+	args := git.GetPullRequestLabelsArgs{
+		RepositoryId:  converter.String(ref.repo),
+		PullRequestId: converter.Int(ref.id),
+	}
+	if ref.project != "" {
+		args.Project = converter.String(ref.project)
+	}
+	labels, err := r.clients.GitReposClient.GetPullRequestLabels(ctx, args)
+	if err != nil {
+		return nil, fmt.Errorf("reading the labels of pull request %s: %w", ref, err)
+	}
+	if labels == nil {
+		labels = &[]core.WebApiTagDefinition{}
+	}
+	return labels, nil
 }

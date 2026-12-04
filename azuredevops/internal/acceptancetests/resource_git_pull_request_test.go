@@ -63,11 +63,9 @@ func TestAccGitPullRequest_basic(t *testing.T) {
 						if *pr.Title != "First title" || !*pr.IsDraft || *pr.Description != "First description" {
 							return fmt.Errorf("live pull request: title=%q draft=%v description=%q", *pr.Title, *pr.IsDraft, *pr.Description)
 						}
-						if pr.Labels == nil || len(*pr.Labels) != 2 {
-							return fmt.Errorf("live pull request labels: %+v", pr.Labels)
-						}
 						return nil
 					}),
+					checkGitPullRequestLiveLabels(labelA, labelB),
 				),
 			},
 			{
@@ -98,15 +96,9 @@ func TestAccGitPullRequest_basic(t *testing.T) {
 						if *pr.Title != "Second title" || *pr.IsDraft || *pr.Description != "Second description" {
 							return fmt.Errorf("live pull request: title=%q draft=%v description=%q", *pr.Title, *pr.IsDraft, *pr.Description)
 						}
-						names := map[string]bool{}
-						for _, l := range *pr.Labels {
-							names[*l.Name] = true
-						}
-						if len(names) != 2 || !names[labelB] || !names[labelC] {
-							return fmt.Errorf("live pull request labels: %v", names)
-						}
 						return nil
 					}),
+					checkGitPullRequestLiveLabels(labelB, labelC),
 				),
 			},
 			{
@@ -456,6 +448,45 @@ func checkGitPullRequestLive(check func(pr *git.GitPullRequest) error) resource.
 			return err
 		}
 		return check(pr)
+	}
+}
+
+// checkGitPullRequestLiveLabels asserts the live labels of the pull request are exactly these.
+func checkGitPullRequestLiveLabels(want ...string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[gitPullRequestNode]
+		if !ok {
+			return fmt.Errorf("%s not found in the state", gitPullRequestNode)
+		}
+		id, err := strconv.Atoi(res.Primary.Attributes["pull_request_id"])
+		if err != nil {
+			return err
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return err
+		}
+		labels, err := clients.GitReposClient.GetPullRequestLabels(clients.Ctx, git.GetPullRequestLabelsArgs{
+			Project:       converter.String(res.Primary.Attributes["project_id"]),
+			RepositoryId:  converter.String(res.Primary.Attributes["repository_id"]),
+			PullRequestId: converter.Int(id),
+		})
+		if err != nil {
+			return fmt.Errorf("reading the live labels: %w", err)
+		}
+		got := map[string]bool{}
+		for _, l := range *labels {
+			got[*l.Name] = true
+		}
+		if len(got) != len(want) {
+			return fmt.Errorf("live labels %v, want %v", got, want)
+		}
+		for _, name := range want {
+			if !got[name] {
+				return fmt.Errorf("live labels %v, want %v", got, want)
+			}
+		}
+		return nil
 	}
 }
 

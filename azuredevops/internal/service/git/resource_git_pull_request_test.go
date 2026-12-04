@@ -708,12 +708,34 @@ func TestGitPullRequestRead(t *testing.T) {
 		changed := gitPullRequestTestAPI()
 		changed.Title = converter.String("Edited in the portal")
 		gitMock.EXPECT().GetPullRequest(gomock.Any(), gomock.Any()).Return(changed, nil)
+		gitMock.EXPECT().GetPullRequestLabels(gomock.Any(), gomock.Any()).Return(&[]core.WebApiTagDefinition{{Name: converter.String("from-service")}}, nil)
 		resp := &resource.ReadResponse{State: tfsdk.State{Schema: s, Raw: gitPullRequestTestRaw(t, state)}}
 		r.Read(context.Background(), resource.ReadRequest{State: tfsdk.State{Schema: s, Raw: gitPullRequestTestRaw(t, state)}}, resp)
 		require.False(t, resp.Diagnostics.HasError())
 		var got gitPullRequestModel
 		require.False(t, resp.State.Get(context.Background(), &got).HasError())
 		assert.Equal(t, "Edited in the portal", got.Title.ValueString())
+		assert.Equal(t, types.SetValueMust(types.StringType, []attr.Value{types.StringValue("from-service")}), got.Labels, "labels come from the labels route")
+	})
+	t.Run("a failed label read is an error", func(t *testing.T) {
+		r, gitMock := newGitPullRequestTestResource(t)
+		gitMock.EXPECT().GetPullRequest(gomock.Any(), gomock.Any()).Return(gitPullRequestTestAPI(), nil)
+		gitMock.EXPECT().GetPullRequestLabels(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
+		resp := &resource.ReadResponse{State: tfsdk.State{Schema: s, Raw: gitPullRequestTestRaw(t, state)}}
+		r.Read(context.Background(), resource.ReadRequest{State: tfsdk.State{Schema: s, Raw: gitPullRequestTestRaw(t, state)}}, resp)
+		require.True(t, resp.Diagnostics.HasError())
+	})
+	t.Run("a pull request without labels reads as an empty set", func(t *testing.T) {
+		r, gitMock := newGitPullRequestTestResource(t)
+		gitMock.EXPECT().GetPullRequest(gomock.Any(), gomock.Any()).Return(gitPullRequestTestAPI(), nil)
+		gitMock.EXPECT().GetPullRequestLabels(gomock.Any(), gomock.Any()).Return(nil, nil)
+		resp := &resource.ReadResponse{State: tfsdk.State{Schema: s, Raw: gitPullRequestTestRaw(t, state)}}
+		r.Read(context.Background(), resource.ReadRequest{State: tfsdk.State{Schema: s, Raw: gitPullRequestTestRaw(t, state)}}, resp)
+		require.False(t, resp.Diagnostics.HasError())
+		var got gitPullRequestModel
+		require.False(t, resp.State.Get(context.Background(), &got).HasError())
+		assert.False(t, got.Labels.IsNull())
+		assert.Equal(t, 0, len(got.Labels.Elements()))
 	})
 }
 
