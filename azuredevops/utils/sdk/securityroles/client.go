@@ -114,8 +114,9 @@ type GetSecurityRoleAssignmentArgs struct {
 // GetSecurityRoleAssignment returns the role assignment of one identity on a
 // resource. The service's per-identity route does not filter (it returns the
 // full list whatever identity is given), so the resource's assignments are
-// listed and matched on identity id. When the identity has no assignment the
-// error wraps ErrAssignmentNotFound.
+// listed and matched on identity id (case-insensitively; an explicit assignment
+// wins over an inherited row). When the identity has no assignment the error
+// wraps ErrAssignmentNotFound.
 func (client *ClientImpl) GetSecurityRoleAssignment(ctx context.Context, args *GetSecurityRoleAssignmentArgs) (*SecurityRoleAssignment, error) {
 	if args == nil {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args"}
@@ -138,20 +139,37 @@ func (client *ClientImpl) GetSecurityRoleAssignment(ctx context.Context, args *G
 		return nil, err
 	}
 
-	wanted := args.IdentityId.String()
+	var picked *SecurityRoleAssignment
 	if assignments != nil {
-		for i := range *assignments {
-			assignment := (*assignments)[i]
-			if assignment.Identity == nil || assignment.Identity.ID == nil {
-				continue
-			}
-			if strings.EqualFold(*assignment.Identity.ID, wanted) {
-				return &assignment, nil
-			}
+		picked = pickAssignment(*assignments, *args.IdentityId)
+	}
+	if picked == nil {
+		return nil, fmt.Errorf("%w: scope=%s resource_id=%s identity_id=%s", ErrAssignmentNotFound, *args.Scope, *args.ResourceId, args.IdentityId.String())
+	}
+	return picked, nil
+}
+
+// pickAssignment returns the assignment of an identity from a list, or nil when
+// the identity has none. Identity ids are compared case-insensitively and rows
+// without an identity are skipped: the API may return either casing and a
+// partial row. An explicit assignment wins over an inherited row for the same
+// identity.
+func pickAssignment(assignments []SecurityRoleAssignment, identityID uuid.UUID) *SecurityRoleAssignment {
+	var inherited *SecurityRoleAssignment
+	for i := range assignments {
+		assignment := assignments[i]
+		if assignment.Identity == nil || assignment.Identity.ID == nil ||
+			!strings.EqualFold(*assignment.Identity.ID, identityID.String()) {
+			continue
+		}
+		if assignment.Access == nil || !strings.EqualFold(*assignment.Access, "inherited") {
+			return &assignment
+		}
+		if inherited == nil {
+			inherited = &assignment
 		}
 	}
-
-	return nil, fmt.Errorf("%w: scope=%s resource_id=%s identity_id=%s", ErrAssignmentNotFound, *args.Scope, *args.ResourceId, wanted)
+	return inherited
 }
 
 // Arguments for the SetSecurityRoleAssignment function
