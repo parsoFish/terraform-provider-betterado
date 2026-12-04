@@ -159,6 +159,23 @@ func TestUnitVsoSimulate_Create_WithoutInputsSendsNone(t *testing.T) {
 	assert.True(t, caStr(t, resp.State, "business_justification").IsNull())
 }
 
+// The service returns no action description for the simulate actions: the
+// computed attribute must still be known after apply.
+func TestUnitVsoSimulate_Create_ServiceWithoutAnActionDescription(t *testing.T) {
+	c := vsoSimulateCases[1]
+	f := newCAFixture(t, c.newResource)
+	returned := caAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{})
+	returned.ActionDescription = nil
+	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).Return(returned, nil)
+
+	plan := vsoSimulatePlan(t, f.r, c, types.StringUnknown())
+	resp := resource.CreateResponse{State: tfsdk.State{Schema: plan.Schema}}
+	f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.False(t, caStr(t, resp.State, "action_description").IsUnknown())
+	assert.Equal(t, "Any branch", caStr(t, resp.State, "event_description").ValueString())
+}
+
 func TestUnitVsoSimulate_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
 	c := vsoSimulateCases[0]
 	f := newCAFixture(t, c.newResource)
