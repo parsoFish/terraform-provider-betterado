@@ -2,10 +2,17 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
+	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 func TestAccRepositoryPolicyCheckCredentials(t *testing.T) {
@@ -198,4 +205,80 @@ resource "betterado_repository_policy_check_credentials" "test" {
   blocking   = true
   depends_on = [betterado_git_repository.test]
 }`, repoBlock, projectID)
+}
+
+// TestAccRepositoryPolicyCheckCredentials_attributes asserts the attributes the
+// resource reads from the policy configuration envelope: revision, created_by,
+// created_date and is_enterprise_managed.
+func TestAccRepositoryPolicyCheckCredentials_attributes(t *testing.T) {
+	t.Skip("betterado_repository_policy_check_credentials: ADO policy type e67ae10f-cf9a-40bc-8e66-6b3a8216956e has been removed from the live service; cannot create")
+
+	projectID := SharedFixtureProjectID(t)
+	node := "betterado_repository_policy_check_credentials.test"
+	repoName := testutils.GenerateResourceName()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyCheckCredentialsDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclRepoPolicyCheckCredentialsBasic(projectID, repoName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "revision", "1"),
+					resource.TestCheckResourceAttrSet(node, "created_by"),
+					resource.TestCheckResourceAttrSet(node, "created_date"),
+					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "false"),
+				),
+			}, {
+				Config:             hclRepoPolicyCheckCredentialsBasic(projectID, repoName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			}, {
+				Config: hclRepoPolicyCheckCredentialsUpdate(projectID, repoName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "enabled", "false"),
+					resource.TestCheckResourceAttr(node, "revision", "2"),
+				),
+			}, {
+				ResourceName:      node,
+				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(node),
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// checkRepoPolicyCheckCredentialsDestroyed fails while any policy of the state is still served by the API.
+func checkRepoPolicyCheckCredentialsDestroyed(s *terraform.State) error {
+	clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+	if err != nil {
+		return err
+	}
+	for _, res := range s.RootModule().Resources {
+		if res.Type != "betterado_repository_policy_check_credentials" {
+			continue
+		}
+		policyID, err := strconv.Atoi(res.Primary.ID)
+		if err != nil {
+			return err
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		if err := testutils.EventuallyGone(func() error {
+			cfg, err := clients.PolicyClient.GetPolicyConfiguration(clients.Ctx, policy.GetPolicyConfigurationArgs{
+				Project: &projectID, ConfigurationId: &policyID,
+			})
+			if utils.ResponseWasNotFound(err) || (err == nil && cfg != nil && cfg.IsDeleted != nil && *cfg.IsDeleted) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			return fmt.Errorf("check credentials policy %d still exists in project %s", policyID, projectID)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
