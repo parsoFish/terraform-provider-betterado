@@ -69,6 +69,56 @@ func TestAccFeedNpmPackageDistTag_basic(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			// Removing the resource removes the tag, and only the tag.
+			{
+				Config: hclFeedNpmPackageDistTagFeedOnly(feedName),
+				Check: resource.ComposeTestCheckFunc(
+					checkFeedNpmPackageDistTagAbsentFromRegistry(ref, pkgName, "beta"),
+					checkFeedNpmPackageDistTagOnRegistry(ref, pkgName, "latest", second),
+				),
+			},
+		},
+	})
+}
+
+// TestAccFeedNpmPackageDistTag_organisationFeed covers the routes of an
+// organisation-scoped feed (no project) with an unscoped package: create,
+// idempotency, import.
+func TestAccFeedNpmPackageDistTag_organisationFeed(t *testing.T) {
+	feedName := testutils.GenerateResourceName()
+	pkgName := strings.ToLower(testutils.GenerateResourceName()) + "-org"
+	ref := &feedPackagesFeedRef{}
+	const node = "betterado_feed_npm_package_dist_tag.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkFeedNpmPackageDistTagDestroyed(ref, pkgName, "next"),
+		Steps: []resource.TestStep{
+			{
+				Config: hclFeedNpmPackageDistTagOrgFeedOnly(feedName),
+				Check:  ref.capture("betterado_feed.test"),
+			},
+			{
+				PreConfig: func() { feedNpmPackageDistTagPublish(t, ref, pkgName, "0.9.0", "1.0.0") },
+				Config:    hclFeedNpmPackageDistTagOrg(feedName, pkgName, "next", "0.9.0"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckNoResourceAttr(node, "project_id"),
+					resource.TestCheckResourceAttr(node, "tag", "next"),
+					resource.TestCheckResourceAttr(node, "version", "0.9.0"),
+					checkFeedNpmPackageDistTagOnRegistry(ref, pkgName, "next", "0.9.0"),
+				),
+			},
+			{
+				Config:             hclFeedNpmPackageDistTagOrg(feedName, pkgName, "next", "0.9.0"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      node,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
 		},
 	})
 }
@@ -117,6 +167,30 @@ func checkFeedNpmPackageDistTagOnRegistry(ref *feedPackagesFeedRef, name, tag, v
 			}
 			if tags[tag] != version {
 				return fmt.Errorf("registry reports %s=%q, want %q (all tags: %v)", tag, tags[tag], version, tags)
+			}
+			return nil
+		})
+	}
+}
+
+// checkFeedNpmPackageDistTagAbsentFromRegistry asserts, against the registry
+// itself, that the package no longer has the tag.
+func checkFeedNpmPackageDistTagAbsentFromRegistry(ref *feedPackagesFeedRef, name, tag string) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("getting direct client: %w", err)
+		}
+		feedID, projectID := ref.get()
+		return feedPackagesWait("dist-tag "+tag+" to be removed", func() error {
+			tags, getErr := clients.FeedPackagesClient.GetNpmDistTags(clients.Ctx, feedpackages.DistTagArgs{
+				Project: projectID, FeedID: feedID, PackageName: name,
+			})
+			if getErr != nil {
+				return getErr
+			}
+			if _, still := tags[tag]; still {
+				return fmt.Errorf("registry still reports dist-tag %q (all tags: %v)", tag, tags)
 			}
 			return nil
 		})
@@ -192,6 +266,25 @@ func hclFeedNpmPackageDistTag(feedName, pkgName, tag, version string) string {
 resource "betterado_feed_npm_package_dist_tag" "test" {
   feed_id      = betterado_feed.test.id
   project_id   = betterado_feed.test.project_id
+  package_name = %[1]q
+  tag          = %[2]q
+  version      = %[3]q
+}
+`, pkgName, tag, version)
+}
+
+func hclFeedNpmPackageDistTagOrgFeedOnly(feedName string) string {
+	return fmt.Sprintf(`
+resource "betterado_feed" "test" {
+  name = %[1]q
+}
+`, feedName)
+}
+
+func hclFeedNpmPackageDistTagOrg(feedName, pkgName, tag, version string) string {
+	return hclFeedNpmPackageDistTagOrgFeedOnly(feedName) + fmt.Sprintf(`
+resource "betterado_feed_npm_package_dist_tag" "test" {
+  feed_id      = betterado_feed.test.id
   package_name = %[1]q
   tag          = %[2]q
   version      = %[3]q
