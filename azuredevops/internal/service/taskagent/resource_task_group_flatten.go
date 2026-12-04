@@ -5,6 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/distributedtaskcommon"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
@@ -111,6 +112,9 @@ func flattenTaskGroupFramework(ctx context.Context, model *taskGroupModel, tg *t
 				diags.Append(d...)
 				m.Aliases = alList
 			}
+			validation, d := flattenTaskGroupInputValidation(ctx, inp.Validation)
+			diags.Append(d...)
+			m.Validation = validation
 			inputModels[i] = m
 		}
 		listVal, d := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: inputAttrTypes()}, inputModels)
@@ -174,5 +178,25 @@ func flattenTaskGroupFramework(ctx context.Context, model *taskGroupModel, tg *t
 		model.Task = listVal
 	}
 
+	return diags
+}
+
+// flattenTaskGroupInputValidation maps an input's validation rule to an object, null when none is set.
+func flattenTaskGroupInputValidation(ctx context.Context, v *distributedtaskcommon.TaskInputValidation) (types.Object, diag.Diagnostics) {
+	if v == nil {
+		return types.ObjectNull(inputValidationAttrTypes()), nil
+	}
+	return types.ObjectValueFrom(ctx, inputValidationAttrTypes(), inputValidationModel{
+		Expression: types.StringValue(converter.ToString(v.Expression, "")),
+		Message:    types.StringValue(converter.ToString(v.Message, "")),
+	})
+}
+
+// flattenTaskGroupResource populates the resource model, read-only attributes included.
+func flattenTaskGroupResource(ctx context.Context, model *taskGroupModel, tg *taskagent.TaskGroup) diag.Diagnostics {
+	diags := flattenTaskGroupFramework(ctx, model, tg)
+	extras, d := taskGroupExtrasFrom(tg)
+	diags.Append(d...)
+	extras.applyTo(model)
 	return diags
 }

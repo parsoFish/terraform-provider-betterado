@@ -6,6 +6,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -32,7 +34,8 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Required: true,
 			},
 			"friendly_name": schema.StringAttribute{
-				Required: true,
+				Required:   true,
+				Validators: []validator.String{taskGroupNotBlank()},
 			},
 			"description": schema.StringAttribute{
 				Optional: true,
@@ -40,7 +43,8 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Default:  defaultString(""),
 			},
 			"category": schema.StringAttribute{
-				Required: true,
+				Required:   true,
+				Validators: []validator.String{taskGroupNotBlank()},
 			},
 			"author": schema.StringAttribute{
 				Optional: true,
@@ -69,6 +73,95 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"definition_type": schema.StringAttribute{
 				Computed: true,
 			},
+			"comment": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "The comment recorded with this revision of the task group. The service sends it with " +
+					"an update; on create it is recorded by a second revision. Reads back empty when no comment was recorded.",
+			},
+			"delete_comment": schema.StringAttribute{
+				Optional: true,
+				Description: "The audit comment sent when the task group is deleted. The service does not keep it, " +
+					"so it is not read back.",
+			},
+			"created_by": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the identity that created the task group.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"created_on": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The RFC 3339 timestamp at which the task group was created.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"modified_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that last modified the task group.",
+			},
+			"modified_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The RFC 3339 timestamp at which the task group was last modified.",
+			},
+			"deleted": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the service marks the task group as soft-deleted.",
+			},
+			"deprecated": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the task group is flagged as deprecated.",
+			},
+			"disabled": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the task group is flagged as disabled.",
+			},
+			"contents_uploaded": schema.BoolAttribute{
+				Computed:    true,
+				Description: "The service's contents-uploaded flag; false when the service omits it.",
+			},
+			"contribution_identifier": schema.StringAttribute{
+				Computed:    true,
+				Description: "The contribution identifier; empty when the service omits it.",
+			},
+			"contribution_version": schema.StringAttribute{
+				Computed:    true,
+				Description: "The contribution version; empty when the service omits it.",
+			},
+			"help_markdown": schema.StringAttribute{
+				Computed:    true,
+				Description: "The help text of the task group in markdown; empty when the service omits it.",
+			},
+			"help_url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The help URL of the task group; empty when the service omits it.",
+			},
+			"host_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The host type of the task group; empty when the service omits it.",
+			},
+			"minimum_agent_version": schema.StringAttribute{
+				Computed:    true,
+				Description: "The minimum agent version the task group needs; empty when the service omits it.",
+			},
+			"agent_execution": schema.StringAttribute{
+				Computed:    true,
+				Description: "The agent execution block as a JSON document; empty when the service omits it.",
+			},
+			"execution": schema.StringAttribute{
+				Computed:    true,
+				Description: "The execution block as a JSON document; empty when the service omits it.",
+			},
+			"demands": schema.StringAttribute{
+				Computed:    true,
+				Description: "The agent demands the service derived from the tasks as a JSON document; empty when the service omits it.",
+			},
+			"groups": schema.StringAttribute{
+				Computed:    true,
+				Description: "The input groups as a JSON document; empty when the service omits it.",
+			},
+			"data_source_bindings": schema.StringAttribute{
+				Computed:    true,
+				Description: "The data source bindings as a JSON document; empty when the service omits it.",
+			},
 			// ── Nested: version ───────────────────────────────────────────
 			"version": schema.ListNestedAttribute{
 				Optional: true,
@@ -92,7 +185,10 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Computed: true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"name":  schema.StringAttribute{Required: true},
+						"name": schema.StringAttribute{
+							Required:   true,
+							Validators: []validator.String{taskGroupNotBlank()},
+						},
 						"label": schema.StringAttribute{Required: true},
 						"type": schema.StringAttribute{
 							Optional: true,
@@ -138,6 +234,23 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 							ElementType: types.StringType,
 							Optional:    true,
 							Computed:    true,
+						},
+						"validation": schema.SingleNestedAttribute{
+							Optional:    true,
+							Description: "A validation rule for the input value.",
+							Attributes: map[string]schema.Attribute{
+								"expression": schema.StringAttribute{
+									Required:    true,
+									Description: "The conditional expression the input value must satisfy.",
+									Validators:  []validator.String{taskGroupNotBlank()},
+								},
+								"message": schema.StringAttribute{
+									Optional:    true,
+									Computed:    true,
+									Default:     defaultString(""),
+									Description: "The message that explains how to correct a value that fails the expression.",
+								},
+							},
 						},
 					},
 				},

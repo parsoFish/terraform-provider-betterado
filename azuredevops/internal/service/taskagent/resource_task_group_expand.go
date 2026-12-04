@@ -8,6 +8,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/distributedtaskcommon"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
@@ -35,6 +37,20 @@ type inputModel struct {
 	VisibleRule  types.String `tfsdk:"visible_rule"`
 	Properties   types.Map    `tfsdk:"properties"`
 	Aliases      types.List   `tfsdk:"aliases"`
+	Validation   types.Object `tfsdk:"validation"`
+}
+
+// inputValidationModel is the state model for an input's validation block.
+type inputValidationModel struct {
+	Expression types.String `tfsdk:"expression"`
+	Message    types.String `tfsdk:"message"`
+}
+
+func inputValidationAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"expression": types.StringType,
+		"message":    types.StringType,
+	}
 }
 
 // taskStepModel is the state model for a task step block.
@@ -77,6 +93,7 @@ func inputAttrTypes() map[string]attr.Type {
 		"visible_rule":  types.StringType,
 		"properties":    types.MapType{ElemType: types.StringType},
 		"aliases":       types.ListType{ElemType: types.StringType},
+		"validation":    types.ObjectType{AttrTypes: inputValidationAttrTypes()},
 	}
 }
 
@@ -154,6 +171,9 @@ func expandTaskGroupFrameworkUpdate(ctx context.Context, model *taskGroupModel) 
 		Author:             converter.String(model.Author.ValueString()),
 		IconUrl:            converter.String(model.IconURL.ValueString()),
 		InstanceNameFormat: converter.String(model.InstanceNameFormat.ValueString()),
+	}
+	if taskGroupHasComment(model.Comment) {
+		param.Comment = converter.String(model.Comment.ValueString())
 	}
 
 	if !model.RunsOn.IsNull() && !model.RunsOn.IsUnknown() {
@@ -242,6 +262,14 @@ func expandInputsFramework(ctx context.Context, iList types.List) ([]taskagent.T
 				al[j] = a.ValueString()
 			}
 			inp.Aliases = &al
+		}
+		if !m.Validation.IsNull() && !m.Validation.IsUnknown() {
+			var v inputValidationModel
+			diags.Append(m.Validation.As(ctx, &v, basetypes.ObjectAsOptions{})...)
+			inp.Validation = &distributedtaskcommon.TaskInputValidation{
+				Expression: converter.String(v.Expression.ValueString()),
+				Message:    converter.String(v.Message.ValueString()),
+			}
 		}
 
 		result[i] = inp

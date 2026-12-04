@@ -6,14 +6,18 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // ── Static default helpers ────────────────────────────────────────────────────
@@ -121,6 +125,7 @@ var (
 	_ resource.Resource                 = (*TaskGroupResource)(nil)
 	_ resource.ResourceWithConfigure    = (*TaskGroupResource)(nil)
 	_ resource.ResourceWithUpgradeState = (*TaskGroupResource)(nil)
+	_ resource.ResourceWithImportState  = (*TaskGroupResource)(nil)
 )
 
 // TaskGroupResource is the terraform-plugin-framework implementation of
@@ -176,19 +181,45 @@ type taskGroupModel struct {
 	Version            types.List   `tfsdk:"version"`
 	Input              types.List   `tfsdk:"input"`
 	Task               types.List   `tfsdk:"task"`
+
+	Comment                types.String `tfsdk:"comment"`
+	DeleteComment          types.String `tfsdk:"delete_comment"`
+	CreatedBy              types.String `tfsdk:"created_by"`
+	CreatedOn              types.String `tfsdk:"created_on"`
+	ModifiedBy             types.String `tfsdk:"modified_by"`
+	ModifiedOn             types.String `tfsdk:"modified_on"`
+	Deleted                types.Bool   `tfsdk:"deleted"`
+	Deprecated             types.Bool   `tfsdk:"deprecated"`
+	Disabled               types.Bool   `tfsdk:"disabled"`
+	ContentsUploaded       types.Bool   `tfsdk:"contents_uploaded"`
+	ContributionIdentifier types.String `tfsdk:"contribution_identifier"`
+	ContributionVersion    types.String `tfsdk:"contribution_version"`
+	HelpMarkdown           types.String `tfsdk:"help_markdown"`
+	HelpURL                types.String `tfsdk:"help_url"`
+	HostType               types.String `tfsdk:"host_type"`
+	MinimumAgentVersion    types.String `tfsdk:"minimum_agent_version"`
+	AgentExecution         types.String `tfsdk:"agent_execution"`
+	Execution              types.String `tfsdk:"execution"`
+	Demands                types.String `tfsdk:"demands"`
+	Groups                 types.String `tfsdk:"groups"`
+	DataSourceBindings     types.String `tfsdk:"data_source_bindings"`
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
+// Create adds the task group and builds state from the service's own response:
+// a read issued straight after the write can still show the previous state.
+// The create call has no comment parameter, so a configured comment is recorded
+// with a follow-up update of the new group.
 func (r *TaskGroupResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var model taskGroupModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
+	var plan taskGroupModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	projectID := model.ProjectID.ValueString()
-	createParam, diags := expandTaskGroupFrameworkCreate(ctx, &model)
+	projectID := plan.ProjectID.ValueString()
+	createParam, diags := expandTaskGroupFrameworkCreate(ctx, &plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -202,12 +233,34 @@ func (r *TaskGroupResource) Create(ctx context.Context, req resource.CreateReque
 		resp.Diagnostics.AddError("Error creating task group", err.Error())
 		return
 	}
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating task group", "the service returned no task group")
+		return
+	}
 
-	tgIDStr := created.Id.String()
-	model.ID = types.StringValue(tgIDStr)
+	model := plan
+	resp.Diagnostics.Append(flattenTaskGroupResource(ctx, &model, created)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// State is saved before the comment update: if that fails the group exists
+	// and is tainted rather than orphaned.
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	if resp.Diagnostics.HasError() || !taskGroupHasComment(plan.Comment) {
+		return
+	}
 
-	readDiags := r.readIntoModel(ctx, &model, projectID, tgIDStr)
-	resp.Diagnostics.Append(readDiags...)
+	updateParam, diags := expandTaskGroupFrameworkUpdate(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	updated, err := r.putTaskGroup(projectID, *created.Id, updateParam, created.Revision)
+	if err != nil {
+		resp.Diagnostics.AddError("Error recording the task group comment", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(flattenTaskGroupResource(ctx, &model, updated)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -239,6 +292,7 @@ func (r *TaskGroupResource) Read(ctx context.Context, req resource.ReadRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
+// Update writes the task group and builds state from the service's response.
 func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan taskGroupModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -252,8 +306,15 @@ func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
-	tgIDStr := stateModel.ID.ValueString()
-	tgID, err := uuid.Parse(tgIDStr)
+	// delete_comment is only ever sent on delete: changing it alone must not
+	// write a new revision of the task group.
+	if taskGroupOnlyDeleteCommentChanged(&plan, &stateModel) {
+		stateModel.DeleteComment = plan.DeleteComment
+		resp.Diagnostics.Append(resp.State.Set(ctx, &stateModel)...)
+		return
+	}
+
+	tgID, err := uuid.Parse(stateModel.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid task group ID", err.Error())
 		return
@@ -265,46 +326,58 @@ func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	updateParam.Id = &tgID
+	var revision *int
 	if !stateModel.Revision.IsNull() && !stateModel.Revision.IsUnknown() {
 		rev := int(stateModel.Revision.ValueInt64())
-		updateParam.Revision = &rev
+		revision = &rev
 	}
 
-	_, err = r.client.TaskAgentClient.UpdateTaskGroup(r.client.Ctx, taskagent.UpdateTaskGroupArgs{
-		TaskGroup:   updateParam,
-		Project:     &projectID,
-		TaskGroupId: &tgID,
-	})
+	updated, err := r.putTaskGroup(projectID, tgID, updateParam, revision)
 	if err != nil {
-		// On stale-revision (HTTP 400 with "revision" in error) try once more.
-		if utils.ResponseWasStatusCode(err, 400) && strings.Contains(err.Error(), "revision") {
-			freshGroups, rerr := r.client.TaskAgentClient.GetTaskGroups(r.client.Ctx, taskagent.GetTaskGroupsArgs{
-				Project:     &projectID,
-				TaskGroupId: &tgID,
-			})
-			if rerr == nil && freshGroups != nil && len(*freshGroups) > 0 {
-				updateParam.Revision = (*freshGroups)[0].Revision
-				_, err = r.client.TaskAgentClient.UpdateTaskGroup(r.client.Ctx, taskagent.UpdateTaskGroupArgs{
-					TaskGroup:   updateParam,
-					Project:     &projectID,
-					TaskGroupId: &tgID,
-				})
-			}
-		}
-		if err != nil {
-			resp.Diagnostics.AddError("Error updating task group", err.Error())
-			return
-		}
+		resp.Diagnostics.AddError("Error updating task group", err.Error())
+		return
 	}
 
 	plan.ID = stateModel.ID
-	readDiags := r.readIntoModel(ctx, &plan, projectID, tgIDStr)
-	resp.Diagnostics.Append(readDiags...)
+	resp.Diagnostics.Append(flattenTaskGroupResource(ctx, &plan, updated)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// putTaskGroup updates a task group at the given revision and returns the
+// service's response. A stale revision (HTTP 400 naming the revision) is
+// retried once against the revision the service holds now.
+func (r *TaskGroupResource) putTaskGroup(projectID string, tgID uuid.UUID, param *taskagent.TaskGroupUpdateParameter, revision *int) (*taskagent.TaskGroup, error) {
+	param.Id = &tgID
+	param.Revision = revision
+	put := func() (*taskagent.TaskGroup, error) {
+		return r.client.TaskAgentClient.UpdateTaskGroup(r.client.Ctx, taskagent.UpdateTaskGroupArgs{
+			TaskGroup:   param,
+			Project:     &projectID,
+			TaskGroupId: &tgID,
+		})
+	}
+
+	updated, err := put()
+	if err != nil && utils.ResponseWasStatusCode(err, 400) && strings.Contains(err.Error(), "revision") {
+		fresh, rerr := r.client.TaskAgentClient.GetTaskGroups(r.client.Ctx, taskagent.GetTaskGroupsArgs{
+			Project:     &projectID,
+			TaskGroupId: &tgID,
+		})
+		if rerr == nil && fresh != nil && len(*fresh) > 0 {
+			param.Revision = (*fresh)[0].Revision
+			updated, err = put()
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		return nil, fmt.Errorf("the service returned no task group")
+	}
+	return updated, nil
 }
 
 func (r *TaskGroupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -321,13 +394,74 @@ func (r *TaskGroupResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 	projectID := model.ProjectID.ValueString()
 
-	err = r.client.TaskAgentClient.DeleteTaskGroup(r.client.Ctx, taskagent.DeleteTaskGroupArgs{
+	args := taskagent.DeleteTaskGroupArgs{
 		Project:     &projectID,
 		TaskGroupId: &tgID,
-	})
-	if err != nil {
+	}
+	if taskGroupHasComment(model.DeleteComment) {
+		args.Comment = converter.String(model.DeleteComment.ValueString())
+	}
+	if err = r.client.TaskAgentClient.DeleteTaskGroup(r.client.Ctx, args); err != nil {
 		resp.Diagnostics.AddError("Error deleting task group", err.Error())
 	}
+}
+
+// ImportState imports a task group by "<project id or name>/<task group id>".
+func (r *TaskGroupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	parts := splitImportID(req.ID)
+	if len(parts) != 2 || parts[0] == "" {
+		resp.Diagnostics.AddError("Invalid import ID",
+			fmt.Sprintf("Expected <project id or name>/<task group id>, got %q", req.ID))
+		return
+	}
+	tgID, err := uuid.Parse(parts[1])
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import ID",
+			fmt.Sprintf("The task group id %q is not a UUID: %s", parts[1], err))
+		return
+	}
+
+	projectID := parts[0]
+	if _, perr := uuid.Parse(projectID); perr != nil {
+		project, gerr := r.client.CoreClient.GetProject(r.client.Ctx, core.GetProjectArgs{ProjectId: &projectID})
+		if gerr != nil {
+			resp.Diagnostics.AddError("Error resolving the project", gerr.Error())
+			return
+		}
+		if project == nil || project.Id == nil {
+			resp.Diagnostics.AddError("Error resolving the project", fmt.Sprintf("project %q was not found", projectID))
+			return
+		}
+		projectID = project.Id.String()
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), tgID.String())...)
+}
+
+// taskGroupHasComment reports whether an optional comment carries text.
+func taskGroupHasComment(v types.String) bool {
+	return !v.IsNull() && !v.IsUnknown() && v.ValueString() != ""
+}
+
+// taskGroupOnlyDeleteCommentChanged reports whether the plan differs from the
+// state in delete_comment alone. Unknown planned values (computed attributes
+// the framework could not carry over) count as unchanged.
+func taskGroupOnlyDeleteCommentChanged(plan, state *taskGroupModel) bool {
+	same := func(p, s attr.Value) bool { return p.IsUnknown() || p.Equal(s) }
+	return same(plan.ProjectID, state.ProjectID) &&
+		same(plan.Name, state.Name) &&
+		same(plan.FriendlyName, state.FriendlyName) &&
+		same(plan.Description, state.Description) &&
+		same(plan.Category, state.Category) &&
+		same(plan.Author, state.Author) &&
+		same(plan.IconURL, state.IconURL) &&
+		same(plan.InstanceNameFormat, state.InstanceNameFormat) &&
+		same(plan.RunsOn, state.RunsOn) &&
+		same(plan.Version, state.Version) &&
+		same(plan.Input, state.Input) &&
+		same(plan.Task, state.Task) &&
+		same(plan.Comment, state.Comment)
 }
 
 // ── Internal read helper ──────────────────────────────────────────────────────
@@ -361,7 +495,7 @@ func (r *TaskGroupResource) readIntoModel(ctx context.Context, model *taskGroupM
 	}
 
 	tg := (*taskGroups)[0]
-	diags.Append(flattenTaskGroupFramework(ctx, model, &tg)...)
+	diags.Append(flattenTaskGroupResource(ctx, model, &tg)...)
 	return diags
 }
 
