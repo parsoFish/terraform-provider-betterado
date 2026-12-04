@@ -58,6 +58,7 @@ func TestAccGitPullRequest_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(gitPullRequestNode, "has_multiple_merge_bases", "false"),
 					resource.TestCheckResourceAttr(gitPullRequestNode, "auto_complete", "false"),
 					resource.TestCheckNoResourceAttr(gitPullRequestNode, "closed_date"),
+					captureGitPullRequestEvidence(),
 					checkGitPullRequestLive(func(pr *git.GitPullRequest) error {
 						if *pr.Title != "First title" || !*pr.IsDraft || *pr.Description != "First description" {
 							return fmt.Errorf("live pull request: title=%q draft=%v description=%q", *pr.Title, *pr.IsDraft, *pr.Description)
@@ -67,7 +68,6 @@ func TestAccGitPullRequest_basic(t *testing.T) {
 						}
 						return nil
 					}),
-					captureGitPullRequestEvidence(),
 				),
 			},
 			{
