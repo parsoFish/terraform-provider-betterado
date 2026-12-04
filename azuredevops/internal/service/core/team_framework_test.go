@@ -387,3 +387,27 @@ func TestSettleTeamAfterWrite_NothingToCompareReadsOnce(t *testing.T) {
 	require.NoError(t, settleTeamAfterWrite(context.Background(), &teamModel{}, teamWritten{}, want, fakeTeamReader([]teamModel{read}, &calls), fastTeamConverge))
 	assert.Equal(t, 1, calls)
 }
+
+// A team the list does not show yet is waited for, not failed on.
+func TestSettleTeamAfterWrite_WaitsForTheTeamToBeListed(t *testing.T) {
+	t.Parallel()
+	listed := teamModel{Name: types.StringValue("n"), Description: types.StringValue("d")}
+	want := teamModel{Name: types.StringValue("n"), Description: types.StringValue("d")}
+	calls := 0
+	read := func(_ context.Context, model *teamModel) error {
+		calls++
+		if calls <= 2 {
+			return errTeamNotListed
+		}
+		*model = listed
+		return nil
+	}
+
+	model := teamModel{}
+	require.NoError(t, settleTeamAfterWrite(context.Background(), &model, teamWritten{}, want, read, fastTeamConverge))
+	assert.Equal(t, "n", model.Name.ValueString())
+
+	err := settleTeamAfterWrite(context.Background(), &teamModel{}, teamWritten{}, want, func(context.Context, *teamModel) error { return errTeamNotListed }, fastTeamConverge)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "list")
+}

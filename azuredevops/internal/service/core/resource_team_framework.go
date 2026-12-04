@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -259,7 +260,7 @@ func (r *TeamResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 
 	if err := r.readTeamIntoModel(ctx, &model); err != nil {
-		if utils.ResponseWasNotFound(err) {
+		if utils.ResponseWasNotFound(err) || errors.Is(err, errTeamNotListed) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -415,12 +416,13 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 		return fmt.Errorf("team %s not found in project %s", teamID, projectID)
 	}
 
-	model.Name = types.StringValue(*team.Name)
-	if team.Description != nil {
-		model.Description = types.StringValue(*team.Description)
-	} else {
-		model.Description = types.StringValue("")
+	// Name and description come from the team list: the GET above can still
+	// serve the previous ones for minutes after a rename.
+	listed, err := findListedTeam(r.client, projectID, teamID)
+	if err != nil {
+		return err
 	}
+	applyListedTeam(model, listed)
 
 	// Members.
 	membersSet, err := getTeamMembers(r.client, team)

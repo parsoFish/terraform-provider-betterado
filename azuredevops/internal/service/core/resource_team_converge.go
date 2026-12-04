@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -125,11 +126,16 @@ func settleTeamAfterWrite(ctx context.Context, model *teamModel, written teamWri
 	stable := 0
 	for {
 		latest := *model
-		if err := read(ctx, &latest); err != nil {
+		var differing []string
+		if err := read(ctx, &latest); errors.Is(err, errTeamNotListed) {
+			// The list has not shown the team yet: keep waiting.
+			differing = []string{"the team's presence in the list"}
+		} else if err != nil {
 			return err
+		} else {
+			*model = latest
+			differing = teamMismatches(latest, want)
 		}
-		*model = latest
-		differing := teamMismatches(latest, want)
 		if len(differing) == 0 {
 			stable++
 		} else {
