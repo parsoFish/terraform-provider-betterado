@@ -39,6 +39,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackagestate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -89,6 +90,7 @@ type AggregatedClient struct {
 	NotificationClient            notification.Client
 	FeatureManagementClient       featuremanagement.Client
 	FeedClient                    feed.Client
+	FeedPackageStateClient        feedpackagestate.Client
 	SecurityClient                security.Client
 	IdentityClient                identity.Client
 	WikiClient                    wiki.Client
@@ -303,6 +305,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	serviceHooksClient := servicehooks.NewClient(ctx, connection)
 
+	feedPackageStateClient := feedpackagestate.NewClient(connection)
+
 	securityRolesClient := securityroles.NewClient(ctx, connection)
 
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
@@ -344,6 +348,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		WorkItemTrackingClient:        workitemtrackingClient,
 		WorkItemTrackingProcessClient: workitemtrackingprocessClient,
 		ServiceHooksClient:            serviceHooksClient,
+		FeedPackageStateClient:        feedPackageStateClient,
 		SecurityRolesClient:           securityRolesClient,
 		PoolMetadataClient:            poolMetadataClient,
 		WitProcessFieldClient:         witProcessFieldClient,
