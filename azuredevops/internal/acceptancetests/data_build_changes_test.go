@@ -16,8 +16,8 @@ import (
 
 const buildChangesRunVar = "build03_changes_run"
 
-func hclBuildChangesDataSource(pipelineName string) string {
-	return build03AccRunHCL(pipelineName, buildChangesRunVar) + `
+func hclBuildChangesDataSource(repoName, pipelineName string) string {
+	return build03AccRepoRunHCL(repoName, pipelineName, buildChangesRunVar, false) + `
 data "betterado_build_changes" "test" {
   project_id = data.betterado_project.fixture.id
   build_id   = var.build03_changes_run
@@ -25,18 +25,8 @@ data "betterado_build_changes" "test" {
 `
 }
 
-func hclBuildChangesDataSourceRange(pipelineName string) string {
-	return build03AccRunHCL(pipelineName, buildChangesRunVar) + `
-data "betterado_build_changes" "test" {
-  project_id    = data.betterado_project.fixture.id
-  from_build_id = var.build03_changes_run
-  to_build_id   = var.build03_changes_run
-}
-`
-}
-
-func hclBuildChangesDataSourceTop(pipelineName string) string {
-	return build03AccRunHCL(pipelineName, buildChangesRunVar) + `
+func hclBuildChangesDataSourceTop(repoName, pipelineName string) string {
+	return build03AccRepoRunHCL(repoName, pipelineName, buildChangesRunVar, false) + `
 data "betterado_build_changes" "test" {
   project_id = data.betterado_project.fixture.id
   build_id   = var.build03_changes_run
@@ -45,15 +35,28 @@ data "betterado_build_changes" "test" {
 `
 }
 
-// TestAccBuildChangesDataSource_basic reads the changes of a run of a pipeline the test creates
-// (a pipeline that queues a run when created, on the fixture project's repository): directly, as
-// the range from that run to itself (a range needs two runs of one pipeline and the test has one;
-// the range of a run to itself returns that run's changes), and limited by top. The direct read is
-// checked against the API's own answer.
+// hclBuildChangesDataSourceRange reads the changes from the first run to the second, which exists
+// once the repository has a second commit.
+func hclBuildChangesDataSourceRange(repoName, pipelineName string) string {
+	return build03AccRepoRunHCL(repoName, pipelineName, buildChangesRunVar, true) + `
+data "betterado_build_changes" "test" {
+  project_id    = data.betterado_project.fixture.id
+  from_build_id = var.build03_changes_run
+  to_build_id   = var.build03_changes_run_to
+}
+`
+}
+
+// TestAccBuildChangesDataSource_basic creates a repository, a pipeline on it that runs when
+// created, and waits for the completed run. It reads that run's changes (checked against the API's
+// own answer) and limited by top. A second commit to the repository triggers a second run of the
+// pipeline, and the changes from the first run to the second are read as a range and checked
+// against the API's own answer for the range.
 func TestAccBuildChangesDataSource_basic(t *testing.T) {
 	build03AccFixtureEnabled(t)
+	repo := testutils.GenerateResourceName()
 	pipeline := testutils.GenerateResourceName()
-	var run build03AccRun
+	var first, second build03AccRun
 	tf := "data.betterado_build_changes.test"
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -62,11 +65,11 @@ func TestAccBuildChangesDataSource_basic(t *testing.T) {
 		CheckDestroy:             checkBuild03AccPipelinesDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: build03AccRunHCL(pipeline, buildChangesRunVar),
-				Check:  build03AccAwaitRun(t, buildChangesRunVar, &run),
+				Config: build03AccRepoRunHCL(repo, pipeline, buildChangesRunVar, false),
+				Check:  build03AccAwaitRun(t, buildChangesRunVar, &first),
 			},
 			{
-				Config: hclBuildChangesDataSource(pipeline),
+				Config: hclBuildChangesDataSource(repo, pipeline),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tf, "id"),
 					resource.TestCheckResourceAttrSet(tf, "changes.0.id"),
@@ -74,24 +77,28 @@ func TestAccBuildChangesDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tf, "changes.0.type"),
 					resource.TestCheckResourceAttrSet(tf, "changes.0.timestamp"),
 					resource.TestCheckResourceAttrSet(tf, "changes.0.author_display_name"),
-					checkBuildChangesMatchAPI(tf, &run),
+					checkBuildChangesMatchAPI(tf, &first),
 				),
 			},
 			{
-				Config:             hclBuildChangesDataSource(pipeline),
+				Config:             hclBuildChangesDataSource(repo, pipeline),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: hclBuildChangesDataSourceRange(pipeline),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tf, "changes.0.id"),
-					checkBuildChangesMatchAPI(tf, &run),
-				),
+				Config: hclBuildChangesDataSourceTop(repo, pipeline),
+				Check:  resource.TestCheckResourceAttr(tf, "changes.#", "1"),
 			},
 			{
-				Config: hclBuildChangesDataSourceTop(pipeline),
-				Check:  resource.TestCheckResourceAttr(tf, "changes.#", "1"),
+				Config: build03AccRepoRunHCL(repo, pipeline, buildChangesRunVar, true),
+				Check:  build03AccAwaitSecondRun(t, buildChangesRunVar, &first, &second),
+			},
+			{
+				Config: hclBuildChangesDataSourceRange(repo, pipeline),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(tf, "changes.0.id"),
+					checkBuildChangesRangeMatchAPI(tf, &first, &second),
+				),
 			},
 		},
 	})
@@ -113,25 +120,54 @@ func checkBuildChangesMatchAPI(tfNode string, run *build03AccRun) resource.TestC
 		}
 		_ = testutils.CaptureLiveEvidence("acceptance-data-build-changes",
 			fmt.Sprintf("%s/%s/_apis/build/builds/%d/changes?api-version=7.1", build03AccOrgURL(), SharedFixtureProjectName, run.BuildID), list)
-		count, err := build03AccAttr(s, tfNode, "changes.#")
+		return checkBuildChangesRows(s, tfNode, list.Value, fmt.Sprintf("build %d", run.BuildID))
+	}
+}
+
+// checkBuildChangesRangeMatchAPI compares the changes the data source returns for the range from
+// one run to another with the API's answer for the same range.
+func checkBuildChangesRangeMatchAPI(tfNode string, from, to *build03AccRun) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		clients, err := testutils.GetDirectClient()
 		if err != nil {
 			return err
 		}
-		if want := fmt.Sprint(len(list.Value)); count != want {
-			return fmt.Errorf("changes.# is %s, the API lists %s", count, want)
+		list, err := clients.BuildClient.GetChangesBetweenBuilds(clients.Ctx, build.GetChangesBetweenBuildsArgs{
+			Project:     converter.String(SharedFixtureProjectName),
+			FromBuildId: converter.Int(from.BuildID),
+			ToBuildId:   converter.Int(to.BuildID),
+		})
+		if err != nil {
+			return fmt.Errorf("reading the changes from build %d to build %d: %w", from.BuildID, to.BuildID, err)
 		}
-		for i, change := range list.Value {
-			got, err := build03AccAttr(s, tfNode, fmt.Sprintf("changes.%d.id", i))
-			if err != nil {
-				return err
-			}
-			if change.Id == nil || *change.Id != got {
-				return fmt.Errorf("change %d is %q, the API lists %v", i, got, change.Id)
-			}
+		var want []build.Change
+		if list != nil {
+			want = *list
 		}
-		if len(list.Value) == 0 {
-			return fmt.Errorf("build %d has no changes: the fixture repository's run should carry its commit", run.BuildID)
-		}
-		return nil
+		return checkBuildChangesRows(s, tfNode, want, fmt.Sprintf("builds %d to %d", from.BuildID, to.BuildID))
 	}
+}
+
+// checkBuildChangesRows compares the data source's changes with the API's, and requires at least one.
+func checkBuildChangesRows(s *terraform.State, tfNode string, want []build.Change, what string) error {
+	count, err := build03AccAttr(s, tfNode, "changes.#")
+	if err != nil {
+		return err
+	}
+	if got := fmt.Sprint(len(want)); count != got {
+		return fmt.Errorf("changes.# is %s, the API lists %s for %s", count, got, what)
+	}
+	for i, change := range want {
+		got, err := build03AccAttr(s, tfNode, fmt.Sprintf("changes.%d.id", i))
+		if err != nil {
+			return err
+		}
+		if change.Id == nil || *change.Id != got {
+			return fmt.Errorf("change %d is %q, the API lists %v", i, got, change.Id)
+		}
+	}
+	if len(want) == 0 {
+		return fmt.Errorf("%s have no changes: the repository's commits should show", what)
+	}
+	return nil
 }

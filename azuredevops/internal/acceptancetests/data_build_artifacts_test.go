@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -17,8 +18,8 @@ import (
 
 const buildArtifactsRunVar = "build03_artifacts_run"
 
-func hclBuildArtifactsDataSource(pipelineName string) string {
-	return build03AccRunHCL(pipelineName, buildArtifactsRunVar) + `
+func hclBuildArtifactsDataSource(repoName, pipelineName string) string {
+	return build03AccRepoRunHCL(repoName, pipelineName, buildArtifactsRunVar, false) + `
 data "betterado_build_artifacts" "test" {
   project_id = data.betterado_project.fixture.id
   build_id   = var.build03_artifacts_run
@@ -26,8 +27,8 @@ data "betterado_build_artifacts" "test" {
 `
 }
 
-func hclBuildArtifactsDataSourceByName(pipelineName, name string) string {
-	return build03AccRunHCL(pipelineName, buildArtifactsRunVar) + fmt.Sprintf(`
+func hclBuildArtifactsDataSourceByName(repoName, pipelineName, name string) string {
+	return build03AccRepoRunHCL(repoName, pipelineName, buildArtifactsRunVar, false) + fmt.Sprintf(`
 data "betterado_build_artifacts" "test" {
   project_id = data.betterado_project.fixture.id
   build_id   = var.build03_artifacts_run
@@ -36,13 +37,14 @@ data "betterado_build_artifacts" "test" {
 `, name)
 }
 
-// TestAccBuildArtifactsDataSource_basic reads the artifacts of a run of a pipeline the test creates
-// (a pipeline that queues a run when created, on the fixture project's repository). That run
-// publishes no artifact, so the list is empty and a lookup by name fails with the service's "not
-// found"; the populated list is covered by unit tests against the mocked client, because the
-// fixture repository's pipeline cannot be changed to publish one from here.
+// TestAccBuildArtifactsDataSource_basic creates a repository with a pipeline definition that
+// publishes one artifact, a pipeline on it that runs when created, and waits for the completed
+// run. It reads the run's artifacts and compares every field with the API's own list, reads the
+// artifact by name and compares it with the API's GetArtifact, and checks that a name no
+// artifact carries fails with the service's "not found".
 func TestAccBuildArtifactsDataSource_basic(t *testing.T) {
 	build03AccFixtureEnabled(t)
+	repo := testutils.GenerateResourceName()
 	pipeline := testutils.GenerateResourceName()
 	var run build03AccRun
 	tf := "data.betterado_build_artifacts.test"
@@ -53,53 +55,146 @@ func TestAccBuildArtifactsDataSource_basic(t *testing.T) {
 		CheckDestroy:             checkBuild03AccPipelinesDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: build03AccRunHCL(pipeline, buildArtifactsRunVar),
-				Check:  build03AccAwaitRun(t, buildArtifactsRunVar, &run),
-			},
-			{
-				Config: hclBuildArtifactsDataSource(pipeline),
+				Config: build03AccRepoRunHCL(repo, pipeline, buildArtifactsRunVar, false),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tf, "id"),
-					resource.TestCheckResourceAttrPtr(tf, "build_id", &run.BuildIDText),
-					checkBuildArtifactsMatchAPI(tf, &run),
+					build03AccAwaitRun(t, buildArtifactsRunVar, &run),
+					checkBuild03AccRunSucceeded(&run),
 				),
 			},
 			{
-				Config:             hclBuildArtifactsDataSource(pipeline),
+				Config: hclBuildArtifactsDataSource(repo, pipeline),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(tf, "id"),
+					resource.TestCheckResourceAttrPtr(tf, "build_id", &run.BuildIDText),
+					resource.TestCheckResourceAttr(tf, "artifacts.#", "1"),
+					resource.TestCheckResourceAttr(tf, "artifacts.0.name", build03AccArtifactName),
+					resource.TestCheckResourceAttrSet(tf, "artifacts.0.id"),
+					resource.TestCheckResourceAttrSet(tf, "artifacts.0.resource_type"),
+					resource.TestCheckResourceAttrSet(tf, "artifacts.0.download_url"),
+					checkBuildArtifactsMatchAPI(tf, &run, ""),
+				),
+			},
+			{
+				Config:             hclBuildArtifactsDataSource(repo, pipeline),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config:      hclBuildArtifactsDataSourceByName(pipeline, "no-such-artifact"),
+				Config: hclBuildArtifactsDataSourceByName(repo, pipeline, build03AccArtifactName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tf, "artifacts.#", "1"),
+					resource.TestCheckResourceAttr(tf, "artifacts.0.name", build03AccArtifactName),
+					resource.TestCheckResourceAttrSet(tf, "artifacts.0.download_url"),
+					checkBuildArtifactsMatchAPI(tf, &run, build03AccArtifactName),
+				),
+			},
+			{
+				Config:      hclBuildArtifactsDataSourceByName(repo, pipeline, "no-such-artifact"),
 				ExpectError: regexp.MustCompile(`(?s)Build artifact not found.*no-such-artifact`),
 			},
 		},
 	})
 }
 
-// checkBuildArtifactsMatchAPI compares the data source's artifact count with the API's own list.
-func checkBuildArtifactsMatchAPI(tfNode string, run *build03AccRun) resource.TestCheckFunc {
+// checkBuildArtifactsMatchAPI compares every artifact the data source returns with the API's own
+// answer: its list (GetArtifacts), or, when name is set, the one artifact GetArtifact returns by
+// name. The run must have at least one artifact.
+func checkBuildArtifactsMatchAPI(tfNode string, run *build03AccRun, name string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		count, err := build03AccAttr(s, tfNode, "artifacts.#")
-		if err != nil {
-			return err
-		}
 		clients, err := testutils.GetDirectClient()
 		if err != nil {
 			return err
 		}
-		list, err := clients.BuildClient.GetArtifacts(clients.Ctx, build.GetArtifactsArgs{
-			Project: converter.String(SharedFixtureProjectName),
-			BuildId: converter.Int(run.BuildID),
-		})
-		if err != nil {
-			return fmt.Errorf("reading the artifacts of build %d: %w", run.BuildID, err)
+		var want []build.BuildArtifact
+		evidenceURL := fmt.Sprintf("%s/%s/_apis/build/builds/%d/artifacts", build03AccOrgURL(), SharedFixtureProjectName, run.BuildID)
+		if name == "" {
+			list, listErr := clients.BuildClient.GetArtifacts(clients.Ctx, build.GetArtifactsArgs{
+				Project: converter.String(SharedFixtureProjectName),
+				BuildId: converter.Int(run.BuildID),
+			})
+			if listErr != nil {
+				return fmt.Errorf("reading the artifacts of build %d: %w", run.BuildID, listErr)
+			}
+			_ = testutils.CaptureLiveEvidence("acceptance-data-build-artifacts", evidenceURL+"?api-version=7.1", list)
+			if list != nil {
+				want = *list
+			}
+		} else {
+			one, getErr := clients.BuildClient.GetArtifact(clients.Ctx, build.GetArtifactArgs{
+				Project:      converter.String(SharedFixtureProjectName),
+				BuildId:      converter.Int(run.BuildID),
+				ArtifactName: converter.String(name),
+			})
+			if getErr != nil {
+				return fmt.Errorf("reading artifact %q of build %d: %w", name, run.BuildID, getErr)
+			}
+			if one != nil {
+				want = []build.BuildArtifact{*one}
+			}
 		}
-		_ = testutils.CaptureLiveEvidence("acceptance-data-build-artifacts",
-			fmt.Sprintf("%s/%s/_apis/build/builds/%d/artifacts?api-version=7.1", build03AccOrgURL(), SharedFixtureProjectName, run.BuildID), list)
-		if want := fmt.Sprint(len(*list)); count != want {
-			return fmt.Errorf("artifacts.# is %s, the API lists %s", count, want)
+		if len(want) == 0 {
+			return fmt.Errorf("build %d has no artifact in the API: the fixture pipeline should have published %q", run.BuildID, build03AccArtifactName)
+		}
+		count, err := build03AccAttr(s, tfNode, "artifacts.#")
+		if err != nil {
+			return err
+		}
+		if got := fmt.Sprint(len(want)); count != got {
+			return fmt.Errorf("artifacts.# is %s, the API lists %s", count, got)
+		}
+		for i, art := range want {
+			if err := checkBuildArtifactRow(s, tfNode, i, art); err != nil {
+				return err
+			}
 		}
 		return nil
 	}
+}
+
+// checkBuildArtifactRow compares artifacts.<i> in state with one API artifact.
+func checkBuildArtifactRow(s *terraform.State, tfNode string, i int, art build.BuildArtifact) error {
+	pairs := map[string]string{}
+	if art.Id != nil {
+		pairs["id"] = strconv.Itoa(*art.Id)
+	}
+	if art.Name != nil {
+		pairs["name"] = *art.Name
+	}
+	if art.Source != nil {
+		pairs["source"] = *art.Source
+	}
+	if res := art.Resource; res != nil {
+		if res.Type != nil {
+			pairs["resource_type"] = *res.Type
+		}
+		if res.Data != nil {
+			pairs["resource_data"] = *res.Data
+		}
+		if res.DownloadUrl != nil {
+			pairs["download_url"] = *res.DownloadUrl
+		}
+		if res.Url != nil {
+			pairs["resource_url"] = *res.Url
+		}
+		if res.Properties != nil {
+			for k, v := range *res.Properties {
+				pairs["properties."+k] = v
+			}
+		}
+	}
+	for attr, want := range pairs {
+		got, err := build03AccAttr(s, tfNode, fmt.Sprintf("artifacts.%d.%s", i, attr))
+		if err != nil {
+			return err
+		}
+		if got != want {
+			return fmt.Errorf("artifacts.%d.%s is %q, the API says %q", i, attr, got, want)
+		}
+	}
+	for _, required := range []string{"id", "name", "resource_type", "download_url"} {
+		if pairs[required] == "" {
+			return fmt.Errorf("the API artifact %d has no %s", i, required)
+		}
+	}
+	return nil
 }
