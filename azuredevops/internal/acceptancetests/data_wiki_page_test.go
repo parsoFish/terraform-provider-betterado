@@ -23,15 +23,18 @@ func captureWikiPageDataSourceEvidence(tfNode, pagePath string) resource.TestChe
 			return nil
 		}
 		page, err := getWikiPageFromAPI(s, "betterado_wiki_page.parent", pagePath, "master")
-		if err != nil || page == nil {
-			return nil
+		if err == nil && page != nil {
+			captureWikiPageDataSourceResponse(res, pagePath, page)
 		}
-		url := fmt.Sprintf("%s/%s/_apis/wiki/wikis/%s/pages?path=%s&includeContent=true&api-version=7.1",
-			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
-			res.Primary.Attributes["project_id"], res.Primary.Attributes["wiki_id"], pagePath)
-		_ = testutils.CaptureLiveEvidence("acceptance-data-wiki-page", url, page)
 		return nil
 	}
+}
+
+func captureWikiPageDataSourceResponse(res *terraform.ResourceState, pagePath string, page any) {
+	url := fmt.Sprintf("%s/%s/_apis/wiki/wikis/%s/pages?path=%s&includeContent=true&api-version=7.1",
+		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"),
+		res.Primary.Attributes["project_id"], res.Primary.Attributes["wiki_id"], pagePath)
+	_ = testutils.CaptureLiveEvidence("acceptance-data-wiki-page", url, page)
 }
 
 // TestAccWikiPageDataSource_basic reads a page by path (with its sub-page tree)
