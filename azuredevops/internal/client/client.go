@@ -51,6 +51,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthappregistration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -92,6 +93,7 @@ type AggregatedClient struct {
 	PipelinesClient               pipelines.Client
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
+	OAuthAppRegistrationClient    oauthappregistration.Client
 	OAuthConfigurationListClient  oauthconfigurationlist.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
@@ -397,6 +399,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
+	oauthAppRegistrationClient := oauthappregistration.NewClient(connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
@@ -421,6 +424,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ExtensionMgmtReadsClient:      extensionMgmtReadsClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
+		OAuthAppRegistrationClient:    oauthAppRegistrationClient,
 		OAuthConfigurationListClient:  oauthConfigurationListClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
