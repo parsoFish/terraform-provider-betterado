@@ -160,13 +160,14 @@ data "betterado_group" "readers" {
 	}
 	modeHCL := ""
 	if mode != "" {
-		modeHCL = fmt.Sprintf("mode       = %q\n", mode)
+		modeHCL = fmt.Sprintf("mode       = %q", mode)
 	}
 	return hcl + fmt.Sprintf(`
 resource "betterado_team_members" "team_members" {
   project_id = betterado_team.team.project_id
   team_id    = betterado_team.team.id
-  %s  members = [
+  %s
+  members = [
     %s
   ]
 }
