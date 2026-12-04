@@ -33,8 +33,10 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 
 	first := hclSvcEpKubernetesAzure(name, "first description", "test-ns", true, "00000000-0000-0000-0000-00000000000a")
 	second := hclSvcEpKubernetesAzure(updatedName, "second description", "test-ns", true, "00000000-0000-0000-0000-00000000000a")
-	// The data sources join in a later step: the service's name index lags a rename.
-	secondWithData := second + hclSvcEpKubernetesDataSources()
+	// Only the by-ID data source here: while the service tries to reach the
+	// (non-existent) cluster the endpoint is not ready, and a lookup by name
+	// does not list it. The other tests cover the lookup by name.
+	secondWithData := second + hclSvcEpKubernetesDataSourceByID()
 	third := hclSvcEpKubernetesAzure(updatedName, "second description", "other-ns", false, "00000000-0000-0000-0000-00000000000b")
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -93,7 +95,6 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.namespace", "test-ns"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.cluster_name", "example-cluster"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000a"),
-					resource.TestCheckResourceAttrPair(svcEpKubernetesByNm, "service_endpoint_id", svcEpKubernetesNode, "id"),
 				),
 			},
 			{Config: secondWithData, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -440,15 +441,19 @@ resource "betterado_serviceendpoint_kubernetes" "test" {
 }
 
 func hclSvcEpKubernetesDataSources() string {
+	return hclSvcEpKubernetesDataSourceByID() + `
+data "betterado_serviceendpoint_kubernetes" "by_name" {
+  project_id            = data.betterado_project.test.name
+  service_endpoint_name = betterado_serviceendpoint_kubernetes.test.service_endpoint_name
+}
+`
+}
+
+func hclSvcEpKubernetesDataSourceByID() string {
 	return `
 data "betterado_serviceendpoint_kubernetes" "by_id" {
   project_id          = betterado_serviceendpoint_kubernetes.test.project_id
   service_endpoint_id = betterado_serviceendpoint_kubernetes.test.id
-}
-
-data "betterado_serviceendpoint_kubernetes" "by_name" {
-  project_id            = data.betterado_project.test.name
-  service_endpoint_name = betterado_serviceendpoint_kubernetes.test.service_endpoint_name
 }
 `
 }
