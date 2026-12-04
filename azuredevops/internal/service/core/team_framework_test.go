@@ -4,8 +4,10 @@ package core
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -203,6 +205,9 @@ func pathRoot(name string) path.Path { return path.Root(name) }
 
 func pathExprRoot(name string) path.Expression { return path.MatchRoot(name) }
 
+// teamMatchesWant reports whether the service shows every value the caller wrote.
+func teamMatchesWant(got, want teamModel) bool { return len(teamMismatches(got, want)) == 0 }
+
 func TestTeamMatchesWant(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -229,4 +234,130 @@ func TestTeamMatchesWant(t *testing.T) {
 	assert.False(t, teamMatchesWant(got, teamModel{Description: types.StringValue("other")}), "stale description")
 	assert.False(t, teamMatchesWant(got, teamModel{Members: set("m1")}), "a removed member still listed")
 	assert.False(t, teamMatchesWant(got, teamModel{Administrators: set("a", "b")}), "an added administrator not yet listed")
+}
+
+// fakeTeamReader returns a team reader that serves reads in order: the last
+// entry repeats once the list runs out. It counts the reads.
+func fakeTeamReader(reads []teamModel, calls *int) teamReader {
+	return func(_ context.Context, model *teamModel) error {
+		i := *calls
+		if i >= len(reads) {
+			i = len(reads) - 1
+		}
+		*calls++
+		model.Name = reads[i].Name
+		model.Description = reads[i].Description
+		model.Administrators = reads[i].Administrators
+		model.Members = reads[i].Members
+		model.Descriptor = reads[i].Descriptor
+		return nil
+	}
+}
+
+var fastTeamConverge = teamConvergeConfig{timeout: 200 * time.Millisecond, interval: 5 * time.Millisecond, stableReads: 2}
+
+func teamStringSet(t *testing.T, values ...string) types.Set {
+	t.Helper()
+	s, diags := types.SetValueFrom(context.Background(), types.StringType, values)
+	require.False(t, diags.HasError())
+	return s
+}
+
+func TestTeamWrittenFromResponse(t *testing.T) {
+	t.Parallel()
+	plan := teamModel{Name: types.StringValue("new"), Description: types.StringUnknown()}
+	strPtr := func(s string) *string { return &s }
+
+	got := teamWrittenFromResponse(&adocore.WebApiTeam{Name: strPtr("new"), Description: strPtr("server default")}, true, true, plan)
+	assert.Equal(t, "new", got.Name.ValueString())
+	assert.Equal(t, "server default", got.Description.ValueString(), "an unknown description takes the service's value")
+
+	got = teamWrittenFromResponse(&adocore.WebApiTeam{Name: strPtr("new")}, true, true, plan)
+	assert.Equal(t, "", got.Description.ValueString(), "an omitted description is the empty string")
+
+	known := teamModel{Name: types.StringValue("new"), Description: types.StringValue("kept")}
+	got = teamWrittenFromResponse(&adocore.WebApiTeam{Name: strPtr("new")}, true, true, known)
+	assert.Equal(t, "kept", got.Description.ValueString(), "a response silent about a known description is not a contradiction")
+
+	got = teamWrittenFromResponse(&adocore.WebApiTeam{Name: strPtr("other"), Description: strPtr("other")}, false, false, known)
+	assert.Equal(t, "new", got.Name.ValueString(), "a field the call did not carry keeps the plan")
+	assert.Equal(t, "kept", got.Description.ValueString())
+}
+
+// A rename read straight back can return the old name. State must hold the
+// name the update's own response reported, however long the read stays stale.
+func TestSettleTeamAfterWrite_NameComesFromTheWriteResponseNotTheRead(t *testing.T) {
+	t.Parallel()
+	stale := teamModel{Name: types.StringValue("old"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m")}
+	want := teamModel{Name: types.StringValue("new"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m")}
+	written := teamWritten{Name: types.StringValue("new"), Description: types.StringValue("d")}
+
+	for _, reads := range [][]teamModel{{stale, stale, want}, {stale}} {
+		calls := 0
+		model := teamModel{ID: types.StringValue("id")}
+		err := settleTeamAfterWrite(context.Background(), &model, written, want, fakeTeamReader(reads, &calls), fastTeamConverge)
+		require.NoError(t, err)
+		assert.Equal(t, "new", model.Name.ValueString())
+		assert.Equal(t, "id", model.ID.ValueString(), "attributes the read does not touch survive")
+	}
+}
+
+func TestSettleTeamAfterWrite_WaitsForMembersTheServiceLags(t *testing.T) {
+	t.Parallel()
+	lagging := teamModel{Name: types.StringValue("n"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m1")}
+	caught := teamModel{Name: types.StringValue("n"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m1", "m2")}
+	want := caught
+	written := teamWritten{Name: types.StringValue("n"), Description: types.StringValue("d")}
+
+	calls := 0
+	model := teamModel{}
+	err := settleTeamAfterWrite(context.Background(), &model, written, want, fakeTeamReader([]teamModel{lagging, lagging, caught}, &calls), fastTeamConverge)
+	require.NoError(t, err)
+	assert.True(t, model.Members.Equal(caught.Members), "state holds the converged members")
+	assert.GreaterOrEqual(t, calls, 4, "two stable matching reads were required after the lag")
+}
+
+func TestSettleTeamAfterWrite_TimesOutWithAClearError(t *testing.T) {
+	t.Parallel()
+	lagging := teamModel{Name: types.StringValue("n"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m1")}
+	want := teamModel{Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m1", "m2")}
+
+	calls := 0
+	err := settleTeamAfterWrite(context.Background(), &teamModel{}, teamWritten{}, want, fakeTeamReader([]teamModel{lagging}, &calls), fastTeamConverge)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "members")
+	assert.NotContains(t, err.Error(), "administrators")
+	assert.Contains(t, err.Error(), "after waiting")
+}
+
+func TestSettleTeamAfterWrite_StopsWhenTheContextEnds(t *testing.T) {
+	t.Parallel()
+	lagging := teamModel{Members: teamStringSet(t, "m1")}
+	want := teamModel{Members: teamStringSet(t, "m1", "m2")}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	calls := 0
+	cfg := teamConvergeConfig{timeout: time.Hour, interval: time.Minute, stableReads: 2}
+	err := settleTeamAfterWrite(ctx, &teamModel{}, teamWritten{}, want, fakeTeamReader([]teamModel{lagging}, &calls), cfg)
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
+func TestSettleTeamAfterWrite_ReadErrorIsReturned(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("boom")
+	read := func(context.Context, *teamModel) error { return boom }
+	err := settleTeamAfterWrite(context.Background(), &teamModel{}, teamWritten{}, teamModel{}, read, fastTeamConverge)
+	assert.ErrorIs(t, err, boom)
+}
+
+func TestSettleTeamAfterWrite_NothingToCompareReadsOnce(t *testing.T) {
+	t.Parallel()
+	read := teamModel{Name: types.StringValue("n"), Description: types.StringValue("d"), Administrators: teamStringSet(t, "a"), Members: teamStringSet(t, "m")}
+	want := teamModel{Administrators: types.SetUnknown(types.StringType), Members: types.SetNull(types.StringType)}
+
+	calls := 0
+	require.NoError(t, settleTeamAfterWrite(context.Background(), &teamModel{}, teamWritten{}, want, fakeTeamReader([]teamModel{read}, &calls), fastTeamConverge))
+	assert.Equal(t, 1, calls)
 }

@@ -243,7 +243,8 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 		}
 	}
 
-	if err := r.readTeamConverged(ctx, &model, planned); err != nil {
+	written := teamWrittenFromResponse(team, true, true, planned)
+	if err := r.settleTeam(ctx, &model, written, planned); err != nil {
 		resp.Diagnostics.AddError("reading team after create", err.Error())
 		return
 	}
@@ -282,13 +283,15 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 
 	teamData := adocore.WebApiTeam{}
 	needsUpdate := false
+	renamed := !plan.Name.Equal(state.Name)
+	redescribed := !plan.Description.Equal(state.Description)
 
-	if !plan.Name.Equal(state.Name) {
+	if renamed {
 		name := plan.Name.ValueString()
 		teamData.Name = &name
 		needsUpdate = true
 	}
-	if !plan.Description.Equal(state.Description) {
+	if redescribed {
 		desc := plan.Description.ValueString()
 		teamData.Description = &desc
 		needsUpdate = true
@@ -336,7 +339,11 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		}
 	}
 
-	if err := r.readTeamConverged(ctx, &plan, plan); err != nil {
+	written := teamWrittenFromResponse(team, renamed, redescribed, plan)
+	if !needsUpdate {
+		written = teamWritten{Name: plan.Name, Description: plan.Description}
+	}
+	if err := r.settleTeam(ctx, &plan, written, plan); err != nil {
 		resp.Diagnostics.AddError("reading team after update", err.Error())
 		return
 	}
