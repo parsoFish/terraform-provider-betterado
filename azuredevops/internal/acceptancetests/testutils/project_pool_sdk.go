@@ -66,8 +66,9 @@ func (a *sdkPoolAPI) Restore(ctx context.Context, id uuid.UUID, name string) err
 func (a *sdkPoolAPI) Get(ctx context.Context, id uuid.UUID) (*poolProjectInfo, error) {
 	identifier := id.String()
 	project, err := a.client.CoreClient.GetProject(ctx, core.GetProjectArgs{
-		ProjectId:           &identifier,
-		IncludeCapabilities: converter.Bool(false),
+		ProjectId: &identifier,
+		// capabilities are requested because the service omits the default team without them
+		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),
 	})
 	if err != nil {
