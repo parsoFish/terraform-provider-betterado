@@ -136,63 +136,6 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 				Default:     defaultBool(false),
 				Description: "Boolean that indicate if this variable group is shared by all pipelines of this project.",
 			},
-			// variable is a ListNestedAttribute (not Set) so that:
-			//   1. HCL syntax is unchanged: variable = [{ name = "..." ... }]
-			//   2. List uses positional indexing which avoids the set-hash bug where
-			//      Default values applied to nested sensitive attributes change the
-			//      element hash mid-transform, causing sibling defaults to fail and
-			//      producing "inconsistent values for sensitive attribute" errors.
-			// Elements are returned sorted by name to give a stable canonical ordering.
-			"variable": schema.ListNestedAttribute{
-				Required:    true,
-				Description: "One or more variable blocks as documented below.",
-				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"name": schema.StringAttribute{
-							Required:    true,
-							Description: "The key or name of the variable.",
-						},
-						"value": schema.StringAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     defaultString(""),
-							Description: "The value of the variable.",
-						},
-						"secret_value": schema.StringAttribute{
-							Optional:    true,
-							Computed:    true,
-							Sensitive:   true,
-							Default:     defaultString(""),
-							Description: "The secret value of the variable. Used when `is_secret` is `true`.",
-						},
-						"is_secret": schema.BoolAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     defaultBool(false),
-							Description: "If `true`, the variable will be treated as a secret.",
-						},
-						"is_read_only": schema.BoolAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     defaultBool(false),
-							Description: "If `true`, the variable cannot be changed at pipeline runtime.",
-						},
-						"content_type": schema.StringAttribute{
-							Computed:    true,
-							Description: "The content type of the variable (for key vault variables).",
-						},
-						"enabled": schema.BoolAttribute{
-							Computed:    true,
-							Description: "Whether the variable is enabled (for key vault variables).",
-						},
-						"expires": schema.StringAttribute{
-							Computed:    true,
-							Description: "The expiry date of the variable (for key vault variables).",
-						},
-					},
-				},
-			},
 			"key_vault": schema.ListNestedAttribute{
 				Optional:    true,
 				Description: "A key_vault block as documented below.",
@@ -248,6 +191,65 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 			"modified_on": schema.StringAttribute{
 				Computed:    true,
 				Description: "The time the variable group was last modified (RFC 3339).",
+			},
+		},
+		Blocks: map[string]schema.Block{
+			// variable is a ListNestedBlock (not a Set) so that:
+			//   1. the HCL is the block syntax the SDKv2 resource took and the docs show:
+			//      variable { name = "..." ... }; the stored state is the same list of objects;
+			//   2. the list uses positional indexing, which avoids the set-hash bug where
+			//      Default values applied to nested sensitive attributes change the
+			//      element hash mid-transform, causing sibling defaults to fail and
+			//      producing "inconsistent values for sensitive attribute" errors.
+			// Elements are returned sorted by name to give a stable canonical ordering.
+			"variable": schema.ListNestedBlock{
+				Description: "One or more variable blocks as documented below.",
+				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+				NestedObject: schema.NestedBlockObject{
+					Attributes: map[string]schema.Attribute{
+						"name": schema.StringAttribute{
+							Required:    true,
+							Description: "The key or name of the variable.",
+						},
+						"value": schema.StringAttribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     defaultString(""),
+							Description: "The value of the variable.",
+						},
+						"secret_value": schema.StringAttribute{
+							Optional:    true,
+							Computed:    true,
+							Sensitive:   true,
+							Default:     defaultString(""),
+							Description: "The secret value of the variable. Used when `is_secret` is `true`.",
+						},
+						"is_secret": schema.BoolAttribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     defaultBool(false),
+							Description: "If `true`, the variable will be treated as a secret.",
+						},
+						"is_read_only": schema.BoolAttribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     defaultBool(false),
+							Description: "If `true`, the variable cannot be changed at pipeline runtime.",
+						},
+						"content_type": schema.StringAttribute{
+							Computed:    true,
+							Description: "The content type of the variable (for key vault variables).",
+						},
+						"enabled": schema.BoolAttribute{
+							Computed:    true,
+							Description: "Whether the variable is enabled (for key vault variables).",
+						},
+						"expires": schema.StringAttribute{
+							Computed:    true,
+							Description: "The expiry date of the variable (for key vault variables).",
+						},
+					},
+				},
 			},
 		},
 	}
