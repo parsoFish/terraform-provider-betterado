@@ -157,7 +157,13 @@ func TestAccBuildDefinition_Framework_classicJobs(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "jobs.0.steps.0.display_name", "Say goodbye"),
 					resource.TestCheckResourceAttr(tfNode, "jobs.0.steps.0.enabled", "false"),
 					resource.TestCheckResourceAttr(tfNode, "jobs.0.steps.0.inputs.script", "echo goodbye"),
-					resource.TestCheckResourceAttr(tfNode, "jobs.1.target.0.server_execution_options_type", "None"),
+					// The Gate job of the updated configuration: a job variable, and a server job that is
+					// Multi-Configuration over it. The addresses are held by
+					// TestFlattenJobs_UpdatedClassicJobsAddressesTheAcceptanceTestAsserts.
+					resource.TestCheckResourceAttr(tfNode, "jobs.1.variables.Matrix.value", "a"),
+					resource.TestCheckResourceAttr(tfNode, "jobs.1.target.0.server_execution_options_type", "Multi-Configuration"),
+					resource.TestCheckResourceAttr(tfNode, "jobs.1.target.0.execution_options.0.type", "Multi-Configuration"),
+					resource.TestCheckResourceAttr(tfNode, "jobs.1.target.0.execution_options.0.multipliers", "Matrix"),
 				),
 			},
 			{
