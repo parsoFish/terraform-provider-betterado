@@ -1,3 +1,5 @@
+//go:build (all || data_serviceendpoint_bitbucket) && !exclude_data_serviceendpoint_bitbucket
+
 package acceptancetests
 
 import (
@@ -22,6 +24,8 @@ func TestAccServiceEndpointBitbucketDataSource_withID(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttrSet(tfNode, "service_endpoint_id"),
+					resource.TestCheckResourceAttr(tfNode, "username", "username"),
+					resource.TestCheckResourceAttr(tfNode, "description", "Managed by Terraform"),
 				),
 			},
 		},
@@ -42,6 +46,8 @@ func TestAccServiceEndpointBitbucketDataSource_withName(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttrSet(tfNode, "service_endpoint_id"),
+					resource.TestCheckResourceAttr(tfNode, "username", "username"),
+					resource.TestCheckResourceAttr(tfNode, "description", "Managed by Terraform"),
 				),
 			},
 		},
