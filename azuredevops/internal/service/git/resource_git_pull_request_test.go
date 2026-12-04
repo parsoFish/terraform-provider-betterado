@@ -890,8 +890,6 @@ func TestGitPullRequestReflects(t *testing.T) {
 	got.Status = &abandoned
 	assert.False(t, gitPullRequestReflects(got, &git.GitPullRequest{Status: &abandoned}), "a closed pull request shows its close date")
 	got.ClosedDate = &azuredevops.Time{Time: time.Now()}
-	assert.False(t, gitPullRequestReflects(got, &git.GitPullRequest{Status: &abandoned}), "and who closed it")
-	got.ClosedBy = gitPullRequestTestIdentityRef(gitPullRequestTestIdentity, "closer")
 	assert.True(t, gitPullRequestReflects(got, &git.GitPullRequest{Status: &abandoned}))
 
 	on := &git.GitPullRequest{AutoCompleteSetBy: gitPullRequestAutoCompleteBy(gitPullRequestTestIdentity)}

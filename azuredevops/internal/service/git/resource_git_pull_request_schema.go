@@ -234,7 +234,7 @@ func (r *gitPullRequestResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Description:   "When the pull request was created (RFC 3339).",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
-			"closed_by":   gitPullRequestIdentitySchema("The identity that closed (abandoned or completed) the pull request.", false),
+			"closed_by":   gitPullRequestIdentitySchema("The identity that closed the pull request. The service reports it for a completed pull request, not for an abandoned one.", false),
 			"closed_date": schema.StringAttribute{Computed: true, Description: "When the pull request was closed (RFC 3339); null while it is active."},
 			"commit_ids": schema.ListAttribute{
 				Computed:    true,

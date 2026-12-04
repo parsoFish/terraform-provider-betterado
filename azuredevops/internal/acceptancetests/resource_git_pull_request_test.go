@@ -112,14 +112,11 @@ func TestAccGitPullRequest_basic(t *testing.T) {
   status = "abandoned"
 `),
 				Check: resource.ComposeTestCheckFunc(
-					captureGitPullRequestEvidence(),
 					resource.TestCheckResourceAttr(gitPullRequestNode, "status", "abandoned"),
-					resource.TestCheckResourceAttrSet(gitPullRequestNode, "closed_by.id"),
-					resource.TestCheckResourceAttrSet(gitPullRequestNode, "closed_by.unique_name"),
 					resource.TestCheckResourceAttrSet(gitPullRequestNode, "closed_date"),
 					checkGitPullRequestLive(func(pr *git.GitPullRequest) error {
-						if *pr.Status != git.PullRequestStatusValues.Abandoned || pr.ClosedBy == nil || pr.ClosedDate == nil {
-							return fmt.Errorf("live pull request is not abandoned: status=%v closedBy=%v closedDate=%v", *pr.Status, pr.ClosedBy, pr.ClosedDate)
+						if *pr.Status != git.PullRequestStatusValues.Abandoned || pr.ClosedDate == nil {
+							return fmt.Errorf("live pull request is not abandoned: status=%v closedDate=%v", *pr.Status, pr.ClosedDate)
 						}
 						return nil
 					}),
