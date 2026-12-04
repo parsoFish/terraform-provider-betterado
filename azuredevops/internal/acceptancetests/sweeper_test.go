@@ -24,11 +24,12 @@ func TestMain(m *testing.M) {
 }
 
 // fixtureProjectNameRE matches the names testutils.GenerateResourceName produces
-// ("test-acc-" + 10 lowercase-alphanum). Acceptance fixtures also surface under an
+// ("test-acc-" + 10 lowercase-alphanum, with an optional run tag of 1-8 lowercase
+// alphanumerics before the random part). Acceptance fixtures also surface under an
 // "AccTest" prefix, so the sweeper reaps both. keepProjects is a belt-and-suspenders
 // allowlist of real projects that must never be touched even if a name pattern ever
 // widens to overlap one.
-var fixtureProjectNameRE = regexp.MustCompile(`^test-acc-[a-z0-9]{10}$`)
+var fixtureProjectNameRE = regexp.MustCompile(`^test-acc-([a-z0-9]{1,8}-)?[a-z0-9]{10}$`)
 
 var keepProjects = map[string]bool{
 	"DPLife":         true,

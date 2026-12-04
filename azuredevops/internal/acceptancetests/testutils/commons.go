@@ -3,6 +3,7 @@ package testutils
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -100,9 +101,32 @@ func PreCheck(t *testing.T, additionalEnvVars *[]string) {
 	}
 }
 
-// GenerateResourceName generates a random name with a constant prefix, useful for acceptance tests
+// RunTagEnvVar names an optional environment variable holding a short tag that is
+// placed in every generated fixture name ("test-acc-<tag>-<random>"). Concurrent
+// acceptance runs against one organisation each set their own tag, so a run can
+// find, and remove, exactly the fixtures it left behind.
+const RunTagEnvVar = "AZDO_TEST_RUN_TAG"
+
+// fixtureNamePrefix is the constant prefix of every generated fixture name.
+const fixtureNamePrefix = "test-acc-"
+
+// runTagRE bounds the tag so tagged names stay short and unambiguous.
+var runTagRE = regexp.MustCompile(`^[a-z0-9]{1,8}$`)
+
+// GenerateResourceName generates a random name with a constant prefix, useful for
+// acceptance tests. When RunTagEnvVar is set the tag follows the prefix; a tag that
+// is not 1-8 lowercase alphanumerics is a setup error and panics rather than
+// producing names no cleanup would recognise.
 func GenerateResourceName() string {
-	return "test-acc-" + acctest.RandStringFromCharSet(10, acctest.CharSetAlphaNum)
+	random := acctest.RandStringFromCharSet(10, acctest.CharSetAlphaNum)
+	tag := os.Getenv(RunTagEnvVar)
+	if tag == "" {
+		return fixtureNamePrefix + random
+	}
+	if !runTagRE.MatchString(tag) {
+		panic(fmt.Sprintf("%s must be 1-8 lowercase letters or digits, got %q", RunTagEnvVar, tag))
+	}
+	return fixtureNamePrefix + tag + "-" + random
 }
 
 // CheckNestedKeyExistsWithValue checks if a property exists with a certain value in an instance state
