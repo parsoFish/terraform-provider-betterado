@@ -196,6 +196,11 @@ func TestUnitTaskGroup_Create_RecordsTheCommentWithAFollowUpUpdate(t *testing.T)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	assert.Equal(t, "first revision", *sent.Comment)
+	require.NotNil(t, sent.Version, "the plan left version unknown: the follow-up carries the created group's")
+	assert.Equal(t, 1, *sent.Version.Major)
+	require.NotNil(t, sent.RunsOn)
+	assert.Equal(t, []string{"Agent"}, *sent.RunsOn)
+	require.NotNil(t, sent.Tasks)
 	assert.Equal(t, 1, *sent.Revision, "the follow-up update targets the revision just created")
 	assert.Equal(t, id, *sent.Id)
 	assert.Equal(t, "first revision", got.Comment.ValueString())
@@ -306,6 +311,35 @@ func TestUnitTaskGroup_Update_SendsCommentAndBuildsStateFromTheResponse(t *testi
 	assert.Equal(t, "why it changed", got.Comment.ValueString())
 	assert.Equal(t, "changed", got.Description.ValueString())
 	assert.Equal(t, int64(2), got.Revision.ValueInt64())
+}
+
+// A plan that leaves version, input and runs_on unknown must not drop them from the group.
+func TestUnitTaskGroup_Update_UnknownListsKeepTheStoredValues(t *testing.T) {
+	h := newTaskGroupParityHarness(t)
+	id := uuid.New()
+	prior := taskGroupParityPrior(t, h, id, "tg5b")
+	plan := prior
+	plan.Description = types.StringValue("changed")
+	plan.Version = types.ListUnknown(types.ObjectType{AttrTypes: versionAttrTypes()})
+	plan.Input = types.ListUnknown(types.ObjectType{AttrTypes: inputAttrTypes()})
+	plan.RunsOn = types.ListUnknown(types.StringType)
+
+	var sent *taskagent.TaskGroupUpdateParameter
+	h.mock.EXPECT().UpdateTaskGroup(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, a taskagent.UpdateTaskGroupArgs) (*taskagent.TaskGroup, error) {
+			sent = a.TaskGroup
+			return taskGroupParityAPI(id, "tg5b", 2), nil
+		},
+	)
+	resp := &resource.UpdateResponse{State: h.state(t, prior)}
+	h.r.Update(context.Background(), resource.UpdateRequest{Plan: h.plan(t, plan), State: h.state(t, prior)}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	require.NotNil(t, sent.Version)
+	assert.Equal(t, 1, *sent.Version.Major)
+	require.NotNil(t, sent.RunsOn)
+	assert.Equal(t, []string{"Agent"}, *sent.RunsOn)
+	require.NotNil(t, sent.Inputs, "an empty input list is sent as an empty list, not left out")
 }
 
 func TestUnitTaskGroup_Update_UnsetCommentIsNotSent(t *testing.T) {

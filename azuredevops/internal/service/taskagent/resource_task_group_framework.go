@@ -256,7 +256,11 @@ func (r *TaskGroupResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	updateParam, diags := expandTaskGroupFrameworkUpdate(ctx, &plan)
+	// The create call has no comment, and the plan may leave version, input and
+	// runs_on unknown: the follow-up update is built from the group as created.
+	followUp := model
+	followUp.Comment = plan.Comment
+	updateParam, diags := expandTaskGroupFrameworkUpdate(ctx, &followUp)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -326,6 +330,19 @@ func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 	projectID := plan.ProjectID.ValueString()
+
+	// version, input and runs_on are Optional and Computed: when the
+	// configuration omits them the plan may leave them unknown, and an update
+	// that left them out would drop them from the group.
+	if plan.Version.IsUnknown() {
+		plan.Version = stateModel.Version
+	}
+	if plan.Input.IsUnknown() {
+		plan.Input = stateModel.Input
+	}
+	if plan.RunsOn.IsUnknown() {
+		plan.RunsOn = stateModel.RunsOn
+	}
 
 	updateParam, diags := expandTaskGroupFrameworkUpdate(ctx, &plan)
 	resp.Diagnostics.Append(diags...)

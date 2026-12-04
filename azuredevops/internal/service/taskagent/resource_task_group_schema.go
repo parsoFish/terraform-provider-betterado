@@ -5,6 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -62,9 +63,10 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Default:  defaultString(""),
 			},
 			"runs_on": schema.ListAttribute{
-				ElementType: types.StringType,
-				Optional:    true,
-				Computed:    true,
+				ElementType:   types.StringType,
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 			},
 			// ── Computed ──────────────────────────────────────────────────
 			"revision": schema.Int64Attribute{
@@ -164,8 +166,9 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			// ── Nested: version ───────────────────────────────────────────
 			"version": schema.ListNestedAttribute{
-				Optional: true,
-				Computed: true,
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"major": schema.Int64Attribute{Required: true},
@@ -181,8 +184,9 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			// ── Nested: input ─────────────────────────────────────────────
 			"input": schema.ListNestedAttribute{
-				Optional: true,
-				Computed: true,
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"name": schema.StringAttribute{
