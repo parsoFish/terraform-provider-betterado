@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	schemavalidator "github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -22,77 +23,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// ── Plan modifier helpers ─────────────────────────────────────────────────────
-
-// groupRequiresReplaceModifier marks a string attribute for replacement when
-// its value changes (equivalent to ForceNew in SDKv2).
-type groupRequiresReplaceModifier struct{}
-
-func groupRequiresReplace() planmodifier.String { return groupRequiresReplaceModifier{} }
-func (m groupRequiresReplaceModifier) Description(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m groupRequiresReplaceModifier) MarkdownDescription(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m groupRequiresReplaceModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if req.StateValue.IsNull() {
-		return
-	}
-	if req.PlanValue.Equal(req.StateValue) {
-		return
-	}
-	resp.RequiresReplace = true
-}
-
-// groupUseStateForUnknownModifier copies the prior state string value when the
-// plan value is unknown (prevents perpetual diffs for computed-only attributes).
-type groupUseStateForUnknownModifier struct{}
-
-func groupUseStateForUnknown() planmodifier.String { return groupUseStateForUnknownModifier{} }
-func (m groupUseStateForUnknownModifier) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m groupUseStateForUnknownModifier) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m groupUseStateForUnknownModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-// groupSetUseStateForUnknownModifier copies the prior state set value when the
-// plan value is unknown.
-type groupSetUseStateForUnknownModifier struct{}
-
-func groupSetUseStateForUnknown() planmodifier.Set { return groupSetUseStateForUnknownModifier{} }
-func (m groupSetUseStateForUnknownModifier) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m groupSetUseStateForUnknownModifier) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m groupSetUseStateForUnknownModifier) PlanModifySet(_ context.Context, req planmodifier.SetRequest, resp *planmodifier.SetResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
 // ── Resource struct ───────────────────────────────────────────────────────────
 
 // compile-time interface checks
@@ -100,6 +30,7 @@ var (
 	_ resource.Resource                     = (*GroupResource)(nil)
 	_ resource.ResourceWithConfigure        = (*GroupResource)(nil)
 	_ resource.ResourceWithConfigValidators = (*GroupResource)(nil)
+	_ resource.ResourceWithImportState      = (*GroupResource)(nil)
 )
 
 // GroupResource is the terraform-plugin-framework implementation of betterado_group.
@@ -129,6 +60,9 @@ type groupResourceModel struct {
 	PrincipalName types.String `tfsdk:"principal_name"`
 	Descriptor    types.String `tfsdk:"descriptor"`
 	GroupID       types.String `tfsdk:"group_id"`
+	// MemberOf holds the descriptors of the groups this group is a direct member of.
+	MemberOf  types.Set  `tfsdk:"member_of"`
+	IsDeleted types.Bool `tfsdk:"is_deleted"`
 }
 
 // Metadata sets the type name for the resource.
@@ -153,6 +87,7 @@ func (r *GroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 				Validators: []schemavalidator.String{
 					stringvalidator.LengthAtLeast(1),
+					uuidString(),
 				},
 				Description: "The GUID (UUID) of the project that the group is scoped to. If not set, the group is global.",
 			},
@@ -222,12 +157,40 @@ func (r *GroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Description: "The principal name of the group.",
 			},
 			"descriptor": schema.StringAttribute{
-				Computed:    true,
-				Description: "The descriptor is the primary way to reference the graph subject while the system is running.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					groupUseStateForUnknown(),
+					groupRequiresReplace(),
+				},
+				Validators: []schemavalidator.String{
+					groupDescriptor(),
+				},
+				Description: "The descriptor is the primary way to reference the graph subject while the system is running. It is assigned by the service; set it only to create the group under a descriptor you choose (vssgp. followed by the base64url encoding of a group SID), and changing it replaces the group.",
 			},
 			"group_id": schema.StringAttribute{
-				Computed:    true,
-				Description: "The unique identifier for the group (storage key UUID).",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					groupUseStateForUnknown(),
+					groupRequiresReplace(),
+				},
+				Validators: []schemavalidator.String{
+					uuidString(),
+				},
+				Description: "The unique identifier for the group (storage key UUID). When set, the group is created with this storage key; changing it replaces the group.",
+			},
+			"member_of": schema.SetAttribute{
+				ElementType: types.StringType,
+				Optional:    true,
+				Description: "A set of descriptors of groups this group is a direct member of. The group joins them when it is created and the set is reconciled on update. Only the listed groups are managed: memberships the service adds on its own (such as Project Valid Users) and memberships managed by betterado_group_membership are left alone, and a group is not imported with a member_of.",
+			},
+			"is_deleted": schema.BoolAttribute{
+				Computed: true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+				Description: "Whether the group has been deleted. A deleted group is removed from state on refresh, so this is false for every managed group.",
 			},
 		},
 	}
@@ -300,6 +263,17 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 		scopeDescriptor = desc.Value
 	}
 
+	storageKey, diags := groupStorageKeyFromPlan(plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	parents, diags := groupMemberOfFromPlan(ctx, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	var grp *graph.GraphGroup
 
 	switch {
@@ -310,10 +284,13 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 		}
 		g, err := r.client.GraphClient.CreateGroupVsts(r.client.Ctx, graph.CreateGroupVstsArgs{
 			CreationContext: &graph.GraphGroupVstsCreationContext{
+				StorageKey:  storageKey,
 				DisplayName: converter.String(plan.DisplayName.ValueString()),
 				Description: converter.String(description),
+				Descriptor:  knownString(plan.Descriptor),
 			},
-			ScopeDescriptor: scopeDescriptor,
+			ScopeDescriptor:  scopeDescriptor,
+			GroupDescriptors: parents,
 		})
 		if err != nil {
 			resp.Diagnostics.AddError("Failed to create group by display name", err.Error())
@@ -324,9 +301,11 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 	case !plan.OriginID.IsNull() && !plan.OriginID.IsUnknown() && plan.OriginID.ValueString() != "":
 		g, err := r.client.GraphClient.CreateGroupOriginId(r.client.Ctx, graph.CreateGroupOriginIdArgs{
 			CreationContext: &graph.GraphGroupOriginIdCreationContext{
-				OriginId: converter.String(plan.OriginID.ValueString()),
+				StorageKey: storageKey,
+				OriginId:   converter.String(plan.OriginID.ValueString()),
 			},
-			ScopeDescriptor: scopeDescriptor,
+			ScopeDescriptor:  scopeDescriptor,
+			GroupDescriptors: parents,
 		})
 		if err != nil {
 			resp.Diagnostics.AddError("Failed to create group by origin_id", err.Error())
@@ -337,9 +316,11 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 	case !plan.Mail.IsNull() && !plan.Mail.IsUnknown() && plan.Mail.ValueString() != "":
 		g, err := r.client.GraphClient.CreateGroupMailAddress(r.client.Ctx, graph.CreateGroupMailAddressArgs{
 			CreationContext: &graph.GraphGroupMailAddressCreationContext{
+				StorageKey:  storageKey,
 				MailAddress: converter.String(plan.Mail.ValueString()),
 			},
-			ScopeDescriptor: scopeDescriptor,
+			ScopeDescriptor:  scopeDescriptor,
+			GroupDescriptors: parents,
 		})
 		if err != nil {
 			resp.Diagnostics.AddError("Failed to create group by mail", err.Error())
@@ -369,9 +350,14 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 
 	// Read back the group and set state.
-	newState, stateDiags := r.readGroupIntoModel(*grp.Descriptor, plan)
+	newState, stateDiags := r.readConverged(ctx, *grp.Descriptor, plan, false)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
+		// The group exists: keep it in state (tainted) so a failed convergence does
+		// not orphan it. A failed read returns an empty model and sets nothing.
+		if !newState.Descriptor.IsNull() {
+			resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
+		}
 		return
 	}
 
@@ -414,6 +400,11 @@ func (r *GroupResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
 }
 
+// ImportState adopts an existing group; the import id is the group descriptor.
+func (r *GroupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
 // Update updates the group in ADO.
 func (r *GroupResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state groupResourceModel
@@ -426,9 +417,15 @@ func (r *GroupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	descriptor := state.ID.ValueString()
 
 	// Update display_name / description if changed.
-	if !plan.DisplayName.Equal(state.DisplayName) || !plan.Description.Equal(state.Description) {
-		if err := r.patchGroup(descriptor, plan); err != nil {
-			resp.Diagnostics.AddError("Failed to update group", err.Error())
+	if err := r.patchGroup(descriptor, plan, state); err != nil {
+		resp.Diagnostics.AddError("Failed to update group", err.Error())
+		return
+	}
+
+	// Update parent groups if changed.
+	if !plan.MemberOf.Equal(state.MemberOf) {
+		if err := r.updateMemberOf(ctx, descriptor, plan.MemberOf, state.MemberOf); err != nil {
+			resp.Diagnostics.AddError("Failed to update member_of", err.Error())
 			return
 		}
 	}
@@ -466,7 +463,7 @@ func (r *GroupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 
 	// Read back and set state.
-	newState, stateDiags := r.readGroupIntoModel(descriptor, plan)
+	newState, stateDiags := r.readConverged(ctx, descriptor, plan, plan.Description.IsNull() && !state.Description.IsNull())
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -531,14 +528,28 @@ func (r *GroupResource) readGroupIntoModel(descriptor string, current groupResou
 	}
 
 	// Fetch storage key for group_id.
-	var groupID types.String
-	storageKey, skErr := r.client.GraphClient.GetStorageKey(r.client.Ctx, graph.GetStorageKeyArgs{
+	storageKey, err := r.client.GraphClient.GetStorageKey(r.client.Ctx, graph.GetStorageKeyArgs{
 		SubjectDescriptor: grp.Descriptor,
 	})
-	if skErr == nil && storageKey.Value != nil {
+	if err != nil {
+		diags.AddError("Failed to read group storage key", err.Error())
+		return groupResourceModel{}, diags
+	}
+	groupID := types.StringNull()
+	if storageKey != nil && storageKey.Value != nil {
 		groupID = types.StringValue(storageKey.Value.String())
-	} else {
-		groupID = types.StringNull()
+	}
+
+	// Read the groups this group is directly a member of.
+	parents, err := groupReadParents(descriptor, r.client)
+	if err != nil {
+		diags.AddError("Failed to read group parent memberships", err.Error())
+		return groupResourceModel{}, diags
+	}
+	memberOfSet, setDiags := managedParents(current.MemberOf, parents)
+	diags.Append(setDiags...)
+	if diags.HasError() {
+		return groupResourceModel{}, diags
 	}
 
 	// Derive scope from domain.
@@ -562,6 +573,8 @@ func (r *GroupResource) readGroupIntoModel(descriptor string, current groupResou
 		Scope:      scope,
 		GroupID:    groupID,
 		Members:    membersSet,
+		MemberOf:   memberOfSet,
+		IsDeleted:  types.BoolValue(grp.IsDeleted != nil && *grp.IsDeleted),
 	}
 
 	if grp.DisplayName != nil {
@@ -625,10 +638,12 @@ func (r *GroupResource) readGroupIntoModel(descriptor string, current groupResou
 	return m, diags
 }
 
-// patchGroup sends a JSON-patch update to change display_name / description.
-func (r *GroupResource) patchGroup(descriptor string, plan groupResourceModel) error {
+// patchGroup sends a JSON-patch update for the display_name / description that
+// differ between plan and state. A description removed from configuration is
+// sent as an empty string, the only way the API clears it.
+func (r *GroupResource) patchGroup(descriptor string, plan, state groupResourceModel) error {
 	var patchOps []webapi.JsonPatchOperation
-	if !plan.DisplayName.IsNull() && !plan.DisplayName.IsUnknown() {
+	if !plan.DisplayName.IsNull() && !plan.DisplayName.IsUnknown() && !plan.DisplayName.Equal(state.DisplayName) {
 		patchOps = append(patchOps, webapi.JsonPatchOperation{
 			Op:    &webapi.OperationValues.Replace,
 			From:  nil,
@@ -636,7 +651,7 @@ func (r *GroupResource) patchGroup(descriptor string, plan groupResourceModel) e
 			Value: plan.DisplayName.ValueString(),
 		})
 	}
-	if !plan.Description.IsNull() && !plan.Description.IsUnknown() {
+	if !plan.Description.IsUnknown() && !plan.Description.Equal(state.Description) {
 		patchOps = append(patchOps, webapi.JsonPatchOperation{
 			Op:    &webapi.OperationValues.Replace,
 			From:  nil,
@@ -653,6 +668,97 @@ func (r *GroupResource) patchGroup(descriptor string, plan groupResourceModel) e
 		PatchDocument:   &patchOps,
 	})
 	return err
+}
+
+// updateMemberOf makes the group a direct member of exactly the planned parent
+// groups, adding and removing only the difference from state.
+func (r *GroupResource) updateMemberOf(ctx context.Context, descriptor string, plan, state types.Set) error {
+	var planParents, stateParents []string
+	if !plan.IsNull() && !plan.IsUnknown() {
+		if diags := plan.ElementsAs(ctx, &planParents, false); diags.HasError() {
+			return fmt.Errorf("reading planned member_of: %s", diags.Errors()[0].Detail())
+		}
+	}
+	if !state.IsNull() && !state.IsUnknown() {
+		if diags := state.ElementsAs(ctx, &stateParents, false); diags.HasError() {
+			return fmt.Errorf("reading prior member_of: %s", diags.Errors()[0].Detail())
+		}
+	}
+	planSet := toStringSet(planParents)
+	stateSet := toStringSet(stateParents)
+
+	var toAdd, toRemove []graph.GraphMembership
+	for _, parent := range planParents {
+		if !stateSet[parent] {
+			toAdd = append(toAdd, parentMembership(parent, descriptor))
+		}
+	}
+	for _, parent := range stateParents {
+		if !planSet[parent] {
+			toRemove = append(toRemove, parentMembership(parent, descriptor))
+		}
+	}
+	return applyMembershipUpdate(r.client, &toAdd, &toRemove)
+}
+
+// managedParents narrows the parent groups the service reports to the ones the
+// configuration manages: the service adds memberships of its own, so member_of
+// is only compared on the descriptors the user listed. It stays null when the
+// user manages none.
+func managedParents(managed types.Set, actual []string) (types.Set, diag.Diagnostics) {
+	if managed.IsNull() || managed.IsUnknown() {
+		return types.SetNull(types.StringType), nil
+	}
+	have := toStringSet(actual)
+	vals := make([]attr.Value, 0, len(managed.Elements()))
+	for _, el := range managed.Elements() {
+		if s, ok := el.(types.String); ok && have[s.ValueString()] {
+			vals = append(vals, s)
+		}
+	}
+	return types.SetValue(types.StringType, vals)
+}
+
+// parentMembership is the membership of child in the group parent.
+func parentMembership(parent, child string) graph.GraphMembership {
+	return graph.GraphMembership{ContainerDescriptor: &parent, MemberDescriptor: &child}
+}
+
+// knownString returns a pointer to v when it holds a non-empty known value.
+func knownString(v types.String) *string {
+	if v.IsNull() || v.IsUnknown() || v.ValueString() == "" {
+		return nil
+	}
+	return converter.String(v.ValueString())
+}
+
+// groupStorageKeyFromPlan parses the caller-chosen group_id, if any.
+func groupStorageKeyFromPlan(plan groupResourceModel) (*uuid.UUID, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	raw := knownString(plan.GroupID)
+	if raw == nil {
+		return nil, diags
+	}
+	key, err := uuid.Parse(*raw)
+	if err != nil {
+		diags.AddError("Invalid group_id", fmt.Sprintf("Parsing group_id: %+v", err))
+		return nil, diags
+	}
+	return &key, diags
+}
+
+// groupMemberOfFromPlan returns the parent group descriptors to join on creation.
+func groupMemberOfFromPlan(ctx context.Context, plan groupResourceModel) (*[]string, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if plan.MemberOf.IsNull() || plan.MemberOf.IsUnknown() {
+		return nil, diags
+	}
+	var parents []string
+	diags.Append(plan.MemberOf.ElementsAs(ctx, &parents, false)...)
+	if diags.HasError() || len(parents) == 0 {
+		return nil, diags
+	}
+	return &parents, diags
 }
 
 // toStringSet converts a slice to a set map for diffing.

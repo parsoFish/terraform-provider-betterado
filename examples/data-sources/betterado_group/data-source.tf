@@ -11,3 +11,12 @@ data "betterado_group" "contributors" {
 output "contributors_descriptor" {
   value = data.betterado_group.contributors.descriptor
 }
+
+# Look a group up by its descriptor, group_id or origin_id instead of its name.
+data "betterado_group" "by_descriptor" {
+  descriptor = data.betterado_group.contributors.descriptor
+}
+
+output "contributors_description" {
+  value = data.betterado_group.by_descriptor.description
+}
