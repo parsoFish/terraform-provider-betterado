@@ -535,7 +535,8 @@ resource "betterado_area_permissions" "test" {
 
 func TestAccAreaPermissionsDataSource_basic(t *testing.T) {
 	areaName := testutils.GenerateResourceName()
-	config := hclAreaPermissionsOnNode(areaName, "", `GENERIC_READ = "allow"`, `DELETE = "deny"`) + `
+	resourceOnly := hclAreaPermissionsOnNode(areaName, "", `GENERIC_READ = "allow"`, `DELETE = "deny"`)
+	config := resourceOnly + `
 data "betterado_area_permissions" "test" {
   project_id = data.betterado_project.shared.id
   path       = betterado_area_permissions.test.path
@@ -548,6 +549,12 @@ data "betterado_area_permissions" "test" {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkAreaPermissionsDestroyed,
 		Steps: []resource.TestStep{
+			// The permissions are written first: the data source is added in a later step,
+			// because the service can serve the previous ACE for a moment after a write.
+			{
+				Config: resourceOnly,
+				Check:  checkAreaPermissionsLive(areaPermissionsAccNode, map[string]string{"GENERIC_READ": "allow", "DELETE": "deny"}),
+			},
 			{
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
