@@ -28,6 +28,13 @@ func (r *servicehookWebhookTfsResource) expandModel(ctx context.Context, model s
 		"projectId": model.ProjectID.ValueString(),
 	}
 
+	if v := model.TeamID.ValueString(); v != "" {
+		publisherInputs["teamId"] = v
+	}
+	if v := model.SubscriberID.ValueString(); v != "" {
+		publisherInputs["subscriberId"] = v
+	}
+
 	var eventType string
 
 	// Determine the active event type and populate publisherInputs.
@@ -284,7 +291,14 @@ func (r *servicehookWebhookTfsResource) expandModel(ctx context.Context, model s
 		}
 	}
 
+	var status *servicehooks.SubscriptionStatus
+	if v := model.Status.ValueString(); v != "" {
+		s := servicehooks.SubscriptionStatus(v)
+		status = &s
+	}
+
 	return &servicehooks.Subscription{
+		Status:           status,
 		ConsumerActionId: converter.String("httpRequest"),
 		ConsumerId:       converter.String("webHooks"),
 		ConsumerInputs:   &consumerInputs,

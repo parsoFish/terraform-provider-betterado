@@ -175,6 +175,15 @@ type servicehookWebhookTfsModel struct {
 	EventDescription             types.String                        `tfsdk:"event_description"`
 	CreatedDate                  types.String                        `tfsdk:"created_date"`
 	CreatedBy                    types.Object                        `tfsdk:"created_by"`
+	Status                       types.String                        `tfsdk:"status"`
+	TeamID                       types.String                        `tfsdk:"team_id"`
+	SubscriberID                 types.String                        `tfsdk:"subscriber_id"`
+	TfsSubscriptionID            types.String                        `tfsdk:"tfs_subscription_id"`
+	ModifiedDate                 types.String                        `tfsdk:"modified_date"`
+	ModifiedBy                   types.Object                        `tfsdk:"modified_by"`
+	Subscriber                   types.Object                        `tfsdk:"subscriber"`
+	ProbationRetries             types.Int64                         `tfsdk:"probation_retries"`
+	LastProbationRetryDate       types.String                        `tfsdk:"last_probation_retry_date"`
 	ResourceVersion              types.String                        `tfsdk:"resource_version"`
 	BuildCompleted               []buildCompletedModel               `tfsdk:"build_completed"`
 	GitPullRequestCommented      []gitPullRequestCommentedModel      `tfsdk:"git_pull_request_commented"`
@@ -343,6 +352,22 @@ func (r *servicehookWebhookTfsResource) Update(ctx context.Context, req resource
 	if err != nil {
 		resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating servicehook webhook tfs subscription: %s", err))
 		return
+	}
+
+	// The replace response does not carry the subscriber identity (it follows
+	// subscriber_id): take it from the subscription itself, so that the state
+	// does not hold null until the next refresh. A failed read leaves it null.
+	if updated != nil && updated.Subscriber == nil {
+		if current, getErr := r.client.ServiceHooksClient.GetSubscription(r.client.Ctx, servicehooks.GetSubscriptionArgs{
+			SubscriptionId: &parsedID,
+		}); getErr != nil {
+			resp.Diagnostics.AddWarning("Subscriber not read",
+				fmt.Sprintf("the subscriber of servicehook webhook tfs subscription %s was not returned by the update and could not be read: %s", parsedID, getErr))
+		} else if current != nil {
+			copied := *updated
+			copied.Subscriber = current.Subscriber
+			updated = &copied
+		}
 	}
 
 	// Preserve basic_auth_password — not returned by API.

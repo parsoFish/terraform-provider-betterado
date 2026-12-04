@@ -82,10 +82,13 @@ func tfsPlanBase(t *testing.T) map[string]tftypes.Value {
 	t.Helper()
 	typ := tfsTestObjectType(t)
 	vals := tfsNullValues(typ)
-	for _, name := range []string{"id", "action_description", "event_description", "created_date"} {
+	for _, name := range []string{"id", "action_description", "event_description", "created_date", "tfs_subscription_id", "modified_date", "last_probation_retry_date"} {
 		vals[name] = tftypes.NewValue(tftypes.String, tftypes.UnknownValue)
 	}
-	vals["created_by"] = tftypes.NewValue(typ.AttributeTypes["created_by"], tftypes.UnknownValue)
+	for _, name := range []string{"created_by", "modified_by", "subscriber", "probation_retries"} {
+		vals[name] = tftypes.NewValue(typ.AttributeTypes[name], tftypes.UnknownValue)
+	}
+	vals["status"] = tfsStr("enabled")
 	vals["project_id"] = tfsStr(tfsTestProjectID)
 	vals["url"] = tfsStr("https://example.com/hook")
 	vals["accept_untrusted_certs"] = tfsBool(false)

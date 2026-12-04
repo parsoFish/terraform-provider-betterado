@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 )
 
 // httpOrHTTPSRegexp matches URLs that start with http:// or https://.
@@ -27,6 +28,9 @@ const (
 	// tfsBusinessJustificationMaxLength is the maxLength of the
 	// businessJustification input.
 	tfsBusinessJustificationMaxLength = 1024
+	// tfsCommentPatternMaxLength is the maxLength of the workitem.commented
+	// commentPattern input.
+	tfsCommentPatternMaxLength = 1024
 )
 
 var (
@@ -39,6 +43,13 @@ var (
 	// tfsSingleLineRegexp keeps a header value on one line: the inputs are
 	// encoded one header per line.
 	tfsSingleLineRegexp = regexp.MustCompile(`^[^\r\n]*$`)
+	// tfsTfvcPathRegexp is the pattern of the tfvc.checkin path input: it
+	// starts at the root "$/" and has none of & < > ' ".
+	tfsTfvcPathRegexp = regexp.MustCompile(`^\$/[^&<>'"]*$`)
+	// tfsCommentPatternRegexp is the pattern of the workitem.commented
+	// commentPattern input: at least one non-whitespace character, none of
+	// & < > ' ".
+	tfsCommentPatternRegexp = regexp.MustCompile(`^\s*[^\s&<>'"][^&<>'"]*$`)
 )
 
 // tfsRepositoryIDValidators is the validation of every repository filter: the
@@ -56,6 +67,28 @@ func tfsBlockProjectIDAttribute(description string) schema.StringAttribute {
 		Optional:    true,
 		Computed:    true,
 		Description: description + " The event has no project input of its own: this is always the top-level project_id (leave it unset, or set it to the same value).",
+	}
+}
+
+// tfsIdentityAttribute is a computed identity (id, display name, unique name).
+func tfsIdentityAttribute(description string) schema.SingleNestedAttribute {
+	return schema.SingleNestedAttribute{
+		Computed:    true,
+		Description: description,
+		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The identity ID.",
+			},
+			"display_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The identity display name.",
+			},
+			"unique_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The identity unique name (sign-in name).",
+			},
+		},
 	}
 }
 
@@ -192,6 +225,53 @@ func (r *servicehookWebhookTfsResource) Schema(_ context.Context, _ resource.Sch
 						Description: "The identity unique name (sign-in name).",
 					},
 				},
+			},
+			"status": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The subscription status: enabled or disabledByUser. The service also reports onProbation, disabledBySystem and disabledByInactiveIdentity, which are read-only: a subscription in one of them plans back to the configured value.",
+				Default:     stringdefault.StaticString(string(servicehooks.SubscriptionStatusValues.Enabled)),
+				Validators: []validator.String{
+					stringvalidator.OneOf(
+						string(servicehooks.SubscriptionStatusValues.Enabled),
+						string(servicehooks.SubscriptionStatusValues.DisabledByUser),
+					),
+				},
+			},
+			"team_id": schema.StringAttribute{
+				Optional:    true,
+				Description: "The ID of the team the subscription is associated with (the teamId publisher input).",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(uuidRegexp, "team_id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+				},
+			},
+			"subscriber_id": schema.StringAttribute{
+				Optional:    true,
+				Description: "The ID of the group the subscription is associated with (the subscriberId publisher input).",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(uuidRegexp, "subscriber_id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+				},
+			},
+			"tfs_subscription_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The ID of the underlying tfs subscription (the tfsSubscriptionId publisher input the service adds).",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"modified_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the subscription was last modified (RFC 3339).",
+			},
+			"modified_by": tfsIdentityAttribute("The identity that last modified the subscription."),
+			"subscriber":  tfsIdentityAttribute("The identity the subscription runs as (it follows subscriber_id)."),
+			"probation_retries": schema.Int64Attribute{
+				Computed:    true,
+				Description: "The number of probation retries while the subscription is on probation.",
+			},
+			"last_probation_retry_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the subscription was last retried while on probation (RFC 3339).",
 			},
 			"resource_version": schema.StringAttribute{
 				Optional:    true,
@@ -356,6 +436,7 @@ func (r *servicehookWebhookTfsResource) Schema(_ context.Context, _ resource.Sch
 						"repository_id": schema.StringAttribute{
 							Optional:    true,
 							Description: "Include only events for repositories with a specific repository ID.",
+							Validators:  tfsRepositoryIDValidators(),
 						},
 					},
 				},
@@ -367,6 +448,7 @@ func (r *servicehookWebhookTfsResource) Schema(_ context.Context, _ resource.Sch
 						"repository_id": schema.StringAttribute{
 							Optional:    true,
 							Description: "Include only events for repositories with a specific repository ID.",
+							Validators:  tfsRepositoryIDValidators(),
 						},
 					},
 				},
@@ -378,6 +460,7 @@ func (r *servicehookWebhookTfsResource) Schema(_ context.Context, _ resource.Sch
 						"repository_id": schema.StringAttribute{
 							Optional:    true,
 							Description: "Include only events for repositories with a specific repository ID.",
+							Validators:  tfsRepositoryIDValidators(),
 						},
 					},
 				},
@@ -389,6 +472,7 @@ func (r *servicehookWebhookTfsResource) Schema(_ context.Context, _ resource.Sch
 						"repository_id": schema.StringAttribute{
 							Optional:    true,
 							Description: "Include only events for repositories with a specific repository ID.",
+							Validators:  tfsRepositoryIDValidators(),
 						},
 					},
 				},
@@ -415,7 +499,10 @@ func (r *servicehookWebhookTfsResource) Schema(_ context.Context, _ resource.Sch
 					Attributes: map[string]schema.Attribute{
 						"path": schema.StringAttribute{
 							Required:    true,
-							Description: "Include only events for check-ins that change files under a specific path.",
+							Description: "Include only events for check-ins that change files under a specific path. Starts with $/ and has none of & < > ' \".",
+							Validators: []validator.String{
+								stringvalidator.RegexMatches(tfsTfvcPathRegexp, "path must start with $/ and must not contain & < > ' or \""),
+							},
 						},
 					},
 				},
@@ -430,7 +517,11 @@ func (r *servicehookWebhookTfsResource) Schema(_ context.Context, _ resource.Sch
 						},
 						"comment_pattern": schema.StringAttribute{
 							Optional:    true,
-							Description: "Include only events for work items with a comment that contains a specific string.",
+							Description: "Include only events for work items with a comment that contains a specific string. At least one non-whitespace character, none of & < > ' \", at most 1024 characters.",
+							Validators: []validator.String{
+								stringvalidator.LengthAtMost(tfsCommentPatternMaxLength),
+								stringvalidator.RegexMatches(tfsCommentPatternRegexp, "comment_pattern must contain at least one non-whitespace character and must not contain & < > ' or \""),
+							},
 						},
 						"work_item_type": schema.StringAttribute{
 							Optional:    true,
