@@ -128,8 +128,8 @@ func TestAccAgentQueue_byName(t *testing.T) {
 
 // TestAccAgentQueue_nameAndPoolConflict: name and agent_pool_id are mutually
 // exclusive, and one of them is required. Literal values are rejected at plan time;
-// a pool created in the same apply (unknown at plan time) is rejected by Create
-// before any queue exists.
+// a pool created in the same apply (unknown at plan time) is rejected when Terraform
+// validates the configuration again at apply, before any queue exists.
 func TestAccAgentQueue_nameAndPoolConflict(t *testing.T) {
 	poolName := testutils.GenerateResourceName()
 	exactlyOne := regexp.MustCompile(`Exactly one of these attributes must be configured`)
@@ -146,7 +146,7 @@ func TestAccAgentQueue_nameAndPoolConflict(t *testing.T) {
 			},
 			{
 				Config:      hclAgentQueueBasedOnPool(poolName, fmt.Sprintf("name = %q", poolName)),
-				ExpectError: regexp.MustCompile(`Conflicting agent queue attributes`),
+				ExpectError: exactlyOne,
 			},
 			{
 				Config:      hclAgentQueueNeither(),
