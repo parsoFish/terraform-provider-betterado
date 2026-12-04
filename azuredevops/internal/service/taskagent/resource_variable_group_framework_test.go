@@ -554,6 +554,116 @@ func TestVariableGroupResource_Update_keepsSharedProjects(t *testing.T) {
 	assert.Equal(t, other, *refs[1].ProjectReference.Id)
 }
 
+// TestVariableGroupResource_Update_staleReadAfterWrite covers the service's
+// eventual consistency: the GET issued right after the PUT may still serve the
+// group as it was before. The state Update stores must hold what was planned
+// (name, description, variables, their order, is_read_only and secret values),
+// with allow_access taken from the authorise response and no error.
+func TestVariableGroupResource_Update_staleReadAfterWrite(t *testing.T) {
+	ctx := context.Background()
+	r, taskMock, buildMock := newVariableGroupResource(t)
+	sch := variableGroupSchema(t)
+	owner := uuid.MustParse(testVGProjectID)
+	groupID := 42
+
+	// What the service still serves after the write: the old name and
+	// description, the old variables, nothing read only, no secret value.
+	stale := &taskagent.VariableGroup{
+		Id:          &groupID,
+		Name:        converter.String("old"),
+		Description: converter.String("old description"),
+		Type:        converter.String("Vsts"),
+		IsShared:    converter.Bool(false),
+		ModifiedBy:  &webapi.IdentityRef{DisplayName: converter.String("Modifier")},
+		VariableGroupProjectReferences: &[]taskagent.VariableGroupProjectReference{
+			{Name: converter.String("old"), ProjectReference: &taskagent.ProjectReference{Id: &owner}},
+		},
+		Variables: &map[string]interface{}{
+			"plain":  map[string]interface{}{"value": "old value", "isReadOnly": false},
+			"locked": map[string]interface{}{"value": "old", "isReadOnly": false},
+			"token":  map[string]interface{}{"isSecret": true},
+		},
+	}
+
+	gomock.InOrder(
+		taskMock.EXPECT().GetVariableGroup(gomock.Any(), gomock.Any()).Return(stale, nil),
+		taskMock.EXPECT().UpdateVariableGroup(gomock.Any(), gomock.Any()).Return(stale, nil),
+		taskMock.EXPECT().GetVariableGroup(gomock.Any(), gomock.Any()).Return(stale, nil),
+	)
+	buildMock.EXPECT().AuthorizeProjectResources(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, args build.AuthorizeProjectResourcesArgs) (*[]build.DefinitionResourceReference, error) {
+			require.Len(t, *args.Resources, 1)
+			assert.True(t, *(*args.Resources)[0].Authorized, "the plan asks for allow_access")
+			return &[]build.DefinitionResourceReference{{
+				Id:         converter.String("42"),
+				Type:       converter.String("variablegroup"),
+				Authorized: converter.Bool(true),
+			}}, nil
+		},
+	)
+
+	prior := variableGroupModel{
+		ID:          types.StringValue("42"),
+		ProjectID:   types.StringValue(testVGProjectID),
+		Name:        types.StringValue("old"),
+		Description: types.StringValue("old description"),
+		AllowAccess: types.BoolValue(false),
+		Variable:    variableListOf(t, plainVariable("plain", "old value", false)),
+		KeyVault:    types.ListNull(types.ObjectType{AttrTypes: keyVaultAttrTypes}),
+		Type:        types.StringValue("Vsts"),
+		IsShared:    types.BoolValue(false),
+		CreatedBy:   types.StringValue("Creator"),
+		CreatedOn:   types.StringValue("2026-12-04T06:14:18Z"),
+		ModifiedBy:  types.StringValue("Creator"),
+		ModifiedOn:  types.StringValue("2026-12-04T06:14:18Z"),
+	}
+	state := tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(ctx), nil)}
+	require.False(t, state.Set(ctx, &prior).HasError())
+
+	secret := plainVariable("token", "", false)
+	secret.IsSecret = types.BoolValue(true)
+	secret.SecretValue = types.StringValue("s3cret")
+	planned := prior
+	planned.Name = types.StringValue("new")
+	planned.Description = types.StringValue("new description")
+	planned.AllowAccess = types.BoolValue(true)
+	planned.Variable = variableListOf(
+		t,
+		secret,
+		plainVariable("locked", "fixed", true),
+		plainVariable("plain", "new value", false),
+	)
+	planned.ModifiedBy = types.StringUnknown()
+	planned.ModifiedOn = types.StringUnknown()
+	plan := tfsdk.Plan{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(ctx), nil)}
+	require.False(t, plan.Set(ctx, &planned).HasError())
+
+	resp := resource.UpdateResponse{State: tfsdk.State{Schema: sch, Raw: state.Raw.Copy()}}
+	r.Update(ctx, resource.UpdateRequest{Plan: plan, State: state}, &resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	var got variableGroupModel
+	require.False(t, resp.State.Get(ctx, &got).HasError())
+	assert.Equal(t, "new", got.Name.ValueString(), "name must be the planned one, not the stale read")
+	assert.Equal(t, "new description", got.Description.ValueString())
+	assert.True(t, got.AllowAccess.ValueBool(), "allow_access comes from the authorise response")
+	assert.False(t, got.ModifiedBy.IsUnknown(), "computed attributes must be known after apply")
+	assert.False(t, got.ModifiedOn.IsUnknown(), "computed attributes must be known after apply")
+
+	var vars []variableModel
+	require.False(t, got.Variable.ElementsAs(ctx, &vars, false).HasError())
+	require.Len(t, vars, 3, "the variables are the planned ones")
+	assert.Equal(t, "token", vars[0].Name.ValueString(), "plan order is kept")
+	assert.Equal(t, "locked", vars[1].Name.ValueString())
+	assert.Equal(t, "plain", vars[2].Name.ValueString())
+	assert.True(t, vars[0].IsSecret.ValueBool())
+	assert.Equal(t, "s3cret", vars[0].SecretValue.ValueString(), "the secret value is the planned one")
+	assert.True(t, vars[1].IsReadOnly.ValueBool(), "is_read_only is the planned one, not the stale false")
+	assert.Equal(t, "fixed", vars[1].Value.ValueString())
+	assert.False(t, vars[2].IsReadOnly.ValueBool())
+	assert.Equal(t, "new value", vars[2].Value.ValueString())
+}
+
 func TestVariableGroupResource_Update_readFailureIsReported(t *testing.T) {
 	ctx := context.Background()
 	r, taskMock, _ := newVariableGroupResource(t)
