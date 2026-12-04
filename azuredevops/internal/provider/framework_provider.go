@@ -500,6 +500,8 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		serviceendpoint.NewServiceEndpointKubernetesDataSource,
 		serviceendpoint.NewServiceEndpointGitHubEnterpriseDataSource,
 		serviceendpoint.NewServiceEndpointMavenDataSource,
+		serviceendpoint.NewServiceEndpointJFrogArtifactoryV2DataSource,
+		serviceendpoint.NewServiceEndpointJFrogDistributionV2DataSource,
 		serviceendpoint.NewServiceEndpointNpmDataSource,
 		serviceendpoint.NewServiceEndpointServiceFabricDataSource,
 		serviceendpoint.NewServiceEndpointNuGetDataSource,
