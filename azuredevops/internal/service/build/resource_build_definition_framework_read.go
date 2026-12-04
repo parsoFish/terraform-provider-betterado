@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 var (
@@ -28,6 +29,10 @@ var (
 		"url":                   types.StringType,
 		"report_build_status":   types.BoolType,
 		"name":                  types.StringType,
+		"checkout_submodules":   types.BoolType,
+		"clean":                 types.StringType,
+		"root_folder":           types.StringType,
+		"properties":            types.MapType{ElemType: types.StringType},
 	}}
 	bdFwVarObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
 		"name":           types.StringType,
@@ -63,6 +68,10 @@ func (r *BuildDefinitionResource) readIntoModel(
 	def, apiErr := r.client.BuildClient.GetDefinition(r.client.Ctx, build.GetDefinitionArgs{
 		Project:      &projectID,
 		DefinitionId: &defID,
+		// latestBuild and latestCompletedBuild are only returned on request.
+		IncludeLatestBuilds: converter.Bool(true),
+		// The property bag is only returned when asked for; "*" asks for all of it.
+		PropertyFilters: &[]string{"*"},
 	})
 	if apiErr != nil {
 		if utils.ResponseWasNotFound(apiErr) {
@@ -71,7 +80,20 @@ func (r *BuildDefinitionResource) readIntoModel(
 		}
 		return fmt.Errorf("reading build definition (id: %s): %w", defIDStr, apiErr)
 	}
-	return flattenBdFwDefinition(ctx, def, projectID, model)
+	if err := flattenBdFwDefinition(ctx, def, projectID, model); err != nil {
+		return err
+	}
+	latest, err := flattenBdFwLatestBuild(def.LatestBuild)
+	if err != nil {
+		return err
+	}
+	model.LatestBuild = latest
+	completed, err := flattenBdFwLatestBuild(def.LatestCompletedBuild)
+	if err != nil {
+		return fmt.Errorf("latest_completed_build: %w", err)
+	}
+	model.LatestCompletedBuild = completed
+	return nil
 }
 
 // flattenBdFwDefinition maps an API definition onto the model.
@@ -119,7 +141,16 @@ func flattenBdFwDefinition(ctx context.Context, def *build.BuildDefinition, proj
 
 	model.AgentSpecification = bdFwAgentSpecFromProcess(def.Process, model.AgentSpecification)
 
+	jobs, err := flattenBdFwJobs(ctx, def.Process, model.Jobs)
+	if err != nil {
+		return fmt.Errorf("parsing the process phases of the API response: %w", err)
+	}
+	model.Jobs = jobs
+
 	if err := flattenBdFwExtras(ctx, def, model); err != nil {
+		return err
+	}
+	if err := flattenBdFwOptionalBlocks(ctx, def, model); err != nil {
 		return err
 	}
 
@@ -131,6 +162,25 @@ func flattenBdFwDefinition(ctx context.Context, def *build.BuildDefinition, proj
 		return fmt.Errorf("parsing triggers from API response: %w", err)
 	}
 	return nil
+}
+
+// flattenBdFwOptionalBlocks maps the option, retention_rule, process_parameters, properties,
+// process_type and read-only process attributes.
+func flattenBdFwOptionalBlocks(ctx context.Context, def *build.BuildDefinition, model *buildDefinitionModel) error {
+	var err error
+	if model.Option, err = flattenBdFwOptions(ctx, def.Options, model.Option); err != nil {
+		return err
+	}
+	if model.RetentionRule, err = flattenBdFwRetentionRules(ctx, def.RetentionRules); err != nil {
+		return err
+	}
+	if model.ProcessParameters, err = flattenBdFwProcessParameters(ctx, def.ProcessParameters, model.ProcessParameters); err != nil {
+		return err
+	}
+	flattenBdFwReferences(def, model)
+	model.Properties = bdFwMapFromAPI(bdFwDefinitionProperties(def.Properties), model.Properties)
+	model.ProcessType = flattenBdFwProcessType(def.Process, bdFwKnown(model.Jobs) && len(model.Jobs.Elements()) > 0, model.ProcessType)
+	return flattenBdFwComputed(def, model)
 }
 
 func flattenBdFwQueue(def *build.BuildDefinition, model *buildDefinitionModel) {
@@ -201,7 +251,18 @@ func flattenBdFwRepository(ctx context.Context, def *build.BuildDefinition, prio
 		ReportBuildStatus:   types.BoolValue(true),
 		YmlPath:             types.StringValue(bdFwYamlFilename(def.Process)),
 		GithubEnterpriseURL: types.StringValue(""),
+		CheckoutSubmodules:  types.BoolValue(repo.CheckoutSubmodules != nil && *repo.CheckoutSubmodules),
+		Clean:               bdFwStringOrNull(repo.Clean),
+		RootFolder:          bdFwStringOrNull(repo.RootFolder),
 	}
+	var priorRepo buildDefinitionRepositoryModel
+	if !prior.IsNull() && !prior.IsUnknown() {
+		var existing []buildDefinitionRepositoryModel
+		if diags := prior.ElementsAs(ctx, &existing, false); !diags.HasError() && len(existing) > 0 {
+			priorRepo = existing[0]
+		}
+	}
+	var extraProps map[string]string
 	if repo.Properties != nil {
 		props := *repo.Properties
 		if sc, ok := props["connectedServiceId"]; ok {
@@ -210,14 +271,17 @@ func flattenBdFwRepository(ctx context.Context, def *build.BuildDefinition, prio
 		if rbs, ok := props["reportBuildStatus"]; ok {
 			rm.ReportBuildStatus = types.BoolValue(rbs == "true")
 		}
-	}
-	// github_enterprise_url is not returned by the API: preserve it from state.
-	if !prior.IsNull() && !prior.IsUnknown() {
-		var existing []buildDefinitionRepositoryModel
-		if diags := prior.ElementsAs(ctx, &existing, false); !diags.HasError() && len(existing) > 0 &&
-			!existing[0].GithubEnterpriseURL.IsNull() && !existing[0].GithubEnterpriseURL.IsUnknown() {
-			rm.GithubEnterpriseURL = existing[0].GithubEnterpriseURL
+		extraProps = make(map[string]string, len(props))
+		for k, v := range props {
+			if k != "connectedServiceId" && k != "reportBuildStatus" {
+				extraProps[k] = v
+			}
 		}
+	}
+	rm.Properties = bdFwMapFromAPI(extraProps, priorRepo.Properties)
+	// github_enterprise_url is not returned by the API: preserve it from state.
+	if !priorRepo.GithubEnterpriseURL.IsNull() && !priorRepo.GithubEnterpriseURL.IsUnknown() {
+		rm.GithubEnterpriseURL = priorRepo.GithubEnterpriseURL
 	}
 	list, diags := types.ListValueFrom(ctx, bdFwRepoObjType, []buildDefinitionRepositoryModel{rm})
 	if diags.HasError() {

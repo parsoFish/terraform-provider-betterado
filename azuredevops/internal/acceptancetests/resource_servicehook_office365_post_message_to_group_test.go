@@ -45,7 +45,7 @@ func TestAccServicehookOffice365PostMessageToGroup_basic(t *testing.T) {
 	urlA := "https://outlook.office.com/webhook/" + name + "/a"
 	urlB := "https://outlook.office.com/webhook/" + name + "/b"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: office365PostMessageToGroupType,
 		node:         node,
 		consumer:     "office365",

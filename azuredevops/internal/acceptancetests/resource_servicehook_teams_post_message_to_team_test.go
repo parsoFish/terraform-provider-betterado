@@ -45,7 +45,7 @@ func TestAccServicehookTeamsPostMessageToTeam_basic(t *testing.T) {
 	urlA := "https://example.webhook.office.com/webhookb2/" + name + "/a"
 	urlB := "https://example.webhook.office.com/webhookb2/" + name + "/b"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: teamsPostMessageToTeamType,
 		node:         node,
 		consumer:     "teams",

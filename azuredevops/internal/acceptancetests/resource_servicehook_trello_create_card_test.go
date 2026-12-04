@@ -64,7 +64,7 @@ func TestAccServicehookTrelloCreateCard_basic(t *testing.T) {
 	extraB := fmt.Sprintf("labels = \"green\"\n  add_to_top = false\n  card_name = %q\n  card_description = %q\n  business_justification = %q",
 		"renamed "+name, "changed "+name, "second "+name)
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: trelloCreateCardType,
 		node:         node,
 		consumer:     "trello",

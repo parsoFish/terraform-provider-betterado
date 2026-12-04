@@ -43,7 +43,7 @@ func TestAccServicehookAzuquaPostEventToFlo_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	node := azuquaPostEventToFloType + ".test"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: azuquaPostEventToFloType,
 		node:         node,
 		consumer:     "azuqua",

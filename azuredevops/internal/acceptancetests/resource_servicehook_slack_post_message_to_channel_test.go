@@ -45,7 +45,7 @@ func TestAccServicehookSlackPostMessageToChannel_basic(t *testing.T) {
 	urlA := "https://hooks.slack.com/services/" + name + "/a"
 	urlB := "https://hooks.slack.com/services/" + name + "/b"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: slackPostMessageToChannelType,
 		node:         node,
 		consumer:     "slack",

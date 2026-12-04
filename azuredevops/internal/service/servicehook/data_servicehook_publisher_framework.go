@@ -89,7 +89,7 @@ func (d *servicehookPublisherDataSource) Read(ctx context.Context, req datasourc
 		return
 	}
 
-	flattened, diags := flattenPublishers(ctx, []servicehooks.Publisher{*publisher})
+	flattened, diags := publishersFlattenList(ctx, []servicehooks.Publisher{*publisher})
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

@@ -4,4 +4,6 @@ resource "betterado_workitemtrackingprocess_system_control" "example" {
   control_id        = "System.AreaPath"
   label             = "Area Path"
   visible           = true
+  metadata          = "Where the work belongs"
+  watermark         = "Pick an area"
 }

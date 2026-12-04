@@ -25,6 +25,8 @@ var ResourceAreaId, _ = uuid.Parse("6c2b0933-3600-42ae-bf8b-93d4f7e83594")
 type Client interface {
 	// [Preview API] Get an installed extension by its publisher and extension name.
 	GetInstalledExtensionByName(context.Context, GetInstalledExtensionByNameArgs) (*InstalledExtension, error)
+	// [Preview API] List the state of the installed extensions (flags, last version check, installation issues).
+	GetExtensionStates(context.Context, GetExtensionStatesArgs) (*[]ExtensionState, error)
 	// [Preview API] List the installed extensions in the account / project collection.
 	GetInstalledExtensions(context.Context, GetInstalledExtensionsArgs) (*[]InstalledExtension, error)
 	// [Preview API] Install the specified extension into the account / project collection.
@@ -85,6 +87,44 @@ type GetInstalledExtensionByNameArgs struct {
 	ExtensionName *string
 	// (optional) Determines which files are returned in the files array.  Provide the wildcard '*' to return all files, or a colon separated list to retrieve files with specific asset types.
 	AssetTypes *[]string
+}
+
+// [Preview API] List the state of the installed extensions (flags, last version check, installation issues).
+func (client *ClientImpl) GetExtensionStates(ctx context.Context, args GetExtensionStatesArgs) (*[]ExtensionState, error) {
+	queryParams := url.Values{}
+	if args.IncludeDisabled != nil {
+		queryParams.Add("includeDisabled", strconv.FormatBool(*args.IncludeDisabled))
+	}
+	if args.IncludeErrors != nil {
+		queryParams.Add("includeErrors", strconv.FormatBool(*args.IncludeErrors))
+	}
+	if args.IncludeInstallationIssues != nil {
+		queryParams.Add("includeInstallationIssues", strconv.FormatBool(*args.IncludeInstallationIssues))
+	}
+	if args.ForceRefresh != nil {
+		queryParams.Add("forceRefresh", strconv.FormatBool(*args.ForceRefresh))
+	}
+	locationId, _ := uuid.Parse("92755d3d-9a8a-42b3-8a4d-87359fe5aa93")
+	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.1", nil, queryParams, nil, "", "application/json", nil)
+	if err != nil {
+		return nil, err
+	}
+
+	var responseValue []ExtensionState
+	err = client.Client.UnmarshalCollectionBody(resp, &responseValue)
+	return &responseValue, err
+}
+
+// Arguments for the GetExtensionStates function
+type GetExtensionStatesArgs struct {
+	// (optional) If true (the default), include disabled extensions in the results.
+	IncludeDisabled *bool
+	// (optional) If true, include installed extensions in an error state in the results.
+	IncludeErrors *bool
+	// (optional) If true, include installation issues in the results.
+	IncludeInstallationIssues *bool
+	// (optional)
+	ForceRefresh *bool
 }
 
 // [Preview API] List the installed extensions in the account / project collection.

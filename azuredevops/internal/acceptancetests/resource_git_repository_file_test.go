@@ -3,6 +3,7 @@ package acceptancetests
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"regexp"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 func TestAccGitRepoFile_basic(t *testing.T) {
@@ -25,6 +27,7 @@ func TestAccGitRepoFile_basic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoFileDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGitRepositoryFileBasic(gitRepoName, branch, file, contentFirst),
@@ -34,7 +37,13 @@ func TestAccGitRepoFile_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfRepoFileNode, "branch", branch),
 					resource.TestCheckResourceAttrSet(tfRepoFileNode, "commit_message"),
 					checkGitRepoFileContent(contentFirst),
+					checkGitRepoFileComputed(tfRepoFileNode, file),
 				),
+			},
+			{
+				Config:             hclGitRepositoryFileBasic(gitRepoName, branch, file, contentFirst),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:            tfRepoFileNode,
@@ -58,6 +67,7 @@ func TestAccGitRepoFile_complete(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoFileDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGitRepositoryFileComplete(gitRepoName, branch, file, contentFirst),
@@ -67,7 +77,13 @@ func TestAccGitRepoFile_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(tfRepoFileNode, "branch", branch),
 					resource.TestCheckResourceAttrSet(tfRepoFileNode, "commit_message"),
 					checkGitRepoFileContent(contentFirst),
+					checkGitRepoFileComputed(tfRepoFileNode, file),
 				),
+			},
+			{
+				Config:             hclGitRepositoryFileComplete(gitRepoName, branch, file, contentFirst),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:            tfRepoFileNode,
@@ -91,6 +107,7 @@ func TestAccGitRepoFile_authorEmailPolicy(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoFileDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGitRepositoryFileAuthorEmailPolicy(gitRepoName, branch, file, contentFirst),
@@ -100,7 +117,13 @@ func TestAccGitRepoFile_authorEmailPolicy(t *testing.T) {
 					resource.TestCheckResourceAttr(tfRepoFileNode, "branch", branch),
 					resource.TestCheckResourceAttrSet(tfRepoFileNode, "commit_message"),
 					checkGitRepoFileContent(contentFirst),
+					checkGitRepoFileComputed(tfRepoFileNode, file),
 				),
+			},
+			{
+				Config:             hclGitRepositoryFileAuthorEmailPolicy(gitRepoName, branch, file, contentFirst),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:            tfRepoFileNode,
@@ -125,6 +148,7 @@ func TestAccGitRepoFile_update(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoFileDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGitRepositoryFileBasic(gitRepoName, branch, file, contentFirst),
@@ -134,7 +158,13 @@ func TestAccGitRepoFile_update(t *testing.T) {
 					resource.TestCheckResourceAttr(tfRepoFileNode, "branch", branch),
 					resource.TestCheckResourceAttrSet(tfRepoFileNode, "commit_message"),
 					checkGitRepoFileContent(contentFirst),
+					checkGitRepoFileComputed(tfRepoFileNode, file),
 				),
+			},
+			{
+				Config:             hclGitRepositoryFileBasic(gitRepoName, branch, file, contentFirst),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:            tfRepoFileNode,
@@ -149,8 +179,9 @@ func TestAccGitRepoFile_update(t *testing.T) {
 					resource.TestCheckResourceAttr(tfRepoFileNode, "file", file),
 					resource.TestCheckResourceAttr(tfRepoFileNode, "content", contentSecond),
 					resource.TestCheckResourceAttr(tfRepoFileNode, "branch", branch),
-					resource.TestCheckResourceAttrSet(tfRepoFileNode, "commit_message"),
+					resource.TestCheckResourceAttr(tfRepoFileNode, "commit_message", "Update "+file),
 					checkGitRepoFileContent(contentSecond),
+					checkGitRepoFileComputed(tfRepoFileNode, file),
 				),
 			},
 			{
@@ -178,8 +209,164 @@ func TestAccGitRepoFile_incorrectBranch(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config:      hclGitRepositoryFileBasic(gitRepoName, "foobar", "foo", "bar"),
+				Config:      hclGitRepositoryFileBasic(gitRepoName, "refs/heads/foobar", "foo", "bar"),
 				ExpectError: regexp.MustCompile(`Branch not found`),
+			},
+		},
+	})
+}
+
+func TestAccGitRepoFile_contentBase64(t *testing.T) {
+	gitRepoName := testutils.GenerateResourceName()
+	tfRepoFileNode := "betterado_git_repository_file.test"
+
+	branch := "refs/heads/master"
+	file := "assets/blob.bin"
+	// A PNG-like header with NUL and 0xff bytes: neither valid UTF-8 nor text.
+	first := []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0xff, 0xfe}
+	second := []byte{0x89, 'P', 'N', 'G', 0x00, 0x01, 0x02, 0xff, 0xfe, 0xfd}
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoFileDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclGitRepositoryFileBase64(gitRepoName, branch, file, first),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfRepoFileNode, "content_base64", base64.StdEncoding.EncodeToString(first)),
+					resource.TestCheckNoResourceAttr(tfRepoFileNode, "content"),
+					resource.TestCheckResourceAttr(tfRepoFileNode, "content_metadata.is_binary", "true"),
+					checkGitRepoFileBytes(first),
+					checkGitRepoFileComputed(tfRepoFileNode, file),
+				),
+			},
+			{
+				Config:             hclGitRepositoryFileBase64(gitRepoName, branch, file, first),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:            tfRepoFileNode,
+				ImportStateIdFunc:       repositoryFileIdFunc(tfRepoFileNode),
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"overwrite_on_create"},
+			},
+			{
+				Config: hclGitRepositoryFileBase64(gitRepoName, branch, file, second),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfRepoFileNode, "content_base64", base64.StdEncoding.EncodeToString(second)),
+					resource.TestCheckResourceAttr(tfRepoFileNode, "commit_message", "Update "+file),
+					checkGitRepoFileBytes(second),
+				),
+			},
+		},
+	})
+}
+
+func TestAccGitRepoFile_contentTemplate(t *testing.T) {
+	gitRepoName := testutils.GenerateResourceName()
+	tfRepoFileNode := "betterado_git_repository_file.test"
+
+	branch := "refs/heads/master"
+	file := ".gitignore"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoFileDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclGitRepositoryFileTemplate(gitRepoName, branch, file, "Terraform.gitignore", "gitignore"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfRepoFileNode, "content_template.name", "Terraform.gitignore"),
+					resource.TestCheckResourceAttr(tfRepoFileNode, "content_template.type", "gitignore"),
+					resource.TestCheckNoResourceAttr(tfRepoFileNode, "content"),
+					checkGitRepoFileNonEmpty(),
+					checkGitRepoFileComputed(tfRepoFileNode, file),
+				),
+			},
+			{
+				Config:             hclGitRepositoryFileTemplate(gitRepoName, branch, file, "Terraform.gitignore", "gitignore"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				// The template is not held in the service, and the content is read back as text on import.
+				ResourceName:            tfRepoFileNode,
+				ImportStateIdFunc:       repositoryFileIdFunc(tfRepoFileNode),
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"overwrite_on_create", "content", "content_template"},
+			},
+		},
+	})
+}
+
+// TestAccGitRepoFile_removedOutsideTerraform deletes the file behind Terraform's
+// back: the next plan sees it gone, and destroying the rest still succeeds.
+func TestAccGitRepoFile_removedOutsideTerraform(t *testing.T) {
+	gitRepoName := testutils.GenerateResourceName()
+	tfRepoFileNode := "betterado_git_repository_file.test"
+
+	branch := "refs/heads/master"
+	file := "foo.txt"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoFileDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclGitRepositoryFileBasic(gitRepoName, branch, file, "bar"),
+				Check:  resource.TestCheckResourceAttr(tfRepoFileNode, "content", "bar"),
+			},
+			{
+				PreConfig:          func() { deleteGitRepoFileOutsideTerraform(t, gitRepoName, branch, file) },
+				Config:             hclGitRepositoryFileBasic(gitRepoName, branch, file, "bar"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: true,
+			},
+			{
+				Config: hclGitRepositoryFileWithoutFile(gitRepoName),
+				Check:  checkGitRepoFileNotExists(file),
+			},
+		},
+	})
+}
+
+func TestAccGitRepoFile_invalidArguments(t *testing.T) {
+	gitRepoName := testutils.GenerateResourceName()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      hclGitRepositoryFileBasic(gitRepoName, "master", "foo.txt", "bar"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)full\s+branch\s+ref`),
+			},
+			{
+				Config:      hclGitRepositoryFileBasic(gitRepoName, "refs/heads/master", "", "bar"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)must\s+not\s+be\s+empty`),
+			},
+			{
+				Config:      hclGitRepositoryFileBothContents(gitRepoName),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)Invalid\s+Attribute\s+Combination`),
+			},
+			{
+				Config:      hclGitRepositoryFileNoContent(gitRepoName),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)Invalid\s+Attribute\s+Combination`),
+			},
+			{
+				Config:      hclGitRepositoryFileBadBase64(gitRepoName),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)Invalid\s+base64\s+content`),
 			},
 		},
 	})
@@ -359,4 +546,33 @@ resource "betterado_git_repository" "test" {
     init_type = "Clean"
   }
 }`, SharedFixtureProjectName, repoName)
+}
+
+// checkGitRepoFileDestroyed asserts the repository holding the file is gone: the
+// file lives and dies with it, so the lookup is by repository.
+func checkGitRepoFileDestroyed(s *terraform.State) error {
+	clients, err := getDirectClient()
+	if err != nil {
+		return fmt.Errorf("checkGitRepoFileDestroyed: build client: %v", err)
+	}
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "betterado_git_repository" {
+			continue
+		}
+		repoID := rs.Primary.ID
+		err := testutils.EventuallyGone(func() error {
+			_, err := clients.GitReposClient.GetRepository(context.Background(), git.GetRepositoryArgs{RepositoryId: &repoID})
+			if err == nil {
+				return fmt.Errorf("repository %s still exists", repoID)
+			}
+			if utils.ResponseWasNotFound(err) {
+				return nil
+			}
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }

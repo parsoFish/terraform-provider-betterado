@@ -1,4 +1,4 @@
-//go:build all || data_workitemtrackingprocess_list || data_workitemtrackingprocess_lists || data_workitemtrackingprocess_rules || data_workitemtrackingprocess_states || data_workitemtrackingprocess_process_field
+//go:build all || data_workitemtrackingprocess_list || data_workitemtrackingprocess_lists || data_workitemtrackingprocess_rules || data_workitemtrackingprocess_states || data_workitemtrackingprocess_process_field || data_workitemtrackingprocess_behaviors
 
 package acceptancetests
 

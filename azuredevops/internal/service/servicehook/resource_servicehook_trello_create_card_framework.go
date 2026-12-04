@@ -39,7 +39,7 @@ func NewServicehookTrelloCreateCardResource() resource.Resource {
 				Description: "Your user token provided by Trello.",
 				Required:    true,
 				Sensitive:   true,
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
 			{
 				Attr:        "board_id",
@@ -82,7 +82,7 @@ func NewServicehookTrelloCreateCardResource() resource.Resource {
 				Description: "The description of the new card. Supports templates; defaults to the detailed markdown description of the event.",
 				Validators:  []validator.String{stringvalidator.LengthAtMost(trelloCardDescriptionMaxLength)},
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

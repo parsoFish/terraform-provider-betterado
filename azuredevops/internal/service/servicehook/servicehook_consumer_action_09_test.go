@@ -128,7 +128,7 @@ func TestUnitConsumerAction09_SchemasAreValidNamedAndKeepSecrets(t *testing.T) {
 			assert.Equal(t, c.consumer, cr.spec.ConsumerID)
 			assert.Equal(t, c.action, cr.spec.ActionID)
 
-			s := caSchemaOf(t, cr).Schema
+			s := consumerActionTestSchemaOf(t, cr).Schema
 			assert.False(t, s.ValidateImplementation(context.Background()).HasError())
 			for attrName := range c.inputs {
 				require.Contains(t, s.Attributes, attrName)
@@ -152,7 +152,7 @@ func TestUnitConsumerAction09_SchemasAreValidNamedAndKeepSecrets(t *testing.T) {
 func TestUnitConsumerAction09_Create_SendsEveryInputAndBuildsStateFromTheWriteResponse(t *testing.T) {
 	for _, c := range ca09Cases {
 		t.Run(c.typeName, func(t *testing.T) {
-			f := newCAFixture(t, c.newResource)
+			f := newConsumerActionTestFixture(t, c.newResource)
 			f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
 					sub := args.Subscription
@@ -162,17 +162,17 @@ func TestUnitConsumerAction09_Create_SendsEveryInputAndBuildsStateFromTheWriteRe
 					// The service does not return a secret input and adds inputs of its own.
 					returned := c.serviceInputs()
 					returned["addedByTheService"] = "x"
-					return caAPISubscription(c.consumer, c.action, "tfs", "git.push", returned), nil
+					return consumerActionTestAPISubscription(c.consumer, c.action, "tfs", "git.push", returned), nil
 				},
 			)
-			plan := caPlan(t, f.r, c.planValues())
+			plan := consumerActionTestPlan(t, f.r, c.planValues())
 			resp := resource.CreateResponse{State: tfsdk.State{Schema: plan.Schema}}
 			f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-			assert.Equal(t, caSubscriptionID, caStr(t, resp.State, "id").ValueString())
+			assert.Equal(t, consumerActionTestSubscriptionID, consumerActionTestStr(t, resp.State, "id").ValueString())
 			for attrName, value := range c.inputs {
-				assert.Equal(t, value, caStr(t, resp.State, attrName).ValueString(), attrName)
+				assert.Equal(t, value, consumerActionTestStr(t, resp.State, attrName).ValueString(), attrName)
 			}
 		})
 	}
@@ -180,16 +180,16 @@ func TestUnitConsumerAction09_Create_SendsEveryInputAndBuildsStateFromTheWriteRe
 
 func TestUnitConsumerAction09_Update_ReplacesAndKeepsTheSecret(t *testing.T) {
 	c := ca09Cases[3] // trello: has a secret and a boolean
-	f := newCAFixture(t, c.newResource)
+	f := newConsumerActionTestFixture(t, c.newResource)
 
-	prior := caState(t, f.r, map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
+	prior := consumerActionTestState(t, f.r, map[string]attr.Value{
+		"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
 		"status": types.StringValue("enabled"), "resource_version": types.StringValue("1.0"),
 		"event_description": types.StringValue("d"), "action_description": types.StringValue("a"),
 		"user_token": types.StringValue("old"), "board_id": types.StringValue("board-001"), "list_id": types.StringValue("list-0001"),
 		"add_to_top": types.BoolValue(false),
 	})
-	plan := caPlan(t, f.r, map[string]attr.Value{
+	plan := consumerActionTestPlan(t, f.r, map[string]attr.Value{
 		"id": types.StringUnknown(), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
 		"status": types.StringUnknown(), "resource_version": types.StringUnknown(),
 		"event_description": types.StringUnknown(), "action_description": types.StringUnknown(),
@@ -198,12 +198,12 @@ func TestUnitConsumerAction09_Update_ReplacesAndKeepsTheSecret(t *testing.T) {
 	})
 	f.org.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.ReplaceSubscriptionArgs) (*servicehooks.Subscription, error) {
-			assert.Equal(t, caSubscriptionID, args.SubscriptionId.String())
+			assert.Equal(t, consumerActionTestSubscriptionID, args.SubscriptionId.String())
 			assert.Equal(t, map[string]string{
 				"userToken": "new", "boardId": "board-001", "listId": "list-0002", "addToTop": "true", "labels": "green",
 			}, *args.Subscription.ConsumerInputs)
 			// The service writes the boolean capitalised.
-			return caAPISubscription("trello", "createCard", "tfs", "git.push",
+			return consumerActionTestAPISubscription("trello", "createCard", "tfs", "git.push",
 				map[string]string{"boardId": "board-001", "listId": "list-0002", "addToTop": "True", "labels": "green"}), nil
 		},
 	)
@@ -211,80 +211,80 @@ func TestUnitConsumerAction09_Update_ReplacesAndKeepsTheSecret(t *testing.T) {
 	f.r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: prior}, &resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "new", caStr(t, resp.State, "user_token").ValueString())
-	assert.Equal(t, "list-0002", caStr(t, resp.State, "list_id").ValueString())
-	assert.True(t, caBool(t, resp.State, "add_to_top").ValueBool())
+	assert.Equal(t, "new", consumerActionTestStr(t, resp.State, "user_token").ValueString())
+	assert.Equal(t, "list-0002", consumerActionTestStr(t, resp.State, "list_id").ValueString())
+	assert.True(t, consumerActionTestBool(t, resp.State, "add_to_top").ValueBool())
 }
 
 func TestUnitConsumerAction09_Read(t *testing.T) {
 	c := ca09Cases[0] // slack
 	stored := map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
+		"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
 		"status": types.StringValue("enabled"), "url": types.StringValue(c.inputs["url"]),
 	}
 
 	t.Run("a value changed outside Terraform shows as drift", func(t *testing.T) {
-		f := newCAFixture(t, c.newResource)
+		f := newConsumerActionTestFixture(t, c.newResource)
 		f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
-			caAPISubscription(c.consumer, c.action, "tfs", "git.push", map[string]string{"url": "https://hooks.slack.example/other"}), nil,
+			consumerActionTestAPISubscription(c.consumer, c.action, "tfs", "git.push", map[string]string{"url": "https://hooks.slack.example/other"}), nil,
 		)
-		resp := resource.ReadResponse{State: caState(t, f.r, stored)}
-		f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, stored)}, &resp)
+		resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, stored)}
+		f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, stored)}, &resp)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.Equal(t, "https://hooks.slack.example/other", caStr(t, resp.State, "url").ValueString())
+		assert.Equal(t, "https://hooks.slack.example/other", consumerActionTestStr(t, resp.State, "url").ValueString())
 	})
 	t.Run("a 404 removes the resource", func(t *testing.T) {
-		f := newCAFixture(t, c.newResource)
-		f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(nil, caNotFound())
-		resp := resource.ReadResponse{State: caState(t, f.r, stored)}
-		f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, stored)}, &resp)
+		f := newConsumerActionTestFixture(t, c.newResource)
+		f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(nil, consumerActionTestNotFound())
+		resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, stored)}
+		f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, stored)}, &resp)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		assert.True(t, resp.State.Raw.IsNull())
 	})
 	t.Run("any other error is returned and the resource stays", func(t *testing.T) {
-		f := newCAFixture(t, c.newResource)
+		f := newConsumerActionTestFixture(t, c.newResource)
 		f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(nil, errors.New("503 unavailable"))
-		resp := resource.ReadResponse{State: caState(t, f.r, stored)}
-		f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, stored)}, &resp)
+		resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, stored)}
+		f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, stored)}, &resp)
 		require.True(t, resp.Diagnostics.HasError())
 		assert.False(t, resp.State.Raw.IsNull())
 	})
 	t.Run("an import of another consumer's subscription is refused", func(t *testing.T) {
-		f := newCAFixture(t, ca09Cases[2].newResource) // teams
+		f := newConsumerActionTestFixture(t, ca09Cases[2].newResource) // teams
 		f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
-			caAPISubscription(c.consumer, c.action, "tfs", "git.push", map[string]string{"url": "https://x.example"}), nil,
+			consumerActionTestAPISubscription(c.consumer, c.action, "tfs", "git.push", map[string]string{"url": "https://x.example"}), nil,
 		)
-		imported := map[string]attr.Value{"id": types.StringValue(caSubscriptionID)}
-		resp := resource.ReadResponse{State: caState(t, f.r, imported)}
-		f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, imported)}, &resp)
+		imported := map[string]attr.Value{"id": types.StringValue(consumerActionTestSubscriptionID)}
+		resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, imported)}
+		f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, imported)}, &resp)
 		require.True(t, resp.Diagnostics.HasError())
 	})
 	t.Run("an import takes the typed inputs the service returns", func(t *testing.T) {
-		f := newCAFixture(t, ca09Cases[3].newResource) // trello
+		f := newConsumerActionTestFixture(t, ca09Cases[3].newResource) // trello
 		f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
-			caAPISubscription("trello", "createCard", "tfs", "git.push",
+			consumerActionTestAPISubscription("trello", "createCard", "tfs", "git.push",
 				map[string]string{"boardId": "board-001", "listId": "list-0001", "addToTop": "False", "cardName": ""}), nil,
 		)
-		imported := map[string]attr.Value{"id": types.StringValue(caSubscriptionID)}
-		resp := resource.ReadResponse{State: caState(t, f.r, imported)}
-		f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, imported)}, &resp)
+		imported := map[string]attr.Value{"id": types.StringValue(consumerActionTestSubscriptionID)}
+		resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, imported)}
+		f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, imported)}, &resp)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.Equal(t, "board-001", caStr(t, resp.State, "board_id").ValueString())
-		assert.False(t, caBool(t, resp.State, "add_to_top").ValueBool())
-		assert.True(t, caStr(t, resp.State, "user_token").IsNull(), "a secret is never returned by the service")
-		assert.True(t, caStr(t, resp.State, "card_name").IsNull(), "an empty input is not kept")
+		assert.Equal(t, "board-001", consumerActionTestStr(t, resp.State, "board_id").ValueString())
+		assert.False(t, consumerActionTestBool(t, resp.State, "add_to_top").ValueBool())
+		assert.True(t, consumerActionTestStr(t, resp.State, "user_token").IsNull(), "a secret is never returned by the service")
+		assert.True(t, consumerActionTestStr(t, resp.State, "card_name").IsNull(), "an empty input is not kept")
 	})
 }
 
 func TestUnitConsumerAction09_Delete(t *testing.T) {
 	c := ca09Cases[1]
 	stored := map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
+		"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
 	}
-	f := newCAFixture(t, c.newResource)
+	f := newConsumerActionTestFixture(t, c.newResource)
 	f.org.EXPECT().DeleteSubscription(gomock.Any(), gomock.Any()).Return(nil)
 	resp := resource.DeleteResponse{}
-	f.r.Delete(context.Background(), resource.DeleteRequest{State: caState(t, f.r, stored)}, &resp)
+	f.r.Delete(context.Background(), resource.DeleteRequest{State: consumerActionTestState(t, f.r, stored)}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
@@ -292,7 +292,7 @@ func TestUnitConsumerAction09_Delete(t *testing.T) {
 func servicehookConsumerAction09Validates(t *testing.T, newResource func() resource.Resource, attribute, value string) bool {
 	t.Helper()
 	r := newResource().(*consumerActionResource)
-	attrSchema, ok := caSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
+	attrSchema, ok := consumerActionTestSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
 	require.True(t, ok, "%s is not a string attribute", attribute)
 	require.NotEmpty(t, attrSchema.Validators, "%s has no validators", attribute)
 	for _, v := range attrSchema.Validators {

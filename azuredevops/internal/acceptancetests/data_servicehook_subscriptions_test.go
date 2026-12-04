@@ -104,7 +104,7 @@ data "betterado_servicehook_subscriptions" "none" {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkConsumerActionDestroyed(typeName),
+		CheckDestroy:             checkServicehookConsumerActionDestroyed(typeName),
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -127,7 +127,7 @@ data "betterado_servicehook_subscriptions" "none" {
 					resource.TestCheckResourceAttrPair(byEvent, "subscriptions.0.id", resB, "id"),
 					resource.TestCheckResourceAttr(byEvent, "subscriptions.0.event_type", "workitem.created"),
 					resource.TestCheckResourceAttr(none, "subscriptions.#", "0"),
-					checkConsumerActionOnService(resA, "slack", "postMessageToChannel", "git.push", servicehooks.SubscriptionStatusValues.Enabled, map[string]string{"url": urlA}),
+					checkServicehookConsumerActionOnService(resA, "slack", "postMessageToChannel", "git.push", servicehooks.SubscriptionStatusValues.Enabled, map[string]string{"url": urlA}),
 					captureSubscriptionsEvidence(),
 				),
 			},

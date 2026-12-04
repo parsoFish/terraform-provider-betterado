@@ -22,10 +22,10 @@ func NewServicehookSlackPostMessageToChannelResource() resource.Resource {
 				Description: "The Slack-provided webhook URL to which an HTTP POST will be sent.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(httpURLRegexp, "must be an absolute http or https URL"),
+					stringvalidator.RegexMatches(consumerActionHTTPURLRegexp, "must be an absolute http or https URL"),
 				},
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

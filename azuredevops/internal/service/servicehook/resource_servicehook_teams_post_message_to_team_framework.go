@@ -23,10 +23,10 @@ func NewServicehookTeamsPostMessageToTeamResource() resource.Resource {
 				Description: "The Microsoft Teams connector URL to post the message to.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(httpURLRegexp, "must be an absolute http or https URL"),
+					stringvalidator.RegexMatches(consumerActionHTTPURLRegexp, "must be an absolute http or https URL"),
 				},
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

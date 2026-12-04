@@ -102,7 +102,7 @@ func TestUnitServicehookPublisher_ReadsAnOrganisationPublisherWithItsEvents(t *t
 		},
 	)
 
-	var model publisherModel
+	var model publishersItemModel
 	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("tfs")}, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, "tfs", model.ID.ValueString())
@@ -119,7 +119,7 @@ func TestUnitServicehookPublisher_AReleasePublisherIsReadFromTheReleaseHost(t *t
 	f := servicehookPublisherNewHooksFixture(t, true)
 	f.release.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(servicehookPublisherWithEvent("rm", "ms.vss-release.release-created-event"), nil)
 
-	var model publisherModel
+	var model publishersItemModel
 	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("rm")}, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Len(t, model.SupportedEvents, 1)
@@ -128,10 +128,10 @@ func TestUnitServicehookPublisher_AReleasePublisherIsReadFromTheReleaseHost(t *t
 
 func TestUnitServicehookPublisher_AnUnknownIDOnTheFirstHostIsAskedOfTheOther(t *testing.T) {
 	f := servicehookPublisherNewHooksFixture(t, true)
-	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, caNotFound())
+	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, consumerActionTestNotFound())
 	f.release.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(servicehookPublisherWithEvent("other", "e"), nil)
 
-	var model publisherModel
+	var model publishersItemModel
 	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("other")}, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, "other", model.ID.ValueString())
@@ -139,10 +139,10 @@ func TestUnitServicehookPublisher_AnUnknownIDOnTheFirstHostIsAskedOfTheOther(t *
 
 func TestUnitServicehookPublisher_NotFoundOnBothHostsIsAnError(t *testing.T) {
 	f := servicehookPublisherNewHooksFixture(t, true)
-	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, caNotFound())
-	f.release.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, caNotFound())
+	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, consumerActionTestNotFound())
+	f.release.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, consumerActionTestNotFound())
 
-	var model publisherModel
+	var model publishersItemModel
 	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("nonesuch")}, &model)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Equal(t, "Publisher not found", resp.Diagnostics.Errors()[0].Summary())
@@ -152,7 +152,7 @@ func TestUnitServicehookPublisher_AnotherErrorIsReturnedNotTreatedAsGone(t *test
 	f := servicehookPublisherNewHooksFixture(t, true)
 	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(nil, errors.New("503 unavailable"))
 
-	var model publisherModel
+	var model publishersItemModel
 	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("tfs")}, &model)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Equal(t, "Read error", resp.Diagnostics.Errors()[0].Summary())
@@ -162,7 +162,7 @@ func TestUnitServicehookPublisher_WithoutAReleaseClientOnlyTheOrganisationHostIs
 	f := servicehookPublisherNewHooksFixture(t, false)
 	f.org.EXPECT().GetPublisher(gomock.Any(), gomock.Any()).Return(servicehookPublisherWithEvent("rm", "e"), nil)
 
-	var model publisherModel
+	var model publishersItemModel
 	resp := servicehookPublisherReadDataSource(t, &servicehookPublisherDataSource{client: f.client}, map[string]attr.Value{"id": types.StringValue("rm")}, &model)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
