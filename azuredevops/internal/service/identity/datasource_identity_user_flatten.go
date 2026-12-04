@@ -20,11 +20,9 @@ func identityUserString(v *string) types.String {
 	return types.StringValue(*v)
 }
 
-func identityUserBool(v *bool) types.Bool {
-	if v == nil {
-		return types.BoolNull()
-	}
-	return types.BoolValue(*v)
+// identityUserFlag reads a flag the service omits when it is false.
+func identityUserFlag(v *bool) types.Bool {
+	return types.BoolValue(v != nil && *v)
 }
 
 func identityUserInt64(v *int) types.Int64 {
@@ -77,8 +75,8 @@ func flattenIdentityUser(ctx context.Context, model *identityUserDataSourceModel
 	}
 	model.ProviderDisplayName = identityUserString(user.ProviderDisplayName)
 	model.CustomDisplayName = identityUserString(user.CustomDisplayName)
-	model.IsActive = identityUserBool(user.IsActive)
-	model.IsContainer = identityUserBool(user.IsContainer)
+	model.IsActive = identityUserFlag(user.IsActive)
+	model.IsContainer = identityUserFlag(user.IsContainer)
 	model.MasterID = identityUserUUID(user.MasterId)
 	model.MetaTypeID = identityUserInt64(user.MetaTypeId)
 	model.ResourceVersion = identityUserInt64(user.ResourceVersion)

@@ -157,12 +157,9 @@ func identityUserDSCheckReadBack(t *testing.T, searchFilter, name string, queryM
 				checks = append(checks, resource.TestCheckNoResourceAttr(identityUserDSNode, attr))
 			}
 		}
+		// The service omits a flag that is false; the data source reports it as false.
 		flag := func(attr string, v *bool) {
-			if v != nil {
-				checks = append(checks, resource.TestCheckResourceAttr(identityUserDSNode, attr, strconv.FormatBool(*v)))
-			} else {
-				checks = append(checks, resource.TestCheckNoResourceAttr(identityUserDSNode, attr))
-			}
+			checks = append(checks, resource.TestCheckResourceAttr(identityUserDSNode, attr, strconv.FormatBool(v != nil && *v)))
 		}
 		list := func(attr string, values *[]string) {
 			if values == nil {
@@ -204,9 +201,9 @@ func identityUserDSCheckReadBack(t *testing.T, searchFilter, name string, queryM
 
 		props := map[string]string{}
 		if bag, ok := api.Properties.(map[string]interface{}); ok {
-			for key := range bag {
-				if v := identityUserDSProp(*api, key); v != "" {
-					props[key] = v
+			for key, entry := range bag {
+				if wrapped, ok := entry.(map[string]interface{}); ok && wrapped["$value"] != nil {
+					props[key] = identityUserDSProp(*api, key)
 				}
 			}
 		}
