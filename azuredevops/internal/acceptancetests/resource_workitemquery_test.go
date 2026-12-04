@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -37,17 +38,22 @@ func checkQueryDestroyed(s *terraform.State) error {
 		}
 		id := res.Primary.ID
 		projectID := res.Primary.Attributes["project_id"]
-		_, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
-			Project: &projectID,
-			Query:   &id,
+		err := testutils.EventuallyGone(func() error {
+			_, err := clients.WorkItemTrackingClient.GetQuery(clients.Ctx, workitemtracking.GetQueryArgs{
+				Project: &projectID,
+				Query:   &id,
+			})
+			if err != nil {
+				if utils.ResponseWasNotFound(err) {
+					return nil // expected
+				}
+				return fmt.Errorf("error reading query %s after destroy: %v", id, err)
+			}
+			return fmt.Errorf("query %s still exists after destroy", id)
 		})
 		if err != nil {
-			if utils.ResponseWasNotFound(err) {
-				continue // expected
-			}
-			return fmt.Errorf("error reading query %s after destroy: %v", id, err)
+			return err
 		}
-		return fmt.Errorf("query %s still exists after destroy", id)
 	}
 	return nil
 }
@@ -83,13 +89,46 @@ func captureQueryEvidence(tfNode string) resource.TestCheckFunc {
 	}
 }
 
+// workItemQueryFlatWiql is a flat query used by most tests of this resource.
+const workItemQueryFlatWiql = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project"
+
+// workItemQueryRememberID stores the id of the resource so a later step can
+// assert an update or a move kept the same query.
+func workItemQueryRememberID(tfNode string, id *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		*id = res.Primary.ID
+		return nil
+	}
+}
+
+// workItemQuerySameID asserts the resource still has the remembered id.
+func workItemQuerySameID(tfNode string, id *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		if res.Primary.ID != *id {
+			return fmt.Errorf("query was replaced: id %s, want %s", res.Primary.ID, *id)
+		}
+		return nil
+	}
+}
+
 // TestAccWorkItemQuery_UnderArea creates a work item query under "My Queries" in the
-// shared fixture project, performs a full read-back, captures live evidence,
-// verifies idempotency, then destroys.
+// shared fixture project, reads every attribute back, captures live evidence,
+// verifies idempotency, renames it and changes its WIQL in place, imports it,
+// then destroys.
 func TestAccWorkItemQuery_UnderArea(t *testing.T) {
 	queryName := testutils.GenerateResourceName()
-	wiql := "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project"
+	renamed := testutils.GenerateResourceName()
+	updatedWiql := workItemQueryFlatWiql + " AND [System.WorkItemType] = 'Bug'"
 	tfNode := "betterado_workitemquery.query"
+	var id string
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -97,24 +136,81 @@ func TestAccWorkItemQuery_UnderArea(t *testing.T) {
 		CheckDestroy:             checkQueryDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclWorkItemQueryShared(queryName, wiql),
+				Config: hclWorkItemQueryShared(queryName, workItemQueryFlatWiql),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "project_id"),
 					resource.TestCheckResourceAttr(tfNode, "name", queryName),
-					resource.TestCheckResourceAttr(tfNode, "wiql", wiql),
+					resource.TestCheckResourceAttr(tfNode, "wiql", workItemQueryFlatWiql),
 					resource.TestCheckResourceAttr(tfNode, "area", "My Queries"),
+					resource.TestCheckResourceAttr(tfNode, "path", "My Queries/"+queryName),
+					resource.TestCheckResourceAttr(tfNode, "is_deleted", "false"),
+					resource.TestCheckResourceAttr(tfNode, "is_public", "false"),
+					resource.TestCheckResourceAttr(tfNode, "query_type", "flat"),
+					resource.TestCheckNoResourceAttr(tfNode, "filter_options"),
+					resource.TestCheckNoResourceAttr(tfNode, "query_recursion_option"),
+					resource.TestCheckResourceAttr(tfNode, "is_invalid_syntax", "false"),
+					resource.TestCheckResourceAttrSet(tfNode, "clauses"),
+					resource.TestCheckNoResourceAttr(tfNode, "link_clauses"),
+					resource.TestCheckNoResourceAttr(tfNode, "source_clauses"),
+					resource.TestCheckNoResourceAttr(tfNode, "target_clauses"),
+					resource.TestCheckResourceAttrSet(tfNode, "created_by"),
+					resource.TestCheckResourceAttrSet(tfNode, "created_date"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_modified_by"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_modified_date"),
 					captureQueryEvidence(tfNode),
+					workItemQueryRememberID(tfNode, &id),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             hclWorkItemQueryShared(queryName, wiql),
+				Config:             hclWorkItemQueryShared(queryName, workItemQueryFlatWiql),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
+			// Rename and change the WIQL: updated in place.
+			{
+				Config: hclWorkItemQueryShared(renamed, updatedWiql),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "name", renamed),
+					resource.TestCheckResourceAttr(tfNode, "wiql", updatedWiql),
+					resource.TestCheckResourceAttr(tfNode, "path", "My Queries/"+renamed),
+					resource.TestCheckResourceAttrSet(tfNode, "clauses"),
+					workItemQuerySameID(tfNode, &id),
+				),
+			},
+			{
+				Config:             hclWorkItemQueryShared(renamed, updatedWiql),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(tfNode),
+				// The service lowercases WIQL keywords, so an import reads
+				// "select ... from ..." where the configuration says "SELECT ... FROM".
+				ImportStateVerifyIgnore: []string{"wiql"},
+				ImportStateCheck:        workItemQueryImportedWiql(updatedWiql),
+			},
 		},
 	})
+}
+
+// workItemQueryImportedWiql asserts the imported query carries the WIQL, up to
+// the keyword case the service normalises.
+func workItemQueryImportedWiql(want string) resource.ImportStateCheckFunc {
+	return func(states []*terraform.InstanceState) error {
+		if len(states) != 1 {
+			return fmt.Errorf("imported %d instances, want 1", len(states))
+		}
+		got := states[0].Attributes["wiql"]
+		if !strings.EqualFold(got, want) {
+			return fmt.Errorf("imported wiql %q, want %q (ignoring case)", got, want)
+		}
+		return nil
+	}
 }
 
 // hclWorkItemQueryShared creates a work item query in the PERSISTENT shared fixture project
