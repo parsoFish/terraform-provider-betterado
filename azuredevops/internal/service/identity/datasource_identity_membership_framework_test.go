@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	identity09DescriptorA = "Microsoft.IdentityModel.Claims.ClaimsIdentity;000300007A5C5ABF@Live.com"
+	identity09DescriptorA = "Microsoft.IdentityModel.Claims.ClaimsIdentity;00000000-0000-0000-0000-000000000001\\alex@fabrikam.example"
 	identity09DescriptorB = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1-2-3-4-0-0-0-0-1"
 )
 

@@ -19,8 +19,8 @@ import (
 )
 
 const (
-	identity09ContainerID = "059265f3-b8f4-4dc3-bff5-1ae779cdfee4"
-	identity09MemberID    = "49e26c2f-ec33-6e72-b494-dedb0aee09e1"
+	identity09ContainerID = "5d6e7f80-9102-4a3b-8c4d-5e6f70819203"
+	identity09MemberID    = "7b1c2d3e-4f50-4a61-8b72-0c9d8e7f6a51"
 )
 
 func identity09Client(mock *azdosdkmocks.MockIdentityClient) *client.AggregatedClient {

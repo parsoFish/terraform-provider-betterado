@@ -16,7 +16,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-const identity09ScopeID = "6ddb680c-093d-4953-9561-2266eb7af800"
+const identity09ScopeID = "11111111-2222-4333-8444-555555555555"
 
 func identity09ScopeConfig(query, properties string) identityScopeIdentitiesModel {
 	m := identityScopeIdentitiesModel{
@@ -39,7 +39,7 @@ func identity09Ptr[T any](v T) *T { return &v }
 
 func TestIdentityScopeIdentities_ListsIdentities(t *testing.T) {
 	scopeID := uuid.MustParse(identity09ScopeID)
-	idA := uuid.MustParse("15360054-c24a-4ed1-ae00-fa298f5d06d5")
+	idA := uuid.MustParse("2c3d4e5f-6071-4829-9a3b-4c5d6e7f8091")
 	idB := uuid.MustParse("059265f3-b8f4-4dc3-bff5-1ae779cdfee4")
 
 	ctrl := gomock.NewController(t)
@@ -144,8 +144,8 @@ func identity09UsersConfig(domain string) identityUsersModel {
 
 func TestIdentityUsers_ListsUserIDs(t *testing.T) {
 	domainID := uuid.MustParse(identity09DomainID)
-	idA := uuid.MustParse("49e26c2f-ec33-6e72-b494-dedb0aee09e1")
-	idB := uuid.MustParse("15360054-c24a-4ed1-ae00-fa298f5d06d5")
+	idA := uuid.MustParse("7b1c2d3e-4f50-4a61-8b72-0c9d8e7f6a51")
+	idB := uuid.MustParse("2c3d4e5f-6071-4829-9a3b-4c5d6e7f8091")
 
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockIdentityClient(ctrl)

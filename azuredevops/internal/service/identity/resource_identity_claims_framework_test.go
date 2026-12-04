@@ -25,7 +25,7 @@ const (
 	identity09ClaimsBound  = "aad.ZmFicmlrYW0tYWxleA"
 )
 
-var identity09ClaimsIdentityID = uuid.MustParse("49e26c2f-ec33-6e72-b494-dedb0aee09e1")
+var identity09ClaimsIdentityID = uuid.MustParse("3a4b5c6d-7e8f-4091-a2b3-c4d5e6f70812")
 
 func identity09ClaimsSchema(t *testing.T) rsschema.Schema {
 	t.Helper()
