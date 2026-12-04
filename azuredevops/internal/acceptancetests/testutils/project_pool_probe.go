@@ -95,7 +95,7 @@ func RunProjectPoolProbe(ctx context.Context, logf func(format string, args ...a
 	return poolProbeRun(ctx, &sdkPoolAPI{client: c}, cfg, perStrategy, budget)
 }
 
-func poolProbeRun(ctx context.Context, api poolProbeAPI, cfg poolProbeConfig, perStrategy int, budget time.Duration) ([]PoolProbeSummary, error) {
+func poolProbeRun(ctx context.Context, api poolAPI, cfg poolProbeConfig, perStrategy int, budget time.Duration) ([]PoolProbeSummary, error) {
 	deleted, err := api.ListDeleted(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("project pool probe: listing deleted projects: %w", err)
@@ -176,9 +176,9 @@ func poolProbeDescribe(o poolProbeOutcome) string {
 
 // poolProbeTrial restores pick by strategy, tries the team rename and soft-deletes the
 // project again. It never returns an error: what went wrong is in the outcome.
-func poolProbeTrial(ctx context.Context, api poolProbeAPI, cfg poolProbeConfig, strategy string, pick poolProject) poolProbeOutcome {
+func poolProbeTrial(ctx context.Context, api poolAPI, cfg poolProbeConfig, strategy string, pick poolProject) (out poolProbeOutcome) {
 	start := cfg.Now()
-	out := poolProbeOutcome{Strategy: strategy, ID: pick.ID, Since: -1, DefaultAfter: -1}
+	out = poolProbeOutcome{Strategy: strategy, ID: pick.ID, Since: -1, DefaultAfter: -1}
 	if !pick.LastUpdate.IsZero() {
 		out.Since = start.Sub(pick.LastUpdate)
 	}
@@ -249,7 +249,7 @@ func poolProbeRestore(ctx context.Context, api poolAPI, id uuid.UUID, call func(
 
 // poolProbeRenameProject renames the project and waits until it is wellFormed under
 // the new name.
-func poolProbeRenameProject(ctx context.Context, api poolProbeAPI, cfg poolProbeConfig, id uuid.UUID, name string) error {
+func poolProbeRenameProject(ctx context.Context, api poolAPI, cfg poolProbeConfig, id uuid.UUID, name string) error {
 	if err := api.RenameProject(ctx, id, name); err != nil {
 		return fmt.Errorf("renaming the project: %w", err)
 	}

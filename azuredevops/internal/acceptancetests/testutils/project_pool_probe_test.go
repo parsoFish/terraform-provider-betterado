@@ -5,81 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 )
-
-// poolProbeFake is a poolFakeAPI that also serves the probe's calls and logs every
-// mutating call in order.
-type poolProbeFake struct {
-	*poolFakeAPI
-	logMu          sync.Mutex
-	calls          []string
-	projectRenames map[uuid.UUID]error
-}
-
-func newPoolProbeFake(deleted ...poolProject) *poolProbeFake {
-	return &poolProbeFake{poolFakeAPI: newPoolFakeAPI(deleted...), projectRenames: map[uuid.UUID]error{}}
-}
-
-func (f *poolProbeFake) record(call string) {
-	f.logMu.Lock()
-	defer f.logMu.Unlock()
-	f.calls = append(f.calls, call)
-}
-
-func (f *poolProbeFake) callLog() string {
-	f.logMu.Lock()
-	defer f.logMu.Unlock()
-	return strings.Join(f.calls, ",")
-}
-
-func (f *poolProbeFake) deletedName(id uuid.UUID) string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, p := range f.deleted {
-		if p.ID == id {
-			return p.Name
-		}
-	}
-	return "unknown"
-}
-
-func (f *poolProbeFake) Restore(ctx context.Context, id uuid.UUID, name string) error {
-	f.record("restore-named")
-	return f.poolFakeAPI.Restore(ctx, id, name)
-}
-
-func (f *poolProbeFake) RestoreOnly(ctx context.Context, id uuid.UUID) error {
-	f.record("restore-only")
-	return f.poolFakeAPI.Restore(ctx, id, f.deletedName(id))
-}
-
-func (f *poolProbeFake) RenameProject(_ context.Context, id uuid.UUID, name string) error {
-	f.record("rename-project")
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if err := f.projectRenames[id]; err != nil {
-		return err
-	}
-	if info, ok := f.live[id]; ok {
-		info.Name = name
-	}
-	return nil
-}
-
-func (f *poolProbeFake) RenameTeam(ctx context.Context, id uuid.UUID, teamID, name string) error {
-	f.record("rename-team")
-	return f.poolFakeAPI.RenameTeam(ctx, id, teamID, name)
-}
-
-func (f *poolProbeFake) SoftDelete(ctx context.Context, id uuid.UUID) error {
-	f.record("soft-delete")
-	return f.poolFakeAPI.SoftDelete(ctx, id)
-}
 
 func poolProbeTestConfig(logf func(string, ...any)) poolProbeConfig {
 	n := 0
@@ -104,7 +34,7 @@ func TestPoolProbeTrial_strategiesOrderTheirCalls(t *testing.T) {
 	for _, c := range cases {
 		fixture := poolTestProject("test-acc-aaaaaaaaaa")
 		fixture.LastUpdate = time.Now().Add(-2 * time.Hour)
-		api := newPoolProbeFake(fixture)
+		api := newPoolFakeAPI(fixture)
 
 		out := poolProbeTrial(context.Background(), api, poolProbeTestConfig(t.Logf), c.strategy, fixture)
 
@@ -126,7 +56,7 @@ func TestPoolProbeTrial_strategiesOrderTheirCalls(t *testing.T) {
 func TestPoolProbeTrial_recordsTheExactErrorAndStillSoftDeletes(t *testing.T) {
 	for _, strategy := range []string{poolProbeStrategyA, poolProbeStrategyB, poolProbeStrategyC} {
 		fixture := poolTestProject("test-acc-aaaaaaaaaa")
-		api := newPoolProbeFake(fixture)
+		api := newPoolFakeAPI(fixture)
 		api.brokenTeam = map[uuid.UUID]bool{fixture.ID: true}
 
 		out := poolProbeTrial(context.Background(), api, poolProbeTestConfig(t.Logf), strategy, fixture)
@@ -145,9 +75,9 @@ func TestPoolProbeTrial_recordsTheExactErrorAndStillSoftDeletes(t *testing.T) {
 
 func TestPoolProbeTrial_recordsAProjectRenameFailureAndAMissingDefaultTeam(t *testing.T) {
 	fixture := poolTestProject("test-acc-aaaaaaaaaa")
-	api := newPoolProbeFake(fixture)
+	api := newPoolFakeAPI(fixture)
 	api.hideDefault = true
-	api.projectRenames[fixture.ID] = errors.New("rename refused")
+	api.projectRenameErr[fixture.ID] = errors.New("rename refused")
 
 	out := poolProbeTrial(context.Background(), api, poolProbeTestConfig(t.Logf), poolProbeStrategyB, fixture)
 
@@ -164,7 +94,7 @@ func TestPoolProbeTrial_recordsAProjectRenameFailureAndAMissingDefaultTeam(t *te
 
 func TestPoolProbeTrial_aRestoreThatFailsLeavesNothingToRelease(t *testing.T) {
 	fixture := poolTestProject("test-acc-aaaaaaaaaa")
-	api := newPoolProbeFake(fixture)
+	api := newPoolFakeAPI(fixture)
 	api.restoreErr[fixture.ID] = errors.New("restore refused")
 
 	out := poolProbeTrial(context.Background(), api, poolProbeTestConfig(t.Logf), poolProbeStrategyA, fixture)
@@ -182,7 +112,7 @@ func TestPoolProbeTrial_aRestoreThatFailsLeavesNothingToRelease(t *testing.T) {
 func TestPoolProbeTrial_refusesAProjectThatIsNotAFixture(t *testing.T) {
 	for _, name := range []string{"Ohana", "DPLife", "PublicProjects", "betterado-standing-demo", "acctest-test-acc-abcdefghij"} {
 		project := poolTestProject(name)
-		api := newPoolProbeFake(project)
+		api := newPoolFakeAPI(project)
 		out := poolProbeTrial(context.Background(), api, poolProbeTestConfig(t.Logf), poolProbeStrategyA, project)
 		if out.SetupErr == "" || api.callLog() != "" {
 			t.Errorf("%s: outcome %+v, calls %q; want a refusal and no call at all", name, out, api.callLog())
@@ -196,7 +126,7 @@ func TestPoolProbeRun_interleavesStrategiesAndCountsSuccesses(t *testing.T) {
 		deleted = append(deleted, poolTestProject(fmt.Sprintf("test-acc-fixture%03d", i)[:19]))
 	}
 	deleted = append(deleted, poolTestProject("Ohana"), poolTestProject("DPLife"), poolTestProject("PublicProjects"))
-	api := newPoolProbeFake(deleted...)
+	api := newPoolFakeAPI(deleted...)
 	api.brokenTeam = map[uuid.UUID]bool{}
 	cfg := poolProbeTestConfig(func(string, ...any) {})
 	var order []string
@@ -241,7 +171,7 @@ func TestPoolProbeRun_interleavesStrategiesAndCountsSuccesses(t *testing.T) {
 }
 
 func TestPoolProbeRun_stopsStartingTrialsAfterTheBudget(t *testing.T) {
-	api := newPoolProbeFake(poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb"))
+	api := newPoolFakeAPI(poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb"))
 	summary, err := poolProbeRun(context.Background(), api, poolProbeTestConfig(t.Logf), 4, -time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -256,8 +186,35 @@ func TestPoolProbeRun_stopsStartingTrialsAfterTheBudget(t *testing.T) {
 }
 
 func TestPoolProbeRun_needsFixtures(t *testing.T) {
-	api := newPoolProbeFake(poolTestProject("Ohana"))
+	api := newPoolFakeAPI(poolTestProject("Ohana"))
 	if _, err := poolProbeRun(context.Background(), api, poolProbeTestConfig(t.Logf), 1, time.Minute); err == nil {
 		t.Fatal("a run with no fixture-named deleted project must fail")
 	}
+}
+
+func TestPoolProbeTrial_reportsAProjectThatCannotBeSoftDeletedAndTheTotalTime(t *testing.T) {
+	fixture := poolTestProject("test-acc-aaaaaaaaaa")
+	api := newPoolFakeAPI(fixture)
+	cfg := poolProbeTestConfig(t.Logf)
+	clock := time.Unix(1_000, 0)
+	cfg.Now = func() time.Time { clock = clock.Add(time.Second); return clock }
+	cfg.Opts.DeleteWait = time.Millisecond
+	cfg.Opts.PollInterval = time.Microsecond
+	stuck := &poolProbeStuckAPI{poolFakeAPI: api}
+
+	out := poolProbeTrial(context.Background(), stuck, cfg, poolProbeStrategyA, fixture)
+
+	if !strings.Contains(out.ReleaseErr, "could not soft-delete") {
+		t.Errorf("release error = %q, want the soft-delete failure reported", out.ReleaseErr)
+	}
+	if out.Total <= 0 {
+		t.Errorf("total = %s, want the time the whole trial took", out.Total)
+	}
+}
+
+// poolProbeStuckAPI never lets a project be soft-deleted.
+type poolProbeStuckAPI struct{ *poolFakeAPI }
+
+func (poolProbeStuckAPI) SoftDelete(context.Context, uuid.UUID) error {
+	return errors.New("delete refused")
 }

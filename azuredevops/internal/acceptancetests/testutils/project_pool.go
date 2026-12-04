@@ -8,8 +8,11 @@ package testutils
 // acceptance test that declares `resource "betterado_project"` fails before it
 // reaches the code under test.
 //
-// A soft-deleted project can be restored and renamed in one call without using a
-// new slot (PATCH {org}/_apis/projects/{id} with {"state":"wellFormed","name":...}).
+// A soft-deleted project can be restored without using a new slot (PATCH
+// {org}/_apis/projects/{id} with {"state":"wellFormed"}), then renamed (PATCH with
+// {"name":...}). The two steps matter: one PATCH with both leaves the project without
+// a usable default team in most cases (TestAccProjectPoolProbe, see poolRestoreOne).
+//
 // When AZDO_TEST_PROJECT_POOL=1 is set, the provider the acceptance tests serve
 // (GetProviderFactories) replaces the `betterado_project` resource by a wrapper
 // whose Create restores such a fixture instead of creating one, then brings it to
@@ -17,11 +20,10 @@ package testutils
 // ImportState and the schema are the real ones: Delete soft-deletes, which returns
 // the project to the pool. Without the variable nothing is wrapped.
 //
-// About two restored fixtures in three turn out unusable, and every test process
-// would rediscover the same ones. With AZDO_TEST_PROJECT_POOL_STATE set to a
-// directory, the pool appends the ids it rejected and the ids it served to two files
-// there ("rejected", "served"; see project_pool_state.go): later processes never pick
-// a rejected id and try the served ones first. Unset, no file is read or written.
+// With AZDO_TEST_PROJECT_POOL_STATE set to a directory, the pool appends the ids it
+// rejected (with the time) and the ids it served to two files there ("rejected",
+// "served"; see project_pool_state.go): for 30 minutes later processes do not pick a
+// rejected id, and they try the served ones first. Unset, no file is read or written.
 //
 // Safety: only soft-deleted projects whose name matches the fixture pattern (the
 // sweeper's own, poolFixtureNameRE) are ever restored, renamed or deleted.
@@ -63,6 +65,10 @@ const (
 	poolTeamRenameWait     = 20 * time.Second
 	poolSoftDeleteWait     = 90 * time.Second
 	poolPollInterval       = 2 * time.Second
+	// poolDefaultTeamWait: a restored project that reports a default team does so
+	// within seconds (7 s at most in 22 of 24 probe trials); one that has not after
+	// this is unusable.
+	poolDefaultTeamWait = 20 * time.Second
 )
 
 // poolFixtureNameRE is the sweeper's own fixture pattern: only a deleted project
@@ -120,8 +126,15 @@ type poolProjectInfo struct {
 type poolAPI interface {
 	// ListDeleted returns every soft-deleted project, following the continuation token.
 	ListDeleted(ctx context.Context) ([]poolProject, error)
-	// Restore asks for the project to be restored as wellFormed under name.
+	// Restore asks for the project to be restored as wellFormed under name, in one call.
+	// The pool does not use it (see poolRestoreOne); the probe compares it with the
+	// two-step restore.
 	Restore(ctx context.Context, id uuid.UUID, name string) error
+	// RestoreOnly asks for the project to be restored as wellFormed under the name it
+	// was deleted with.
+	RestoreOnly(ctx context.Context, id uuid.UUID) error
+	// RenameProject renames a wellFormed project.
+	RenameProject(ctx context.Context, id uuid.UUID, name string) error
 	// Get returns the project, or nil (and no error) when the service says it does
 	// not exist (a project that was just restored answers that for about a second).
 	Get(ctx context.Context, id uuid.UUID) (*poolProjectInfo, error)
@@ -141,6 +154,8 @@ type poolOptions struct {
 	TeamWait     time.Duration
 	DeleteWait   time.Duration
 	PollInterval time.Duration
+	// DefaultTeamWait bounds the wait for a restored project to report its default team.
+	DefaultTeamWait time.Duration
 	// Intn picks a random index in [0, n).
 	Intn func(n int) int
 	// Preferred holds ids to try before any other candidate (the fixtures served
@@ -150,12 +165,13 @@ type poolOptions struct {
 
 func defaultPoolOptions() poolOptions {
 	return poolOptions{
-		MaxAttempts:  poolMaxRestoreAttempts,
-		RestoreWait:  poolRestoreWait,
-		TeamWait:     poolTeamRenameWait,
-		DeleteWait:   poolSoftDeleteWait,
-		PollInterval: poolPollInterval,
-		Intn:         rand.IntN, //nolint:gosec // a fixture choice, not a security decision
+		MaxAttempts:     poolMaxRestoreAttempts,
+		RestoreWait:     poolRestoreWait,
+		TeamWait:        poolTeamRenameWait,
+		DeleteWait:      poolSoftDeleteWait,
+		PollInterval:    poolPollInterval,
+		DefaultTeamWait: poolDefaultTeamWait,
+		Intn:            rand.IntN, //nolint:gosec // a fixture choice, not a security decision
 	}
 }
 
@@ -320,15 +336,69 @@ func poolAcquire(ctx context.Context, api poolAPI, name string, exclude map[uuid
 		name, len(tried), len(candidates), errors.Join(failures...))
 }
 
-// poolRestoreOne restores one candidate and waits for it to show under name.
+// poolRestoreOne restores one candidate in two steps and brings it to name: restore it
+// under the name it was deleted with, wait until it is wellFormed and reports its
+// default team, then rename the project. Restoring and renaming in one call leaves the
+// project without a usable default team in about 5 of 8 cases (TestAccProjectPoolProbe:
+// 3 of 8 renames of the default team succeeded, against 7 of 8 in two steps). A project
+// restored here that cannot be brought to name is soft-deleted again; one another
+// process took is left alone.
 func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name string, opts poolOptions) (poolProject, error) {
-	if err := api.Restore(ctx, pick.ID, name); err != nil {
+	if err := api.RestoreOnly(ctx, pick.ID); err != nil {
 		return poolProject{}, fmt.Errorf("restore call: %w", err)
 	}
-	if _, err := poolWaitWellFormed(ctx, api, pick.ID, name, opts); err != nil {
+	if _, err := poolWaitWellFormed(ctx, api, pick.ID, pick.Name, opts); err != nil {
 		return poolProject{}, err
 	}
+	if err := poolWaitDefaultTeam(ctx, api, pick.ID, opts); err != nil {
+		return poolProject{}, poolPutBack(api, pick.ID, opts, err)
+	}
+	if err := api.RenameProject(ctx, pick.ID, name); err != nil {
+		return poolProject{}, poolPutBack(api, pick.ID, opts, fmt.Errorf("renaming the project: %w", err))
+	}
+	if _, err := poolWaitWellFormed(ctx, api, pick.ID, name, opts); err != nil {
+		if errors.Is(err, errPoolTaken) {
+			return poolProject{}, err
+		}
+		return poolProject{}, poolPutBack(api, pick.ID, opts, err)
+	}
 	return poolProject{ID: pick.ID, Name: name, Was: pick.Name}, nil
+}
+
+// poolPutBack soft-deletes a project the pool restored and cannot use, and returns
+// cause (joined with the failure to put it back, if any).
+func poolPutBack(api poolAPI, id uuid.UUID, opts poolOptions, cause error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), opts.DeleteWait+opts.PollInterval)
+	defer cancel()
+	if err := poolRelease(ctx, api, id, opts); err != nil {
+		return errors.Join(cause, err)
+	}
+	return cause
+}
+
+// poolWaitDefaultTeam polls until the project reports a default team. A restored
+// project that never does cannot have its default team renamed.
+func poolWaitDefaultTeam(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) error {
+	deadline := time.Now().Add(opts.DefaultTeamWait)
+	var lastErr error
+	for {
+		info, err := api.Get(ctx, id)
+		switch {
+		case err != nil:
+			lastErr = err
+		case info != nil && info.DefaultTeamID != "":
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			if lastErr != nil {
+				return fmt.Errorf("project %s reported no default team within %s: last error: %w", id, opts.DefaultTeamWait, lastErr)
+			}
+			return fmt.Errorf("project %s reported no default team within %s", id, opts.DefaultTeamWait)
+		}
+		if err := poolSleep(ctx, opts.PollInterval); err != nil {
+			return err
+		}
+	}
 }
 
 // poolWaitWellFormed polls until the project is wellFormed under name. A project
