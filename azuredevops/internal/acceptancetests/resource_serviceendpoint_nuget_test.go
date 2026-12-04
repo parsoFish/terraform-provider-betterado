@@ -1,202 +1,319 @@
+//go:build (all || resource_serviceendpoint_nuget) && !exclude_resource_serviceendpoint_nuget
+
 package acceptancetests
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-func TestAccServiceEndpointNuGet_ApiKey(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-	serviceEndpointName := testutils.GenerateResourceName()
+const (
+	svcEpNuGetResourceType  = "betterado_serviceendpoint_nuget"
+	svcEpNuGetEvidenceLabel = "acceptance-resource-serviceendpoint-nuget"
+	svcEpNuGetFirstFeedURL  = "https://api.nuget.org/v3/index.json"
+	svcEpNuGetSecondFeedURL = "https://pkgs.example.com/nuget/v3/index.json"
+)
 
-	resourceType := "betterado_serviceendpoint_nuget"
-	tfSvcEpNode := resourceType + ".test"
+// svcEpNuGetImportVerifyIgnore lists the write-only attributes: the API never
+// returns a key, token or password, so they cannot be compared after import.
+var svcEpNuGetImportVerifyIgnore = []string{"api_key", "personal_access_token", "password"}
+
+func TestAccServiceEndpointNuGet_ApiKey(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	node := svcEpNuGetResourceType + ".test"
+	config := hclSvcEndpointNuGetResourceApiKey(name)
+
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpNuGetResourceType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointNuGetResourceApiKey(projectName, serviceEndpointName),
+				Config: config,
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "api_key"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
+					testutils.CheckServiceEndpointExistsWithName(node, name),
+					resource.TestCheckResourceAttrSet(node, "project_id"),
+					resource.TestCheckResourceAttr(node, "service_endpoint_name", name),
+					resource.TestCheckResourceAttr(node, "api_key", "apikey"),
+					resource.TestCheckResourceAttr(node, "feed_url", svcEpNuGetFirstFeedURL),
+					resource.TestCheckResourceAttr(node, "description", name+"-description"),
+					resource.TestCheckResourceAttr(node, "authorization.scheme", "None"),
+					captureSvcEpEvidence(svcEpNuGetEvidenceLabel, node),
 				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(node),
+				ImportStateVerifyIgnore: svcEpNuGetImportVerifyIgnore,
+			},
+			{
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportIDByProjectName(node),
+				ImportStateVerifyIgnore: svcEpNuGetImportVerifyIgnore,
 			},
 		},
 	})
 }
 
 func TestAccServiceEndpointNuGet_PersonalAccessToken(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-	serviceEndpointName := testutils.GenerateResourceName()
+	name := testutils.GenerateResourceName()
+	node := svcEpNuGetResourceType + ".test"
+	config := hclSvcEndpointNuGetResourcePersonalAccessToken(name)
 
-	resourceType := "betterado_serviceendpoint_nuget"
-	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpNuGetResourceType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointNuGetResourcePersonalAccessToken(projectName, serviceEndpointName),
+				Config: config,
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "personal_access_token"),
+					testutils.CheckServiceEndpointExistsWithName(node, name),
+					resource.TestCheckResourceAttrSet(node, "project_id"),
+					resource.TestCheckResourceAttr(node, "personal_access_token", "pat"),
+					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
 				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(node),
+				ImportStateVerifyIgnore: svcEpNuGetImportVerifyIgnore,
 			},
 		},
 	})
 }
 
 func TestAccServiceEndpointNuGet_UnamePwd(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-	serviceEndpointName := testutils.GenerateResourceName()
+	name := testutils.GenerateResourceName()
+	node := svcEpNuGetResourceType + ".test"
+	config := hclSvcEndpointNuGetResourceUnamePwd(name)
 
-	resourceType := "betterado_serviceendpoint_nuget"
-	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpNuGetResourceType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointNuGetResourceUnamePwd(projectName, serviceEndpointName),
+				Config: config,
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "username"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "password"),
+					testutils.CheckServiceEndpointExistsWithName(node, name),
+					resource.TestCheckResourceAttrSet(node, "project_id"),
+					resource.TestCheckResourceAttr(node, "username", "uname"),
+					resource.TestCheckResourceAttr(node, "password", "pwd"),
+					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
 				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(node),
+				ImportStateVerifyIgnore: svcEpNuGetImportVerifyIgnore,
 			},
 		},
 	})
 }
 
+// TestAccServiceEndpointNuGet_Update changes the authentication method, the
+// feed URL, the description and the name in place, asserting each on read-back.
 func TestAccServiceEndpointNuGet_Update(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-	serviceEndpointName := testutils.GenerateResourceName()
+	name := testutils.GenerateResourceName()
+	updatedName := name + "-upd"
+	node := svcEpNuGetResourceType + ".test"
+	first := hclSvcEndpointNuGetResourceApiKey(name)
+	updated := hclSvcEndpointNuGetResourceUpdated(updatedName)
 
-	resourceType := "betterado_serviceendpoint_nuget"
-	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpNuGetResourceType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointNuGetResourceApiKey(projectName, serviceEndpointName),
+				Config: first,
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "api_key"),
+					testutils.CheckServiceEndpointExistsWithName(node, name),
+					resource.TestCheckResourceAttr(node, "api_key", "apikey"),
+					resource.TestCheckResourceAttr(node, "authorization.scheme", "None"),
 				),
 			},
 			{
-				Config: hclSvcEndpointNuGetResourcePersonalAccessToken(projectName, serviceEndpointName),
+				Config: updated,
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "personal_access_token"),
+					testutils.CheckServiceEndpointExistsWithName(node, updatedName),
+					resource.TestCheckResourceAttr(node, "service_endpoint_name", updatedName),
+					resource.TestCheckResourceAttr(node, "feed_url", svcEpNuGetSecondFeedURL),
+					resource.TestCheckResourceAttr(node, "description", "updated description"),
+					resource.TestCheckResourceAttr(node, "personal_access_token", "pat"),
+					resource.TestCheckResourceAttr(node, "authorization.scheme", "Token"),
 				),
+			},
+			{
+				Config:             updated,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})
 }
 
+// TestAccServiceEndpointNuGet_RequiresImportErrorStep checks that creating a
+// second endpoint with the name of an existing one is refused by the service.
 func TestAccServiceEndpointNuGet_RequiresImportErrorStep(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-	serviceEndpointName := testutils.GenerateResourceName()
-	resourceType := "betterado_serviceendpoint_nuget"
-	tfSvcEpNode := resourceType + ".test"
+	name := testutils.GenerateResourceName()
+	node := svcEpNuGetResourceType + ".test"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpNuGetResourceType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointNuGetResourceApiKey(projectName, serviceEndpointName),
+				Config: hclSvcEndpointNuGetResourceApiKey(name),
 				Check: resource.ComposeTestCheckFunc(
-					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
+					testutils.CheckServiceEndpointExistsWithName(node, name),
 				),
 			},
 			{
-				Config:      hclSvcEndpointNugGetResourceRequiresImport(projectName, serviceEndpointName),
-				ExpectError: testutils.RequiresImportError(serviceEndpointName),
+				Config:      hclSvcEndpointNugGetResourceRequiresImport(name),
+				ExpectError: regexp.MustCompile(`(?s)Error creating service endpoint.*already exists`),
 			},
 		},
 	})
 }
 
-func hclSvcEndpointNuGetResourceApiKey(projectName string, serviceEndpointName string) string {
+// TestAccServiceEndpointNuGet_AuthenticationRequired checks the config
+// validators: no authentication, or two methods at once, is rejected at plan.
+func TestAccServiceEndpointNuGet_AuthenticationRequired(t *testing.T) {
+	name := testutils.GenerateResourceName()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpNuGetResourceType),
+		Steps: []resource.TestStep{
+			{
+				Config:      hclSvcEndpointNuGetResourceAuth(name, ""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)Invalid Attribute Combination.*one of`),
+			},
+			{
+				Config:      hclSvcEndpointNuGetResourceAuth(name, "api_key = \"k\"\npersonal_access_token = \"t\""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)Invalid Attribute Combination.*only one of`),
+			},
+			{
+				Config:      hclSvcEndpointNuGetResourceAuth(name, "username = \"u\""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)Invalid Attribute Combination.*password`),
+			},
+		},
+	})
+}
+
+// TestAccServiceEndpointNuGet_dataSource reads the endpoint by ID and by name.
+func TestAccServiceEndpointNuGet_dataSource(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	node := svcEpNuGetResourceType + ".test"
+	dsByID := "data." + svcEpNuGetResourceType + ".by_id"
+	dsByName := "data." + svcEpNuGetResourceType + ".by_name"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpNuGetResourceType),
+		Steps: []resource.TestStep{
+			{
+				Config: hclSvcEndpointNuGetResourceUnamePwd(name) + hclSvcEndpointNuGetDataSources(),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrPair(dsByID, "service_endpoint_id", node, "id"),
+					resource.TestCheckResourceAttr(dsByID, "service_endpoint_name", name),
+					resource.TestCheckResourceAttr(dsByID, "feed_url", svcEpNuGetFirstFeedURL),
+					resource.TestCheckResourceAttr(dsByID, "description", name+"-description"),
+					resource.TestCheckResourceAttr(dsByID, "username", "uname"),
+					resource.TestCheckResourceAttr(dsByID, "authorization.scheme", "UsernamePassword"),
+					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
+					resource.TestCheckResourceAttr(dsByName, "feed_url", svcEpNuGetFirstFeedURL),
+					resource.TestCheckResourceAttr(dsByName, "username", "uname"),
+					resource.TestCheckResourceAttr(dsByName, "description", name+"-description"),
+				),
+			},
+		},
+	})
+}
+
+func hclSvcEndpointNuGetProject() string {
 	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name               = "%[1]s"
-  description        = "%[1]s-description"
-  visibility         = "private"
-  version_control    = "Git"
-  work_item_template = "Agile"
+data "betterado_project" "test" {
+  name = %q
+}
+`, SharedFixtureProjectName)
 }
 
+// hclSvcEndpointNuGetResourceAuth returns an endpoint in the shared project with
+// the given authentication lines.
+func hclSvcEndpointNuGetResourceAuth(name, authLines string) string {
+	return hclSvcEndpointNuGetProject() + fmt.Sprintf(`
 resource "betterado_serviceendpoint_nuget" "test" {
-  project_id            = betterado_project.test.id
-  service_endpoint_name = "%[2]s"
-  api_key               = "apikey"
-  feed_url              = "https://api.nuget.org/v3/index.json"
-  description           = "%[2]s-description"
-}`, projectName, serviceEndpointName)
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[1]q
+  feed_url              = %[3]q
+  description           = "%[1]s-description"
+  %[2]s
+}
+`, name, authLines, svcEpNuGetFirstFeedURL)
 }
 
-func hclSvcEndpointNuGetResourcePersonalAccessToken(projectName string, serviceEndpointName string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name               = "%[1]s"
-  description        = "%[1]s-description"
-  visibility         = "private"
-  version_control    = "Git"
-  work_item_template = "Agile"
+func hclSvcEndpointNuGetResourceApiKey(name string) string {
+	return hclSvcEndpointNuGetResourceAuth(name, `api_key = "apikey"`)
 }
 
+func hclSvcEndpointNuGetResourcePersonalAccessToken(name string) string {
+	return hclSvcEndpointNuGetResourceAuth(name, `personal_access_token = "pat"`)
+}
+
+func hclSvcEndpointNuGetResourceUnamePwd(name string) string {
+	return hclSvcEndpointNuGetResourceAuth(name, "username = \"uname\"\n  password = \"pwd\"")
+}
+
+func hclSvcEndpointNuGetResourceUpdated(name string) string {
+	return hclSvcEndpointNuGetProject() + fmt.Sprintf(`
 resource "betterado_serviceendpoint_nuget" "test" {
-  project_id            = betterado_project.test.id
-  service_endpoint_name = "%[2]s"
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[1]q
+  feed_url              = %[2]q
+  description           = "updated description"
   personal_access_token = "pat"
-  feed_url              = "https://api.nuget.org/v3/index.json"
-  description           = "%[2]s-description"
-}`, projectName, serviceEndpointName)
+}
+`, name, svcEpNuGetSecondFeedURL)
 }
 
-func hclSvcEndpointNuGetResourceUnamePwd(projectName string, serviceEndpointName string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name               = "%[1]s"
-  description        = "%[1]s-description"
-  visibility         = "private"
-  version_control    = "Git"
-  work_item_template = "Agile"
-}
-
-resource "betterado_serviceendpoint_nuget" "test" {
-  project_id            = betterado_project.test.id
-  service_endpoint_name = "%[2]s"
-  username              = "uname"
-  password              = "pwd"
-  feed_url              = "https://api.nuget.org/v3/index.json"
-  description           = "%[2]s-description"
-}`, projectName, serviceEndpointName)
-}
-
-func hclSvcEndpointNugGetResourceRequiresImport(projectName string, serviceEndpointName string) string {
-	template := hclSvcEndpointNuGetResourceApiKey(projectName, serviceEndpointName)
-	return fmt.Sprintf(`
-%s
+func hclSvcEndpointNugGetResourceRequiresImport(name string) string {
+	return hclSvcEndpointNuGetResourceApiKey(name) + `
 resource "betterado_serviceendpoint_nuget" "import" {
   project_id            = betterado_serviceendpoint_nuget.test.project_id
   service_endpoint_name = betterado_serviceendpoint_nuget.test.service_endpoint_name
@@ -204,5 +321,19 @@ resource "betterado_serviceendpoint_nuget" "import" {
   api_key               = betterado_serviceendpoint_nuget.test.api_key
   feed_url              = betterado_serviceendpoint_nuget.test.feed_url
 }
-`, template)
+`
+}
+
+func hclSvcEndpointNuGetDataSources() string {
+	return `
+data "betterado_serviceendpoint_nuget" "by_id" {
+  project_id          = betterado_serviceendpoint_nuget.test.project_id
+  service_endpoint_id = betterado_serviceendpoint_nuget.test.id
+}
+
+data "betterado_serviceendpoint_nuget" "by_name" {
+  project_id            = data.betterado_project.test.name
+  service_endpoint_name = betterado_serviceendpoint_nuget.test.service_endpoint_name
+}
+`
 }
