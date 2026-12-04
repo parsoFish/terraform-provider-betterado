@@ -152,13 +152,15 @@ func TestGitPushesDataSource_readsPagesUpToMaxResults(t *testing.T) {
 				assert.Equal(t, 0, *args.Skip)
 				assert.Equal(t, 100, *args.Top)
 				return page(1, 100), nil
-			}),
+			},
+		),
 		gitMock.EXPECT().GetPushes(gomock.Any(), gomock.Any()).DoAndReturn(
 			func(_ interface{}, args git.GetPushesArgs) (*[]git.GitPush, error) {
 				assert.Equal(t, 100, *args.Skip)
 				assert.Equal(t, 5, *args.Top)
 				return page(101, 5), nil
-			}),
+			},
+		),
 	)
 	cfg := gitPushesTestConfig()
 	cfg.MaxResults = types.Int64Value(105)

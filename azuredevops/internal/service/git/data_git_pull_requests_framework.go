@@ -71,7 +71,6 @@ var gitPullRequestsItemAttrTypes = map[string]attr.Type{
 	"target_branch":        types.StringType,
 	"repository_id":        types.StringType,
 	"merge_status":         types.StringType,
-	"artifact_id":          types.StringType,
 	"last_merge_commit_id": types.StringType,
 	"created_by":           types.ObjectType{AttrTypes: gitPullRequestIdentityAttrTypes},
 	"creation_date":        types.StringType,
@@ -156,7 +155,6 @@ func (d *gitPullRequestsDataSource) Schema(_ context.Context, _ datasource.Schem
 						"target_branch":        schema.StringAttribute{Computed: true, Description: "The target branch, as a full ref name."},
 						"repository_id":        schema.StringAttribute{Computed: true, Description: "The ID of the repository of the target branch."},
 						"merge_status":         schema.StringAttribute{Computed: true, Description: "The status of the merge of the branches, for example `succeeded` or `conflicts`."},
-						"artifact_id":          schema.StringAttribute{Computed: true, Description: "The artifact ID of the pull request."},
 						"last_merge_commit_id": schema.StringAttribute{Computed: true, Description: "The ID of the last merge commit; null when there is none."},
 						"created_by": schema.SingleNestedAttribute{
 							Computed:    true,
@@ -277,7 +275,6 @@ func gitPullRequestsItem(pr git.GitPullRequest) (attr.Value, diag.Diagnostics) {
 		"target_branch":        gitPullRequestStatusesString(pr.TargetRefName),
 		"repository_id":        repo,
 		"merge_status":         mergeStatus,
-		"artifact_id":          gitPullRequestStatusesString(pr.ArtifactId),
 		"last_merge_commit_id": lastMerge,
 		"created_by":           gitPullRequestIdentity(pr.CreatedBy),
 		"creation_date":        gitPullRequestTime(pr.CreationDate),

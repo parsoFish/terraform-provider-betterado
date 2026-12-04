@@ -46,7 +46,6 @@ func gitPullRequestsTestAPI(id int) git.GitPullRequest {
 		TargetRefName: converter.String("refs/heads/main"),
 		Repository:    &git.GitRepository{Id: &repoID},
 		MergeStatus:   &git.PullRequestAsyncStatusValues.Succeeded,
-		ArtifactId:    converter.String("vstfs:///Git/PullRequestId/p%2Fr%2F7"),
 		LastMergeCommit: &git.GitCommitRef{
 			CommitId: converter.String("abc123"),
 		},
@@ -142,13 +141,15 @@ func TestGitPullRequestsDataSource_readsPagesUpToMaxResults(t *testing.T) {
 				assert.Equal(t, 0, *args.Skip)
 				assert.Equal(t, 100, *args.Top)
 				return page(1, 100), nil
-			}),
+			},
+		),
 		gitMock.EXPECT().GetPullRequestsByProject(gomock.Any(), gomock.Any()).DoAndReturn(
 			func(_ interface{}, args git.GetPullRequestsByProjectArgs) (*[]git.GitPullRequest, error) {
 				assert.Equal(t, 100, *args.Skip)
 				assert.Equal(t, 20, *args.Top, "the last page asks only for what max_results still allows")
 				return page(101, 20), nil
-			}),
+			},
+		),
 	)
 	cfg := gitPullRequestsTestConfig()
 	cfg.MaxResults = types.Int64Value(120)
