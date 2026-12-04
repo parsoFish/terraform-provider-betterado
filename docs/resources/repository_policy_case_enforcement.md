@@ -3,12 +3,12 @@
 page_title: "betterado_repository_policy_case_enforcement Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages the Git repository settings policy (case enforcement) of a project or of chosen repositories.
 ---
 
 # betterado_repository_policy_case_enforcement (Resource)
 
-
+Manages the Git repository settings policy (case enforcement) of a project or of chosen repositories.
 
 ## Example Usage
 
@@ -23,12 +23,18 @@ data "betterado_git_repository" "example" {
 }
 
 resource "betterado_repository_policy_case_enforcement" "example" {
-  project_id  = data.betterado_project.example.id
-  enabled     = true
-  blocking    = true
+  project_id = data.betterado_project.example.id
+  enabled    = true
+  blocking   = true
 
   repository_ids          = [data.betterado_git_repository.example.id]
   enforce_consistent_case = true
+
+  # Optional: the other settings of the Git repository settings policy.
+  # An attribute that is not set is left unset in the service.
+  reject_dot_git                        = true
+  strict_vote_mode                      = true
+  repo_pull_request_as_draft_by_default = true
 }
 ```
 
@@ -42,10 +48,37 @@ resource "betterado_repository_policy_case_enforcement" "example" {
 
 ### Optional
 
+- `allowed_fork_targets` (Number) The service's numeric AllowedForkTargets value, which limits where repositories may be forked. The service does not publish the members of this enumeration.
 - `blocking` (Boolean)
+- `breadcrumb_days` (Number) The number of days a breadcrumb is kept.
+- `copilot_review_effort_level` (Number) The service's numeric CopilotReviewEffortLevel value. The service does not publish the members of this enumeration.
+- `copilot_reviewer_enabled` (Boolean) Whether the Copilot reviewer is enabled for pull requests.
+- `detect_rename_false_positives_by_default` (Boolean) Whether rename detection filters out false positives by default.
 - `enabled` (Boolean)
+- `gvfs_allowed_version_ranges` (Attributes List) The GVFS client version ranges that are allowed. A bound is a four-part version such as 1.2.3.4; a range with no bound on one side is open on that side. (see [below for nested schema](#nestedatt--gvfs_allowed_version_ranges))
+- `gvfs_exempt_users` (List of String) Identity IDs (lowercase GUIDs) exempt from the GVFS-only restriction.
+- `gvfs_only` (Boolean) Whether only GVFS (Git Virtual File System) clients may use the repositories.
+- `inherit_pull_request_creation_mode` (Boolean) Whether repositories inherit the pull request creation mode of the project.
+- `is_enterprise_managed` (Boolean) Whether the policy requires the Manage Enterprise Policies permission to create, edit or delete. Unset keeps the service's value.
+- `optimized_by_default` (Boolean) Whether new repositories are optimized by default.
+- `reject_dot_git` (Boolean) Whether a push that adds a .git folder is rejected.
+- `repo_pull_request_as_draft_by_default` (Boolean) Whether pull requests are created as drafts by default.
+- `repo_pull_request_auto_complete_by_default` (Boolean) Whether pull requests are set to auto-complete by default.
 - `repository_ids` (List of String)
+- `revert_enabled` (Boolean) Whether reverting a pull request is enabled.
+- `strict_vote_mode` (Boolean) Whether strict vote mode is on.
 
 ### Read-Only
 
+- `created_by` (String) The display name of the identity that created the current revision of the policy.
+- `created_date` (String) The time the current revision of the policy was created (RFC 3339, UTC).
 - `id` (String) The ID of this resource.
+- `revision` (Number) The revision number of the policy configuration; the service increments it on every update.
+
+<a id="nestedatt--gvfs_allowed_version_ranges"></a>
+### Nested Schema for `gvfs_allowed_version_ranges`
+
+Optional:
+
+- `max` (String) The highest version of the range, as four dot-separated numbers.
+- `min` (String) The lowest version of the range, as four dot-separated numbers.

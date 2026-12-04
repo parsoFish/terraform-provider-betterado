@@ -12,6 +12,9 @@ resource "betterado_branch_policy_work_item_linking" "example" {
   enabled    = true
   blocking   = true
 
+  # Optional: require the Manage Enterprise Policies permission to edit the policy.
+  # is_enterprise_managed = true
+
   settings {
     scope {
       repository_id  = data.betterado_git_repository.example.id
