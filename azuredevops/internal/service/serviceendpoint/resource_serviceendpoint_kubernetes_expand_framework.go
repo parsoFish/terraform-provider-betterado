@@ -173,7 +173,6 @@ func putSecret(m map[string]string, key string, v types.String, hasPrior bool, p
 		return
 	}
 	if hasPrior && v.Equal(prior) {
-		m[key] = ""
 		return
 	}
 	m[key] = v.ValueString()
