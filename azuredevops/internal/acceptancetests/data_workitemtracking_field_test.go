@@ -11,6 +11,14 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
+// dataWorkItemTrackingFieldStandingProject looks up the shared fixture project; it is declared
+// here so the file builds under its own per-resource tag.
+const dataWorkItemTrackingFieldStandingProject = `
+data "betterado_project" "project" {
+  name = "betterado-standing-demo"
+}
+`
+
 // TestAccDataWorkItemTrackingField_BuiltIn reads a built-in field by reference name, with and
 // without a project scope.
 func TestAccDataWorkItemTrackingField_BuiltIn(t *testing.T) {
@@ -19,7 +27,7 @@ func TestAccDataWorkItemTrackingField_BuiltIn(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: fieldStandingProjectConfig + `
+				Config: dataWorkItemTrackingFieldStandingProject + `
 data "betterado_workitemtracking_field" "org" {
   reference_name = "System.Title"
 }
