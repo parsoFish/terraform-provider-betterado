@@ -16,10 +16,12 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// These tests put the control in the default group every new work item type has,
-// so they do not depend on the group resource.
+// These tests put the control in a group of its own and tell Terraform to leave
+// the group's computed layout attributes alone: the group resource reports a
+// diff once a control resource has added a control to it, which is the group's
+// behaviour and not the control's. The group is a fixture here, not the subject.
 
-func TestAccWorkitemtrackingprocessControl_DefaultGroup(t *testing.T) {
+func TestAccWorkitemtrackingprocessControl_FixtureGroup(t *testing.T) {
 	workItemTypeName := testutils.GenerateWorkItemTypeName()
 	processName := testutils.GenerateResourceName()
 	tfNode := "betterado_workitemtrackingprocess_control.test"
@@ -30,7 +32,7 @@ func TestAccWorkitemtrackingprocessControl_DefaultGroup(t *testing.T) {
 		CheckDestroy:             testutils.CheckProcessDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: controlInDefaultGroup(workItemTypeName, processName, `label = "Test Control"`),
+				Config: controlInFixtureGroup(workItemTypeName, processName, `label = "Test Control"`),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "control_id", "System.Title"),
 					resource.TestCheckResourceAttr(tfNode, "label", "Test Control"),
@@ -47,12 +49,12 @@ func TestAccWorkitemtrackingprocessControl_DefaultGroup(t *testing.T) {
 				),
 			},
 			{
-				Config:             controlInDefaultGroup(workItemTypeName, processName, `label = "Test Control"`),
+				Config:             controlInFixtureGroup(workItemTypeName, processName, `label = "Test Control"`),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: controlInDefaultGroup(workItemTypeName, processName, `
+				Config: controlInFixtureGroup(workItemTypeName, processName, `
   label     = "Updated Control"
   visible   = false
   read_only = true
@@ -67,7 +69,7 @@ func TestAccWorkitemtrackingprocessControl_DefaultGroup(t *testing.T) {
 				),
 			},
 			{
-				Config: controlInDefaultGroup(workItemTypeName, processName, `
+				Config: controlInFixtureGroup(workItemTypeName, processName, `
   label     = "Updated Control"
   visible   = false
   read_only = true
@@ -86,7 +88,7 @@ func TestAccWorkitemtrackingprocessControl_DefaultGroup(t *testing.T) {
 	})
 }
 
-func TestAccWorkitemtrackingprocessControl_ContributionDefaultGroup(t *testing.T) {
+func TestAccWorkitemtrackingprocessControl_ContributionFixtureGroup(t *testing.T) {
 	workItemTypeName := testutils.GenerateWorkItemTypeName()
 	processName := testutils.GenerateResourceName()
 	tfNode := "betterado_workitemtrackingprocess_control.test"
@@ -107,7 +109,7 @@ func TestAccWorkitemtrackingprocessControl_ContributionDefaultGroup(t *testing.T
 		},
 		Steps: []resource.TestStep{
 			{
-				Config: controlInDefaultGroup(workItemTypeName, processName, fmt.Sprintf(`
+				Config: controlInFixtureGroup(workItemTypeName, processName, fmt.Sprintf(`
   control_id      = "%[1]s"
   is_contribution = true
   contribution = [{
@@ -130,7 +132,7 @@ func TestAccWorkitemtrackingprocessControl_ContributionDefaultGroup(t *testing.T
 				),
 			},
 			{
-				Config: controlInDefaultGroup(workItemTypeName, processName, fmt.Sprintf(`
+				Config: controlInFixtureGroup(workItemTypeName, processName, fmt.Sprintf(`
   control_id      = "%[1]s"
   is_contribution = true
   contribution = [{
@@ -213,9 +215,9 @@ func controlContributionInputsMatchAPI(tfNode string) resource.TestCheckFunc {
 	}
 }
 
-// controlInDefaultGroup is a custom work item type with a control in its default
-// group. The body sets the control's arguments; control_id defaults to System.Title.
-func controlInDefaultGroup(workItemTypeName string, processName string, body string) string {
+// controlInFixtureGroup is a custom work item type with a group and a control in it.
+// The body sets the control's arguments; control_id defaults to System.Title.
+func controlInFixtureGroup(workItemTypeName string, processName string, body string) string {
 	workItemType := basicWorkItemType(workItemTypeName, processName)
 	controlID := ""
 	if !strings.Contains(body, "control_id") {
@@ -224,10 +226,22 @@ func controlInDefaultGroup(workItemTypeName string, processName string, body str
 	return fmt.Sprintf(`
 %s
 
+resource "betterado_workitemtrackingprocess_group" "test" {
+  process_id                    = betterado_workitemtrackingprocess_process.test.id
+  work_item_type_reference_name = betterado_workitemtrackingprocess_workitemtype.test.reference_name
+  page_id                       = betterado_workitemtrackingprocess_workitemtype.test.pages[0].id
+  section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
+  label                         = "Test Group"
+
+  lifecycle {
+    ignore_changes = [control]
+  }
+}
+
 resource "betterado_workitemtrackingprocess_control" "test" {
   process_id                    = betterado_workitemtrackingprocess_process.test.id
   work_item_type_reference_name = betterado_workitemtrackingprocess_workitemtype.test.reference_name
-  group_id                      = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].groups[0].id
+  group_id                      = betterado_workitemtrackingprocess_group.test.id
   %s
   %s
 }
