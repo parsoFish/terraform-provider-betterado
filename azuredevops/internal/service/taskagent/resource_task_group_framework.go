@@ -127,6 +127,7 @@ var (
 	_ resource.ResourceWithConfigure    = (*TaskGroupResource)(nil)
 	_ resource.ResourceWithUpgradeState = (*TaskGroupResource)(nil)
 	_ resource.ResourceWithImportState  = (*TaskGroupResource)(nil)
+	_ resource.ResourceWithModifyPlan   = (*TaskGroupResource)(nil)
 )
 
 // TaskGroupResource is the terraform-plugin-framework implementation of
@@ -492,6 +493,26 @@ func (r *TaskGroupResource) ImportState(ctx context.Context, req resource.Import
 
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), tgID.String())...)
+}
+
+// ModifyPlan keeps a task group whose configuration did not change out of the
+// plan. Terraform proposes a null for an unset Optional+Computed nested list
+// (version, input), and the framework then marks every unset computed
+// attribute unknown, so a configuration that leaves version out would show an
+// update on every plan. When nothing but delete_comment differs from the
+// state, the plan is the state with the new delete_comment.
+func (r *TaskGroupResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state taskGroupModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || !taskGroupOnlyDeleteCommentChanged(&plan, &state) {
+		return
+	}
+	state.DeleteComment = plan.DeleteComment
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, &state)...)
 }
 
 // taskGroupHasComment reports whether an optional comment carries text.

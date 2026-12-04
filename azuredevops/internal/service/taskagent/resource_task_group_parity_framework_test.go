@@ -668,3 +668,67 @@ func dataSourceConfigRaw(t *testing.T, sch datasource.SchemaResponse, id string)
 	vals["project_id"] = tftypes.NewValue(tftypes.String, uuid.NewString())
 	return tftypes.NewValue(objType, vals)
 }
+
+func TestUnitTaskGroup_ModifyPlan(t *testing.T) {
+	ctx := context.Background()
+	h := newTaskGroupParityHarness(t)
+	prior := taskGroupParityPrior(t, h, uuid.New(), "mp")
+
+	// What the framework hands over for an unchanged configuration that leaves
+	// version out: the nested list proposed as null, every unset computed
+	// attribute marked unknown.
+	marked := prior
+	marked.Version = types.ListUnknown(types.ObjectType{AttrTypes: versionAttrTypes()})
+	marked.Revision = types.Int64Unknown()
+	marked.ModifiedOn = types.StringUnknown()
+	marked.Comment = types.StringUnknown()
+
+	run := func(plan taskGroupModel) (*resource.ModifyPlanResponse, taskGroupModel) {
+		resp := &resource.ModifyPlanResponse{Plan: h.plan(t, plan)}
+		h.r.ModifyPlan(ctx, resource.ModifyPlanRequest{Plan: h.plan(t, plan), State: h.state(t, prior)}, resp)
+		var got taskGroupModel
+		require.False(t, resp.Plan.Get(ctx, &got).HasError())
+		return resp, got
+	}
+
+	t.Run("nothing changed: the plan is the state", func(t *testing.T) {
+		resp, got := run(marked)
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		assert.True(t, got.Revision.Equal(prior.Revision))
+		assert.True(t, got.ModifiedOn.Equal(prior.ModifiedOn))
+		assert.True(t, got.Version.Equal(prior.Version))
+		assert.True(t, got.Comment.Equal(prior.Comment))
+	})
+	t.Run("only delete_comment changed: the plan is the state with it", func(t *testing.T) {
+		plan := marked
+		plan.DeleteComment = types.StringValue("bye")
+		_, got := run(plan)
+		assert.Equal(t, "bye", got.DeleteComment.ValueString())
+		assert.True(t, got.Revision.Equal(prior.Revision))
+	})
+	t.Run("a configured attribute changed: the plan is left alone", func(t *testing.T) {
+		plan := marked
+		plan.Description = types.StringValue("changed")
+		_, got := run(plan)
+		assert.True(t, got.Revision.IsUnknown(), "an update keeps its unknown computed attributes")
+		assert.Equal(t, "changed", got.Description.ValueString())
+	})
+	t.Run("a new comment is a change", func(t *testing.T) {
+		plan := marked
+		plan.Comment = types.StringValue("new note")
+		_, got := run(plan)
+		assert.True(t, got.Revision.IsUnknown())
+	})
+	t.Run("create is left alone", func(t *testing.T) {
+		plan := taskGroupParityModel(t, "mp2")
+		resp := &resource.ModifyPlanResponse{Plan: h.plan(t, plan)}
+		h.r.ModifyPlan(ctx, resource.ModifyPlanRequest{
+			Plan:  h.plan(t, plan),
+			State: tfsdk.State{Schema: h.schema.Schema, Raw: tftypes.NewValue(h.schema.Schema.Type().TerraformType(ctx), nil)},
+		}, resp)
+		require.False(t, resp.Diagnostics.HasError())
+		var got taskGroupModel
+		require.False(t, resp.Plan.Get(ctx, &got).HasError())
+		assert.True(t, got.ID.IsUnknown())
+	})
+}
