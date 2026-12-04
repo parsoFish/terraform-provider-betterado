@@ -1,0 +1,190 @@
+package notification
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
+)
+
+// notifSubCriteriaDefaultOperator is the operator the service fills in when a clause carries none.
+const notifSubCriteriaDefaultOperator = "="
+
+// notifSubCriteriaCanonicalClause is the fully populated form of one filter clause. The service
+// returns every field (logicalOperator "" and an index included); the canonical form fills the
+// same defaults so a configured JSON string and the service's reading compare equal.
+type notifSubCriteriaCanonicalClause struct {
+	LogicalOperator string `json:"logicalOperator"`
+	FieldName       string `json:"fieldName"`
+	Operator        string `json:"operator"`
+	Value           string `json:"value"`
+	Index           int    `json:"index"`
+}
+
+type notifSubCriteriaCanonicalGroup struct {
+	Start int `json:"start"`
+	End   int `json:"end"`
+	Level int `json:"level"`
+}
+
+type notifSubCriteriaCanonical struct {
+	Clauses       []notifSubCriteriaCanonicalClause `json:"clauses"`
+	Groups        []notifSubCriteriaCanonicalGroup  `json:"groups"`
+	MaxGroupLevel int                               `json:"maxGroupLevel"`
+}
+
+// notifSubCriteriaParse decodes a filter_criteria JSON string. Unknown keys are rejected so a
+// misspelt clause field fails at plan time instead of being silently dropped.
+func notifSubCriteriaParse(raw string) (*notificationapi.ExpressionFilterModel, error) {
+	dec := json.NewDecoder(bytes.NewBufferString(raw))
+	dec.DisallowUnknownFields()
+	var model notificationapi.ExpressionFilterModel
+	if err := dec.Decode(&model); err != nil {
+		return nil, fmt.Errorf("filter_criteria is not valid criteria JSON (expected an object with clauses, groups and maxGroupLevel): %w", err)
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fmt.Errorf("filter_criteria has trailing content after the JSON object")
+	}
+	return &model, nil
+}
+
+func notifSubStringOrEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func notifSubIntOrZero(i *int) int {
+	if i == nil {
+		return 0
+	}
+	return *i
+}
+
+// notifSubCriteriaToCanonical fills every default of the service's own representation.
+func notifSubCriteriaToCanonical(model *notificationapi.ExpressionFilterModel) notifSubCriteriaCanonical {
+	out := notifSubCriteriaCanonical{
+		Clauses: []notifSubCriteriaCanonicalClause{},
+		Groups:  []notifSubCriteriaCanonicalGroup{},
+	}
+	if model == nil {
+		return out
+	}
+	if model.Clauses != nil {
+		for i, c := range *model.Clauses {
+			clause := notifSubCriteriaCanonicalClause{
+				LogicalOperator: notifSubStringOrEmpty(c.LogicalOperator),
+				FieldName:       notifSubStringOrEmpty(c.FieldName),
+				Operator:        notifSubStringOrEmpty(c.Operator),
+				Value:           notifSubStringOrEmpty(c.Value),
+				Index:           i + 1,
+			}
+			if c.Index != nil {
+				clause.Index = *c.Index
+			}
+			if clause.Operator == "" {
+				clause.Operator = notifSubCriteriaDefaultOperator
+			}
+			out.Clauses = append(out.Clauses, clause)
+		}
+	}
+	if model.Groups != nil {
+		for _, g := range *model.Groups {
+			out.Groups = append(out.Groups, notifSubCriteriaCanonicalGroup{
+				Start: notifSubIntOrZero(g.Start),
+				End:   notifSubIntOrZero(g.End),
+				Level: notifSubIntOrZero(g.Level),
+			})
+		}
+	}
+	out.MaxGroupLevel = notifSubIntOrZero(model.MaxGroupLevel)
+	return out
+}
+
+// notifSubCriteriaIsPlaceholder reports whether the criteria carry no real condition. The service
+// fills an unfiltered subscription with one empty clause, and refuses that clause when it is sent back.
+func notifSubCriteriaIsPlaceholder(model *notificationapi.ExpressionFilterModel) bool {
+	for _, c := range notifSubCriteriaToCanonical(model).Clauses {
+		if c.FieldName != "" || c.Value != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// notifSubCriteriaToWire returns the criteria with every defaulted field populated, which is how
+// the service expects clauses to arrive (a multi-clause update without indexes is refused).
+func notifSubCriteriaToWire(model *notificationapi.ExpressionFilterModel) *notificationapi.ExpressionFilterModel {
+	canonical := notifSubCriteriaToCanonical(model)
+	clauses := make([]notificationapi.ExpressionFilterClause, 0, len(canonical.Clauses))
+	for _, c := range canonical.Clauses {
+		c := c
+		clauses = append(clauses, notificationapi.ExpressionFilterClause{
+			LogicalOperator: &c.LogicalOperator,
+			FieldName:       &c.FieldName,
+			Operator:        &c.Operator,
+			Value:           &c.Value,
+			Index:           &c.Index,
+		})
+	}
+	groups := make([]notificationapi.ExpressionFilterGroup, 0, len(canonical.Groups))
+	for _, g := range canonical.Groups {
+		g := g
+		groups = append(groups, notificationapi.ExpressionFilterGroup{Start: &g.Start, End: &g.End, Level: &g.Level})
+	}
+	maxGroupLevel := canonical.MaxGroupLevel
+	return &notificationapi.ExpressionFilterModel{Clauses: &clauses, Groups: &groups, MaxGroupLevel: &maxGroupLevel}
+}
+
+// notifSubCriteriaCanonicalJSON renders criteria as stable JSON.
+func notifSubCriteriaCanonicalJSON(model *notificationapi.ExpressionFilterModel) (string, error) {
+	b, err := json.Marshal(notifSubCriteriaToCanonical(model))
+	if err != nil {
+		return "", fmt.Errorf("encoding filter criteria: %w", err)
+	}
+	return string(b), nil
+}
+
+// notifSubCriteriaSemanticallyEqual reports whether the configured JSON describes the same
+// criteria as the service's reading, ignoring key order, whitespace and defaulted fields.
+func notifSubCriteriaSemanticallyEqual(configured string, actual *notificationapi.ExpressionFilterModel) bool {
+	parsed, err := notifSubCriteriaParse(configured)
+	if err != nil {
+		return false
+	}
+	want, err := notifSubCriteriaCanonicalJSON(parsed)
+	if err != nil {
+		return false
+	}
+	got, err := notifSubCriteriaCanonicalJSON(actual)
+	if err != nil {
+		return false
+	}
+	return want == got
+}
+
+type notifSubCriteriaValidatorImpl struct{}
+
+func (notifSubCriteriaValidatorImpl) Description(_ context.Context) string {
+	return "value must be a JSON object of filter criteria (clauses, groups, maxGroupLevel)"
+}
+
+func (v notifSubCriteriaValidatorImpl) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (notifSubCriteriaValidatorImpl) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if _, err := notifSubCriteriaParse(req.ConfigValue.ValueString()); err != nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid filter_criteria", err.Error())
+	}
+}
+
+func notifSubCriteriaValidator() validator.String { return notifSubCriteriaValidatorImpl{} }

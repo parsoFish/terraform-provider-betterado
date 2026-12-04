@@ -3,9 +3,13 @@ package notification
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -68,7 +72,13 @@ func (m notifUseStateForUnknownModifier) PlanModifyString(_ context.Context, req
 var (
 	_ resource.Resource              = &notificationSubscriptionResource{}
 	_ resource.ResourceWithConfigure = &notificationSubscriptionResource{}
+
+	_ resource.ResourceWithModifyPlan     = &notificationSubscriptionResource{}
+	_ resource.ResourceWithValidateConfig = &notificationSubscriptionResource{}
 )
+
+// notifSubUUIDPattern matches the canonical textual form of a UUID.
+var notifSubUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // notificationSubscriptionResource is the terraform-plugin-framework implementation of
 // betterado_notification_subscription.
@@ -94,6 +104,11 @@ type notificationSubscriptionModel struct {
 	FilterType       types.String `tfsdk:"filter_type"`
 	FilterCriteria   types.String `tfsdk:"filter_criteria"`
 	Status           types.String `tfsdk:"status"`
+
+	Description             types.String `tfsdk:"description"`
+	ChannelUseCustomAddress types.Bool   `tfsdk:"channel_use_custom_address"`
+	AdminSettings           types.Object `tfsdk:"admin_settings"`
+	Diagnostics             types.Object `tfsdk:"diagnostics"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -117,48 +132,62 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
-				Description: "The ID of the Azure DevOps project that scopes this subscription.",
+				Description: "The ID (UUID) of the Azure DevOps project that scopes this subscription.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(notifSubUUIDPattern, "must be a valid UUID"),
+				},
 				PlanModifiers: []planmodifier.String{
 					notifRequiresReplace(),
 				},
 			},
 			"subscription_type": schema.StringAttribute{
 				Required:    true,
-				Description: "The event type ID (e.g. `ms.vss-work.workitem-changed-event`).",
+				Description: "The event type ID (e.g. `ms.vss-work.workitem-changed-event`). Changing it forces a new subscription.",
+				PlanModifiers: []planmodifier.String{
+					notifRequiresReplace(),
+				},
 			},
 			"subscriber_id": schema.StringAttribute{
-				Required:    true,
-				Description: "The subscriber identity descriptor or group descriptor.",
+				Required: true,
+				Description: "The identity ID of the user, group or team that receives the notifications. " +
+					"The service cannot change the subscriber of a subscription, so changing it forces a new subscription.",
+				PlanModifiers: []planmodifier.String{
+					notifRequiresReplace(),
+				},
 			},
 			"channel_type": schema.StringAttribute{
 				Required: true,
-				Description: "Delivery channel type. Must be one of the ADO API channel types: " +
-					"`Block`, `EmailHtml`, `EmailPlaintext`, `Group`, `MessageQueue`, " +
-					"`ServiceBus`, `ServiceHooks`, `Soap`, `Unsupported`, `User`, `UserSystem`.",
+				Description: "Delivery channel type. One of `EmailHtml`, `EmailPlaintext`, `User` or `Group`; " +
+					"the service rejects every other channel type on a user-created subscription " +
+					"(`Block`, `MessageQueue`, `ServiceBus`, `ServiceHooks`, `Unsupported`, `UserSystem`).",
 				Validators: []validator.String{
-					stringvalidator.OneOf(
-						"Block",
-						"EmailHtml",
-						"EmailPlaintext",
-						"Group",
-						"MessageQueue",
-						"ServiceBus",
-						"ServiceHooks",
-						"Soap",
-						"Unsupported",
-						"User",
-						"UserSystem",
-					),
+					stringvalidator.OneOf(notifSubCreatableChannelTypes...),
 				},
 			},
 			"channel_address": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Email address for EmailHtml channel. Leave empty for other channel types.",
+				Optional: true,
+				Computed: true,
+				Description: "Custom delivery address of the channel. It must be the e-mail address of a member of " +
+					"the organization. Setting it turns `channel_use_custom_address` on; the service ignores an address " +
+					"while that is off.",
+			},
+			"channel_use_custom_address": schema.BoolAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "Whether `channel_address` overrides the subscriber's default address. Defaults to true " +
+					"when `channel_address` is set and to false otherwise.",
+			},
+			"description": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "Description of the subscription. The service cannot clear a description once set: " +
+					"removing it from the configuration keeps the current value.",
 				PlanModifiers: []planmodifier.String{
 					notifUseStateForUnknown(),
 				},
 			},
+			"admin_settings": notifSubAdminSettingsSchema(),
+			"diagnostics":    notifSubDiagnosticsSchema(),
 			"filter_type": schema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
@@ -168,9 +197,12 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 				},
 			},
 			"filter_criteria": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Serialised expression criteria (JSON string).",
+				Optional: true,
+				Computed: true,
+				Description: "Expression filter criteria as a JSON object with `clauses`, `groups` and `maxGroupLevel`. " +
+					"Key order, whitespace and the service's defaulted fields (clause `index`, an empty " +
+					"`logicalOperator`, operator `=`) do not matter. When unset, the service's default is read back.",
+				Validators: []validator.String{notifSubCriteriaValidator()},
 				PlanModifiers: []planmodifier.String{
 					notifUseStateForUnknown(),
 				},
@@ -203,11 +235,22 @@ func (r *notificationSubscriptionResource) Configure(_ context.Context, req reso
 	r.client = agg
 }
 
+// notifSubCreatableChannelTypes are the channel types the service accepts on a user-created
+// subscription. Every other wire discriminator is refused with
+// NotificationSubscriptionChannelNotAllowedException (verified against the live service).
+var notifSubCreatableChannelTypes = []string{"EmailHtml", "EmailPlaintext", "Group", "User"}
+
 // ── CRUD ──────────────────────────────────────────────────────────────────────
+
+const notifSubNilClientSummary = "Provider not configured"
+
+func notifSubNilClientDetail(op string) string {
+	return "The notification client is not configured, so the subscription cannot be " + op + "."
+}
 
 func (r *notificationSubscriptionResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
-		resp.Diagnostics.AddWarning("Provider not configured", "NotificationClient is nil; skipping create.")
+		resp.Diagnostics.AddError(notifSubNilClientSummary, notifSubNilClientDetail("created"))
 		return
 	}
 
@@ -216,23 +259,55 @@ func (r *notificationSubscriptionResource) Create(ctx context.Context, req resou
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if err := notifSubCheckProjectID(&model); err != nil {
+		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Invalid project_id", err.Error())
+		return
+	}
 
-	createParams := expandNotificationSubscription(&model)
+	desiredBlock, hasDesiredBlock := notifSubAdminDesired(model.AdminSettings)
+
+	// The state is built from the write's own response: the service is eventually consistent and
+	// a read issued straight after the write can still return the previous state.
 	created, err := r.client.NotificationClient.CreateSubscription(r.client.Ctx, notificationapi.CreateSubscriptionArgs{
-		CreateParameters: createParams,
+		CreateParameters: expandNotificationSubscription(&model),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating notification subscription", err.Error())
 		return
 	}
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating notification subscription", "the service returned no subscription id")
+		return
+	}
+
+	// The create call carries no admin settings; apply them with a follow-up update when asked.
+	if hasDesiredBlock && notifSubAdminDiffers(created, desiredBlock) {
+		updated, updErr := r.client.NotificationClient.UpdateSubscription(r.client.Ctx, notificationapi.UpdateSubscriptionArgs{
+			UpdateParameters: &notificationapi.NotificationSubscriptionUpdateParameters{
+				AdminSettings: &notificationapi.SubscriptionAdminSettings{BlockUserOptOut: &desiredBlock},
+			},
+			SubscriptionId: created.Id,
+		})
+		if updErr != nil {
+			// The subscription exists; keep it in state so a retry updates it instead of duplicating it.
+			flattenNotificationSubscription(created, &model)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+			resp.Diagnostics.AddError("Error applying admin_settings to the new notification subscription", updErr.Error())
+			return
+		}
+		if updated != nil {
+			created = updated
+		}
+	}
 
 	flattenNotificationSubscription(created, &model)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	resp.Diagnostics.Append(notifSubCheckAdminHonoured(created, hasDesiredBlock, desiredBlock)...)
 }
 
 func (r *notificationSubscriptionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
 	if r.client == nil {
-		resp.Diagnostics.AddWarning("Provider not configured", "NotificationClient is nil; skipping read.")
+		resp.Diagnostics.AddError(notifSubNilClientSummary, notifSubNilClientDetail("read"))
 		return
 	}
 
@@ -269,7 +344,7 @@ func (r *notificationSubscriptionResource) Read(ctx context.Context, req resourc
 
 func (r *notificationSubscriptionResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	if r.client == nil {
-		resp.Diagnostics.AddWarning("Provider not configured", "NotificationClient is nil; skipping update.")
+		resp.Diagnostics.AddError(notifSubNilClientSummary, notifSubNilClientDetail("updated"))
 		return
 	}
 
@@ -285,6 +360,8 @@ func (r *notificationSubscriptionResource) Update(ctx context.Context, req resou
 		return
 	}
 
+	desiredBlock, hasDesiredBlock := notifSubAdminDesired(model.AdminSettings)
+
 	id := stateModel.ID.ValueString()
 	updateParams := expandNotificationSubscriptionUpdate(&model)
 	updated, err := r.client.NotificationClient.UpdateSubscription(r.client.Ctx, notificationapi.UpdateSubscriptionArgs{
@@ -295,14 +372,20 @@ func (r *notificationSubscriptionResource) Update(ctx context.Context, req resou
 		resp.Diagnostics.AddError("Error updating notification subscription", err.Error())
 		return
 	}
+	if updated == nil {
+		resp.Diagnostics.AddError("Error updating notification subscription", "the service returned no subscription")
+		return
+	}
 
+	// State comes from the update's own response, not from a follow-up read.
 	flattenNotificationSubscription(updated, &model)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	resp.Diagnostics.Append(notifSubCheckAdminHonoured(updated, hasDesiredBlock, desiredBlock)...)
 }
 
 func (r *notificationSubscriptionResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
-		resp.Diagnostics.AddWarning("Provider not configured", "NotificationClient is nil; skipping delete.")
+		resp.Diagnostics.AddError(notifSubNilClientSummary, notifSubNilClientDetail("deleted"))
 		return
 	}
 
@@ -325,38 +408,100 @@ func (r *notificationSubscriptionResource) Delete(ctx context.Context, req resou
 	}
 }
 
+// ── admin settings helpers ────────────────────────────────────────────────────
+
+// notifSubAdminDiffers reports whether the subscription's admin settings are missing or differ
+// from the wanted value, so a follow-up update is needed.
+func notifSubAdminDiffers(sub *notificationapi.NotificationSubscription, want bool) bool {
+	if sub == nil || sub.AdminSettings == nil || sub.AdminSettings.BlockUserOptOut == nil {
+		return true
+	}
+	return *sub.AdminSettings.BlockUserOptOut != want
+}
+
+// notifSubCheckAdminHonoured fails when admin_settings were configured and the service did not
+// apply them (it ignores them for a subscription whose subscriber is not a group).
+func notifSubCheckAdminHonoured(sub *notificationapi.NotificationSubscription, configured, want bool) diag.Diagnostics {
+	var diags diag.Diagnostics
+	if configured && notifSubAdminDiffers(sub, want) {
+		diags.AddAttributeError(path.Root("admin_settings"), "admin_settings was not applied",
+			"The service did not apply admin_settings. They only take effect when subscriber_id is a group or team.")
+	}
+	return diags
+}
+
+// ── project id ────────────────────────────────────────────────────────────────
+
+func notifSubCheckProjectID(model *notificationSubscriptionModel) error {
+	if _, err := uuid.Parse(model.ProjectID.ValueString()); err != nil {
+		return fmt.Errorf("project_id %q is not a valid UUID: %w", model.ProjectID.ValueString(), err)
+	}
+	return nil
+}
+
 // ── expand / flatten ──────────────────────────────────────────────────────────
 
-// expandNotificationSubscription converts Terraform state to API create parameters.
-func expandNotificationSubscription(model *notificationSubscriptionModel) *notificationapi.NotificationSubscriptionCreateParameters {
+// notifSubExpandFilter builds the wire filter. Criteria are sent only when they are known and carry
+// a real condition; an unset (computed) value, including the service's own empty default clause
+// read back into state, leaves the service's criteria in place.
+func notifSubExpandFilter(model *notificationSubscriptionModel) *notificationapi.ISubscriptionFilter {
 	eventType := model.SubscriptionType.ValueString()
 	filterType := model.FilterType.ValueString()
 	if filterType == "" {
 		filterType = "Expression"
 	}
-
 	filter := &notificationapi.ISubscriptionFilter{
 		EventType: &eventType,
 		Type:      &filterType,
 	}
+	if !model.FilterCriteria.IsNull() && !model.FilterCriteria.IsUnknown() && model.FilterCriteria.ValueString() != "" {
+		// The attribute validator rejects invalid JSON at plan time; a value that still fails to
+		// parse here is left unsent rather than sent half-formed.
+		if criteria, err := notifSubCriteriaParse(model.FilterCriteria.ValueString()); err == nil && !notifSubCriteriaIsPlaceholder(criteria) {
+			filter.Criteria = notifSubCriteriaToWire(criteria)
+		}
+	}
+	return filter
+}
 
+// notifSubExpandChannel builds the wire channel. The address travels only together with
+// useCustomAddress = true: the service discards an address otherwise.
+func notifSubExpandChannel(model *notificationSubscriptionModel) *notificationapi.ISubscriptionChannel {
 	channelType := model.ChannelType.ValueString()
-	channel := &notificationapi.ISubscriptionChannel{
-		Type: &channelType,
+	channel := &notificationapi.ISubscriptionChannel{Type: &channelType}
+	useCustom := !model.ChannelUseCustomAddress.IsNull() && !model.ChannelUseCustomAddress.IsUnknown() &&
+		model.ChannelUseCustomAddress.ValueBool()
+	channel.UseCustomAddress = &useCustom
+	if useCustom && !model.ChannelAddress.IsNull() && !model.ChannelAddress.IsUnknown() {
+		address := model.ChannelAddress.ValueString()
+		channel.Address = &address
 	}
+	return channel
+}
 
-	projectIDStr := model.ProjectID.ValueString()
-	projectID, err := uuid.Parse(projectIDStr)
-	if err != nil {
-		// project_id schema is Required; if it's not a valid UUID we use the nil UUID.
-		// The API will return a validation error on create, which surfaces the problem.
-		projectID = uuid.Nil
+func notifSubKnownString(v types.String) *string {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
 	}
+	s := v.ValueString()
+	return &s
+}
+
+// notifSubExpandScope builds the project scope. An unparseable project_id leaves the scope id unset
+// rather than substituting the nil UUID (Create validates project_id before expanding).
+func notifSubExpandScope(model *notificationSubscriptionModel) *notificationapi.SubscriptionScope {
 	scopeType := "project"
-	scope := &notificationapi.SubscriptionScope{
-		Id:   &projectID,
-		Type: &scopeType,
+	scope := &notificationapi.SubscriptionScope{Type: &scopeType}
+	if projectID, err := uuid.Parse(model.ProjectID.ValueString()); err == nil {
+		scope.Id = &projectID
 	}
+	return scope
+}
+
+// expandNotificationSubscription converts Terraform state to API create parameters. Create
+// validates project_id before calling it.
+func expandNotificationSubscription(model *notificationSubscriptionModel) *notificationapi.NotificationSubscriptionCreateParameters {
+	scope := notifSubExpandScope(model)
 
 	subscriberIDStr := model.SubscriberID.ValueString()
 	subscriber := &webapi.IdentityRef{
@@ -364,35 +509,74 @@ func expandNotificationSubscription(model *notificationSubscriptionModel) *notif
 	}
 
 	return &notificationapi.NotificationSubscriptionCreateParameters{
-		Filter:     filter,
-		Channel:    channel,
-		Scope:      scope,
-		Subscriber: subscriber,
+		Description: notifSubKnownString(model.Description),
+		Filter:      notifSubExpandFilter(model),
+		Channel:     notifSubExpandChannel(model),
+		Scope:       scope,
+		Subscriber:  subscriber,
 	}
 }
 
 // expandNotificationSubscriptionUpdate converts Terraform plan to API update parameters.
 func expandNotificationSubscriptionUpdate(model *notificationSubscriptionModel) *notificationapi.NotificationSubscriptionUpdateParameters {
-	eventType := model.SubscriptionType.ValueString()
-	filterType := model.FilterType.ValueString()
-	if filterType == "" {
-		filterType = "Expression"
+	params := &notificationapi.NotificationSubscriptionUpdateParameters{
+		Description: notifSubKnownString(model.Description),
+		Filter:      notifSubExpandFilter(model),
+		Channel:     notifSubExpandChannel(model),
+		// The service answers an update that carries filter criteria without a scope with a
+		// NullReferenceException (TF400898); the scope is the subscription's own project.
+		Scope: notifSubExpandScope(model),
 	}
+	if block, ok := notifSubAdminDesired(model.AdminSettings); ok {
+		params.AdminSettings = &notificationapi.SubscriptionAdminSettings{BlockUserOptOut: &block}
+	}
+	return params
+}
 
-	filter := &notificationapi.ISubscriptionFilter{
-		EventType: &eventType,
-		Type:      &filterType,
+// notifSubFlattenChannel maps the channel's address and custom-address flag. The service returns
+// the address only while useCustomAddress is true.
+func notifSubFlattenChannel(channel *notificationapi.ISubscriptionChannel, model *notificationSubscriptionModel) {
+	if channel == nil {
+		if model.ChannelAddress.IsUnknown() {
+			model.ChannelAddress = types.StringNull()
+		}
+		if model.ChannelUseCustomAddress.IsUnknown() {
+			model.ChannelUseCustomAddress = types.BoolNull()
+		}
+		return
 	}
+	if channel.Type != nil {
+		model.ChannelType = types.StringValue(*channel.Type)
+	}
+	model.ChannelUseCustomAddress = types.BoolValue(channel.UseCustomAddress != nil && *channel.UseCustomAddress)
+	switch {
+	case channel.Address == nil:
+		model.ChannelAddress = types.StringNull()
+	case !model.ChannelAddress.IsNull() && !model.ChannelAddress.IsUnknown() &&
+		strings.EqualFold(model.ChannelAddress.ValueString(), *channel.Address):
+		// Mail addresses compare case-insensitively; keep the configured spelling.
+	default:
+		model.ChannelAddress = types.StringValue(*channel.Address)
+	}
+}
 
-	channelType := model.ChannelType.ValueString()
-	channel := &notificationapi.ISubscriptionChannel{
-		Type: &channelType,
+// notifSubFlattenCriteria reads the service's criteria back into filter_criteria. A configured
+// value that describes the same criteria is kept as written so formatting never shows as drift.
+func notifSubFlattenCriteria(filter *notificationapi.ISubscriptionFilter, model *notificationSubscriptionModel) {
+	if filter == nil || filter.Criteria == nil {
+		model.FilterCriteria = types.StringNull()
+		return
 	}
-
-	return &notificationapi.NotificationSubscriptionUpdateParameters{
-		Filter:  filter,
-		Channel: channel,
+	if !model.FilterCriteria.IsNull() && !model.FilterCriteria.IsUnknown() &&
+		notifSubCriteriaSemanticallyEqual(model.FilterCriteria.ValueString(), filter.Criteria) {
+		return
 	}
+	canonical, err := notifSubCriteriaCanonicalJSON(filter.Criteria)
+	if err != nil {
+		model.FilterCriteria = types.StringNull()
+		return
+	}
+	model.FilterCriteria = types.StringValue(canonical)
 }
 
 // flattenNotificationSubscription maps the API response struct to the Terraform state model.
@@ -401,13 +585,6 @@ func expandNotificationSubscriptionUpdate(model *notificationSubscriptionModel) 
 // value here, even if the API does not return it. Leaving a field as types.Unknown
 // after Create/Read causes Terraform to error with "provider still indicated an
 // unknown value … after apply".
-//
-// Fields that the ADO notification API does not return (ISubscriptionFilter has
-// no Criteria field; ISubscriptionChannel has no Address field) are left at
-// their current model value when that value is already known, or set to
-// types.StringNull() when the model value is unknown/null. This preserves the
-// config-supplied value on Create (model was populated from Plan before flatten)
-// while guaranteeing a known value in state on every code path.
 func flattenNotificationSubscription(sub *notificationapi.NotificationSubscription, model *notificationSubscriptionModel) {
 	if sub == nil {
 		return
@@ -417,18 +594,7 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 		model.ID = types.StringValue(*sub.Id)
 	}
 
-	// Channel type
-	if sub.Channel != nil && sub.Channel.Type != nil {
-		model.ChannelType = types.StringValue(*sub.Channel.Type)
-	}
-
-	// channel_address: the ADO ISubscriptionChannel interface only carries Type;
-	// the address is not surfaced in the Go API wrapper. Keep the model value if
-	// it is already known (set from Plan on Create / from State on Read), otherwise
-	// ensure we write a known (null) value so Terraform does not see Unknown in state.
-	if model.ChannelAddress.IsUnknown() {
-		model.ChannelAddress = types.StringNull()
-	}
+	notifSubFlattenChannel(sub.Channel, model)
 
 	// Filter fields
 	if sub.Filter != nil {
@@ -443,12 +609,7 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 	} else if model.FilterType.IsUnknown() {
 		model.FilterType = types.StringNull()
 	}
-
-	// filter_criteria: ADO ISubscriptionFilter has no Criteria field in the Go
-	// wrapper; keep the model value if known, otherwise write null so state is known.
-	if model.FilterCriteria.IsUnknown() {
-		model.FilterCriteria = types.StringNull()
-	}
+	notifSubFlattenCriteria(sub.Filter, model)
 
 	// Subscriber
 	if sub.Subscriber != nil && sub.Subscriber.Id != nil {
@@ -466,4 +627,8 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 	} else if model.Status.IsUnknown() {
 		model.Status = types.StringNull()
 	}
+
+	model.Description = types.StringPointerValue(sub.Description)
+	model.AdminSettings = notifSubAdminSettingsFlatten(sub.AdminSettings)
+	model.Diagnostics = notifSubDiagnosticsFlatten(sub.Diagnostics)
 }
