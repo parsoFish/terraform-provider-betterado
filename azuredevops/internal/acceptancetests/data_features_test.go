@@ -70,7 +70,7 @@ func featuresListStateIDs(attrs map[string]string) []string {
 // same ids in id order, and every flat attribute of each element.
 func checkFeaturesListMatchesAPI(target string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[strings.TrimPrefix(featuresListNode, "data.")]
+		res, ok := s.RootModule().Resources[featuresListNode]
 		if !ok {
 			return fmt.Errorf("data source %s not found in state", featuresListNode)
 		}
@@ -143,7 +143,7 @@ func checkFeaturesListMatchesAPI(target string) resource.TestCheckFunc {
 // checkFeaturesListHasFeature asserts that one definition is listed, found by id.
 func checkFeaturesListHasFeature(featureID string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[strings.TrimPrefix(featuresListNode, "data.")]
+		res, ok := s.RootModule().Resources[featuresListNode]
 		if !ok {
 			return fmt.Errorf("data source %s not found in state", featuresListNode)
 		}
@@ -221,7 +221,7 @@ func TestAccFeaturesDataSource_targetContribution(t *testing.T) {
 // checkFeaturesListSubsetOfAll asserts the filtered list is smaller than the unfiltered one.
 func checkFeaturesListSubsetOfAll() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		res := s.RootModule().Resources[strings.TrimPrefix(featuresListNode, "data.")]
+		res := s.RootModule().Resources[featuresListNode]
 		if res == nil {
 			return fmt.Errorf("data source %s not found in state", featuresListNode)
 		}

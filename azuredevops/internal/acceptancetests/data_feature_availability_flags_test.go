@@ -55,7 +55,7 @@ func featureAvailabilityFlagsListDeref(p *string) string {
 // checkFeatureAvailabilityFlagsListMatchesAPI compares the listed flags with the API, in name order.
 func checkFeatureAvailabilityFlagsListMatchesAPI(email string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[strings.TrimPrefix(featureAvailabilityFlagsListNode, "data.")]
+		res, ok := s.RootModule().Resources[featureAvailabilityFlagsListNode]
 		if !ok {
 			return fmt.Errorf("data source %s not found in state", featureAvailabilityFlagsListNode)
 		}
