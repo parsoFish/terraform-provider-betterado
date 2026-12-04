@@ -183,8 +183,9 @@ func checkVariableGroupVariableFromState(res *terraform.ResourceState) (bool, er
 		return false, err
 	}
 
-	if resp.Variables == nil {
-		return false, fmt.Errorf("unexpected null variables in group response")
+	if resp == nil || resp.Variables == nil {
+		// The service answers a deleted group with no variables rather than a 404.
+		return false, nil
 	}
 
 	vars := *resp.Variables
