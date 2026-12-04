@@ -11,14 +11,20 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	resourceschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 
+	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
@@ -65,6 +71,12 @@ func testSettingsTestResource(f *testSettingsFake) *TestSettingsResource {
 	return &TestSettingsResource{client: &client.AggregatedClient{TestSettingsClient: f, Ctx: context.Background()}}
 }
 
+func testSettingsTestResourceWithProject(t *testing.T, f *testSettingsFake) (*TestSettingsResource, *azdosdkmocks.MockCoreClient) {
+	t.Helper()
+	core := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
+	return &TestSettingsResource{client: &client.AggregatedClient{TestSettingsClient: f, CoreClient: core, Ctx: context.Background()}}, core
+}
+
 func testSettingsFastVisible(t *testing.T) {
 	t.Helper()
 	timeout, interval := testSettingsVisibleTimeout, testSettingsVisibleInterval
@@ -97,7 +109,7 @@ func testSettingsOpenPlan() testSettingsModel {
 		TestSettingsContent: types.StringValue("<TestSettings/>"),
 		IsPublic:            types.BoolUnknown(),
 		MachineRoles:        types.StringUnknown(),
-		AreaPath:            types.StringNull(),
+		AreaPath:            types.StringUnknown(),
 	}
 }
 
@@ -122,8 +134,7 @@ func TestUnitTestSettings_SchemaShape(t *testing.T) {
 	for _, name := range []string{"description", "is_public", "machine_roles"} {
 		assert.True(t, attrs[name].IsOptional() && attrs[name].IsComputed(), name)
 	}
-	assert.True(t, attrs["area_path"].IsOptional())
-	assert.False(t, attrs["area_path"].IsComputed(), "the service does not report the area path")
+	assert.True(t, attrs["area_path"].IsOptional() && attrs["area_path"].IsComputed())
 }
 
 func TestUnitTestSettings_Create_SendsTheConfiguredValuesAndReadsBack(t *testing.T) {
@@ -185,9 +196,10 @@ func TestUnitTestSettings_WaitVisibleTimesOutAndReturnsOtherErrorsAtOnce(t *test
 func TestUnitTestSettings_Create_FailsWhenTheServiceRefusesTheCreate(t *testing.T) {
 	fake := &testSettingsFake{createErr: errors.New("refused")}
 	r := testSettingsTestResource(fake)
-	state := testSettingsRawState(t, r, testSettingsOpenPlan())
-	resp := resource.CreateResponse{State: tfsdk.State{Schema: state.Schema, Raw: tftypes.NewValue(state.Schema.Type().TerraformType(context.Background()), nil)}}
-	r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: state.Schema, Raw: state.Raw}}, &resp)
+	model := testSettingsOpenPlan()
+	model.AreaPath = types.StringValue("Fabrikam")
+	req, resp := testSettingsCreateRequest(t, r, model)
+	r.Create(context.Background(), req, resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.True(t, resp.State.Raw.IsNull(), "nothing was created: nothing is tracked")
 }
@@ -267,13 +279,6 @@ func TestUnitTestSettings_ImportStateTakesProjectAndId(t *testing.T) {
 	}
 }
 
-func TestUnitTestSettings_UpdateIsRefused(t *testing.T) {
-	r := testSettingsTestResource(&testSettingsFake{})
-	resp := resource.UpdateResponse{}
-	r.Update(context.Background(), resource.UpdateRequest{}, &resp)
-	assert.True(t, resp.Diagnostics.HasError())
-}
-
 func TestUnitTestSettings_DataSourceReadsByIdAndReturnsErrors(t *testing.T) {
 	for _, c := range []struct {
 		reading  testSettingsReading
@@ -304,4 +309,105 @@ func TestUnitTestSettings_DataSourceReadsByIdAndReturnsErrors(t *testing.T) {
 		assert.True(t, got.IsPublic.ValueBool())
 		assert.Equal(t, "for Fabrikam", got.Description.ValueString())
 	}
+}
+
+func testSettingsCreateRequest(t *testing.T, r *TestSettingsResource, m testSettingsModel) (resource.CreateRequest, *resource.CreateResponse) {
+	t.Helper()
+	state := testSettingsRawState(t, r, testSettingsOpenPlan())
+	plan := tfsdk.Plan{Schema: state.Schema, Raw: state.Raw}
+	require.False(t, plan.Set(context.Background(), &m).HasError())
+	empty := tfsdk.State{Schema: state.Schema, Raw: tftypes.NewValue(state.Schema.Type().TerraformType(context.Background()), nil)}
+	return resource.CreateRequest{Plan: plan}, &resource.CreateResponse{State: empty}
+}
+
+// The service refuses test settings without an area path: when the configuration leaves
+// it out, Create uses the project's root area, which carries the project's name.
+func TestUnitTestSettings_Create_DefaultsTheAreaPathToTheProjectRoot(t *testing.T) {
+	fake := &testSettingsFake{createdID: 214, reads: []testSettingsReading{{settings: testSettingsServed()}}}
+	r, coreMock := testSettingsTestResourceWithProject(t, fake)
+	coreMock.EXPECT().GetProject(gomock.Any(), gomock.Any()).Return(&core.TeamProject{Name: converter.String("Fabrikam")}, nil)
+
+	req, resp := testSettingsCreateRequest(t, r, testSettingsOpenPlan())
+	r.Create(context.Background(), req, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	require.Len(t, fake.created, 1)
+	assert.Equal(t, "Fabrikam", *fake.created[0].AreaPath)
+	var got testSettingsModel
+	require.False(t, resp.State.Get(context.Background(), &got).HasError())
+	assert.Equal(t, "Fabrikam", got.AreaPath.ValueString())
+}
+
+func TestUnitTestSettings_Create_FailsWhenTheRootAreaCannotBeResolved(t *testing.T) {
+	fake := &testSettingsFake{}
+	r, coreMock := testSettingsTestResourceWithProject(t, fake)
+	coreMock.EXPECT().GetProject(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
+
+	req, resp := testSettingsCreateRequest(t, r, testSettingsOpenPlan())
+	r.Create(context.Background(), req, resp)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Empty(t, fake.created, "nothing is sent without an area path")
+}
+
+func TestUnitTestSettings_AreaPathReplacesOnlyWhenConfiguredAndChanged(t *testing.T) {
+	cases := []struct {
+		name                  string
+		state, config, plan   types.String
+		wantReplacementNeeded bool
+	}{
+		{"unchanged", types.StringValue("A"), types.StringValue("A"), types.StringValue("A"), false},
+		{"changed", types.StringValue("A"), types.StringValue("B"), types.StringValue("B"), true},
+		{"left open", types.StringValue("A"), types.StringNull(), types.StringValue("A"), false},
+		{"adopted after an import", types.StringNull(), types.StringValue("A"), types.StringValue("A"), false},
+	}
+	for _, c := range cases {
+		resp := &stringplanmodifier.RequiresReplaceIfFuncResponse{}
+		testSettingsAreaPathChanged(context.Background(), planmodifier.StringRequest{StateValue: c.state, ConfigValue: c.config, PlanValue: c.plan}, resp)
+		assert.Equal(t, c.wantReplacementNeeded, resp.RequiresReplace, c.name)
+	}
+}
+
+func TestUnitTestSettings_AreaPathStaysNullAfterAnImportWhileTheConfigLeavesItOpen(t *testing.T) {
+	var schemaResp resource.SchemaResponse
+	NewTestSettingsResource().Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+	attr, ok := schemaResp.Schema.Attributes["area_path"].(resourceschema.StringAttribute)
+	require.True(t, ok)
+
+	r := testSettingsTestResource(&testSettingsFake{})
+	state := testSettingsRawState(t, r, testSettingsModel{
+		ID: types.StringValue("214"), ProjectID: types.StringValue(testSettingsTestProject), Name: types.StringValue("n"),
+		Description: types.StringValue(""), TestSettingsContent: types.StringValue("c"), IsPublic: types.BoolValue(true),
+		MachineRoles: types.StringValue(""), AreaPath: types.StringNull(),
+	})
+	for _, m := range attr.PlanModifiers {
+		resp := &planmodifier.StringResponse{PlanValue: types.StringUnknown()}
+		m.PlanModifyString(context.Background(), planmodifier.StringRequest{State: state, StateValue: types.StringNull(), ConfigValue: types.StringNull(), PlanValue: types.StringUnknown()}, resp)
+		if _, keep := m.(testSettingsAreaPathKeepState); keep {
+			assert.True(t, resp.PlanValue.IsNull(), "no perpetual 'known after apply' after an import")
+		}
+	}
+}
+
+func TestUnitTestSettings_UpdateAdoptsTheAreaPathAndKeepsTheRest(t *testing.T) {
+	r := testSettingsTestResource(&testSettingsFake{})
+	stateModel := testSettingsModel{
+		ID: types.StringValue("214"), ProjectID: types.StringValue(testSettingsTestProject), Name: types.StringValue("Fabrikam run"),
+		Description: types.StringValue("d"), TestSettingsContent: types.StringValue("<TestSettings/>"), IsPublic: types.BoolValue(true),
+		MachineRoles: types.StringValue("<roles />"), AreaPath: types.StringNull(),
+	}
+	planModel := stateModel
+	planModel.AreaPath = types.StringValue("Fabrikam")
+	planModel.ID = types.StringUnknown()
+	state := testSettingsRawState(t, r, stateModel)
+	plan := tfsdk.Plan{Schema: state.Schema, Raw: state.Raw}
+	require.False(t, plan.Set(context.Background(), &planModel).HasError())
+
+	resp := resource.UpdateResponse{State: state}
+	r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: state}, &resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var got testSettingsModel
+	require.False(t, resp.State.Get(context.Background(), &got).HasError())
+	assert.Equal(t, "214", got.ID.ValueString())
+	assert.Equal(t, "Fabrikam", got.AreaPath.ValueString())
+	assert.Equal(t, "d", got.Description.ValueString())
 }

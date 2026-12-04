@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -107,9 +108,15 @@ func (r *TestSettingsResource) Schema(_ context.Context, _ resource.SchemaReques
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplaceIfConfigured(), stringplanmodifier.UseStateForUnknown()},
 			},
 			"area_path": schema.StringAttribute{
-				Optional:      true,
-				Description:   "The area path the test settings are created under. The service does not report it back, so it is not read or imported.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Optional:    true,
+				Computed:    true,
+				Description: "The area path the test settings are created under; the project's root area (its name) when omitted. The service does not report it back, so it is not read: an imported resource holds null until the configuration sets it.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplaceIf(testSettingsAreaPathChanged,
+						"Replaces the resource when the configured area path differs from the one it was created with.",
+						"Replaces the resource when the configured area path differs from the one it was created with."),
+					testSettingsAreaPathKeepState{},
+				},
 			},
 		},
 	}
@@ -144,6 +151,16 @@ func (r *TestSettingsResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 	projectID := plan.ProjectID.ValueString()
+
+	if !testFlakySettingsKnown(plan.AreaPath) {
+		// The service needs an area path: the root area carries the name of the project.
+		project, err := r.client.CoreClient.GetProject(ctx, core.GetProjectArgs{ProjectId: converter.String(projectID)})
+		if err != nil || project == nil || project.Name == nil {
+			resp.Diagnostics.AddError("resolving the project's root area path", fmt.Sprintf("set area_path, or fix: %v", err))
+			return
+		}
+		plan.AreaPath = types.StringValue(*project.Name)
+	}
 
 	id, err := r.client.TestSettingsClient.CreateTestSettings(ctx, projectID, testSettingsExpand(&plan))
 	if err != nil {
@@ -189,9 +206,56 @@ func (r *TestSettingsResource) Read(ctx context.Context, req resource.ReadReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Update is never called: every argument replaces the resource.
-func (r *TestSettingsResource) Update(_ context.Context, _ resource.UpdateRequest, resp *resource.UpdateResponse) {
-	resp.Diagnostics.AddError("updating the test settings", "the service cannot update test settings; every argument forces a replacement")
+// Update only ever adopts an area path: every other argument replaces the resource. The
+// service does not report the area path, so after an import (null) the configuration
+// sets it without replacing anything.
+func (r *TestSettingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan, state testSettingsModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	plan.ID = state.ID
+	if plan.Description.IsUnknown() {
+		plan.Description = state.Description
+	}
+	if plan.IsPublic.IsUnknown() {
+		plan.IsPublic = state.IsPublic
+	}
+	if plan.MachineRoles.IsUnknown() {
+		plan.MachineRoles = state.MachineRoles
+	}
+	if plan.AreaPath.IsUnknown() {
+		plan.AreaPath = state.AreaPath
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// testSettingsAreaPathKeepState keeps the stored area path while the configuration
+// leaves it open, null included (an imported resource): there is nothing to compute.
+type testSettingsAreaPathKeepState struct{}
+
+func (testSettingsAreaPathKeepState) Description(context.Context) string {
+	return "Keeps the stored area path while the configuration leaves it open."
+}
+
+func (m testSettingsAreaPathKeepState) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (testSettingsAreaPathKeepState) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.State.Raw.IsNull() || !req.ConfigValue.IsNull() {
+		return // a create, or a value the configuration fixes
+	}
+	resp.PlanValue = req.StateValue
+}
+
+// testSettingsAreaPathChanged says whether a configured area path differs from the one
+// the test settings were created with. A state that never held one (an import) is no
+// reason to replace them.
+func testSettingsAreaPathChanged(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+	resp.RequiresReplace = !req.StateValue.IsNull() && !req.ConfigValue.IsNull() && !req.StateValue.Equal(req.PlanValue)
 }
 
 func (r *TestSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
