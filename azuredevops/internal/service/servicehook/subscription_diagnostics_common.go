@@ -162,9 +162,9 @@ func diagnosticsReflect(want *notification.UpdateSubscripitonDiagnosticsParamete
 }
 
 // putDiagnostics writes the settings and returns the state they produced. The
-// service is eventually consistent: the PUT response is trusted only when it
-// shows what was written, otherwise the GET is polled (bounded, honouring ctx)
-// until it does.
+// service is eventually consistent: the PUT response is trusted only when it is
+// complete and shows what was written, otherwise the GET is polled (bounded,
+// honouring ctx) until it does.
 func putDiagnostics(ctx context.Context, c servicehooks.Client, subscriptionID string, params *notification.UpdateSubscripitonDiagnosticsParameters) (*notification.SubscriptionDiagnostics, error) {
 	written, err := c.UpdateSubscriptionDiagnostics(ctx, servicehooks.UpdateSubscriptionDiagnosticsArgs{
 		SubscriptionId:   &subscriptionID,
@@ -173,7 +173,9 @@ func putDiagnostics(ctx context.Context, c servicehooks.Client, subscriptionID s
 	if err != nil {
 		return nil, err
 	}
-	if diagnosticsReflect(params, written) {
+	// The service's PUT response carries only the settings that were written; it
+	// omits delivery_results, so it is trusted only when complete.
+	if written != nil && written.DeliveryResults != nil && diagnosticsReflect(params, written) {
 		return written, nil
 	}
 

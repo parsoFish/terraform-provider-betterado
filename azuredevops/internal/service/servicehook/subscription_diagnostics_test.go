@@ -260,6 +260,19 @@ func TestPutDiagnostics_OffMeansOmitted(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestPutDiagnostics_PartialResponseIsCompletedByRead(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockServicehooksClient(ctrl)
+	want := &notification.UpdateSubscripitonDiagnosticsParameters{DeliveryTracing: &notification.UpdateSubscripitonTracingParameters{Enabled: boolPtr(true)}}
+	partial := serverDiagnostics(true, false)
+	partial.DeliveryResults = nil
+	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(partial, nil)
+	mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(serverDiagnostics(true, false), nil)
+	got, err := putDiagnostics(context.Background(), mock, testSubscriptionID, want)
+	require.NoError(t, err)
+	require.NotNil(t, got.DeliveryResults, "delivery_results must come from the read")
+}
+
 func TestPutDiagnostics_TrustsReflectingResponse(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockServicehooksClient(ctrl)
