@@ -330,9 +330,14 @@ func getServicePrincipal(clients *client.AggregatedClient, servicePrincipalDescr
 
 // getUsersWithContinuationToken fetches one page of graph users, returning
 // the users and the next continuation token (empty string when exhausted).
-func getUsersWithContinuationToken(clients *client.AggregatedClient, subjectTypes *[]string, continuationToken string) ([]graph.GraphUser, string, error) {
+// scopeDescriptor, when not empty, lists the users of a project or collection
+// scope instead of the default one.
+func getUsersWithContinuationToken(clients *client.AggregatedClient, subjectTypes *[]string, scopeDescriptor, continuationToken string) ([]graph.GraphUser, string, error) {
 	args := graph.ListUsersArgs{
 		SubjectTypes: subjectTypes,
+	}
+	if scopeDescriptor != "" {
+		args.ScopeDescriptor = &scopeDescriptor
 	}
 	if continuationToken != "" {
 		args.ContinuationToken = &continuationToken
@@ -341,11 +346,18 @@ func getUsersWithContinuationToken(clients *client.AggregatedClient, subjectType
 	if err != nil {
 		return nil, "", fmt.Errorf("Listing users: %q", err)
 	}
-
-	continuationToken = ""
-	if response.ContinuationToken != nil && (*response.ContinuationToken)[0] != "" {
-		continuationToken = (*response.ContinuationToken)[0]
+	if response == nil {
+		return nil, "", nil
 	}
 
-	return *response.GraphUsers, continuationToken, nil
+	// The service signals "no more pages" with an absent, empty or blank token.
+	nextToken := ""
+	if response.ContinuationToken != nil && len(*response.ContinuationToken) > 0 {
+		nextToken = (*response.ContinuationToken)[0]
+	}
+
+	if response.GraphUsers == nil {
+		return nil, nextToken, nil
+	}
+	return *response.GraphUsers, nextToken, nil
 }
