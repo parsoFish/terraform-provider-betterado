@@ -55,6 +55,53 @@ func pollOperationResult(clients *client.AggregatedClient, operationRef *operati
 	}
 }
 
+// projectOperationPollDelay and projectOperationPollInterval pace the polling of a
+// long-running project operation (variables so unit tests can shorten them).
+var (
+	projectOperationPollDelay    = 5 * time.Second
+	projectOperationPollInterval = 5 * time.Second
+)
+
+// waitForProjectOperation polls a queued project operation until it reaches a terminal
+// status or timeout passes. A failed or cancelled operation is an error carrying the
+// service's detailed message.
+func waitForProjectOperation(clients *client.AggregatedClient, operationRef *operations.OperationReference, timeout time.Duration) error {
+	stateConf := &retry.StateChangeConf{
+		ContinuousTargetOccurence: 1,
+		Delay:                     projectOperationPollDelay,
+		MinTimeout:                projectOperationPollInterval,
+		Timeout:                   timeout,
+		Pending: []string{
+			string(operations.OperationStatusValues.InProgress),
+			string(operations.OperationStatusValues.Queued),
+			string(operations.OperationStatusValues.NotSet),
+		},
+		Target: []string{
+			string(operations.OperationStatusValues.Failed),
+			string(operations.OperationStatusValues.Succeeded),
+			string(operations.OperationStatusValues.Cancelled),
+		},
+		Refresh: pollOperationResult(clients, operationRef),
+	}
+
+	result, err := stateConf.WaitForStateContext(clients.Ctx)
+	if err != nil {
+		return fmt.Errorf("waiting for the project operation: %w", err)
+	}
+	op, ok := result.(*operations.Operation)
+	if !ok || op.Status == nil {
+		return fmt.Errorf("the project operation returned no status")
+	}
+	if *op.Status != operations.OperationStatusValues.Succeeded {
+		message := ""
+		if op.DetailedMessage != nil {
+			message = *op.DetailedMessage
+		}
+		return fmt.Errorf("the project operation ended %s: %s", *op.Status, message)
+	}
+	return nil
+}
+
 // getProject polls the ADO API until a project with the given ID or name
 // becomes available, retrying up to timeout duration.
 func getProject(clients *client.AggregatedClient, projectID string, projectName string, timeout time.Duration) (*adocore.TeamProject, error) {
@@ -66,7 +113,7 @@ func getProject(clients *client.AggregatedClient, projectID string, projectName 
 	var project *adocore.TeamProject
 	stateConf := &retry.StateChangeConf{
 		ContinuousTargetOccurence: 1,
-		Delay:                     5 * time.Second,
+		Delay:                     projectOperationPollDelay,
 		MinTimeout:                20 * time.Second,
 		Timeout:                   timeout,
 		Pending:                   []string{"pending"},
@@ -122,8 +169,8 @@ func updateProject(clients *client.AggregatedClient, project *adocore.TeamProjec
 
 	stateConf := &retry.StateChangeConf{
 		ContinuousTargetOccurence: 1,
-		Delay:                     10 * time.Second,
-		MinTimeout:                10 * time.Second,
+		Delay:                     projectOperationPollDelay,
+		MinTimeout:                projectOperationPollInterval,
 		Timeout:                   timeout,
 		Pending: []string{
 			string(operations.OperationStatusValues.InProgress),
@@ -171,8 +218,8 @@ func deleteProject(clients *client.AggregatedClient, id string, timeout time.Dur
 
 	stateConf := &retry.StateChangeConf{
 		ContinuousTargetOccurence: 1,
-		Delay:                     10 * time.Second,
-		MinTimeout:                10 * time.Second,
+		Delay:                     projectOperationPollDelay,
+		MinTimeout:                projectOperationPollInterval,
 		Timeout:                   timeout,
 		Pending: []string{
 			string(operations.OperationStatusValues.InProgress),

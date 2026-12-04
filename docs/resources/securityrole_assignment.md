@@ -45,11 +45,43 @@ resource "betterado_securityrole_assignment" "example" {
 
 ### Required
 
-- `identity_id` (String) The UUID of the identity (user or group) to assign the role to.
+- `identity_id` (String) The UUID of the identity (user or group) to assign the role to. Changing this forces a new resource.
 - `resource_id` (String) The resource ID within the scope. Changing this forces a new resource.
-- `role_name` (String) The name of the security role to assign (e.g. `Administrator`, `User`, `Reader`).
-- `scope` (String) The security role scope (e.g. `distributedtask.environmentreferencerole`).
+- `role_name` (String) The name of the security role to assign (e.g. `Administrator`, `User`, `Reader`). The name is case-sensitive and must exist for the scope.
+- `scope` (String) The security role scope (e.g. `distributedtask.environmentreferencerole`). Changing this forces a new resource.
+
+### Optional
+
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
+- `access` (String) How the identity holds the role: `assigned` (explicit, managed by this resource) or `inherited`. A resource whose assignment is only inherited is removed from state on refresh.
+- `access_display_name` (String) The display text of the access type.
 - `id` (String) The resource ID, formed as `<scope>/<resource_id>/<identity_id>`.
+- `identity_display_name` (String) The display name of the assigned identity.
+- `identity_unique_name` (String) The unique name of the assigned identity (a UPN, or `[project]\group`).
+- `role_allow_permissions` (Number) The permission bitmask the assigned role grants.
+- `role_deny_permissions` (Number) The permission bitmask the assigned role denies.
+- `role_description` (String) The description of the assigned role.
+- `role_display_name` (String) The display name of the assigned role.
+- `role_identifier` (String) The role identifier, formed as `<scope>.<role name>`.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# A role assignment is imported using the <scope>/<resource_id>/<identity_id> format.
+# Only an explicit (assigned) role can be imported; a role the identity merely inherits cannot.
+terraform import betterado_securityrole_assignment.example distributedtask.environmentreferencerole/00000000-0000-0000-0000-000000000000_12/11111111-1111-1111-1111-111111111111
+```
