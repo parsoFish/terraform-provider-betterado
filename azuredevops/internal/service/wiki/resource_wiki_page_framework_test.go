@@ -24,8 +24,8 @@ import (
 )
 
 const (
-	testProjectID = "11111111-1111-1111-1111-111111111111"
-	testWikiID    = "22222222-2222-2222-2222-222222222222"
+	pageTestProjectID = "11111111-1111-1111-1111-111111111111"
+	pageTestWikiID    = "22222222-2222-2222-2222-222222222222"
 )
 
 func notFoundErr() error {
@@ -87,8 +87,8 @@ func emptyPageState(t *testing.T, r *WikiPageResource) tfsdk.State {
 func storedPage(version string) wikiPageModel {
 	return wikiPageModel{
 		ID:              types.StringValue("7"),
-		ProjectID:       types.StringValue(testProjectID),
-		WikiID:          types.StringValue(testWikiID),
+		ProjectID:       types.StringValue(pageTestProjectID),
+		WikiID:          types.StringValue(pageTestWikiID),
 		Path:            types.StringValue("/old"),
 		Content:         types.StringValue("old content"),
 		Version:         types.StringValue(version),
@@ -106,8 +106,8 @@ func storedPage(version string) wikiPageModel {
 func plannedPage(path, content, version string) wikiPageModel {
 	return wikiPageModel{
 		ID:              types.StringUnknown(),
-		ProjectID:       types.StringValue(testProjectID),
-		WikiID:          types.StringValue(testWikiID),
+		ProjectID:       types.StringValue(pageTestProjectID),
+		WikiID:          types.StringValue(pageTestWikiID),
 		Path:            types.StringValue(path),
 		Content:         types.StringValue(content),
 		Version:         types.StringValue(version),
@@ -141,13 +141,13 @@ func TestUnitWikiPage_Schema(t *testing.T) {
 }
 
 func TestUnitWikiPage_ImportIDParsing(t *testing.T) {
-	p, w, id, err := parseWikiPageImportID(testProjectID + "/" + testWikiID + "/42")
+	p, w, id, err := parseWikiPageImportID(pageTestProjectID + "/" + pageTestWikiID + "/42")
 	require.NoError(t, err)
-	assert.Equal(t, testProjectID, p)
-	assert.Equal(t, testWikiID, w)
+	assert.Equal(t, pageTestProjectID, p)
+	assert.Equal(t, pageTestWikiID, w)
 	assert.Equal(t, 42, id)
 
-	for _, bad := range []string{"", "42", testProjectID + "/" + testWikiID, "a/b/3", testProjectID + "/" + testWikiID + "/x", testProjectID + "/" + testWikiID + "/0", testProjectID + "/" + testWikiID + "/3/4"} {
+	for _, bad := range []string{"", "42", pageTestProjectID + "/" + pageTestWikiID, "a/b/3", pageTestProjectID + "/" + pageTestWikiID + "/x", pageTestProjectID + "/" + pageTestWikiID + "/0", pageTestProjectID + "/" + pageTestWikiID + "/3/4"} {
 		_, _, _, err := parseWikiPageImportID(bad)
 		assert.Error(t, err, "import id %q must be rejected", bad)
 	}
@@ -157,18 +157,18 @@ func TestUnitWikiPage_ImportState_CodeWikiTakesBranch(t *testing.T) {
 	r, m := newPageResource(t)
 	codeWiki := azwiki.WikiTypeValues.CodeWiki
 	m.EXPECT().GetWiki(gomock.Any(), azwiki.GetWikiArgs{
-		Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+		Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 	}).Return(&azwiki.WikiV2{Type: &codeWiki, Versions: &[]git.GitVersionDescriptor{{Version: converter.String("wikidev")}}}, nil)
 
 	resp := &resource.ImportStateResponse{State: emptyPageState(t, r)}
-	r.ImportState(context.Background(), resource.ImportStateRequest{ID: testProjectID + "/" + testWikiID + "/9"}, resp)
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: pageTestProjectID + "/" + pageTestWikiID + "/9"}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var got wikiPageModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
 	assert.Equal(t, "9", got.ID.ValueString())
-	assert.Equal(t, testProjectID, got.ProjectID.ValueString())
-	assert.Equal(t, testWikiID, got.WikiID.ValueString())
+	assert.Equal(t, pageTestProjectID, got.ProjectID.ValueString())
+	assert.Equal(t, pageTestWikiID, got.WikiID.ValueString())
 	assert.Equal(t, "wikidev", got.Version.ValueString())
 }
 
@@ -179,7 +179,7 @@ func TestUnitWikiPage_ImportState_ProjectWikiHasNoVersion(t *testing.T) {
 		Return(&azwiki.WikiV2{Type: &projectWiki, Versions: &[]git.GitVersionDescriptor{{Version: converter.String("wikiMaster")}}}, nil)
 
 	resp := &resource.ImportStateResponse{State: emptyPageState(t, r)}
-	r.ImportState(context.Background(), resource.ImportStateRequest{ID: testProjectID + "/" + testWikiID + "/9"}, resp)
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: pageTestProjectID + "/" + pageTestWikiID + "/9"}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var got wikiPageModel
@@ -195,7 +195,7 @@ func TestUnitWikiPage_ImportState_Errors(t *testing.T) {
 
 	m.EXPECT().GetWiki(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 	resp = &resource.ImportStateResponse{State: emptyPageState(t, r)}
-	r.ImportState(context.Background(), resource.ImportStateRequest{ID: testProjectID + "/" + testWikiID + "/9"}, resp)
+	r.ImportState(context.Background(), resource.ImportStateRequest{ID: pageTestProjectID + "/" + pageTestWikiID + "/9"}, resp)
 	assert.True(t, resp.Diagnostics.HasError(), "a wiki lookup failure is an error")
 }
 
@@ -208,15 +208,15 @@ func TestUnitWikiPage_Create_SendsCommentAndVersion(t *testing.T) {
 	wantVD := &git.GitVersionDescriptor{VersionType: &vt, Version: converter.String("wikidev")}
 	m.EXPECT().CreateOrUpdatePage(gomock.Any(), azwiki.CreateOrUpdatePageArgs{
 		Parameters:        &azwiki.WikiPageCreateOrUpdateParameters{Content: converter.String("hello")},
-		Project:           converter.String(testProjectID),
-		WikiIdentifier:    converter.String(testWikiID),
+		Project:           converter.String(pageTestProjectID),
+		WikiIdentifier:    converter.String(pageTestWikiID),
 		Path:              converter.String("/new"),
 		Comment:           converter.String("add the page"),
 		VersionDescriptor: wantVD,
 	}).Return(pageResponse(7, "/new", "hello", "etag-1", 3), nil)
 	// No order configured: no move; the page is read back by path on its branch.
 	m.EXPECT().GetPage(gomock.Any(), azwiki.GetPageArgs{
-		Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+		Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 		Path: converter.String("/new"), VersionDescriptor: wantVD, IncludeContent: converter.Bool(true),
 	}).Return(pageResponse(7, "/new", "hello", "etag-1", 3), nil)
 
@@ -245,10 +245,10 @@ func TestUnitWikiPage_Create_OrderMovesPage(t *testing.T) {
 		PageMoveParameters: &azwiki.WikiPageMoveParameters{
 			Path: converter.String("/new"), NewPath: converter.String("/new"), NewOrder: converter.Int(0),
 		},
-		Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+		Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 	}).Return(&azwiki.WikiPageMoveResponse{}, nil)
 	m.EXPECT().GetPageById(gomock.Any(), azwiki.GetPageByIdArgs{
-		Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+		Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 		Id: converter.Int(7), IncludeContent: converter.Bool(true),
 	}).Return(pageResponse(7, "/new", "hello", "etag-2", 0), nil)
 
@@ -279,7 +279,7 @@ func TestUnitWikiPage_Create_Error(t *testing.T) {
 func TestUnitWikiPage_Read_ByIDRefreshesMovedPath(t *testing.T) {
 	r, m := newPageResource(t)
 	m.EXPECT().GetPageById(gomock.Any(), azwiki.GetPageByIdArgs{
-		Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+		Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 		Id: converter.Int(7), IncludeContent: converter.Bool(true),
 	}).Return(pageResponse(7, "/moved", "old content", "etag-9", 2), nil)
 
@@ -298,7 +298,7 @@ func TestUnitWikiPage_Read_ByPathOnBranch(t *testing.T) {
 	r, m := newPageResource(t)
 	vt := git.GitVersionTypeValues.Branch
 	m.EXPECT().GetPage(gomock.Any(), azwiki.GetPageArgs{
-		Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+		Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 		Path:              converter.String("/old"),
 		VersionDescriptor: &git.GitVersionDescriptor{VersionType: &vt, Version: converter.String("wikidev")},
 		IncludeContent:    converter.Bool(true),
@@ -350,14 +350,14 @@ func TestUnitWikiPage_Update_PathChangeMovesThenEdits(t *testing.T) {
 	gomock.InOrder(
 		m.EXPECT().CreatePageMove(gomock.Any(), azwiki.CreatePageMoveArgs{
 			PageMoveParameters: &azwiki.WikiPageMoveParameters{Path: converter.String("/old"), NewPath: converter.String("/new")},
-			Project:            converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+			Project:            converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 			Comment: converter.String("rename"),
 		}).Return(&azwiki.WikiPageMoveResponse{}, nil),
 		// After the move the page is read for its new ETag.
 		m.EXPECT().GetPageById(gomock.Any(), gomock.Any()).Return(pageResponse(7, "/new", "old content", "etag-moved", 0), nil),
 		m.EXPECT().UpdatePageById(gomock.Any(), azwiki.UpdatePageByIdArgs{
 			Parameters: &azwiki.WikiPageCreateOrUpdateParameters{Content: converter.String("new content")},
-			Project:    converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+			Project:    converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 			Id: converter.Int(7), Version: converter.String("etag-moved"), Comment: converter.String("rename"),
 		}).Return(pageResponse(7, "/new", "new content", "etag-edit", 0), nil),
 		m.EXPECT().GetPageById(gomock.Any(), gomock.Any()).Return(pageResponse(7, "/new", "new content", "etag-edit", 0), nil),
@@ -384,7 +384,7 @@ func TestUnitWikiPage_Update_OrderOnlyMovesToSamePath(t *testing.T) {
 	gomock.InOrder(
 		m.EXPECT().CreatePageMove(gomock.Any(), azwiki.CreatePageMoveArgs{
 			PageMoveParameters: &azwiki.WikiPageMoveParameters{Path: converter.String("/old"), NewPath: converter.String("/old"), NewOrder: converter.Int(2)},
-			Project:            converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+			Project:            converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 		}).Return(&azwiki.WikiPageMoveResponse{}, nil),
 		m.EXPECT().GetPageById(gomock.Any(), gomock.Any()).Return(pageResponse(7, "/old", "old content", "etag-2", 2), nil),
 		// Content is unchanged: no edit call. One final read.
@@ -410,7 +410,7 @@ func TestUnitWikiPage_Update_OnBranchEditsByPathWithETag(t *testing.T) {
 	gomock.InOrder(
 		m.EXPECT().CreateOrUpdatePage(gomock.Any(), azwiki.CreateOrUpdatePageArgs{
 			Parameters: &azwiki.WikiPageCreateOrUpdateParameters{Content: converter.String("new content")},
-			Project:    converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+			Project:    converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 			Path: converter.String("/old"), Version: converter.String("etag-1"), VersionDescriptor: wantVD,
 		}).Return(pageResponse(7, "/old", "new content", "etag-2", 0), nil),
 		m.EXPECT().GetPage(gomock.Any(), gomock.Any()).Return(pageResponse(7, "/old", "new content", "etag-2", 0), nil),
@@ -457,7 +457,7 @@ func TestUnitWikiPage_Delete(t *testing.T) {
 		st := storedPage("")
 		st.Comment = types.StringValue("remove it")
 		m.EXPECT().DeletePageById(gomock.Any(), azwiki.DeletePageByIdArgs{
-			Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+			Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 			Id: converter.Int(7), Comment: converter.String("remove it"),
 		}).Return(nil, nil)
 		resp := &resource.DeleteResponse{}
@@ -468,7 +468,7 @@ func TestUnitWikiPage_Delete(t *testing.T) {
 		r, m := newPageResource(t)
 		vt := git.GitVersionTypeValues.Branch
 		m.EXPECT().DeletePage(gomock.Any(), azwiki.DeletePageArgs{
-			Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+			Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 			Path:              converter.String("/old"),
 			VersionDescriptor: &git.GitVersionDescriptor{VersionType: &vt, Version: converter.String("wikidev")},
 		}).Return(nil, nil)

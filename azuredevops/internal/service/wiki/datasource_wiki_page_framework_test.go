@@ -29,7 +29,7 @@ func newPageDataSource(t *testing.T) (*WikiPageDataSource, *azdosdkmocks.MockWik
 	return &WikiPageDataSource{client: &client.AggregatedClient{WikiClient: m, Ctx: context.Background()}}, m
 }
 
-func dsSchema(t *testing.T, d *WikiPageDataSource) datasource.SchemaResponse {
+func pageDsSchema(t *testing.T, d *WikiPageDataSource) datasource.SchemaResponse {
 	t.Helper()
 	var resp datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &resp)
@@ -37,11 +37,11 @@ func dsSchema(t *testing.T, d *WikiPageDataSource) datasource.SchemaResponse {
 	return resp
 }
 
-// dsConfig builds a config as Terraform hands it to Read: unset computed
+// pageDsConfig builds a config as Terraform hands it to Read: unset computed
 // attributes are null.
-func dsConfig(t *testing.T, d *WikiPageDataSource, m wikiPageDataSourceModel) tfsdk.Config {
+func pageDsConfig(t *testing.T, d *WikiPageDataSource, m wikiPageDataSourceModel) tfsdk.Config {
 	t.Helper()
-	s := dsSchema(t, d).Schema
+	s := pageDsSchema(t, d).Schema
 	st := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}
 	require.False(t, st.Set(context.Background(), &m).HasError())
 	return tfsdk.Config{Schema: s, Raw: st.Raw}
@@ -49,7 +49,7 @@ func dsConfig(t *testing.T, d *WikiPageDataSource, m wikiPageDataSourceModel) tf
 
 func nullDSModel() wikiPageDataSourceModel {
 	return wikiPageDataSourceModel{
-		ID: types.StringNull(), ProjectID: types.StringValue(testProjectID), WikiID: types.StringValue(testWikiID),
+		ID: types.StringNull(), ProjectID: types.StringValue(pageTestProjectID), WikiID: types.StringValue(pageTestWikiID),
 		Path: types.StringNull(), Version: types.StringNull(), RecursionLevel: types.StringNull(),
 		Content: types.StringNull(), ETag: types.StringNull(), GitItemPath: types.StringNull(),
 		IsParentPage: types.BoolNull(), IsNonConformant: types.BoolNull(), Order: types.Int64Null(),
@@ -59,9 +59,9 @@ func nullDSModel() wikiPageDataSourceModel {
 
 func readDS(t *testing.T, d *WikiPageDataSource, cfg wikiPageDataSourceModel) (*datasource.ReadResponse, wikiPageDataSourceModel) {
 	t.Helper()
-	s := dsSchema(t, d).Schema
+	s := pageDsSchema(t, d).Schema
 	resp := &datasource.ReadResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
-	d.Read(context.Background(), datasource.ReadRequest{Config: dsConfig(t, d, cfg)}, resp)
+	d.Read(context.Background(), datasource.ReadRequest{Config: pageDsConfig(t, d, cfg)}, resp)
 	var got wikiPageDataSourceModel
 	if !resp.Diagnostics.HasError() {
 		require.False(t, resp.State.Get(context.Background(), &got).HasError())
@@ -75,7 +75,7 @@ func TestUnitWikiPageDataSource_Schema(t *testing.T) {
 	d.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
 	assert.Equal(t, "betterado_wiki_page", meta.TypeName)
 
-	s := dsSchema(t, d).Schema
+	s := pageDsSchema(t, d).Schema
 	for _, name := range []string{
 		"id", "project_id", "wiki_id", "path", "version", "recursion_level", "content", "etag",
 		"git_item_path", "is_parent_page", "is_non_conformant", "order", "remote_url", "sub_pages",
@@ -95,7 +95,7 @@ func TestUnitWikiPageDataSource_ReadByPathFlattensTree(t *testing.T) {
 	vt := git.GitVersionTypeValues.Branch
 	full := git.VersionControlRecursionTypeValues.Full
 	m.EXPECT().GetPage(gomock.Any(), azwiki.GetPageArgs{
-		Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+		Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 		Path:              converter.String("/a"),
 		RecursionLevel:    &full,
 		VersionDescriptor: &git.GitVersionDescriptor{VersionType: &vt, Version: converter.String("wikidev")},
@@ -147,7 +147,7 @@ func TestUnitWikiPageDataSource_ReadByPathFlattensTree(t *testing.T) {
 func TestUnitWikiPageDataSource_ReadByID(t *testing.T) {
 	d, m := newPageDataSource(t)
 	m.EXPECT().GetPageById(gomock.Any(), azwiki.GetPageByIdArgs{
-		Project: converter.String(testProjectID), WikiIdentifier: converter.String(testWikiID),
+		Project: converter.String(pageTestProjectID), WikiIdentifier: converter.String(pageTestWikiID),
 		Id: converter.Int(11), IncludeContent: converter.Bool(true),
 	}).Return(pageResponse(11, "/a", "body", "tag", 2), nil)
 
