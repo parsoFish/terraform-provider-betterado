@@ -49,6 +49,7 @@ resource "betterado_workitemtrackingprocess_rule" "example" {
 
 ### Read-Only
 
+- `customization_type` (String) Whether the rule is `system` generated, `inherited` or `custom` (created by a user), as reported by the service.
 - `id` (String) The ID of the rule.
 - `url` (String) URL of the rule resource.
 

@@ -3,6 +3,7 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -54,6 +55,21 @@ func lookupServiceEndpointOfType(
 	id, name types.String,
 	wantType string,
 ) (*serviceendpoint.ServiceEndpoint, error) {
+	return lookupServiceEndpoint(ctx, c, project, id, name, wantType, false)
+}
+
+// lookupServiceEndpoint is lookupServiceEndpointOfType with the choice of
+// whether a lookup by name also returns endpoints the service flags as failed
+// (not ready, for instance a connection whose credentials it could not
+// validate). The service leaves those out of a list unless asked.
+func lookupServiceEndpoint(
+	ctx context.Context,
+	c *client.AggregatedClient,
+	project string,
+	id, name types.String,
+	wantType string,
+	includeFailed bool,
+) (*serviceendpoint.ServiceEndpoint, error) {
 	var ep *serviceendpoint.ServiceEndpoint
 
 	if !id.IsNull() && !id.IsUnknown() && id.ValueString() != "" {
@@ -73,11 +89,15 @@ func lookupServiceEndpointOfType(
 		}
 	} else {
 		endpointName := name.ValueString()
-		eps, err := c.ServiceEndpointClient.GetServiceEndpointsByNames(ctx, serviceendpoint.GetServiceEndpointsByNamesArgs{
+		args := serviceendpoint.GetServiceEndpointsByNamesArgs{
 			Project:       &project,
 			EndpointNames: &[]string{endpointName},
 			Type:          &wantType,
-		})
+		}
+		if includeFailed {
+			args.IncludeFailed = &includeFailed
+		}
+		eps, err := c.ServiceEndpointClient.GetServiceEndpointsByNames(ctx, args)
 		if err != nil {
 			return nil, fmt.Errorf("looking up service endpoint %q: %w", endpointName, err)
 		}
@@ -90,7 +110,10 @@ func lookupServiceEndpointOfType(
 	if ep == nil || ep.Id == nil {
 		return nil, fmt.Errorf("the service endpoint was not found in project %q", project)
 	}
-	if ep.Type == nil || *ep.Type != wantType {
+	// The service keeps the type spelling the endpoint was created with, and the
+	// catalogue spells some types differently from the resources that create them
+	// ("AWS" against "aws"): the same type, whatever its case.
+	if ep.Type == nil || !strings.EqualFold(*ep.Type, wantType) {
 		got := "<none>"
 		if ep.Type != nil {
 			got = *ep.Type

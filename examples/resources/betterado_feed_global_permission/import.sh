@@ -1,0 +1,2 @@
+# The import ID is the subject descriptor of the group or user.
+terraform import betterado_feed_global_permission.feed_creators vssgp.Uy0xLTktMTU1MTM3NDI0NS0xMDkyNDk4Mzc1LTMxODAyNjQyNjYtMjgwODQ0NTIyNS0zOTEzMDQ5NjE1LTAtMC0wLTAtMw

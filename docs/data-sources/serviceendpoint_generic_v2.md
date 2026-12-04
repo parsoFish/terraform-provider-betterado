@@ -37,9 +37,76 @@ output "serviceendpoint_id" {
 
 ### Read-Only
 
-- `authorization_parameters` (Map of String) A map of authorization parameters for the service connection.
+- `authorization_parameters` (Map of String, Sensitive) A map of the authorization parameters the service reports for the service connection. Secret values are never returned.
 - `authorization_scheme` (String) The authorization scheme used for the service connection.
+- `created_by` (Attributes) The identity that created the service connection. (see [below for nested schema](#nestedatt--created_by))
+- `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) A map of endpoint-specific data parameters.
 - `description` (String) The Service Endpoint description.
+- `is_disabled` (Boolean) Whether the service endpoint is disabled.
+- `is_outdated` (Boolean) Whether the service connection is outdated and needs to be re-authorized or migrated.
+- `is_ready` (Boolean) Whether the service connection is ready for use.
+- `is_shared` (Boolean) Whether the service connection is shared with other projects.
+- `modification_date` (String) When the service endpoint was last modified (RFC 3339).
+- `modified_by` (Attributes) The identity that last modified the service endpoint. (see [below for nested schema](#nestedatt--modified_by))
+- `operation_status` (Attributes) The state and status message of the last create or delete operation. (see [below for nested schema](#nestedatt--operation_status))
+- `owner` (String) The owner of the service connection.
+- `parameters` (Map of String) The same map as `data`, under the name the betterado_serviceendpoint_generic_v2 resource uses, so a data source can feed a resource.
+- `readers_group` (Attributes) The readers group of the service endpoint, usable as a role assignment principal. (see [below for nested schema](#nestedatt--readers_group))
 - `server_url` (String) The server URL of the service connection.
+- `service_endpoint_project_references` (Attributes List) Every project the service endpoint is shared into, with its name and description there. (see [below for nested schema](#nestedatt--service_endpoint_project_references))
+- `service_management_reference` (String) The Service Tree ID of the service the endpoint belongs to.
+- `shared_project_ids` (Set of String) The IDs of the other projects the service connection is shared with. The project in `project_id` is not listed.
 - `type` (String) The type of the service endpoint.
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `descriptor` (String) The identity descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name, usually the sign-in address.
+
+
+<a id="nestedatt--modified_by"></a>
+### Nested Schema for `modified_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--operation_status"></a>
+### Nested Schema for `operation_status`
+
+Read-Only:
+
+- `state` (String) The operation state.
+- `status_message` (String) The operation status message.
+
+
+<a id="nestedatt--readers_group"></a>
+### Nested Schema for `readers_group`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--service_endpoint_project_references"></a>
+### Nested Schema for `service_endpoint_project_references`
+
+Read-Only:
+
+- `description` (String) The service endpoint description in that project.
+- `name` (String) The service endpoint name in that project.
+- `project_id` (String) The project ID.
+- `project_name` (String) The project name.

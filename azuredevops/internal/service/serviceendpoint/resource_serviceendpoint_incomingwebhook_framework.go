@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointIncomingWebhookResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointIncomingWebhookResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointIncomingWebhookResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointIncomingWebhookResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointIncomingWebhookResource)(nil)
 )
 
 // ── local plan modifier + default helpers ─────────────────────────────────────
@@ -269,6 +271,10 @@ func (r *ServiceEndpointIncomingWebhookResource) Read(ctx context.Context, req r
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -300,6 +306,15 @@ func (r *ServiceEndpointIncomingWebhookResource) Read(ctx context.Context, req r
 	state.Authorization = seIncomingWebhookBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The secret is never returned by the API; secret and http_header start at their
+// empty-string schema default so the first plan after import shows no spurious diff.
+func (r *ServiceEndpointIncomingWebhookResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, map[string]string{"secret": "", "http_header": ""})
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────

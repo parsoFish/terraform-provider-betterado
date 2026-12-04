@@ -5,20 +5,39 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointExternalTFSResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointExternalTFSResource)(nil)
+	_ resource.Resource                   = (*ServiceEndpointExternalTFSResource)(nil)
+	_ resource.ResourceWithConfigure      = (*ServiceEndpointExternalTFSResource)(nil)
+	_ resource.ResourceWithImportState    = (*ServiceEndpointExternalTFSResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*ServiceEndpointExternalTFSResource)(nil)
+)
+
+// Authentication schemes of an external TFS service connection, with the
+// authorization parameter that carries each scheme's secret.
+const (
+	seExternalTFSType        = "externaltfs"
+	seExternalTFSSchemeToken = "Token"
+	seExternalTFSSchemeBasic = "UsernamePassword"
+	seExternalTFSParamToken  = "apitoken"
+	seExternalTFSParamUser   = "username"
+	seExternalTFSParamSecret = "password"
+	seExternalTFSBlockPAT    = "auth_personal"
+	seExternalTFSBlockBasic  = "auth_basic"
 )
 
 // ── local plan modifier + default helpers ─────────────────────────────────────
@@ -139,10 +158,17 @@ func (r *ServiceEndpointExternalTFSResource) Schema(_ context.Context, _ resourc
 				Required:    true,
 				Description: "URL of the Azure DevOps organization or the TFS Project Collection to connect to.",
 			},
-			"auth_personal": schema.ListNestedAttribute{
-				Required:    true,
-				Description: "An auth_personal block as documented below.",
-				NestedObject: schema.NestedAttributeObject{
+			"authorization": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "Specifies the authorization scheme and parameters.",
+			},
+		},
+		Blocks: map[string]schema.Block{
+			seExternalTFSBlockPAT: schema.ListNestedBlock{
+				Description: "Personal access token authentication. Exactly one of auth_personal and auth_basic is required.",
+				Validators:  []validator.List{listvalidator.SizeAtMost(1)},
+				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"personal_access_token": schema.StringAttribute{
 							Required:    true,
@@ -152,12 +178,41 @@ func (r *ServiceEndpointExternalTFSResource) Schema(_ context.Context, _ resourc
 					},
 				},
 			},
-			"authorization": schema.MapAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				Description: "Specifies the authorization scheme and parameters.",
+			seExternalTFSBlockBasic: schema.ListNestedBlock{
+				Description: "Username and password authentication. Exactly one of auth_personal and auth_basic is required.",
+				Validators:  []validator.List{listvalidator.SizeAtMost(1)},
+				NestedObject: schema.NestedBlockObject{
+					Attributes: map[string]schema.Attribute{
+						"username": schema.StringAttribute{
+							Required:    true,
+							Description: "The user name used to connect to the Azure DevOps organization or TFS server.",
+						},
+						"password": schema.StringAttribute{
+							Required:    true,
+							Sensitive:   true,
+							Description: "The password used to connect. The API never returns it, so it is not refreshed from the service.",
+						},
+					},
+				},
 			},
 		},
+	}
+}
+
+// ValidateConfig requires exactly one authentication block. An unknown block
+// (a dynamic block whose count is not yet known) is validated at apply time.
+func (r *ServiceEndpointExternalTFSResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var personal, basic types.List
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(seExternalTFSBlockPAT), &personal)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(seExternalTFSBlockBasic), &basic)...)
+	if resp.Diagnostics.HasError() || personal.IsUnknown() || basic.IsUnknown() {
+		return
+	}
+	if n := len(personal.Elements()) + len(basic.Elements()); n != 1 {
+		resp.Diagnostics.AddError(
+			"Invalid authentication configuration",
+			fmt.Sprintf("Exactly one of the %s and %s blocks must be set, got %d.", seExternalTFSBlockPAT, seExternalTFSBlockBasic, n),
+		)
 	}
 }
 
@@ -184,6 +239,11 @@ type serviceEndpointExternalTFSAuthPersonalModel struct {
 	PersonalAccessToken types.String `tfsdk:"personal_access_token"`
 }
 
+type serviceEndpointExternalTFSAuthBasicModel struct {
+	Username types.String `tfsdk:"username"`
+	Password types.String `tfsdk:"password"`
+}
+
 type serviceEndpointExternalTFSModel struct {
 	ID                  types.String                                  `tfsdk:"id"`
 	ProjectID           types.String                                  `tfsdk:"project_id"`
@@ -191,6 +251,7 @@ type serviceEndpointExternalTFSModel struct {
 	Description         types.String                                  `tfsdk:"description"`
 	ConnectionURL       types.String                                  `tfsdk:"connection_url"`
 	AuthPersonal        []serviceEndpointExternalTFSAuthPersonalModel `tfsdk:"auth_personal"`
+	AuthBasic           []serviceEndpointExternalTFSAuthBasicModel    `tfsdk:"auth_basic"`
 	Authorization       types.Map                                     `tfsdk:"authorization"`
 }
 
@@ -207,34 +268,10 @@ func (r *ServiceEndpointExternalTFSResource) Create(ctx context.Context, req res
 		return
 	}
 
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-
-	pat := ""
-	if len(plan.AuthPersonal) > 0 {
-		pat = plan.AuthPersonal[0].PersonalAccessToken.ValueString()
-	}
-
-	endpoint := &serviceendpoint.ServiceEndpoint{
-		Name:        converter.String(name),
-		Owner:       converter.String("library"),
-		Description: converter.String(description),
-		Type:        converter.String("externaltfs"),
-		Url:         converter.String(plan.ConnectionURL.ValueString()),
-		Authorization: &serviceendpoint.EndpointAuthorization{
-			Parameters: &map[string]string{
-				"apitoken": pat,
-			},
-			Scheme: converter.String("Token"),
-		},
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
-		},
+	endpoint, scheme, err := seExternalTFSBuildEndpoint(plan, nil)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint configuration", err.Error())
+		return
 	}
 
 	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{
@@ -244,9 +281,15 @@ func (r *ServiceEndpointExternalTFSResource) Create(ctx context.Context, req res
 		resp.Diagnostics.AddError("Error creating service endpoint", err.Error())
 		return
 	}
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating service endpoint", "The API returned no service endpoint ID.")
+		return
+	}
 
+	// State is the plan plus the write's own response: no read is issued
+	// straight after the write, so a stale read cannot overwrite it.
 	plan.ID = types.StringValue(created.Id.String())
-	plan.Authorization = seExternalTFSBuildAuthMap(ctx, "Token")
+	plan.Authorization = seExternalTFSBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -264,7 +307,11 @@ func (r *ServiceEndpointExternalTFSResource) Read(ctx context.Context, req resou
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, err := uuid.Parse(state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint ID", fmt.Sprintf("%q is not a UUID: %s", state.ID.ValueString(), err))
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 
 	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
@@ -272,6 +319,10 @@ func (r *ServiceEndpointExternalTFSResource) Read(ctx context.Context, req resou
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -289,15 +340,24 @@ func (r *ServiceEndpointExternalTFSResource) Read(ctx context.Context, req resou
 	if ep.Url != nil {
 		state.ConnectionURL = types.StringValue(*ep.Url)
 	}
-	// NOTE: API never returns PAT; preserve state value to avoid spurious diffs.
 
 	scheme := ""
 	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
 		scheme = *ep.Authorization.Scheme
 	}
 	state.Authorization = seExternalTFSBuildAuthMap(ctx, scheme)
+	seExternalTFSApplyAuth(&state, ep, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The secrets are never returned by the API, so after an import the auth block
+// carries the user name only and the first plan shows the secret to be set.
+func (r *ServiceEndpointExternalTFSResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────
@@ -318,49 +378,28 @@ func (r *ServiceEndpointExternalTFSResource) Update(ctx context.Context, req res
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-
-	pat := ""
-	if len(plan.AuthPersonal) > 0 {
-		pat = plan.AuthPersonal[0].PersonalAccessToken.ValueString()
+	endpointID, err := uuid.Parse(state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint ID", fmt.Sprintf("%q is not a UUID: %s", state.ID.ValueString(), err))
+		return
+	}
+	endpoint, scheme, err := seExternalTFSBuildEndpoint(plan, &endpointID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint configuration", err.Error())
+		return
 	}
 
-	endpoint := &serviceendpoint.ServiceEndpoint{
-		Id:          &endpointID,
-		Name:        converter.String(name),
-		Owner:       converter.String("library"),
-		Description: converter.String(description),
-		Type:        converter.String("externaltfs"),
-		Url:         converter.String(plan.ConnectionURL.ValueString()),
-		Authorization: &serviceendpoint.EndpointAuthorization{
-			Parameters: &map[string]string{
-				"apitoken": pat,
-			},
-			Scheme: converter.String("Token"),
-		},
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
-		},
-	}
-
-	_, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
+	if _, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
 		Endpoint:   endpoint,
 		EndpointId: &endpointID,
-	})
-	if err != nil {
+	}); err != nil {
 		resp.Diagnostics.AddError("Error updating service endpoint", err.Error())
 		return
 	}
 
+	// State is the plan: no read is issued straight after the write.
 	plan.ID = state.ID
-	plan.Authorization = seExternalTFSBuildAuthMap(ctx, "Token")
+	plan.Authorization = seExternalTFSBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -378,9 +417,12 @@ func (r *ServiceEndpointExternalTFSResource) Delete(ctx context.Context, req res
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := state.ProjectID.ValueString()
-	projectIDs := []string{projectID}
+	endpointID, err := uuid.Parse(state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint ID", fmt.Sprintf("%q is not a UUID: %s", state.ID.ValueString(), err))
+		return
+	}
+	projectIDs := []string{state.ProjectID.ValueString()}
 
 	if err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
 		EndpointId: &endpointID,
@@ -391,6 +433,80 @@ func (r *ServiceEndpointExternalTFSResource) Delete(ctx context.Context, req res
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────────
+
+// seExternalTFSBuildEndpoint builds the API object for the planned
+// configuration and returns it with the authentication scheme it uses. The
+// ID is set for an update only.
+func seExternalTFSBuildEndpoint(plan serviceEndpointExternalTFSModel, endpointID *uuid.UUID) (*serviceendpoint.ServiceEndpoint, string, error) {
+	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
+	if err != nil {
+		return nil, "", fmt.Errorf("project_id %q is not a UUID: %w", plan.ProjectID.ValueString(), err)
+	}
+
+	var scheme string
+	var params map[string]string
+	switch {
+	case len(plan.AuthPersonal) == 1 && len(plan.AuthBasic) == 0:
+		scheme = seExternalTFSSchemeToken
+		params = map[string]string{seExternalTFSParamToken: plan.AuthPersonal[0].PersonalAccessToken.ValueString()}
+	case len(plan.AuthBasic) == 1 && len(plan.AuthPersonal) == 0:
+		scheme = seExternalTFSSchemeBasic
+		params = map[string]string{
+			seExternalTFSParamUser:   plan.AuthBasic[0].Username.ValueString(),
+			seExternalTFSParamSecret: plan.AuthBasic[0].Password.ValueString(),
+		}
+	default:
+		return nil, "", fmt.Errorf("exactly one of the %s and %s blocks must be set", seExternalTFSBlockPAT, seExternalTFSBlockBasic)
+	}
+
+	name := plan.ServiceEndpointName.ValueString()
+	description := plan.Description.ValueString()
+	return &serviceendpoint.ServiceEndpoint{
+		Id:          endpointID,
+		Name:        converter.String(name),
+		Owner:       converter.String("library"),
+		Description: converter.String(description),
+		Type:        converter.String(seExternalTFSType),
+		Url:         converter.String(plan.ConnectionURL.ValueString()),
+		Authorization: &serviceendpoint.EndpointAuthorization{
+			Parameters: &params,
+			Scheme:     converter.String(scheme),
+		},
+		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
+			{
+				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
+				Name:             converter.String(name),
+				Description:      converter.String(description),
+			},
+		},
+	}, scheme, nil
+}
+
+// seExternalTFSApplyAuth sets the auth blocks of the state from what the API
+// reports. The secrets are never returned, so the state's own are kept; the
+// user name is refreshed so a change made outside Terraform shows as drift.
+func seExternalTFSApplyAuth(state *serviceEndpointExternalTFSModel, ep *serviceendpoint.ServiceEndpoint, scheme string) {
+	switch scheme {
+	case seExternalTFSSchemeBasic:
+		password := types.StringNull()
+		if len(state.AuthBasic) > 0 {
+			password = state.AuthBasic[0].Password
+		}
+		username := types.StringNull()
+		if ep.Authorization != nil && ep.Authorization.Parameters != nil {
+			if u, ok := (*ep.Authorization.Parameters)[seExternalTFSParamUser]; ok {
+				username = types.StringValue(u)
+			}
+		}
+		state.AuthBasic = []serviceEndpointExternalTFSAuthBasicModel{{Username: username, Password: password}}
+		state.AuthPersonal = []serviceEndpointExternalTFSAuthPersonalModel{}
+	case seExternalTFSSchemeToken:
+		if state.AuthPersonal == nil {
+			state.AuthPersonal = []serviceEndpointExternalTFSAuthPersonalModel{}
+		}
+		state.AuthBasic = []serviceEndpointExternalTFSAuthBasicModel{}
+	}
+}
 
 func seExternalTFSBuildAuthMap(ctx context.Context, scheme string) types.Map {
 	elems := map[string]string{"scheme": scheme}

@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/elastic"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featureavailability"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
@@ -38,10 +39,31 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtreads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackagestate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witcoloricon"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
 )
@@ -63,14 +85,17 @@ type AggregatedClient struct {
 	BasicAuth                     string
 	AccountsClient                accounts.Client
 	CoreClient                    core.Client
+	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
 	DashboardClient               dashboard.Client
 	DashboardClientExtra          dashboardextras.Client
 	PipelinesClient               pipelines.Client
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
+	OAuthConfigurationListClient  oauthconfigurationlist.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
+	ProjectPropertiesClient       projectproperties.Client
 	PipelinesChecksClient         pipelineschecks.Client
 	PipelinePermissionsClient     pipelinepermissions.Client
 	PipelinesChecksClientExtras   pipelineschecksextras.Client
@@ -79,6 +104,9 @@ type AggregatedClient struct {
 	ProfileClient                 profile.Client
 	ElasticClient                 elastic.Client
 	ExtensionManagementClient     extensionmanagement.Client
+	ExtensionManagementExtras     extensionmanagementextras.Client
+	ExtensionMgmtDataClient       extensionmgmtdata.Client
+	ExtensionMgmtReadsClient      extensionmgmtreads.Client
 	ReleaseClient                 release.Client
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
@@ -86,17 +114,37 @@ type AggregatedClient struct {
 	TestPlanClient                testplan.Client
 	MemberEntitleManagementClient memberentitlementmanagement.Client
 	NotificationClient            notification.Client
+	FeatureAvailabilityClient     featureavailability.Client
 	FeatureManagementClient       featuremanagement.Client
+	// FeatureManagementHostClient builds a feature management client for another
+	// service host of the organisation (vsrm, feeds, vsaex, ...).
+	FeatureManagementHostClient   FeatureManagementHostClientFactory
 	FeedClient                    feed.Client
+	FeedPackageStateClient        feedpackagestate.Client
+	FeedPyPiClient                feedpypi.Client
 	SecurityClient                security.Client
 	IdentityClient                identity.Client
 	WikiClient                    wiki.Client
 	WorkItemTrackingClient        workitemtracking.Client
 	WorkItemTrackingProcessClient workitemtrackingprocess.Client
+	WitProcessTemplateClient      workitemtrackingprocesstemplate.Client
 	ServiceHooksClient            servicehooks.Client
+	ServiceHooksReleaseClient     servicehooks.Client // service hooks on the release (vsrm) host
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
+	FeedPackagesClient            feedpackages.Client
+	UniversalPackagesClient       universalpackages.Client
+	GitExtrasClient               gitextras.Client
+	GitTemplatesClient            gittemplates.Client
+	PoolMetadataClient            poolmetadata.Client
+	ProjectHistoryClient          projecthistory.Client
+	TaggingClient                 tagging.Client
+	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
+	OAuthConfigurationClient      oauthconfiguration.Client
+	CargoClient                   cargo.Client
+	PackageUpstreamingClient      packageupstreaming.Client
+	WitColorIconClient            witcoloricon.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -164,11 +212,31 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	organizationClient := organization.NewClient(ctx, connection)
 
+	projectPropertiesClient := projectproperties.NewClient(ctx, connection)
+
 	elasticClient := elastic.NewClient(ctx, connection)
 
 	extensionManagementClient, err := extensionmanagement.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): extensionmanagement.NewClient failed.")
+		return nil, err
+	}
+
+	extensionManagementExtras, err := extensionmanagementextras.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): extensionmanagementextras.NewClient failed.")
+		return nil, err
+	}
+
+	extensionMgmtDataClient, err := extensionmgmtdata.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): extensionmgmtdata.NewClient failed.")
+		return nil, err
+	}
+
+	extensionMgmtReadsClient, err := extensionmgmtreads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): extensionmgmtreads.NewClient failed.")
 		return nil, err
 	}
 
@@ -253,6 +321,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	featureavailabilityClient := featureavailability.NewClient(ctx, connection)
 	featuremanagementClient := featuremanagement.NewClient(ctx, connection)
 
 	feedClient, err := feed.NewClient(ctx, connection)
@@ -270,6 +339,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	workitemtrackingprocessClient, err := workitemtrackingprocess.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): workitemtrackingprocess.NewClient failed.")
+		return nil, err
+	}
+
+	witProcessTemplateClient, err := workitemtrackingprocesstemplate.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): workitemtrackingprocesstemplate.NewClient failed.")
 		return nil, err
 	}
 
@@ -301,9 +376,35 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	serviceHooksClient := servicehooks.NewClient(ctx, connection)
 
+	oauthConfigurationListClient := oauthconfigurationlist.NewClient(ctx, connection)
+	serviceHooksReleaseClient, err := newServiceHooksReleaseClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): newServiceHooksReleaseClient failed.")
+		return nil, err
+	}
+	feedPackageStateClient := feedpackagestate.NewClient(connection)
+
 	securityRolesClient := securityroles.NewClient(ctx, connection)
+	cargoClient := cargo.NewClient(connection)
+	packageUpstreamingClient := packageupstreaming.NewClient(connection, cargoClient)
+
+	feedPackagesClient := feedpackages.NewClient(connection)
+
+	universalPackagesClient := universalpackages.NewClient(connection)
+
+	gitExtrasClient := gitextras.NewClient(ctx, connection)
+
+	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
+	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
+	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
+	coreExtrasClient := coreextras.NewClient(ctx, connection)
+
+	projectHistoryClient := projecthistory.NewClient(ctx, connection)
+	taggingClient := tagging.NewClient(ctx, connection)
+	packagePromotionClient := packagepromotion.NewClient(connection)
 
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
+	witColorIconClient := witcoloricon.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
@@ -315,10 +416,15 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		DashboardClientExtra:          dashboardClientExtra,
 		ElasticClient:                 elasticClient,
 		ExtensionManagementClient:     extensionManagementClient,
+		ExtensionManagementExtras:     extensionManagementExtras,
+		ExtensionMgmtDataClient:       extensionMgmtDataClient,
+		ExtensionMgmtReadsClient:      extensionMgmtReadsClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
+		OAuthConfigurationListClient:  oauthConfigurationListClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
+		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
 		PipelinesChecksClient:         pipelinesChecksClient,
 		PipelinePermissionsClient:     pipelinepermissionsClient,
@@ -333,16 +439,35 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestPlanClient:                testplanClient,
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
 		NotificationClient:            notificationClient,
+		FeatureAvailabilityClient:     featureavailabilityClient,
 		FeatureManagementClient:       featuremanagementClient,
+		FeatureManagementHostClient:   newFeatureManagementHostClientFactory(authProvider, organizationURL),
 		FeedClient:                    feedClient,
+		FeedPyPiClient:                feedpypi.NewClient(connection),
 		SecurityClient:                securityClient,
 		IdentityClient:                identityClient,
 		WikiClient:                    wikiClient,
 		WorkItemTrackingClient:        workitemtrackingClient,
 		WorkItemTrackingProcessClient: workitemtrackingprocessClient,
+		WitProcessTemplateClient:      witProcessTemplateClient,
 		ServiceHooksClient:            serviceHooksClient,
+		ServiceHooksReleaseClient:     serviceHooksReleaseClient,
+		FeedPackageStateClient:        feedPackageStateClient,
 		SecurityRolesClient:           securityRolesClient,
+		FeedPackagesClient:            feedPackagesClient,
+		UniversalPackagesClient:       universalPackagesClient,
+		GitExtrasClient:               gitExtrasClient,
+		GitTemplatesClient:            gitTemplatesClient,
+		PoolMetadataClient:            poolMetadataClient,
+		OAuthConfigurationClient:      oauthConfigurationClient,
+		CoreExtrasClient:              coreExtrasClient,
+		ProjectHistoryClient:          projectHistoryClient,
+		TaggingClient:                 taggingClient,
+		PackagePromotionClient:        packagePromotionClient,
 		WitProcessFieldClient:         witProcessFieldClient,
+		CargoClient:                   cargoClient,
+		PackageUpstreamingClient:      packageUpstreamingClient,
+		WitColorIconClient:            witColorIconClient,
 		Ctx:                           ctx,
 	}
 
@@ -361,4 +486,16 @@ func setUserAgent(connection *azuredevops.Connection) {
 	}
 
 	log.Printf("[DEBUG] AzureRM Client User Agent: %s\n", connection.UserAgent)
+}
+
+// newServiceHooksReleaseClient binds a service hooks client to the host that
+// serves the release resource area (vsrm.dev.azure.com on Azure DevOps
+// Services). servicehooks.NewClient always uses the organisation host, which
+// does not list the rm, azurecontainerregistry and dockerhub publishers.
+func newServiceHooksReleaseClient(ctx context.Context, connection *azuredevops.Connection) (servicehooks.Client, error) {
+	releaseHost, err := connection.GetClientByResourceAreaId(ctx, release.ResourceAreaId)
+	if err != nil {
+		return nil, err
+	}
+	return &servicehooks.ClientImpl{Client: *releaseHost}, nil
 }

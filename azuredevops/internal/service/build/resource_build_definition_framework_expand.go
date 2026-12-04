@@ -28,12 +28,16 @@ func (r *BuildDefinitionResource) expandBuildDefinitionFw(ctx context.Context, m
 	}
 	repo := repos[0]
 
+	phases, err := bdFwExpandJobs(ctx, model.Jobs)
+	if err != nil {
+		return nil, err
+	}
+
 	repoID := repo.RepoID.ValueString()
 	repoType := repo.RepoType.ValueString()
 	repoURL := repo.URL.ValueString()
 	branchName := repo.BranchName.ValueString()
 	ymlPath := repo.YmlPath.ValueString()
-	reportStatus := repo.ReportBuildStatus.ValueBool()
 
 	if repoType == "GitHub" && repoURL == "" {
 		repoURL = fmt.Sprintf("https://github.com/%s.git", repoID)
@@ -57,6 +61,11 @@ func (r *BuildDefinitionResource) expandBuildDefinitionFw(ctx context.Context, m
 	}
 	queueStatus := build.DefinitionQueueStatus(queueStatusStr)
 
+	repoProps, err := expandBdFwRepositoryProperties(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+
 	def := build.BuildDefinition{
 		Id:   defIDRef,
 		Name: converter.String(model.Name.ValueString()),
@@ -69,12 +78,13 @@ func (r *BuildDefinitionResource) expandBuildDefinitionFw(ctx context.Context, m
 			Name:          &repoID,
 			DefaultBranch: &branchName,
 			Type:          &repoType,
-			Properties: &map[string]string{
-				"connectedServiceId": repo.ServiceConnectionID.ValueString(),
-				"reportBuildStatus":  strconv.FormatBool(reportStatus),
-			},
+			Properties:    &repoProps,
+			// The checkout options are sent only when set: the service decides the rest.
+			Clean:              bdFwStringPtr(repo.Clean),
+			CheckoutSubmodules: bdFwBoolPtr(repo.CheckoutSubmodules),
+			RootFolder:         bdFwStringPtr(repo.RootFolder),
 		},
-		Process:     expandBdFwProcess(ymlPath, model.AgentSpecification),
+		Process:     expandBdFwProcess(ymlPath, model.AgentSpecification, phases),
 		QueueStatus: &queueStatus,
 		Type:        &build.DefinitionTypeValues.Build,
 		Quality:     &build.DefinitionQualityValues.Definition,
@@ -100,6 +110,12 @@ func (r *BuildDefinitionResource) expandBuildDefinitionFw(ctx context.Context, m
 	if err := expandBdFwExtras(ctx, model, &def); err != nil {
 		return nil, err
 	}
+	if err := expandBdFwOptionalBlocks(ctx, model, &def); err != nil {
+		return nil, err
+	}
+	if err := expandBdFwReferences(ctx, model, &def); err != nil {
+		return nil, err
+	}
 
 	vars, err := expandBdFwVariables(ctx, model.Variable)
 	if err != nil {
@@ -117,10 +133,20 @@ func (r *BuildDefinitionResource) expandBuildDefinitionFw(ctx context.Context, m
 	return &def, nil
 }
 
-// expandBdFwProcess builds the YAML process. When agent_specification is set the process is
-// sent as a map carrying process.target.agentSpecification, the shape the service reads for
+// expandBdFwProcess builds the process. With jobs it is a classic designer process (type 1) whose
+// phases are the jobs; otherwise the YAML process. When agent_specification is set the process
+// is sent as a map carrying process.target.agentSpecification, the shape the service reads for
 // designer pipelines (it drops the target for YAML pipelines).
-func expandBdFwProcess(ymlPath string, agentSpec types.String) interface{} {
+func expandBdFwProcess(ymlPath string, agentSpec types.String, phases []interface{}) interface{} {
+	if len(phases) > 0 {
+		process := map[string]interface{}{"type": designerProcessType, "phases": phases}
+		if bdFwKnown(agentSpec) && agentSpec.ValueString() != "" {
+			process["target"] = map[string]interface{}{
+				"agentSpecification": map[string]interface{}{"identifier": agentSpec.ValueString()},
+			}
+		}
+		return process
+	}
 	if agentSpec.IsNull() || agentSpec.IsUnknown() || agentSpec.ValueString() == "" {
 		return &build.YamlProcess{YamlFilename: &ymlPath}
 	}
@@ -189,6 +215,28 @@ func expandBdFwExtras(ctx context.Context, model buildDefinitionModel, def *buil
 		}
 	}
 	return nil
+}
+
+// expandBdFwRepositoryProperties builds repository.properties: the two attributes with their own
+// schema entries plus the free-form ones.
+func expandBdFwRepositoryProperties(ctx context.Context, repo buildDefinitionRepositoryModel) (map[string]string, error) {
+	props := map[string]string{}
+	if bdFwKnown(repo.Properties) {
+		if diags := repo.Properties.ElementsAs(ctx, &props, false); diags.HasError() {
+			return nil, fmt.Errorf("expanding repository.properties")
+		}
+	}
+	props["connectedServiceId"] = repo.ServiceConnectionID.ValueString()
+	props["reportBuildStatus"] = strconv.FormatBool(repo.ReportBuildStatus.ValueBool())
+	return props, nil
+}
+
+func bdFwBoolPtr(v types.Bool) *bool {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
+	}
+	b := v.ValueBool()
+	return &b
 }
 
 func bdFwStringPtr(v types.String) *string {

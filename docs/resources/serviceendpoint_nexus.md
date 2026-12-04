@@ -3,12 +3,12 @@
 page_title: "betterado_serviceendpoint_nexus Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages a Nexus IQ Service Connection within Azure DevOps.
 ---
 
 # betterado_serviceendpoint_nexus (Resource)
 
-
+Manages a Nexus IQ Service Connection within Azure DevOps.
 
 
 
@@ -18,27 +18,82 @@ description: |-
 ### Required
 
 - `password` (String, Sensitive) The Nexus password.
-- `project_id` (String)
-- `service_endpoint_name` (String)
-- `url` (String) Url for the Nexus Repository
+- `project_id` (String) The ID of the project.
+- `service_endpoint_name` (String) The Service Endpoint name.
+- `url` (String) Url for the Nexus Repository.
 - `username` (String) The Nexus user name.
 
 ### Optional
 
-- `description` (String)
-- `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
+- `description` (String) The Service Endpoint description.
+- `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
+- `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
+- `service_management_reference` (String) The Service Tree ID of the service the endpoint belongs to.
 
 ### Read-Only
 
-- `authorization` (Map of String)
-- `id` (String) The ID of this resource.
+- `authorization` (Map of String) Specifies the authorization scheme and parameters.
+- `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
+- `creation_date` (String) When the service endpoint was created (RFC 3339).
+- `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.
+- `id` (String) The ID of the service endpoint.
+- `is_outdated` (Boolean) Whether the service connection is outdated and needs to be re-authorized or migrated.
+- `is_ready` (Boolean) Whether the service endpoint is ready for use. Create and update wait for it to become ready.
+- `is_shared` (Boolean) Whether the service endpoint is shared with other projects.
+- `modification_date` (String) When the service endpoint was last modified (RFC 3339). Null until the endpoint has been modified.
+- `modified_by` (Attributes) The identity that last modified the service endpoint. Null until the endpoint has been modified. (see [below for nested schema](#nestedatt--modified_by))
+- `operation_status` (Attributes) The state and status message of the last create or delete operation. Null unless the service reports one. (see [below for nested schema](#nestedatt--operation_status))
+- `readers_group` (Attributes) The readers group of the service endpoint, usable as a role assignment principal. May be null. (see [below for nested schema](#nestedatt--readers_group))
+- `service_endpoint_project_references` (Attributes List) Every project the service endpoint is shared into, with its name and description there. (see [below for nested schema](#nestedatt--service_endpoint_project_references))
 
-<a id="nestedblock--timeouts"></a>
-### Nested Schema for `timeouts`
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
 
-Optional:
+Read-Only:
 
-- `create` (String)
-- `delete` (String)
-- `read` (String)
-- `update` (String)
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--modified_by"></a>
+### Nested Schema for `modified_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--operation_status"></a>
+### Nested Schema for `operation_status`
+
+Read-Only:
+
+- `state` (String) The operation state.
+- `status_message` (String) The operation status message.
+
+
+<a id="nestedatt--readers_group"></a>
+### Nested Schema for `readers_group`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--service_endpoint_project_references"></a>
+### Nested Schema for `service_endpoint_project_references`
+
+Read-Only:
+
+- `description` (String) The service endpoint description in that project.
+- `name` (String) The service endpoint name in that project.
+- `project_id` (String) The project ID.
+- `project_name` (String) The project name.

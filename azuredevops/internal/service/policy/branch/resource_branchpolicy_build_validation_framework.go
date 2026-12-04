@@ -5,12 +5,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -76,9 +83,35 @@ func (r *BuildValidationResource) Schema(_ context.Context, _ resource.SchemaReq
 				Computed: true,
 				Default:  staticPolicyBool(true),
 			},
+			"is_enterprise_managed": schema.BoolAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "Whether the policy requires the Manage Enterprise Policies permission to create, edit or delete. Unset keeps the service's value.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"revision": schema.Int64Attribute{
+				Computed:    true,
+				Description: "The revision number of the policy configuration; the service increments it on every update.",
+			},
+			// The service stamps createdBy and createdDate afresh on every update
+			// (they describe the current revision), so neither keeps its prior value.
+			"created_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that created the current revision of the policy.",
+			},
+			"created_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "The time the current revision of the policy was created (RFC 3339, UTC).",
+			},
 		},
 		Blocks: map[string]schema.Block{
 			"settings": schema.ListNestedBlock{
+				Validators: []validator.List{
+					listvalidator.IsRequired(),
+					listvalidator.SizeBetween(1, 1),
+				},
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"build_definition_id": schema.Int64Attribute{
@@ -121,8 +154,10 @@ func (r *BuildValidationResource) Schema(_ context.Context, _ resource.SchemaReq
 										Computed: true,
 									},
 									"match_type": schema.StringAttribute{
-										Optional: true,
-										Computed: true,
+										Optional:   true,
+										Computed:   true,
+										Default:    buildValidationMatchTypeDefault(),
+										Validators: buildValidationMatchTypeValidators(),
 									},
 								},
 							},
@@ -142,6 +177,11 @@ type buildValidationModel struct {
 	Enabled   types.Bool   `tfsdk:"enabled"`
 	Blocking  types.Bool   `tfsdk:"blocking"`
 	Settings  types.List   `tfsdk:"settings"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
 }
 
 type buildValidationSettingsModel struct {
@@ -186,8 +226,9 @@ func (r *BuildValidationResource) Create(ctx context.Context, req resource.Creat
 		resp.Diagnostics.AddError("Error creating branch policy build validation", err.Error())
 		return
 	}
-	model.ID = types.StringValue(strconv.Itoa(*created.Id))
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
+	// State is built from the write's own response: the service can still serve
+	// the previous object to a read issued straight after the write.
+	resp.Diagnostics.Append(flattenBuildValidation(ctx, &model, created, projectID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -228,14 +269,19 @@ func (r *BuildValidationResource) Update(ctx context.Context, req resource.Updat
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, err := r.client.PolicyClient.UpdatePolicyConfiguration(r.client.Ctx, policy.UpdatePolicyConfigurationArgs{
+	if pc.Id == nil {
+		resp.Diagnostics.AddError("Invalid policy ID",
+			fmt.Sprintf("the policy configuration ID %q is not an integer", plan.ID.ValueString()))
+		return
+	}
+	updated, err := r.client.PolicyClient.UpdatePolicyConfiguration(r.client.Ctx, policy.UpdatePolicyConfigurationArgs{
 		ConfigurationId: pc.Id, Configuration: pc, Project: projectID,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating branch policy build validation", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &plan)...)
+	resp.Diagnostics.Append(flattenBuildValidation(ctx, &plan, updated, projectID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -298,6 +344,11 @@ func expandBuildValidation(ctx context.Context, model *buildValidationModel) (*p
 	if diags.HasError() {
 		return nil, nil, diags
 	}
+	if len(settingsList) != 1 {
+		diags.AddAttributeError(path.Root("settings"), "Invalid settings",
+			fmt.Sprintf("exactly one settings block is required, got %d", len(settingsList)))
+		return nil, nil, diags
+	}
 	s := settingsList[0]
 
 	scopes, d := expandScopesFramework(ctx, s.Scope)
@@ -331,6 +382,9 @@ func expandBuildValidation(ctx context.Context, model *buildValidationModel) (*p
 		Type:       &policy.PolicyTypeRef{Id: &typeID},
 		Settings:   policySettings,
 	}
+	if !model.IsEnterpriseManaged.IsNull() && !model.IsEnterpriseManaged.IsUnknown() {
+		pc.IsEnterpriseManaged = boolPtr(model.IsEnterpriseManaged.ValueBool())
+	}
 	if !model.ID.IsNull() && model.ID.ValueString() != "" {
 		id, err := strconv.Atoi(model.ID.ValueString())
 		if err == nil {
@@ -342,10 +396,27 @@ func expandBuildValidation(ctx context.Context, model *buildValidationModel) (*p
 
 func flattenBuildValidation(ctx context.Context, model *buildValidationModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
 	var diags diag.Diagnostics
+	if pc == nil || pc.Id == nil {
+		diags.AddError("Invalid policy configuration", "the service returned a policy configuration without an id")
+		return diags
+	}
 	model.ProjectID = types.StringValue(*projectID)
 	model.Enabled = types.BoolValue(pc.IsEnabled != nil && *pc.IsEnabled)
 	model.Blocking = types.BoolValue(pc.IsBlocking != nil && *pc.IsBlocking)
 	model.ID = types.StringValue(strconv.Itoa(*pc.Id))
+	model.IsEnterpriseManaged = types.BoolValue(pc.IsEnterpriseManaged != nil && *pc.IsEnterpriseManaged)
+	model.Revision = types.Int64Null()
+	if pc.Revision != nil {
+		model.Revision = types.Int64Value(int64(*pc.Revision))
+	}
+	model.CreatedBy = types.StringValue("")
+	if pc.CreatedBy != nil && pc.CreatedBy.DisplayName != nil {
+		model.CreatedBy = types.StringValue(*pc.CreatedBy.DisplayName)
+	}
+	model.CreatedDate = types.StringValue("")
+	if pc.CreatedDate != nil {
+		model.CreatedDate = types.StringValue(pc.CreatedDate.Time.UTC().Format(time.RFC3339Nano))
+	}
 
 	settingsJSON, err := json.Marshal(pc.Settings)
 	if err != nil {
@@ -393,3 +464,12 @@ func flattenBuildValidation(ctx context.Context, model *buildValidationModel, pc
 	model.Settings = settingsVal
 	return diags
 }
+
+// buildValidationMatchTypes are the scope match kinds the service accepts.
+var buildValidationMatchTypes = []string{"Exact", "Prefix", "DefaultBranch"}
+
+func buildValidationMatchTypeValidators() []validator.String {
+	return []validator.String{stringvalidator.OneOf(buildValidationMatchTypes...)}
+}
+
+func buildValidationMatchTypeDefault() defaults.String { return staticPolicyString("Exact") }

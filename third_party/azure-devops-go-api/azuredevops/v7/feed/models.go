@@ -66,6 +66,8 @@ type Feed struct {
 	Description *string `json:"description,omitempty"`
 	// If set, the feed will hide all deleted/unpublished versions
 	HideDeletedPackageVersions *bool `json:"hideDeletedPackageVersions,omitempty"`
+	// Whether the feed is enabled (REST 7.2 isEnabled; the service also returns it at 7.1).
+	IsEnabled *bool `json:"isEnabled,omitempty"`
 	// The date that this feed was permanently deleted.
 	PermanentDeletedDate *azuredevops.Time `json:"permanentDeletedDate,omitempty"`
 	// Explicit permissions for the feed.
@@ -231,6 +233,8 @@ type FeedUpdate struct {
 	HideDeletedPackageVersions *bool `json:"hideDeletedPackageVersions,omitempty"`
 	// A GUID that uniquely identifies this feed.
 	Id *uuid.UUID `json:"id,omitempty"`
+	// Enable or disable the feed (REST 7.2 isEnabled). Disabling cannot be combined with other changes in one request.
+	IsEnabled *bool `json:"isEnabled,omitempty"`
 	// A name for the feed. feed names must follow these rules: <list type="bullet"><item><description> Must not exceed 64 characters </description></item><item><description> Must not contain whitespaces </description></item><item><description> Must not start with an underscore or a period </description></item><item><description> Must not end with a period </description></item><item><description> Must not contain any of the following illegal characters: <![CDATA[ @, ~, ;, {, }, \, +, =, <, >, |, /, \\, ?, :, &, $, *, \", #, [, ] ]]></description></item></list>
 	Name *string `json:"name,omitempty"`
 	// If set, the feed can proxy packages from an upstream feed

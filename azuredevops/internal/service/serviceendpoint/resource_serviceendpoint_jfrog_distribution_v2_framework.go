@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointJFrogDistributionV2Resource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointJFrogDistributionV2Resource)(nil)
+	_ resource.Resource                = (*ServiceEndpointJFrogDistributionV2Resource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointJFrogDistributionV2Resource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointJFrogDistributionV2Resource)(nil)
 )
 
 type seJFrogDistributionV2RequiresReplaceModifier struct{}
@@ -267,6 +269,10 @@ func (r *ServiceEndpointJFrogDistributionV2Resource) Read(ctx context.Context, r
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -291,6 +297,13 @@ func (r *ServiceEndpointJFrogDistributionV2Resource) Read(ctx context.Context, r
 	}
 	state.Authorization = seJFrogDistributionV2BuildAuthMap(ctx, scheme)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may
+// be given by name). The token and the password are never returned by the API, so the
+// authentication blocks stay empty until the next apply writes them from configuration.
+func (r *ServiceEndpointJFrogDistributionV2Resource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 func (r *ServiceEndpointJFrogDistributionV2Resource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

@@ -39,5 +39,7 @@ resource "betterado_workitemtrackingprocess_state" "example" {
 
 ### Read-Only
 
+- `customization_type` (String) The customization type the service assigned to the state: `system`, `inherited` or `custom`.
+- `hidden` (Boolean) Whether the state is hidden. The service omits the property for a visible state, which reads as `false`.
 - `id` (String) The ID of the state.
 - `url` (String) URL of the state.
