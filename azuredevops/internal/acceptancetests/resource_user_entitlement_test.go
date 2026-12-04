@@ -316,6 +316,44 @@ func TestAccUserEntitlement_ImportMissing(t *testing.T) {
 	})
 }
 
+// userEntitlementResourceSubject is an entitlement already in the
+// organisation, read with GET only: the test adds no user and no licence.
+type userEntitlementResourceSubject struct {
+	id            string
+	principalName string
+	licenceName   string
+	status        string
+}
+
+func userEntitlementExistingSubject(t *testing.T) userEntitlementResourceSubject {
+	t.Helper()
+	clients, err := getDirectClient()
+	if err != nil {
+		t.Skipf("no client to look up an existing user entitlement: %v", err)
+	}
+	page, err := clients.MemberEntitleManagementClient.SearchUserEntitlements(clients.Ctx,
+		memberentitlementmanagement.SearchUserEntitlementsArgs{})
+	if err != nil {
+		t.Skipf("cannot search the organisation's user entitlements: %v", err)
+	}
+	if page != nil && page.Members != nil {
+		for _, m := range *page.Members {
+			if m.Id == nil || m.User == nil || m.User.PrincipalName == nil || m.AccessLevel == nil ||
+				m.AccessLevel.LicenseDisplayName == nil || m.AccessLevel.Status == nil {
+				continue
+			}
+			return userEntitlementResourceSubject{
+				id:            m.Id.String(),
+				principalName: *m.User.PrincipalName,
+				licenceName:   *m.AccessLevel.LicenseDisplayName,
+				status:        string(*m.AccessLevel.Status),
+			}
+		}
+	}
+	t.Skip("the organisation has no user entitlement to read")
+	return userEntitlementResourceSubject{}
+}
+
 // TestAccUserEntitlement_ImportExisting imports an entitlement that is already
 // in the organisation, by id and by principal name, and checks the imported
 // attributes against the service. An import step keeps no state, so nothing is
