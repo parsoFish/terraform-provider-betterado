@@ -21,6 +21,7 @@ FEATURES:
 * **New Data Source:** `betterado_serviceendpoint_generic`
 * **New Data Source:** `betterado_serviceendpoint_checkmarx_sca`
 * **New Data Source:** `betterado_serviceendpoint_dynamics_lifecycle_services`
+* `betterado_securityrole_assignment` can now be imported using `<scope>/<resource_id>/<identity_id>`.
 
 ENHANCEMENTS:
 
@@ -31,6 +32,8 @@ ENHANCEMENTS:
 * `betterado_project` has a `timeouts` block (`create`, `read`, `update`, `delete`).
 * `data.betterado_project` requires exactly one of `name` and `project_id`, and `project_id` must be a UUID (BREAKING: a project name in `project_id` is now rejected; use `name`).
 * `betterado_serviceendpoint_generic`, `betterado_serviceendpoint_checkmarx_sca` and `betterado_serviceendpoint_dynamics_lifecycle_services` support `terraform import` by `<project id or name>/<service endpoint id>`
+* `betterado_securityrole_assignment` exposes the computed attributes `identity_display_name`, `identity_unique_name`, `role_display_name`, `role_allow_permissions`, `role_deny_permissions`, `role_identifier`, `role_description`, `access` and `access_display_name`.
+* `betterado_securityrole_assignment` accepts a `timeouts` block for create, update and delete (default 10 minutes).
 
 BUG FIXES:
 
@@ -47,6 +50,10 @@ BUG FIXES:
 * `betterado_project` `description` and `visibility` default to empty and `private`; removing them from the configuration now resets them, and a description cleared outside Terraform is detected.
 * `betterado_project` create polls the long-running operation with a delay and a timeout and reports a failed or cancelled operation instead of looping without end.
 * `betterado_serviceendpoint_generic`, `betterado_serviceendpoint_checkmarx_sca` and `betterado_serviceendpoint_dynamics_lifecycle_services` are removed from state when the service endpoint was deleted outside Terraform, instead of the read failing
+* `betterado_securityrole_assignment` now forces a new resource when `scope` or `identity_id` changes instead of leaving the previous assignment behind.
+* `betterado_securityrole_assignment` detects an explicit assignment removed outside Terraform while the role is still inherited, and plans to recreate it.
+* `betterado_securityrole_assignment` no longer shows a perpetual diff for an upper-case `identity_id`.
+* `betterado_securityrole_assignment` fails fast on authentication and bad-request errors while waiting for the assignment, honours cancellation, waits for two consistent reads, and works for per-object scopes (service connections) whose role definition reports a different scope.
 
 ## 2.0.1 (2026-07-11)
 
