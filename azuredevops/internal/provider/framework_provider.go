@@ -376,6 +376,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		feed.NewFeedResource,
 		feed.NewFeedPermissionResource,
 		feed.NewFeedRetentionPolicyResource,
+		feed.NewFeedPackageVersionPromotionResource,
 		graph.NewGroupResource,
 		graph.NewGroupMembershipResource,
 		workitemtracking.NewWorkItemResource,
