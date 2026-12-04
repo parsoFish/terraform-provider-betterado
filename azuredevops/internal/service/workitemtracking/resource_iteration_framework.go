@@ -130,14 +130,14 @@ func (r *IterationResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			"start_date": schema.StringAttribute{
 				Optional:    true,
-				Description: "The start of the iteration as an RFC 3339 timestamp, such as \"2026-01-05T00:00:00Z\". Removing it clears the date.",
+				Description: "The start of the iteration as an RFC 3339 timestamp in UTC, such as \"2026-01-05T00:00:00Z\". Removing it clears the date.",
 				Validators: []validator.String{
 					iterationStringValidator{description: "value must be an RFC 3339 timestamp", check: iterationValidateDate},
 				},
 			},
 			"finish_date": schema.StringAttribute{
 				Optional:    true,
-				Description: "The end of the iteration as an RFC 3339 timestamp, such as \"2026-01-16T00:00:00Z\". It must not be before start_date. Removing it clears the date.",
+				Description: "The end of the iteration as an RFC 3339 timestamp in UTC, such as \"2026-01-16T00:00:00Z\". It must not be before start_date. Removing it clears the date.",
 				Validators: []validator.String{
 					iterationStringValidator{description: "value must be an RFC 3339 timestamp", check: iterationValidateDate},
 				},

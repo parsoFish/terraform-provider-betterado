@@ -46,10 +46,10 @@ func TestIterationSameInstant(t *testing.T) {
 }
 
 func TestIterationValidateDate(t *testing.T) {
-	for _, ok := range []string{iterationDatesStart, "2026-01-05T09:30:00+10:00", "2026-01-05T00:00:00.5Z"} {
+	for _, ok := range []string{iterationDatesStart, "2026-01-05T09:30:00Z"} {
 		assert.Empty(t, iterationValidateDate(ok), "accepts %q", ok)
 	}
-	for _, bad := range []string{"", "2026-01-05", "05/01/2026", "tomorrow", "2026-13-01T00:00:00Z"} {
+	for _, bad := range []string{"", "2026-01-05", "05/01/2026", "tomorrow", "2026-13-01T00:00:00Z", "2026-01-05T09:30:00+10:00", "2026-01-05T00:00:00.5Z", "2026-01-05T00:00:00z"} {
 		assert.NotEmpty(t, iterationValidateDate(bad), "rejects %q", bad)
 	}
 }
@@ -91,13 +91,14 @@ func iterationDatesCreatePlan(name, parent, start, finish string) iterationModel
 
 func TestIterationResource_Create_SendsDatesAndKeepsTheirSpelling(t *testing.T) {
 	r, mock := iterationTestResource(t)
-	planned := "2026-01-05T02:00:00+02:00"
+	planned := iterationDatesStart
 	mock.EXPECT().CreateOrUpdateClassificationNode(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, a workitemtracking.CreateOrUpdateClassificationNodeArgs) (*workitemtracking.WorkItemClassificationNode, error) {
 			require.NotNil(t, a.PostedNode.Attributes)
 			assert.Equal(t, planned, (*a.PostedNode.Attributes)["startDate"])
 			assert.Equal(t, iterationDatesFinish, (*a.PostedNode.Attributes)["finishDate"])
-			return iterationDatesNode(42, "Sprint 1", `\P\Iteration\Sprint 1`, iterationDatesStart, iterationDatesFinish), nil
+			// The API spells the same instant with fractional seconds.
+			return iterationDatesNode(42, "Sprint 1", `\P\Iteration\Sprint 1`, "2026-01-05T00:00:00.000Z", iterationDatesFinish), nil
 		},
 	).Times(1)
 

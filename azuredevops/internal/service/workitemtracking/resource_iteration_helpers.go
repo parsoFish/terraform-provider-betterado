@@ -65,10 +65,13 @@ func iterationValidateParentPath(path string) string {
 	return ""
 }
 
-// iterationValidateDate returns a message when value is not an RFC 3339 timestamp, or "".
+// iterationValidateDate returns a message when value is not an RFC 3339 timestamp in UTC in its
+// canonical spelling, or "". One spelling per instant keeps the configured value equal to the
+// state, so an offset or fractional form cannot diff against what the API reports.
 func iterationValidateDate(value string) string {
-	if _, err := time.Parse(time.RFC3339, value); err != nil {
-		return `value must be an RFC 3339 timestamp such as "2026-01-05T00:00:00Z"`
+	t, err := time.Parse(time.RFC3339, value)
+	if err != nil || t.UTC().Format(time.RFC3339) != value {
+		return `value must be an RFC 3339 timestamp in UTC such as "2026-01-05T00:00:00Z"`
 	}
 	return ""
 }

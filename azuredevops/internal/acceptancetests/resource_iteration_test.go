@@ -431,12 +431,6 @@ func TestAccIterationResource_dates(t *testing.T) {
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// The same instants spelled with an offset do not diff.
-			{
-				Config:             hclIterationDates(name, "2026-03-02T10:00:00+10:00", "2026-03-13T10:00:00+10:00"),
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
 			// Change both dates in place.
 			{
 				Config:           hclIterationDates(name, "2026-03-09T00:00:00Z", "2026-03-27T00:00:00Z"),
@@ -480,7 +474,7 @@ func TestAccIterationResource_dates(t *testing.T) {
 	})
 }
 
-// TestAccIterationResource_finishBeforeStart is rejected at plan time.
+// TestAccIterationResource_finishBeforeStart rejects a finish before the start, and dates that are not canonical UTC RFC 3339, at plan time.
 func TestAccIterationResource_finishBeforeStart(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -495,6 +489,11 @@ func TestAccIterationResource_finishBeforeStart(t *testing.T) {
 				Config:      hclIterationDates("ignored", "05/03/2026", ""),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`RFC 3339`),
+			},
+			{
+				Config:      hclIterationDates("ignored", "2026-03-02T10:00:00+10:00", ""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`in UTC`),
 			},
 		},
 	})
