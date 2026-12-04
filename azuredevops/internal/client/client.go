@@ -44,7 +44,9 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
 )
@@ -102,6 +104,8 @@ type AggregatedClient struct {
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
 	PoolMetadataClient            poolmetadata.Client
+	ProjectHistoryClient          projecthistory.Client
+	TaggingClient                 tagging.Client
 	WitProcessFieldClient         witprocessfield.Client
 }
 
@@ -314,6 +318,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
+	projectHistoryClient := projecthistory.NewClient(ctx, connection)
+	taggingClient := tagging.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
@@ -356,6 +362,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		SecurityRolesClient:           securityRolesClient,
 		PoolMetadataClient:            poolMetadataClient,
 		CoreExtrasClient:              coreExtrasClient,
+		ProjectHistoryClient:          projectHistoryClient,
+		TaggingClient:                 taggingClient,
 		WitProcessFieldClient:         witProcessFieldClient,
 		Ctx:                           ctx,
 	}
