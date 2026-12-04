@@ -79,7 +79,7 @@ resource "betterado_task_definition" "test" {
 // package so that another version replaces it, and imports it.
 func TestAccTaskDefinitionResource_upload(t *testing.T) {
 	taskID := uuid.New()
-	name := "testacc" + strings.ReplaceAll(uuid.NewString(), "-", "")[:12]
+	name := testutils.GenerateResourceName()
 	v1 := taskDefinitionAccPackage(t, taskID, name, "1.0.0", "first version")
 	v2 := taskDefinitionAccPackage(t, taskID, name, "1.0.1", "second version")
 	tfNode := "betterado_task_definition.test"
