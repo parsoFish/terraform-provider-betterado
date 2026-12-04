@@ -12,7 +12,6 @@ import (
 // Validates that a configuration containing a project group lookup is able to read the resource correctly.
 // Because this is a data source, there are no resources to inspect in AzDO
 func TestAccGroupsDataSource_Read_Project(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
 	tfNode := "data.betterado_groups.groups"
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -20,7 +19,7 @@ func TestAccGroupsDataSource_Read_Project(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: hclGroupsDataSourceBasic(projectName),
+				Config: hclGroupsDataSourceBasic(),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "project_id"),
 					resource.TestCheckResourceAttrSet(tfNode, "groups.#"),
@@ -48,14 +47,15 @@ func TestAccGroupsDataSource_Read_NoProject(t *testing.T) {
 }
 
 func TestAccGroupsDataSource_ProjectID_FiltersOutCollectionGroups(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	groupName := testutils.GenerateResourceName()
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclGroupsDataProjectScopedConfig(projectName),
+				Config: hclGroupsDataProjectScopedConfig(groupName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet("betterado_group.collection_readers", "descriptor"),
 					resource.TestCheckResourceAttrSet("data.betterado_groups.project_groups", "groups.#"),
@@ -69,55 +69,42 @@ func TestAccGroupsDataSource_ProjectID_FiltersOutCollectionGroups(t *testing.T) 
 	})
 }
 
-func hclGroupsDataSourceBasic(projectName string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "project" {
-  name               = "%[1]s"
-  description        = "description"
-  visibility         = "private"
-  version_control    = "Git"
-  work_item_template = "Agile"
-}
-
+func hclGroupsDataSourceBasic() string {
+	return hclGroupSharedProject() + `
 data "betterado_groups" "groups" {
-  project_id = betterado_project.project.id
+  project_id = data.betterado_project.shared.id
 }
-`, projectName)
+`
 }
 
 func hclGroupsDataSourceAllGroups() string {
 	return `data "betterado_groups" "groups" {}`
 }
 
-func hclGroupsDataProjectScopedConfig(projectName string) string {
-	return fmt.Sprintf(`
+func hclGroupsDataProjectScopedConfig(groupName string) string {
+	return hclGroupSharedProject() + fmt.Sprintf(`
 resource "betterado_group" "collection_readers" {
-  display_name = "Readers"
+  display_name = %[1]q
 }
 
-resource "betterado_project" "test" {
-  name       = "%s"
-  depends_on = [betterado_group.collection_readers]
-}
-
-data "betterado_group" "project_admins" {
-  name       = "Project Administrators"
-  project_id = betterado_project.test.id
+resource "betterado_group" "project_container" {
+  scope        = data.betterado_project.shared.id
+  display_name = "%[1]s-container"
 }
 
 resource "betterado_group_membership" "make_collection_visible" {
   mode  = "add"
-  group = data.betterado_group.project_admins.descriptor
+  group = betterado_group.project_container.descriptor
   members = [
     betterado_group.collection_readers.descriptor
   ]
 }
 
 data "betterado_groups" "project_groups" {
-  project_id = betterado_project.test.id
+  project_id = data.betterado_project.shared.id
   depends_on = [betterado_group_membership.make_collection_visible]
 }
-`, projectName)
+`, groupName)
 }
 
 func testAccCheckCollectionGroupNotInProjectGroups(projectGroupsNode string, collectionGroupNode string) resource.TestCheckFunc {

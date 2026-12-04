@@ -23,6 +23,15 @@ FEATURES:
 * **New Data Source:** `betterado_serviceendpoint_dynamics_lifecycle_services`
 * `betterado_securityrole_assignment` can now be imported using `<scope>/<resource_id>/<identity_id>`.
 * `betterado_build_definition` gains the `build_completion_trigger` block (`definition_id`, `requires_successful_build`, `branch_filter`) and the `gated_check_in_trigger` block (`path_filter`, `run_continuous_integration`, `use_workspace_mappings`) for TFVC repositories; `repository.repo_type` accepts `TfsVersionControl`.
+* **New Data Source:** `betterado_workitemtrackingprocess_list` reads a picklist by id.
+* **New Data Source:** `betterado_workitemtrackingprocess_lists` lists the picklists of the organisation.
+* **New Data Source:** `betterado_workitemtrackingprocess_rules` reads the rules, system rules included, of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_states` reads the states, system states included, of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_process_field` reads one field of a process's field catalogue by reference name.
+* betterado_group can be imported by descriptor.
+* data betterado_variable_group: look a group up by `variable_group_id` as an alternative to `name` (exactly one is required).
+* resource/betterado_agent_pool: new optional `agent_cloud_id`, `auto_size`, `options` and `metadata` arguments and computed `owner`, `created_by`, `created_on`, `is_hosted`, `is_legacy`, `size`, `target_size`, `scope` and `properties` attributes.
+* data source/betterado_agent_pool: look a pool up by `pool_id` as well as by `name`, and return `agent_cloud_id`, `auto_size`, `options`, `owner`, `created_by`, `created_on`, `is_hosted`, `is_legacy`, `size`, `target_size`, `scope` and `properties`.
 
 ENHANCEMENTS:
 
@@ -40,6 +49,24 @@ ENHANCEMENTS:
 * `betterado_build_definition` `agent_specification` is now sent to the API as `process.target.agentSpecification` (the service honours it only for classic pipelines).
 * betterado_workitemtrackingprocess_workitemtype resource: new computed attributes customization, behaviors, states, layout (system_controls, extensions), and the page, section, group and control fields (label, order, visible, locked, inherited, overridden, is_contribution, contribution, control_type, read_only, metadata, watermark, height).
 * betterado_workitemtrackingprocess_workitemtype data source: new computed attributes behaviors, states and layout (pages, system_controls, extensions), so page, group and control ids of system and inherited work item types can be looked up.
+* `betterado_team` exposes the computed attributes `project_name`, `identity_url` and `identity_descriptor` (the legacy `Microsoft.TeamFoundation.Identity;...` descriptor).
+* `data.betterado_team` exposes `project_name`, `identity_url` and `identity_descriptor`, and can look a team up by `team_id` as an alternative to `name` (exactly one of the two).
+* `betterado_workitemtrackingprocess_process`: new computed `projects` attribute listing the projects that use the process.
+* betterado_git_repository: new computed attributes project_name, is_in_maintenance, valid_remote_urls and parent_repository; parent_repository_id is refreshed from the service (an imported fork reports its parent) and forces a new repository when it changes.
+* betterado_git_repository: new optional initialization settings source_overwrite, delete_service_endpoint_after_import, source_ref (limit a fork to one branch) and the TFVC import settings tfvc_path, tfvc_import_history, tfvc_import_history_duration_in_days (source_type Tfvc).
+* betterado_git_repository: plan-time validation of name (not empty, no leading or trailing whitespace), default_branch (refs/heads/ ref) and initialization.service_connection_id (UUID).
+* data.betterado_git_repository: can look a repository up by repository_id (exactly one of name and repository_id) and exposes project_name, is_in_maintenance, valid_remote_urls, parent_repository_id and parent_repository.
+* betterado_group gains member_of (parent groups joined at creation and reconciled on update; only the listed parents are managed), is_deleted, and now accepts a chosen group_id (storage key) and descriptor at creation.
+* betterado_group validates scope as a UUID, group_id as a UUID and descriptor as a well-formed group descriptor at plan time.
+* data betterado_group exposes description, mail, domain, principal_name, subject_kind and is_deleted, and finds a group by descriptor, group_id or origin_id as well as by name.
+* `betterado_agent_queue`: new `authorize_pipelines` argument authorizes all pipelines to use the queue at creation and can be changed in place; it tracks the current setting when omitted.
+* `betterado_agent_queue`: new computed attributes `pool_name`, `pool_is_hosted`, `pool_is_legacy`, `pool_type`, `pool_options`, `pool_scope` and `pool_size` describing the backing agent pool.
+* `data.betterado_agent_queue`: new `queue_id` argument to look a queue up by id, and new computed `pool_name`, `pool_is_hosted`, `pool_is_legacy`, `pool_type`, `pool_options`, `pool_scope` and `pool_size` attributes.
+* betterado_variable_group: new `variable[].is_read_only` attribute, and computed `type`, `is_shared`, `created_by`, `created_on`, `modified_by`, `modified_on` and `key_vault[].last_refreshed_on`; the data source exposes the same.
+* `betterado_environment` resource and data source: new computed attributes `created_by`, `created_on`, `last_modified_by`, `last_modified_on` and `resources` (the resources registered in the environment, with id, name, type and tags).
+* `betterado_environment` resource: `project_id` must be a UUID and `name` is validated against the Azure DevOps environment-name rules at plan time.
+* `betterado_environment` data source: exactly one of `environment_id` and `name` must be set, `project_id` must be a UUID and `name` must not be blank; previously a missing or doubled lookup key returned an arbitrary environment.
+* resource/betterado_agent_pool: `name` rejects blank values and `pool_type` is validated against automation and deployment.
 
 BUG FIXES:
 
@@ -66,6 +93,26 @@ BUG FIXES:
 * `betterado_build_definition` `pull_request_trigger.comment_required` is sent under the keys the API uses, and `initial_branch` is written as the branch filter when `use_yaml` is true.
 * `betterado_build_definition` import (`<project_id>/<definition_id>`) now populates the full definition.
 * betterado_workitemtrackingprocess_workitemtype: a work item type deleted outside Terraform (the service answers HTTP 500 ProcessWorkItemTypeNotFoundException) is now removed from state instead of failing the refresh.
+* `betterado_team` rejects a description over 256 characters, and whitespace-only `administrators` / `members` elements, at plan instead of at apply.
+* `betterado_team` waits until the service shows the written name, description, members and administrators before saving state, so an update no longer fails with an inconsistent result or leaves a plan diff.
+* `betterado_team` no longer trusts a read straight after a write: the name and description in state come from the create/update response, the team's name, description and existence are read from the project's team list (a GET by id can keep returning the previous name for minutes after a rename, or a deleted team), and the apply waits, up to 60 seconds, for the service to show the write, failing with a clear error if it does not.
+* betterado_git_repository: renaming a repository no longer fails with an inconsistent result for remote_url, ssh_url and web_url.
+* betterado_git_repository: a configuration without an initialization block is rejected at validation instead of creating a repository and waiting ten minutes for a default branch.
+* betterado_git_repository: the write-only initialization.password is read from the configuration, so an import with username and password no longer creates a connection with an empty password.
+* betterado_git_repository: a source_url that is only known at apply time no longer fails validation with a false 'requires source_url' error.
+* removing description from a betterado_group configuration now clears it on the server instead of reading the old value back.
+* betterado_group reports a failed storage key lookup instead of silently storing a null group_id.
+* renaming or re-describing a betterado_group updates it in place (computed origin_id and mail no longer force a replacement), and the write waits until the Graph service serves the new values consistently.
+* the betterado_group and betterado_groups data sources no longer panic on a group without a domain or display name, and organisation-scope lookups find Entra and AD groups.
+* `betterado_agent_queue`: `name` and `agent_pool_id` are now validated as mutually exclusive and one is required; previously both set gave an inconsistent result after apply and neither sent an empty name to the API.
+* data betterado_variable_group: `allow_access` now reflects the group's pipeline authorisation instead of always being false.
+* data betterado_variable_group: a `name` lookup now matches the exact name and fails when no group, or more than one group, has it instead of silently returning the first wildcard hit.
+* betterado_variable_group: updating a group that was shared with other projects no longer drops those project references.
+* betterado_variable_group: a failed removal of the pipeline authorisation during delete is reported as a warning instead of being discarded.
+* betterado_variable_group: plan-time validation restored: `project_id` and `key_vault.service_endpoint_id` must be UUIDs, `name` and `key_vault.name` must not be blank, at least one `variable`, at most one `key_vault`, `value`/`secret_value`/`is_secret` cannot be combined with `key_vault` or with each other.
+* data betterado_variable_group: `project_id` must be a UUID and `name` must not be blank.
+* resource/betterado_agent_pool: `pool_type = "Automation"` (the documented spelling) no longer fails with an inconsistent-result error after apply or plans a replacement on every run.
+* resource/betterado_agent_pool: apply waits until the service reports the written `name`, `options`, `auto_size` and `metadata`, so a lagging read no longer fails with an inconsistent-result error.
 
 ## 2.0.1 (2026-07-11)
 
