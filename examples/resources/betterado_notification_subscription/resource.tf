@@ -46,3 +46,14 @@ resource "betterado_notification_subscription" "group" {
     block_user_opt_out = true
   }
 }
+
+# Scope a subscription to the whole organization by leaving project_id out, and
+# switch it off with an explanation. status is `enabled` or `disabled`.
+resource "betterado_notification_subscription" "organization" {
+  subscription_type = "ms.vss-work.workitem-changed-event"
+  subscriber_id     = data.betterado_identity_user.subscriber.id
+  channel_type      = "EmailHtml"
+
+  status         = "disabled"
+  status_message = "Paused while the board is reorganised"
+}

@@ -15,3 +15,12 @@ output "channel_type" {
 output "status" {
   value = data.betterado_notification_subscription.example.status
 }
+
+# Computed attributes the service reports for the subscription.
+output "last_modified_by" {
+  value = data.betterado_notification_subscription.example.last_modified_by_display_name
+}
+
+output "permissions" {
+  value = data.betterado_notification_subscription.example.permissions
+}

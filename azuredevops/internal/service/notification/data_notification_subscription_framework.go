@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -40,6 +41,19 @@ type notificationSubscriptionDataModel struct {
 	FilterType       types.String `tfsdk:"filter_type"`
 	FilterCriteria   types.String `tfsdk:"filter_criteria"`
 	Status           types.String `tfsdk:"status"`
+
+	StatusMessage                   types.String `tfsdk:"status_message"`
+	Flags                           types.String `tfsdk:"flags"`
+	Permissions                     types.String `tfsdk:"permissions"`
+	ModifiedDate                    types.String `tfsdk:"modified_date"`
+	ScopeName                       types.String `tfsdk:"scope_name"`
+	ExtendedProperties              types.Map    `tfsdk:"extended_properties"`
+	SubscriberDescriptor            types.String `tfsdk:"subscriber_descriptor"`
+	SubscriberDisplayName           types.String `tfsdk:"subscriber_display_name"`
+	LastModifiedByID                types.String `tfsdk:"last_modified_by_id"`
+	LastModifiedByDisplayName       types.String `tfsdk:"last_modified_by_display_name"`
+	LastModifiedByDescriptor        types.String `tfsdk:"last_modified_by_descriptor"`
+	LastModifiedByIsDeletedInOrigin types.Bool   `tfsdk:"last_modified_by_is_deleted_in_origin"`
 }
 
 // Metadata sets the data source type name.
@@ -58,7 +72,7 @@ func (d *notificationSubscriptionDataSource) Schema(_ context.Context, _ datasou
 			},
 			"project_id": schema.StringAttribute{
 				Computed:    true,
-				Description: "The ID of the Azure DevOps project that scopes this subscription.",
+				Description: "The ID of the Azure DevOps project that scopes this subscription; null for a subscription scoped to the whole organization.",
 			},
 			"subscription_type": schema.StringAttribute{
 				Computed:    true,
@@ -87,6 +101,55 @@ func (d *notificationSubscriptionDataSource) Schema(_ context.Context, _ datasou
 			"status": schema.StringAttribute{
 				Computed:    true,
 				Description: "Subscription status returned by the API.",
+			},
+			"status_message": schema.StringAttribute{
+				Computed:    true,
+				Description: "Message that explains the status.",
+			},
+			"flags": schema.StringAttribute{
+				Computed:    true,
+				Description: "Read-only flags of the subscription, comma separated (for example `none` or `groupSubscription, canOptOut`).",
+			},
+			"permissions": schema.StringAttribute{
+				Computed:    true,
+				Description: "What the calling identity may do with the subscription, comma separated (`view`, `edit`, `delete`).",
+			},
+			"modified_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "RFC 3339 time the subscription was last modified (or created).",
+			},
+			"scope_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "Display name of the scope of the subscription, when the service reports one.",
+			},
+			"extended_properties": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "Extra properties the service attaches to the subscription.",
+			},
+			"subscriber_descriptor": schema.StringAttribute{
+				Computed:    true,
+				Description: "Descriptor of the subscriber identity.",
+			},
+			"subscriber_display_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "Display name of the subscriber identity.",
+			},
+			"last_modified_by_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "Identity ID of the user that last modified (or created) the subscription.",
+			},
+			"last_modified_by_display_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "Display name of the user that last modified (or created) the subscription.",
+			},
+			"last_modified_by_descriptor": schema.StringAttribute{
+				Computed:    true,
+				Description: "Descriptor of the user that last modified (or created) the subscription.",
+			},
+			"last_modified_by_is_deleted_in_origin": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the identity that last modified the subscription was deleted in its origin directory.",
 			},
 		},
 	}
@@ -169,8 +232,9 @@ func flattenNotificationSubscriptionData(sub *notificationapi.NotificationSubscr
 		model.SubscriberID = types.StringValue(*sub.Subscriber.Id)
 	}
 
-	// Scope → project_id
-	if sub.Scope != nil && sub.Scope.Id != nil {
+	// Scope → project_id (null for a subscription scoped to the organization)
+	model.ProjectID = types.StringNull()
+	if sub.Scope != nil && sub.Scope.Id != nil && *sub.Scope.Id != uuid.Nil && *sub.Scope.Id != notifSubCollectionScopeID {
 		model.ProjectID = types.StringValue(sub.Scope.Id.String())
 	}
 
@@ -178,6 +242,20 @@ func flattenNotificationSubscriptionData(sub *notificationapi.NotificationSubscr
 	if sub.Status != nil {
 		model.Status = types.StringValue(string(*sub.Status))
 	}
+
+	v := notifSubReadOnlyOf(sub)
+	model.Flags = v.Flags
+	model.Permissions = v.Permissions
+	model.ModifiedDate = v.ModifiedDate
+	model.ScopeName = v.ScopeName
+	model.ExtendedProperties = v.ExtendedProperties
+	model.SubscriberDescriptor = v.SubscriberDescriptor
+	model.SubscriberDisplayName = v.SubscriberDisplayName
+	model.LastModifiedByID = v.LastModifiedByID
+	model.LastModifiedByDisplayName = v.LastModifiedByDisplayName
+	model.LastModifiedByDescriptor = v.LastModifiedByDescriptor
+	model.LastModifiedByIsDeletedInOrigin = v.LastModifiedByIsDeletedInOrigin
+	model.StatusMessage = types.StringPointerValue(sub.StatusMessage)
 
 	// channel_address and filter_criteria: the ADO API does not return these on
 	// ISubscriptionChannel/ISubscriptionFilter directly; they default to empty.

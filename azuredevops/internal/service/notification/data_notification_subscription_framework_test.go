@@ -119,6 +119,19 @@ func notificationDataSourceSchemaType() tftypes.Object {
 			"filter_type":       tftypes.String,
 			"filter_criteria":   tftypes.String,
 			"status":            tftypes.String,
+
+			"status_message":                        tftypes.String,
+			"flags":                                 tftypes.String,
+			"permissions":                           tftypes.String,
+			"modified_date":                         tftypes.String,
+			"scope_name":                            tftypes.String,
+			"extended_properties":                   tftypes.Map{ElementType: tftypes.String},
+			"subscriber_descriptor":                 tftypes.String,
+			"subscriber_display_name":               tftypes.String,
+			"last_modified_by_id":                   tftypes.String,
+			"last_modified_by_display_name":         tftypes.String,
+			"last_modified_by_descriptor":           tftypes.String,
+			"last_modified_by_is_deleted_in_origin": tftypes.Bool,
 		},
 	}
 }
@@ -137,6 +150,19 @@ func notificationDataSourceConfigRaw(subID string) tftypes.Value {
 		"filter_type":       tftypes.NewValue(tftypes.String, nil),
 		"filter_criteria":   tftypes.NewValue(tftypes.String, nil),
 		"status":            tftypes.NewValue(tftypes.String, nil),
+
+		"status_message":                        tftypes.NewValue(tftypes.String, nil),
+		"flags":                                 tftypes.NewValue(tftypes.String, nil),
+		"permissions":                           tftypes.NewValue(tftypes.String, nil),
+		"modified_date":                         tftypes.NewValue(tftypes.String, nil),
+		"scope_name":                            tftypes.NewValue(tftypes.String, nil),
+		"extended_properties":                   tftypes.NewValue(tftypes.Map{ElementType: tftypes.String}, nil),
+		"subscriber_descriptor":                 tftypes.NewValue(tftypes.String, nil),
+		"subscriber_display_name":               tftypes.NewValue(tftypes.String, nil),
+		"last_modified_by_id":                   tftypes.NewValue(tftypes.String, nil),
+		"last_modified_by_display_name":         tftypes.NewValue(tftypes.String, nil),
+		"last_modified_by_descriptor":           tftypes.NewValue(tftypes.String, nil),
+		"last_modified_by_is_deleted_in_origin": tftypes.NewValue(tftypes.Bool, nil),
 	})
 }
 

@@ -64,12 +64,12 @@ func notifSubAdminDesired(obj types.Object) (bool, bool) {
 
 // ── diagnostics ───────────────────────────────────────────────────────────────
 
-// notifSubDiagnosticsFullTracings names the tracing blocks surfaced with their window and counters.
-// evaluation_tracing is surfaced as its enabled flag only.
-var notifSubDiagnosticsFullTracings = []string{"delivery_results", "delivery_tracing"}
+// notifSubDiagnosticsFullTracings names the tracing blocks surfaced with their enabled flag, window
+// and counters.
+var notifSubDiagnosticsFullTracings = []string{"evaluation_tracing", "delivery_results", "delivery_tracing"}
 
 func notifSubDiagnosticsAttrTypes() map[string]attr.Type {
-	out := map[string]attr.Type{"evaluation_tracing_enabled": types.BoolType}
+	out := map[string]attr.Type{}
 	for _, p := range notifSubDiagnosticsFullTracings {
 		out[p+"_enabled"] = types.BoolType
 		out[p+"_start_date"] = types.StringType
@@ -81,15 +81,11 @@ func notifSubDiagnosticsAttrTypes() map[string]attr.Type {
 }
 
 func notifSubDiagnosticsSchema() schema.SingleNestedAttribute {
-	attrs := map[string]schema.Attribute{
-		"evaluation_tracing_enabled": schema.BoolAttribute{
-			Computed:    true,
-			Description: "Whether tracing of event matching is enabled for the subscription.",
-		},
-	}
+	attrs := map[string]schema.Attribute{}
 	titles := map[string]string{
-		"delivery_results": "retaining delivery results (service hook subscriptions)",
-		"delivery_tracing": "tracing notification delivery",
+		"evaluation_tracing": "tracing event matching",
+		"delivery_results":   "retaining delivery results (service hook subscriptions)",
+		"delivery_tracing":   "tracing notification delivery",
 	}
 	for _, p := range notifSubDiagnosticsFullTracings {
 		attrs[p+"_enabled"] = schema.BoolAttribute{Computed: true, Description: "Whether " + titles[p] + " is enabled."}
@@ -129,12 +125,11 @@ func notifSubDiagnosticsFlatten(d *notificationapi.SubscriptionDiagnostics) type
 	if d == nil {
 		d = &notificationapi.SubscriptionDiagnostics{}
 	}
-	values := map[string]attr.Value{
-		"evaluation_tracing_enabled": types.BoolValue(notifSubTracingEnabled(d.EvaluationTracing)),
-	}
+	values := map[string]attr.Value{}
 	tracings := map[string]*notificationapi.SubscriptionTracing{
-		"delivery_results": d.DeliveryResults,
-		"delivery_tracing": d.DeliveryTracing,
+		"evaluation_tracing": d.EvaluationTracing,
+		"delivery_results":   d.DeliveryResults,
+		"delivery_tracing":   d.DeliveryTracing,
 	}
 	for _, p := range notifSubDiagnosticsFullTracings {
 		t := tracings[p]
