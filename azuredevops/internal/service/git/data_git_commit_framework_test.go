@@ -194,6 +194,8 @@ func TestGitCommitDataSource_readCommitWithoutOptionalParts(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var got gitCommitDataModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
+	assert.False(t, got.CommentTruncated.IsNull(), "an absent flag reads as false, not as unknown")
+	assert.False(t, got.CommentTruncated.ValueBool())
 	assert.True(t, got.Author.IsNull())
 	assert.True(t, got.Push.IsNull())
 	assert.Equal(t, 0, len(got.Parents.Elements()))

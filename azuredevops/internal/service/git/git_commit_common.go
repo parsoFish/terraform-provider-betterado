@@ -114,16 +114,17 @@ func gitCommitFlattenStatuses(ctx context.Context, statuses []git.GitStatus) (ty
 	return types.ListValueFrom(ctx, types.ObjectType{AttrTypes: gitCommitStatusAttrTypes}, models)
 }
 
-// gitCommitListStatuses reads every status of a commit, page by page. latestOnly keeps the newest
-// status per context name and genre.
+// gitCommitListStatuses reads the statuses of a commit. latestOnly keeps the newest status per context
+// name and genre. A full listing is read page by page; the latest-only listing is read in one request,
+// because the service applies skip to the ungrouped statuses and a second page would re-add statuses
+// the first page already reduced.
 func gitCommitListStatuses(ctx context.Context, c git.Client, project, repositoryID, commitID string, latestOnly bool) ([]git.GitStatus, error) {
-	var all []git.GitStatus
-	for page := 0; page < gitCommitMaxPages; page++ {
+	request := func(skip int) (*[]git.GitStatus, error) {
 		args := git.GetStatusesArgs{
 			CommitId:     converter.String(commitID),
 			RepositoryId: converter.String(repositoryID),
 			Top:          converter.Int(gitCommitPageSize),
-			Skip:         converter.Int(len(all)),
+			Skip:         converter.Int(skip),
 		}
 		if project != "" {
 			args.Project = converter.String(project)
@@ -131,7 +132,26 @@ func gitCommitListStatuses(ctx context.Context, c git.Client, project, repositor
 		if latestOnly {
 			args.LatestOnly = converter.Bool(true)
 		}
-		got, err := c.GetStatuses(ctx, args)
+		return c.GetStatuses(ctx, args)
+	}
+
+	if latestOnly {
+		got, err := request(0)
+		if err != nil {
+			return nil, err
+		}
+		if got == nil {
+			return nil, nil
+		}
+		if len(*got) >= gitCommitPageSize {
+			return nil, fmt.Errorf("commit %s has %d or more status contexts, more than one latest-only listing returns", commitID, gitCommitPageSize)
+		}
+		return *got, nil
+	}
+
+	var all []git.GitStatus
+	for page := 0; page < gitCommitMaxPages; page++ {
+		got, err := request(len(all))
 		if err != nil {
 			return nil, err
 		}

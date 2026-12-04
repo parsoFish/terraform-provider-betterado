@@ -246,12 +246,13 @@ func gitCommitFlattenPush(ctx context.Context, p *git.GitPushRef) (types.Object,
 func gitCommitFlattenDataModel(ctx context.Context, config gitCommitDataModel, commit *git.GitCommit, statuses []git.GitStatus) (gitCommitDataModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	state := gitCommitDataModel{
-		ID:               types.StringValue(config.RepositoryID.ValueString() + "/" + config.CommitID.ValueString()),
-		ProjectID:        config.ProjectID,
-		RepositoryID:     config.RepositoryID,
-		CommitID:         config.CommitID,
-		Comment:          types.StringPointerValue(commit.Comment),
-		CommentTruncated: types.BoolPointerValue(commit.CommentTruncated),
+		ID:           types.StringValue(config.RepositoryID.ValueString() + "/" + config.CommitID.ValueString()),
+		ProjectID:    config.ProjectID,
+		RepositoryID: config.RepositoryID,
+		CommitID:     config.CommitID,
+		Comment:      types.StringPointerValue(commit.Comment),
+		// The service leaves the flag out when the comment is complete.
+		CommentTruncated: types.BoolValue(commit.CommentTruncated != nil && *commit.CommentTruncated),
 		TreeID:           types.StringPointerValue(commit.TreeId),
 		RemoteURL:        types.StringPointerValue(commit.RemoteUrl),
 		URL:              types.StringPointerValue(commit.Url),

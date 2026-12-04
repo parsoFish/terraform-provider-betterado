@@ -113,23 +113,21 @@ func TestGitCommitDecodeChange_rejectsNonObject(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestGitCommitStatusesDataSource_readLatestOnlyAndPaging(t *testing.T) {
+func TestGitCommitStatusesDataSource_readLatestOnlyIsOneRequest(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	gitMock := azdosdkmocks.NewMockGitClient(ctrl)
 	page := []git.GitStatus{
 		gitCommitTestStatus(2, "deploy", "", git.GitStatusStateValues.Pending),
 		gitCommitTestStatus(1, "build", "ci", git.GitStatusStateValues.Failed),
 	}
+	// A second request would carry skip=2, which the service applies to the ungrouped list.
 	gitMock.EXPECT().GetStatuses(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a git.GetStatusesArgs) (*[]git.GitStatus, error) {
 		require.NotNil(t, a.LatestOnly)
 		assert.True(t, *a.LatestOnly)
 		assert.Equal(t, "proj", *a.Project)
-		if *a.Skip == 0 {
-			return &page, nil
-		}
-		assert.Equal(t, 2, *a.Skip)
-		return &[]git.GitStatus{}, nil
-	}).Times(2)
+		assert.Equal(t, 0, *a.Skip)
+		return &page, nil
+	}).Times(1)
 
 	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
 		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit, "project_id": "proj", "latest_only": true,
@@ -145,6 +143,39 @@ func TestGitCommitStatusesDataSource_readLatestOnlyAndPaging(t *testing.T) {
 	assert.Equal(t, "", statuses[0].ContextGenre.ValueString())
 	assert.Equal(t, "failed", statuses[1].State.ValueString())
 	assert.Equal(t, "2026-01-02T04:04:05Z", statuses[1].UpdatedDate.ValueString())
+}
+
+func TestGitCommitStatusesDataSource_readLatestOnlyRefusesATruncatedListing(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	gitMock := azdosdkmocks.NewMockGitClient(ctrl)
+	full := make([]git.GitStatus, gitCommitPageSize)
+	gitMock.EXPECT().GetStatuses(gomock.Any(), gomock.Any()).Return(&full, nil)
+	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit, "latest_only": true,
+	})
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Equal(t, "Error reading commit statuses", resp.Diagnostics.Errors()[0].Summary())
+}
+
+func TestGitCommitStatusesDataSource_readPagesAFullListingUntilEmpty(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	gitMock := azdosdkmocks.NewMockGitClient(ctrl)
+	first := []git.GitStatus{gitCommitTestStatus(1, "build", "ci", git.GitStatusStateValues.Failed)}
+	gitMock.EXPECT().GetStatuses(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a git.GetStatusesArgs) (*[]git.GitStatus, error) {
+		assert.Nil(t, a.LatestOnly)
+		if *a.Skip == 0 {
+			return &first, nil
+		}
+		assert.Equal(t, 1, *a.Skip)
+		return &[]git.GitStatus{}, nil
+	}).Times(2)
+	resp := gitCommitTestRead(t, NewGitCommitStatusesDataSource(), &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}, map[string]any{
+		"repository_id": gitCommitTestRepo, "commit_id": gitCommitTestCommit,
+	})
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var got gitCommitStatusesDataModel
+	require.False(t, resp.State.Get(context.Background(), &got).HasError())
+	assert.Len(t, got.Statuses.Elements(), 1)
 }
 
 func TestGitCommitStatusesDataSource_readNoStatusesAndNotLatestOnlyByDefault(t *testing.T) {
