@@ -225,12 +225,14 @@ func checkFeedViewDestroyed(s *terraform.State) error {
 		}
 		feedID, projectID, viewID := rs.Primary.Attributes["feed_id"], rs.Primary.Attributes["project_id"], rs.Primary.ID
 		if err := testutils.EventuallyGone(func() error {
-			if _, verr := clients.FeedClient.GetFeedView(clients.Ctx, feedapi.GetFeedViewArgs{
+			_, verr := clients.FeedClient.GetFeedView(clients.Ctx, feedapi.GetFeedViewArgs{
 				FeedId: &feedID, ViewId: &viewID, Project: nilIfEmptyStr(projectID),
-			}); verr != nil {
-				return nil
+			})
+			if verr == nil {
+				return fmt.Errorf("view %s of feed %s is still served after destroy", viewID, feedID)
 			}
-			return fmt.Errorf("view %s of feed %s is still served after destroy", viewID, feedID)
+			// The service answers a view that is gone, or whose feed is gone, with an error.
+			return nil
 		}); err != nil {
 			return err
 		}

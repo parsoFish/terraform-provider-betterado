@@ -64,7 +64,10 @@ func upstreamingTestServer(t *testing.T) (*httptest.Server, func() []upstreaming
 			}
 			_, _ = fmt.Fprintf(w, `{"count":%d,"value":[%s]}`, len(locs), strings.Join(locs, ","))
 		case strings.HasSuffix(r.URL.Path, "/upstreaming"):
-			raw, _ := io.ReadAll(r.Body)
+			raw, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("reading the request body: %v", err)
+			}
 			mu.Lock()
 			defer mu.Unlock()
 			requests = append(requests, upstreamingTestRequest{r.Method, r.URL.Path, string(raw)})

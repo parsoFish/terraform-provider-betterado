@@ -96,7 +96,10 @@ func feedCargoYankPublish(ctx context.Context, feedID, projectID, name, version 
 		return err
 	}
 	defer resp.Body.Close()
-	reply, _ := io.ReadAll(resp.Body)
+	reply, readErr := io.ReadAll(resp.Body)
+	if readErr != nil {
+		return fmt.Errorf("reading the publish reply: %w", readErr)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("publishing crate %s %s: HTTP %d: %s", name, version, resp.StatusCode, strings.TrimSpace(string(reply)))
 	}

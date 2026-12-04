@@ -232,6 +232,22 @@ func TestFeedGlobalPermissionResource_Read(t *testing.T) {
 	})
 }
 
+// A group deleted outside Terraform: Read forgets the resource and Delete has nothing to undo.
+func TestFeedGlobalPermissionResource_IdentityGone(t *testing.T) {
+	r, m := feedGlobalPermissionTestResource(t)
+	m.graph.EXPECT().GetStorageKey(gomock.Any(), gomock.Any()).Return(nil, feedWP05NotFound())
+	resp := feedWP05Read(t, r, feedGlobalPermissionTestState("feedCreator"))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.True(t, resp.State.Raw.IsNull())
+
+	r, m = feedGlobalPermissionTestResource(t)
+	m.graph.EXPECT().GetStorageKey(gomock.Any(), gomock.Any()).Return(nil, feedWP05NotFound())
+	assert.False(t, feedWP05Delete(t, r, feedGlobalPermissionTestState("feedCreator")).Diagnostics.HasError())
+
+	assert.False(t, feedGlobalPermissionNotFound(errors.New("boom")))
+	assert.False(t, feedGlobalPermissionNotFound(nil))
+}
+
 func TestFeedGlobalPermissionResource_Update(t *testing.T) {
 	r, m := feedGlobalPermissionTestResource(t)
 	m.expectIdentity()

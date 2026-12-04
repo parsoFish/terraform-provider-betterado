@@ -25,13 +25,18 @@ func cargoTestServer(t *testing.T, status int, reply string) (*ClientImpl, func(
 	var mu sync.Mutex
 	var got []cargoTestRequest
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("reading the request body: %v", err)
+		}
 		mu.Lock()
 		got = append(got, cargoTestRequest{r.Method, r.URL.Path, r.Header.Get("Accept"), string(raw)})
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(reply))
+		if _, err := w.Write([]byte(reply)); err != nil {
+			t.Errorf("writing the reply: %v", err)
+		}
 	}))
 	t.Cleanup(srv.Close)
 	c := NewClientForURL(azuredevops.NewAnonymousConnection(srv.URL), srv.URL)
