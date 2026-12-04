@@ -85,6 +85,9 @@ func envelopeCheckAgainstAPI(node string, wantDisabled bool) resource.TestCheckF
 	}
 }
 
+// envelopeNoIDPlaceholder is the ID the test framework gives a resource whose state has no id attribute.
+const envelopeNoIDPlaceholder = "id-attribute-not-set"
+
 // envelopeCheckDestroy waits until the service no longer serves the endpoints of the given type.
 func envelopeCheckDestroy(resourceType string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
@@ -92,6 +95,9 @@ func envelopeCheckDestroy(resourceType string) resource.TestCheckFunc {
 		for _, res := range s.RootModule().Resources {
 			if res.Type != resourceType {
 				continue
+			}
+			if res.Primary.ID == envelopeNoIDPlaceholder {
+				continue // the state an import step leaves behind holds no endpoint
 			}
 			id, err := uuid.Parse(res.Primary.ID)
 			if err != nil {
