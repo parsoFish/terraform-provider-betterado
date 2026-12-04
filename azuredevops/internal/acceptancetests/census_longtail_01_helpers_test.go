@@ -1,3 +1,5 @@
+//go:build all || data_advanced_security_organization_enablement || data_advanced_security_project_enablement || data_advanced_security_repository_enablement || resource_advanced_security_organization_enablement || resource_advanced_security_project_enablement || resource_advanced_security_repository_enablement || data_file_containers || data_file_container_items
+
 package acceptancetests
 
 import (
