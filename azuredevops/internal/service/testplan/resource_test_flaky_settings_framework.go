@@ -25,10 +25,11 @@ import (
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource                = (*TestFlakySettingsResource)(nil)
-	_ resource.ResourceWithConfigure   = (*TestFlakySettingsResource)(nil)
-	_ resource.ResourceWithImportState = (*TestFlakySettingsResource)(nil)
-	_ resource.ResourceWithModifyPlan  = (*TestFlakySettingsResource)(nil)
+	_ resource.Resource                   = (*TestFlakySettingsResource)(nil)
+	_ resource.ResourceWithConfigure      = (*TestFlakySettingsResource)(nil)
+	_ resource.ResourceWithImportState    = (*TestFlakySettingsResource)(nil)
+	_ resource.ResourceWithModifyPlan     = (*TestFlakySettingsResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*TestFlakySettingsResource)(nil)
 )
 
 // TestFlakySettingsResource is the terraform-plugin-framework implementation of
@@ -125,6 +126,30 @@ func (r *TestFlakySettingsResource) Configure(_ context.Context, req resource.Co
 		return
 	}
 	r.client = agg
+}
+
+// ValidateConfig rejects what the service rejects: detection limited to some pipelines
+// (all_pipelines_allowed false) needs the pipelines it is limited to, except with custom
+// detection, which carries no pipeline list.
+func (r *TestFlakySettingsResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config testFlakySettingsModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if config.AllPipelinesAllowed.IsNull() || config.AllPipelinesAllowed.IsUnknown() || config.AllPipelinesAllowed.ValueBool() {
+		return
+	}
+	if config.FlakyDetectionType.IsUnknown() || config.AllowedPipelineIDs.IsUnknown() {
+		return
+	}
+	if config.FlakyDetectionType.ValueString() == testflakysettings.FlakyDetectionTypeCustom {
+		return
+	}
+	if config.AllowedPipelineIDs.IsNull() || len(config.AllowedPipelineIDs.Elements()) == 0 {
+		resp.Diagnostics.AddAttributeError(path.Root("allowed_pipeline_ids"), "Missing allowed pipelines",
+			"allowed_pipeline_ids must list at least one pipeline definition id when all_pipelines_allowed is false.")
+	}
 }
 
 // ModifyPlan reopens the pipeline coverage when the detection type changes: the service

@@ -15,6 +15,10 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testflakysettings"
 )
 
+// testFlakySettingsAccPipelineName is a build definition of the shared fixture project,
+// the pipeline flaky detection is limited to.
+const testFlakySettingsAccPipelineName = "standing-demo-ci"
+
 func testFlakySettingsAccRead(projectID string) (*testflakysettings.FlakySettings, error) {
 	clients, err := getDirectClient()
 	if err != nil {
@@ -54,13 +58,15 @@ func TestAccTestFlakySettings_basic(t *testing.T) {
 				Config: hclTestFlakySettings(`flaky_in_summary_report = false
   manual_mark_unmark_flaky = true
   is_flaky_bug_created     = true
-  all_pipelines_allowed    = false`),
+  all_pipelines_allowed    = false
+  allowed_pipeline_ids     = [data.betterado_build_definition.standing.id]`),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "flaky_in_summary_report", "false"),
 					resource.TestCheckResourceAttr(tfNode, "manual_mark_unmark_flaky", "true"),
 					resource.TestCheckResourceAttrSet(tfNode, "flaky_detection_type"),
 					resource.TestCheckResourceAttr(tfNode, "all_pipelines_allowed", "false"),
 					resource.TestCheckResourceAttr(tfNode, "is_flaky_bug_created", "true"),
+					resource.TestCheckResourceAttr(tfNode, "allowed_pipeline_ids.#", "1"),
 					resource.TestCheckResourceAttrSet(tfNode, "advanced_system_detection_mode"),
 					resource.TestCheckResourceAttrPair(tfNode, "id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrPair(dsNode, "flaky_in_summary_report", tfNode, "flaky_in_summary_report"),
@@ -73,7 +79,8 @@ func TestAccTestFlakySettings_basic(t *testing.T) {
 				Config: hclTestFlakySettings(`flaky_in_summary_report = false
   manual_mark_unmark_flaky = true
   is_flaky_bug_created     = true
-  all_pipelines_allowed    = false`),
+  all_pipelines_allowed    = false
+  allowed_pipeline_ids     = [data.betterado_build_definition.standing.id]`),
 				PlanOnly: true, ExpectNonEmptyPlan: false,
 			},
 			{
@@ -162,6 +169,11 @@ data "betterado_project" "project" {
   name = %[2]q
 }
 
+data "betterado_build_definition" "standing" {
+  project_id = data.betterado_project.project.id
+  name       = %[3]q
+}
+
 resource "betterado_test_flaky_settings" "test" {
   project_id = data.betterado_project.project.id
   %[1]s
@@ -171,5 +183,5 @@ data "betterado_test_flaky_settings" "test" {
   project_id = betterado_test_flaky_settings.test.project_id
   depends_on = [betterado_test_flaky_settings.test]
 }
-`, settings, SharedFixtureProjectName)
+`, settings, SharedFixtureProjectName, testFlakySettingsAccPipelineName)
 }
