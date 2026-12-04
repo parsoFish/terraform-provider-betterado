@@ -6,6 +6,7 @@ package workitemtrackingprocess
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -129,6 +130,33 @@ func (d *behaviorDataSource) Configure(_ context.Context, req datasource.Configu
 	d.client = configureDataSourceClient(req, resp)
 }
 
+// behaviorNotFoundGrace and behaviorNotFoundInterval bound how long the data
+// source keeps looking for a behavior the service answers 404 for. A behavior
+// created in the same configuration can be invisible for a few seconds after
+// the create returned; a behavior that really does not exist costs this wait
+// once before the "not found" error.
+var (
+	behaviorNotFoundGrace    = 15 * time.Second
+	behaviorNotFoundInterval = time.Second
+)
+
+// behaviorGetWithGrace reads a behavior, retrying only a 404 within the grace
+// period. Any other error, and the context ending, return at once.
+func behaviorGetWithGrace(ctx context.Context, c workitemtrackingprocess.Client, args workitemtrackingprocess.GetProcessBehaviorArgs) (*workitemtrackingprocess.ProcessBehavior, error) {
+	deadline := time.Now().Add(behaviorNotFoundGrace)
+	for {
+		behavior, err := c.GetProcessBehavior(ctx, args)
+		if err == nil || !utils.ResponseWasNotFound(err) || !time.Now().Add(behaviorNotFoundInterval).Before(deadline) {
+			return behavior, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(behaviorNotFoundInterval):
+		}
+	}
+}
+
 func (d *behaviorDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_behavior data source Read: provider client not configured")
@@ -151,7 +179,7 @@ func (d *behaviorDataSource) Read(ctx context.Context, req datasource.ReadReques
 	}
 	refName := model.ReferenceName.ValueString()
 
-	behavior, err := d.client.WorkItemTrackingProcessClient.GetProcessBehavior(ctx, workitemtrackingprocess.GetProcessBehaviorArgs{
+	behavior, err := behaviorGetWithGrace(ctx, d.client.WorkItemTrackingProcessClient, workitemtrackingprocess.GetProcessBehaviorArgs{
 		ProcessId:       &processID,
 		BehaviorRefName: converter.String(refName),
 		Expand:          &expand,

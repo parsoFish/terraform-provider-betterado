@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -422,7 +423,55 @@ func TestUnitBehaviorDataSource_ExpandDefaultsToCombinedFields(t *testing.T) {
 	assert.Equal(t, "combinedFields", model.Expand.ValueString())
 }
 
+func behaviorTestShortGrace(t *testing.T, grace time.Duration) {
+	t.Helper()
+	prevGrace, prevInterval := behaviorNotFoundGrace, behaviorNotFoundInterval
+	behaviorNotFoundGrace, behaviorNotFoundInterval = grace, time.Millisecond
+	t.Cleanup(func() { behaviorNotFoundGrace, behaviorNotFoundInterval = prevGrace, prevInterval })
+}
+
+// A behavior created in the same configuration can answer 404 for a moment.
+func TestUnitBehaviorDataSource_WaitsForAFreshBehavior(t *testing.T) {
+	behaviorTestShortGrace(t, 5*time.Second)
+	mock := behaviorTestMock(t)
+	gomock.InOrder(
+		mock.EXPECT().GetProcessBehavior(gomock.Any(), gomock.Any()).Return(nil, notFoundErr()).Times(2),
+		mock.EXPECT().GetProcessBehavior(gomock.Any(), gomock.Any()).Return(behaviorAPI("Abc", "FF8800"), nil),
+	)
+	ds := configureDS(t, NewBehaviorDataSource(), &client.AggregatedClient{WorkItemTrackingProcessClient: mock})
+	resp := runDataSourceRead(t, ds, map[string]tftypes.Value{
+		"process_id": strCfg(testProcessID), "reference_name": strCfg(behaviorTestRefName),
+	})
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var model behaviorDataSourceModel
+	require.False(t, resp.State.Get(context.Background(), &model).HasError())
+	assert.Equal(t, "Abc", model.Name.ValueString())
+}
+
+func TestUnitBehaviorDataSource_GivesUpOnAMissingBehaviorAfterTheGrace(t *testing.T) {
+	behaviorTestShortGrace(t, 20*time.Millisecond)
+	mock := behaviorTestMock(t)
+	mock.EXPECT().GetProcessBehavior(gomock.Any(), gomock.Any()).Return(nil, notFoundErr()).MinTimes(2)
+	ds := configureDS(t, NewBehaviorDataSource(), &client.AggregatedClient{WorkItemTrackingProcessClient: mock})
+	resp := runDataSourceRead(t, ds, map[string]tftypes.Value{
+		"process_id": strCfg(testProcessID), "reference_name": strCfg(behaviorTestRefName),
+	})
+	assert.Equal(t, []string{"Not found"}, errorSummaries(resp))
+}
+
+func TestUnitBehaviorDataSource_DoesNotRetryOtherErrors(t *testing.T) {
+	behaviorTestShortGrace(t, 5*time.Second)
+	mock := behaviorTestMock(t)
+	mock.EXPECT().GetProcessBehavior(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom")).Times(1)
+	ds := configureDS(t, NewBehaviorDataSource(), &client.AggregatedClient{WorkItemTrackingProcessClient: mock})
+	resp := runDataSourceRead(t, ds, map[string]tftypes.Value{
+		"process_id": strCfg(testProcessID), "reference_name": strCfg(behaviorTestRefName),
+	})
+	assert.Equal(t, []string{"Read error"}, errorSummaries(resp))
+}
+
 func TestUnitBehaviorDataSource_ErrorsAreReported(t *testing.T) {
+	behaviorTestShortGrace(t, 0)
 	mock := behaviorTestMock(t)
 	mock.EXPECT().GetProcessBehavior(gomock.Any(), gomock.Any()).Return(nil, notFoundErr())
 	ds := configureDS(t, NewBehaviorDataSource(), &client.AggregatedClient{WorkItemTrackingProcessClient: mock})
