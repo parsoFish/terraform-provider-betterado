@@ -73,7 +73,7 @@ func (d *listsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 						},
 						"type": schema.StringAttribute{
 							Computed:    true,
-							Description: "Data type of the picklist items.",
+							Description: "Data type of the picklist items, `string` or `integer`.",
 						},
 						"is_suggested": schema.BoolAttribute{
 							Computed:    true,
@@ -116,7 +116,7 @@ func (d *listsDataSource) Read(ctx context.Context, _ datasource.ReadRequest, re
 			obj, diags := types.ObjectValue(listMetadataAttrTypes, map[string]attr.Value{
 				"id":           id,
 				"name":         optionalString(m.Name),
-				"type":         optionalString(m.Type),
+				"type":         lowerOptionalString(m.Type),
 				"is_suggested": optionalBool(m.IsSuggested),
 				"url":          optionalString(m.Url),
 			})

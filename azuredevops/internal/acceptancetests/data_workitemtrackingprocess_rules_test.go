@@ -22,6 +22,7 @@ func TestAccWorkitemtrackingprocessRules_DataSource_Get(t *testing.T) {
 	processName := testutils.GenerateResourceName()
 	ruleNode := "betterado_workitemtrackingprocess_rule.test"
 	tfNode := "data.betterado_workitemtrackingprocess_rules.test"
+	systemNode := "data.betterado_workitemtrackingprocess_rules.system"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -38,7 +39,9 @@ func TestAccWorkitemtrackingprocessRules_DataSource_Get(t *testing.T) {
 					// The rule created by the resource, with the conditions and actions it was configured with.
 					checkRulesContainCustom(tfNode, ruleNode),
 					// System rules are readable although they cannot be managed.
-					checkNestedListAnyHas(tfNode, "rules", "customization_type", "system"),
+					checkNestedListHasAtLeast(systemNode, "rules", 1),
+					checkNestedListAnyHas(systemNode, "rules", "customization_type", "system"),
+					checkNestedListEntry(systemNode, "rules", "conditions.0.condition_type", "whenNotChanged", map[string]string{"is_enabled": "true"}),
 					captureRulesDataSourceEvidence(tfNode),
 				),
 			},
@@ -78,7 +81,12 @@ data "betterado_workitemtrackingprocess_rules" "test" {
   work_item_type_id = betterado_workitemtrackingprocess_workitemtype.test.reference_name
   depends_on        = [betterado_workitemtrackingprocess_rule.test]
 }
-`, ruleWithDisallowValue(workItemTypeName, processName))
+
+data "betterado_workitemtrackingprocess_rules" "system" {
+  process_id        = "%s"
+  work_item_type_id = "Microsoft.VSTS.WorkItemTypes.Bug"
+}
+`, ruleWithDisallowValue(workItemTypeName, processName), agileSystemProcessTypeId)
 }
 
 func checkRulesContainCustom(tfNode, ruleNode string) resource.TestCheckFunc {

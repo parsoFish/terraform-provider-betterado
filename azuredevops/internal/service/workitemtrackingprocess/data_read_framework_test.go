@@ -134,7 +134,7 @@ func TestUnitListsDataSource_ReadsMetadata(t *testing.T) {
 	require.Len(t, model.Lists.Elements(), 2)
 	second := model.Lists.Elements()[1].(types.Object).Attributes()
 	assert.Equal(t, id2.String(), second["id"].(types.String).ValueString())
-	assert.Equal(t, "Integer", second["type"].(types.String).ValueString())
+	assert.Equal(t, "integer", second["type"].(types.String).ValueString(), "type is lower-cased like the list resource")
 	assert.True(t, second["is_suggested"].(types.Bool).ValueBool())
 }
 

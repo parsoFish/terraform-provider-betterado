@@ -50,6 +50,15 @@ func optionalString(s *string) types.String {
 	return types.StringValue(*s)
 }
 
+// lowerOptionalString is optionalString lower-cased: the service reports a
+// picklist type as "String"/"Integer" where the list resource uses "string"/"integer".
+func lowerOptionalString(s *string) types.String {
+	if s == nil {
+		return types.StringNull()
+	}
+	return types.StringValue(strings.ToLower(*s))
+}
+
 // optionalBool maps an API bool pointer to a framework value: null when the
 // API did not return the property.
 func optionalBool(b *bool) types.Bool {

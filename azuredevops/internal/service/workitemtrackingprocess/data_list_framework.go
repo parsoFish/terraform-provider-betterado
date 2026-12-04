@@ -6,7 +6,6 @@ package workitemtrackingprocess
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -133,10 +132,7 @@ func (d *listDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	}
 	model.Name = optionalString(list.Name)
 	// Lower-cased like the list resource's type, so the two compare equal.
-	model.Type = types.StringNull()
-	if list.Type != nil {
-		model.Type = types.StringValue(strings.ToLower(*list.Type))
-	}
+	model.Type = lowerOptionalString(list.Type)
 	model.IsSuggested = optionalBool(list.IsSuggested)
 	model.Items = itemList
 	model.URL = optionalString(list.Url)
