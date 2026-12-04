@@ -13,6 +13,6 @@ func NewServicehookVsoSimulatePullRequestResource() resource.Resource {
 		ActionID:    "simulatePullRequest",
 		Description: "Manages a service hooks subscription that simulates a pull request of an external Git provider.",
 		EventTypes:  []string{"externalgit.pullrequest"},
-		Inputs:      []consumerActionInput{businessJustificationInput()},
+		Inputs:      []consumerActionInput{consumerActionBusinessJustificationInput()},
 	})
 }

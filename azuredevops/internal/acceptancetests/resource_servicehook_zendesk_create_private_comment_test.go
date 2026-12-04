@@ -46,7 +46,7 @@ func TestAccServicehookZendeskCreatePrivateComment_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	node := zendeskCreatePrivateCommentType + ".test"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: zendeskCreatePrivateCommentType,
 		node:         node,
 		consumer:     "zendesk",

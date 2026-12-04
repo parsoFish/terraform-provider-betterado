@@ -33,7 +33,7 @@ func sh11ValidatesString(t *testing.T, newResource func() resource.Resource, att
 	t.Helper()
 	r, ok := newResource().(*consumerActionResource)
 	require.True(t, ok)
-	attrSchema, ok := caSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
+	attrSchema, ok := consumerActionTestSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
 	require.True(t, ok, "%s is not a string attribute", attribute)
 	require.NotEmpty(t, attrSchema.Validators, "%s has no validators", attribute)
 	for _, v := range attrSchema.Validators {
@@ -52,14 +52,14 @@ func sh11Plan(t *testing.T, r *consumerActionResource, publisher, eventType stri
 	t.Helper()
 	values := map[string]attr.Value{
 		"id": types.StringUnknown(), "publisher_id": types.StringValue(publisher), "event_type": types.StringValue(eventType),
-		"publisher_inputs": caMap(t, publisherInputs),
+		"publisher_inputs": consumerActionTestMap(t, publisherInputs),
 		"status":           types.StringUnknown(), "resource_version": types.StringUnknown(),
 		"event_description": types.StringUnknown(), "action_description": types.StringUnknown(),
 	}
 	for k, v := range extra {
 		values[k] = v
 	}
-	return caPlan(t, r, values)
+	return consumerActionTestPlan(t, r, values)
 }
 
 func sh11Meta(r resource.Resource) string {
@@ -69,7 +69,7 @@ func sh11Meta(r resource.Resource) string {
 }
 
 // sh11Create runs Create against a mocked host and returns the response.
-func sh11Create(t *testing.T, f caFixture, plan tfsdk.Plan) resource.CreateResponse {
+func sh11Create(t *testing.T, f consumerActionTestFixture, plan tfsdk.Plan) resource.CreateResponse {
 	t.Helper()
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: plan.Schema}}
 	f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
@@ -110,7 +110,7 @@ func TestUnitVsoSimulateDockerPushAndPullRequest_SchemaAndValidators(t *testing.
 			r := c.newResource()
 			assert.Equal(t, c.typeName, sh11Meta(r))
 
-			s := caSchemaOf(t, r.(*consumerActionResource)).Schema
+			s := consumerActionTestSchemaOf(t, r.(*consumerActionResource)).Schema
 			assert.False(t, s.ValidateImplementation(context.Background()).HasError())
 			assert.Len(t, s.Attributes, 9, "the shared subscription attributes plus business_justification")
 			assert.True(t, s.Attributes["business_justification"].IsOptional())
@@ -130,7 +130,7 @@ func TestUnitVsoSimulateDockerPushAndPullRequest_SchemaAndValidators(t *testing.
 func TestUnitVsoSimulateDockerPushAndPullRequest_Create_SendsTheVsoConsumerThroughTheHostOfThePublisher(t *testing.T) {
 	for _, c := range sh11SimulateCases {
 		t.Run(c.typeName, func(t *testing.T) {
-			f := newCAFixture(t, c.newResource)
+			f := newConsumerActionTestFixture(t, c.newResource)
 			host := f.org
 			if c.releaseHost {
 				host = f.release // the organisation host has no expectation: a call to it fails the test
@@ -143,16 +143,16 @@ func TestUnitVsoSimulateDockerPushAndPullRequest_Create_SendsTheVsoConsumerThrou
 					assert.Equal(t, c.publisher, *sub.PublisherId)
 					assert.Equal(t, c.eventType, *sub.EventType)
 					assert.Equal(t, map[string]string{"businessJustification": "simulate it"}, *sub.ConsumerInputs)
-					return caAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{"businessJustification": "simulate it"}), nil
+					return consumerActionTestAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{"businessJustification": "simulate it"}), nil
 				},
 			)
 
 			resp := sh11Create(t, f, sh11SimulatePlan(t, f.r, c, types.StringValue("simulate it")))
 
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-			assert.Equal(t, caSubscriptionID, caStr(t, resp.State, "id").ValueString())
-			assert.Equal(t, "simulate it", caStr(t, resp.State, "business_justification").ValueString())
-			assert.Equal(t, c.eventType, caStr(t, resp.State, "event_type").ValueString())
+			assert.Equal(t, consumerActionTestSubscriptionID, consumerActionTestStr(t, resp.State, "id").ValueString())
+			assert.Equal(t, "simulate it", consumerActionTestStr(t, resp.State, "business_justification").ValueString())
+			assert.Equal(t, c.eventType, consumerActionTestStr(t, resp.State, "event_type").ValueString())
 		})
 	}
 }
@@ -161,8 +161,8 @@ func TestUnitVsoSimulateDockerPushAndPullRequest_Create_SendsTheVsoConsumerThrou
 // computed attribute must still be known after apply.
 func TestUnitVsoSimulateDockerPushAndPullRequest_Create_ServiceWithoutAnActionDescription(t *testing.T) {
 	c := sh11SimulateCases[1]
-	f := newCAFixture(t, c.newResource)
-	returned := caAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{})
+	f := newConsumerActionTestFixture(t, c.newResource)
+	returned := consumerActionTestAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{})
 	returned.ActionDescription = nil
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
@@ -173,8 +173,8 @@ func TestUnitVsoSimulateDockerPushAndPullRequest_Create_ServiceWithoutAnActionDe
 
 	resp := sh11Create(t, f, sh11SimulatePlan(t, f.r, c, types.StringUnknown()))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.False(t, caStr(t, resp.State, "action_description").IsUnknown())
-	assert.True(t, caStr(t, resp.State, "business_justification").IsNull())
+	assert.False(t, consumerActionTestStr(t, resp.State, "action_description").IsUnknown())
+	assert.True(t, consumerActionTestStr(t, resp.State, "business_justification").IsNull())
 }
 
 // Update builds state from the PUT response and never from a read: the service
@@ -183,13 +183,13 @@ func TestUnitVsoSimulateDockerPushAndPullRequest_Create_ServiceWithoutAnActionDe
 func TestUnitVsoSimulateDockerPushAndPullRequest_Update_BuildsStateFromTheWriteResponseNotAStaleRead(t *testing.T) {
 	for _, c := range sh11SimulateCases {
 		t.Run(c.typeName, func(t *testing.T) {
-			f := newCAFixture(t, c.newResource)
+			f := newConsumerActionTestFixture(t, c.newResource)
 			host := f.org
 			if c.releaseHost {
 				host = f.release
 			}
-			prior := caState(t, f.r, map[string]attr.Value{
-				"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue(c.publisher), "event_type": types.StringValue(c.eventType),
+			prior := consumerActionTestState(t, f.r, map[string]attr.Value{
+				"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue(c.publisher), "event_type": types.StringValue(c.eventType),
 				"status": types.StringValue("enabled"), "resource_version": types.StringValue("1.0"),
 				"event_description": types.StringValue("d"), "action_description": types.StringValue("a"),
 				"business_justification": types.StringValue("old"),
@@ -197,26 +197,26 @@ func TestUnitVsoSimulateDockerPushAndPullRequest_Update_BuildsStateFromTheWriteR
 			host.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(_ context.Context, args servicehooks.ReplaceSubscriptionArgs) (*servicehooks.Subscription, error) {
 					assert.Equal(t, map[string]string{"businessJustification": "new"}, *args.Subscription.ConsumerInputs)
-					assert.Equal(t, caSubscriptionID, args.SubscriptionId.String())
-					return caAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{"businessJustification": "new"}), nil
+					assert.Equal(t, consumerActionTestSubscriptionID, args.SubscriptionId.String())
+					return consumerActionTestAPISubscription("vso", c.action, c.publisher, c.eventType, map[string]string{"businessJustification": "new"}), nil
 				},
 			)
 			resp := resource.UpdateResponse{State: prior}
 			f.r.Update(context.Background(), resource.UpdateRequest{Plan: sh11SimulatePlan(t, f.r, c, types.StringValue("new")), State: prior}, &resp)
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-			assert.Equal(t, "new", caStr(t, resp.State, "business_justification").ValueString())
+			assert.Equal(t, "new", consumerActionTestStr(t, resp.State, "business_justification").ValueString())
 		})
 	}
 }
 
 func TestUnitVsoSimulateDockerPushAndPullRequest_Read_RefusesAnotherActionsSubscription(t *testing.T) {
-	f := newCAFixture(t, NewServicehookVsoSimulatePullRequestResource)
+	f := newConsumerActionTestFixture(t, NewServicehookVsoSimulatePullRequestResource)
 	f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
-		caAPISubscription("vso", "simulateComment", "github", "externalgit.issuecomment", map[string]string{}), nil,
+		consumerActionTestAPISubscription("vso", "simulateComment", "github", "externalgit.issuecomment", map[string]string{}), nil,
 	)
-	imported := map[string]attr.Value{"id": types.StringValue(caSubscriptionID)}
-	resp := resource.ReadResponse{State: caState(t, f.r, imported)}
-	f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, imported)}, &resp)
+	imported := map[string]attr.Value{"id": types.StringValue(consumerActionTestSubscriptionID)}
+	resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, imported)}
+	f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, imported)}, &resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "vso/simulateComment")
 }
@@ -229,7 +229,7 @@ func TestUnitWorkplaceMessagingAppsHttpRequest_SchemaAndSecrets(t *testing.T) {
 	r := NewServicehookWorkplaceMessagingAppsHTTPRequestResource()
 	assert.Equal(t, sh11WorkplaceTypeName, sh11Meta(r))
 
-	s := caSchemaOf(t, r.(*consumerActionResource)).Schema
+	s := consumerActionTestSchemaOf(t, r.(*consumerActionResource)).Schema
 	assert.False(t, s.ValidateImplementation(context.Background()).HasError())
 	assert.True(t, s.Attributes["url"].IsRequired())
 	for _, name := range []string{"basic_auth_username", "basic_auth_password", "http_headers", "business_justification"} {
@@ -270,7 +270,7 @@ func TestUnitWorkplaceMessagingAppsHttpRequest_Validators(t *testing.T) {
 }
 
 func TestUnitWorkplaceMessagingAppsHttpRequest_Create_SendsTheInputsAndKeepsThePassword(t *testing.T) {
-	f := newCAFixture(t, NewServicehookWorkplaceMessagingAppsHTTPRequestResource)
+	f := newConsumerActionTestFixture(t, NewServicehookWorkplaceMessagingAppsHTTPRequestResource)
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, "workplaceMessagingApps", *args.Subscription.ConsumerId)
@@ -280,7 +280,7 @@ func TestUnitWorkplaceMessagingAppsHttpRequest_Create_SendsTheInputsAndKeepsTheP
 				"httpHeaders": "X-Trace:abc", "businessJustification": "why",
 			}, *args.Subscription.ConsumerInputs)
 			// The service does not return the password.
-			return caAPISubscription("workplaceMessagingApps", "httpRequest", "tfs", "git.push", map[string]string{
+			return consumerActionTestAPISubscription("workplaceMessagingApps", "httpRequest", "tfs", "git.push", map[string]string{
 				"url": "https://example.com/hook", "basicAuthUsername": "someone", "httpHeaders": "X-Trace:abc", "businessJustification": "why",
 			}), nil
 		},
@@ -293,16 +293,16 @@ func TestUnitWorkplaceMessagingAppsHttpRequest_Create_SendsTheInputsAndKeepsTheP
 	resp := sh11Create(t, f, plan)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "https://example.com/hook", caStr(t, resp.State, "url").ValueString())
-	assert.Equal(t, "someone", caStr(t, resp.State, "basic_auth_username").ValueString())
-	assert.Equal(t, "s3cret", caStr(t, resp.State, "basic_auth_password").ValueString())
-	assert.Equal(t, "X-Trace:abc", caStr(t, resp.State, "http_headers").ValueString())
+	assert.Equal(t, "https://example.com/hook", consumerActionTestStr(t, resp.State, "url").ValueString())
+	assert.Equal(t, "someone", consumerActionTestStr(t, resp.State, "basic_auth_username").ValueString())
+	assert.Equal(t, "s3cret", consumerActionTestStr(t, resp.State, "basic_auth_password").ValueString())
+	assert.Equal(t, "X-Trace:abc", consumerActionTestStr(t, resp.State, "http_headers").ValueString())
 }
 
 func TestUnitWorkplaceMessagingAppsHttpRequest_Update_BuildsStateFromTheWriteResponseNotAStaleRead(t *testing.T) {
-	f := newCAFixture(t, NewServicehookWorkplaceMessagingAppsHTTPRequestResource)
-	prior := caState(t, f.r, map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
+	f := newConsumerActionTestFixture(t, NewServicehookWorkplaceMessagingAppsHTTPRequestResource)
+	prior := consumerActionTestState(t, f.r, map[string]attr.Value{
+		"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
 		"status": types.StringValue("enabled"), "resource_version": types.StringValue("1.0"),
 		"event_description": types.StringValue("d"), "action_description": types.StringValue("a"),
 		"url": types.StringValue("https://old.example.com"), "basic_auth_password": types.StringValue("old"),
@@ -310,7 +310,7 @@ func TestUnitWorkplaceMessagingAppsHttpRequest_Update_BuildsStateFromTheWriteRes
 	f.org.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.ReplaceSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, map[string]string{"url": "https://new.example.com", "basicAuthPassword": "new"}, *args.Subscription.ConsumerInputs)
-			return caAPISubscription("workplaceMessagingApps", "httpRequest", "tfs", "git.push", map[string]string{"url": "https://new.example.com"}), nil
+			return consumerActionTestAPISubscription("workplaceMessagingApps", "httpRequest", "tfs", "git.push", map[string]string{"url": "https://new.example.com"}), nil
 		},
 	)
 	plan := sh11Plan(t, f.r, "tfs", "git.push", map[string]string{"projectId": sh11ProjectID}, map[string]attr.Value{
@@ -319,8 +319,8 @@ func TestUnitWorkplaceMessagingAppsHttpRequest_Update_BuildsStateFromTheWriteRes
 	resp := resource.UpdateResponse{State: prior}
 	f.r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: prior}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "https://new.example.com", caStr(t, resp.State, "url").ValueString())
-	assert.Equal(t, "new", caStr(t, resp.State, "basic_auth_password").ValueString())
+	assert.Equal(t, "https://new.example.com", consumerActionTestStr(t, resp.State, "url").ValueString())
+	assert.Equal(t, "new", consumerActionTestStr(t, resp.State, "basic_auth_password").ValueString())
 }
 
 // ---- Zapier sendNotification ----
@@ -328,7 +328,7 @@ func TestUnitWorkplaceMessagingAppsHttpRequest_Update_BuildsStateFromTheWriteRes
 func TestUnitZapierSendNotification_SchemaValidatorsAndCreate(t *testing.T) {
 	r := NewServicehookZapierSendNotificationResource()
 	assert.Equal(t, "betterado_servicehook_zapier_send_notification", sh11Meta(r))
-	s := caSchemaOf(t, r.(*consumerActionResource)).Schema
+	s := consumerActionTestSchemaOf(t, r.(*consumerActionResource)).Schema
 	assert.False(t, s.ValidateImplementation(context.Background()).HasError())
 	assert.True(t, s.Attributes["url"].IsRequired())
 	assert.True(t, s.Attributes["business_justification"].IsOptional())
@@ -342,39 +342,39 @@ func TestUnitZapierSendNotification_SchemaValidatorsAndCreate(t *testing.T) {
 	assert.False(t, sh11ValidatesString(t, newResource, "url", "hooks.zapier.com"))
 	assert.False(t, sh11ValidatesString(t, newResource, "business_justification", strings.Repeat("j", 1025)))
 
-	f := newCAFixture(t, newResource)
+	f := newConsumerActionTestFixture(t, newResource)
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, "zapier", *args.Subscription.ConsumerId)
 			assert.Equal(t, "sendNotification", *args.Subscription.ConsumerActionId)
 			assert.Equal(t, map[string]string{"url": "https://hooks.zapier.com/hooks/1"}, *args.Subscription.ConsumerInputs)
-			return caAPISubscription("zapier", "sendNotification", "tfs", "workitem.updated", map[string]string{"url": "https://hooks.zapier.com/hooks/1"}), nil
+			return consumerActionTestAPISubscription("zapier", "sendNotification", "tfs", "workitem.updated", map[string]string{"url": "https://hooks.zapier.com/hooks/1"}), nil
 		},
 	)
 	plan := sh11Plan(t, f.r, "tfs", "workitem.updated", map[string]string{"projectId": sh11ProjectID},
 		map[string]attr.Value{"url": types.StringValue("https://hooks.zapier.com/hooks/1")})
 	resp := sh11Create(t, f, plan)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "https://hooks.zapier.com/hooks/1", caStr(t, resp.State, "url").ValueString())
+	assert.Equal(t, "https://hooks.zapier.com/hooks/1", consumerActionTestStr(t, resp.State, "url").ValueString())
 }
 
 func TestUnitZapierSendNotification_Update_BuildsStateFromTheWriteResponseNotAStaleRead(t *testing.T) {
-	f := newCAFixture(t, NewServicehookZapierSendNotificationResource)
-	prior := caState(t, f.r, map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
+	f := newConsumerActionTestFixture(t, NewServicehookZapierSendNotificationResource)
+	prior := consumerActionTestState(t, f.r, map[string]attr.Value{
+		"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
 		"status": types.StringValue("enabled"), "resource_version": types.StringValue("1.0"),
 		"event_description": types.StringValue("d"), "action_description": types.StringValue("a"),
 		"url": types.StringValue("https://old.example.com"),
 	})
 	f.org.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).Return(
-		caAPISubscription("zapier", "sendNotification", "tfs", "git.push", map[string]string{"url": "https://new.example.com"}), nil,
+		consumerActionTestAPISubscription("zapier", "sendNotification", "tfs", "git.push", map[string]string{"url": "https://new.example.com"}), nil,
 	)
 	plan := sh11Plan(t, f.r, "tfs", "git.push", map[string]string{"projectId": sh11ProjectID},
 		map[string]attr.Value{"url": types.StringValue("https://new.example.com")})
 	resp := resource.UpdateResponse{State: prior}
 	f.r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: prior}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "https://new.example.com", caStr(t, resp.State, "url").ValueString())
+	assert.Equal(t, "https://new.example.com", consumerActionTestStr(t, resp.State, "url").ValueString())
 }
 
 // ---- Zendesk createPrivateComment ----
@@ -382,7 +382,7 @@ func TestUnitZapierSendNotification_Update_BuildsStateFromTheWriteResponseNotASt
 func TestUnitZendeskCreatePrivateComment_SchemaAndSecrets(t *testing.T) {
 	r := NewServicehookZendeskCreatePrivateCommentResource()
 	assert.Equal(t, "betterado_servicehook_zendesk_create_private_comment", sh11Meta(r))
-	s := caSchemaOf(t, r.(*consumerActionResource)).Schema
+	s := consumerActionTestSchemaOf(t, r.(*consumerActionResource)).Schema
 	assert.False(t, s.ValidateImplementation(context.Background()).HasError())
 	for _, name := range []string{"account_name", "username", "api_token"} {
 		assert.True(t, s.Attributes[name].IsRequired(), name)
@@ -426,7 +426,7 @@ func TestUnitZendeskCreatePrivateComment_Validators(t *testing.T) {
 }
 
 func TestUnitZendeskCreatePrivateComment_Create_SendsTheConsumerInputsAndKeepsTheToken(t *testing.T) {
-	f := newCAFixture(t, NewServicehookZendeskCreatePrivateCommentResource)
+	f := newConsumerActionTestFixture(t, NewServicehookZendeskCreatePrivateCommentResource)
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, "zendesk", *args.Subscription.ConsumerId)
@@ -435,7 +435,7 @@ func TestUnitZendeskCreatePrivateComment_Create_SendsTheConsumerInputsAndKeepsTh
 			assert.Equal(t, map[string]string{
 				"accountName": "my-company", "username": "agent@example.com", "apiToken": "tok-1", "businessJustification": "why",
 			}, *args.Subscription.ConsumerInputs)
-			return caAPISubscription("zendesk", "createPrivateComment", "tfs", "workitem.commented", map[string]string{
+			return consumerActionTestAPISubscription("zendesk", "createPrivateComment", "tfs", "workitem.commented", map[string]string{
 				"accountName": "my-company", "username": "agent@example.com", "businessJustification": "why",
 			}), nil
 		},
@@ -447,16 +447,16 @@ func TestUnitZendeskCreatePrivateComment_Create_SendsTheConsumerInputsAndKeepsTh
 	resp := sh11Create(t, f, plan)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "my-company", caStr(t, resp.State, "account_name").ValueString())
-	assert.Equal(t, "agent@example.com", caStr(t, resp.State, "username").ValueString())
-	assert.Equal(t, "tok-1", caStr(t, resp.State, "api_token").ValueString())
-	assert.Equal(t, "why", caStr(t, resp.State, "business_justification").ValueString())
+	assert.Equal(t, "my-company", consumerActionTestStr(t, resp.State, "account_name").ValueString())
+	assert.Equal(t, "agent@example.com", consumerActionTestStr(t, resp.State, "username").ValueString())
+	assert.Equal(t, "tok-1", consumerActionTestStr(t, resp.State, "api_token").ValueString())
+	assert.Equal(t, "why", consumerActionTestStr(t, resp.State, "business_justification").ValueString())
 }
 
 func TestUnitZendeskCreatePrivateComment_Update_BuildsStateFromTheWriteResponseNotAStaleRead(t *testing.T) {
-	f := newCAFixture(t, NewServicehookZendeskCreatePrivateCommentResource)
-	prior := caState(t, f.r, map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("workitem.commented"),
+	f := newConsumerActionTestFixture(t, NewServicehookZendeskCreatePrivateCommentResource)
+	prior := consumerActionTestState(t, f.r, map[string]attr.Value{
+		"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("workitem.commented"),
 		"status": types.StringValue("enabled"), "resource_version": types.StringValue("1.0"),
 		"event_description": types.StringValue("d"), "action_description": types.StringValue("a"),
 		"account_name": types.StringValue("old-company"), "username": types.StringValue("old@example.com"), "api_token": types.StringValue("old"),
@@ -465,7 +465,7 @@ func TestUnitZendeskCreatePrivateComment_Update_BuildsStateFromTheWriteResponseN
 		func(_ context.Context, args servicehooks.ReplaceSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, "new-company", (*args.Subscription.ConsumerInputs)["accountName"])
 			assert.Equal(t, "new", (*args.Subscription.ConsumerInputs)["apiToken"])
-			return caAPISubscription("zendesk", "createPrivateComment", "tfs", "workitem.commented",
+			return consumerActionTestAPISubscription("zendesk", "createPrivateComment", "tfs", "workitem.commented",
 				map[string]string{"accountName": "new-company", "username": "new@example.com"}), nil
 		},
 	)
@@ -475,6 +475,6 @@ func TestUnitZendeskCreatePrivateComment_Update_BuildsStateFromTheWriteResponseN
 	resp := resource.UpdateResponse{State: prior}
 	f.r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: prior}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "new-company", caStr(t, resp.State, "account_name").ValueString())
-	assert.Equal(t, "new", caStr(t, resp.State, "api_token").ValueString())
+	assert.Equal(t, "new-company", consumerActionTestStr(t, resp.State, "account_name").ValueString())
+	assert.Equal(t, "new", consumerActionTestStr(t, resp.State, "api_token").ValueString())
 }

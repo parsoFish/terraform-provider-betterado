@@ -45,7 +45,7 @@ func TestAccServicehookZapierSendNotification_basic(t *testing.T) {
 	urlA := "https://hooks.zapier.com/hooks/standard/" + name + "/a/"
 	urlB := "https://hooks.zapier.com/hooks/standard/" + name + "/b/"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: zapierSendNotificationType,
 		node:         node,
 		consumer:     "zapier",

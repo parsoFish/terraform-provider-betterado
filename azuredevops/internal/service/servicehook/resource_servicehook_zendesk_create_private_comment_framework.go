@@ -64,7 +64,7 @@ func NewServicehookZendeskCreatePrivateCommentResource() resource.Resource {
 				Sensitive:   true,
 				Validators:  []validator.String{stringvalidator.LengthBetween(1, zendeskAPITokenMaxLength)},
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

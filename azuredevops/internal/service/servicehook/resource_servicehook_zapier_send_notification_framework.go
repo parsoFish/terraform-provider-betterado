@@ -23,10 +23,10 @@ func NewServicehookZapierSendNotificationResource() resource.Resource {
 				Description: "The URL of the Zap's webhook, to which the notification is sent.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(httpURLRegexp, "must be an absolute http or https URL"),
+					stringvalidator.RegexMatches(consumerActionHTTPURLRegexp, "must be an absolute http or https URL"),
 				},
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

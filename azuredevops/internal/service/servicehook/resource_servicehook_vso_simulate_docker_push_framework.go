@@ -13,6 +13,6 @@ func NewServicehookVsoSimulateDockerPushResource() resource.Resource {
 		ActionID:    "simulateDockerPush",
 		Description: "Manages a service hooks subscription that simulates a Docker Hub image push. The action is served by the release host.",
 		EventTypes:  []string{"dockerhub.push"},
-		Inputs:      []consumerActionInput{businessJustificationInput()},
+		Inputs:      []consumerActionInput{consumerActionBusinessJustificationInput()},
 	})
 }

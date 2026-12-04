@@ -18,8 +18,8 @@ var workplaceMessagingAppsHTTPHeadersRegexp = regexp.MustCompile(`^([^:\s]+:.*\n
 // request. The action supports every event type of every publisher.
 func NewServicehookWorkplaceMessagingAppsHTTPRequestResource() resource.Resource {
 	basicAuth := []validator.String{
-		stringvalidator.LengthBetween(1, basicAuthMaxLength),
-		stringvalidator.RegexMatches(noWhitespaceRegexp, "must not contain whitespace"),
+		stringvalidator.LengthBetween(1, consumerActionBasicAuthMaxLength),
+		stringvalidator.RegexMatches(consumerActionNoWhitespaceRegexp, "must not contain whitespace"),
 	}
 	return newConsumerActionResource(consumerActionSpec{
 		TypeSuffix:  "workplace_messaging_apps_http_request",
@@ -33,7 +33,7 @@ func NewServicehookWorkplaceMessagingAppsHTTPRequestResource() resource.Resource
 				Description: "The URL to which an HTTP POST will be sent.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(httpURLRegexp, "must be an absolute http or https URL"),
+					stringvalidator.RegexMatches(consumerActionHTTPURLRegexp, "must be an absolute http or https URL"),
 				},
 			},
 			{
@@ -57,7 +57,7 @@ func NewServicehookWorkplaceMessagingAppsHTTPRequestResource() resource.Resource
 					stringvalidator.RegexMatches(workplaceMessagingAppsHTTPHeadersRegexp, "must be one `name:value` header per line, a name having no whitespace or colon"),
 				},
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

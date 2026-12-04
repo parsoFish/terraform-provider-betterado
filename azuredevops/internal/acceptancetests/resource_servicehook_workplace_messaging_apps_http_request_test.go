@@ -50,7 +50,7 @@ func TestAccServicehookWorkplaceMessagingAppsHttpRequest_basic(t *testing.T) {
 	headersA := "X-Trace: " + name
 	headersB := "X-Trace: " + name + "\nX-Other: second"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: workplaceMessagingAppsHTTPRequestType,
 		node:         node,
 		consumer:     "workplaceMessagingApps",
