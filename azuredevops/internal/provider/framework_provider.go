@@ -521,6 +521,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		core.NewProjectsDataSource,
 		core.NewProjectTagsDataSource,
 		core.NewProjectPropertiesDataSource,
+		core.NewProjectsPropertiesDataSource,
 		core.NewProjectSettingsDataSource,
 		core.NewProjectCollectionDataSource,
 		core.NewProjectCollectionsDataSource,

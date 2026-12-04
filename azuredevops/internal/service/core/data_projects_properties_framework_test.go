@@ -22,18 +22,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// projectPropertiesFakeClient records every request and answers from a function.
-type projectPropertiesFakeClient struct {
+// projectsPropertiesFakeClient records every request and answers from a function.
+type projectsPropertiesFakeClient struct {
 	calls   []projectproperties.GetProjectsPropertiesArgs
 	respond func(args projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error)
 }
 
-func (f *projectPropertiesFakeClient) GetProjectsProperties(_ context.Context, args *projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
+func (f *projectsPropertiesFakeClient) GetProjectsProperties(_ context.Context, args *projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
 	f.calls = append(f.calls, *args)
 	return f.respond(*args)
 }
 
-func projectPropertiesEntry(id uuid.UUID, kv map[string]interface{}) core.ProjectProperties {
+func projectsPropertiesEntry(id uuid.UUID, kv map[string]interface{}) core.ProjectProperties {
 	props := make([]core.ProjectProperty, 0, len(kv))
 	for k, v := range kv {
 		props = append(props, core.ProjectProperty{Name: converter.String(k), Value: v})
@@ -41,10 +41,10 @@ func projectPropertiesEntry(id uuid.UUID, kv map[string]interface{}) core.Projec
 	return core.ProjectProperties{ProjectId: &id, Properties: &props}
 }
 
-func projectPropertiesRead(t *testing.T, fake *projectPropertiesFakeClient, ids []string, keys []string) *datasource.ReadResponse {
+func projectsPropertiesRead(t *testing.T, fake *projectsPropertiesFakeClient, ids []string, keys []string) *datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()
-	ds := &ProjectPropertiesDataSource{client: &client.AggregatedClient{ProjectPropertiesClient: fake, Ctx: ctx}}
+	ds := &ProjectsPropertiesDataSource{client: &client.AggregatedClient{ProjectPropertiesClient: fake, Ctx: ctx}}
 
 	var schemaResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &schemaResp)
@@ -73,7 +73,7 @@ func projectPropertiesRead(t *testing.T, fake *projectPropertiesFakeClient, ids 
 	return resp
 }
 
-func projectPropertiesOf(t *testing.T, resp *datasource.ReadResponse, id string) map[string]string {
+func projectsPropertiesOf(t *testing.T, resp *datasource.ReadResponse, id string) map[string]string {
 	t.Helper()
 	var props types.Map
 	diags := resp.State.GetAttribute(context.Background(), path.Root("projects").AtMapKey(id).AtName("properties"), &props)
@@ -85,18 +85,18 @@ func projectPropertiesOf(t *testing.T, resp *datasource.ReadResponse, id string)
 
 func TestProjectPropertiesDataSource_Read_ReturnsPropertiesByProjectID(t *testing.T) {
 	other := uuid.MustParse("55555555-5555-5555-5555-555555555555")
-	fake := &projectPropertiesFakeClient{respond: func(_ projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
+	fake := &projectsPropertiesFakeClient{respond: func(_ projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
 		return &[]core.ProjectProperties{
-			projectPropertiesEntry(testProjectID, map[string]interface{}{"System.Foo": "1", "Team.Count": float64(3), "Team.Null": nil}),
-			projectPropertiesEntry(other, nil),
+			projectsPropertiesEntry(testProjectID, map[string]interface{}{"System.Foo": "1", "Team.Count": float64(3), "Team.Null": nil}),
+			projectsPropertiesEntry(other, nil),
 		}, nil
 	}}
 
-	resp := projectPropertiesRead(t, fake, []string{other.String(), testProjectID.String()}, []string{"System.*"})
+	resp := projectsPropertiesRead(t, fake, []string{other.String(), testProjectID.String()}, []string{"System.*"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
-	assert.Equal(t, map[string]string{"System.Foo": "1", "Team.Count": "3", "Team.Null": ""}, projectPropertiesOf(t, resp, testProjectID.String()))
-	assert.Empty(t, projectPropertiesOf(t, resp, other.String()), "a project without properties has an empty map")
+	assert.Equal(t, map[string]string{"System.Foo": "1", "Team.Count": "3", "Team.Null": ""}, projectsPropertiesOf(t, resp, testProjectID.String()))
+	assert.Empty(t, projectsPropertiesOf(t, resp, other.String()), "a project without properties has an empty map")
 
 	require.Len(t, fake.calls, 1, "the ids are sent sorted, in one request")
 	assert.Equal(t, []uuid.UUID{testProjectID, other}, *fake.calls[0].ProjectIds)
@@ -108,49 +108,49 @@ func TestProjectPropertiesDataSource_Read_ReturnsPropertiesByProjectID(t *testin
 }
 
 func TestProjectPropertiesDataSource_Read_OmitsTheFilterWhenNoKeysAreSet(t *testing.T) {
-	fake := &projectPropertiesFakeClient{respond: func(_ projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
-		return &[]core.ProjectProperties{projectPropertiesEntry(testProjectID, map[string]interface{}{"a": "b"})}, nil
+	fake := &projectsPropertiesFakeClient{respond: func(_ projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
+		return &[]core.ProjectProperties{projectsPropertiesEntry(testProjectID, map[string]interface{}{"a": "b"})}, nil
 	}}
-	resp := projectPropertiesRead(t, fake, []string{testProjectID.String()}, nil)
+	resp := projectsPropertiesRead(t, fake, []string{testProjectID.String()}, nil)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Len(t, fake.calls, 1)
 	assert.Nil(t, fake.calls[0].Properties)
 }
 
 func TestProjectPropertiesDataSource_Read_BatchesLargeIDLists(t *testing.T) {
-	total := projectPropertiesBatchSize*2 + 1
+	total := projectsPropertiesBatchSize*2 + 1
 	ids := make([]string, 0, total)
 	for i := 0; i < total; i++ {
 		ids = append(ids, uuid.MustParse(fmt.Sprintf("00000000-0000-0000-0000-%012d", i+1)).String())
 	}
-	fake := &projectPropertiesFakeClient{respond: func(args projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
+	fake := &projectsPropertiesFakeClient{respond: func(args projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
 		out := make([]core.ProjectProperties, 0, len(*args.ProjectIds))
 		for _, id := range *args.ProjectIds {
-			out = append(out, projectPropertiesEntry(id, map[string]interface{}{"k": id.String()}))
+			out = append(out, projectsPropertiesEntry(id, map[string]interface{}{"k": id.String()}))
 		}
 		return &out, nil
 	}}
 
-	resp := projectPropertiesRead(t, fake, ids, nil)
+	resp := projectsPropertiesRead(t, fake, ids, nil)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	require.Len(t, fake.calls, 3)
-	assert.Len(t, *fake.calls[0].ProjectIds, projectPropertiesBatchSize)
+	assert.Len(t, *fake.calls[0].ProjectIds, projectsPropertiesBatchSize)
 	assert.Len(t, *fake.calls[2].ProjectIds, 1)
-	assert.Equal(t, map[string]string{"k": ids[total-1]}, projectPropertiesOf(t, resp, ids[total-1]))
+	assert.Equal(t, map[string]string{"k": ids[total-1]}, projectsPropertiesOf(t, resp, ids[total-1]))
 }
 
 func TestProjectPropertiesDataSource_Read_ReturnsTheServiceError(t *testing.T) {
-	fake := &projectPropertiesFakeClient{respond: func(_ projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
+	fake := &projectsPropertiesFakeClient{respond: func(_ projectproperties.GetProjectsPropertiesArgs) (*[]core.ProjectProperties, error) {
 		return nil, errors.New("VS800075: the project does not exist")
 	}}
-	resp := projectPropertiesRead(t, fake, []string{testProjectID.String()}, nil)
+	resp := projectsPropertiesRead(t, fake, []string{testProjectID.String()}, nil)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "VS800075")
 }
 
 func TestProjectPropertiesParseIDs(t *testing.T) {
-	ids, err := projectPropertiesParseIDs([]string{
+	ids, err := projectsPropertiesParseIDs([]string{
 		"BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
 	})
 	require.NoError(t, err)
@@ -158,12 +158,12 @@ func TestProjectPropertiesParseIDs(t *testing.T) {
 		uuid.MustParse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"), uuid.MustParse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
 	}, ids, "case-insensitive duplicates collapse and the ids are sorted")
 
-	_, err = projectPropertiesParseIDs([]string{"not-a-uuid"})
+	_, err = projectsPropertiesParseIDs([]string{"not-a-uuid"})
 	require.Error(t, err)
 }
 
 func TestProjectPropertiesDataSource_SchemaValidatesIDs(t *testing.T) {
-	ds := NewProjectPropertiesDataSource()
+	ds := NewProjectsPropertiesDataSource()
 	var schemaResp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 	require.False(t, schemaResp.Diagnostics.HasError())

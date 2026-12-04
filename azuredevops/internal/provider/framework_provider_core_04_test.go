@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestFrameworkProvider_HasProjectPropertiesDataSource asserts the bulk project
+// TestFrameworkProvider_HasProjectsPropertiesDataSource asserts the bulk project
 // properties data source is registered exactly once.
-func TestFrameworkProvider_HasProjectPropertiesDataSource(t *testing.T) {
+func TestFrameworkProvider_HasProjectsPropertiesDataSource(t *testing.T) {
 	p := frameworkprovider.NewFrameworkProvider("test")
 	prov, ok := p.(interface {
 		DataSources(context.Context) []func() datasource.DataSource
@@ -24,9 +24,9 @@ func TestFrameworkProvider_HasProjectPropertiesDataSource(t *testing.T) {
 	for _, factory := range prov.DataSources(context.Background()) {
 		var metaResp datasource.MetadataResponse
 		factory().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
-		if metaResp.TypeName == "betterado_project_properties" {
+		if metaResp.TypeName == "betterado_projects_properties" {
 			count++
 		}
 	}
-	require.Equal(t, 1, count, "betterado_project_properties must be registered once in DataSources()")
+	require.Equal(t, 1, count, "betterado_projects_properties must be registered once in DataSources()")
 }
