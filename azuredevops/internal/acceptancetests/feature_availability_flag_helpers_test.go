@@ -3,14 +3,16 @@
 package acceptancetests
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	featureavailabilityapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/featureavailability"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/profile"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
@@ -22,6 +24,10 @@ const (
 	featureAvailabilityFlagDefaultName = "Packaging.Feed.NewArtifactsWeb"
 	// featureAvailabilityFlagNameEnv overrides the flag the tests use.
 	featureAvailabilityFlagNameEnv = "AZDO_TEST_FEATURE_FLAG_NAME"
+	// featureAvailabilityFlagWriteEnv opts in to the tests that write a flag: the
+	// service refuses them unless the token's owner holds "Edit Feature Flags" on
+	// AccountScopedFeatureAvailabilityPrivileges.
+	featureAvailabilityFlagWriteEnv = "AZDO_TEST_FEATURE_FLAG_WRITE"
 )
 
 func featureAvailabilityFlagAccName() string {
@@ -63,12 +69,22 @@ func featureAvailabilityFlagAccPatch(name, email, state string) error {
 	return err
 }
 
+// featureAvailabilityFlagAccRequireWrite skips a test that writes a flag unless the
+// operator says the token may.
+func featureAvailabilityFlagAccRequireWrite(t *testing.T) {
+	t.Helper()
+	if os.Getenv(featureAvailabilityFlagWriteEnv) == "" {
+		t.Skipf("%s not set: writing a feature flag needs the Edit Feature Flags permission", featureAvailabilityFlagWriteEnv)
+	}
+}
+
 // featureAvailabilityFlagAccPrecheckHostFlag loads the flag the tests use and skips
 // the test when the flag is missing or already carries an explicit state: the test
 // could not put it back to what it was by destroying its own resource. It returns
 // the state the flag currently evaluates to.
 func featureAvailabilityFlagAccPrecheckHostFlag(t *testing.T) (name, effective string) {
 	t.Helper()
+	featureAvailabilityFlagAccRequireWrite(t)
 	name = featureAvailabilityFlagAccName()
 	flag, err := featureAvailabilityFlagAccGet(name, "")
 	if err != nil {
@@ -86,26 +102,41 @@ func featureAvailabilityFlagAccPrecheckHostFlag(t *testing.T) (name, effective s
 	return name, *flag.EffectiveState
 }
 
-// featureAvailabilityFlagAccIdentity returns the identity id and e-mail address of
-// the account the tests run as (read only), skipping when they cannot be resolved.
+// featureAvailabilityFlagAccIdentity returns the identity id and sign-in address of
+// the account the tests run as, from the organization's connection data (a GET), and
+// skips the test when they cannot be resolved.
 func featureAvailabilityFlagAccIdentity(t *testing.T) (id, email string) {
 	t.Helper()
-	clients, err := getDirectClient()
+	orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
+	req, err := http.NewRequest(http.MethodGet, orgURL+"/_apis/connectionData?api-version=7.1-preview", nil)
 	if err != nil {
-		t.Fatalf("building the Azure DevOps client: %v", err)
+		t.Fatalf("building the connection data request: %v", err)
 	}
-	me := "me"
-	details := true
-	p, err := clients.ProfileClient.GetProfile(clients.Ctx, profile.GetProfileArgs{Id: &me, Details: &details, CoreAttributes: converter.String("Email")})
-	if err != nil || p == nil || p.Id == nil || *p.Id == uuid.Nil {
+	req.SetBasicAuth("", os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN"))
+	httpClient := &http.Client{Timeout: 30 * time.Second}
+	resp, err := httpClient.Do(req)
+	if err != nil {
 		t.Skipf("cannot resolve the identity the tests run as: %v", err)
 	}
-	if p.CoreAttributes != nil {
-		if attr, ok := (*p.CoreAttributes)["Email"]; ok {
-			if s, ok := attr.Value.(string); ok {
-				email = s
-			}
-		}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Skipf("cannot resolve the identity the tests run as: connection data returned %s", resp.Status)
 	}
-	return p.Id.String(), email
+	var data struct {
+		AuthenticatedUser struct {
+			ID         string `json:"id"`
+			Properties struct {
+				Account struct {
+					Value string `json:"$value"`
+				} `json:"Account"`
+			} `json:"properties"`
+		} `json:"authenticatedUser"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+		t.Skipf("cannot decode the connection data: %v", err)
+	}
+	if _, err := uuid.Parse(data.AuthenticatedUser.ID); err != nil {
+		t.Skipf("the connection data carries no identity id: %v", err)
+	}
+	return data.AuthenticatedUser.ID, data.AuthenticatedUser.Properties.Account.Value
 }

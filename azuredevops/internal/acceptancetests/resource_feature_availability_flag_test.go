@@ -193,6 +193,7 @@ func TestAccFeatureAvailabilityFlag_userScoped(t *testing.T) {
 	if email == "" {
 		t.Skipf("%s not set", featureAvailabilityFlagUserEmailEnv)
 	}
+	featureAvailabilityFlagAccRequireWrite(t)
 	testutils.PreCheck(t, nil)
 	name := featureAvailabilityFlagAccName()
 	prior, err := featureAvailabilityFlagAccGet(name, email)
