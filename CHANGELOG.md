@@ -28,6 +28,7 @@ FEATURES:
 * **New Data Source:** `betterado_workitemtrackingprocess_rules` reads the rules, system rules included, of a work item type in a process.
 * **New Data Source:** `betterado_workitemtrackingprocess_states` reads the states, system states included, of a work item type in a process.
 * **New Data Source:** `betterado_workitemtrackingprocess_process_field` reads one field of a process's field catalogue by reference name.
+* betterado_group can be imported by descriptor.
 
 ENHANCEMENTS:
 
@@ -52,6 +53,9 @@ ENHANCEMENTS:
 * betterado_git_repository: new optional initialization settings source_overwrite, delete_service_endpoint_after_import, source_ref (limit a fork to one branch) and the TFVC import settings tfvc_path, tfvc_import_history, tfvc_import_history_duration_in_days (source_type Tfvc).
 * betterado_git_repository: plan-time validation of name (not empty, no leading or trailing whitespace), default_branch (refs/heads/ ref) and initialization.service_connection_id (UUID).
 * data.betterado_git_repository: can look a repository up by repository_id (exactly one of name and repository_id) and exposes project_name, is_in_maintenance, valid_remote_urls, parent_repository_id and parent_repository.
+* betterado_group gains member_of (parent groups joined at creation and reconciled on update; only the listed parents are managed), is_deleted, and now accepts a chosen group_id (storage key) and descriptor at creation.
+* betterado_group validates scope as a UUID, group_id as a UUID and descriptor as a well-formed group descriptor at plan time.
+* data betterado_group exposes description, mail, domain, principal_name, subject_kind and is_deleted, and finds a group by descriptor, group_id or origin_id as well as by name.
 
 BUG FIXES:
 
@@ -85,6 +89,10 @@ BUG FIXES:
 * betterado_git_repository: a configuration without an initialization block is rejected at validation instead of creating a repository and waiting ten minutes for a default branch.
 * betterado_git_repository: the write-only initialization.password is read from the configuration, so an import with username and password no longer creates a connection with an empty password.
 * betterado_git_repository: a source_url that is only known at apply time no longer fails validation with a false 'requires source_url' error.
+* removing description from a betterado_group configuration now clears it on the server instead of reading the old value back.
+* betterado_group reports a failed storage key lookup instead of silently storing a null group_id.
+* renaming or re-describing a betterado_group updates it in place (computed origin_id and mail no longer force a replacement), and the write waits until the Graph service serves the new values consistently.
+* the betterado_group and betterado_groups data sources no longer panic on a group without a domain or display name, and organisation-scope lookups find Entra and AD groups.
 
 ## 2.0.1 (2026-07-11)
 
