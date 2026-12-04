@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -167,6 +169,37 @@ func (r *gitPullRequestReviewerResource) settle(
 	}
 }
 
+// flattenReviewer copies the reviewer into the model. The reviewer routes do not report the graph
+// descriptor, so it is resolved from the identity ID, once: it does not change for an identity.
+func (r *gitPullRequestReviewerResource) flattenReviewer(
+	ctx context.Context, ref gitPullRequestReviewerRef, prev gitPullRequestReviewerModel, rv *git.IdentityRefWithVote,
+) (gitPullRequestReviewerModel, diag.Diagnostics) {
+	reported := *rv
+	switch {
+	case gitPullRequestReviewerString(reported.Descriptor) != "":
+	case !prev.Descriptor.IsNull() && !prev.Descriptor.IsUnknown() && prev.Descriptor.ValueString() != "":
+		reported.Descriptor = converter.String(prev.Descriptor.ValueString())
+	default:
+		var diags diag.Diagnostics
+		storageKey, err := uuid.Parse(ref.reviewerID)
+		if err != nil {
+			diags.AddError("Error reading pull request reviewer", fmt.Sprintf("reviewer_id %q is not a GUID: %v", ref.reviewerID, err))
+			return prev, diags
+		}
+		descriptor, err := r.clients.GraphClient.GetDescriptor(ctx, graph.GetDescriptorArgs{StorageKey: &storageKey})
+		switch {
+		case err == nil && descriptor != nil && descriptor.Value != nil:
+			reported.Descriptor = descriptor.Value
+		case err == nil, utils.ResponseWasNotFound(err):
+			// An identity with no graph subject (a legacy or deleted one) has no descriptor.
+		default:
+			diags.AddError("Error reading pull request reviewer", fmt.Sprintf("Resolving the descriptor of %s: %v", ref.reviewerID, err))
+			return prev, diags
+		}
+	}
+	return flattenGitPullRequestReviewer(prev, &reported)
+}
+
 // ---------- Create -----------------------------------------------------------
 
 func (r *gitPullRequestReviewerResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -196,7 +229,7 @@ func (r *gitPullRequestReviewerResource) Create(ctx context.Context, req resourc
 	// instead of left behind.
 	stored := plan
 	stored.ID = types.StringValue(ref.String())
-	next, diags := flattenGitPullRequestReviewer(stored, added)
+	next, diags := r.flattenReviewer(ctx, ref, stored, added)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -218,7 +251,7 @@ func (r *gitPullRequestReviewerResource) Create(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Error adding pull request reviewer", err.Error())
 		return
 	}
-	final, diags := flattenGitPullRequestReviewer(next, settled)
+	final, diags := r.flattenReviewer(ctx, ref, next, settled)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -253,7 +286,7 @@ func (r *gitPullRequestReviewerResource) Read(ctx context.Context, req resource.
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	next, diags := flattenGitPullRequestReviewer(state, rv)
+	next, diags := r.flattenReviewer(ctx, ref, state, rv)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -301,7 +334,7 @@ func (r *gitPullRequestReviewerResource) Update(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Error updating pull request reviewer", err.Error())
 		return
 	}
-	next, diags := flattenGitPullRequestReviewer(plan, settled)
+	next, diags := r.flattenReviewer(ctx, ref, plan, settled)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

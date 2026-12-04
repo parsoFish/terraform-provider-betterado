@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -39,14 +40,22 @@ func gitPullRequestReviewerTestSchema(t *testing.T) resource.SchemaResponse {
 
 func newGitPullRequestReviewerTestResource(t *testing.T) (*gitPullRequestReviewerResource, *azdosdkmocks.MockGitClient) {
 	t.Helper()
+	r, gitMock, graphMock := newGitPullRequestReviewerTestResourceWithGraph(t)
+	graphMock.EXPECT().GetDescriptor(gomock.Any(), gomock.Any()).Return(&graph.GraphDescriptorResult{Value: converter.String("aad.abc")}, nil).AnyTimes()
+	return r, gitMock
+}
+
+func newGitPullRequestReviewerTestResourceWithGraph(t *testing.T) (*gitPullRequestReviewerResource, *azdosdkmocks.MockGitClient, *azdosdkmocks.MockGraphClient) {
+	t.Helper()
 	ctrl := gomock.NewController(t)
 	gitMock := azdosdkmocks.NewMockGitClient(ctrl)
+	graphMock := azdosdkmocks.NewMockGraphClient(ctrl)
 	r, ok := NewGitPullRequestReviewerResource().(*gitPullRequestReviewerResource)
 	require.True(t, ok)
-	r.clients = &client.AggregatedClient{GitReposClient: gitMock, Ctx: context.Background()}
+	r.clients = &client.AggregatedClient{GitReposClient: gitMock, GraphClient: graphMock, Ctx: context.Background()}
 	r.pollInterval = time.Millisecond
 	r.settleTimeout = 50 * time.Millisecond
-	return r, gitMock
+	return r, gitMock, graphMock
 }
 
 // gitPullRequestReviewerTestModel is a model as the plan or the state holds it.
@@ -102,7 +111,6 @@ func gitPullRequestReviewerAPI(flags gitPullRequestReviewerFlags) *git.IdentityR
 	return &git.IdentityRefWithVote{
 		Id:                converter.String(gitPullRequestReviewerTestIdentity),
 		DisplayName:       converter.String("Reviewer"),
-		Descriptor:        converter.String("aad.abc"),
 		IsRequired:        converter.Bool(flags.isRequired),
 		IsFlagged:         converter.Bool(flags.isFlagged),
 		HasDeclined:       converter.Bool(flags.hasDeclined),
@@ -182,6 +190,7 @@ func TestImportState_gitPullRequestReviewerSetsTheAddressingAttributes(t *testin
 
 func TestFlattenGitPullRequestReviewer_carriesEveryServerField(t *testing.T) {
 	api := gitPullRequestReviewerAPI(gitPullRequestReviewerFlags{isRequired: true, isFlagged: true, hasDeclined: true})
+	api.Descriptor = converter.String("aad.abc")
 	api.Vote = converter.Int(-5)
 	api.IsDeletedInOrigin = converter.Bool(true)
 	api.VotedFor = &[]git.IdentityRefWithVote{{
@@ -455,4 +464,56 @@ func TestDelete_gitPullRequestReviewer(t *testing.T) {
 			assert.Equal(t, tc.wantErr, resp.Diagnostics.HasError())
 		})
 	}
+}
+
+// The reviewer routes report no descriptor: it is resolved from the identity ID once and then kept.
+func TestFlattenReviewer_gitPullRequestReviewerDescriptor(t *testing.T) {
+	ctx := context.Background()
+	ref := gitPullRequestReviewerTestRef()
+	api := func() *git.IdentityRefWithVote { return gitPullRequestReviewerAPI(gitPullRequestReviewerFlags{}) }
+
+	t.Run("resolved from the identity ID", func(t *testing.T) {
+		r, _, graphMock := newGitPullRequestReviewerTestResourceWithGraph(t)
+		graphMock.EXPECT().GetDescriptor(gomock.Any(), gomock.Any()).DoAndReturn(
+			func(_ context.Context, args graph.GetDescriptorArgs) (*graph.GraphDescriptorResult, error) {
+				assert.Equal(t, gitPullRequestReviewerTestIdentity, args.StorageKey.String())
+				return &graph.GraphDescriptorResult{Value: converter.String("msa.xyz")}, nil
+			},
+		)
+		got, diags := r.flattenReviewer(ctx, ref, gitPullRequestReviewerModel{Descriptor: types.StringUnknown()}, api())
+		require.False(t, diags.HasError())
+		assert.Equal(t, "msa.xyz", got.Descriptor.ValueString())
+	})
+
+	t.Run("kept from the state without another call", func(t *testing.T) {
+		r, _, _ := newGitPullRequestReviewerTestResourceWithGraph(t)
+		got, diags := r.flattenReviewer(ctx, ref, gitPullRequestReviewerModel{Descriptor: types.StringValue("kept")}, api())
+		require.False(t, diags.HasError())
+		assert.Equal(t, "kept", got.Descriptor.ValueString())
+	})
+
+	t.Run("reported by the service wins", func(t *testing.T) {
+		r, _, _ := newGitPullRequestReviewerTestResourceWithGraph(t)
+		rv := api()
+		rv.Descriptor = converter.String("reported")
+		got, diags := r.flattenReviewer(ctx, ref, gitPullRequestReviewerModel{Descriptor: types.StringValue("old")}, rv)
+		require.False(t, diags.HasError())
+		assert.Equal(t, "reported", got.Descriptor.ValueString())
+	})
+
+	t.Run("an identity without a graph subject has no descriptor", func(t *testing.T) {
+		r, _, graphMock := newGitPullRequestReviewerTestResourceWithGraph(t)
+		graphMock.EXPECT().GetDescriptor(gomock.Any(), gomock.Any()).Return(nil, gitPullRequestReviewerStatus(http.StatusNotFound))
+		got, diags := r.flattenReviewer(ctx, ref, gitPullRequestReviewerModel{Descriptor: types.StringUnknown()}, api())
+		require.False(t, diags.HasError())
+		assert.Equal(t, "", got.Descriptor.ValueString())
+		assert.False(t, got.Descriptor.IsNull())
+	})
+
+	t.Run("another error is returned", func(t *testing.T) {
+		r, _, graphMock := newGitPullRequestReviewerTestResourceWithGraph(t)
+		graphMock.EXPECT().GetDescriptor(gomock.Any(), gomock.Any()).Return(nil, gitPullRequestReviewerStatus(http.StatusInternalServerError))
+		_, diags := r.flattenReviewer(ctx, ref, gitPullRequestReviewerModel{Descriptor: types.StringUnknown()}, api())
+		assert.True(t, diags.HasError())
+	})
 }
