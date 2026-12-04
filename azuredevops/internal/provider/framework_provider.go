@@ -13,6 +13,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/accounts"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/approvalsandchecks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/core"
@@ -21,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/extensionmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/featuremanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/feed"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/filecontainer"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/identity"
@@ -41,6 +43,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicehook"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/testplan"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tokenrevocation"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/wiki"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtrackingprocess"
@@ -382,6 +385,9 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		wiki.NewWikiResource,
 		wiki.NewWikiPageResource,
 		wiki.NewWikiAttachmentResource,
+		advancedsecurity.NewOrganizationEnablementResource,
+		advancedsecurity.NewProjectEnablementResource,
+		advancedsecurity.NewRepositoryEnablementResource,
 		serviceendpoint.NewServiceEndpointArgoCDResource,
 		serviceendpoint.NewServiceEndpointArtifactoryResource,
 		serviceendpoint.NewServiceEndpointAppCenterResource,
@@ -834,5 +840,11 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		extensionmanagement.NewExtensionsDataSource,
 		extensionmanagement.NewExtensionStatesDataSource,
 		extensionmanagement.NewExtensionScopesDataSource,
+		advancedsecurity.NewOrganizationEnablementDataSource,
+		advancedsecurity.NewProjectEnablementDataSource,
+		advancedsecurity.NewRepositoryEnablementDataSource,
+		filecontainer.NewFileContainersDataSource,
+		filecontainer.NewFileContainerItemsDataSource,
+		tokenrevocation.NewTokenRevocationRulesDataSource,
 	}
 }
