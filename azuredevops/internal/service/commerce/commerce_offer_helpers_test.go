@@ -84,7 +84,7 @@ func commerceOfferTestMeter(name string) commerce.OfferMeter {
 	platform := uuid.MustParse("daf52501-330a-4a7a-a88a-cf85ed40988f")
 	trial, grace := byte(30), byte(7)
 	renewal := commerce.MeterRenewalFrequecy("monthly")
-	billingMode := commerce.ResourceBillingMode("committment")
+	billingMode := commerce.ResourceBillingMode("committment") //nolint:misspell // the API spells it so
 	category := commerce.MeterCategory("extension")
 	scope := commerce.OfferScope("account")
 	billingState := commerce.MeterBillingState("paid")
@@ -177,7 +177,7 @@ func commerceOfferTestAssertMeter(t *testing.T, name string, m commerceOfferMete
 	require.Equal("ms.feed", m.GalleryID.ValueString())
 	require.Equal(name, m.Name.ValueString())
 	require.Equal("monthly", m.RenewalFrequency.ValueString())
-	require.Equal("committment", m.BillingMode.ValueString())
+	require.Equal("committment", m.BillingMode.ValueString()) //nolint:misspell // the API spells it so
 	require.Equal("extension", m.Category.ValueString())
 	require.Equal("account", m.OfferScope.ValueString())
 	require.Equal("paid", m.BillingState.ValueString())

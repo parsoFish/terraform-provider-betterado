@@ -18,14 +18,23 @@ const commerceReadsLocationsBody = `{"count":3,"value":[
 {"id":"e8135f49-a1dc-4135-80f4-120bbfc2acf0","area":"Commerce","resourceName":"CommercePackage","routeTemplate":"_apis/{area}/{resource}/{resourceName}","resourceVersion":1,"minVersion":"3.0","maxVersion":"7.2","releasedVersion":"0.0"},
 {"id":"afb09d56-7740-4eb0-867f-792021fab7c9","area":"Commerce","resourceName":"Meters","routeTemplate":"_apis/{area}/{resource}/{resourceName}","resourceVersion":1,"minVersion":"1.0","maxVersion":"7.2","releasedVersion":"0.0"}]}`
 
+//nolint:misspell // the API spells billingMode "committment"
 const commerceReadsMeterJSON = `{"meterId":1,"platformMeterId":"daf52501-330a-4a7a-a88a-cf85ed40988f","galleryId":"ms.vss-vstsuser","name":"StandardLicense","renewalFrequency":"monthly","billingMode":"committment","category":"legacy","offerScope":"account","billingState":"paid","status":"active","unit":"Seat","assignmentModel":"explicit","billingStartDate":"2000-01-01T00:00:00Z","trialDays":0,"previewGraceDays":0,"includedQuantity":5,"currentQuantity":5,"committedQuantity":5,"maximumQuantity":50000,"absoluteMaximumQuantity":2147483647,"trialCycles":0,"autoAssignOnAccess":false,"billingEntity":"selfManaged","minimumRequiredAccessLevel":"express","includedInLicenseLevel":"none","fixedQuantityPlans":null,"isFirstParty":true}`
+
+// commerceReadsWrite writes a fixture body, failing the test when the write fails.
+func commerceReadsWrite(t *testing.T, w http.ResponseWriter, body string) {
+	t.Helper()
+	if _, err := w.Write([]byte(body)); err != nil {
+		t.Errorf("writing the fixture response: %v", err)
+	}
+}
 
 func commerceReadsTestClient(t *testing.T, handler func(w http.ResponseWriter, r *http.Request)) Client {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodOptions {
-			_, _ = w.Write([]byte(commerceReadsLocationsBody))
+			commerceReadsWrite(t, w, commerceReadsLocationsBody)
 			return
 		}
 		handler(w, r)
@@ -41,7 +50,7 @@ func TestCommerceReads_GetCommercePackage(t *testing.T) {
 	var gotPath string
 	c := commerceReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		_, _ = w.Write([]byte(`{"offerMeters":[` + commerceReadsMeterJSON + `],"offerSubscriptions":[{"offerMeter":` + commerceReadsMeterJSON + `,"renewalGroup":"monthly","committedQuantity":5,"includedQuantity":5,"maximumQuantity":10005,"isUseable":true,"resetDate":"2027-01-01T00:00:00Z","trialExpiryDate":null}],"configuration":{"key":"value"}}`))
+		commerceReadsWrite(t, w, `{"offerMeters":[`+commerceReadsMeterJSON+`],"offerSubscriptions":[{"offerMeter":`+commerceReadsMeterJSON+`,"renewalGroup":"monthly","committedQuantity":5,"includedQuantity":5,"maximumQuantity":10005,"isUseable":true,"resetDate":"2027-01-01T00:00:00Z","trialExpiryDate":null}],"configuration":{"key":"value"}}`)
 	})
 	got, err := c.GetCommercePackage(context.Background())
 	require.NoError(t, err)
@@ -58,7 +67,7 @@ func TestCommerceReads_GetMeter(t *testing.T) {
 	var gotPath string
 	c := commerceReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		_, _ = w.Write([]byte(`{"name":"Build","committedQuantity":0,"disabledResourceActionLink":null,"disabledReason":"none","includedQuantity":1800,"isUseable":true,"isPaidBillingEnabled":false,"maximumQuantity":50000,"resetDate":"2027-01-01T00:00:00Z"}`))
+		commerceReadsWrite(t, w, `{"name":"Build","committedQuantity":0,"disabledResourceActionLink":null,"disabledReason":"none","includedQuantity":1800,"isUseable":true,"isPaidBillingEnabled":false,"maximumQuantity":50000,"resetDate":"2027-01-01T00:00:00Z"}`)
 	})
 	got, err := c.GetMeter(context.Background(), GetMeterArgs{ResourceName: commerceReadsStr("Build")})
 	require.NoError(t, err)
@@ -73,7 +82,7 @@ func TestCommerceReads_ListMeters(t *testing.T) {
 	var gotPath string
 	c := commerceReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		_, _ = w.Write([]byte(`{"count":1,"value":[` + commerceReadsMeterJSON + `]}`))
+		commerceReadsWrite(t, w, `{"count":1,"value":[`+commerceReadsMeterJSON+`]}`)
 	})
 	got, err := c.ListMeters(context.Background())
 	require.NoError(t, err)
@@ -86,7 +95,7 @@ func TestCommerceReads_GetOfferSubscription(t *testing.T) {
 	var gotPath string
 	c := commerceReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		_, _ = w.Write([]byte(`{"offerMeter":` + commerceReadsMeterJSON + `,"committedQuantity":3,"includedQuantity":5,"maximumQuantity":9,"trialExpiryDate":"2026-12-31T00:00:00Z"}`))
+		commerceReadsWrite(t, w, `{"offerMeter":`+commerceReadsMeterJSON+`,"committedQuantity":3,"includedQuantity":5,"maximumQuantity":9,"trialExpiryDate":"2026-12-31T00:00:00Z"}`)
 	})
 	got, err := c.GetOfferSubscription(context.Background(), GetOfferSubscriptionArgs{ResourceName: commerceReadsStr("Build")})
 	require.NoError(t, err)
@@ -106,9 +115,20 @@ func TestCommerceReads_ResourceNameIsRequired(t *testing.T) {
 func TestCommerceReads_DeprecatedRouteErrorIsReturned(t *testing.T) {
 	c := commerceReadsTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"message":"Deprecated SPS API"}`))
+		commerceReadsWrite(t, w, `{"message":"Deprecated SPS API"}`)
 	})
 	_, err := c.GetOfferSubscription(context.Background(), GetOfferSubscriptionArgs{ResourceName: commerceReadsStr("Build")})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Deprecated SPS API")
+}
+
+func TestCommerceReads_ResourceNameIsEscapedInThePath(t *testing.T) {
+	var gotPath string
+	c := commerceReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.EscapedPath()
+		commerceReadsWrite(t, w, `{"name":"x"}`)
+	})
+	_, err := c.GetMeter(context.Background(), GetMeterArgs{ResourceName: commerceReadsStr("a/b c")})
+	require.NoError(t, err)
+	assert.Equal(t, "/_apis/Commerce/Meters/a%2Fb%20c", gotPath)
 }

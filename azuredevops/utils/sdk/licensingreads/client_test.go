@@ -23,12 +23,20 @@ const licensingReadsLocationsBody = `{"count":4,"value":[
 const licensingReadsEntitlementBody = `{"license":"Account-Express","accountId":"11111111-1111-1111-1111-111111111111","userId":"22222222-2222-2222-2222-222222222222","user":{"displayName":"Jane Doe","url":"https://example.invalid/self","id":"22222222-2222-2222-2222-222222222222","uniqueName":"jane@fabrikam.example","imageUrl":"https://example.invalid/avatar","descriptor":"aad.abc"},"assignmentSource":"unknown","origin":"none","status":"active","assignmentDate":"2024-06-19T08:45:14.4587724+00:00","lastAccessedDate":"2026-12-04T15:07:20.82178+00:00","dateCreated":"2024-06-19T08:45:13.9900224+00:00","lastUpdated":"2024-06-19T08:45:14.4587724+00:00","externalLastSyncDate":"0001-01-01T00:00:00+00:00","rights":{"level":"express","reason":""}}`
 
 // licensingReadsTestClient serves the fixture routes and records every GET url.
+// licensingReadsWrite writes a fixture body, failing the test when the write fails.
+func licensingReadsWrite(t *testing.T, w http.ResponseWriter, body string) {
+	t.Helper()
+	if _, err := w.Write([]byte(body)); err != nil {
+		t.Errorf("writing the fixture response: %v", err)
+	}
+}
+
 func licensingReadsTestClient(t *testing.T, handler func(w http.ResponseWriter, r *http.Request)) Client {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodOptions {
-			_, _ = w.Write([]byte(licensingReadsLocationsBody))
+			licensingReadsWrite(t, w, licensingReadsLocationsBody)
 			return
 		}
 		handler(w, r)
@@ -42,7 +50,7 @@ func TestLicensingReads_GetAccountEntitlement(t *testing.T) {
 	var gotPath string
 	c := licensingReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		_, _ = w.Write([]byte(licensingReadsEntitlementBody))
+		licensingReadsWrite(t, w, licensingReadsEntitlementBody)
 	})
 	id := uuid.MustParse("22222222-2222-2222-2222-222222222222")
 	got, err := c.GetAccountEntitlement(context.Background(), GetAccountEntitlementArgs{UserId: &id})
@@ -66,7 +74,7 @@ func TestLicensingReads_GetMyAccountEntitlement(t *testing.T) {
 	var gotPath string
 	c := licensingReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
-		_, _ = w.Write([]byte(licensingReadsEntitlementBody))
+		licensingReadsWrite(t, w, licensingReadsEntitlementBody)
 	})
 	got, err := c.GetMyAccountEntitlement(context.Background())
 	require.NoError(t, err)
@@ -78,7 +86,7 @@ func TestLicensingReads_ListAccountEntitlementsSendsPaging(t *testing.T) {
 	var gotPath, gotQuery string
 	c := licensingReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotQuery = r.URL.Path, r.URL.Query().Encode()
-		_, _ = w.Write([]byte(`{"count":2,"value":[` + licensingReadsEntitlementBody + `,` + licensingReadsEntitlementBody + `]}`))
+		licensingReadsWrite(t, w, `{"count":2,"value":[`+licensingReadsEntitlementBody+`,`+licensingReadsEntitlementBody+`]}`)
 	})
 	top, skip := 2, 4
 	got, err := c.ListAccountEntitlements(context.Background(), ListAccountEntitlementsArgs{Top: &top, Skip: &skip})
@@ -94,7 +102,7 @@ func TestLicensingReads_SearchAccountEntitlementsSendsFilterAndToken(t *testing.
 	var gotQuery map[string][]string
 	c := licensingReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath, gotQuery = r.URL.Path, r.URL.Query()
-		_, _ = w.Write([]byte(`{"continuationToken":"next","accountEntitlements":[` + licensingReadsEntitlementBody + `]}`))
+		licensingReadsWrite(t, w, `{"continuationToken":"next","accountEntitlements":[`+licensingReadsEntitlementBody+`]}`)
 	})
 	filter, token := "name eq 'jane'", "tok"
 	got, err := c.SearchAccountEntitlements(context.Background(), SearchAccountEntitlementsArgs{Filter: &filter, ContinuationToken: &token})
@@ -110,7 +118,7 @@ func TestLicensingReads_SearchAccountEntitlementsSendsFilterAndToken(t *testing.
 func TestLicensingReads_ErrorStatusIsReturned(t *testing.T) {
 	c := licensingReadsTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"message":"Invalid filter"}`))
+		licensingReadsWrite(t, w, `{"message":"Invalid filter"}`)
 	})
 	_, err := c.SearchAccountEntitlements(context.Background(), SearchAccountEntitlementsArgs{})
 	require.Error(t, err)
