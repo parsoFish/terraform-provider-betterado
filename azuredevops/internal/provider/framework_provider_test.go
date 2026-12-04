@@ -521,3 +521,38 @@ func TestFrameworkConfigure_NoCredential(t *testing.T) {
 	require.Contains(t, errs[0], "credential",
 		"error summary must reference available auth methods (got: %q)", errs[0])
 }
+
+func TestFrameworkProvider_HasWikiResourceAndDataSource(t *testing.T) {
+	p := frameworkprovider.NewFrameworkProvider("test")
+	ctx := context.Background()
+
+	resources, ok := p.(interface {
+		Resources(context.Context) []func() resource.Resource
+	})
+	require.True(t, ok, "framework provider must implement Resources()")
+	foundResource := false
+	for _, factory := range resources.Resources(ctx) {
+		var metaResp resource.MetadataResponse
+		factory().Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
+		if metaResp.TypeName == "betterado_wiki" {
+			foundResource = true
+			break
+		}
+	}
+	require.True(t, foundResource, "framework provider must register the betterado_wiki resource")
+
+	dataSources, ok := p.(interface {
+		DataSources(context.Context) []func() datasource.DataSource
+	})
+	require.True(t, ok, "framework provider must implement DataSources()")
+	foundDataSource := false
+	for _, factory := range dataSources.DataSources(ctx) {
+		var metaResp datasource.MetadataResponse
+		factory().Metadata(ctx, datasource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
+		if metaResp.TypeName == "betterado_wiki" {
+			foundDataSource = true
+			break
+		}
+	}
+	require.True(t, foundDataSource, "framework provider must register the betterado_wiki data source")
+}
