@@ -66,6 +66,8 @@ func TestAccServicehookSlackPostMessageToChannel_basic(t *testing.T) {
 		serviceA:   map[string]string{"url": urlA, "businessJustification": "first " + name},
 		serviceB:   map[string]string{"url": urlB, "businessJustification": "second " + name},
 		importKeys: []string{"url"},
+		// The service describes the Slack action with nothing.
+		noActionDescription: true,
 	}.run(t)
 }
 

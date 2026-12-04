@@ -171,6 +171,18 @@ type consumerActionTest struct {
 	serviceB     map[string]string
 	importKeys   []string
 	importIgnore []string
+	// noActionDescription is set for an action the service gives no description
+	// of: the attribute is then null, not set.
+	noActionDescription bool
+}
+
+// actionDescriptionCheck asserts that action_description is set, or that it is
+// absent for an action the service describes with nothing.
+func (c consumerActionTest) actionDescriptionCheck() resource.TestCheckFunc {
+	if c.noActionDescription {
+		return resource.TestCheckNoResourceAttr(c.node, "action_description")
+	}
+	return resource.TestCheckResourceAttrSet(c.node, "action_description")
 }
 
 func (c consumerActionTest) run(t *testing.T) {
@@ -187,7 +199,7 @@ func (c consumerActionTest) run(t *testing.T) {
 					resource.TestCheckResourceAttr(c.node, "event_type", c.eventType),
 					resource.TestCheckResourceAttr(c.node, "status", "enabled"),
 					resource.TestCheckResourceAttrSet(c.node, "event_description"),
-					resource.TestCheckResourceAttrSet(c.node, "action_description"),
+					c.actionDescriptionCheck(),
 					checkConsumerActionOnService(c.node, c.consumer, c.action, c.eventType, servicehooks.SubscriptionStatusValues.Enabled, c.serviceA),
 					captureConsumerActionEvidence(c.evidence, c.node),
 				)...),
