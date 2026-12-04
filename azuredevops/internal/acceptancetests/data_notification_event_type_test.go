@@ -57,6 +57,12 @@ func TestAccNotificationEventTypeDataSource_basic(t *testing.T) {
 					checkNotificationEventTypeMatchesAPI(workItem, notificationEventTypeWorkItem, true),
 					checkNotificationEventTypeMatchesAPI(build, notificationEventTypeBuild, false),
 					resource.TestCheckResourceAttr(build, "id", notificationEventTypeBuild),
+					resource.TestCheckResourceAttrSet(build, "fields.ms.vss-build.build-reason-event-field.id"),
+					resource.TestCheckResourceAttr(build, "fields.ms.vss-build.build-reason-event-field.name", "Build reason"),
+					resource.TestCheckResourceAttr(build, "fields.ms.vss-build.build-reason-event-field.field_type.operators.0.id", "equalTo"),
+					resource.TestCheckResourceAttr(build, "fields.ms.vss-build.build-reason-event-field.field_type.value.end_point", "_apis/build/buildreasons"),
+					resource.TestCheckResourceAttr(build, "fields.ms.vss-build.status-event-field.field_type.value.data_source.0.value", "Succeeded"),
+					resource.TestCheckResourceAttr(build, "fields.ms.vss-build.status-event-field.field_type.value.data_source.0.display_value", "Succeeded"),
 				),
 			},
 			{
@@ -169,6 +175,9 @@ func checkNotificationEventTypeMatchesAPI(tfNode, eventType string, capture bool
 		fieldCount := 0
 		if et.Fields != nil {
 			fieldCount = len(*et.Fields)
+			for key, f := range *et.Fields {
+				addNotificationEventTypeFieldExpectations(want, "fields."+key, f)
+			}
 		}
 		want["fields.%"] = strconv.Itoa(fieldCount)
 
@@ -178,5 +187,50 @@ func checkNotificationEventTypeMatchesAPI(tfNode, eventType string, capture bool
 			}
 		}
 		return nil
+	}
+}
+
+// addNotificationEventTypeFieldExpectations records the state attributes one
+// API field must produce under prefix.
+func addNotificationEventTypeFieldExpectations(want map[string]string, prefix string, f notificationapi.NotificationEventField) {
+	put := func(key string, v *string) {
+		if v != nil {
+			want[prefix+"."+key] = *v
+		}
+	}
+	put("id", f.Id)
+	put("name", f.Name)
+	put("path", f.Path)
+	if f.SupportedScopes != nil {
+		want[prefix+".supported_scopes.#"] = strconv.Itoa(len(*f.SupportedScopes))
+	}
+	ft := f.FieldType
+	if ft == nil {
+		return
+	}
+	put("field_type.id", ft.Id)
+	if ft.SubscriptionFieldType != nil {
+		want[prefix+".field_type.subscription_field_type"] = string(*ft.SubscriptionFieldType)
+	}
+	if ft.Operators != nil {
+		want[prefix+".field_type.operators.#"] = strconv.Itoa(len(*ft.Operators))
+		for i, op := range *ft.Operators {
+			put(fmt.Sprintf("field_type.operators.%d.id", i), op.Id)
+			put(fmt.Sprintf("field_type.operators.%d.display_name", i), op.DisplayName)
+		}
+	}
+	if ft.OperatorConstraints != nil {
+		want[prefix+".field_type.operator_constraints.#"] = strconv.Itoa(len(*ft.OperatorConstraints))
+	}
+	if v := ft.Value; v != nil {
+		put("field_type.value.end_point", v.EndPoint)
+		put("field_type.value.result_template", v.ResultTemplate)
+		if v.DataSource != nil {
+			want[prefix+".field_type.value.data_source.#"] = strconv.Itoa(len(*v.DataSource))
+			for i, iv := range *v.DataSource {
+				put(fmt.Sprintf("field_type.value.data_source.%d.value", i), iv.Value)
+				put(fmt.Sprintf("field_type.value.data_source.%d.display_value", i), iv.DisplayValue)
+			}
+		}
 	}
 }

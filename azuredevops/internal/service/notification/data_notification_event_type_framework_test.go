@@ -4,6 +4,7 @@ package notification
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -268,4 +269,21 @@ func TestNotificationEventTypeRead_NilResponseIsAnError(t *testing.T) {
 	})
 	ds.Read(context.Background(), req, resp)
 	require.True(t, resp.Diagnostics.HasError())
+}
+
+// The live service sends subscriptionFieldType as an enum number (always 0 on
+// every field of every event type), while the API spec documents a name.
+// Decoding must accept both, or reading any event type with fields fails.
+func TestNotificationEventTypeDecode_SubscriptionFieldTypeNumberAndName(t *testing.T) {
+	body := `{"id":"e","fields":{
+	  "a":{"id":"a","fieldType":{"id":"t","subscriptionFieldType":0,"operators":[],"operatorConstraints":[],"value":{"endPoint":"x","dataSource":null,"resultTemplate":""}}},
+	  "b":{"id":"b","fieldType":{"id":"t","subscriptionFieldType":"dateTime"}},
+	  "c":{"id":"c","fieldType":{"id":"t","subscriptionFieldType":null}}}}`
+	var et notificationapi.NotificationEventType
+	require.NoError(t, json.Unmarshal([]byte(body), &et))
+
+	model := flattenNotificationEventType("e", &et)
+	assert.Equal(t, "0", model.Fields["a"].FieldType.SubscriptionFieldType.ValueString())
+	assert.Equal(t, "dateTime", model.Fields["b"].FieldType.SubscriptionFieldType.ValueString())
+	assert.True(t, model.Fields["c"].FieldType.SubscriptionFieldType.IsNull())
 }
