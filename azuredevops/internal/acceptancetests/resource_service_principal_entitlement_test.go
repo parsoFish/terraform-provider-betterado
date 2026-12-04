@@ -117,13 +117,14 @@ func TestAccServicePrincipalEntitlement_projectEntitlements(t *testing.T) {
 	}
 	tfNode := "betterado_service_principal_entitlement.service_principal"
 	ServicePrincipalId := os.Getenv("AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID")
+	teamName := testutils.GenerateResourceName()
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, &[]string{"AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID"}) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkServicePrincipalEntitlementDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclServicePrincipalEntitlementProjects(ServicePrincipalId, "projectReader"),
+				Config: hclServicePrincipalEntitlementProjects(ServicePrincipalId, "projectReader", teamName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "project_entitlements.#", "1"),
 					resource.TestCheckResourceAttrPair(tfNode, "project_entitlements.0.project_id", "data.betterado_project.project", "id"),
@@ -132,19 +133,24 @@ func TestAccServicePrincipalEntitlement_projectEntitlements(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.group_display_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.assignment_source"),
 					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.project_permission_inherited"),
-					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.team_ids.#"),
-					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.team_names.#"),
+					// The configured team is read back as the only team of the project entitlement.
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_ids.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "project_entitlements.0.team_ids.*", "betterado_team.team", "id"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_names.#", "1"),
 				),
 			},
 			{
-				Config:             hclServicePrincipalEntitlementProjects(ServicePrincipalId, "projectReader"),
+				Config:             hclServicePrincipalEntitlementProjects(ServicePrincipalId, "projectReader", teamName),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			// The project group is changed in place.
 			{
-				Config: hclServicePrincipalEntitlementProjects(ServicePrincipalId, "projectContributor"),
-				Check:  resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.group_type", "projectContributor"),
+				Config: hclServicePrincipalEntitlementProjects(ServicePrincipalId, "projectContributor", teamName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.group_type", "projectContributor"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_ids.#", "1"),
+				),
 			},
 			{
 				ResourceName:      tfNode,
@@ -317,10 +323,15 @@ resource "betterado_service_principal_entitlement" "service_principal" {
 }`, servicePrincipalId, licensingSource, msdnLicenseType)
 }
 
-func hclServicePrincipalEntitlementProjects(servicePrincipalId, groupType string) string {
+func hclServicePrincipalEntitlementProjects(servicePrincipalId, groupType, teamName string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = "betterado-standing-demo"
+}
+
+resource "betterado_team" "team" {
+  project_id = data.betterado_project.project.id
+  name       = "%s"
 }
 
 resource "betterado_service_principal_entitlement" "service_principal" {
@@ -330,7 +341,8 @@ resource "betterado_service_principal_entitlement" "service_principal" {
     {
       project_id = data.betterado_project.project.id
       group_type = "%s"
+      team_ids   = [betterado_team.team.id]
     }
   ]
-}`, servicePrincipalId, groupType)
+}`, teamName, servicePrincipalId, groupType)
 }
