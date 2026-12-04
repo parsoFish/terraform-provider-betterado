@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -79,9 +81,36 @@ func (r *StatusCheckResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Computed: true,
 				Default:  staticPolicyBool(true),
 			},
+			"is_enterprise_managed": schema.BoolAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     staticPolicyBool(false),
+				Description: "When true the policy requires the Manage Enterprise Policies permission to edit or delete.",
+			},
+			"revision": schema.Int64Attribute{
+				Computed:    true,
+				Description: "The server-assigned revision number of the policy configuration; it increases with every update.",
+			},
+			"created_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that created the policy.",
+				PlanModifiers: []planmodifier.String{
+					policyUseStateForUnknown(),
+				},
+			},
+			"created_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "The RFC 3339 timestamp at which the policy was created.",
+				PlanModifiers: []planmodifier.String{
+					policyUseStateForUnknown(),
+				},
+			},
 		},
 		Blocks: map[string]schema.Block{
 			"settings": schema.ListNestedBlock{
+				Validators: []validator.List{
+					listvalidator.SizeBetween(1, 1),
+				},
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"name": schema.StringAttribute{
@@ -145,6 +174,10 @@ func (r *StatusCheckResource) Schema(_ context.Context, _ resource.SchemaRequest
 									"match_type": schema.StringAttribute{
 										Optional: true,
 										Computed: true,
+										Default:  staticPolicyString(statusCheckMatchTypeExact),
+										Validators: []validator.String{
+											stringvalidator.OneOf(statusCheckMatchTypes...),
+										},
 									},
 								},
 							},
@@ -158,12 +191,29 @@ func (r *StatusCheckResource) Schema(_ context.Context, _ resource.SchemaRequest
 
 // ── State models ─────────────────────────────────────────────────────────────
 
+// Scope match kinds accepted by the Azure DevOps policy service.
+const (
+	statusCheckMatchTypeExact         = "Exact"
+	statusCheckMatchTypePrefix        = "Prefix"
+	statusCheckMatchTypeDefaultBranch = "DefaultBranch"
+)
+
+var statusCheckMatchTypes = []string{
+	statusCheckMatchTypeExact,
+	statusCheckMatchTypePrefix,
+	statusCheckMatchTypeDefaultBranch,
+}
+
 type statusCheckModel struct {
-	ID        types.String `tfsdk:"id"`
-	ProjectID types.String `tfsdk:"project_id"`
-	Enabled   types.Bool   `tfsdk:"enabled"`
-	Blocking  types.Bool   `tfsdk:"blocking"`
-	Settings  types.List   `tfsdk:"settings"`
+	ID                  types.String `tfsdk:"id"`
+	ProjectID           types.String `tfsdk:"project_id"`
+	Enabled             types.Bool   `tfsdk:"enabled"`
+	Blocking            types.Bool   `tfsdk:"blocking"`
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+	Settings            types.List   `tfsdk:"settings"`
 }
 
 type statusCheckSettingsModel struct {
@@ -210,8 +260,14 @@ func (r *StatusCheckResource) Create(ctx context.Context, req resource.CreateReq
 		resp.Diagnostics.AddError("Error creating branch policy status check", err.Error())
 		return
 	}
-	model.ID = types.StringValue(strconv.Itoa(*created.Id))
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating branch policy status check",
+			"the service returned no policy configuration id")
+		return
+	}
+	// State is built from the write's own response: a read issued straight
+	// after the write can still serve the previous revision.
+	resp.Diagnostics.Append(flattenStatusCheck(ctx, &model, created, projectID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -224,12 +280,30 @@ func (r *StatusCheckResource) Read(ctx context.Context, req resource.ReadRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
+	policyID, err := strconv.Atoi(model.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid policy ID", err.Error())
 		return
 	}
-	if model.ID.IsNull() || model.ID.ValueString() == "" {
+	projectID := model.ProjectID.ValueString()
+	pc, err := r.client.PolicyClient.GetPolicyConfiguration(r.client.Ctx, policy.GetPolicyConfigurationArgs{
+		Project: &projectID, ConfigurationId: &policyID,
+	})
+	if utils.ResponseWasNotFound(err) || (err == nil && pc != nil && pc.IsDeleted != nil && *pc.IsDeleted) {
 		resp.State.RemoveResource(ctx)
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading branch policy status check", err.Error())
+		return
+	}
+	if pc == nil || pc.Id == nil {
+		resp.Diagnostics.AddError("Error reading branch policy status check",
+			"the service returned no policy configuration")
+		return
+	}
+	resp.Diagnostics.Append(flattenStatusCheck(ctx, &model, pc, &projectID)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
@@ -252,14 +326,21 @@ func (r *StatusCheckResource) Update(ctx context.Context, req resource.UpdateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, err := r.client.PolicyClient.UpdatePolicyConfiguration(r.client.Ctx, policy.UpdatePolicyConfigurationArgs{
+	updated, err := r.client.PolicyClient.UpdatePolicyConfiguration(r.client.Ctx, policy.UpdatePolicyConfigurationArgs{
 		ConfigurationId: pc.Id, Configuration: pc, Project: projectID,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating branch policy status check", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &plan)...)
+	if updated == nil || updated.Id == nil {
+		resp.Diagnostics.AddError("Error updating branch policy status check",
+			"the service returned no policy configuration")
+		return
+	}
+	// State is built from the write's own response, not from a follow-up read
+	// that can still serve the previous revision.
+	resp.Diagnostics.Append(flattenStatusCheck(ctx, &plan, updated, projectID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -290,29 +371,6 @@ func (r *StatusCheckResource) ImportState(ctx context.Context, req resource.Impo
 	importPolicyState(ctx, req, resp)
 }
 
-func (r *StatusCheckResource) readIntoModel(ctx context.Context, model *statusCheckModel) diag.Diagnostics {
-	var diags diag.Diagnostics
-	policyID, err := strconv.Atoi(model.ID.ValueString())
-	if err != nil {
-		diags.AddError("Invalid policy ID", err.Error())
-		return diags
-	}
-	projectID := model.ProjectID.ValueString()
-	pc, err := r.client.PolicyClient.GetPolicyConfiguration(r.client.Ctx, policy.GetPolicyConfigurationArgs{
-		Project: &projectID, ConfigurationId: &policyID,
-	})
-	if utils.ResponseWasNotFound(err) || (pc != nil && pc.IsDeleted != nil && *pc.IsDeleted) {
-		model.ID = types.StringNull()
-		return diags
-	}
-	if err != nil {
-		diags.AddError("Error reading branch policy status check", err.Error())
-		return diags
-	}
-	diags.Append(flattenStatusCheck(ctx, model, pc, &projectID)...)
-	return diags
-}
-
 func expandStatusCheck(ctx context.Context, model *statusCheckModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	projectID := model.ProjectID.ValueString()
@@ -320,6 +378,11 @@ func expandStatusCheck(ctx context.Context, model *statusCheckModel) (*policy.Po
 	var settingsList []statusCheckSettingsModel
 	diags.Append(model.Settings.ElementsAs(ctx, &settingsList, false)...)
 	if diags.HasError() {
+		return nil, nil, diags
+	}
+	if len(settingsList) != 1 {
+		diags.AddError("Invalid settings",
+			fmt.Sprintf("exactly one settings block is required, got %d", len(settingsList)))
 		return nil, nil, diags
 	}
 	s := settingsList[0]
@@ -354,10 +417,11 @@ func expandStatusCheck(ctx context.Context, model *statusCheckModel) (*policy.Po
 	}
 
 	pc := &policy.PolicyConfiguration{
-		IsEnabled:  boolPtr(model.Enabled.ValueBool()),
-		IsBlocking: boolPtr(model.Blocking.ValueBool()),
-		Type:       &policy.PolicyTypeRef{Id: &typeID},
-		Settings:   policySettings,
+		IsEnabled:           boolPtr(model.Enabled.ValueBool()),
+		IsBlocking:          boolPtr(model.Blocking.ValueBool()),
+		IsEnterpriseManaged: boolPtr(model.IsEnterpriseManaged.ValueBool()),
+		Type:                &policy.PolicyTypeRef{Id: &typeID},
+		Settings:            policySettings,
 	}
 	if !model.ID.IsNull() && model.ID.ValueString() != "" {
 		id, err := strconv.Atoi(model.ID.ValueString())
@@ -373,7 +437,24 @@ func flattenStatusCheck(ctx context.Context, model *statusCheckModel, pc *policy
 	model.ProjectID = types.StringValue(*projectID)
 	model.Enabled = types.BoolValue(pc.IsEnabled != nil && *pc.IsEnabled)
 	model.Blocking = types.BoolValue(pc.IsBlocking != nil && *pc.IsBlocking)
+	model.IsEnterpriseManaged = types.BoolValue(pc.IsEnterpriseManaged != nil && *pc.IsEnterpriseManaged)
+	if pc.Id == nil {
+		diags.AddError("Invalid policy configuration", "the service returned a policy configuration without an id")
+		return diags
+	}
 	model.ID = types.StringValue(strconv.Itoa(*pc.Id))
+	model.Revision = types.Int64Null()
+	if pc.Revision != nil {
+		model.Revision = types.Int64Value(int64(*pc.Revision))
+	}
+	model.CreatedBy = types.StringValue("")
+	if pc.CreatedBy != nil && pc.CreatedBy.DisplayName != nil {
+		model.CreatedBy = types.StringValue(*pc.CreatedBy.DisplayName)
+	}
+	model.CreatedDate = types.StringValue("")
+	if pc.CreatedDate != nil {
+		model.CreatedDate = types.StringValue(pc.CreatedDate.Time.UTC().Format(time.RFC3339))
+	}
 
 	settingsJSON, err := json.Marshal(pc.Settings)
 	if err != nil {
@@ -394,7 +475,12 @@ func flattenStatusCheck(ctx context.Context, model *statusCheckModel, pc *policy
 	// filename_patterns
 	var patternsList types.List
 	if patternsRaw, ok := rawMap["filenamePatterns"]; ok && patternsRaw != nil {
-		patternsSlice, _ := patternsRaw.([]interface{})
+		patternsSlice, isSlice := patternsRaw.([]interface{})
+		if !isSlice {
+			diags.AddError("Unexpected policy settings",
+				fmt.Sprintf("filenamePatterns is %T, expected a list of strings", patternsRaw))
+			return diags
+		}
 		pats := make([]types.String, len(patternsSlice))
 		for i, v := range patternsSlice {
 			pats[i] = types.StringValue(stringCoerce(v))
@@ -408,7 +494,13 @@ func flattenStatusCheck(ctx context.Context, model *statusCheckModel, pc *policy
 	// applicability
 	applic := "default"
 	if v, ok := rawMap["policyApplicability"]; ok && v != nil {
-		if float64(1) == v.(float64) {
+		n, isNumber := v.(float64)
+		if !isNumber {
+			diags.AddError("Unexpected policy settings",
+				fmt.Sprintf("policyApplicability is %T, expected a number", v))
+			return diags
+		}
+		if n == 1 {
 			applic = "conditional"
 		}
 	}
