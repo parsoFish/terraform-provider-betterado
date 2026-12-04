@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointCheckMarxSASTResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointCheckMarxSASTResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointCheckMarxSASTResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointCheckMarxSASTResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointCheckMarxSASTResource)(nil)
 )
 
 // ── local plan modifier + default helpers ─────────────────────────────────────
@@ -278,6 +280,10 @@ func (r *ServiceEndpointCheckMarxSASTResource) Read(ctx context.Context, req res
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -317,6 +323,14 @@ func (r *ServiceEndpointCheckMarxSASTResource) Read(ctx context.Context, req res
 	state.Authorization = seCheckMarxSASTBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The password is never returned by the API; team and preset have an empty-string schema default, so they start at that default.
+func (r *ServiceEndpointCheckMarxSASTResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, map[string]string{"team": "", "preset": ""})
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────
