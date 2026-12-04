@@ -198,8 +198,10 @@ func TestPoolProbeTrial_reportsAProjectThatCannotBeSoftDeletedAndTheTotalTime(t 
 	cfg := poolProbeTestConfig(t.Logf)
 	clock := time.Unix(1_000, 0)
 	cfg.Now = func() time.Time { clock = clock.Add(time.Second); return clock }
-	cfg.Opts.DeleteWait = time.Millisecond
-	cfg.Opts.PollInterval = time.Microsecond
+	// The release gives up at DeleteWait; its context ends one PollInterval later. A poll interval longer
+	// than the wait leaves 100 ms between the two, so a loaded machine still sees the release's own error.
+	cfg.Opts.DeleteWait = 100 * time.Millisecond
+	cfg.Opts.PollInterval = 150 * time.Millisecond
 	stuck := &poolProbeStuckAPI{poolFakeAPI: api}
 
 	out := poolProbeTrial(context.Background(), stuck, cfg, poolProbeStrategyA, fixture)
