@@ -227,7 +227,7 @@ func TestAccGitRepository_import_by_name(t *testing.T) {
 				ResourceName:            tfRepoNode,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"initialization"},
+				ImportStateVerifyIgnore: []string{"initialization", "size"}, // the service recomputes size after the write
 				ImportStateId:           fmt.Sprintf("%s/%s", SharedFixtureProjectName, gitRepoName),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(tfRepoNode, "name", gitRepoName),

@@ -168,7 +168,7 @@ func TestAccGitRepository_computedFields(t *testing.T) {
 				ResourceName:            gitRepoNode,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"initialization"},
+				ImportStateVerifyIgnore: []string{"initialization", "size"}, // the service recomputes size after the write
 				ImportStateIdFunc:       importRepoByID(gitRepoNode),
 			},
 		},
@@ -213,7 +213,7 @@ func TestAccGitRepository_forkParent(t *testing.T) {
 				ResourceName:            gitForkNode,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"initialization"},
+				ImportStateVerifyIgnore: []string{"initialization", "size"}, // the service recomputes size after the write
 				ImportStateIdFunc:       importRepoByID(gitForkNode),
 			},
 		},
