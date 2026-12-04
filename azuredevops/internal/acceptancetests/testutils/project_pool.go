@@ -17,6 +17,12 @@ package testutils
 // ImportState and the schema are the real ones: Delete soft-deletes, which returns
 // the project to the pool. Without the variable nothing is wrapped.
 //
+// About two restored fixtures in three turn out unusable, and every test process
+// would rediscover the same ones. With AZDO_TEST_PROJECT_POOL_STATE set to a
+// directory, the pool appends the ids it rejected and the ids it served to two files
+// there ("rejected", "served"; see project_pool_state.go): later processes never pick
+// a rejected id and try the served ones first. Unset, no file is read or written.
+//
 // Safety: only soft-deleted projects whose name matches the fixture pattern (the
 // sweeper's own, poolFixtureNameRE) are ever restored, renamed or deleted.
 //
@@ -134,6 +140,9 @@ type poolOptions struct {
 	PollInterval time.Duration
 	// Intn picks a random index in [0, n).
 	Intn func(n int) int
+	// Preferred holds ids to try before any other candidate (the fixtures served
+	// before). It orders the candidates; it never adds one.
+	Preferred map[uuid.UUID]struct{}
 }
 
 func defaultPoolOptions() poolOptions {
@@ -223,11 +232,26 @@ func poolCandidates(deleted []poolProject, exclude map[uuid.UUID]struct{}) []poo
 
 // poolPick returns a random element of candidates that is not in tried.
 func poolPick(candidates []poolProject, tried map[uuid.UUID]struct{}, intn func(int) int) (poolProject, bool) {
+	return poolPickPreferred(candidates, tried, nil, intn)
+}
+
+// poolPickPreferred returns a random element of the candidates that are in preferred
+// and not in tried; only when there is none, a random element of the other untried
+// candidates. An id of preferred that is not among the candidates is never returned.
+func poolPickPreferred(candidates []poolProject, tried, preferred map[uuid.UUID]struct{}, intn func(int) int) (poolProject, bool) {
 	open := make([]poolProject, 0, len(candidates))
+	liked := make([]poolProject, 0, len(candidates))
 	for _, c := range candidates {
-		if _, done := tried[c.ID]; !done {
-			open = append(open, c)
+		if _, done := tried[c.ID]; done {
+			continue
 		}
+		open = append(open, c)
+		if _, ok := preferred[c.ID]; ok {
+			liked = append(liked, c)
+		}
+	}
+	if len(liked) > 0 {
+		return liked[intn(len(liked))], true
 	}
 	if len(open) == 0 {
 		return poolProject{}, false
@@ -251,7 +275,7 @@ func poolSleep(ctx context.Context, d time.Duration) error {
 // until the service shows it wellFormed under that name. A failed restore call, or a
 // candidate another process took first, moves on to another candidate, up to
 // opts.MaxAttempts; the error after that says why every attempt failed. Candidates in
-// exclude are never chosen.
+// exclude are never chosen; those in opts.Preferred are tried first.
 func poolAcquire(ctx context.Context, api poolAPI, name string, exclude map[uuid.UUID]struct{}, opts poolOptions) (poolProject, error) {
 	if name == "" {
 		return poolProject{}, errors.New("project pool: the planned project name is empty")
@@ -271,7 +295,7 @@ func poolAcquire(ctx context.Context, api poolAPI, name string, exclude map[uuid
 		if err := ctx.Err(); err != nil {
 			return poolProject{}, fmt.Errorf("project pool: %w", err)
 		}
-		pick, ok := poolPick(candidates, tried, opts.Intn)
+		pick, ok := poolPickPreferred(candidates, tried, opts.Preferred, opts.Intn)
 		if !ok {
 			break
 		}

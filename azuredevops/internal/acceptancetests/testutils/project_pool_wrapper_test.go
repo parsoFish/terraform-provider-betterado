@@ -61,6 +61,7 @@ func poolTestWrapper(api poolAPI) *poolProjectResource {
 	wrapper.client = &client.AggregatedClient{}
 	wrapper.newAPI = func(*client.AggregatedClient) poolAPI { return api }
 	wrapper.opts = poolTestOptions()
+	wrapper.state = nil // never the state directory of the environment the tests run in
 	return wrapper
 }
 
