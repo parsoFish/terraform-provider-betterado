@@ -223,6 +223,7 @@ func TestAccGitRepository_forkParent(t *testing.T) {
 func TestAccGitRepository_forkSourceRef(t *testing.T) {
 	parentName := testutils.GenerateResourceName()
 	forkName := testutils.GenerateResourceName()
+	fullForkName := testutils.GenerateResourceName()
 	branchName := "dev-" + strings.TrimPrefix(testutils.GenerateResourceName(), "test-acc-")
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -231,15 +232,18 @@ func TestAccGitRepository_forkSourceRef(t *testing.T) {
 		CheckDestroy:             checkGitRepoDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclGitRepositoryForkSourceRef(parentName, forkName, branchName),
+				Config: hclGitRepositoryForkSourceRef(parentName, forkName, fullForkName, branchName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(gitForkNode, "is_fork", "true"),
-					resource.TestCheckResourceAttr(gitForkNode, "initialization.0.source_ref", "refs/heads/master"),
-					checkGitForkBranches(gitForkNode, []string{"master"}, []string{branchName}),
+					resource.TestCheckResourceAttr(gitForkNode, "initialization.0.source_ref", "refs/heads/"+branchName),
+					// the fork limited to the second branch holds that branch and not the default one
+					checkGitForkBranches(gitForkNode, []string{branchName}, []string{"master"}),
+					// a fork without source_ref holds the default branch
+					checkGitForkBranches("betterado_git_repository.full", []string{"master"}, nil),
 				),
 			},
 			{
-				Config:             hclGitRepositoryForkSourceRef(parentName, forkName, branchName),
+				Config:             hclGitRepositoryForkSourceRef(parentName, forkName, fullForkName, branchName),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -522,8 +526,8 @@ resource "betterado_git_repository" "fork" {
 `, SharedFixtureProjectName, parentName, forkName, otherName, parent)
 }
 
-// hclGitRepositoryForkSourceRef forks only the master branch of a parent that also holds a second branch.
-func hclGitRepositoryForkSourceRef(parentName, forkName, branchName string) string {
+// hclGitRepositoryForkSourceRef forks a parent that holds two branches: once limited to the second branch, once without source_ref.
+func hclGitRepositoryForkSourceRef(parentName, forkName, fullForkName, branchName string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "test" {
   name = %[1]q
@@ -549,11 +553,21 @@ resource "betterado_git_repository" "fork" {
   name                 = %[3]q
   initialization {
     init_type  = "Fork"
-    source_ref = "refs/heads/master"
+    source_ref = "refs/heads/%[4]s"
   }
   depends_on = [betterado_git_repository_branch.dev]
 }
-`, SharedFixtureProjectName, parentName, forkName, branchName)
+
+resource "betterado_git_repository" "full" {
+  project_id           = data.betterado_project.test.id
+  parent_repository_id = betterado_git_repository.test.id
+  name                 = %[5]q
+  initialization {
+    init_type = "Fork"
+  }
+  depends_on = [betterado_git_repository_branch.dev]
+}
+`, SharedFixtureProjectName, parentName, forkName, branchName, fullForkName)
 }
 
 // hclGitRepositoryImportOptions imports the public repository with extra initialization settings.
