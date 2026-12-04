@@ -18,13 +18,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -48,10 +49,23 @@ func NewBuildFolderResource() resource.Resource {
 // ── Model ────────────────────────────────────────────────────────────────────
 
 type buildFolderModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProjectID   types.String `tfsdk:"project_id"`
-	Path        types.String `tfsdk:"path"`
-	Description types.String `tfsdk:"description"`
+	ID              types.String `tfsdk:"id"`
+	ProjectID       types.String `tfsdk:"project_id"`
+	Path            types.String `tfsdk:"path"`
+	Description     types.String `tfsdk:"description"`
+	CreatedBy       types.Object `tfsdk:"created_by"`
+	CreatedOn       types.String `tfsdk:"created_on"`
+	LastChangedBy   types.Object `tfsdk:"last_changed_by"`
+	LastChangedDate types.String `tfsdk:"last_changed_date"`
+}
+
+// withAudit returns a copy of the model carrying the given audit fields.
+func (m buildFolderModel) withAudit(a buildFolderAudit) buildFolderModel {
+	m.CreatedBy = a.CreatedBy
+	m.CreatedOn = a.CreatedOn
+	m.LastChangedBy = a.LastChangedBy
+	m.LastChangedDate = a.LastChangedDate
+	return m
 }
 
 // ── Metadata / Schema ────────────────────────────────────────────────────────
@@ -66,10 +80,7 @@ func (r *BuildFolderResource) Schema(_ context.Context, _ resource.SchemaRequest
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
-				Description: "The project ID of the build folder resource.",
-				PlanModifiers: []planmodifier.String{
-					bfUseStateForUnknown(),
-				},
+				Description: "The ID of the build folder resource: `<project_id>/<path>`, the form `terraform import` accepts.",
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
@@ -90,6 +101,26 @@ func (r *BuildFolderResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Computed:    true,
 				Description: "The description of the build folder.",
 				Default:     bfStaticString(""),
+			},
+			"created_by": schema.SingleNestedAttribute{
+				Computed:      true,
+				Description:   "The identity that created the folder.",
+				Attributes:    buildFolderResourceIdentityAttributes(),
+				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
+			},
+			"created_on": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The time the folder was created (RFC 3339, UTC).",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"last_changed_by": schema.SingleNestedAttribute{
+				Computed:    true,
+				Description: "The identity that last changed the folder.",
+				Attributes:  buildFolderResourceIdentityAttributes(),
+			},
+			"last_changed_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "The time the folder was last changed (RFC 3339, UTC).",
 			},
 		},
 	}
@@ -136,13 +167,31 @@ func (r *BuildFolderResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	model.ID = types.StringValue(created.Project.Id.String())
-	if created.Path != nil {
-		model.Path = types.StringValue(*created.Path)
+	// State comes from the write's own response; only when it lacks the audit fields
+	// is the folder polled until the service serves it.
+	folder := created
+	if !buildFolderComplete(folder) {
+		folder, err = buildFolderAwait(ctx, r.client, projectID, path, func(f *build.Folder) bool {
+			return buildFolderComplete(f) && buildFolderDescriptionIs(f, description)
+		})
+		if err != nil {
+			resp.Diagnostics.AddError("Create error", fmt.Sprintf("reading build folder after create: %s", err))
+			return
+		}
 	}
-	if created.Description != nil {
-		model.Description = types.StringValue(*created.Description)
+
+	audit, diags := buildFolderAuditOf(folder)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
+
+	model.Path = types.StringValue(*folder.Path)
+	if folder.Description != nil {
+		model.Description = types.StringValue(*folder.Description)
+	}
+	model.ID = types.StringValue(buildFolderID(projectID, model.Path.ValueString()))
+	model = model.withAudit(audit)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -164,35 +213,31 @@ func (r *BuildFolderResource) Read(ctx context.Context, req resource.ReadRequest
 	projectID := model.ProjectID.ValueString()
 	path := model.Path.ValueString()
 
-	folders, err := r.client.BuildClient.GetFolders(r.client.Ctx, build.GetFoldersArgs{
-		Project: &projectID,
-		Path:    &path,
-	})
+	folder, err := buildFolderGet(r.client, projectID, path)
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading build folder (path: %s): %s", path, err))
 		return
 	}
-
-	if folders == nil || len(*folders) == 0 {
-		// Externally deleted — remove from state.
+	if folder == nil {
+		// Deleted outside Terraform.
 		resp.State.RemoveResource(ctx)
 		return
 	}
 
-	folder := (*folders)[0]
-	model.ProjectID = types.StringValue(projectID)
-	if folder.Path != nil {
-		model.Path = types.StringValue(*folder.Path)
+	audit, diags := buildFolderAuditOf(folder)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
+
+	model.ProjectID = types.StringValue(projectID)
+	model.Path = types.StringValue(*folder.Path)
+	model.ID = types.StringValue(buildFolderID(projectID, *folder.Path))
+	model.Description = types.StringValue("")
 	if folder.Description != nil {
 		model.Description = types.StringValue(*folder.Description)
-	} else {
-		model.Description = types.StringValue("")
 	}
+	model = model.withAudit(audit)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -222,7 +267,7 @@ func (r *BuildFolderResource) Update(ctx context.Context, req resource.UpdateReq
 	newPath := plan.Path.ValueString()
 	description := plan.Description.ValueString()
 
-	_, err := r.client.BuildClient.UpdateFolder(r.client.Ctx, build.UpdateFolderArgs{
+	updated, err := r.client.BuildClient.UpdateFolder(r.client.Ctx, build.UpdateFolderArgs{
 		Project: &projectID,
 		Path:    converter.String(oldPath),
 		Folder: &build.Folder{
@@ -235,8 +280,40 @@ func (r *BuildFolderResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	plan.Path = types.StringValue(newPath)
+	// State comes from the write's own response; a response that does not yet show
+	// the write (or lacks the audit fields) is replaced by a bounded poll of the folder.
+	accept := func(f *build.Folder) bool {
+		return buildFolderComplete(f) && buildFolderDescriptionIs(f, description) &&
+			buildFolderPathKey(*f.Path) == buildFolderPathKey(newPath)
+	}
+	folder := updated
+	if !accept(folder) {
+		folder, err = buildFolderAwait(ctx, r.client, projectID, newPath, accept)
+		if err != nil {
+			resp.Diagnostics.AddError("Update error", fmt.Sprintf("reading build folder after update (path: %s): %s", newPath, err))
+			return
+		}
+	}
+
+	audit, diags := buildFolderAuditOf(folder)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The creation fields are stable across updates and were planned from state, so
+	// they stay as planned; only the last-changed fields come from the write.
+	if !plan.CreatedBy.IsUnknown() && !plan.CreatedBy.IsNull() {
+		audit.CreatedBy = plan.CreatedBy
+	}
+	if !plan.CreatedOn.IsUnknown() && !plan.CreatedOn.IsNull() {
+		audit.CreatedOn = plan.CreatedOn
+	}
+
+	plan.Path = types.StringValue(*folder.Path)
 	plan.Description = types.StringValue(description)
+	plan.ID = types.StringValue(buildFolderID(projectID, plan.Path.ValueString()))
+	plan = plan.withAudit(audit)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -288,10 +365,14 @@ func (r *BuildFolderResource) ImportState(ctx context.Context, req resource.Impo
 	path := id[slashIdx+1:]
 
 	model := buildFolderModel{
-		ID:          types.StringValue(projectID),
-		ProjectID:   types.StringValue(projectID),
-		Path:        types.StringValue(path),
-		Description: types.StringValue(""),
+		ID:              types.StringValue(buildFolderID(projectID, path)),
+		ProjectID:       types.StringValue(projectID),
+		Path:            types.StringValue(path),
+		Description:     types.StringValue(""),
+		CreatedBy:       types.ObjectNull(buildFolderIdentityAttrTypes),
+		CreatedOn:       types.StringNull(),
+		LastChangedBy:   types.ObjectNull(buildFolderIdentityAttrTypes),
+		LastChangedDate: types.StringNull(),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -316,29 +397,6 @@ func (d bfStaticStringImpl) MarkdownDescription(_ context.Context) string {
 
 func (d bfStaticStringImpl) DefaultString(_ context.Context, _ defaults.StringRequest, resp *defaults.StringResponse) {
 	resp.PlanValue = types.StringValue(d.value)
-}
-
-// bfUseStateForUnknownImpl is equivalent to stringplanmodifier.UseStateForUnknown().
-type bfUseStateForUnknownImpl struct{}
-
-func bfUseStateForUnknown() planmodifier.String { return bfUseStateForUnknownImpl{} }
-
-func (bfUseStateForUnknownImpl) Description(_ context.Context) string {
-	return "use prior state value for unknown"
-}
-
-func (bfUseStateForUnknownImpl) MarkdownDescription(_ context.Context) string {
-	return "use prior state value for unknown"
-}
-
-func (bfUseStateForUnknownImpl) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
 }
 
 // bfRequiresReplaceImpl is equivalent to stringplanmodifier.RequiresReplace().
