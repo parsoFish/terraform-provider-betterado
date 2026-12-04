@@ -21,8 +21,8 @@ func TestAccServicehookSubscriptionDiagnostics_basic(t *testing.T) {
 	fixture := SharedReleaseFixture(t) // reuses betterado-standing-demo, no new project
 	url := "https://example.com/" + testutils.GenerateResourceName()
 
-	on := hclServicehookDiagnostics(fixture.ProjectID, url, true, true, false)
-	updated := hclServicehookDiagnostics(fixture.ProjectID, url, false, true, true)
+	on := hclServicehookDiagnostics(fixture.ProjectID, url, true, false)
+	updated := hclServicehookDiagnostics(fixture.ProjectID, url, false, true)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -34,13 +34,16 @@ func TestAccServicehookSubscriptionDiagnostics_basic(t *testing.T) {
 				Config: on,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(diagnosticsNode, "id", "betterado_servicehook_webhook_tfs.test", "id"),
+					// delivery_results is read-only: the service keeps it on and rejects writes.
 					resource.TestCheckResourceAttr(diagnosticsNode, "delivery_results.enabled", "true"),
-					resource.TestCheckResourceAttr(diagnosticsNode, "delivery_tracing.enabled", "true"),
-					resource.TestCheckResourceAttr(diagnosticsNode, "evaluation_tracing.enabled", "false"),
+					resource.TestCheckResourceAttrSet(diagnosticsNode, "delivery_results.end_date"),
 					resource.TestCheckResourceAttrSet(diagnosticsNode, "delivery_results.max_traced_entries"),
+					resource.TestCheckResourceAttr(diagnosticsNode, "delivery_tracing.enabled", "true"),
+					resource.TestCheckResourceAttrSet(diagnosticsNode, "delivery_tracing.start_date"),
+					resource.TestCheckResourceAttrSet(diagnosticsNode, "delivery_tracing.end_date"),
 					resource.TestCheckResourceAttrSet(diagnosticsNode, "delivery_tracing.max_traced_entries"),
-					resource.TestCheckResourceAttrSet(diagnosticsNode, "evaluation_tracing.max_traced_entries"),
-					checkServicehookDiagnosticsLive(diagnosticsNode, map[string]bool{"deliveryResults": true, "deliveryTracing": true, "evaluationTracing": false}),
+					resource.TestCheckResourceAttr(diagnosticsNode, "evaluation_tracing.enabled", "false"),
+					checkServicehookDiagnosticsLive(diagnosticsNode, map[string]bool{"deliveryTracing": true, "evaluationTracing": false}),
 				),
 			},
 			// Step 2: idempotency.
@@ -49,10 +52,12 @@ func TestAccServicehookSubscriptionDiagnostics_basic(t *testing.T) {
 			{
 				Config: updated,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(diagnosticsNode, "delivery_results.enabled", "false"),
-					resource.TestCheckResourceAttr(diagnosticsNode, "delivery_tracing.enabled", "true"),
+					resource.TestCheckResourceAttr(diagnosticsNode, "delivery_tracing.enabled", "false"),
 					resource.TestCheckResourceAttr(diagnosticsNode, "evaluation_tracing.enabled", "true"),
-					checkServicehookDiagnosticsLive(diagnosticsNode, map[string]bool{"deliveryResults": false, "deliveryTracing": true, "evaluationTracing": true}),
+					resource.TestCheckResourceAttrSet(diagnosticsNode, "evaluation_tracing.start_date"),
+					resource.TestCheckResourceAttrSet(diagnosticsNode, "evaluation_tracing.end_date"),
+					resource.TestCheckResourceAttrSet(diagnosticsNode, "evaluation_tracing.max_traced_entries"),
+					checkServicehookDiagnosticsLive(diagnosticsNode, map[string]bool{"deliveryTracing": false, "evaluationTracing": true}),
 				),
 			},
 			{Config: updated, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -66,7 +71,7 @@ func TestAccServicehookSubscriptionDiagnostics_basic(t *testing.T) {
 	})
 }
 
-func hclServicehookDiagnostics(projectID, url string, results, delivery, evaluation bool) string {
+func hclServicehookDiagnostics(projectID, url string, delivery, evaluation bool) string {
 	return fmt.Sprintf(`
 resource "betterado_servicehook_webhook_tfs" "test" {
   project_id = %[1]q
@@ -76,17 +81,14 @@ resource "betterado_servicehook_webhook_tfs" "test" {
 
 resource "betterado_servicehook_subscription_diagnostics" "test" {
   subscription_id = betterado_servicehook_webhook_tfs.test.id
-  delivery_results = {
+  delivery_tracing = {
     enabled = %[3]t
   }
-  delivery_tracing = {
+  evaluation_tracing = {
     enabled = %[4]t
   }
-  evaluation_tracing = {
-    enabled = %[5]t
-  }
 }
-`, projectID, url, results, delivery, evaluation)
+`, projectID, url, delivery, evaluation)
 }
 
 // diagnosticsEnabledFlags reads the diagnostics of a subscription from the

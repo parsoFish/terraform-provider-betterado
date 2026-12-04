@@ -24,10 +24,11 @@ func TestAccServicehookSubscriptionDiagnosticsDataSource_basic(t *testing.T) {
 				Config: hclServicehookDiagnosticsDataSource(fixture.ProjectID, url),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(ds, "id", "betterado_servicehook_webhook_tfs.test", "id"),
-					resource.TestCheckResourceAttr(ds, "delivery_results.enabled", "false"),
+					resource.TestCheckResourceAttr(ds, "delivery_results.enabled", "true"),
 					resource.TestCheckResourceAttr(ds, "delivery_tracing.enabled", "true"),
 					resource.TestCheckResourceAttr(ds, "evaluation_tracing.enabled", "false"),
 					resource.TestCheckResourceAttrPair(ds, "delivery_tracing.max_traced_entries", diagnosticsNode, "delivery_tracing.max_traced_entries"),
+					resource.TestCheckResourceAttrPair(ds, "delivery_tracing.start_date", diagnosticsNode, "delivery_tracing.start_date"),
 					resource.TestCheckResourceAttrSet(ds, "delivery_results.max_traced_entries"),
 				),
 			},
@@ -42,5 +43,5 @@ func hclServicehookDiagnosticsDataSource(projectID, url string) string {
 data "betterado_servicehook_subscription_diagnostics" "test" {
   subscription_id = betterado_servicehook_subscription_diagnostics.test.id
 }
-`, hclServicehookDiagnostics(projectID, url, false, true, false))
+`, hclServicehookDiagnostics(projectID, url, true, false))
 }

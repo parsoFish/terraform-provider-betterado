@@ -77,12 +77,13 @@ func expandTracingEnabled(ctx context.Context, obj types.Object) (*notification.
 }
 
 // expandDiagnosticsParameters builds the PUT body from the planned model.
+// delivery_results is not part of it: the service rejects a write to it
+// ("This subscription does not support tracing delivery results"), so it is
+// read-only here.
 func expandDiagnosticsParameters(ctx context.Context, model subscriptionDiagnosticsModel) (*notification.UpdateSubscripitonDiagnosticsParameters, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	params := &notification.UpdateSubscripitonDiagnosticsParameters{}
 	var d diag.Diagnostics
-	params.DeliveryResults, d = expandTracingEnabled(ctx, model.DeliveryResults)
-	diags.Append(d...)
 	params.DeliveryTracing, d = expandTracingEnabled(ctx, model.DeliveryTracing)
 	diags.Append(d...)
 	params.EvaluationTracing, d = expandTracingEnabled(ctx, model.EvaluationTracing)
@@ -92,30 +93,30 @@ func expandDiagnosticsParameters(ctx context.Context, model subscriptionDiagnost
 
 // diagnosticsParametersEmpty reports whether nothing would be written.
 func diagnosticsParametersEmpty(p *notification.UpdateSubscripitonDiagnosticsParameters) bool {
-	return p.DeliveryResults == nil && p.DeliveryTracing == nil && p.EvaluationTracing == nil
+	return p.DeliveryTracing == nil && p.EvaluationTracing == nil
 }
 
-// resetDiagnosticsParameters switches every diagnostic setting off.
+// resetDiagnosticsParameters switches the writable diagnostic settings off.
 func resetDiagnosticsParameters() *notification.UpdateSubscripitonDiagnosticsParameters {
 	off := func() *notification.UpdateSubscripitonTracingParameters {
 		v := false
 		return &notification.UpdateSubscripitonTracingParameters{Enabled: &v}
 	}
 	return &notification.UpdateSubscripitonDiagnosticsParameters{
-		DeliveryResults:   off(),
 		DeliveryTracing:   off(),
 		EvaluationTracing: off(),
 	}
 }
 
-// flattenTracing converts one API setting to an object value. A missing
-// setting becomes a null object.
+// flattenTracing converts one API setting to an object value. The service
+// omits a setting that is switched off, so a missing one is an object with
+// enabled = false and no dates or counts.
 func flattenTracing(t *notification.SubscriptionTracing) (types.Object, diag.Diagnostics) {
 	if t == nil {
-		return types.ObjectNull(tracingAttrTypes), nil
+		t = &notification.SubscriptionTracing{}
 	}
 	m := tracingModel{
-		Enabled:          types.BoolPointerValue(t.Enabled),
+		Enabled:          types.BoolValue(t.Enabled != nil && *t.Enabled),
 		StartDate:        flattenTime(t.StartDate),
 		EndDate:          flattenTime(t.EndDate),
 		MaxTracedEntries: intPointerValue(t.MaxTracedEntries),
@@ -152,10 +153,11 @@ func diagnosticsReflect(want *notification.UpdateSubscripitonDiagnosticsParamete
 		if w == nil || w.Enabled == nil {
 			return true
 		}
-		return g != nil && g.Enabled != nil && *g.Enabled == *w.Enabled
+		// A setting that is off is omitted by the service.
+		on := g != nil && g.Enabled != nil && *g.Enabled
+		return on == *w.Enabled
 	}
-	return match(want.DeliveryResults, got.DeliveryResults) &&
-		match(want.DeliveryTracing, got.DeliveryTracing) &&
+	return match(want.DeliveryTracing, got.DeliveryTracing) &&
 		match(want.EvaluationTracing, got.EvaluationTracing)
 }
 
