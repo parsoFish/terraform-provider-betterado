@@ -24,6 +24,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/identity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/licensing"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
@@ -705,6 +706,11 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		graph.NewGroupMembershipDataSource,
 		graph.NewUserDataSource,
 		graph.NewUsersDataSource,
+		licensing.NewGroupEntitlementsDataSource,
+		licensing.NewGroupLicensingRuleDataSource,
+		licensing.NewGroupLicensingRulesDataSource,
+		licensing.NewAccountAssignedExtensionsDataSource,
+		licensing.NewAccountUsageDataSource,
 		graph.NewGroupsDataSource,
 		graph.NewServicePrincipalDataSource,
 		identity.NewIdentityGroupDataSource,
