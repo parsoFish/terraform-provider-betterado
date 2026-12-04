@@ -207,7 +207,7 @@ func (r *poolProjectResource) poolServeOnce(ctx context.Context, api poolAPI, re
 	if err != nil || info == nil {
 		return fail("project pool", fmt.Sprintf("reading the restored project %s: %v", picked.ID, err))
 	}
-	if err := poolRenameDefaultTeam(ctx, api, picked.ID, info, name, r.opts); err != nil {
+	if err := poolRenameDefaultTeam(ctx, api, picked, info, r.opts); err != nil {
 		return fail("project pool", err.Error())
 	}
 

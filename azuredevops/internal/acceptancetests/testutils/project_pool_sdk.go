@@ -109,3 +109,28 @@ func (a *sdkPoolAPI) SoftDelete(ctx context.Context, id uuid.UUID) error {
 	_, err := a.client.CoreClient.QueueDeleteProject(ctx, core.QueueDeleteProjectArgs{ProjectId: &id})
 	return err
 }
+
+func (a *sdkPoolAPI) ListTeams(ctx context.Context, projectID uuid.UUID) ([]poolTeam, error) {
+	project := projectID.String()
+	var out []poolTeam
+	for page := 0; page < poolMaxListPages; page++ {
+		top, skip := poolListPageSize, page*poolListPageSize
+		teams, err := a.client.CoreClient.GetTeams(ctx, core.GetTeamsArgs{ProjectId: &project, Top: &top, Skip: &skip})
+		if err != nil {
+			return nil, err
+		}
+		if teams == nil || len(*teams) == 0 {
+			return out, nil
+		}
+		for _, team := range *teams {
+			if team.Id == nil || team.Name == nil {
+				continue
+			}
+			out = append(out, poolTeam{ID: team.Id.String(), Name: *team.Name})
+		}
+		if len(*teams) < top {
+			return out, nil
+		}
+	}
+	return nil, fmt.Errorf("the team list did not end after %d pages", poolMaxListPages)
+}

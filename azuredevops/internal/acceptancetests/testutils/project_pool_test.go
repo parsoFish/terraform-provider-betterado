@@ -99,6 +99,8 @@ type poolFakeAPI struct {
 	restoreErr  map[uuid.UUID]error  // restore calls that fail
 	takenBy     map[uuid.UUID]string // a project another process renamed first
 	live        map[uuid.UUID]*poolProjectInfo
+	teams       map[uuid.UUID][]poolTeam
+	hideDefault bool // Get does not report the default team of a restored project
 	restoreLog  []uuid.UUID
 	renames     []string
 	softDeleted []uuid.UUID
@@ -110,6 +112,7 @@ func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
 		restoreErr: map[uuid.UUID]error{},
 		takenBy:    map[uuid.UUID]string{},
 		live:       map[uuid.UUID]*poolProjectInfo{},
+		teams:      map[uuid.UUID][]poolTeam{},
 	}
 }
 
@@ -129,7 +132,19 @@ func (f *poolFakeAPI) Restore(_ context.Context, id uuid.UUID, name string) erro
 	if other := f.takenBy[id]; other != "" {
 		name = other
 	}
-	f.live[id] = &poolProjectInfo{Name: name, State: poolWellFormedState, DefaultTeamID: "team-" + id.String(), DefaultTeamName: "old Team"}
+	oldName := "old"
+	for _, p := range f.deleted {
+		if p.ID == id {
+			oldName = p.Name
+		}
+	}
+	teamID := "team-" + id.String()
+	f.teams[id] = []poolTeam{{ID: "other-" + id.String(), Name: "Another Team"}, {ID: teamID, Name: oldName + " Team"}}
+	info := &poolProjectInfo{Name: name, State: poolWellFormedState, DefaultTeamID: teamID, DefaultTeamName: oldName + " Team"}
+	if f.hideDefault {
+		info.DefaultTeamID, info.DefaultTeamName = "", ""
+	}
+	f.live[id] = info
 	return nil
 }
 
@@ -143,11 +158,21 @@ func (f *poolFakeAPI) Get(_ context.Context, id uuid.UUID) (*poolProjectInfo, er
 	return nil, nil
 }
 
-func (f *poolFakeAPI) RenameTeam(_ context.Context, id uuid.UUID, _, name string) error {
+func (f *poolFakeAPI) ListTeams(_ context.Context, id uuid.UUID) ([]poolTeam, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]poolTeam(nil), f.teams[id]...), nil
+}
+
+func (f *poolFakeAPI) RenameTeam(_ context.Context, id uuid.UUID, teamID, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.renames = append(f.renames, name)
-	f.live[id].DefaultTeamName = name
+	for i := range f.teams[id] {
+		if f.teams[id][i].ID == teamID {
+			f.teams[id][i].Name = name
+		}
+	}
 	return nil
 }
 
@@ -321,33 +346,44 @@ func TestPoolAcquire_respectsExclusions(t *testing.T) {
 }
 
 func TestPoolRenameDefaultTeam(t *testing.T) {
-	id := uuid.New()
+	const newName = "test-acc-new0123456"
+	for _, hide := range []bool{false, true} {
+		fixture := poolTestProject("test-acc-aaaaaaaaaa")
+		api := newPoolFakeAPI(fixture)
+		api.hideDefault = hide
+		restored, err := poolAcquire(context.Background(), api, newName, nil, poolTestOptions())
+		if err != nil {
+			t.Fatalf("acquire: %v", err)
+		}
+		info, err := api.Get(context.Background(), restored.ID)
+		if err != nil || info == nil {
+			t.Fatalf("fake Get = %v, %v", info, err)
+		}
+
+		if err := poolRenameDefaultTeam(context.Background(), api, restored, info, poolTestOptions()); err != nil {
+			t.Fatalf("hidden default team %v: rename: %v", hide, err)
+		}
+		if len(api.renames) != 1 || api.renames[0] != newName+" Team" {
+			t.Fatalf("hidden default team %v: renames = %v, want one to %q", hide, api.renames, newName+" Team")
+		}
+		for _, team := range api.teams[restored.ID] {
+			if team.Name == "Another Team" && team.ID != "other-"+restored.ID.String() {
+				t.Fatalf("another team was touched: %v", api.teams[restored.ID])
+			}
+		}
+
+		// already named as a fresh project's team: no further call
+		if err := poolRenameDefaultTeam(context.Background(), api, restored, info, poolTestOptions()); err != nil || len(api.renames) != 1 {
+			t.Fatalf("second rename: err=%v renames=%v, want no further call", err, api.renames)
+		}
+	}
+
+	// no team carries the old name and the project reports none: a clear error, nothing renamed
 	api := newPoolFakeAPI()
-	api.live[id] = &poolProjectInfo{Name: "p", State: poolWellFormedState, DefaultTeamID: "t1", DefaultTeamName: "old Team"}
-	info, err := api.Get(context.Background(), id)
-	if err != nil || info == nil {
-		t.Fatalf("fake Get = %v, %v", info, err)
-	}
-
-	if err := poolRenameDefaultTeam(context.Background(), api, id, info, "test-acc-new0123456", poolTestOptions()); err != nil {
-		t.Fatalf("rename: %v", err)
-	}
-	if len(api.renames) != 1 || api.renames[0] != "test-acc-new0123456 Team" {
-		t.Fatalf("renames = %v, want one to %q", api.renames, "test-acc-new0123456 Team")
-	}
-
-	// already named as a fresh project's team: no call
-	info, err = api.Get(context.Background(), id)
-	if err != nil || info == nil {
-		t.Fatalf("fake Get = %v, %v", info, err)
-	}
-	if err := poolRenameDefaultTeam(context.Background(), api, id, info, "test-acc-new0123456", poolTestOptions()); err != nil || len(api.renames) != 1 {
-		t.Fatalf("second rename: err=%v renames=%v, want no further call", err, api.renames)
-	}
-
-	// no default team reported
-	if err := poolRenameDefaultTeam(context.Background(), api, uuid.New(), &poolProjectInfo{DefaultTeamName: "x"}, "n", poolTestOptions()); err == nil {
-		t.Fatal("a project without a default team id must be an error")
+	missing := poolProject{ID: uuid.New(), Name: newName, Was: "test-acc-gone000000"}
+	err := poolRenameDefaultTeam(context.Background(), api, missing, &poolProjectInfo{}, poolTestOptions())
+	if err == nil || !strings.Contains(err.Error(), "could not be found and renamed") || len(api.renames) != 0 {
+		t.Fatalf("error = %v, renames = %v; want the not-found error and no rename", err, api.renames)
 	}
 }
 

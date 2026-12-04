@@ -86,6 +86,15 @@ func isPoolFixtureName(name string) bool {
 type poolProject struct {
 	ID   uuid.UUID
 	Name string
+	// Was is the name the project had when it was soft-deleted; set on a project the
+	// pool restored. Its default team is still named after it.
+	Was string
+}
+
+// poolTeam is a team of a project.
+type poolTeam struct {
+	ID   string
+	Name string
 }
 
 // poolProjectInfo is what the pool needs to know about a project's current state.
@@ -106,6 +115,9 @@ type poolAPI interface {
 	// Get returns the project, or nil (and no error) when the service says it does
 	// not exist (a project that was just restored answers that for about a second).
 	Get(ctx context.Context, id uuid.UUID) (*poolProjectInfo, error)
+	// ListTeams returns the teams of the project. It is a direct read of the teams,
+	// which a restored project serves sooner than it reports its default team in Get.
+	ListTeams(ctx context.Context, projectID uuid.UUID) ([]poolTeam, error)
 	// RenameTeam renames a team of the project.
 	RenameTeam(ctx context.Context, projectID uuid.UUID, teamID, name string) error
 	// SoftDelete queues the deletion of the project.
@@ -258,7 +270,7 @@ func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name str
 	if _, err := poolWaitWellFormed(ctx, api, pick.ID, name, opts); err != nil {
 		return poolProject{}, err
 	}
-	return poolProject{ID: pick.ID, Name: name}, nil
+	return poolProject{ID: pick.ID, Name: name, Was: pick.Name}, nil
 }
 
 // poolWaitWellFormed polls until the project is wellFormed under name. A project
@@ -289,48 +301,42 @@ func poolWaitWellFormed(ctx context.Context, api poolAPI, id uuid.UUID, name str
 }
 
 // poolRenameDefaultTeam renames the restored project's default team to what a fresh
-// project of that name has, and waits until the service reports it.
-func poolRenameDefaultTeam(ctx context.Context, api poolAPI, id uuid.UUID, info *poolProjectInfo, projectName string, opts poolOptions) error {
-	want := projectName + poolDefaultTeamSuffix
-	if info.DefaultTeamName == want {
-		return nil
-	}
-	// A project that was just restored can be served without its default team for a
-	// moment: wait for the team to be reported before renaming it.
-	teamDeadline := time.Now().Add(opts.TeamWait)
-	for info.DefaultTeamID == "" {
-		if !time.Now().Before(teamDeadline) {
-			return fmt.Errorf("project pool: project %s reports no default team to rename within %s", id, opts.TeamWait)
-		}
-		if err := poolSleep(ctx, opts.PollInterval); err != nil {
-			return fmt.Errorf("project pool: %w", err)
-		}
-		current, err := api.Get(ctx, id)
-		if err != nil {
-			return fmt.Errorf("project pool: reading project %s: %w", id, err)
-		}
-		if current != nil {
-			info = current
-		}
-	}
-	if info.DefaultTeamName == want {
-		return nil
-	}
-	if err := api.RenameTeam(ctx, id, info.DefaultTeamID, want); err != nil {
-		return fmt.Errorf("project pool: renaming the default team to %q: %w", want, err)
-	}
+// project of that name has, and waits until the teams list shows it. A restored
+// project keeps its old default team name ("<old project name> Team"); the service
+// can be slow to report the default team on the project itself, so the team is found
+// by the id the project reports, or else by that old name, in the list of teams.
+func poolRenameDefaultTeam(ctx context.Context, api poolAPI, project poolProject, info *poolProjectInfo, opts poolOptions) error {
+	want := project.Name + poolDefaultTeamSuffix
+	oldName := project.Was + poolDefaultTeamSuffix
 	deadline := time.Now().Add(opts.TeamWait)
 	var lastErr error
+	teamID := info.DefaultTeamID
+	renamed := false
 	for {
-		current, err := api.Get(ctx, id)
-		switch {
-		case err != nil:
+		teams, err := api.ListTeams(ctx, project.ID)
+		if err != nil {
 			lastErr = err
-		case current != nil && current.DefaultTeamName == want:
-			return nil
+		} else {
+			for _, team := range teams {
+				if team.Name == want && (teamID == "" || team.ID == teamID) {
+					return nil
+				}
+			}
+			if !renamed {
+				for _, team := range teams {
+					if (teamID != "" && team.ID == teamID) || (teamID == "" && team.Name == oldName) {
+						if err := api.RenameTeam(ctx, project.ID, team.ID, want); err != nil {
+							return fmt.Errorf("project pool: renaming the default team to %q: %w", want, err)
+						}
+						teamID, renamed = team.ID, true
+						break
+					}
+				}
+			}
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("project pool: the default team of %s was not reported as %q within %s (last error: %v)", id, want, opts.TeamWait, lastErr)
+			return fmt.Errorf("project pool: the default team of %s (was %q) could not be found and renamed to %q within %s (last error: %v)",
+				project.ID, oldName, want, opts.TeamWait, lastErr)
 		}
 		if err := poolSleep(ctx, opts.PollInterval); err != nil {
 			return fmt.Errorf("project pool: %w", err)
