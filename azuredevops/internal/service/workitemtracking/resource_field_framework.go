@@ -8,13 +8,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -26,11 +23,20 @@ import (
 // Allowed: any character that is NOT in the forbidden set: ,;~:/\*|?"&%$!+=()[]{}<>-
 var referenceNameValidChars = regexp.MustCompile(`^[^,;~:/\\*|?"&%$!+=()[\]{}<>\-]+$`)
 
+// The field service is eventually consistent after a write. Create and Update build state
+// from the write's own response and only poll the read (within these bounds) when the
+// response leaves a computed value unresolved.
+var (
+	fieldSettleTimeout  = 30 * time.Second
+	fieldSettleInterval = 2 * time.Second
+)
+
 // Compile-time interface checks.
 var (
 	_ resource.Resource                = (*FieldResource)(nil)
 	_ resource.ResourceWithConfigure   = (*FieldResource)(nil)
 	_ resource.ResourceWithImportState = (*FieldResource)(nil)
+	_ resource.ResourceWithModifyPlan  = (*FieldResource)(nil)
 )
 
 // FieldResource is the terraform-plugin-framework implementation of betterado_workitemtracking_field.
@@ -47,287 +53,6 @@ func NewFieldResource() resource.Resource {
 
 func (r *FieldResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_workitemtracking_field"
-}
-
-// ── Plan modifiers ─────────────────────────────────────────────────────────────
-
-// fieldRequiresReplace is a bool plan modifier that forces replacement when the value changes.
-type fieldBoolRequiresReplace struct{}
-
-func (m fieldBoolRequiresReplace) Description(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m fieldBoolRequiresReplace) MarkdownDescription(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m fieldBoolRequiresReplace) PlanModifyBool(_ context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
-	if req.StateValue.IsNull() {
-		return
-	}
-	if req.PlanValue.Equal(req.StateValue) {
-		return
-	}
-	resp.RequiresReplace = true
-}
-
-// fieldStringRequiresReplace is a String plan modifier that forces replacement when value changes.
-type fieldStringRequiresReplace struct{}
-
-func (m fieldStringRequiresReplace) Description(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m fieldStringRequiresReplace) MarkdownDescription(_ context.Context) string {
-	return "forces replacement when value changes"
-}
-
-func (m fieldStringRequiresReplace) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if req.StateValue.IsNull() {
-		return
-	}
-	if req.PlanValue.Equal(req.StateValue) {
-		return
-	}
-	resp.RequiresReplace = true
-}
-
-// fieldBoolUseStateForUnknown copies the prior state value when the plan value is unknown.
-type fieldBoolUseStateForUnknown struct{}
-
-func (m fieldBoolUseStateForUnknown) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m fieldBoolUseStateForUnknown) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m fieldBoolUseStateForUnknown) PlanModifyBool(_ context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-// fieldStringUseStateForUnknown copies the prior state value when the plan value is unknown.
-type fieldStringUseStateForUnknown struct{}
-
-func (m fieldStringUseStateForUnknown) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m fieldStringUseStateForUnknown) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m fieldStringUseStateForUnknown) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-// fieldListUseStateForUnknown copies the prior state list value when the plan value is unknown.
-type fieldListUseStateForUnknown struct{}
-
-func (m fieldListUseStateForUnknown) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m fieldListUseStateForUnknown) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
-}
-
-func (m fieldListUseStateForUnknown) PlanModifyList(_ context.Context, req planmodifier.ListRequest, resp *planmodifier.ListResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
-}
-
-// ── Schema ────────────────────────────────────────────────────────────────────
-
-// operationAttrTypes returns the attr.Type map used for nested supported_operations objects.
-var operationAttrTypes = map[string]attr.Type{
-	"name":           types.StringType,
-	"reference_name": types.StringType,
-}
-
-func (r *FieldResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages a work item tracking field in Azure DevOps.",
-		Attributes: map[string]schema.Attribute{
-			// https://learn.microsoft.com/en-us/azure/devops/boards/work-items/work-item-fields?view=azure-devops#field-attributes
-			"id": schema.StringAttribute{
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					fieldStringUseStateForUnknown{},
-				},
-			},
-			"name": schema.StringAttribute{
-				Required:    true,
-				Description: "The friendly name of the field.",
-				Validators: []validator.String{
-					stringvalidator.RegexMatches(nonWhitespaceRegexp, "value must not be empty or whitespace"),
-				},
-				PlanModifiers: []planmodifier.String{
-					fieldStringRequiresReplace{},
-				},
-			},
-			"reference_name": schema.StringAttribute{
-				Required:    true,
-				Description: "The reference name of the field (e.g., Custom.MyField).",
-				Validators: []validator.String{
-					stringvalidator.RegexMatches(nonWhitespaceRegexp, "value must not be empty or whitespace"),
-					stringvalidator.LengthBetween(1, 128),
-					stringvalidator.RegexMatches(referenceNameValidChars, `cannot contain the following characters: ',;~:/\*|?"&%$!+=()[]{}<>-'`),
-				},
-				PlanModifiers: []planmodifier.String{
-					fieldStringRequiresReplace{},
-				},
-			},
-			"type": schema.StringAttribute{
-				Required:    true,
-				Description: "The type of the field. Possible values: `string`, `integer`, `dateTime`, `plainText`, `html`, `treePath`, `history`, `double`, `guid`, `boolean`, `identity`.",
-				Validators: []validator.String{
-					stringvalidator.OneOf(
-						"string", "integer", "dateTime", "plainText", "html",
-						"treePath", "history", "double", "guid", "boolean", "identity",
-					),
-				},
-				PlanModifiers: []planmodifier.String{
-					fieldStringRequiresReplace{},
-				},
-			},
-			"description": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The description of the field.",
-				PlanModifiers: []planmodifier.String{
-					fieldStringUseStateForUnknown{},
-					fieldStringRequiresReplace{},
-				},
-			},
-			"usage": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The usage of the field. Possible values: `none`, `workItem`, `workItemLink`, `tree`, `workItemTypeExtension`. Default: `workItem`.",
-				Validators: []validator.String{
-					stringvalidator.OneOf("none", "workItem", "workItemLink", "tree", "workItemTypeExtension"),
-				},
-				PlanModifiers: []planmodifier.String{
-					fieldStringUseStateForUnknown{},
-					fieldStringRequiresReplace{},
-				},
-			},
-			"read_only": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Indicates whether the field is read-only. Default: `false`.",
-				PlanModifiers: []planmodifier.Bool{
-					fieldBoolUseStateForUnknown{},
-					fieldBoolRequiresReplace{},
-				},
-			},
-			"can_sort_by": schema.BoolAttribute{
-				Computed:    true,
-				Description: "Indicates whether the field can be sorted in server queries.",
-				PlanModifiers: []planmodifier.Bool{
-					fieldBoolUseStateForUnknown{},
-				},
-			},
-			"is_queryable": schema.BoolAttribute{
-				Computed:    true,
-				Description: "Indicates whether the field can be queried in the server.",
-				PlanModifiers: []planmodifier.Bool{
-					fieldBoolUseStateForUnknown{},
-				},
-			},
-			"is_identity": schema.BoolAttribute{
-				Computed:    true,
-				Description: "Indicates whether this field is an identity field.",
-				PlanModifiers: []planmodifier.Bool{
-					fieldBoolUseStateForUnknown{},
-				},
-			},
-			"is_picklist": schema.BoolAttribute{
-				Computed:    true,
-				Description: "Indicates whether this field is a picklist.",
-				PlanModifiers: []planmodifier.Bool{
-					fieldBoolUseStateForUnknown{},
-				},
-			},
-			"is_picklist_suggested": schema.BoolAttribute{
-				// NOTE! This should be computed only but is kept as optional for backward compatibility.
-				Optional:    true,
-				Computed:    true,
-				Description: "Indicates whether this field is a suggested picklist.",
-				PlanModifiers: []planmodifier.Bool{
-					fieldBoolUseStateForUnknown{},
-				},
-			},
-			"picklist_id": schema.StringAttribute{
-				Optional:    true,
-				Description: "The identifier of the picklist associated with this field, if applicable.",
-				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
-				},
-				PlanModifiers: []planmodifier.String{
-					fieldStringRequiresReplace{},
-				},
-			},
-			"is_locked": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Indicates whether this field is locked for editing. Default: `false`.",
-				PlanModifiers: []planmodifier.Bool{
-					fieldBoolUseStateForUnknown{},
-				},
-			},
-			"url": schema.StringAttribute{
-				Computed:    true,
-				Description: "The URL of the field resource.",
-				PlanModifiers: []planmodifier.String{
-					fieldStringUseStateForUnknown{},
-				},
-			},
-			"restore": schema.BoolAttribute{
-				Optional:    true,
-				WriteOnly:   true,
-				Description: "Set to `true` to restore a previously deleted field.",
-			},
-			"supported_operations": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The supported operations on this field.",
-				PlanModifiers: []planmodifier.List{
-					fieldListUseStateForUnknown{},
-				},
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"name": schema.StringAttribute{
-							Computed:    true,
-							Description: "The friendly name of the operation.",
-						},
-						"reference_name": schema.StringAttribute{
-							Computed:    true,
-							Description: "The reference name of the operation.",
-						},
-					},
-				},
-			},
-		},
-	}
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -364,9 +89,19 @@ type fieldModel struct {
 	IsPicklistSuggested types.Bool   `tfsdk:"is_picklist_suggested"`
 	PicklistID          types.String `tfsdk:"picklist_id"`
 	IsLocked            types.Bool   `tfsdk:"is_locked"`
+	IsDeleted           types.Bool   `tfsdk:"is_deleted"`
+	ProjectID           types.String `tfsdk:"project_id"`
 	URL                 types.String `tfsdk:"url"`
 	Restore             types.Bool   `tfsdk:"restore"`
 	SupportedOperations types.List   `tfsdk:"supported_operations"`
+}
+
+// fieldProjectArg returns the optional project scope for the field APIs, or nil.
+func fieldProjectArg(project types.String) *string {
+	if project.IsNull() || project.IsUnknown() || project.ValueString() == "" {
+		return nil
+	}
+	return converter.String(project.ValueString())
 }
 
 // ── Create ────────────────────────────────────────────────────────────────────
@@ -378,90 +113,133 @@ func (r *FieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	// Check if restore was requested.
 	restore := !plan.Restore.IsNull() && !plan.Restore.IsUnknown() && plan.Restore.ValueBool()
 
+	var written *workitemtracking.WorkItemField2
 	if restore {
-		// Restore a previously deleted field by setting is_deleted = false
+		// Restore a previously deleted field by setting is_deleted = false.
 		referenceName := plan.ReferenceName.ValueString()
-		isDeleted := false
 		args := workitemtracking.UpdateWorkItemFieldArgs{
 			FieldNameOrRefName: &referenceName,
-			Payload: &workitemtracking.FieldUpdate{
-				IsDeleted: &isDeleted,
-			},
+			Payload:            &workitemtracking.FieldUpdate{IsDeleted: converter.Bool(false)},
 		}
-		restoredField, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(r.client.Ctx, args)
+		restored, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(r.client.Ctx, args)
 		if err != nil {
 			resp.Diagnostics.AddError("Error restoring field", err.Error())
 			return
 		}
-		if restoredField == nil || restoredField.ReferenceName == nil {
+		if restored == nil || restored.ReferenceName == nil {
 			resp.Diagnostics.AddError("Error restoring field", "restored field is nil or has no reference name")
 			return
 		}
-		plan.ID = types.StringValue(*restoredField.ReferenceName)
+		written = restored
 	} else {
-		field := &workitemtracking.WorkItemField2{
-			Name:          converter.String(plan.Name.ValueString()),
-			ReferenceName: converter.String(plan.ReferenceName.ValueString()),
-			Type:          converter.ToPtr(workitemtracking.FieldType(plan.Type.ValueString())),
+		field, d := fieldCreatePayload(&plan)
+		resp.Diagnostics.Append(d...)
+		if resp.Diagnostics.HasError() {
+			return
 		}
-
-		if !plan.ReadOnly.IsNull() && !plan.ReadOnly.IsUnknown() {
-			field.ReadOnly = converter.Bool(plan.ReadOnly.ValueBool())
-		} else {
-			field.ReadOnly = converter.Bool(false)
-		}
-		if !plan.IsPicklistSuggested.IsNull() && !plan.IsPicklistSuggested.IsUnknown() {
-			field.IsPicklistSuggested = converter.Bool(plan.IsPicklistSuggested.ValueBool())
-		} else {
-			field.IsPicklistSuggested = converter.Bool(false)
-		}
-		if !plan.IsLocked.IsNull() && !plan.IsLocked.IsUnknown() {
-			field.IsLocked = converter.Bool(plan.IsLocked.ValueBool())
-		} else {
-			field.IsLocked = converter.Bool(false)
-		}
-		if !plan.Usage.IsNull() && !plan.Usage.IsUnknown() && plan.Usage.ValueString() != "" {
-			fieldUsage := workitemtracking.FieldUsage(plan.Usage.ValueString())
-			field.Usage = &fieldUsage
-		}
-		if !plan.Description.IsNull() && !plan.Description.IsUnknown() && plan.Description.ValueString() != "" {
-			field.Description = converter.String(plan.Description.ValueString())
-		}
-		if !plan.PicklistID.IsNull() && !plan.PicklistID.IsUnknown() && plan.PicklistID.ValueString() != "" {
-			picklistID, err := uuid.Parse(plan.PicklistID.ValueString())
-			if err != nil {
-				resp.Diagnostics.AddError("Invalid picklist_id", fmt.Sprintf("parsing picklist_id %s: %+v", plan.PicklistID.ValueString(), err))
-				return
-			}
-			field.PicklistId = &picklistID
-		}
-
-		args := workitemtracking.CreateWorkItemFieldArgs{
+		created, err := r.client.WorkItemTrackingClient.CreateWorkItemField(r.client.Ctx, workitemtracking.CreateWorkItemFieldArgs{
 			WorkItemField: field,
-		}
-		createdField, err := r.client.WorkItemTrackingClient.CreateWorkItemField(r.client.Ctx, args)
+			Project:       fieldProjectArg(plan.ProjectID),
+		})
 		if err != nil {
 			resp.Diagnostics.AddError("Error creating field", err.Error())
 			return
 		}
-		if createdField == nil || createdField.ReferenceName == nil {
+		if created == nil || created.ReferenceName == nil {
 			resp.Diagnostics.AddError("Error creating field", "created field is nil or has no reference name")
 			return
 		}
-		plan.ID = types.StringValue(*createdField.ReferenceName)
+		written = created
 	}
+	plan.ID = types.StringValue(*written.ReferenceName)
 
-	// Read back the full state.
-	d := r.readFieldInto(ctx, &plan)
-	resp.Diagnostics.Append(d...)
-	if resp.Diagnostics.HasError() {
+	wantSuggested := plan.IsPicklistSuggested
+	d := r.fieldSettle(ctx, &plan, written)
+	if !d.HasError() && !restore {
+		d.Append(fieldCheckPicklistSuggested(wantSuggested, plan.IsPicklistSuggested)...)
+	}
+	if d.HasError() {
+		// The field exists on the server: record its id so the failed apply leaves a tainted
+		// resource Terraform can replace, not an orphan.
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), plan.ID)...)
+		resp.Diagnostics.Append(d...)
 		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// fieldCheckPicklistSuggested reports a configured is_picklist_suggested the service did
+// not honour. The service derives it from the picklist's is_suggested flag and ignores
+// the value sent on create, so a mismatch is explained instead of surfacing as Terraform's
+// generic "inconsistent result after apply".
+func fieldCheckPicklistSuggested(want, got types.Bool) diag.Diagnostics {
+	var d diag.Diagnostics
+	if want.IsNull() || want.IsUnknown() || want.Equal(got) {
+		return d
+	}
+	d.AddAttributeError(path.Root("is_picklist_suggested"),
+		"is_picklist_suggested is set by the picklist",
+		fmt.Sprintf("is_picklist_suggested = %t was configured but Azure DevOps derived %t for the field: the service takes "+
+			"it from the `is_suggested` flag of the picklist in `picklist_id` and ignores the value sent. "+
+			"Set `is_suggested` on the picklist, or remove is_picklist_suggested from the field.",
+			want.ValueBool(), got.ValueBool()))
+	return d
+}
+
+// ModifyPlan rejects a configuration the service cannot honour: it derives
+// is_picklist_suggested from the picklist, so `true` without a picklist can never apply.
+func (r *FieldResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.Plan.Raw.IsNull() {
+		return
+	}
+	var picklistID types.String
+	var suggestedBool types.Bool
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("is_picklist_suggested"), &suggestedBool)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("picklist_id"), &picklistID)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !suggestedBool.IsNull() && !suggestedBool.IsUnknown() && suggestedBool.ValueBool() && picklistID.IsNull() {
+		resp.Diagnostics.AddAttributeError(path.Root("is_picklist_suggested"),
+			"is_picklist_suggested requires a picklist",
+			"is_picklist_suggested = true needs `picklist_id`: Azure DevOps derives the value from the picklist's `is_suggested` flag.")
+	}
+}
+
+// fieldCreatePayload builds the create request body from the plan.
+func fieldCreatePayload(plan *fieldModel) (*workitemtracking.WorkItemField2, diag.Diagnostics) {
+	var d diag.Diagnostics
+	field := &workitemtracking.WorkItemField2{
+		Name:                converter.String(plan.Name.ValueString()),
+		ReferenceName:       converter.String(plan.ReferenceName.ValueString()),
+		Type:                converter.ToPtr(workitemtracking.FieldType(plan.Type.ValueString())),
+		ReadOnly:            converter.Bool(fieldBoolOrFalse(plan.ReadOnly)),
+		IsPicklistSuggested: converter.Bool(fieldBoolOrFalse(plan.IsPicklistSuggested)),
+		IsLocked:            converter.Bool(fieldBoolOrFalse(plan.IsLocked)),
+	}
+	if !plan.Usage.IsNull() && !plan.Usage.IsUnknown() && plan.Usage.ValueString() != "" {
+		fieldUsage := workitemtracking.FieldUsage(plan.Usage.ValueString())
+		field.Usage = &fieldUsage
+	}
+	if !plan.Description.IsNull() && !plan.Description.IsUnknown() && plan.Description.ValueString() != "" {
+		field.Description = converter.String(plan.Description.ValueString())
+	}
+	if !plan.PicklistID.IsNull() && !plan.PicklistID.IsUnknown() && plan.PicklistID.ValueString() != "" {
+		picklistID, err := uuid.Parse(plan.PicklistID.ValueString())
+		if err != nil {
+			d.AddError("Invalid picklist_id", fmt.Sprintf("parsing picklist_id %s: %+v", plan.PicklistID.ValueString(), err))
+			return nil, d
+		}
+		field.PicklistId = &picklistID
+	}
+	return field, d
+}
+
+func fieldBoolOrFalse(v types.Bool) bool {
+	return !v.IsNull() && !v.IsUnknown() && v.ValueBool()
 }
 
 // ── Read ──────────────────────────────────────────────────────────────────────
@@ -473,19 +251,20 @@ func (r *FieldResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		return
 	}
 
-	d := r.readFieldInto(ctx, &state)
-	if d.HasError() {
-		for _, de := range d {
-			if strings.Contains(de.Detail(), "not found") || strings.Contains(de.Summary(), "not found") ||
-				strings.Contains(de.Detail(), "404") || strings.Contains(de.Summary(), "404") {
-				resp.State.RemoveResource(ctx)
-				return
-			}
+	field, err := r.fieldFetch(state.ID.ValueString())
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
 		}
-		resp.Diagnostics.Append(d...)
+		resp.Diagnostics.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", state.ID.ValueString(), err))
 		return
 	}
 
+	resp.Diagnostics.Append(fieldApply(&state, field, true)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -506,27 +285,35 @@ func (r *FieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 
 	referenceName := state.ID.ValueString()
 
-	// Only is_locked can change in-place (all ForceNew fields replaced via Create).
-	if !plan.IsLocked.Equal(state.IsLocked) {
-		isLocked := plan.IsLocked.ValueBool()
-		args := workitemtracking.UpdateWorkItemFieldArgs{
+	// Only is_locked and a restore of a soft-deleted field change in place; everything
+	// else is replaced via Create.
+	payload := &workitemtracking.FieldUpdate{}
+	changed := false
+	if !plan.IsLocked.IsUnknown() && !plan.IsLocked.Equal(state.IsLocked) {
+		payload.IsLocked = converter.Bool(plan.IsLocked.ValueBool())
+		changed = true
+	}
+	if fieldBoolOrFalse(state.IsDeleted) && !fieldBoolOrFalse(plan.IsDeleted) {
+		payload.IsDeleted = converter.Bool(false)
+		changed = true
+	}
+
+	var written *workitemtracking.WorkItemField2
+	if changed {
+		updated, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(r.client.Ctx, workitemtracking.UpdateWorkItemFieldArgs{
 			FieldNameOrRefName: &referenceName,
-			Payload: &workitemtracking.FieldUpdate{
-				IsLocked: &isLocked,
-			},
-		}
-		_, err := r.client.WorkItemTrackingClient.UpdateWorkItemField(r.client.Ctx, args)
+			Payload:            payload,
+		})
 		if err != nil {
 			resp.Diagnostics.AddError("Error updating field", fmt.Sprintf("updating field %s: %+v", referenceName, err))
 			return
 		}
+		written = updated
 	}
 
 	plan.ID = state.ID
-
-	d := r.readFieldInto(ctx, &plan)
-	resp.Diagnostics.Append(d...)
-	if resp.Diagnostics.HasError() {
+	if d := r.fieldSettle(ctx, &plan, written); d.HasError() {
+		resp.Diagnostics.Append(d...)
 		return
 	}
 
@@ -560,46 +347,116 @@ func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 // ── ImportState ───────────────────────────────────────────────────────────────
 
+// ImportState accepts `<reference_name>` or `<project_id>/<reference_name>`. A reference
+// name cannot contain a slash, so the two forms never collide.
 func (r *FieldResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// The import ID is the reference name (e.g. Custom.MyField).
-	plan := fieldModel{
-		ID:                  types.StringValue(req.ID),
+	referenceName := req.ID
+	project := types.StringNull()
+	if projectPart, refPart, found := strings.Cut(req.ID, "/"); found {
+		if !uuidRegexp.MatchString(projectPart) || refPart == "" {
+			resp.Diagnostics.AddError("Invalid import ID",
+				fmt.Sprintf("expected `<reference_name>` or `<project_id>/<reference_name>` with a project UUID, got %q", req.ID))
+			return
+		}
+		project = types.StringValue(projectPart)
+		referenceName = refPart
+	}
+
+	model := fieldModel{
+		ID:                  types.StringValue(referenceName),
+		ProjectID:           project,
 		SupportedOperations: types.ListValueMust(types.ObjectType{AttrTypes: operationAttrTypes}, []attr.Value{}),
 	}
 
-	d := r.readFieldInto(ctx, &plan)
-	resp.Diagnostics.Append(d...)
+	field, err := r.fieldFetch(referenceName)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
+		return
+	}
+	resp.Diagnostics.Append(fieldApply(&model, field, true)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── readFieldInto ─────────────────────────────────────────────────────────────
+// ── Remote read and state mapping ─────────────────────────────────────────────
 
-// readFieldInto reads the remote field into m. It uses m.ID as the reference name.
-func (r *FieldResource) readFieldInto(_ context.Context, m *fieldModel) diag.Diagnostics {
-	var d diag.Diagnostics
-
-	referenceName := m.ID.ValueString()
-	args := workitemtracking.GetWorkItemFieldArgs{
+// fieldFetch reads one field by reference name at organization scope. A project-scoped
+// lookup answers TF51535 (not found) for a field no process of the project uses yet, so
+// it cannot be the resource's read path.
+func (r *FieldResource) fieldFetch(referenceName string) (*workitemtracking.WorkItemField2, error) {
+	field, err := r.client.WorkItemTrackingClient.GetWorkItemField(r.client.Ctx, workitemtracking.GetWorkItemFieldArgs{
 		FieldNameOrRefName: &referenceName,
-	}
-
-	field, err := r.client.WorkItemTrackingClient.GetWorkItemField(r.client.Ctx, args)
+	})
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			d.AddError("Field not found", fmt.Sprintf("field %s not found (404)", referenceName))
-			return d
-		}
-		d.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
-		return d
+		return nil, err
 	}
 	if field == nil {
-		d.AddError("Error reading field", "read field is nil")
-		return d
+		return nil, fmt.Errorf("read field %s is nil", referenceName)
 	}
+	return field, nil
+}
+
+// fieldSettle sets the computed state from the write's own response. Only when that
+// leaves a value unresolved (or no response exists) does it poll the read, bounded and
+// context-aware, until the model is fully known.
+func (r *FieldResource) fieldSettle(ctx context.Context, m *fieldModel, written *workitemtracking.WorkItemField2) diag.Diagnostics {
+	var d diag.Diagnostics
+	if written != nil {
+		d.Append(fieldApply(m, written, false)...)
+		if d.HasError() || !fieldHasUnknown(m) {
+			return d
+		}
+	}
+
+	referenceName := m.ID.ValueString()
+	deadline := time.Now().Add(fieldSettleTimeout)
+	for {
+		field, err := r.fieldFetch(referenceName)
+		switch {
+		case err == nil:
+			d.Append(fieldApply(m, field, true)...)
+			if d.HasError() || !fieldHasUnknown(m) {
+				return d
+			}
+		case !utils.ResponseWasNotFound(err):
+			d.AddError("Error reading field", fmt.Sprintf("reading field %s: %+v", referenceName, err))
+			return d
+		}
+		if !time.Now().Before(deadline) {
+			d.AddError("Error reading field", fmt.Sprintf("field %s did not become readable within %s after the write", referenceName, fieldSettleTimeout))
+			return d
+		}
+		select {
+		case <-ctx.Done():
+			d.AddError("Error reading field", fmt.Sprintf("waiting for field %s: %v", referenceName, ctx.Err()))
+			return d
+		case <-time.After(fieldSettleInterval):
+		}
+	}
+}
+
+// fieldHasUnknown reports whether any computed attribute is still unresolved.
+func fieldHasUnknown(m *fieldModel) bool {
+	for _, v := range []attr.Value{
+		m.ID, m.Name, m.ReferenceName, m.Type, m.Description, m.Usage, m.ReadOnly, m.CanSortBy,
+		m.IsQueryable, m.IsIdentity, m.IsPicklist, m.IsPicklistSuggested, m.IsLocked, m.IsDeleted,
+		m.URL, m.SupportedOperations,
+	} {
+		if v.IsUnknown() {
+			return true
+		}
+	}
+	return false
+}
+
+// fieldApply maps an API field onto m. authoritative is true for a read (an absent
+// supported_operations is then an empty list) and false for a write response (an
+// absent one is left for a follow-up read to resolve).
+func fieldApply(m *fieldModel, field *workitemtracking.WorkItemField2, authoritative bool) diag.Diagnostics {
+	var d diag.Diagnostics
 
 	if field.Name != nil {
 		m.Name = types.StringValue(*field.Name)
@@ -647,25 +504,20 @@ func (r *FieldResource) readFieldInto(_ context.Context, m *fieldModel) diag.Dia
 	if field.IsLocked != nil {
 		m.IsLocked = types.BoolValue(*field.IsLocked)
 	}
+	// The service omits isDeleted for a live field.
+	m.IsDeleted = types.BoolValue(field.IsDeleted != nil && *field.IsDeleted)
 	if field.Url != nil {
 		m.URL = types.StringValue(*field.Url)
 	}
 
-	// supported_operations
-	if field.SupportedOperations != nil {
+	opType := types.ObjectType{AttrTypes: operationAttrTypes}
+	switch {
+	case field.SupportedOperations != nil:
 		operationVals := make([]attr.Value, len(*field.SupportedOperations))
 		for i, op := range *field.SupportedOperations {
-			opName := ""
-			if op.Name != nil {
-				opName = *op.Name
-			}
-			opRef := ""
-			if op.ReferenceName != nil {
-				opRef = *op.ReferenceName
-			}
 			obj, objDiags := types.ObjectValue(operationAttrTypes, map[string]attr.Value{
-				"name":           types.StringValue(opName),
-				"reference_name": types.StringValue(opRef),
+				"name":           types.StringValue(converter.ToString(op.Name, "")),
+				"reference_name": types.StringValue(converter.ToString(op.ReferenceName, "")),
 			})
 			d.Append(objDiags...)
 			operationVals[i] = obj
@@ -673,11 +525,11 @@ func (r *FieldResource) readFieldInto(_ context.Context, m *fieldModel) diag.Dia
 		if d.HasError() {
 			return d
 		}
-		list, listDiags := types.ListValue(types.ObjectType{AttrTypes: operationAttrTypes}, operationVals)
+		list, listDiags := types.ListValue(opType, operationVals)
 		d.Append(listDiags...)
 		m.SupportedOperations = list
-	} else {
-		m.SupportedOperations = types.ListValueMust(types.ObjectType{AttrTypes: operationAttrTypes}, []attr.Value{})
+	case authoritative:
+		m.SupportedOperations = types.ListValueMust(opType, []attr.Value{})
 	}
 
 	return d
