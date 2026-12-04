@@ -32,14 +32,14 @@ func TestAccDataSourceGitPullRequestReviewers_basic(t *testing.T) {
 		CheckDestroy:             checkGitRepoDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclGitPullRequestReviewers(repoName, false),
+				Config: hclGitPullRequestReviewersDataSource(repoName, false),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(gitPullRequestReviewersNode, "pull_request_id", gitPullRequestReviewersPRNode, "pull_request_id"),
 					resource.TestCheckResourceAttr(gitPullRequestReviewersNode, "reviewers.#", "0"),
 				),
 			},
 			{
-				Config: hclGitPullRequestReviewers(repoName, true),
+				Config: hclGitPullRequestReviewersDataSource(repoName, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(gitPullRequestReviewersNode, "id"),
 					resource.TestCheckResourceAttr(gitPullRequestReviewersNode, "reviewers.#", "1"),
@@ -55,7 +55,7 @@ func TestAccDataSourceGitPullRequestReviewers_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclGitPullRequestReviewers(repoName, true),
+				Config:             hclGitPullRequestReviewersDataSource(repoName, true),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -97,9 +97,9 @@ func checkGitPullRequestReviewersAgainstTheService() resource.TestCheckFunc {
 	}
 }
 
-// hclGitPullRequestReviewers reads the reviewers of the pull request, after adding its creator as a
+// hclGitPullRequestReviewersDataSource reads the reviewers of the pull request, after adding its creator as a
 // reviewer when withReviewer is set.
-func hclGitPullRequestReviewers(repoName string, withReviewer bool) string {
+func hclGitPullRequestReviewersDataSource(repoName string, withReviewer bool) string {
 	hcl := gitPullRequestIterationsBaseHCL(repoName)
 	dependsOn := ""
 	if withReviewer {
