@@ -96,6 +96,18 @@ type poolFakeAPI struct {
 	restoreLog  []uuid.UUID
 	renames     []string
 	softDeleted []uuid.UUID
+	// defaultDelay is the number of Get calls a restored project answers without its
+	// default team before it reports it; hideDefault never reports it.
+	defaultDelay   int
+	hideDefaultFor map[uuid.UUID]bool // projects that never report their default team
+	// renameLag is the number of Get calls after RenameProject that still answer with
+	// the old name (the service is eventually consistent).
+	renameLag        int
+	lagOldName       map[uuid.UUID]string
+	lagLeft          map[uuid.UUID]int
+	getCalls         map[uuid.UUID]int
+	projectRenameErr map[uuid.UUID]error
+	calls            []string // every mutating call, in order
 }
 
 func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
@@ -105,7 +117,19 @@ func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
 		takenBy:    map[uuid.UUID]string{},
 		live:       map[uuid.UUID]*poolProjectInfo{},
 		teams:      map[uuid.UUID][]poolTeam{},
+
+		hideDefaultFor:   map[uuid.UUID]bool{},
+		lagOldName:       map[uuid.UUID]string{},
+		lagLeft:          map[uuid.UUID]int{},
+		getCalls:         map[uuid.UUID]int{},
+		projectRenameErr: map[uuid.UUID]error{},
 	}
+}
+
+func (f *poolFakeAPI) callLog() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return strings.Join(f.calls, ",")
 }
 
 func (f *poolFakeAPI) ListDeleted(context.Context) ([]poolProject, error) {
@@ -117,6 +141,40 @@ func (f *poolFakeAPI) ListDeleted(context.Context) ([]poolProject, error) {
 func (f *poolFakeAPI) Restore(_ context.Context, id uuid.UUID, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "restore-named")
+	return f.restoreLocked(id, name)
+}
+
+// RestoreOnly restores under the name the project was deleted with.
+func (f *poolFakeAPI) RestoreOnly(_ context.Context, id uuid.UUID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "restore-only")
+	name := "old"
+	for _, p := range f.deleted {
+		if p.ID == id {
+			name = p.Name
+		}
+	}
+	return f.restoreLocked(id, name)
+}
+
+func (f *poolFakeAPI) RenameProject(_ context.Context, id uuid.UUID, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "rename-project")
+	if err := f.projectRenameErr[id]; err != nil {
+		return err
+	}
+	if info, ok := f.live[id]; ok {
+		f.lagOldName[id], f.lagLeft[id] = info.Name, f.renameLag
+		info.Name = name
+	}
+	return nil
+}
+
+// restoreLocked is the restore, with f.mu held.
+func (f *poolFakeAPI) restoreLocked(id uuid.UUID, name string) error {
 	f.restoreLog = append(f.restoreLog, id)
 	if err := f.restoreErr[id]; err != nil {
 		return err
@@ -144,7 +202,15 @@ func (f *poolFakeAPI) Get(_ context.Context, id uuid.UUID) (*poolProjectInfo, er
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if info, ok := f.live[id]; ok {
+		f.getCalls[id]++
 		copied := *info
+		if f.lagLeft[id] > 0 {
+			f.lagLeft[id]--
+			copied.Name = f.lagOldName[id]
+		}
+		if f.getCalls[id] <= f.defaultDelay || f.hideDefaultFor[id] {
+			copied.DefaultTeamID, copied.DefaultTeamName = "", ""
+		}
 		return &copied, nil
 	}
 	return nil, nil
@@ -159,6 +225,7 @@ func (f *poolFakeAPI) ListTeams(_ context.Context, id uuid.UUID) ([]poolTeam, er
 func (f *poolFakeAPI) RenameTeam(_ context.Context, id uuid.UUID, teamID, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "rename-team")
 	if f.brokenTeam[id] {
 		return errors.New("the team does not exist, or you do not have permission to access it")
 	}
@@ -178,6 +245,7 @@ func (f *poolFakeAPI) RenameTeam(_ context.Context, id uuid.UUID, teamID, name s
 func (f *poolFakeAPI) SoftDelete(_ context.Context, id uuid.UUID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls = append(f.calls, "soft-delete")
 	f.softDeleted = append(f.softDeleted, id)
 	delete(f.live, id)
 	return nil
@@ -344,15 +412,137 @@ func TestPoolAcquire_respectsExclusions(t *testing.T) {
 	}
 }
 
+func TestPoolAcquire_restoresInTwoSteps(t *testing.T) {
+	fixture := poolTestProject("test-acc-aaaaaaaaaa")
+	api := newPoolFakeAPI(fixture)
+
+	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
+	if err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	if want := "restore-only,rename-project"; api.callLog() != want {
+		t.Fatalf("calls = %s, want %s: restore without the new name, then rename the project", api.callLog(), want)
+	}
+	if got.ID != fixture.ID || got.Name != "test-acc-new0123456" || got.Was != fixture.Name {
+		t.Fatalf("acquired %+v, want the fixture renamed", got)
+	}
+	if info := api.live[fixture.ID]; info == nil || info.Name != "test-acc-new0123456" {
+		t.Fatalf("live project = %+v, want it renamed", info)
+	}
+}
+
+func TestPoolAcquire_waitsForTheDefaultTeamBeforeRenamingTheProject(t *testing.T) {
+	api := newPoolFakeAPI(poolTestProject("test-acc-aaaaaaaaaa"))
+	api.defaultDelay = 4
+	opts := poolTestOptions()
+	opts.DefaultTeamWait = time.Second
+	if _, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, opts); err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	if api.getCalls[api.restoreLog[0]] <= api.defaultDelay {
+		t.Fatalf("project read %d times, want it polled until the default team showed", api.getCalls[api.restoreLog[0]])
+	}
+}
+
+func TestPoolAcquire_putsBackAProjectThatReportsNoDefaultTeamAndMovesOn(t *testing.T) {
+	broken, good := poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb")
+	api := newPoolFakeAPI(broken, good)
+	api.hideDefaultFor[broken.ID] = true
+
+	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
+	if err != nil || got.ID != good.ID {
+		t.Fatalf("acquire = %+v, %v; want the project that reports its default team", got, err)
+	}
+	if len(api.softDeleted) != 1 || api.softDeleted[0] != broken.ID {
+		t.Fatalf("soft deletes = %v, want the project without a default team put back", api.softDeleted)
+	}
+	if info := api.live[broken.ID]; info != nil {
+		t.Fatalf("the unusable project is still live: %+v", info)
+	}
+
+	only := newPoolFakeAPI(broken)
+	only.hideDefaultFor[broken.ID] = true
+	_, err = poolAcquire(context.Background(), only, "test-acc-new0123456", nil, poolTestOptions())
+	if err == nil || !strings.Contains(err.Error(), "default team") {
+		t.Fatalf("error = %v, want it to say the default team was never reported", err)
+	}
+}
+
+func TestPoolAcquire_putsBackAProjectThatCannotBeRenamed(t *testing.T) {
+	stuck, good := poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb")
+	api := newPoolFakeAPI(stuck, good)
+	api.projectRenameErr[stuck.ID] = errors.New("rename refused")
+
+	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
+	if err != nil || got.ID != good.ID {
+		t.Fatalf("acquire = %+v, %v; want the other project", got, err)
+	}
+	if len(api.softDeleted) != 1 || api.softDeleted[0] != stuck.ID {
+		t.Fatalf("soft deletes = %v, want the project that could not be renamed put back", api.softDeleted)
+	}
+}
+
+// A rename is not visible at once: a project still wellFormed under the name it was
+// restored with is the rename's lag, not a project another process took.
+func TestPoolAcquire_waitsForTheRenameToShow(t *testing.T) {
+	fixture := poolTestProject("test-acc-aaaaaaaaaa")
+	api := newPoolFakeAPI(fixture)
+	api.renameLag = 5
+	opts := poolTestOptions()
+	opts.RestoreWait = time.Second
+
+	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, opts)
+	if err != nil || got.ID != fixture.ID {
+		t.Fatalf("acquire = %+v, %v; want the project once its new name showed", got, err)
+	}
+	if len(api.softDeleted) != 0 {
+		t.Fatalf("soft deletes = %v, want none", api.softDeleted)
+	}
+}
+
+func TestPoolAcquire_putsBackAProjectWhoseRenameNeverShows(t *testing.T) {
+	fixture := poolTestProject("test-acc-aaaaaaaaaa")
+	api := newPoolFakeAPI(fixture)
+	api.renameLag = 1_000_000
+	_, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
+	if err == nil || errors.Is(err, errPoolTaken) {
+		t.Fatalf("error = %v, want a timeout that is not \"taken by another process\"", err)
+	}
+	if len(api.softDeleted) != 1 || api.softDeleted[0] != fixture.ID {
+		t.Fatalf("soft deletes = %v, want the project put back: its rename may still land", api.softDeleted)
+	}
+}
+
+func TestPoolAcquire_leavesAProjectAnotherProcessTookAlone(t *testing.T) {
+	taken, good := poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb")
+	api := newPoolFakeAPI(taken, good)
+	api.takenBy[taken.ID] = "test-acc-other012345"
+	if _, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions()); err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	if len(api.softDeleted) != 0 {
+		t.Fatalf("soft deletes = %v: a project another process restored is not the pool's to delete", api.softDeleted)
+	}
+}
+
 func TestPoolRenameDefaultTeam(t *testing.T) {
 	const newName = "test-acc-new0123456"
 	for _, hide := range []bool{false, true} {
 		fixture := poolTestProject("test-acc-aaaaaaaaaa")
 		api := newPoolFakeAPI(fixture)
 		api.hideDefault = hide
-		restored, err := poolAcquire(context.Background(), api, newName, nil, poolTestOptions())
-		if err != nil {
-			t.Fatalf("acquire: %v", err)
+		var restored poolProject
+		if hide {
+			// an acquire refuses a project that reports no default team: restore by hand
+			if err := api.Restore(context.Background(), fixture.ID, newName); err != nil {
+				t.Fatalf("restore: %v", err)
+			}
+			restored = poolProject{ID: fixture.ID, Name: newName, Was: fixture.Name}
+		} else {
+			var err error
+			if restored, err = poolAcquire(context.Background(), api, newName, nil, poolTestOptions()); err != nil {
+				t.Fatalf("acquire: %v", err)
+			}
 		}
 		info, err := api.Get(context.Background(), restored.ID)
 		if err != nil || info == nil {

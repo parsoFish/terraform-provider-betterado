@@ -73,6 +73,7 @@ func poolWrapProjectResource(inner resource.Resource) resource.Resource {
 		ProjectResource: project,
 		newAPI:          func(c *client.AggregatedClient) poolAPI { return &sdkPoolAPI{client: c} },
 		opts:            defaultPoolOptions(),
+		state:           poolStateFromEnv(),
 		createReal:      project.Create,
 	}
 	wrapper.bring = wrapper.poolBringToPlan
@@ -85,6 +86,8 @@ type poolProjectResource struct {
 	client *client.AggregatedClient
 	newAPI func(*client.AggregatedClient) poolAPI
 	opts   poolOptions
+	// state is the cross-process memory of the pool; nil when no state directory is set.
+	state *poolState
 	// createReal and bring are the real resource's Create and the Read-then-Update
 	// that brings a restored project to the plan; fields so unit tests can stand in.
 	createReal func(context.Context, resource.CreateRequest, *resource.CreateResponse)
@@ -149,22 +152,26 @@ func (r *poolProjectResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	api := r.newAPI(r.client)
-	exclude := poolRejectedSnapshot()
 	lastMismatch := ""
 	for attempt := 0; attempt < poolMaxServeAttempts; attempt++ {
-		id, state, mismatch, ok := r.poolServeOnce(ctx, api, req, resp, name, exclude)
+		// Read the state files on every attempt: other test processes add to them.
+		exclude := poolMergeIDs(poolRejectedSnapshot(), r.state.rejectedIDs())
+		opts := r.opts
+		opts.Preferred = r.state.servedIDs()
+		id, state, mismatch, ok := r.poolServeOnce(ctx, api, req, resp, name, exclude, opts)
 		if !ok {
 			return
 		}
 		if mismatch == "" {
+			r.state.recordServed(id)
 			resp.State = state
 			return
 		}
 		// The restored project is not what a fresh one would be (a fixture made from
 		// another template, or one whose default team cannot be renamed): put it
 		// back and try another.
-		exclude[id] = struct{}{}
 		poolReject(id)
+		r.state.recordRejected(id)
 		lastMismatch = mismatch
 		log.Printf("[pool] %s rejected: %s", id, mismatch)
 		if err := r.poolReleaseFresh(api, id); err != nil {
@@ -195,8 +202,8 @@ func (r *poolProjectResource) poolReleaseFresh(api poolAPI, id uuid.UUID) error 
 // plan through the real Read and Update. ok=false means resp already carries the
 // error (and the restored project was soft-deleted again). A non-empty mismatch means
 // the restored project has another template or source control than a fresh one.
-func (r *poolProjectResource) poolServeOnce(ctx context.Context, api poolAPI, req resource.CreateRequest, resp *resource.CreateResponse, name string, exclude map[uuid.UUID]struct{}) (uuid.UUID, tfsdk.State, string, bool) {
-	picked, err := poolAcquire(ctx, api, name, exclude, r.opts)
+func (r *poolProjectResource) poolServeOnce(ctx context.Context, api poolAPI, req resource.CreateRequest, resp *resource.CreateResponse, name string, exclude map[uuid.UUID]struct{}, acquireOpts poolOptions) (uuid.UUID, tfsdk.State, string, bool) {
+	picked, err := poolAcquire(ctx, api, name, exclude, acquireOpts)
 	if err != nil {
 		resp.Diagnostics.AddError("project pool", err.Error())
 		return uuid.Nil, tfsdk.State{}, "", false
