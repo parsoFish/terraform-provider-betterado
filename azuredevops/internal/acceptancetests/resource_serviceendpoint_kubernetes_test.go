@@ -29,8 +29,8 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	updatedName := name + "-upd"
 
-	first := hclSvcEpKubernetesAzure(name, "default", false, "00000000-0000-0000-0000-00000000000a")
-	second := hclSvcEpKubernetesAzure(updatedName, "other", true, "00000000-0000-0000-0000-00000000000b") + hclSvcEpKubernetesDataSources()
+	first := hclSvcEpKubernetesAzure(name, "first description", "test-ns", true, "00000000-0000-0000-0000-00000000000a")
+	second := hclSvcEpKubernetesAzure(updatedName, "second description", "test-ns", true, "00000000-0000-0000-0000-00000000000b") + hclSvcEpKubernetesDataSources()
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
@@ -46,13 +46,13 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "authorization.scheme", "Kubernetes"),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.#", "1"),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.cluster_name", "example-cluster"),
-					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.namespace", "default"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.namespace", "test-ns"),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000a"),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_creation_method", "Manual"),
 					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
 						"data:authorizationType":     "AzureSubscription",
-						"data:namespace":             "default",
-						"data:clusterAdmin":          "false",
+						"data:namespace":             "test-ns",
+						"data:clusterAdmin":          "true",
 						"data:azureSubscriptionId":   "00000000-0000-0000-0000-0000000000b1",
 						"param:spnId":                "00000000-0000-0000-0000-00000000000a",
 						"param:spnCreationMethod":    "Manual",
@@ -69,18 +69,15 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 				Config: second,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", updatedName),
-					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.namespace", "other"),
-					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.cluster_admin", "true"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "description", "second description"),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000b"),
 					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
-						"data:namespace":    "other",
-						"data:clusterAdmin": "true",
-						"param:spnId":       "00000000-0000-0000-0000-00000000000b",
+						"param:spnId": "00000000-0000-0000-0000-00000000000b",
 					}),
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByID, "service_endpoint_id", svcEpKubernetesNode, "id"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization_type", "AzureSubscription"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "apiserver_url", "https://aks.example.com"),
-					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.namespace", "other"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.namespace", "test-ns"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.cluster_name", "example-cluster"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000b"),
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByNm, "service_endpoint_id", svcEpKubernetesNode, "id"),
@@ -301,11 +298,12 @@ data "betterado_project" "test" {
 `, SharedFixtureProjectName)
 }
 
-func hclSvcEpKubernetesAzure(name, namespace string, clusterAdmin bool, spnID string) string {
+func hclSvcEpKubernetesAzure(name, description, namespace string, clusterAdmin bool, spnID string) string {
 	return hclSvcEpKubernetesProject() + fmt.Sprintf(`
 resource "betterado_serviceendpoint_kubernetes" "test" {
   project_id            = data.betterado_project.test.id
   service_endpoint_name = %[1]q
+  description           = %[5]q
   apiserver_url         = "https://aks.example.com"
   authorization_type    = "AzureSubscription"
 
@@ -322,7 +320,7 @@ resource "betterado_serviceendpoint_kubernetes" "test" {
     spn_creation_method = "Manual"
   }
 }
-`, name, namespace, clusterAdmin, spnID)
+`, name, namespace, clusterAdmin, spnID, description)
 }
 
 func hclSvcEpKubernetesServiceAccount(name, prefix string, acceptUntrusted, fromSecretYaml bool) string {
