@@ -118,7 +118,10 @@ type AggregatedClient struct {
 	FeatureManagementClient       featuremanagement.Client
 	// FeatureManagementHostClient builds a feature management client for another
 	// service host of the organisation (vsrm, feeds, vsaex, ...).
-	FeatureManagementHostClient   FeatureManagementHostClientFactory
+	FeatureManagementHostClient FeatureManagementHostClientFactory
+	// LocationHostClient builds a location service client for a service host of
+	// the organisation (dev, vssps, vsrm, ...); it serves the resource area lists.
+	LocationHostClient            LocationHostClientFactory
 	FeedClient                    feed.Client
 	FeedPackageStateClient        feedpackagestate.Client
 	FeedPyPiClient                feedpypi.Client
@@ -442,6 +445,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		FeatureAvailabilityClient:     featureavailabilityClient,
 		FeatureManagementClient:       featuremanagementClient,
 		FeatureManagementHostClient:   newFeatureManagementHostClientFactory(authProvider, organizationURL),
+		LocationHostClient:            newLocationHostClientFactory(authProvider, organizationURL),
 		FeedClient:                    feedClient,
 		FeedPyPiClient:                feedpypi.NewClient(connection),
 		SecurityClient:                securityClient,
