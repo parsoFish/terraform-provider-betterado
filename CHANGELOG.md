@@ -167,6 +167,47 @@ FEATURES:
 * **New Data Source:** `betterado_workitems` reads work items by id, by WIQL or by a saved query
 * **New Data Source:** `betterado_workitemtracking_fields` lists the work item fields of the organization or a project
 * **New Data Source:** `betterado_workitemtracking_field_allowed_values` reads the allowed values of a field for a work item type
+* `betterado_notification_subscription` can be imported by subscription id.
+* New data source `betterado_notification_event_type` reads one notification event type (category, publisher, roles, supported scopes, fields with their operators and values).
+* **New Data Source:** `betterado_notification_subscription_templates` reads the subscription templates Azure DevOps defines: filter, event type, criteria and the embedded event type details.
+* **New Resource:** `betterado_notification_subscription_diagnostics` manages the delivery and evaluation tracing switches of a notification subscription
+* **New Data Source:** `betterado_notification_subscription_diagnostics` reads the tracing settings of a notification subscription
+* **New Data Source:** `betterado_notification_subscriptions` lists notification subscriptions by subscriber (`target_id`), ids, query flags, or `condition` blocks (event type, filter type, flags, scope, subscriber, subscription id), returning every subscription with its channel, filter, criteria and status
+* **New Resource:** `betterado_notification_subscriber` manages the default notification delivery preference and preferred email address of a user or group; destroying it restores the settings found when Terraform first managed it.
+* **New Data Source:** `betterado_notification_subscriber` reads the delivery preference, preferred email address and flags of a user or group.
+* New resource `betterado_notification_subscription_user_settings` opts a user in or out of a shared (team or default) notification subscription.
+* New data source `betterado_notification_subscription_user_settings` reads whether a user is opted out of a shared notification subscription.
+* New resource `betterado_notification_settings` manages the organisation-wide default group delivery preference.
+* New data source `betterado_notification_settings` reads the organisation-wide notification settings.
+* New data source `betterado_notification_event_types` lists notification event types, optionally for one publisher.
+* `betterado_extension_install` supports import by `<publisher_id>/<extension_id>`.
+* New data source `betterado_extension` reads an installed extension (built-in extensions included) by publisher and extension id.
+* **New Resource:** `betterado_extension_data_document` manages a document in the data store of an installed extension.
+* **New Data Source:** `betterado_extension_data_document` reads one document of an extension's data store.
+* **New Data Source:** `betterado_extension_data_collection` lists the documents of an extension data-store collection.
+* **New Data Source:** `betterado_extension_audit_log` reads the install and update history of an extension.
+* **New Data Source:** `betterado_extension_authorization` reads the OAuth scopes an installed extension is authorised for.
+* **New Data Source:** `betterado_extension_policy` reads the extension install and request permission of a user.
+* **New Data Source:** `betterado_extension_requests` lists extension requests, optionally for one extension.
+* **New Data Source:** `betterado_extensions` lists the extensions installed in the organisation, with filters for disabled extensions, errors, installation issues and asset types
+* **New Data Source:** `betterado_extension_states` lists the state (version, flags, last update, last version check, installation issues) of every installed extension
+* **New Data Source:** `betterado_extension_scopes` reads the scopes (value, title, description) an extension requests, by extension id or by publisher, extension name and version
+* New data source `betterado_feature` reads the definition of a contributed feature: name, description, default state, scopes, tags, order, rules, listeners and properties.
+* resource betterado_feature_flag can now manage a feature at the organization scope: omit scope_name and scope_value.
+* data source betterado_feature_flag can now read a feature's organization-wide state: omit scope_name and scope_value.
+* resource betterado_feature_flag supports import, by <feature_id>/project/<project_id> or <feature_id> for the organization scope, and exposes a computed id.
+* New resource `betterado_feature_availability_flag` sets the explicit state (On, Off or Undefined) of a service feature flag, optionally for one user or also at application level; import by flag name.
+* New data source `betterado_feature_availability_flag` reads a service feature flag's explicit and effective state, optionally for a user (`user_email` or `user_id`).
+* **New Data Source:** `betterado_feature_states` reads the effective state of several Feature Management features in one query (plain, default-scope and named-scope routes).
+* New data source `betterado_features` lists the contributed feature definitions, optionally only those that target one contribution (`target_contribution_id`).
+* New data source `betterado_feature_availability_flags` lists the service feature availability flags and their states, optionally for one user (`user_email`).
+* `betterado_servicehook_webhook_tfs`: new `business_justification` argument and computed `action_description`, `event_description`, `created_date` and `created_by` attributes.
+* `betterado_servicehook_webhook_tfs`: new `status` argument (`enabled` or `disabledByUser`; a subscription the service put on probation or disabled shows as a change back to the configured value), new `team_id` and `subscriber_id` arguments, and new computed `tfs_subscription_id`, `modified_date`, `modified_by`, `subscriber`, `probation_retries` and `last_probation_retry_date` attributes.
+* `betterado_servicehook_storage_queue_pipelines` supports the `job_state_changed_event`, `approval_pending_event`, `approval_completed_event` and `check_updated_event` blocks.
+* **New Resource:** `betterado_servicehook_subscription` manages a service hooks subscription for any publisher, event type, consumer and consumer action, with `publisher_inputs`, `consumer_inputs`, write-only `sensitive_consumer_inputs`, `status` and `resource_version`; subscriptions of the `rm`, `azurecontainerregistry` and `dockerhub` publishers are served through the release host automatically.
+* **New Data Source:** `betterado_servicehook_subscription` reads one service hooks subscription by id.
+* New resource `betterado_servicehook_subscription_diagnostics` manages the delivery tracing and evaluation tracing diagnostic settings of a service hook subscription (delivery results are reported read-only: the service rejects writes to them); destroying it switches both tracing settings off.
+* New data source `betterado_servicehook_subscription_diagnostics` reads the diagnostic settings of a service hook subscription.
 
 ENHANCEMENTS:
 
@@ -290,6 +331,29 @@ ENHANCEMENTS:
 * data source `betterado_iteration` gains `depth` to fetch descendants to any level; `children` then lists every descendant depth first.
 * `betterado_workitemtracking_field` gains `is_deleted` (computed; a field found soft-deleted is restored on the next apply) and an optional `project_id` that the create request is sent under.
 * `betterado_workitemtracking_field` is built from the create and update responses instead of a read straight after the write, and import accepts `<project_id>/<reference_name>`.
+* betterado_notification_subscription: new attributes description, channel_use_custom_address, admin_settings (block_user_opt_out) and read-only diagnostics.
+* betterado_notification_subscription: Create and Update build state from the service's write response.
+* `betterado_notification_subscription` gains writable `status` (`enabled` or `disabled`) and `status_message`.
+* `betterado_notification_subscription` `project_id` is now optional; omitting it scopes the subscription to the whole organization.
+* `betterado_notification_subscription` exposes computed `flags`, `permissions`, `modified_date`, `scope_name`, `extended_properties`, `subscriber_descriptor`, `subscriber_display_name`, `last_modified_by_id`, `last_modified_by_display_name`, `last_modified_by_descriptor`, `last_modified_by_is_deleted_in_origin` and the `diagnostics.evaluation_tracing_*` window and counters; the data source gains the same values.
+* `betterado_notification_subscription` `filter_type` is validated: only `Expression` can be created.
+* `betterado_notification_subscription` gains `filter_clause` and `filter_group` to describe the expression criteria as structured clauses and groups, and a computed `filter_max_group_level`; the service derives group levels and the maximum, so `filter_group[].level` and `filter_max_group_level` are read-only.
+* `betterado_notification_subscription` supports `filter_type` `Actor` with `filter_inclusions` and `filter_exclusions`, and `filter_type` `Artifact` (follow a work item) with `filter_artifact_id` and `filter_artifact_type`; the computed `filter_artifact_uri` reports the artifact URI the service fills in (it cannot be set: the service refuses a write by URI).
+* `betterado_notification_subscription` exposes computed `subscriber_is_deleted_in_origin` and `user_settings.opted_out`.
+* `betterado_notification_subscription` validates `subscriber_id` as an identity UUID.
+* the `betterado_notification_subscription` data source accepts `query_flags` and exposes the filter roles, artifact, structured criteria, `subscriber_is_deleted_in_origin` and `user_settings`.
+* `betterado_extension_install` exports `extension_name`, `publisher_name`, `scope`, `base_uri`, `fallback_base_uri`, `marketplace_base_uri`, `demands`, `event_callbacks`, `files`, `flags`, `language`, `licensing`, `manifest_version`, `restricted_to`, `service_instance_type`, `last_published`, `registration_id`, `install_state_last_updated`, `install_state_installation_issues`, `install_state_flags` and `last_version_check`.
+* `betterado_extension_install` accepts `uninstall_reason` and `uninstall_reason_code`, sent to the service when the extension is uninstalled.
+* `betterado_extension` now exports the installed extension's manifest and install state: `base_uri`, `fallback_base_uri`, `marketplace_base_uri`, `demands`, `event_callbacks`, `files`, `flags`, `language`, `licensing`, `manifest_version`, `restricted_to`, `service_instance_type`, `last_published`, `registration_id`, `install_state_last_updated`, `install_state_installation_issues`, `install_state_flags` and `last_version_check`.
+* `betterado_extension` accepts `uninstall_reason` and `uninstall_reason_code`, sent to the service when the extension is uninstalled.
+* `betterado_extension` rejects an empty or whitespace-only `publisher_id` or `extension_id` at plan time.
+* `betterado_feature` accepts `service_host` to read a feature definition that only another service host of the organization serves (vsrm, feeds, vssps, vsaex, extmgmt, auditservice).
+* resource betterado_feature_flag accepts change_reason and change_reason_code, recorded by the service when the state is set.
+* betterado_feature_flag validates scope_name (only project) and scope_value (a project id) at plan time, and requires both or neither.
+* `betterado_servicehook_webhook_tfs`: validate `repository_id` as a UUID, `build_status`, `merge_result` and `notification_type` against the service's allowed values, `basic_auth_username` and `basic_auth_password` (no whitespace, at most 256 characters) and `http_headers` names and values.
+* `betterado_servicehook_webhook_tfs`: validate `repository_id` as a UUID on `repository_deleted`, `repository_forked`, `repository_renamed` and `repository_status_changed`, `tfvc_checkin.path` (must start with `$/`, none of `& < > ' "`) and `work_item_commented.comment_pattern` (a non-whitespace character, none of `& < > ' "`, at most 1024 characters) at plan time.
+* `betterado_servicehook_storage_queue_pipelines` adds `status`, `resource_version`, `resource_details_to_send`, `messages_to_send`, `detailed_messages_to_send`, `business_justification`, `team_id` and `subscriber_id`.
+* `betterado_servicehook_storage_queue_pipelines` exposes the computed `created_by`, `created_date`, `modified_by`, `modified_date`, `event_description`, `action_description`, `probation_retries` and `last_probation_retry_date`.
 
 BUG FIXES:
 
@@ -406,6 +470,29 @@ BUG FIXES:
 * data source `betterado_iteration` accepts a `path` with a leading slash, and "/" for the root iteration.
 * `betterado_workitemtracking_field` `is_picklist_suggested` now forces a new field when changed, is rejected at plan without `picklist_id`, and a value the service ignores is reported clearly instead of as an inconsistent result after apply.
 * `betterado_workitemtracking_field` delete no longer treats VS402806/VS402805 (a work item type still referencing the field) as 'already gone', which left the field behind after a successful destroy; it retries and then reports the error.
+* betterado_notification_subscription: channel_address is now sent to the service and read back; it was silently dropped and the plan value echoed.
+* betterado_notification_subscription: filter_criteria is now sent to the service and read back; it was silently ignored.
+* betterado_notification_subscription: changing subscriber_id or subscription_type now replaces the subscription instead of failing with an inconsistent result.
+* betterado_notification_subscription: a non-UUID project_id is rejected at validation instead of being replaced with the nil UUID, and an unconfigured provider now fails every operation instead of skipping it.
+* betterado_notification_subscription: channel_type now accepts only EmailHtml, EmailPlaintext, User and Group, the channel types the service accepts.
+* the `betterado_notification_subscription` data source reports the real `channel_address` and `filter_criteria` (null when the service reports none) instead of empty strings, and fails with an error on a missing subscription or an unconfigured provider instead of returning an empty result.
+* Reading a notification event type that has fields no longer fails on the numeric `subscriptionFieldType` the service returns.
+* notification SDK: the subscription filter now carries criteria, inclusions, exclusions and artifact fields, and the subscription channel carries address and useCustomAddress; they were dropped on send and read.
+* `betterado_extension_install` now applies `disabled = true` on create instead of failing with 'inconsistent result after apply'.
+* `betterado_extension_install` no longer re-enables an extension that was disabled outside Terraform when `disabled` is unset in configuration; flag lists such as `builtIn, disabled` are parsed correctly.
+* `betterado_extension_install` builds its state from a read that is polled until it shows the written version and disabled flag, and treats an already-uninstalled extension as destroyed.
+* `betterado_extension` no longer drops the extension from state on an authentication, server or network error while reading; only a 404 does, any other error is reported.
+* `betterado_extension` waits for the service to show the installed version and disabled state before it saves state, and keeps the extension in state when a step after the install fails so that destroy uninstalls it.
+* `betterado_extension` recognises the `disabled` state flag when the service lists it with other flags, and fails with a clear message when a `version` other than the installed latest one is requested (the service always installs the latest published version).
+* betterado_feature_flag reason is now computed only (a configured value was an inconsistent-result error) on the resource and the data source.
+* betterado_feature_flag no longer fails with 'Feature flag not found after create' on the service's stale reads: Create, Update and Delete wait until the state is served consistently and re-issue a write that was dropped.
+* betterado_feature_flag scope_name 'host' and an empty scope_value, which the descriptions advertised but the service rejects, are no longer documented and are rejected at plan time.
+* `betterado_servicehook_webhook_tfs`: `links_changed` on `work_item_created` and `work_item_updated` is now sent to the service and read back instead of failing with an inconsistent result.
+* `betterado_servicehook_webhook_tfs`: an empty `repository_created {}` block no longer fails with an inconsistent result; the nested `project_id` of `repository_created`, `service_connection_created` and `service_connection_updated` is no longer sent as a publisher input, always equals the top-level `project_id`, and a different value is rejected at plan time.
+* `betterado_servicehook_webhook_tfs`: a configuration with no event block is now rejected at plan time (exactly one is required).
+* `betterado_servicehook_webhook_tfs`: `http_headers` values keep leading and trailing spaces on read, and basic auth, headers or an imported password removed outside Terraform are detected as drift.
+* `betterado_servicehook_storage_queue_pipelines` now requires exactly one event block instead of sending an empty event type when none is set, and validates `queue_name`, `account_name`, `visi_timeout` and `ttl` against the service limits at plan time.
+* `betterado_servicehook_storage_queue_pipelines` keeps `account_key` null after an import instead of an empty string.
 
 ## 2.0.1 (2026-07-11)
 
