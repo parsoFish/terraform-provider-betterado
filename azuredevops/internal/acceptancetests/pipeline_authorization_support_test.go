@@ -153,8 +153,9 @@ func pipelineAuthorizationCheckDestroyed(s *terraform.State) error {
 }
 
 // pipelineAuthorizationRunScenario is the shape every pipeline authorization scenario shares:
-// apply and read back, re-plan for idempotency, import by id, destroy and check the service.
-func pipelineAuthorizationRunScenario(t *testing.T, node, resourceType string, withPipeline bool, config string) {
+// apply and read back (node, plus any extraChecks), re-plan for idempotency, import by id, destroy
+// and check the service.
+func pipelineAuthorizationRunScenario(t *testing.T, node, resourceType string, withPipeline bool, config string, extraChecks ...resource.TestCheckFunc) {
 	t.Helper()
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -163,7 +164,7 @@ func pipelineAuthorizationRunScenario(t *testing.T, node, resourceType string, w
 		Steps: []resource.TestStep{
 			{
 				Config: config,
-				Check:  pipelineAuthorizationChecks(node, resourceType, withPipeline),
+				Check:  resource.ComposeTestCheckFunc(append([]resource.TestCheckFunc{pipelineAuthorizationChecks(node, resourceType, withPipeline)}, extraChecks...)...),
 			},
 			{
 				Config:             config,

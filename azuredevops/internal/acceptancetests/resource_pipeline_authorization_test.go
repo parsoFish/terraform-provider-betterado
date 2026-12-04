@@ -28,7 +28,10 @@ func TestAccPipelineAuthorization_multiPipeline_queue(t *testing.T) {
 }
 
 func TestAccPipelineAuthorization_allPipelineWithPipeline_queue(t *testing.T) {
-	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "queue", false, hclAllPipelineWithPipoelineAuthQueue(testutils.GenerateResourceName()))
+	// "test" authorizes one pipeline, "test_all" every pipeline, on the same queue.
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "queue", true,
+		hclAllPipelineWithPipoelineAuthQueue(testutils.GenerateResourceName()),
+		pipelineAuthorizationChecks("betterado_pipeline_authorization.test_all", "queue", false))
 }
 
 func TestAccPipelineAuthorization_allPipeline_environment(t *testing.T) {
