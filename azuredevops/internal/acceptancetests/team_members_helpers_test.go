@@ -133,7 +133,9 @@ func teamMembersAccCheckLive(node string, exact bool) resource.TestCheckFunc {
 }
 
 // teamMembersAccCheckDestroy asserts that the team of every destroyed
-// betterado_team_members resource is gone or no longer has the managed members.
+// betterado_team_members resource is gone. The project's team list is the
+// authority: a deleted team leaves it at once, while a GET by id keeps
+// answering with the team for minutes.
 func teamMembersAccCheckDestroy(s *terraform.State) error {
 	clients, err := teamMembersAccClient()
 	if err != nil {
@@ -145,14 +147,24 @@ func teamMembersAccCheckDestroy(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
 		if err := testutils.EventuallyGone(func() error {
-			_, err := clients.CoreClient.GetTeam(clients.Ctx, adocore.GetTeamArgs{ProjectId: &projectID, TeamId: &teamID})
-			if err == nil {
-				return fmt.Errorf("team %s still exists", teamID)
+			teams, err := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+				ProjectId: converter.String(projectID),
+				Top:       converter.Int(1000),
+			})
+			if err != nil {
+				if utils.ResponseWasNotFound(err) {
+					return nil
+				}
+				return err
 			}
-			if utils.ResponseWasNotFound(err) {
-				return nil
+			if teams != nil {
+				for _, team := range *teams {
+					if team.Id != nil && strings.EqualFold(team.Id.String(), teamID) {
+						return fmt.Errorf("team %s is still listed in project %s", teamID, projectID)
+					}
+				}
 			}
-			return err
+			return nil
 		}); err != nil {
 			return err
 		}
