@@ -21,8 +21,8 @@ resource "betterado_serviceendpoint_azurerm" "publish_profile" {
   service_endpoint_name                  = "Example Publish Profile Connection"
   service_endpoint_authentication_scheme = "PublishProfile"
   azurerm_spn_tenantid                   = "00000000-0000-0000-0000-000000000000"
-  azurerm_subscription_id                = "00000000-0000-0000-0000-000000000000"
   azurerm_subscription_name              = "Example Subscription"
+  resource_id                            = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/Microsoft.Web/sites/example-app"
   publish_profile                        = file("${path.module}/publish-profile.xml")
 }
 
