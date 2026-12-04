@@ -48,8 +48,8 @@ func TestAccGitPullRequestReviewer_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(gitPullRequestReviewerNode, "descriptor"),
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "is_deleted_in_origin", "false"),
 					checkGitPullRequestReviewerLive(func(rv *git.IdentityRefWithVote) error {
-						if !*rv.IsRequired || !*rv.IsFlagged || *rv.HasDeclined || *rv.Vote != 0 {
-							return fmt.Errorf("live reviewer: required=%v flagged=%v declined=%v vote=%v", *rv.IsRequired, *rv.IsFlagged, *rv.HasDeclined, *rv.Vote)
+						if !gitPullRequestReviewerFlag(rv.IsRequired) || !gitPullRequestReviewerFlag(rv.IsFlagged) || gitPullRequestReviewerFlag(rv.HasDeclined) || gitPullRequestReviewerVote(rv) != 0 {
+							return fmt.Errorf("live reviewer: required=%v flagged=%v declined=%v vote=%v", gitPullRequestReviewerFlag(rv.IsRequired), gitPullRequestReviewerFlag(rv.IsFlagged), gitPullRequestReviewerFlag(rv.HasDeclined), gitPullRequestReviewerVote(rv))
 						}
 						return nil
 					}),
@@ -73,8 +73,8 @@ func TestAccGitPullRequestReviewer_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "is_flagged", "false"),
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "has_declined", "false"),
 					checkGitPullRequestReviewerLive(func(rv *git.IdentityRefWithVote) error {
-						if *rv.IsRequired || *rv.IsFlagged || *rv.HasDeclined {
-							return fmt.Errorf("live reviewer: required=%v flagged=%v declined=%v", *rv.IsRequired, *rv.IsFlagged, *rv.HasDeclined)
+						if gitPullRequestReviewerFlag(rv.IsRequired) || gitPullRequestReviewerFlag(rv.IsFlagged) || gitPullRequestReviewerFlag(rv.HasDeclined) {
+							return fmt.Errorf("live reviewer: required=%v flagged=%v declined=%v", gitPullRequestReviewerFlag(rv.IsRequired), gitPullRequestReviewerFlag(rv.IsFlagged), gitPullRequestReviewerFlag(rv.HasDeclined))
 						}
 						return nil
 					}),
@@ -137,7 +137,7 @@ resource "betterado_git_pull_request_reviewer" "test" {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "has_declined", "true"),
 					checkGitPullRequestReviewerLive(func(rv *git.IdentityRefWithVote) error {
-						if !*rv.HasDeclined {
+						if !gitPullRequestReviewerFlag(rv.HasDeclined) {
 							return fmt.Errorf("live reviewer has not declined")
 						}
 						return nil
@@ -150,7 +150,7 @@ resource "betterado_git_pull_request_reviewer" "test" {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "has_declined", "false"),
 					checkGitPullRequestReviewerLive(func(rv *git.IdentityRefWithVote) error {
-						if *rv.HasDeclined {
+						if gitPullRequestReviewerFlag(rv.HasDeclined) {
 							return fmt.Errorf("live reviewer still has declined")
 						}
 						return nil
@@ -278,6 +278,16 @@ resource "betterado_git_pull_request_reviewer" "test" {
 %s
 }
 `, reviewerExpr, attributes)
+}
+
+// gitPullRequestReviewerFlag reads a flag the service omits when it is false.
+func gitPullRequestReviewerFlag(flag *bool) bool { return flag != nil && *flag }
+
+func gitPullRequestReviewerVote(rv *git.IdentityRefWithVote) int {
+	if rv.Vote == nil {
+		return 0
+	}
+	return *rv.Vote
 }
 
 // gitPullRequestReviewerFetch reads the reviewer straight from the API.
