@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -25,9 +24,12 @@ import (
 //
 //  1. apply — creates the assignment (Administrator role) on an environment in the
 //     shared fixture project; does NOT create a new ADO project (org is at 1000-cap).
-//  2. read-back — asserts scope, resource_id, identity_id, role_name.
+//  2. read-back — asserts scope, resource_id, identity_id, role_name and the
+//     computed identity, role and access attributes.
 //  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false).
-//  4. destroy — cleans up cleanly.
+//  4. update — the role changes in place.
+//  5. import — `<scope>/<resource_id>/<identity_id>` round-trips.
+//  6. destroy — cleans up cleanly.
 //
 // Live evidence is captured via CaptureLiveEvidence.
 func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
@@ -82,8 +84,8 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
-		CheckDestroy:             checkSecurityRoleAssignmentFrameworkDestroyed(clients, scope, resourceID, groupID),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSecurityRoleAssignmentsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -92,7 +94,12 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNodeAssignment, "resource_id", resourceID),
 					resource.TestCheckResourceAttrSet(tfNodeAssignment, "identity_id"),
 					resource.TestCheckResourceAttr(tfNodeAssignment, "role_name", roleName),
-					captureSecurityRoleAssignmentEvidence(tfNodeAssignment, orgURL, scope, resourceID),
+					resource.TestCheckResourceAttrSet(tfNodeAssignment, "role_identifier"),
+					resource.TestCheckResourceAttrSet(tfNodeAssignment, "role_display_name"),
+					resource.TestCheckResourceAttrSet(tfNodeAssignment, "identity_display_name"),
+					resource.TestCheckResourceAttrSet(tfNodeAssignment, "identity_unique_name"),
+					resource.TestCheckResourceAttr(tfNodeAssignment, "access", "assigned"),
+					captureSecurityRoleAssignmentEvidence(tfNodeAssignment),
 				),
 			},
 			{
@@ -100,6 +107,21 @@ func TestAccSecurityRoleAssignmentFramework(t *testing.T) {
 				Config:             config,
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
+			},
+			{
+				// Update: the role changes in place.
+				Config: hclSecurityRoleAssignmentFramework(scope, resourceID, groupID, "User"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNodeAssignment, "role_name", "User"),
+					resource.TestCheckResourceAttrSet(tfNodeAssignment, "role_identifier"),
+					resource.TestCheckResourceAttr(tfNodeAssignment, "access", "assigned"),
+				),
+			},
+			{
+				ResourceName:      tfNodeAssignment,
+				ImportState:       true,
+				ImportStateIdFunc: sraImportIDFor(tfNodeAssignment),
+				ImportStateVerify: true,
 			},
 		},
 	})
@@ -163,99 +185,35 @@ resource "betterado_securityrole_assignment" "fw_sra" {
 `, scope, resourceID, identityID, roleName)
 }
 
-// checkSecurityRoleAssignmentFrameworkDestroyed verifies the explicit security
-// role assignment was removed when the resource was destroyed.
-//
-// ADO security roles distinguish between "assigned" (explicitly set) and
-// "inherited" (derived from parent scope) access. After Terraform destroy the
-// PATCH revert-to-inherited call removes the explicit assignment; any remaining
-// inherited assignment is expected ADO behaviour (e.g. Project Administrators
-// always have inherited Administrator access to environments). We only fail if
-// an EXPLICIT assignment still exists.
-func checkSecurityRoleAssignmentFrameworkDestroyed(
-	clients *client.AggregatedClient,
-	scope, resourceID, identityIDStr string,
-) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		identityID, err := uuid.Parse(identityIDStr)
-		if err != nil {
-			// Can't verify — best-effort.
-			return nil
-		}
-
-		assignment, err := clients.SecurityRolesClient.GetSecurityRoleAssignment(clients.Ctx, &sdkroles.GetSecurityRoleAssignmentArgs{
-			Scope:      &scope,
-			ResourceId: &resourceID,
-			IdentityId: &identityID,
-		})
-		if err != nil {
-			// 404 / "not found" means the assignment is gone — success.
-			if strings.Contains(err.Error(), "404") ||
-				strings.Contains(strings.ToLower(err.Error()), "not found") {
-				return nil
-			}
-			// Other errors: best-effort — don't fail the test on destroy-check.
-			return nil
-		}
-
-		if assignment == nil || (assignment.Identity == nil && assignment.Role == nil) {
-			return nil // no matching assignment found — already gone
-		}
-
-		// If the remaining assignment is inherited (not explicitly assigned),
-		// the explicit Terraform-managed assignment has been successfully removed.
-		// An inherited entry is expected ADO behaviour and is NOT a dangling resource.
-		if assignment.Access != nil && strings.EqualFold(*assignment.Access, "inherited") {
-			return nil
-		}
-
-		return fmt.Errorf("security role assignment still exists after destroy: scope=%s resource_id=%s identity_id=%s",
-			scope, resourceID, identityIDStr)
-	}
-}
-
 // captureSecurityRoleAssignmentEvidence writes live-evidence for the forge demo
-// pipeline using a distinct per-type label. Best-effort: a failure never fails
-// the test.
-func captureSecurityRoleAssignmentEvidence(tfNode, orgURL, scope, resourceID string) resource.TestCheckFunc {
+// pipeline from the live assignment list of the resource's scope. Best-effort:
+// a failure never fails the test.
+func captureSecurityRoleAssignmentEvidence(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
 			return nil
 		}
-		identityID := res.Primary.Attributes["identity_id"]
-		if identityID == "" {
-			return nil
-		}
-		orgURL = strings.TrimRight(orgURL, "/")
+		scope := res.Primary.Attributes["scope"]
+		resourceID := res.Primary.Attributes["resource_id"]
+		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 
-		// Build the SecurityRoles list-assignments URL (used for both the live GET
-		// and the demo evidence URL field).
-		url := fmt.Sprintf(
-			"%s/_apis/securityroles/scopes/%s/roleassignments/resources/%s?api-version=7.1-preview.1",
-			orgURL,
-			scope,
-			resourceID,
-		)
+		// The REST GET behind the read-back (also the evidence URL).
+		url := fmt.Sprintf("%s/_apis/securityroles/scopes/%s/roleassignments/resources/%s?api-version=7.1-preview.1",
+			orgURL, scope, resourceID)
 
-		// Make a live API call to populate the response body in the evidence.
-		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+		clients, err := sraDirectClient()
 		if err != nil {
-			_ = testutils.CaptureLiveEvidence("betterado_securityrole_assignment", url, nil)
 			return nil
 		}
-
 		assignments, err := clients.SecurityRolesClient.ListSecurityRoleAssignments(clients.Ctx, &sdkroles.ListSecurityRoleAssignmentsArgs{
 			Scope:      &scope,
 			ResourceId: &resourceID,
 		})
-		if err != nil || assignments == nil || len(*assignments) == 0 {
-			_ = testutils.CaptureLiveEvidence("betterado_securityrole_assignment", url, nil)
+		if err != nil || assignments == nil {
 			return nil
 		}
-
-		_ = testutils.CaptureLiveEvidence("betterado_securityrole_assignment", url, *assignments)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-securityrole_assignment", url, *assignments)
 		return nil
 	}
 }
