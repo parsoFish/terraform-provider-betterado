@@ -5,6 +5,8 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -63,11 +65,12 @@ func TestAccGroupMembershipData_up(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(upNode, "direction", "up"),
 					resource.TestCheckResourceAttrPair(upNode, "id", "betterado_group.child", "descriptor"),
-					resource.TestCheckResourceAttr(upNode, "container_descriptors.#", "1"),
-					resource.TestCheckResourceAttrPair(upNode, "container_descriptors.0", "betterado_group.parent", "descriptor"),
+					// The service also makes a new project group a member of the project's
+					// built-in groups, so the parent is one of the containers, not the only one.
+					checkGroupMembershipDataListHas(upNode, "container_descriptors", "betterado_group.parent", "descriptor"),
+					resource.TestCheckResourceAttr(upNode, "members.#", "1"),
 					resource.TestCheckResourceAttrPair(upNode, "members.0", "betterado_group.child", "descriptor"),
-					resource.TestCheckResourceAttrPair(upNode, "memberships.0.subject_descriptor", "betterado_group.child", "descriptor"),
-					resource.TestCheckResourceAttrPair(upNode, "memberships.0.container_descriptor", "betterado_group.parent", "descriptor"),
+					checkGroupMembershipDataEdge(upNode, "betterado_group.child", "betterado_group.parent"),
 
 					// Batch: the parent (one member, the child) and the child (no members) together.
 					resource.TestCheckResourceAttr(batchNode, "direction", "down"),
@@ -86,6 +89,64 @@ func TestAccGroupMembershipData_up(t *testing.T) {
 			},
 		},
 	})
+}
+
+// checkGroupMembershipDataListHas asserts that the list attribute listAttr of the data
+// source holds the value of otherAttr of the resource otherNode.
+func checkGroupMembershipDataListHas(dataNode, listAttr, otherNode, otherAttr string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		ds, ok := s.RootModule().Resources[dataNode]
+		if !ok {
+			return fmt.Errorf("data source %s not found in state", dataNode)
+		}
+		other, ok := s.RootModule().Resources[otherNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", otherNode)
+		}
+		want := other.Primary.Attributes[otherAttr]
+		if want == "" {
+			return fmt.Errorf("%s has no %s", otherNode, otherAttr)
+		}
+		prefix := listAttr + "."
+		for k, v := range ds.Primary.Attributes {
+			if strings.HasPrefix(k, prefix) && k != listAttr+".#" && v == want {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s.%s does not contain %s", dataNode, listAttr, want)
+	}
+}
+
+// checkGroupMembershipDataEdge asserts that memberships holds an edge from the member
+// resource's descriptor to the container resource's descriptor.
+func checkGroupMembershipDataEdge(dataNode, memberNode, containerNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		ds, ok := s.RootModule().Resources[dataNode]
+		if !ok {
+			return fmt.Errorf("data source %s not found in state", dataNode)
+		}
+		member, ok := s.RootModule().Resources[memberNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", memberNode)
+		}
+		container, ok := s.RootModule().Resources[containerNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", containerNode)
+		}
+		count, err := strconv.Atoi(ds.Primary.Attributes["memberships.#"])
+		if err != nil {
+			return fmt.Errorf("%s has no memberships: %v", dataNode, err)
+		}
+		for i := 0; i < count; i++ {
+			prefix := fmt.Sprintf("memberships.%d.", i)
+			if ds.Primary.Attributes[prefix+"member_descriptor"] == member.Primary.Attributes["descriptor"] &&
+				ds.Primary.Attributes[prefix+"container_descriptor"] == container.Primary.Attributes["descriptor"] &&
+				ds.Primary.Attributes[prefix+"subject_descriptor"] == member.Primary.Attributes["descriptor"] {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s.memberships has no edge %s -> %s", dataNode, memberNode, containerNode)
+	}
 }
 
 // captureGroupMembershipDataEvidence lists the group's memberships through the API
