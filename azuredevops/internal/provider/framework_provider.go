@@ -540,5 +540,6 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		taskagent.NewVariableGroupDataSource,
 		repository.NewMaxFileSizeDataSource,
 		repository.NewEnforceConsistentCaseDataSource,
+		repository.NewAuthorEmailPatternsDataSource,
 	}
 }
