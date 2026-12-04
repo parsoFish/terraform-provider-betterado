@@ -328,10 +328,10 @@ func envelopeValues(ep *serviceendpoint.ServiceEndpoint) (map[string]attr.Value,
 		envAttrModificationDate:     types.StringNull(),
 	}
 	if ep.CreationDate != nil && !ep.CreationDate.Time.IsZero() {
-		values[envAttrCreationDate] = types.StringValue(ep.CreationDate.Time.UTC().Format(envTimestampLayout))
+		values[envAttrCreationDate] = types.StringValue(envFormatTimestamp(ep.CreationDate.Time))
 	}
 	if ep.ModificationDate != nil && !ep.ModificationDate.Time.IsZero() {
-		values[envAttrModificationDate] = types.StringValue(ep.ModificationDate.Time.UTC().Format(envTimestampLayout))
+		values[envAttrModificationDate] = types.StringValue(envFormatTimestamp(ep.ModificationDate.Time))
 	}
 
 	var d diag.Diagnostics
@@ -356,6 +356,14 @@ func envelopeValues(ep *serviceendpoint.ServiceEndpoint) (map[string]attr.Value,
 		diags.Append(d...)
 	}
 	return values, diags
+}
+
+// envFormatTimestamp formats a time as RFC 3339 in UTC to the millisecond. A
+// write answers with 7 fractional digits and every read with 3, so state built
+// from the write would differ from the next read (and from the plan, which
+// keeps the read's value) unless both are cut to the same precision.
+func envFormatTimestamp(t time.Time) string {
+	return t.UTC().Truncate(time.Millisecond).Format(envTimestampLayout)
 }
 
 // envNormalisedOwner lower-cases the owner: the service documents

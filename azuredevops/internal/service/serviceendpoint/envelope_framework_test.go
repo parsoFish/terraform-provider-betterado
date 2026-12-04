@@ -42,7 +42,8 @@ func fastPolling(t *testing.T, timeout time.Duration) {
 
 // returnedEndpoint is what the service answers for the test endpoint.
 func returnedEndpoint() *serviceendpoint.ServiceEndpoint {
-	created := time.Date(2026, 7, 3, 11, 22, 38, 553000000, time.UTC)
+	// the service answers a write with 7 fractional digits, a read with 3
+	created := time.Date(2026, 7, 3, 11, 22, 38, 553123400, time.UTC)
 	modified := time.Date(2026, 7, 4, 8, 0, 0, 0, time.UTC)
 	return &serviceendpoint.ServiceEndpoint{
 		Id:                         &envEndpointID,

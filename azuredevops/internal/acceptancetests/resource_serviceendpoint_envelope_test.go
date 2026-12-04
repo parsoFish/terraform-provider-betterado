@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -64,7 +65,7 @@ func envelopeCheckAgainstAPI(node string, wantDisabled bool) resource.TestCheckF
 		if ep.CreationDate == nil || ep.CreationDate.Time.IsZero() {
 			return fmt.Errorf("the API reports no creationDate")
 		}
-		if got := ep.CreationDate.Time.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"); got != attrs["creation_date"] {
+		if got := ep.CreationDate.Time.UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano); got != attrs["creation_date"] {
 			return fmt.Errorf("the API reports creationDate=%s, state has %q", got, attrs["creation_date"])
 		}
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
