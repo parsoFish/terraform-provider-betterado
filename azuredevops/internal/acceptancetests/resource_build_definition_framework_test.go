@@ -300,7 +300,7 @@ func TestAccBuildDefinition_Framework_pullRequestTrigger(t *testing.T) {
 	fixture := newBuildDefinitionFixture(t)
 	tfNode := "betterado_build_definition.pr"
 
-	hcl := func(comment, branch string) string {
+	hcl := func(comment, branch string, fullAccess bool) string {
 		return fmt.Sprintf(`
 resource "betterado_serviceendpoint_github" "gh" {
   project_id            = %[1]q
@@ -325,12 +325,13 @@ resource "betterado_build_definition" "pr" {
     initial_branch   = %[6]q
     comment_required = %[5]q
     forks {
-      enabled       = false
-      share_secrets = false
+      enabled                 = true
+      share_secrets           = false
+      allow_full_access_token = %[7]t
     }
   }
 }
-`, fixture.ProjectID, name, pat, repoName, comment, branch)
+`, fixture.ProjectID, name, pat, repoName, comment, branch, fullAccess)
 	}
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -339,7 +340,7 @@ resource "betterado_build_definition" "pr" {
 		CheckDestroy:             checkBuildDefinitionsDestroyed(fixture.ProjectID),
 		Steps: []resource.TestStep{
 			{
-				Config: hcl("NonTeamMembers", "main"),
+				Config: hcl("NonTeamMembers", "main", false),
 				Check: resource.ComposeTestCheckFunc(
 					// build-037: comment_required reaches the API under the right keys.
 					resource.TestCheckResourceAttr(tfNode, "pull_request_trigger.0.comment_required", "NonTeamMembers"),
@@ -361,14 +362,35 @@ resource "betterado_build_definition" "pr" {
 					}),
 				),
 			},
-			{Config: hcl("NonTeamMembers", "main"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: hcl("NonTeamMembers", "main", false), PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
-				Config: hcl("All", "develop"),
+				Config: hcl("All", "develop", false),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "pull_request_trigger.0.comment_required", "All"),
 					resource.TestCheckResourceAttr(tfNode, "pull_request_trigger.0.initial_branch", "develop"),
 				),
 			},
+			// build-035, build-036: the third comment mode and the full-access fork token.
+			{
+				Config: hcl("NonTeamMembersAndNonContributors", "develop", true),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "pull_request_trigger.0.comment_required", "NonTeamMembersAndNonContributors"),
+					resource.TestCheckResourceAttr(tfNode, "pull_request_trigger.0.forks.0.enabled", "true"),
+					resource.TestCheckResourceAttr(tfNode, "pull_request_trigger.0.forks.0.allow_full_access_token", "true"),
+					checkBuildDefinitionAPI(tfNode, func(def *build.BuildDefinition) error {
+						for _, raw := range *def.Triggers {
+							ms, _ := raw.(map[string]interface{})
+							forks, _ := ms["forks"].(map[string]interface{})
+							if ms["triggerType"] == "pullRequest" && ms["requireCommentsForNonTeamMemberAndNonContributors"] == true &&
+								forks["allowFullAccessToken"] == true {
+								return nil
+							}
+						}
+						return fmt.Errorf("service pull request trigger lacks the non-contributor comment mode or the full-access token: %v", *def.Triggers)
+					}),
+				),
+			},
+			{Config: hcl("NonTeamMembersAndNonContributors", "develop", true), PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
 				ResourceName:            tfNode,
 				ImportState:             true,

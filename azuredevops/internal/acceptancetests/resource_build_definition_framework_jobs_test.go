@@ -92,6 +92,8 @@ func TestAccBuildDefinition_Framework_classicJobs(t *testing.T) {
 			{
 				Config: hclBuildDefinitionClassicJobs(name, fixture, false),
 				Check: resource.ComposeTestCheckFunc(
+					// build-057: jobs make the definition a designer process.
+					resource.TestCheckResourceAttr(tfNode, "process_type", "1"),
 					resource.TestCheckResourceAttr(tfNode, "jobs.#", "2"),
 					resource.TestCheckResourceAttr(tfNode, "jobs.0.name", "Build"),
 					resource.TestCheckResourceAttr(tfNode, "jobs.0.ref_name", "Job_1"),
