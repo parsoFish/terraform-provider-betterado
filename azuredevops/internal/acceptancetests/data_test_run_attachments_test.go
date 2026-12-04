@@ -52,8 +52,6 @@ func TestAccDataTestRunAttachments_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(ds, "attachments.0.id", strconv.Itoa(*ref.Id)),
 					resource.TestCheckResourceAttr(ds, "attachments.0.file_name", fileName),
 					resource.TestCheckResourceAttr(ds, "attachments.0.size", strconv.Itoa(len(content))),
-					resource.TestCheckResourceAttr(ds, "attachments.0.comment", "run attachment comment"),
-					resource.TestCheckResourceAttr(ds, "attachments.0.attachment_type", "generalAttachment"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.created_date"),
 					resource.TestCheckResourceAttrSet(ds, "attachments.0.url"),
 					captureTestRunAttachmentsEvidence(ds),

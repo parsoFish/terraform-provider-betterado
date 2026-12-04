@@ -98,7 +98,7 @@ func testListFixtureDeleteRun(t *testing.T, clients *client.AggregatedClient, pr
 		if getErr == nil {
 			return fmt.Errorf("test run %d still exists after delete", runID)
 		}
-		if strings.Contains(getErr.Error(), "404") || strings.Contains(strings.ToLower(getErr.Error()), "not found") {
+		if msg := strings.ToLower(getErr.Error()); strings.Contains(msg, "404") || strings.Contains(msg, "not found") || strings.Contains(msg, "could not be found") {
 			return nil
 		}
 		return getErr
