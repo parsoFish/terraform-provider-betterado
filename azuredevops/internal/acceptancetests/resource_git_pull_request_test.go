@@ -212,8 +212,8 @@ func TestAccGitPullRequest_completionOptions(t *testing.T) {
 					resource.TestCheckResourceAttr(gitPullRequestNode, "completion_options.bypass_policy", "false"),
 					checkGitPullRequestLive(func(pr *git.GitPullRequest) error {
 						o := pr.CompletionOptions
-						if o == nil || *o.MergeStrategy != git.GitPullRequestMergeStrategyValues.Rebase || *o.DeleteSourceBranch ||
-							o.MergeCommitMessage == nil || *o.MergeCommitMessage != "changed message" {
+						if o == nil || o.MergeStrategy == nil || *o.MergeStrategy != git.GitPullRequestMergeStrategyValues.Rebase ||
+							(o.DeleteSourceBranch != nil && *o.DeleteSourceBranch) || o.MergeCommitMessage == nil || *o.MergeCommitMessage != "changed message" {
 							return fmt.Errorf("live completion options after update: %+v", o)
 						}
 						return nil
