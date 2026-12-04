@@ -186,7 +186,7 @@ func TestVariableGroupResource_ValidateConfig_keyVaultVariables(t *testing.T) {
 	})
 }
 
-func runStringValidators(vs []validator.String, value string) diag.Diagnostics {
+func variableGroupRunStringValidators(vs []validator.String, value string) diag.Diagnostics {
 	var diags diag.Diagnostics
 	for _, v := range vs {
 		resp := validator.StringResponse{}
@@ -218,14 +218,14 @@ func TestVariableGroupResource_Schema_validators(t *testing.T) {
 
 	projectID, ok := sch.Attributes["project_id"].(schema.StringAttribute)
 	require.True(t, ok)
-	assert.False(t, runStringValidators(projectID.Validators, testVGProjectID).HasError())
-	assert.True(t, runStringValidators(projectID.Validators, "not-a-uuid").HasError(), "project_id must be a UUID")
+	assert.False(t, variableGroupRunStringValidators(projectID.Validators, testVGProjectID).HasError())
+	assert.True(t, variableGroupRunStringValidators(projectID.Validators, "not-a-uuid").HasError(), "project_id must be a UUID")
 
 	name, ok := sch.Attributes["name"].(schema.StringAttribute)
 	require.True(t, ok)
-	assert.False(t, runStringValidators(name.Validators, "group").HasError())
-	assert.True(t, runStringValidators(name.Validators, "   ").HasError(), "name must not be blank")
-	assert.True(t, runStringValidators(name.Validators, "").HasError(), "name must not be empty")
+	assert.False(t, variableGroupRunStringValidators(name.Validators, "group").HasError())
+	assert.True(t, variableGroupRunStringValidators(name.Validators, "   ").HasError(), "name must not be blank")
+	assert.True(t, variableGroupRunStringValidators(name.Validators, "").HasError(), "name must not be empty")
 
 	variable, ok := sch.Attributes["variable"].(schema.ListNestedAttribute)
 	require.True(t, ok)
@@ -239,13 +239,13 @@ func TestVariableGroupResource_Schema_validators(t *testing.T) {
 
 	kvName, ok := keyVault.NestedObject.Attributes["name"].(schema.StringAttribute)
 	require.True(t, ok)
-	assert.True(t, runStringValidators(kvName.Validators, " \t").HasError(), "key_vault.name must not be blank")
-	assert.False(t, runStringValidators(kvName.Validators, "vault").HasError())
+	assert.True(t, variableGroupRunStringValidators(kvName.Validators, " \t").HasError(), "key_vault.name must not be blank")
+	assert.False(t, variableGroupRunStringValidators(kvName.Validators, "vault").HasError())
 
 	kvEndpoint, ok := keyVault.NestedObject.Attributes["service_endpoint_id"].(schema.StringAttribute)
 	require.True(t, ok)
-	assert.True(t, runStringValidators(kvEndpoint.Validators, "nope").HasError(), "service_endpoint_id must be a UUID")
-	assert.False(t, runStringValidators(kvEndpoint.Validators, testVGEndpointID).HasError())
+	assert.True(t, variableGroupRunStringValidators(kvEndpoint.Validators, "nope").HasError(), "service_endpoint_id must be a UUID")
+	assert.False(t, variableGroupRunStringValidators(kvEndpoint.Validators, testVGEndpointID).HasError())
 }
 
 func TestVariableGroupResource_Schema_computedAttributes(t *testing.T) {

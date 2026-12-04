@@ -42,8 +42,8 @@ func newVariableGroupDataSource(t *testing.T) (*VariableGroupDataSource, *azdosd
 	}}, taskMock, buildMock
 }
 
-// dataConfig builds a data source config with project_id plus the given lookup keys.
-func dataConfig(t *testing.T, name *string, id *int64) tfsdk.Config {
+// variableGroupDataConfig builds a data source config with project_id plus the given lookup keys.
+func variableGroupDataConfig(t *testing.T, name *string, id *int64) tfsdk.Config {
 	t.Helper()
 	sch := variableGroupDataSchema(t)
 	typ, ok := sch.Type().TerraformType(context.Background()).(tftypes.Object)
@@ -91,7 +91,7 @@ func TestVariableGroupDataSource_ConfigValidators_exactlyOneLookupKey(t *testing
 	run := func(name *string, id *int64) bool {
 		resp := datasource.ValidateConfigResponse{}
 		for _, v := range validators {
-			v.ValidateDataSource(ctx, datasource.ValidateConfigRequest{Config: dataConfig(t, name, id)}, &resp)
+			v.ValidateDataSource(ctx, datasource.ValidateConfigRequest{Config: variableGroupDataConfig(t, name, id)}, &resp)
 		}
 		return resp.Diagnostics.HasError()
 	}
@@ -107,14 +107,14 @@ func TestVariableGroupDataSource_Schema_validators(t *testing.T) {
 
 	projectID, ok := sch.Attributes["project_id"].(schema.StringAttribute)
 	require.True(t, ok)
-	assert.False(t, runStringValidators(projectID.Validators, testVGProjectID).HasError())
-	assert.True(t, runStringValidators(projectID.Validators, "not-a-uuid").HasError(), "project_id must be a UUID")
+	assert.False(t, variableGroupRunStringValidators(projectID.Validators, testVGProjectID).HasError())
+	assert.True(t, variableGroupRunStringValidators(projectID.Validators, "not-a-uuid").HasError(), "project_id must be a UUID")
 
 	name, ok := sch.Attributes["name"].(schema.StringAttribute)
 	require.True(t, ok)
 	assert.True(t, name.Optional && name.Computed, "name is a lookup key and an output")
-	assert.True(t, runStringValidators(name.Validators, "  ").HasError(), "a blank name must be rejected")
-	assert.False(t, runStringValidators(name.Validators, "grp").HasError())
+	assert.True(t, variableGroupRunStringValidators(name.Validators, "  ").HasError(), "a blank name must be rejected")
+	assert.False(t, variableGroupRunStringValidators(name.Validators, "grp").HasError())
 
 	_, ok = sch.Attributes["variable_group_id"].(schema.Int64Attribute)
 	assert.True(t, ok, "variable_group_id lookup key")
@@ -130,7 +130,7 @@ func TestVariableGroupDataSource_Read_allowAccess(t *testing.T) {
 		buildMock.EXPECT().GetProjectResources(gomock.Any(), gomock.Any()).Return(authorizedRefs("9", authorized), nil)
 
 		name := "grp"
-		resp, model := readDataSource(t, d, dataConfig(t, &name, nil))
+		resp, model := readDataSource(t, d, variableGroupDataConfig(t, &name, nil))
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		assert.Equal(t, authorized, model.AllowAccess.ValueBool())
 		assert.Equal(t, int64(9), model.VariableGroupID.ValueInt64())
@@ -145,7 +145,7 @@ func TestVariableGroupDataSource_Read_allowAccessFailureIsReported(t *testing.T)
 	buildMock.EXPECT().GetProjectResources(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	name := "grp"
-	resp, _ := readDataSource(t, d, dataConfig(t, &name, nil))
+	resp, _ := readDataSource(t, d, variableGroupDataConfig(t, &name, nil))
 	assert.True(t, resp.Diagnostics.HasError())
 }
 
@@ -163,7 +163,7 @@ func TestVariableGroupDataSource_Read_byID(t *testing.T) {
 	buildMock.EXPECT().GetProjectResources(gomock.Any(), gomock.Any()).Return(authorizedRefs("12", true), nil)
 
 	id := int64(12)
-	resp, model := readDataSource(t, d, dataConfig(t, nil, &id))
+	resp, model := readDataSource(t, d, variableGroupDataConfig(t, nil, &id))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, "found-by-id", model.Name.ValueString())
 	assert.Equal(t, "12", model.ID.ValueString())
@@ -179,7 +179,7 @@ func TestVariableGroupDataSource_Read_byIDNotFound(t *testing.T) {
 	taskMock.EXPECT().GetVariableGroup(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)})
 
 	id := int64(404)
-	resp, _ := readDataSource(t, d, dataConfig(t, nil, &id))
+	resp, _ := readDataSource(t, d, variableGroupDataConfig(t, nil, &id))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "not found")
 }
@@ -196,7 +196,7 @@ func TestVariableGroupDataSource_Read_byNameIsExact(t *testing.T) {
 		buildMock.EXPECT().GetProjectResources(gomock.Any(), gomock.Any()).Return(authorizedRefs("2", false), nil)
 
 		name := "app"
-		resp, model := readDataSource(t, d, dataConfig(t, &name, nil))
+		resp, model := readDataSource(t, d, variableGroupDataConfig(t, &name, nil))
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		assert.Equal(t, "2", model.ID.ValueString())
 	})
@@ -206,7 +206,7 @@ func TestVariableGroupDataSource_Read_byNameIsExact(t *testing.T) {
 		taskMock.EXPECT().GetVariableGroups(gomock.Any(), gomock.Any()).Return(&[]taskagent.VariableGroup{apiVariableGroup(1, "app-old")}, nil)
 
 		name := "app"
-		resp, _ := readDataSource(t, d, dataConfig(t, &name, nil))
+		resp, _ := readDataSource(t, d, variableGroupDataConfig(t, &name, nil))
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "unable to find")
 	})
@@ -216,7 +216,7 @@ func TestVariableGroupDataSource_Read_byNameIsExact(t *testing.T) {
 		taskMock.EXPECT().GetVariableGroups(gomock.Any(), gomock.Any()).Return(&[]taskagent.VariableGroup{apiVariableGroup(1, "app"), apiVariableGroup(2, "APP")}, nil)
 
 		name := "app"
-		resp, _ := readDataSource(t, d, dataConfig(t, &name, nil))
+		resp, _ := readDataSource(t, d, variableGroupDataConfig(t, &name, nil))
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "variable_group_id")
 	})
