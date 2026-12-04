@@ -172,7 +172,11 @@ type PrincipalPermission struct {
 
 // SetPrincipalPermission sets permissions for a principal
 type SetPrincipalPermission struct {
-	Replace             bool
+	Replace bool
+	// DropUnmanaged starts the ACE from nothing, so bits the permission map does
+	// not name are cleared. Without it the ACE is seeded from the existing ACE and
+	// those bits survive. It only applies together with Replace.
+	DropUnmanaged       bool
 	PrincipalPermission PrincipalPermission
 }
 
@@ -410,7 +414,7 @@ func (sn *SecurityNamespace) SetPrincipalPermissions(permissionList *[]SetPrinci
 		log.Printf("[TRACE] Checking ACE list for descriptor [%s]", subjectDescriptor)
 		var aceItem *security.AccessControlEntry
 		ace, update := aceMap[*desc.Descriptor]
-		if !update {
+		if !update || (principalPermissions.Replace && principalPermissions.DropUnmanaged) {
 			log.Printf("[TRACE] Creating new ACE for subject [%s]", subjectDescriptor)
 			aceItem = new(security.AccessControlEntry)
 			aceItem.Allow = new(int)
