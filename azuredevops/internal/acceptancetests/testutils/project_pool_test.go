@@ -621,6 +621,9 @@ func TestPoolWrapper_putsBackAProjectWhoseDefaultTeamCannotBeRenamed(t *testing.
 	if _, live := api.live[good.ID]; !live {
 		t.Fatal("the project with a working team must be the one served")
 	}
+	if _, remembered := poolRejectedSnapshot()[broken.ID]; !remembered {
+		t.Fatal("the unusable project must be remembered for the rest of the process")
+	}
 }
 
 func TestPoolWrapper_putsBackAProjectThatIsNotAgileGit(t *testing.T) {
