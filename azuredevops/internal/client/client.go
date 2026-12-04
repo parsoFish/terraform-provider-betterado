@@ -41,6 +41,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
@@ -96,6 +97,7 @@ type AggregatedClient struct {
 	ServiceHooksClient            servicehooks.Client
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
+	PoolMetadataClient            poolmetadata.Client
 	WitProcessFieldClient         witprocessfield.Client
 }
 
@@ -303,6 +305,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	securityRolesClient := securityroles.NewClient(ctx, connection)
 
+	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
@@ -342,6 +345,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		WorkItemTrackingProcessClient: workitemtrackingprocessClient,
 		ServiceHooksClient:            serviceHooksClient,
 		SecurityRolesClient:           securityRolesClient,
+		PoolMetadataClient:            poolMetadataClient,
 		WitProcessFieldClient:         witProcessFieldClient,
 		Ctx:                           ctx,
 	}

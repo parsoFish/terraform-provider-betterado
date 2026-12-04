@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -39,6 +40,12 @@ type environmentModel struct {
 	ProjectID   types.String `tfsdk:"project_id"`
 	Name        types.String `tfsdk:"name"`
 	Description types.String `tfsdk:"description"`
+
+	CreatedBy      types.String `tfsdk:"created_by"`
+	CreatedOn      types.String `tfsdk:"created_on"`
+	LastModifiedBy types.String `tfsdk:"last_modified_by"`
+	LastModifiedOn types.String `tfsdk:"last_modified_on"`
+	Resources      types.List   `tfsdk:"resources"`
 }
 
 func (r *EnvironmentResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -58,6 +65,7 @@ func (r *EnvironmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
+				Validators:  []validator.String{environmentProjectIDValidator()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -65,12 +73,60 @@ func (r *EnvironmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"name": schema.StringAttribute{
 				Required:    true,
 				Description: "The name of the environment.",
+				Validators:  []validator.String{environmentNameValidator{}},
 			},
 			"description": schema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
 				Default:     defaultString(""),
 				Description: "A description of the environment.",
+			},
+			"created_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that created the environment.",
+				PlanModifiers: []planmodifier.String{
+					useStateForUnknown(),
+				},
+			},
+			"created_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The creation time of the environment (RFC 3339, UTC).",
+				PlanModifiers: []planmodifier.String{
+					useStateForUnknown(),
+				},
+			},
+			"last_modified_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that last modified the environment.",
+			},
+			"last_modified_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The last modification time of the environment (RFC 3339, UTC).",
+			},
+			"resources": schema.ListNestedAttribute{
+				Computed:    true,
+				Description: "The resources registered in the environment (for example Kubernetes or virtual machine resources), ordered by id.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"id": schema.Int64Attribute{
+							Computed:    true,
+							Description: "The ID of the resource.",
+						},
+						"name": schema.StringAttribute{
+							Computed:    true,
+							Description: "The name of the resource.",
+						},
+						"type": schema.StringAttribute{
+							Computed:    true,
+							Description: "The type of the resource, for example kubernetes or virtualMachine.",
+						},
+						"tags": schema.SetAttribute{
+							Computed:    true,
+							ElementType: types.StringType,
+							Description: "The tags of the resource.",
+						},
+					},
+				},
 			},
 		},
 	}
@@ -241,6 +297,7 @@ func (r *EnvironmentResource) readIntoModel(model *environmentModel) diag.Diagno
 	env, err := r.client.TaskAgentClient.GetEnvironmentById(r.client.Ctx, taskagent.GetEnvironmentByIdArgs{
 		Project:       &projectID,
 		EnvironmentId: &environmentID,
+		Expands:       &environmentExpandResources,
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
@@ -259,5 +316,16 @@ func (r *EnvironmentResource) readIntoModel(model *environmentModel) diag.Diagno
 	if env.Project != nil && env.Project.Id != nil {
 		model.ProjectID = types.StringValue(env.Project.Id.String())
 	}
+
+	computed, d := flattenEnvironmentComputed(env)
+	diags.Append(d...)
+	if diags.HasError() {
+		return diags
+	}
+	model.CreatedBy = computed.CreatedBy
+	model.CreatedOn = computed.CreatedOn
+	model.LastModifiedBy = computed.LastModifiedBy
+	model.LastModifiedOn = computed.LastModifiedOn
+	model.Resources = computed.Resources
 	return diags
 }
