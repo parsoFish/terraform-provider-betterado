@@ -3,25 +3,29 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointKubernetesResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointKubernetesResource)(nil)
+	_ resource.Resource                     = (*ServiceEndpointKubernetesResource)(nil)
+	_ resource.ResourceWithConfigure        = (*ServiceEndpointKubernetesResource)(nil)
+	_ resource.ResourceWithImportState      = (*ServiceEndpointKubernetesResource)(nil)
+	_ resource.ResourceWithConfigValidators = (*ServiceEndpointKubernetesResource)(nil)
 )
 
 type seKubernetesRequiresReplaceModifier struct{}
@@ -138,12 +142,31 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 			},
 			"authorization_type": schema.StringAttribute{
 				Required:    true,
-				Description: "Type of credentials to use (AzureSubscription, Kubeconfig, ServiceAccount).",
+				Description: "Type of credentials to use (AzureSubscription, Kubeconfig, ServiceAccount). The block of the same kind (azure_subscription, kubeconfig, service_account) must be configured.",
+				Validators: []validator.String{
+					stringvalidator.OneOf(
+						seKubernetesAuthAzureSubscription,
+						seKubernetesAuthKubeconfig,
+						seKubernetesAuthServiceAccount,
+					),
+				},
 			},
 			"authorization": schema.MapAttribute{
 				Computed:    true,
 				ElementType: types.StringType,
 				Description: "Specifies the authorization scheme and parameters.",
+			},
+			"service_account_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the service account the server created in the cluster; set only when the server provisioned one.",
+			},
+			"secret_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the secret the server created in the cluster; set only when the server provisioned one.",
+			},
+			"role_binding_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the role binding the server created in the cluster; set only when the server provisioned one.",
 			},
 		},
 		Blocks: map[string]schema.Block{
@@ -188,6 +211,40 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 							Computed:    true,
 							Default:     booldefault.StaticBool(false),
 							Description: "Enable Cluster Admin.",
+						},
+						"spn_id": schema.StringAttribute{
+							Optional:    true,
+							Description: "Client ID of the service principal the endpoint uses to reach the cluster.",
+						},
+						"spn_key": schema.StringAttribute{
+							Optional:    true,
+							Sensitive:   true,
+							Description: "Secret of the service principal. Never returned by the API.",
+						},
+						"spn_creation_method": schema.StringAttribute{
+							Optional:    true,
+							Description: "How the service principal was created (the catalogue's spnCreationMethod, for example Manual).",
+						},
+						"azure_access_token": schema.StringAttribute{
+							Optional:    true,
+							Sensitive:   true,
+							Description: "Azure access token used by the on-behalf-of flow. Never returned by the API.",
+						},
+						"azure_access_token_fetching_method": schema.StringAttribute{
+							Optional:    true,
+							Description: "How the Azure access token is fetched (the catalogue's accessTokenFetchingMethod).",
+						},
+						"create_namespace": schema.BoolAttribute{
+							Optional:    true,
+							Description: "Ask the server to create the namespace on save (the catalogue's operation.createNamespace).",
+						},
+						"create_or_reuse_namespace": schema.BoolAttribute{
+							Optional:    true,
+							Description: "Ask the server to create the namespace on save when it does not exist (the catalogue's operation.createOrReuseNamespace).",
+						},
+						"operation_type": schema.StringAttribute{
+							Optional:    true,
+							Description: "The operation the server performs in the endpoint job (the catalogue's operation.type).",
 						},
 					},
 				},
@@ -235,6 +292,12 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 							Default:     booldefault.StaticBool(false),
 							Description: "Enable this if authentication uses untrusted certificates.",
 						},
+						"is_created_from_secret_yaml": schema.BoolAttribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     booldefault.StaticBool(false),
+							Description: "Whether the token and certificate were taken from a secret YAML.",
+						},
 					},
 				},
 			},
@@ -257,6 +320,13 @@ func (r *ServiceEndpointKubernetesResource) Configure(_ context.Context, req res
 	r.client = agg
 }
 
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). Secrets are never returned by the API: kube_config, ca_cert, token, spn_key and
+// azure_access_token stay null in the imported state.
+func (r *ServiceEndpointKubernetesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
+}
+
 type serviceEndpointKubernetesModel struct {
 	ID                  types.String                      `tfsdk:"id"`
 	ProjectID           types.String                      `tfsdk:"project_id"`
@@ -265,6 +335,9 @@ type serviceEndpointKubernetesModel struct {
 	ApiserverURL        types.String                      `tfsdk:"apiserver_url"`
 	AuthorizationType   types.String                      `tfsdk:"authorization_type"`
 	Authorization       types.Map                         `tfsdk:"authorization"`
+	ServiceAccountName  types.String                      `tfsdk:"service_account_name"`
+	SecretName          types.String                      `tfsdk:"secret_name"`
+	RoleBindingName     types.String                      `tfsdk:"role_binding_name"`
 	AzureSubscription   []seKubernetesAzureSubModel       `tfsdk:"azure_subscription"`
 	Kubeconfig          []seKubernetesKubeconfigModel     `tfsdk:"kubeconfig"`
 	ServiceAccount      []seKubernetesServiceAccountModel `tfsdk:"service_account"`
@@ -279,6 +352,15 @@ type seKubernetesAzureSubModel struct {
 	ResourceGroupID  types.String `tfsdk:"resourcegroup_id"`
 	Namespace        types.String `tfsdk:"namespace"`
 	ClusterAdmin     types.Bool   `tfsdk:"cluster_admin"`
+
+	SPNID                          types.String `tfsdk:"spn_id"`
+	SPNKey                         types.String `tfsdk:"spn_key"`
+	SPNCreationMethod              types.String `tfsdk:"spn_creation_method"`
+	AzureAccessToken               types.String `tfsdk:"azure_access_token"`
+	AzureAccessTokenFetchingMethod types.String `tfsdk:"azure_access_token_fetching_method"`
+	CreateNamespace                types.Bool   `tfsdk:"create_namespace"`
+	CreateOrReuseNamespace         types.Bool   `tfsdk:"create_or_reuse_namespace"`
+	OperationType                  types.String `tfsdk:"operation_type"`
 }
 
 type seKubernetesKubeconfigModel struct {
@@ -291,6 +373,8 @@ type seKubernetesServiceAccountModel struct {
 	CACert               types.String `tfsdk:"ca_cert"`
 	Token                types.String `tfsdk:"token"`
 	AcceptUntrustedCerts types.Bool   `tfsdk:"accept_untrusted_certs"`
+
+	IsCreatedFromSecretYaml types.Bool `tfsdk:"is_created_from_secret_yaml"`
 }
 
 func (r *ServiceEndpointKubernetesResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -330,8 +414,15 @@ func (r *ServiceEndpointKubernetesResource) Create(ctx context.Context, req reso
 		return
 	}
 
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating service endpoint", "the API returned no service endpoint ID")
+		return
+	}
+
+	// State comes from the plan and the write's own response, never from a read
+	// issued straight after the write: the service is eventually consistent.
 	plan.ID = types.StringValue(created.Id.String())
-	plan.Authorization = seKubernetesBuildAuthMap(ctx, "Kubernetes")
+	seKubernetesApplyResult(ctx, &plan, endpoint, created, serviceEndpointKubernetesModel{})
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -355,6 +446,10 @@ func (r *ServiceEndpointKubernetesResource) Read(ctx context.Context, req resour
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -373,7 +468,7 @@ func (r *ServiceEndpointKubernetesResource) Read(ctx context.Context, req resour
 		state.ApiserverURL = types.StringValue(*ep.Url)
 	}
 	if ep.Data != nil {
-		if v, ok := (*ep.Data)["authorizationType"]; ok {
+		if v, ok := (*ep.Data)[seKubKeyAuthorizationType]; ok {
 			state.AuthorizationType = types.StringValue(v)
 		}
 	}
@@ -383,6 +478,8 @@ func (r *ServiceEndpointKubernetesResource) Read(ctx context.Context, req resour
 		scheme = *ep.Authorization.Scheme
 	}
 	state.Authorization = seKubernetesBuildAuthMap(ctx, scheme)
+	state.ServiceAccountName, state.SecretName, state.RoleBindingName = seKubernetesServerNames(ep, state)
+	seKubernetesFlattenBlocks(ep, &state)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
@@ -423,7 +520,7 @@ func (r *ServiceEndpointKubernetesResource) Update(ctx context.Context, req reso
 		},
 	}
 
-	_, err = r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
+	updated, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
 		Endpoint:   endpoint,
 		EndpointId: &endpointID,
 	})
@@ -433,7 +530,7 @@ func (r *ServiceEndpointKubernetesResource) Update(ctx context.Context, req reso
 	}
 
 	plan.ID = state.ID
-	plan.Authorization = seKubernetesBuildAuthMap(ctx, "Kubernetes")
+	seKubernetesApplyResult(ctx, &plan, endpoint, updated, state)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -459,90 +556,4 @@ func (r *ServiceEndpointKubernetesResource) Delete(ctx context.Context, req reso
 	}); err != nil {
 		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())
 	}
-}
-
-// ── helpers ───────────────────────────────────────────────────────────────────
-
-func seKubernetesBuildEndpoint(plan serviceEndpointKubernetesModel) (*serviceendpoint.ServiceEndpoint, error) {
-	ep := &serviceendpoint.ServiceEndpoint{
-		Name:        converter.String(plan.ServiceEndpointName.ValueString()),
-		Owner:       converter.String("library"),
-		Description: converter.String(plan.Description.ValueString()),
-		Type:        converter.String("kubernetes"),
-		Url:         converter.String(plan.ApiserverURL.ValueString()),
-	}
-
-	switch plan.AuthorizationType.ValueString() {
-	case "AzureSubscription":
-		if len(plan.AzureSubscription) == 0 {
-			return nil, fmt.Errorf("azure_subscription block is required when authorization_type is AzureSubscription")
-		}
-		sub := plan.AzureSubscription[0]
-		clusterID := fmt.Sprintf(
-			"/subscriptions/%s/resourcegroups/%s/providers/Microsoft.ContainerService/managedClusters/%s",
-			sub.SubscriptionID.ValueString(),
-			sub.ResourceGroupID.ValueString(),
-			sub.ClusterName.ValueString(),
-		)
-		ep.Authorization = &serviceendpoint.EndpointAuthorization{
-			Parameters: &map[string]string{
-				"azureEnvironment": sub.AzureEnvironment.ValueString(),
-				"azureTenantId":    sub.TenantID.ValueString(),
-			},
-			Scheme: converter.String("Kubernetes"),
-		}
-		ep.Data = &map[string]string{
-			"authorizationType":     "AzureSubscription",
-			"azureSubscriptionId":   sub.SubscriptionID.ValueString(),
-			"azureSubscriptionName": sub.SubscriptionName.ValueString(),
-			"clusterId":             clusterID,
-			"namespace":             sub.Namespace.ValueString(),
-			"clusterAdmin":          strconv.FormatBool(sub.ClusterAdmin.ValueBool()),
-		}
-
-	case "Kubeconfig":
-		if len(plan.Kubeconfig) == 0 {
-			return nil, fmt.Errorf("kubeconfig block is required when authorization_type is Kubeconfig")
-		}
-		kc := plan.Kubeconfig[0]
-		ep.Authorization = &serviceendpoint.EndpointAuthorization{
-			Parameters: &map[string]string{
-				"clusterContext": kc.ClusterContext.ValueString(),
-				"kubeconfig":     kc.KubeConfig.ValueString(),
-			},
-			Scheme: converter.String("Kubernetes"),
-		}
-		ep.Data = &map[string]string{
-			"authorizationType":    "Kubeconfig",
-			"acceptUntrustedCerts": strconv.FormatBool(kc.AcceptUntrustedCerts.ValueBool()),
-		}
-
-	case "ServiceAccount":
-		if len(plan.ServiceAccount) == 0 {
-			return nil, fmt.Errorf("service_account block is required when authorization_type is ServiceAccount")
-		}
-		sa := plan.ServiceAccount[0]
-		ep.Authorization = &serviceendpoint.EndpointAuthorization{
-			Parameters: &map[string]string{
-				"apiToken":                  sa.Token.ValueString(),
-				"serviceAccountCertificate": sa.CACert.ValueString(),
-			},
-			Scheme: converter.String("Token"),
-		}
-		ep.Data = &map[string]string{
-			"acceptUntrustedCerts": strconv.FormatBool(sa.AcceptUntrustedCerts.ValueBool()),
-			"authorizationType":    "ServiceAccount",
-		}
-
-	default:
-		return nil, fmt.Errorf("unsupported authorization_type: %s", plan.AuthorizationType.ValueString())
-	}
-
-	return ep, nil
-}
-
-func seKubernetesBuildAuthMap(ctx context.Context, scheme string) types.Map {
-	elems := map[string]string{"scheme": scheme}
-	m, _ := types.MapValueFrom(ctx, types.StringType, elems)
-	return m
 }
