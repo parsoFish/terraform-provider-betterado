@@ -40,7 +40,7 @@ func identity09Ptr[T any](v T) *T { return &v }
 func TestIdentityScopeIdentities_ListsIdentities(t *testing.T) {
 	scopeID := uuid.MustParse(identity09ScopeID)
 	idA := uuid.MustParse("2c3d4e5f-6071-4829-9a3b-4c5d6e7f8091")
-	idB := uuid.MustParse("059265f3-b8f4-4dc3-bff5-1ae779cdfee4")
+	idB := uuid.MustParse("1a4e7c9d-3b25-4f68-a0c1-5e7f2b8d6a39")
 
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockIdentityClient(ctrl)

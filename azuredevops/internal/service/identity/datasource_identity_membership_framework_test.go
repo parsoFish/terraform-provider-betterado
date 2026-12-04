@@ -221,7 +221,7 @@ func TestIdentityMemberOf_ReadErrorIsDiagnostic(t *testing.T) {
 func TestIdentityMembership_Validators(t *testing.T) {
 	ids := identityMembershipIDValidators()
 	assert.True(t, identity09Validate(t, ids, identity09ContainerID))
-	for _, bad := range []string{"", "not-a-guid", "059265f3-b8f4-4dc3-bff5-1ae779cdfee", "059265f3b8f44dc3bff51ae779cdfee4"} {
+	for _, bad := range []string{"", "not-a-guid", "1a4e7c9d-3b25-4f68-a0c1-5e7f2b8d6a3", "1a4e7c9d3b254f68a0c15e7f2b8d6a39"} {
 		assert.False(t, identity09Validate(t, ids, bad), "%q must be rejected", bad)
 	}
 
