@@ -3,12 +3,12 @@
 page_title: "betterado_feature_flag Data Source - betterado"
 subcategory: ""
 description: |-
-  Use this data source to read the current state of an Azure DevOps Feature Management feature flag at a given scope.
+  Use this data source to read the current state of an Azure DevOps Feature Management feature flag for a project, or for the whole organization when scope_name and scope_value are omitted.
 ---
 
 # betterado_feature_flag (Data Source)
 
-Use this data source to read the current state of an Azure DevOps Feature Management feature flag at a given scope.
+Use this data source to read the current state of an Azure DevOps Feature Management feature flag for a project, or for the whole organization when scope_name and scope_value are omitted.
 
 ## Example Usage
 
@@ -17,10 +17,16 @@ data "betterado_project" "example" {
   name = "MyProject"
 }
 
+# Project scope.
 data "betterado_feature_flag" "example" {
   feature_id  = "ms.vss-work.agile"
   scope_name  = "project"
   scope_value = data.betterado_project.example.id
+}
+
+# Organization scope: omit scope_name and scope_value.
+data "betterado_feature_flag" "organization" {
+  feature_id = "ms.vss-web.additional-preview-themes-feature"
 }
 
 output "feature_state" {
@@ -34,14 +40,14 @@ output "feature_state" {
 ### Required
 
 - `feature_id` (String) The full contribution id of the feature (e.g. "ms.vss-work.agile").
-- `scope_name` (String) The setting scope name (e.g. "project", "host").
-- `scope_value` (String) The scope value (project ID for project-scope; empty string for host-scope).
 
 ### Optional
 
-- `reason` (String) Reason for the feature state.
+- `scope_name` (String) The setting scope name. The only named scope is "project". Omit together with scope_value to read the organization-wide state.
+- `scope_value` (String) The scope value: the project id (UUID) when scope_name is "project". Omit together with scope_name to read the organization-wide state.
 
 ### Read-Only
 
 - `overridden` (Boolean) Whether the feature state has been set by an override rule.
+- `reason` (String) Reason the service reports for the feature state (output only).
 - `state` (String) The current feature state: "enabled", "disabled", or "undefined".

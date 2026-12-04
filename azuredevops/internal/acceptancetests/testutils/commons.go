@@ -8,7 +8,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -17,7 +16,6 @@ import (
 	azdosdk "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	internalprovider "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/provider"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -84,10 +82,9 @@ func GetProviders() map[string]*schema.Provider {
 // GetMuxProviderFactories returns a ProtoV6ProviderFactories map that serves the
 // pure framework provider. The mux layer has been removed as part of the
 // mux-free cutover (WI-4); all resources are now served by the framework provider.
+// It is GetProviderFactories under its older name, project pool included.
 func GetMuxProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return map[string]func() (tfprotov6.ProviderServer, error){
-		"betterado": providerserver.NewProtocol6WithError(internalprovider.NewFrameworkProvider("test")),
-	}
+	return GetProviderFactories()
 }
 
 // ComputeProjectQualifiedResourceImportID returns a function that can be used to construct an import ID of a resource

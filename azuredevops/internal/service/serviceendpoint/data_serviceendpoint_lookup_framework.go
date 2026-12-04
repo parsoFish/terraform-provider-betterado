@@ -54,6 +54,21 @@ func lookupServiceEndpointOfType(
 	id, name types.String,
 	wantType string,
 ) (*serviceendpoint.ServiceEndpoint, error) {
+	return lookupServiceEndpoint(ctx, c, project, id, name, wantType, false)
+}
+
+// lookupServiceEndpoint is lookupServiceEndpointOfType with the choice of
+// whether a lookup by name also returns endpoints the service flags as failed
+// (not ready, for instance a connection whose credentials it could not
+// validate). The service leaves those out of a list unless asked.
+func lookupServiceEndpoint(
+	ctx context.Context,
+	c *client.AggregatedClient,
+	project string,
+	id, name types.String,
+	wantType string,
+	includeFailed bool,
+) (*serviceendpoint.ServiceEndpoint, error) {
 	var ep *serviceendpoint.ServiceEndpoint
 
 	if !id.IsNull() && !id.IsUnknown() && id.ValueString() != "" {
@@ -73,11 +88,15 @@ func lookupServiceEndpointOfType(
 		}
 	} else {
 		endpointName := name.ValueString()
-		eps, err := c.ServiceEndpointClient.GetServiceEndpointsByNames(ctx, serviceendpoint.GetServiceEndpointsByNamesArgs{
+		args := serviceendpoint.GetServiceEndpointsByNamesArgs{
 			Project:       &project,
 			EndpointNames: &[]string{endpointName},
 			Type:          &wantType,
-		})
+		}
+		if includeFailed {
+			args.IncludeFailed = &includeFailed
+		}
+		eps, err := c.ServiceEndpointClient.GetServiceEndpointsByNames(ctx, args)
 		if err != nil {
 			return nil, fmt.Errorf("looking up service endpoint %q: %w", endpointName, err)
 		}

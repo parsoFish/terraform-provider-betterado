@@ -2,13 +2,17 @@ package extension
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -120,6 +124,17 @@ func (m extensionUseStateForUnknownList) PlanModifyList(_ context.Context, req p
 	resp.PlanValue = req.StateValue
 }
 
+// extensionNotBlank is the pattern a publisher or extension identifier must match: at least one
+// character that is not whitespace, which is what the install route needs in its URL.
+var extensionNotBlank = regexp.MustCompile(`\S`)
+
+// extensionIdentifierValidators rejects an empty or whitespace-only publisher or extension id at plan time.
+func extensionIdentifierValidators() []validator.String {
+	return []validator.String{
+		stringvalidator.RegexMatches(extensionNotBlank, "must not be empty or consist only of whitespace"),
+	}
+}
+
 // ExtensionResource is the terraform-plugin-framework implementation of betterado_extension.
 type ExtensionResource struct {
 	client *client.AggregatedClient
@@ -139,69 +154,85 @@ func (r *ExtensionResource) Metadata(_ context.Context, _ resource.MetadataReque
 // ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ExtensionResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages an Azure DevOps Extension installation.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed:    true,
-				Description: "The ID of this resource (publisher_id/extension_id).",
-				PlanModifiers: []planmodifier.String{
-					extensionUseStateForUnknown(),
-				},
-			},
-			"extension_id": schema.StringAttribute{
-				Required:    true,
-				Description: "The Azure DevOps Marketplace extension identifier, for example `vss-code-search`.",
-				PlanModifiers: []planmodifier.String{
-					extensionRequiresReplace(),
-				},
-			},
-			"publisher_id": schema.StringAttribute{
-				Required:    true,
-				Description: "The Azure DevOps Marketplace publisher identifier, for example `ms`.",
-				PlanModifiers: []planmodifier.String{
-					extensionRequiresReplace(),
-				},
-			},
-			"disabled": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Whether the extension is disabled. Defaults to false when not set.",
-				PlanModifiers: []planmodifier.Bool{
-					extensionUseStateForUnknownBool(),
-				},
-			},
-			"version": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The version of the extension to install. If not specified, the latest version is installed.",
-				PlanModifiers: []planmodifier.String{
-					extensionUseStateForUnknown(),
-				},
-			},
-			"extension_name": schema.StringAttribute{
-				Computed:    true,
-				Description: "The display name of the extension.",
-				PlanModifiers: []planmodifier.String{
-					extensionUseStateForUnknown(),
-				},
-			},
-			"publisher_name": schema.StringAttribute{
-				Computed:    true,
-				Description: "The display name of the publisher.",
-				PlanModifiers: []planmodifier.String{
-					extensionUseStateForUnknown(),
-				},
-			},
-			"scope": schema.ListAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				Description: "The list of OAuth scopes required by the extension.",
-				PlanModifiers: []planmodifier.List{
-					extensionUseStateForUnknownListMod(),
-				},
+	attributes := map[string]schema.Attribute{
+		"id": schema.StringAttribute{
+			Computed:    true,
+			Description: "The ID of this resource (publisher_id/extension_id).",
+			PlanModifiers: []planmodifier.String{
+				extensionUseStateForUnknown(),
 			},
 		},
+		"extension_id": schema.StringAttribute{
+			Required:    true,
+			Description: "The Azure DevOps Marketplace extension identifier, for example `vss-code-search`.",
+			Validators:  extensionIdentifierValidators(),
+			PlanModifiers: []planmodifier.String{
+				extensionRequiresReplace(),
+			},
+		},
+		"publisher_id": schema.StringAttribute{
+			Required:    true,
+			Description: "The Azure DevOps Marketplace publisher identifier, for example `ms`.",
+			Validators:  extensionIdentifierValidators(),
+			PlanModifiers: []planmodifier.String{
+				extensionRequiresReplace(),
+			},
+		},
+		"disabled": schema.BoolAttribute{
+			Optional:    true,
+			Computed:    true,
+			Description: "Whether the extension is disabled. Defaults to false when not set.",
+			PlanModifiers: []planmodifier.Bool{
+				extensionUseStateForUnknownBool(),
+			},
+		},
+		"version": schema.StringAttribute{
+			Optional: true,
+			Computed: true,
+			Description: "The version of the extension to install. If not specified, the latest version is installed. " +
+				"The service installs and keeps the latest published version of a Marketplace extension: setting a version other than the one installed fails the apply.",
+			PlanModifiers: []planmodifier.String{
+				extensionUseStateForUnknown(),
+			},
+		},
+		"extension_name": schema.StringAttribute{
+			Computed:    true,
+			Description: "The display name of the extension.",
+			PlanModifiers: []planmodifier.String{
+				extensionUseStateForUnknown(),
+			},
+		},
+		"publisher_name": schema.StringAttribute{
+			Computed:    true,
+			Description: "The display name of the publisher.",
+			PlanModifiers: []planmodifier.String{
+				extensionUseStateForUnknown(),
+			},
+		},
+		"scope": schema.ListAttribute{
+			Computed:    true,
+			ElementType: types.StringType,
+			Description: "The list of OAuth scopes required by the extension.",
+			PlanModifiers: []planmodifier.List{
+				extensionUseStateForUnknownListMod(),
+			},
+		},
+		"uninstall_reason": schema.StringAttribute{
+			Optional:    true,
+			Description: "The reason sent to the service when the extension is uninstalled on destroy. It is not read back, so it is not set by an import.",
+		},
+		"uninstall_reason_code": schema.StringAttribute{
+			Optional:    true,
+			Description: "The reason code sent to the service when the extension is uninstalled on destroy. It is not read back, so it is not set by an import.",
+		},
+	}
+	for name, attribute := range extensionResourceDetailAttributes() {
+		attributes[name] = attribute
+	}
+	resp.Schema = schema.Schema{
+		Description: "Manages an Azure DevOps Extension installation. `betterado_extension_install` manages the same " +
+			"installed extension: declare only one of the two resources for an extension.",
+		Attributes: attributes,
 	}
 }
 
@@ -226,14 +257,12 @@ func (r *ExtensionResource) Configure(_ context.Context, req resource.ConfigureR
 
 // extensionModel is the Terraform state model for betterado_extension.
 type extensionModel struct {
-	ID            types.String `tfsdk:"id"`
-	ExtensionID   types.String `tfsdk:"extension_id"`
-	PublisherID   types.String `tfsdk:"publisher_id"`
-	Disabled      types.Bool   `tfsdk:"disabled"`
-	Version       types.String `tfsdk:"version"`
-	ExtensionName types.String `tfsdk:"extension_name"`
-	PublisherName types.String `tfsdk:"publisher_name"`
-	Scope         types.List   `tfsdk:"scope"`
+	ID                  types.String `tfsdk:"id"`
+	ExtensionID         types.String `tfsdk:"extension_id"`
+	PublisherID         types.String `tfsdk:"publisher_id"`
+	UninstallReason     types.String `tfsdk:"uninstall_reason"`
+	UninstallReasonCode types.String `tfsdk:"uninstall_reason_code"`
+	extensionRead
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
@@ -252,11 +281,11 @@ func (r *ExtensionResource) Create(ctx context.Context, req resource.CreateReque
 		PublisherName: &publisherID,
 		ExtensionName: &extensionID,
 	}
-	if !model.Version.IsNull() && !model.Version.IsUnknown() && model.Version.ValueString() != "" {
-		installArgs.Version = converter.String(model.Version.ValueString())
+	if version := extensionPlannedVersion(model.Version); version != "" {
+		installArgs.Version = converter.String(version)
 	}
 
-	installed, err := r.client.ExtensionManagementClient.InstallExtensionByName(r.client.Ctx, installArgs)
+	installed, err := r.client.ExtensionManagementClient.InstallExtensionByName(ctx, installArgs)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Installing Azure DevOps Extension",
@@ -265,22 +294,33 @@ func (r *ExtensionResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	model.ID = types.StringValue(fmt.Sprintf("%s/%s", *installed.PublisherId, *installed.ExtensionId))
+	model.ID = types.StringValue(fmt.Sprintf("%s/%s", publisherID, extensionID))
+	if installed != nil && installed.PublisherId != nil && installed.ExtensionId != nil {
+		model.ID = types.StringValue(fmt.Sprintf("%s/%s", *installed.PublisherId, *installed.ExtensionId))
+	}
+
+	// From here the extension is installed. When a later step fails the identity is still saved, so
+	// Terraform marks the resource tainted and destroys it, rather than leaving an installed
+	// extension that no state knows about.
+	failAfterInstall := func(diags diag.Diagnostics) {
+		resp.Diagnostics.Append(diags...)
+		resp.Diagnostics.Append(resp.State.Set(ctx, extensionInstalledOnly(model))...)
+	}
 
 	// Apply disabled flag if explicitly set (not null).
 	if !model.Disabled.IsNull() && !model.Disabled.IsUnknown() {
-		if err := r.setDisabledState(publisherID, extensionID, model.Version.ValueString(), model.Disabled.ValueBool()); err != nil {
-			resp.Diagnostics.AddError("Setting extension disabled state", err.Error())
+		if err := r.setDisabledState(ctx, publisherID, extensionID, extensionPlannedVersion(model.Version), model.Disabled.ValueBool()); err != nil {
+			var diags diag.Diagnostics
+			diags.AddError("Setting extension disabled state", err.Error())
+			failAfterInstall(diags)
 			return
 		}
 	}
 
-	found := r.readIntoModel(&model)
-	if !found {
-		resp.Diagnostics.AddError("Reading Azure DevOps Extension after create", "Extension was not found immediately after installation")
+	if diags := r.refreshAfterWrite(ctx, &model, "Reading Azure DevOps Extension after create"); diags.HasError() {
+		failAfterInstall(diags)
 		return
 	}
-
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -291,12 +331,20 @@ func (r *ExtensionResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 
-	found := r.readIntoModel(&model)
-	if !found {
-		resp.State.RemoveResource(ctx)
+	snapshot, err := loadExtensionSnapshot(ctx, r.client, model.PublisherID.ValueString(), model.ExtensionID.ValueString())
+	if err != nil {
+		if errors.Is(err, errExtensionNotFound) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Reading Azure DevOps Extension", err.Error())
 		return
 	}
 
+	resp.Diagnostics.Append(extensionApplySnapshot(ctx, &model, snapshot)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -315,23 +363,23 @@ func (r *ExtensionResource) Update(ctx context.Context, req resource.UpdateReque
 
 	plan.ID = state.ID
 
-	// Only update disabled state when explicitly set (not null).
-	// This preserves the SDKv2 GetRawConfig().AsValueMap()["disabled"] semantics:
-	// an unset (null) disabled attribute does not trigger an update API call.
-	if !plan.Disabled.IsNull() && !plan.Disabled.IsUnknown() {
-		version := plan.Version.ValueString()
-		if err := r.setDisabledState(plan.PublisherID.ValueString(), plan.ExtensionID.ValueString(), version, plan.Disabled.ValueBool()); err != nil {
-			resp.Diagnostics.AddError("Updating Azure DevOps Extension disabled state", err.Error())
+	// The service is only called when the disabled state or the version changes: the uninstall
+	// reason and reason code are used on destroy and have nothing to update. A null disabled
+	// (not set, nothing known yet) does not trigger an update call.
+	disabledKnown := !plan.Disabled.IsNull() && !plan.Disabled.IsUnknown()
+	changed := (disabledKnown && !plan.Disabled.Equal(state.Disabled)) ||
+		(extensionPlannedVersion(plan.Version) != "" && !plan.Version.Equal(state.Version))
+	if changed && disabledKnown {
+		if err := r.setDisabledState(ctx, plan.PublisherID.ValueString(), plan.ExtensionID.ValueString(), extensionPlannedVersion(plan.Version), plan.Disabled.ValueBool()); err != nil {
+			resp.Diagnostics.AddError("Updating Azure DevOps Extension", err.Error())
 			return
 		}
 	}
 
-	found := r.readIntoModel(&plan)
-	if !found {
-		resp.Diagnostics.AddError("Reading Azure DevOps Extension after update", "Extension was not found after update")
+	resp.Diagnostics.Append(r.refreshAfterWrite(ctx, &plan, "Reading Azure DevOps Extension after update")...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -345,11 +393,21 @@ func (r *ExtensionResource) Delete(ctx context.Context, req resource.DeleteReque
 	publisherID := model.PublisherID.ValueString()
 	extensionID := model.ExtensionID.ValueString()
 
-	err := r.client.ExtensionManagementClient.UninstallExtensionByName(r.client.Ctx, extensionmanagement.UninstallExtensionByNameArgs{
+	args := extensionmanagement.UninstallExtensionByNameArgs{
 		PublisherName: &publisherID,
 		ExtensionName: &extensionID,
-	})
-	if err != nil {
+	}
+	if !model.UninstallReason.IsNull() && !model.UninstallReason.IsUnknown() {
+		args.Reason = converter.String(model.UninstallReason.ValueString())
+	}
+	if !model.UninstallReasonCode.IsNull() && !model.UninstallReasonCode.IsUnknown() {
+		args.ReasonCode = converter.String(model.UninstallReasonCode.ValueString())
+	}
+
+	if err := r.client.ExtensionManagementClient.UninstallExtensionByName(ctx, args); err != nil {
+		if utils.ResponseWasNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError(
 			"Uninstalling Azure DevOps Extension",
 			fmt.Sprintf("Uninstalling extension for Publisher: %s, Name: %s. Error: %v", publisherID, extensionID, err),
@@ -361,7 +419,7 @@ func (r *ExtensionResource) Delete(ctx context.Context, req resource.DeleteReque
 
 func (r *ExtensionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.Split(req.ID, "/")
-	if len(parts) != 2 {
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
 		resp.Diagnostics.AddError(
 			"Invalid Import ID",
 			fmt.Sprintf("Expected import ID in the format <publisher_id>/<extension_id>, got: %s", req.ID),
@@ -369,87 +427,118 @@ func (r *ExtensionResource) ImportState(ctx context.Context, req resource.Import
 		return
 	}
 
+	snapshot, err := loadExtensionSnapshot(ctx, r.client, parts[0], parts[1])
+	if err != nil {
+		resp.Diagnostics.AddError("Reading Azure DevOps Extension during import", fmt.Sprintf("Extension %s: %v", req.ID, err))
+		return
+	}
+
 	model := extensionModel{
 		ID:          types.StringValue(req.ID),
 		PublisherID: types.StringValue(parts[0]),
 		ExtensionID: types.StringValue(parts[1]),
-		Scope:       types.ListValueMust(types.StringType, []attr.Value{}),
 	}
-
-	found := r.readIntoModel(&model)
-	if !found {
-		resp.Diagnostics.AddError("Reading Azure DevOps Extension during import", fmt.Sprintf("Extension %s not found", req.ID))
+	resp.Diagnostics.Append(extensionApplySnapshot(ctx, &model, snapshot)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-// readIntoModel fetches the current state from ADO and fills model.
-// Returns false if the resource was not found (caller removes from state).
-func (r *ExtensionResource) readIntoModel(model *extensionModel) bool {
-	publisherID := model.PublisherID.ValueString()
-	extensionID := model.ExtensionID.ValueString()
+// extensionPlannedVersion is the version a plan or state asks for, empty when none is set yet.
+func extensionPlannedVersion(version types.String) string {
+	if version.IsNull() || version.IsUnknown() {
+		return ""
+	}
+	return version.ValueString()
+}
 
-	extension, err := r.client.ExtensionManagementClient.GetInstalledExtensionByName(r.client.Ctx, extensionmanagement.GetInstalledExtensionByNameArgs{
-		PublisherName: &publisherID,
-		ExtensionName: &extensionID,
-	})
+// extensionInstalledOnly is the state of an extension that was installed but not read back: the
+// identity, and the version and disabled state only where the plan already knows them.
+func extensionInstalledOnly(model extensionModel) extensionModel {
+	read := extensionModel{}.extensionRead
+	read.Disabled = types.BoolNull()
+	if !model.Disabled.IsUnknown() {
+		read.Disabled = model.Disabled
+	}
+	read.Version = types.StringNull()
+	if !model.Version.IsUnknown() {
+		read.Version = model.Version
+	}
+	read.ExtensionName, read.PublisherName = types.StringNull(), types.StringNull()
+	read.Scope = types.ListNull(types.StringType)
+	read.BaseURI, read.FallbackBaseURI, read.MarketplaceBaseURI = types.StringNull(), types.StringNull(), types.StringNull()
+	read.Demands = types.ListNull(types.StringType)
+	read.EventCallbacks = types.ObjectNull(extensionEventCallbacksAttrTypes)
+	read.Files = types.ListNull(types.ObjectType{AttrTypes: extensionFileAttrTypes})
+	read.Flags, read.Language = types.StringNull(), types.StringNull()
+	read.Licensing = types.ObjectNull(extensionLicensingAttrTypes)
+	read.ManifestVersion = types.Float64Null()
+	read.RestrictedTo = types.ListNull(types.StringType)
+	read.ServiceInstanceType, read.LastPublished, read.RegistrationID = types.StringNull(), types.StringNull(), types.StringNull()
+	read.InstallStateLastUpdated = types.StringNull()
+	read.InstallStateInstallationIssues = types.ListNull(types.ObjectType{AttrTypes: extensionInstallIssueAttrTypes})
+	read.InstallStateFlags, read.LastVersionCheck = types.StringNull(), types.StringNull()
+	model.extensionRead = read
+	return model
+}
+
+// extensionApplySnapshot copies what the service reports into the model; the identifiers are
+// taken from the service too, so a differently cased import id settles on the stored spelling.
+func extensionApplySnapshot(ctx context.Context, model *extensionModel, snapshot *extensionSnapshot) diag.Diagnostics {
+	read, diags := newExtensionRead(ctx, snapshot.extension, snapshot.lastVersionCheck)
+	if diags.HasError() {
+		return diags
+	}
+	model.extensionRead = read
+	if snapshot.extension.ExtensionId != nil {
+		model.ExtensionID = types.StringValue(*snapshot.extension.ExtensionId)
+	}
+	if snapshot.extension.PublisherId != nil {
+		model.PublisherID = types.StringValue(*snapshot.extension.PublisherId)
+	}
+	return diags
+}
+
+// refreshAfterWrite fills the model from the service after an install or an update. The read
+// waits until the service shows the version and the disabled state that were written.
+func (r *ExtensionResource) refreshAfterWrite(ctx context.Context, model *extensionModel, summary string) diag.Diagnostics {
+	var diags diag.Diagnostics
+	wantVersion := extensionPlannedVersion(model.Version)
+	wantDisabled := !model.Disabled.IsNull() && !model.Disabled.IsUnknown()
+	disabled := model.Disabled.ValueBool()
+
+	ready := func(snapshot *extensionSnapshot) (bool, string) {
+		seenVersion := "none"
+		if snapshot.extension.Version != nil {
+			seenVersion = *snapshot.extension.Version
+		}
+		seenDisabled := false
+		if snapshot.extension.InstallState != nil {
+			seenDisabled = extensionIsDisabled(snapshot.extension.InstallState.Flags)
+		}
+		seen := fmt.Sprintf("the service shows version %s, disabled %t", seenVersion, seenDisabled)
+		if wantVersion != "" && seenVersion != wantVersion {
+			return false, seen + "; the service installs the latest published version of an extension, so a version other than the installed one is not applied"
+		}
+		if wantDisabled && seenDisabled != disabled {
+			return false, seen
+		}
+		return true, seen
+	}
+	snapshot, err := awaitExtensionSnapshot(ctx, r.client, model.PublisherID.ValueString(), model.ExtensionID.ValueString(), "the written version and disabled state", ready)
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return false
-		}
-		return false
+		diags.AddError(summary, err.Error())
+		return diags
 	}
-	if extension == nil {
-		return false
-	}
-
-	if extension.ExtensionId != nil {
-		model.ExtensionID = types.StringValue(*extension.ExtensionId)
-	}
-	if extension.PublisherId != nil {
-		model.PublisherID = types.StringValue(*extension.PublisherId)
-	}
-	if extension.Version != nil {
-		model.Version = types.StringValue(*extension.Version)
-	}
-	if extension.ExtensionName != nil {
-		model.ExtensionName = types.StringValue(*extension.ExtensionName)
-	}
-	if extension.PublisherName != nil {
-		model.PublisherName = types.StringValue(*extension.PublisherName)
-	}
-
-	// Map scopes.
-	scopeVals := []attr.Value{}
-	if extension.Scopes != nil {
-		for _, s := range *extension.Scopes {
-			scopeVals = append(scopeVals, types.StringValue(s))
-		}
-	}
-	model.Scope = types.ListValueMust(types.StringType, scopeVals)
-
-	// Map disabled flag from InstallState.Flags.
-	disabled := false
-	if extension.InstallState != nil && extension.InstallState.Flags != nil {
-		flagsStr := string(*extension.InstallState.Flags)
-		for _, flag := range strings.Split(flagsStr, ",") {
-			if flag == string(extensionmanagement.ExtensionStateFlagsValues.Disabled) {
-				disabled = true
-				break
-			}
-		}
-	}
-	model.Disabled = types.BoolValue(disabled)
-
-	return true
+	diags.Append(extensionApplySnapshot(ctx, model, snapshot)...)
+	return diags
 }
 
 // setDisabledState calls UpdateInstalledExtension to enable or disable the extension.
-func (r *ExtensionResource) setDisabledState(publisherID, extensionID, version string, disabled bool) error {
+func (r *ExtensionResource) setDisabledState(ctx context.Context, publisherID, extensionID, version string, disabled bool) error {
 	flags := extensionmanagement.ExtensionStateFlagsValues.None
 	if disabled {
 		flags = extensionmanagement.ExtensionStateFlagsValues.Disabled
@@ -466,7 +555,7 @@ func (r *ExtensionResource) setDisabledState(publisherID, extensionID, version s
 		ext.Version = converter.String(version)
 	}
 
-	_, err := r.client.ExtensionManagementClient.UpdateInstalledExtension(r.client.Ctx, extensionmanagement.UpdateInstalledExtensionArgs{
+	_, err := r.client.ExtensionManagementClient.UpdateInstalledExtension(ctx, extensionmanagement.UpdateInstalledExtensionArgs{
 		Extension: ext,
 	})
 	if err != nil {

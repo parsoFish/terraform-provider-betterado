@@ -27,6 +27,9 @@ resource "betterado_repository_policy_reserved_names" "example" {
   enabled        = true
   blocking       = true
   repository_ids = [data.betterado_git_repository.example.id]
+
+  # Optional: require the Manage Enterprise Policies permission to edit the policy.
+  is_enterprise_managed = false
 }
 ```
 
@@ -41,8 +44,12 @@ resource "betterado_repository_policy_reserved_names" "example" {
 
 - `blocking` (Boolean)
 - `enabled` (Boolean)
+- `is_enterprise_managed` (Boolean) Whether the policy requires the Manage Enterprise Policies permission to create, edit or delete. Unset keeps the service's value.
 - `repository_ids` (List of String)
 
 ### Read-Only
 
+- `created_by` (String) The display name of the identity that created the current revision of the policy.
+- `created_date` (String) The time the current revision of the policy was created (RFC 3339, UTC).
 - `id` (String) The ID of this resource.
+- `revision` (Number) The revision number of the policy configuration; the service increments it on every update.

@@ -35,4 +35,8 @@ resource "betterado_workitemtrackingprocess_inherited_state" "example" {
 
 ### Read-Only
 
+- `color` (String) Color of the state, as a hex string without `#`. The service does not allow it to be changed on an inherited state.
+- `customization_type` (String) How the state is customized: `system` while it is untouched, `inherited` once the process overrides it (for example by hiding it).
 - `id` (String) The ID of the state.
+- `order` (Number) Order of the state within its category. Hiding or showing the state moves it.
+- `state_category` (String) Category of the state (`Proposed`, `InProgress`, `Resolved`, `Completed` or `Removed`).

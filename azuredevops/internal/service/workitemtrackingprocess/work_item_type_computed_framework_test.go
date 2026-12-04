@@ -208,6 +208,18 @@ func TestUnitWorkItemTypeFlatten_statesAndBehaviors(t *testing.T) {
 	require.False(t, b.diags.HasError(), "%v", b.diags)
 }
 
+// The service omits hidden for a visible state: it reads as false, never as null.
+func TestUnitWorkItemTypeFlatten_stateHiddenOmittedIsFalse(t *testing.T) {
+	var b witBuilder
+	states := b.states(&[]workitemtrackingprocess.WorkItemStateResultModel{
+		{Name: sPtr("visible")},
+		{Name: sPtr("hiddenState"), Hidden: bPtr(true)},
+	})
+	require.False(t, b.diags.HasError(), "%v", b.diags)
+	assert.Equal(t, types.BoolValue(false), states.Elements()[0].(types.Object).Attributes()["hidden"])
+	assert.Equal(t, types.BoolValue(true), states.Elements()[1].(types.Object).Attributes()["hidden"])
+}
+
 func TestUnitWorkItemTypeFlatten_layoutExtras(t *testing.T) {
 	var b witBuilder
 	extras := b.layoutExtras(layoutWorkItemType().Layout).Attributes()
