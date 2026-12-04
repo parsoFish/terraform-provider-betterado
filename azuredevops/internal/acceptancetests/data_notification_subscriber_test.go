@@ -61,7 +61,7 @@ resource "betterado_notification_subscriber" "test" {
 }
 
 data "betterado_notification_subscriber" "test" {
-  subscriber_id = betterado_notification_subscriber.test.subscriber_id
+  subscriber_id = betterado_notification_subscriber.test.id
 }
 `, email)
 }
