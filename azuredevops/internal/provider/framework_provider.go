@@ -497,6 +497,8 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		identity.NewIdentityUserDataSource,
 		workitemtracking.NewAreaDataSource,
 		workitemtracking.NewIterationDataSource,
+		workitemtracking.NewWorkItemArtifactLinkTypesDataSource,
+		workitemtracking.NewClassificationNodesDataSource,
 		workitemtracking.NewWorkItemTemplateDataSource,
 		workitemtracking.NewWorkItemTagDataSource,
 		notification.NewNotificationSubscriptionDataSource,
