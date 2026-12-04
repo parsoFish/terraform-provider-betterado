@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -17,8 +19,13 @@ import (
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
+
+// projectTagsKeyPrefix is the property-name prefix under which the service
+// stores a project's tags.
+const projectTagsKeyPrefix = "Microsoft.TeamFoundation.Project.Tag."
 
 // Compile-time interface checks.
 var (
@@ -132,7 +139,7 @@ func (r *ProjectTagsResource) Create(ctx context.Context, req resource.CreateReq
 	}
 
 	model.ID = types.StringValue(projectID.String())
-	if err := r.readTags(ctx, &model); err != nil {
+	if err := r.settleTags(ctx, &model, r.flattenTagsFromSet(ctx, model.Tags)); err != nil {
 		resp.Diagnostics.AddError("reading project tags after create", err.Error())
 		return
 	}
@@ -147,6 +154,11 @@ func (r *ProjectTagsResource) Read(ctx context.Context, req resource.ReadRequest
 	}
 
 	if err := r.readTags(ctx, &model); err != nil {
+		// The project was deleted outside Terraform.
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("reading project tags", err.Error())
 		return
 	}
@@ -180,7 +192,7 @@ func (r *ProjectTagsResource) Update(ctx context.Context, req resource.UpdateReq
 		ops = append(ops, webapi.JsonPatchOperation{
 			From:  converter.String(""),
 			Op:    converter.ToPtr(webapi.OperationValues.Remove),
-			Path:  converter.String(fmt.Sprintf("/Microsoft.TeamFoundation.Project.Tag.%s", tag)),
+			Path:  converter.String("/" + projectTagsKeyPrefix + tag),
 			Value: nil,
 		})
 	}
@@ -188,7 +200,7 @@ func (r *ProjectTagsResource) Update(ctx context.Context, req resource.UpdateReq
 		ops = append(ops, webapi.JsonPatchOperation{
 			From:  converter.String(""),
 			Op:    converter.ToPtr(webapi.OperationValues.Add),
-			Path:  converter.String(fmt.Sprintf("/Microsoft.TeamFoundation.Project.Tag.%s", tag)),
+			Path:  converter.String("/" + projectTagsKeyPrefix + tag),
 			Value: converter.String("true"),
 		})
 	}
@@ -203,7 +215,7 @@ func (r *ProjectTagsResource) Update(ctx context.Context, req resource.UpdateReq
 		}
 	}
 
-	if err := r.readTags(ctx, &plan); err != nil {
+	if err := r.settleTags(ctx, &plan, desiredTags); err != nil {
 		resp.Diagnostics.AddError("reading project tags after update", err.Error())
 		return
 	}
@@ -234,6 +246,10 @@ func (r *ProjectTagsResource) Delete(ctx context.Context, req resource.DeleteReq
 		PatchDocument: tags,
 		ProjectId:     &projectID,
 	}); err != nil {
+		// The project is already gone, and its tags with it.
+		if utils.ResponseWasNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("deleting project tags", err.Error())
 	}
 }
@@ -262,7 +278,7 @@ func (r *ProjectTagsResource) expandTags(ctx context.Context, s types.Set) *[]we
 		ops = append(ops, webapi.JsonPatchOperation{
 			From:  converter.String(""),
 			Op:    converter.ToPtr(webapi.OperationValues.Add),
-			Path:  converter.String(fmt.Sprintf("/Microsoft.TeamFoundation.Project.Tag.%s", tag)),
+			Path:  converter.String("/" + projectTagsKeyPrefix + tag),
 			Value: converter.String("true"),
 		})
 	}
@@ -277,7 +293,7 @@ func (r *ProjectTagsResource) expandTagsForRemove(ctx context.Context, s types.S
 		ops = append(ops, webapi.JsonPatchOperation{
 			From:  converter.String(""),
 			Op:    converter.ToPtr(webapi.OperationValues.Remove),
-			Path:  converter.String(fmt.Sprintf("/Microsoft.TeamFoundation.Project.Tag.%s", tag)),
+			Path:  converter.String("/" + projectTagsKeyPrefix + tag),
 			Value: nil,
 		})
 	}
@@ -298,29 +314,102 @@ func (r *ProjectTagsResource) readTags(_ context.Context, model *projectTagsMode
 
 	props, err := r.client.CoreClient.GetProjectProperties(r.client.Ctx, adocore.GetProjectPropertiesArgs{
 		ProjectId: &projectID,
-		Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
+		Keys:      &[]string{projectTagsKeyPrefix + "*"},
 	})
 	if err != nil {
 		return err
 	}
 
-	tags := []string{}
-	if props != nil {
-		tags = make([]string, 0, len(*props))
-		for _, p := range *props {
-			if p.Name != nil && len(*p.Name) > 37 {
-				tags = append(tags, (*p.Name)[37:])
-			}
-		}
-	}
-
-	tagsVal, diags := types.SetValueFrom(context.Background(), types.StringType, tags)
+	tagsVal, diags := types.SetValueFrom(context.Background(), types.StringType, projectTagsFromProperties(props))
 	if diags.HasError() {
 		return fmt.Errorf("building tags set: %v", diags)
 	}
 	model.Tags = tagsVal
 	model.ProjectID = types.StringValue(projectID.String())
 	return nil
+}
+
+// settleTags reads the project's tags until cfg.stableReads reads in a row
+// equal want, so that the service's lagging reads have caught up before the
+// apply returns. It fails when the service has not shown the write in time.
+func (r *ProjectTagsResource) settleTags(ctx context.Context, model *projectTagsModel, want []string) error {
+	return waitForProjectTags(ctx, want, func() ([]string, error) {
+		if err := r.readTags(ctx, model); err != nil {
+			return nil, err
+		}
+		return r.flattenTagsFromSet(ctx, model.Tags), nil
+	}, defaultProjectTagsConverge)
+}
+
+// defaultProjectTagsConverge bounds how long a write waits for reads to show it.
+var defaultProjectTagsConverge = teamConvergeConfig{
+	timeout:     teamConvergeTimeout,
+	interval:    teamConvergeInterval,
+	stableReads: 2,
+}
+
+// waitForProjectTags calls read until stableReads reads in a row return exactly
+// the tags in want, and fails with a clear error on timeout or when ctx ends.
+func waitForProjectTags(ctx context.Context, want []string, read func() ([]string, error), cfg teamConvergeConfig) error {
+	wantSet := make(map[string]struct{}, len(want))
+	for _, tag := range want {
+		wantSet[tag] = struct{}{}
+	}
+	deadline := time.Now().Add(cfg.timeout)
+	stable := 0
+	for {
+		got, err := read()
+		if err != nil {
+			return err
+		}
+		if projectTagsEqual(wantSet, got) {
+			stable++
+		} else {
+			stable = 0
+		}
+		if stable >= cfg.stableReads {
+			return nil
+		}
+		if !time.Now().Add(cfg.interval).Before(deadline) {
+			return fmt.Errorf("after waiting %s the service still does not show the written tags; apply again once it has caught up", cfg.timeout)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for the project tags: %w", ctx.Err())
+		case <-time.After(cfg.interval):
+		}
+	}
+}
+
+func projectTagsEqual(want map[string]struct{}, got []string) bool {
+	gotSet := make(map[string]struct{}, len(got))
+	for _, tag := range got {
+		gotSet[tag] = struct{}{}
+	}
+	if len(gotSet) != len(want) {
+		return false
+	}
+	for tag := range want {
+		if _, ok := gotSet[tag]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// projectTagsFromProperties returns the tag names among the project's
+// properties: the property name without the tag key prefix.
+func projectTagsFromProperties(props *[]adocore.ProjectProperty) []string {
+	tags := []string{}
+	if props == nil {
+		return tags
+	}
+	for _, p := range *props {
+		if p.Name != nil && strings.HasPrefix(*p.Name, projectTagsKeyPrefix) && len(*p.Name) > len(projectTagsKeyPrefix) {
+			tags = append(tags, strings.TrimPrefix(*p.Name, projectTagsKeyPrefix))
+		}
+	}
+	return tags
 }
 
 // difference returns elements in b that are not in a.
