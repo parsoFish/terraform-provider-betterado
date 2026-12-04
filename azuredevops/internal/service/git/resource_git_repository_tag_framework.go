@@ -125,25 +125,13 @@ func (r *gitRepositoryTagResource) Create(ctx context.Context, req resource.Crea
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// gitTagExpandAnnotated builds the annotated tag object to create.
+// gitTagExpandAnnotated builds the annotated tag object to create. The tagger is not sent: the service records the calling identity and ignores any other.
 func gitTagExpandAnnotated(name, target string, a gitTagAnnotatedModel) *git.GitAnnotatedTag {
 	commit := git.GitObjectTypeValues.Commit
 	tag := &git.GitAnnotatedTag{
 		Name:         converter.String(name),
 		Message:      converter.String(a.Message.ValueString()),
 		TaggedObject: &git.GitObject{ObjectId: converter.String(target), ObjectType: &commit},
-	}
-	taggerName, taggerEmail := a.TaggerName, a.TaggerEmail
-	hasName := !taggerName.IsNull() && !taggerName.IsUnknown()
-	hasEmail := !taggerEmail.IsNull() && !taggerEmail.IsUnknown()
-	if hasName || hasEmail {
-		tag.TaggedBy = &git.GitUserDate{}
-		if hasName {
-			tag.TaggedBy.Name = converter.String(taggerName.ValueString())
-		}
-		if hasEmail {
-			tag.TaggedBy.Email = converter.String(taggerEmail.ValueString())
-		}
 	}
 	return tag
 }

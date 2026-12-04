@@ -105,17 +105,15 @@ func (r *gitRepositoryTagResource) Schema(_ context.Context, _ resource.SchemaRe
 						},
 					},
 					"tagger_name": schema.StringAttribute{
-						Optional:    true,
 						Computed:    true,
-						Description: "The name of the tagger. Defaults to the identity the service records for the caller.",
+						Description: "The name of the tagger: the identity the service records for the caller, it does not accept another.",
 						PlanModifiers: []planmodifier.String{
 							gitStateString(),
 						},
 					},
 					"tagger_email": schema.StringAttribute{
-						Optional:    true,
 						Computed:    true,
-						Description: "The email address of the tagger. Defaults to the identity the service records for the caller.",
+						Description: "The email address of the tagger: the identity the service records for the caller, it does not accept another.",
 						PlanModifiers: []planmodifier.String{
 							gitStateString(),
 						},

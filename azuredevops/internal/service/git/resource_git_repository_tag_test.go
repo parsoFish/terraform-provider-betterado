@@ -141,6 +141,13 @@ func TestGitRepositoryTagSchema(t *testing.T) {
 	}
 	assert.True(t, s.Attributes["annotated_tag"].IsOptional())
 	assert.False(t, s.Attributes["annotated_tag"].IsComputed())
+	nested, ok := s.Attributes["annotated_tag"].(schema.SingleNestedAttribute)
+	require.True(t, ok)
+	assert.True(t, nested.Attributes["message"].IsRequired())
+	for _, n := range []string{"tagger_name", "tagger_email"} {
+		assert.True(t, nested.Attributes[n].IsComputed(), n)
+		assert.False(t, nested.Attributes[n].IsOptional(), "the service ignores a tagger that is sent: %s is read-only", n)
+	}
 	for _, n := range []string{"id", "object_id", "peeled_object_id", "tagged_date"} {
 		assert.True(t, s.Attributes[n].IsComputed(), n)
 		assert.False(t, s.Attributes[n].IsOptional(), n)
@@ -206,7 +213,7 @@ func TestGitRepositoryTag_createAnnotatedCreatesTheTagAndItsRef(t *testing.T) {
 		})
 	// No UpdateRefs expectation: creating the annotated tag creates the ref.
 
-	annotated := gitTagAnnotatedObject(types.StringValue("first release"), types.StringValue("Tag Er"), types.StringUnknown())
+	annotated := gitTagAnnotatedObject(types.StringValue("first release"), types.StringUnknown(), types.StringUnknown())
 	resp := &resource.CreateResponse{State: gitTagEmptyState(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: gitTagPlan(t, annotated)}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -217,8 +224,7 @@ func TestGitRepositoryTag_createAnnotatedCreatesTheTagAndItsRef(t *testing.T) {
 	assert.Equal(t, "first release", *sent.TagObject.Message)
 	assert.Equal(t, gitTagTestCommit, *sent.TagObject.TaggedObject.ObjectId)
 	assert.Equal(t, git.GitObjectTypeValues.Commit, *sent.TagObject.TaggedObject.ObjectType)
-	assert.Equal(t, "Tag Er", *sent.TagObject.TaggedBy.Name)
-	assert.Nil(t, sent.TagObject.TaggedBy.Email, "an unknown tagger email is left to the service")
+	assert.Nil(t, sent.TagObject.TaggedBy, "the service records the caller as tagger, none is sent")
 
 	var got gitRepositoryTagModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
@@ -228,7 +234,7 @@ func TestGitRepositoryTag_createAnnotatedCreatesTheTagAndItsRef(t *testing.T) {
 	attrs := got.AnnotatedTag.Attributes()
 	assert.Equal(t, "first release", attrs["message"].(types.String).ValueString(), "the configured spelling is kept")
 	assert.Equal(t, "Tag Er", attrs["tagger_name"].(types.String).ValueString())
-	assert.Equal(t, "tagger@example.test", attrs["tagger_email"].(types.String).ValueString(), "the computed tagger comes from the response")
+	assert.Equal(t, "tagger@example.test", attrs["tagger_email"].(types.String).ValueString(), "the tagger comes from the response")
 }
 
 func TestGitRepositoryTag_createErrorsAreReported(t *testing.T) {

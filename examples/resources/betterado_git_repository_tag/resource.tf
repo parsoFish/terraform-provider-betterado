@@ -24,15 +24,13 @@ resource "betterado_git_repository_tag" "lightweight" {
   target_commit_id = betterado_git_repository_branch.release.last_commit_id
 }
 
-# An annotated tag with a message and a tagger.
+# An annotated tag. The service records the calling identity as the tagger.
 resource "betterado_git_repository_tag" "annotated" {
   repository_id    = betterado_git_repository.example.id
   name             = "v1.0.0-annotated"
   target_commit_id = betterado_git_repository_branch.release.last_commit_id
 
   annotated_tag = {
-    message      = "First release"
-    tagger_name  = "Release Bot"
-    tagger_email = "release-bot@example.com"
+    message = "First release"
   }
 }

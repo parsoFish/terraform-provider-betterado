@@ -70,12 +70,12 @@ func TestAccGitRepositoryTag_annotated(t *testing.T) {
 		CheckDestroy:             checkGitTagDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclGitRepoTagAnnotated(repoName, tagName, "first release", "Release Bot", "release-bot@example.test"),
+				Config: hclGitRepoTagAnnotated(repoName, tagName, "first release"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(gitTagTestResNode, "name", tagName),
 					resource.TestCheckResourceAttr(gitTagTestResNode, "annotated_tag.message", "first release"),
-					resource.TestCheckResourceAttr(gitTagTestResNode, "annotated_tag.tagger_name", "Release Bot"),
-					resource.TestCheckResourceAttr(gitTagTestResNode, "annotated_tag.tagger_email", "release-bot@example.test"),
+					resource.TestCheckResourceAttrSet(gitTagTestResNode, "annotated_tag.tagger_name"),
+					resource.TestCheckResourceAttrSet(gitTagTestResNode, "annotated_tag.tagger_email"),
 					resource.TestCheckResourceAttrPair(gitTagTestResNode, "target_commit_id", "betterado_git_repository_branch.base", "last_commit_id"),
 					resource.TestCheckResourceAttrPair(gitTagTestResNode, "peeled_object_id", "betterado_git_repository_branch.base", "last_commit_id"),
 					resource.TestCheckResourceAttrSet(gitTagTestResNode, "object_id"),
@@ -85,12 +85,12 @@ func TestAccGitRepositoryTag_annotated(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclGitRepoTagAnnotated(repoName, tagName, "first release", "Release Bot", "release-bot@example.test"),
+				Config:             hclGitRepoTagAnnotated(repoName, tagName, "first release"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: hclGitRepoTagAnnotated(repoName, tagName, "second release", "Release Bot", "release-bot@example.test"),
+				Config: hclGitRepoTagAnnotated(repoName, tagName, "second release"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(gitTagTestResNode, "annotated_tag.message", "second release"),
 					checkGitTagLive(gitTagTestResNode, "second release"),
@@ -101,32 +101,6 @@ func TestAccGitRepositoryTag_annotated(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 				ImportStateIdFunc: gitTagImportID,
-			},
-		},
-	})
-}
-
-func TestAccGitRepositoryTag_serviceRecordedTagger(t *testing.T) {
-	repoName := testutils.GenerateResourceName()
-	tagName := "v" + testutils.GenerateResourceName()
-
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { preCheckGitRepository(t) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkGitTagDestroyed,
-		Steps: []resource.TestStep{
-			{
-				Config: hclGitRepoTagAnnotatedMessageOnly(repoName, tagName, "no tagger given"),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(gitTagTestResNode, "annotated_tag.message", "no tagger given"),
-					resource.TestCheckResourceAttrSet(gitTagTestResNode, "annotated_tag.tagger_name"),
-					resource.TestCheckResourceAttrSet(gitTagTestResNode, "tagged_date"),
-				),
-			},
-			{
-				Config:             hclGitRepoTagAnnotatedMessageOnly(repoName, tagName, "no tagger given"),
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
 			},
 		},
 	})
@@ -333,22 +307,7 @@ resource "betterado_git_repository_tag" "test" {
 `, tagName)
 }
 
-func hclGitRepoTagAnnotated(repoName, tagName, message, taggerName, taggerEmail string) string {
-	return hclGitRepoTagBase(repoName) + fmt.Sprintf(`
-resource "betterado_git_repository_tag" "test" {
-  repository_id    = betterado_git_repository.test.id
-  name             = "%s"
-  target_commit_id = betterado_git_repository_branch.base.last_commit_id
-  annotated_tag = {
-    message      = "%s"
-    tagger_name  = "%s"
-    tagger_email = "%s"
-  }
-}
-`, tagName, message, taggerName, taggerEmail)
-}
-
-func hclGitRepoTagAnnotatedMessageOnly(repoName, tagName, message string) string {
+func hclGitRepoTagAnnotated(repoName, tagName, message string) string {
 	return hclGitRepoTagBase(repoName) + fmt.Sprintf(`
 resource "betterado_git_repository_tag" "test" {
   repository_id    = betterado_git_repository.test.id
