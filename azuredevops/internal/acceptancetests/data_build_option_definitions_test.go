@@ -21,7 +21,7 @@ func hclBuildOptionDefinitions(name string) string {
 	if name != "" {
 		filter = fmt.Sprintf("\n  name       = %q", name)
 	}
-	return build05AccProjectHCL + fmt.Sprintf(`
+	return build05AccProjectHCL() + fmt.Sprintf(`
 data "betterado_build_option_definitions" "test" {
   project_id = data.betterado_project.fixture.id%s
 }

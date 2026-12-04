@@ -17,7 +17,7 @@ import (
 )
 
 func hclBuildLogs(buildID int) string {
-	return build05AccProjectHCL + fmt.Sprintf(`
+	return build05AccProjectHCL() + fmt.Sprintf(`
 data "betterado_build_logs" "test" {
   project_id = data.betterado_project.fixture.id
   build_id   = %d

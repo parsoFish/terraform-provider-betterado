@@ -19,7 +19,7 @@ import (
 // hclBuildDefinitionsList creates two YAML pipelines in the shared fixture project (on its
 // repository) and reads them back through four filtered lists. alpha is the suffix of the first one's name.
 func hclBuildDefinitionsList(prefix, alpha string) string {
-	return build05AccProjectHCL + fmt.Sprintf(`
+	return build05AccProjectHCL() + fmt.Sprintf(`
 data "betterado_git_repository" "fixture" {
   project_id = data.betterado_project.fixture.id
   name       = %[1]q

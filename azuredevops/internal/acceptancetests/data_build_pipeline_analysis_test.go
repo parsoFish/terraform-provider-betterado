@@ -21,7 +21,7 @@ import (
 const buildPipelineAnalysisBuildEnv = "AZDO_TEST_PIPELINE_ANALYSIS_BUILD_ID"
 
 func hclBuildPipelineAnalysis(buildID int) string {
-	return build05AccProjectHCL + fmt.Sprintf(`
+	return build05AccProjectHCL() + fmt.Sprintf(`
 data "betterado_build_pipeline_analysis" "test" {
   project_id = data.betterado_project.fixture.id
   build_id   = %d

@@ -22,7 +22,7 @@ func hclBuildFolders(name, order string) string {
 	if order != "" {
 		orderLine = fmt.Sprintf("\n  query_order = %q", order)
 	}
-	return build05AccProjectHCL + fmt.Sprintf(`
+	return build05AccProjectHCL() + fmt.Sprintf(`
 resource "betterado_build_folder" "parent" {
   project_id  = data.betterado_project.fixture.id
   path        = "\\AccTestBFS-%[1]s"

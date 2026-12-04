@@ -16,11 +16,13 @@ import (
 )
 
 // build05AccProjectHCL declares the shared fixture project every build05 data source test reads.
-const build05AccProjectHCL = `
+func build05AccProjectHCL() string {
+	return fmt.Sprintf(`
 data "betterado_project" "fixture" {
-  name = "` + SharedFixtureProjectName + `"
+  name = %q
 }
-`
+`, SharedFixtureProjectName)
+}
 
 // build05AccEnabled skips the test unless the acceptance tests are enabled, and checks the live
 // credentials. Call it before any API access made outside resource.Test.
