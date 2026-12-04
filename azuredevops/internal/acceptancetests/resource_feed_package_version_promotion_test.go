@@ -350,13 +350,14 @@ func TestAccFeedPackageVersionPromotion_universal(t *testing.T) {
 	}
 	projectID := os.Getenv("AZDO_TEST_UPACK_PROJECT_ID")
 	spec := feedPromotionPackageSpec{protocol: "upack", name: name, version: version}
-	project := ""
+	project := "null"
 	if projectID != "" {
-		project = fmt.Sprintf("\n  project_id      = %q", projectID)
+		project = fmt.Sprintf("%q", projectID)
 	}
 	config := fmt.Sprintf(`
 resource "betterado_feed_package_version_promotion" "test" {
-  feed_id         = %[1]q%[2]s
+  feed_id         = %[1]q
+  project_id      = %[2]s
   protocol        = "upack"
   package_name    = %[3]q
   package_version = %[4]q
