@@ -361,15 +361,19 @@ func TestAccIdentityUsersDataSource_invalidInput(t *testing.T) {
 }
 
 func hclIdentityUserDSLookup(name, searchFilter string) string {
-	filter := ""
-	if searchFilter != "" {
-		filter = fmt.Sprintf("\n  search_filter = %q", searchFilter)
+	if searchFilter == "" {
+		return fmt.Sprintf(`
+data "betterado_identity_user" "test" {
+  name = %[1]q
+}
+`, name)
 	}
 	return fmt.Sprintf(`
 data "betterado_identity_user" "test" {
-  name = %q%s
+  name          = %[1]q
+  search_filter = %[2]q
 }
-`, name, filter)
+`, name, searchFilter)
 }
 
 func hclIdentityUserDSGroupMembership(queryMembership string) string {
