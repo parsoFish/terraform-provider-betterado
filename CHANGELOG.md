@@ -5,6 +5,34 @@ changelog starts at the first public release of the fork. The inherited history
 from the upstream `microsoft/azuredevops` provider is preserved in
 [`CHANGELOG-upstream.md`](./CHANGELOG-upstream.md).
 
+## [Unreleased]
+
+FEATURES:
+
+* **New Data Source:** `betterado_wiki` looks a wiki up by project and name or ID
+* **New Data Source:** `betterado_wiki_page` reads a wiki page by path or id, with its content, ETag, order, flags and sub-page tree
+* `betterado_wiki_page` supports import using `<project_id>/<wiki_id>/<page_id>`
+* **New Resource:** `betterado_wiki_attachment` uploads a file to a wiki's `.attachments` folder; read and delete go through the wiki's backing git repository
+* **New Data Source:** `betterado_wikis` lists the wikis (project wiki and code wikis) of a project
+* **New Data Source:** `betterado_wiki_pages` lists the ids and paths of all pages of a wiki, following the service's continuation token
+
+ENHANCEMENTS:
+
+* resource `betterado_wiki`: new computed attributes `is_disabled` and `properties`, and `versions` (optional, computed) to publish several branches of a code wiki; a changed `version` is now sent on update
+* resource `betterado_wiki`: import also accepts `<project>/<wiki name>`; `project_id`, `repository_id` and `name` are validated at plan time; a codeWiki must set `repository_id`, `mapped_path` and `version` (or `versions`) and a projectWiki may not
+* `betterado_wiki_page` gains `order` to position a page among its siblings and `comment` to set the commit message of each page operation
+* `betterado_wiki_page` gains the computed attributes `git_item_path`, `is_parent_page`, `is_non_conformant` and `remote_url`
+
+BUG FIXES:
+
+* resource `betterado_wiki`: changing `mapped_path` or `repository_id` now replaces the wiki instead of failing with an inconsistent result error
+* resource `betterado_wiki`: creating a project wiki in a project that already has one now fails with an error instead of silently renaming and later deleting the existing wiki; import it to manage it
+* resource `betterado_wiki`: rename and version changes wait until the API serves them, so the state read back after update is no longer stale
+* `betterado_wiki_page` now moves a page in place (keeping its id) when `path` changes, instead of failing the update
+* `betterado_wiki_page` reads, edits and deletes a page by path on the branch given in `version`, and replaces the page when `version` changes
+* `betterado_wiki_page` decides a page is gone from the HTTP status, not from the error text, and refreshes `path` when the page was moved outside Terraform
+* resource `betterado_git_repository`: a repository with an `initialization` block and no `parent_repository_id` is no longer rejected at plan time ("must be configured together"); only `parent_repository_id` now requires an `initialization` block
+
 ## 2.0.1 (2026-07-11)
 
 ENHANCEMENTS:
@@ -14,8 +42,6 @@ ENHANCEMENTS:
 * provider: `ARM_AUXILIARY_TENANT_IDS` env-var fallback for `auxiliary_tenant_ids` is now active and trims whitespace from each comma-separated element (e.g. `"tenant-a, tenant-b"` → `["tenant-a", "tenant-b"]`). The legacy SDKv2 provider silently discarded this env var (EnvDefaultFunc on TypeList is a no-op); this is intentional new behavior in the framework port.
 * provider: explicit `use_cli = false` in HCL is now correctly honoured when `ARM_USE_CLI` is unset — CLI auth is not re-enabled by the env-var default path. Previously the null/false distinction was collapsed, making `use_cli = false` ineffective without also setting `ARM_USE_CLI=false` in the environment (security fix).
 * provider: malformed boolean env vars (e.g. `ARM_USE_CLI=flase`) now produce a provider warning diagnostic naming the variable and the bad value, instead of silently treating it as unset.
-
-## [Unreleased]
 
 ## [2.0.2] - 2026-09-25
 
