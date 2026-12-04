@@ -23,6 +23,11 @@ FEATURES:
 * **New Data Source:** `betterado_serviceendpoint_dynamics_lifecycle_services`
 * `betterado_securityrole_assignment` can now be imported using `<scope>/<resource_id>/<identity_id>`.
 * `betterado_build_definition` gains the `build_completion_trigger` block (`definition_id`, `requires_successful_build`, `branch_filter`) and the `gated_check_in_trigger` block (`path_filter`, `run_continuous_integration`, `use_workspace_mappings`) for TFVC repositories; `repository.repo_type` accepts `TfsVersionControl`.
+* **New Data Source:** `betterado_workitemtrackingprocess_list` reads a picklist by id.
+* **New Data Source:** `betterado_workitemtrackingprocess_lists` lists the picklists of the organisation.
+* **New Data Source:** `betterado_workitemtrackingprocess_rules` reads the rules, system rules included, of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_states` reads the states, system states included, of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_process_field` reads one field of a process's field catalogue by reference name.
 
 ENHANCEMENTS:
 
@@ -42,6 +47,7 @@ ENHANCEMENTS:
 * betterado_workitemtrackingprocess_workitemtype data source: new computed attributes behaviors, states and layout (pages, system_controls, extensions), so page, group and control ids of system and inherited work item types can be looked up.
 * `betterado_team` exposes the computed attributes `project_name`, `identity_url` and `identity_descriptor` (the legacy `Microsoft.TeamFoundation.Identity;...` descriptor).
 * `data.betterado_team` exposes `project_name`, `identity_url` and `identity_descriptor`, and can look a team up by `team_id` as an alternative to `name` (exactly one of the two).
+* `betterado_workitemtrackingprocess_process`: new computed `projects` attribute listing the projects that use the process.
 
 BUG FIXES:
 
