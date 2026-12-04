@@ -68,6 +68,8 @@ func teamMembersAccRemoveReaders(t *testing.T, rec *teamMembersAccRecord) func()
 		}); err != nil {
 			t.Fatalf("removing the readers group from the team: %v", err)
 		}
+		// Replicas answer a few seconds apart: wait until several reads in a row agree.
+		absentReads := 0
 		if err := testutils.EventuallyGone(func() error {
 			live, err := teamMembersAccLiveIdentity(clients, rec.teamID)
 			if err != nil {
@@ -75,8 +77,13 @@ func teamMembersAccRemoveReaders(t *testing.T, rec *teamMembersAccRecord) func()
 			}
 			for _, d := range live {
 				if d == rec.readers {
+					absentReads = 0
 					return fmt.Errorf("the service still reports the readers group as a member")
 				}
+			}
+			absentReads++
+			if absentReads < teamMembersAccStableReads {
+				return fmt.Errorf("the readers group is gone from %d of %d reads", absentReads, teamMembersAccStableReads)
 			}
 			return nil
 		}); err != nil {

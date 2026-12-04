@@ -21,6 +21,9 @@ import (
 
 const teamMembersAccNode = "betterado_team_members.team_members"
 
+// teamMembersAccStableReads is how many reads in a row must agree before a check trusts them.
+const teamMembersAccStableReads = 5
+
 // teamMembersAccClient builds an AggregatedClient from the AZDO env vars; the
 // checks below use it because ProtoV6ProviderFactories does not expose the
 // provider's own client.
