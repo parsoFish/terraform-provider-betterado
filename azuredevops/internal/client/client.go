@@ -39,6 +39,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -99,6 +100,7 @@ type AggregatedClient struct {
 	SecurityRolesClient           securityroles.Client
 	PoolMetadataClient            poolmetadata.Client
 	WitProcessFieldClient         witprocessfield.Client
+	OAuthConfigurationClient      oauthconfiguration.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -306,6 +308,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	securityRolesClient := securityroles.NewClient(ctx, connection)
 
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
+	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
@@ -346,6 +349,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ServiceHooksClient:            serviceHooksClient,
 		SecurityRolesClient:           securityRolesClient,
 		PoolMetadataClient:            poolMetadataClient,
+		OAuthConfigurationClient:      oauthConfigurationClient,
 		WitProcessFieldClient:         witProcessFieldClient,
 		Ctx:                           ctx,
 	}
