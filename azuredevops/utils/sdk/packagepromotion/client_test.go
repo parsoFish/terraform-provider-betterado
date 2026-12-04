@@ -4,6 +4,8 @@ package packagepromotion
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/maven"
@@ -20,16 +22,17 @@ type promotionFakeNpm struct {
 	npm.Client
 	unscoped *npm.UpdatePackageArgs
 	scoped   *npm.UpdateScopedPackageArgs
+	err      error
 }
 
 func (f *promotionFakeNpm) UpdatePackage(_ context.Context, a npm.UpdatePackageArgs) (*npm.Package, error) {
 	f.unscoped = &a
-	return &npm.Package{}, nil
+	return &npm.Package{}, f.err
 }
 
 func (f *promotionFakeNpm) UpdateScopedPackage(_ context.Context, a npm.UpdateScopedPackageArgs) (*npm.Package, error) {
 	f.scoped = &a
-	return &npm.Package{}, nil
+	return &npm.Package{}, f.err
 }
 
 type promotionFakeNuget struct {
@@ -198,4 +201,26 @@ func TestPackagePromotion_Splitters(t *testing.T) {
 
 func TestPackagePromotion_Protocols(t *testing.T) {
 	assert.Equal(t, []Protocol{"npm", "nuget", "maven", "pypi", "upack"}, Protocols())
+}
+
+// The npm routes answer a successful PATCH with an empty body, which the SDK
+// reports as a JSON syntax error; the write must still count as done, while a
+// real failure must not.
+func TestPackagePromotion_NpmEmptyResponseBodyIsSuccess(t *testing.T) {
+	ctx := context.Background()
+	emptyBody := json.Unmarshal(nil, &npm.Package{})
+	require.Error(t, emptyBody, "the SDK's decode error for an empty body")
+
+	for _, name := range []string{"left-pad", "@acme/widget"} {
+		c, n, _, _, _, _ := promotionTestClient()
+		n.err = emptyBody
+		a := ViewArgs{Protocol: ProtocolNpm, FeedID: "f", PackageName: name, Version: "1", ViewID: "v"}
+		assert.NoError(t, c.AddToView(ctx, a), name)
+
+		n.err = errors.New("service unavailable")
+		assert.Error(t, c.AddToView(ctx, a), name)
+
+		n.err = &json.SyntaxError{}
+		assert.Error(t, c.AddToView(ctx, a), "a different syntax error is not an empty body")
+	}
 }

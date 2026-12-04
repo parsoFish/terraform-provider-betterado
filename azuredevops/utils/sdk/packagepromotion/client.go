@@ -8,6 +8,8 @@ package packagepromotion
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -107,13 +109,13 @@ func (c *ClientImpl) patch(ctx context.Context, args ViewArgs, op webapi.Operati
 				PackageVersionDetails: details, FeedId: &args.FeedID, PackageScope: &scope,
 				UnscopedPackageName: &name, PackageVersion: &args.Version, Project: project,
 			})
-			return err
+			return ignoreEmptyResponse(err)
 		}
 		_, err = cl.UpdatePackage(ctx, npm.UpdatePackageArgs{
 			PackageVersionDetails: details, FeedId: &args.FeedID, PackageName: &args.PackageName,
 			PackageVersion: &args.Version, Project: project,
 		})
-		return err
+		return ignoreEmptyResponse(err)
 	case ProtocolNuGet:
 		cl, err := c.nugetClient(ctx)
 		if err != nil {
@@ -203,6 +205,19 @@ func SplitMavenName(name string) (group, artifact string, ok bool) {
 		return "", "", false
 	}
 	return group, artifact, true
+}
+
+// ignoreEmptyResponse accepts the one failure the npm routes show after a
+// successful write: the SDK decodes the reply as a Package, and the service
+// answers 2xx with an empty body, which the decoder reports as a syntax error.
+// A non-2xx reply never reaches the decoder (Send returns it first), so the
+// write was applied; callers confirm the result by reading the view back.
+func ignoreEmptyResponse(err error) error {
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &syntaxErr) && syntaxErr.Error() == "unexpected end of JSON input" {
+		return nil
+	}
+	return err
 }
 
 func ptr(s string) *string { return &s }
