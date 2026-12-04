@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -36,6 +37,10 @@ var (
 // AgentPoolResource is the terraform-plugin-framework implementation of betterado_agent_pool.
 type AgentPoolResource struct {
 	client *client.AggregatedClient
+	// settleInterval and settleTimeout bound the wait for a read to reflect a
+	// write; zero uses agentPoolSettleInterval / agentPoolSettleTimeout.
+	settleInterval time.Duration
+	settleTimeout  time.Duration
 }
 
 // NewAgentPoolResource returns a new resource.Resource for betterado_agent_pool.
@@ -287,8 +292,10 @@ func (r *AgentPoolResource) Create(ctx context.Context, req resource.CreateReque
 		}
 	}
 
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
-	if resp.Diagnostics.HasError() {
+	if err := r.settle(ctx, &model, expectationFromPlan(model)); err != nil {
+		resp.Diagnostics.AddError("Error reading agent pool after creation", err.Error())
+		// The pool exists; keep it in state so a retry updates rather than duplicates it.
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), model.ID)...)
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
@@ -358,8 +365,8 @@ func (r *AgentPoolResource) Update(ctx context.Context, req resource.UpdateReque
 		}
 	}
 
-	resp.Diagnostics.Append(r.readIntoModel(&plan)...)
-	if resp.Diagnostics.HasError() {
+	if err := r.settle(ctx, &plan, expectationFromPlan(plan)); err != nil {
+		resp.Diagnostics.AddError("Error reading agent pool after update", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -524,6 +531,9 @@ func (r *AgentPoolResource) syncPoolStatus(params taskagent.UpdateAgentPoolArgs)
 		MinTimeout:                3 * time.Second,
 		Delay:                     1 * time.Second,
 		ContinuousTargetOccurence: 2,
+	}
+	if r.settleInterval > 0 { // tests shorten every poll of this resource
+		stateConf.MinTimeout, stateConf.Delay = r.settleInterval, r.settleInterval
 	}
 	if _, err := stateConf.WaitForStateContext(r.client.Ctx); err != nil {
 		return fmt.Errorf("waiting for Agent Pool ready. %v", err)

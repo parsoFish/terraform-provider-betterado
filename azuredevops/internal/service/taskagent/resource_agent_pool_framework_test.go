@@ -32,11 +32,16 @@ type fakePoolMetadata struct {
 	stored map[int]string
 	sets   []string
 	getErr error
+	// getFn, when set, serves GetPoolMetadata instead of stored.
+	getFn func(id int) string
 }
 
 func newFakePoolMetadata() *fakePoolMetadata { return &fakePoolMetadata{stored: map[int]string{}} }
 
 func (f *fakePoolMetadata) GetPoolMetadata(_ context.Context, id int) (string, error) {
+	if f.getFn != nil {
+		return f.getFn(id), f.getErr
+	}
 	return f.stored[id], f.getErr
 }
 
