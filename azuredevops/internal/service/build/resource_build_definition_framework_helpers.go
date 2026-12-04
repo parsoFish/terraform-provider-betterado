@@ -139,6 +139,40 @@ func (bdFwKeepStateForUnknownInt64Impl) PlanModifyInt64(_ context.Context, req p
 	resp.PlanValue = req.StateValue
 }
 
+// bdFwKeepWhileRepoUnchangedImpl keeps the prior value of a repository-derived computed attribute
+// (url, name) only while repo_id and repo_type are unchanged; once either changes the service
+// reports new values, so the plan value stays unknown.
+type bdFwKeepWhileRepoUnchangedImpl struct{}
+
+func bdFwKeepWhileRepoUnchanged() planmodifier.String { return bdFwKeepWhileRepoUnchangedImpl{} }
+
+func (bdFwKeepWhileRepoUnchangedImpl) Description(_ context.Context) string {
+	return "use the prior value while repo_id and repo_type are unchanged"
+}
+
+func (d bdFwKeepWhileRepoUnchangedImpl) MarkdownDescription(ctx context.Context) string {
+	return d.Description(ctx)
+}
+
+func (bdFwKeepWhileRepoUnchangedImpl) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.State.Raw.IsNull() || req.StateValue.IsNull() || !req.PlanValue.IsUnknown() {
+		return
+	}
+	for _, sibling := range []string{"repo_id", "repo_type"} {
+		var planned, stored types.String
+		if resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, req.Path.ParentPath().AtName(sibling), &planned)...); resp.Diagnostics.HasError() {
+			return
+		}
+		if resp.Diagnostics.Append(req.State.GetAttribute(ctx, req.Path.ParentPath().AtName(sibling), &stored)...); resp.Diagnostics.HasError() {
+			return
+		}
+		if !planned.Equal(stored) {
+			return
+		}
+	}
+	resp.PlanValue = req.StateValue
+}
+
 // bdFwRequiresReplaceImpl is equivalent to stringplanmodifier.RequiresReplace().
 type bdFwRequiresReplaceImpl struct{}
 
@@ -160,29 +194,6 @@ func (bdFwRequiresReplaceImpl) PlanModifyString(_ context.Context, req planmodif
 		return
 	}
 	resp.RequiresReplace = true
-}
-
-// bdFwUseStateForUnknownInt64Impl is equivalent to int64planmodifier.UseStateForUnknown().
-type bdFwUseStateForUnknownInt64Impl struct{}
-
-func bdFwUseStateForUnknownInt64() planmodifier.Int64 { return bdFwUseStateForUnknownInt64Impl{} }
-
-func (bdFwUseStateForUnknownInt64Impl) Description(_ context.Context) string {
-	return "use prior state value for unknown"
-}
-
-func (bdFwUseStateForUnknownInt64Impl) MarkdownDescription(_ context.Context) string {
-	return "use prior state value for unknown"
-}
-
-func (bdFwUseStateForUnknownInt64Impl) PlanModifyInt64(_ context.Context, req planmodifier.Int64Request, resp *planmodifier.Int64Response) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
 }
 
 // ── Validators ────────────────────────────────────────────────────────────────

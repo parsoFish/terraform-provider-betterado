@@ -347,43 +347,17 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
+	// Submit against the revision held in state; a stale one is retried by updateBdFwDefinition.
+	plan.Revision = state.Revision
 	def, expandErr := r.expandBuildDefinitionFw(ctx, plan, defIDStr)
 	if expandErr != nil {
 		resp.Diagnostics.AddError("Expand error", expandErr.Error())
 		return
 	}
 
-	_, updateErr := r.client.BuildClient.UpdateDefinition(r.client.Ctx, build.UpdateDefinitionArgs{
-		Definition:   def,
-		Project:      &projectID,
-		DefinitionId: &defID,
-	})
-	if updateErr != nil {
-		// A stale revision is the one error worth retrying: re-read the current revision and
-		// resubmit once. Every other error (validation, permissions) is returned untouched.
-		if !isStaleDefinitionError(updateErr) {
-			resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating build definition: %s", updateErr))
-			return
-		}
-		reDef, readErr := r.client.BuildClient.GetDefinition(r.client.Ctx, build.GetDefinitionArgs{
-			Project:      &projectID,
-			DefinitionId: &defID,
-		})
-		if readErr != nil {
-			resp.Diagnostics.AddError("Update error (re-read)", fmt.Sprintf("re-reading for stale-revision retry: %s", readErr))
-			return
-		}
-		if reDef.Revision != nil {
-			def.Revision = reDef.Revision
-		}
-		if _, retryErr := r.client.BuildClient.UpdateDefinition(r.client.Ctx, build.UpdateDefinitionArgs{
-			Definition:   def,
-			Project:      &projectID,
-			DefinitionId: &defID,
-		}); retryErr != nil {
-			resp.Diagnostics.AddError("Update error (retry)", fmt.Sprintf("updating build definition after revision refresh: %s", retryErr))
-			return
-		}
+	if updateErr := updateBdFwDefinition(r.client.Ctx, r.client.BuildClient, projectID, defID, def); updateErr != nil {
+		resp.Diagnostics.AddError("Update error", updateErr.Error())
+		return
 	}
 
 	plan.ID = state.ID
@@ -467,4 +441,28 @@ func isStaleDefinitionError(err error) bool {
 		return wrappedPtr.TypeKey != nil && *wrappedPtr.TypeKey == staleDefinitionTypeKey
 	}
 	return false
+}
+
+// updateBdFwDefinition submits the definition. A stale revision is the one error worth retrying:
+// it re-reads the current revision and resubmits once. Every other error (validation,
+// permissions) is returned untouched.
+func updateBdFwDefinition(ctx context.Context, c build.Client, projectID string, defID int, def *build.BuildDefinition) error {
+	_, err := c.UpdateDefinition(ctx, build.UpdateDefinitionArgs{Definition: def, Project: &projectID, DefinitionId: &defID})
+	if err == nil {
+		return nil
+	}
+	if !isStaleDefinitionError(err) {
+		return fmt.Errorf("updating build definition: %w", err)
+	}
+	current, readErr := c.GetDefinition(ctx, build.GetDefinitionArgs{Project: &projectID, DefinitionId: &defID})
+	if readErr != nil {
+		return fmt.Errorf("re-reading for stale-revision retry: %w", readErr)
+	}
+	if current.Revision != nil {
+		def.Revision = current.Revision
+	}
+	if _, retryErr := c.UpdateDefinition(ctx, build.UpdateDefinitionArgs{Definition: def, Project: &projectID, DefinitionId: &defID}); retryErr != nil {
+		return fmt.Errorf("updating build definition after revision refresh: %w", retryErr)
+	}
+	return nil
 }

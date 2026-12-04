@@ -70,10 +70,11 @@ func bdFwTopLevelAttributes() map[string]schema.Attribute {
 			Description:   "The ID of the project the build definition belongs to.",
 			PlanModifiers: []planmodifier.String{bdFwRequiresReplace()},
 		},
+		// revision changes on every update, so it carries no UseStateForUnknown: the framework
+		// marks it unknown whenever the plan has a diff and keeps the stored value otherwise.
 		"revision": schema.Int64Attribute{
-			Computed:      true,
-			Description:   "The revision number of the build definition.",
-			PlanModifiers: []planmodifier.Int64{bdFwUseStateForUnknownInt64()},
+			Computed:    true,
+			Description: "The revision number of the build definition.",
 		},
 		"path": schema.StringAttribute{
 			Optional:    true,
@@ -276,9 +277,9 @@ func bdFwRepositoryBlock() schema.Block {
 				},
 				"repo_type": schema.StringAttribute{
 					Required:    true,
-					Description: "The type of repository (GitHub, TfsGit, Bitbucket, GitHubEnterprise, Git).",
+					Description: "The type of repository (GitHub, TfsGit, TfsVersionControl, Bitbucket, GitHubEnterprise, Git).",
 					Validators: []validator.String{
-						bdFwStringOneOf{values: []string{"GitHub", "TfsGit", "Bitbucket", "GitHubEnterprise", "Git"}},
+						bdFwStringOneOf{values: []string{"GitHub", "TfsGit", "TfsVersionControl", "Bitbucket", "GitHubEnterprise", "Git"}},
 					},
 				},
 				"branch_name": schema.StringAttribute{
@@ -303,7 +304,7 @@ func bdFwRepositoryBlock() schema.Block {
 					Optional:      true,
 					Computed:      true,
 					Description:   "The URL of the repository. Conflicts with github_enterprise_url.",
-					PlanModifiers: []planmodifier.String{bdFwUseStateForUnknown()},
+					PlanModifiers: []planmodifier.String{bdFwKeepWhileRepoUnchanged()},
 				},
 				"report_build_status": schema.BoolAttribute{
 					Optional:    true,
@@ -315,7 +316,7 @@ func bdFwRepositoryBlock() schema.Block {
 					Computed: true,
 					Description: "The repository name as reported by the service (for Azure Repos the repository's own name, " +
 						"for GitHub the `owner/repo` full name). It is derived from `repo_id` and cannot be set.",
-					PlanModifiers: []planmodifier.String{bdFwUseStateForUnknown()},
+					PlanModifiers: []planmodifier.String{bdFwKeepWhileRepoUnchanged()},
 				},
 			},
 		},
