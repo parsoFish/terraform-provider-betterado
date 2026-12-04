@@ -3,12 +3,12 @@
 page_title: "betterado_workitemtrackingprocess_inherited_control Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages the customisation of an inherited control in an Azure DevOps process work item type layout.
 ---
 
 # betterado_workitemtrackingprocess_inherited_control (Resource)
 
-
+Manages the customisation of an inherited control in an Azure DevOps process work item type layout.
 
 ## Example Usage
 
@@ -35,19 +35,24 @@ resource "betterado_workitemtrackingprocess_inherited_control" "example" {
 ### Optional
 
 - `label` (String) Label for the control.
-- `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
 - `visible` (Boolean) Whether the control should be visible.
 
 ### Read-Only
 
-- `id` (String) The ID of this resource.
+- `contribution` (Attributes List) Contribution for the control. (see [below for nested schema](#nestedatt--contribution))
+- `control_type` (String) Type of the control.
+- `height` (Number) Height of the control, for html controls.
+- `id` (String) The ID of the control (same as control_id).
+- `inherited` (Boolean) Whether this layout node has been inherited from a parent layout.
+- `is_contribution` (Boolean) Whether the layout node is a contribution.
+- `overridden` (Boolean) Whether this layout node has been overridden by a child layout (true once customised).
 
-<a id="nestedblock--timeouts"></a>
-### Nested Schema for `timeouts`
+<a id="nestedatt--contribution"></a>
+### Nested Schema for `contribution`
 
-Optional:
+Read-Only:
 
-- `create` (String)
-- `delete` (String)
-- `read` (String)
-- `update` (String)
+- `contribution_id` (String) The id for the contribution.
+- `height` (Number) The height for the contribution.
+- `inputs` (Map of String) Key value pairs for contribution inputs.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution shows on deleted work items.

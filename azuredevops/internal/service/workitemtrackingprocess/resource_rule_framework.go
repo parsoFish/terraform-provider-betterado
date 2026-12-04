@@ -86,6 +86,14 @@ func (s ruleStaticBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolReq
 
 // ── Validators ────────────────────────────────────────────────────────────────
 
+// validConditionTypes and validActionTypes are the types the service accepts
+// when a rule is written. The SDK enums list more (whenStateChangedTo,
+// whenStateChangedFromAndTo, whenWorkItemIsCreated, whenValueIsDefined,
+// whenValueIsNotDefined; setDefaultFromCurrentUser): the service returns some
+// of them on system rules but refuses to create a rule with them
+// ("VS1640105: Unrecognized value '$whenStateChangedTo' for property
+// condition.conditionType", "VS1640103: Missing required property
+// action.actionType"), so the validators reject them at plan time.
 var validConditionTypes = []string{
 	"when",
 	"whenNot",
@@ -175,14 +183,15 @@ func NewRuleResource() resource.Resource {
 // ── Model ──────────────────────────────────────────────────────────────────────
 
 type ruleResourceModel struct {
-	ID             types.String `tfsdk:"id"`
-	ProcessID      types.String `tfsdk:"process_id"`
-	WorkItemTypeID types.String `tfsdk:"work_item_type_id"`
-	Name           types.String `tfsdk:"name"`
-	IsEnabled      types.Bool   `tfsdk:"is_enabled"`
-	Conditions     types.Set    `tfsdk:"condition"`
-	Actions        types.Set    `tfsdk:"action"`
-	URL            types.String `tfsdk:"url"`
+	ID                types.String `tfsdk:"id"`
+	ProcessID         types.String `tfsdk:"process_id"`
+	WorkItemTypeID    types.String `tfsdk:"work_item_type_id"`
+	Name              types.String `tfsdk:"name"`
+	IsEnabled         types.Bool   `tfsdk:"is_enabled"`
+	Conditions        types.Set    `tfsdk:"condition"`
+	Actions           types.Set    `tfsdk:"action"`
+	URL               types.String `tfsdk:"url"`
+	CustomizationType types.String `tfsdk:"customization_type"`
 }
 
 type ruleConditionModel struct {
@@ -255,6 +264,13 @@ func (r *ruleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"url": schema.StringAttribute{
 				Computed:    true,
 				Description: "URL of the rule resource.",
+				PlanModifiers: []planmodifier.String{
+					ruleUseStateForUnknownString{},
+				},
+			},
+			"customization_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "Whether the rule is `system` generated, `inherited` or `custom` (created by a user), as reported by the service.",
 				PlanModifiers: []planmodifier.String{
 					ruleUseStateForUnknownString{},
 				},
@@ -581,6 +597,8 @@ func (r *ruleResource) ImportState(ctx context.Context, req resource.ImportState
 	model.Name = types.StringNull()
 	model.IsEnabled = types.BoolNull()
 	model.URL = types.StringNull()
+	model.CustomizationType = types.StringNull()
+	model.CustomizationType = types.StringNull()
 	model.Conditions = types.SetValueMust(
 		types.ObjectType{AttrTypes: conditionAttrTypes},
 		[]attr.Value{},
@@ -662,6 +680,20 @@ func (r *ruleResource) flattenRule(ctx context.Context, model *ruleResourceModel
 	}
 	if rule.Url != nil {
 		model.URL = types.StringValue(*rule.Url)
+	}
+	switch {
+	case rule.CustomizationType != nil:
+		model.CustomizationType = types.StringValue(string(*rule.CustomizationType))
+	case model.CustomizationType.IsUnknown():
+		// A computed value must be known after apply; the service sent none.
+		model.CustomizationType = types.StringNull()
+	}
+	switch {
+	case rule.CustomizationType != nil:
+		model.CustomizationType = types.StringValue(string(*rule.CustomizationType))
+	case model.CustomizationType.IsUnknown():
+		// A computed value must be known after apply; the service sent none.
+		model.CustomizationType = types.StringNull()
 	}
 
 	// Flatten conditions

@@ -5,6 +5,7 @@ package workitemtrackingprocess
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -330,36 +331,13 @@ func (r *controlResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	control := workitemtrackingprocess.Control{
-		Id:       converter.String(model.ControlID.ValueString()),
-		Visible:  converter.Bool(model.Visible.ValueBool()),
-		ReadOnly: converter.Bool(model.ReadOnly.ValueBool()),
+	controlBody, diags := expandControl(ctx, model)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
-
-	if !model.Label.IsNull() && !model.Label.IsUnknown() {
-		control.Label = converter.String(model.Label.ValueString())
-	}
-	if !model.Order.IsNull() && !model.Order.IsUnknown() {
-		order := int(model.Order.ValueInt64())
-		control.Order = &order
-	}
-	if !model.Metadata.IsNull() && !model.Metadata.IsUnknown() {
-		control.Metadata = converter.String(model.Metadata.ValueString())
-	}
-	if !model.Watermark.IsNull() && !model.Watermark.IsUnknown() {
-		control.Watermark = converter.String(model.Watermark.ValueString())
-	}
-	control.IsContribution = converter.Bool(model.IsContribution.ValueBool())
-	if !model.Contribution.IsNull() && !model.Contribution.IsUnknown() {
-		var contribModels []controlContributionModel
-		resp.Diagnostics.Append(model.Contribution.ElementsAs(ctx, &contribModels, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-		if len(contribModels) > 0 {
-			control.Contribution = expandControlContribution(contribModels[0])
-		}
-	}
+	control := *controlBody
+	control.Id = converter.String(model.ControlID.ValueString())
 
 	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
@@ -414,7 +392,11 @@ func (r *controlResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	if err := r.readControlIntoModel(ctx, &model); err != nil {
-		resp.State.RemoveResource(ctx)
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading control %s: %s", model.ID.ValueString(), err))
 		return
 	}
 
@@ -442,33 +424,10 @@ func (r *controlResource) Update(ctx context.Context, req resource.UpdateRequest
 	witRefName := plan.WorkItemTypeID.ValueString()
 	groupID := plan.GroupID.ValueString()
 
-	control := &workitemtrackingprocess.Control{
-		Visible:  converter.Bool(plan.Visible.ValueBool()),
-		ReadOnly: converter.Bool(plan.ReadOnly.ValueBool()),
-	}
-	if !plan.Label.IsNull() && !plan.Label.IsUnknown() {
-		control.Label = converter.String(plan.Label.ValueString())
-	}
-	if !plan.Order.IsNull() && !plan.Order.IsUnknown() {
-		order := int(plan.Order.ValueInt64())
-		control.Order = &order
-	}
-	if !plan.Metadata.IsNull() && !plan.Metadata.IsUnknown() {
-		control.Metadata = converter.String(plan.Metadata.ValueString())
-	}
-	if !plan.Watermark.IsNull() && !plan.Watermark.IsUnknown() {
-		control.Watermark = converter.String(plan.Watermark.ValueString())
-	}
-	control.IsContribution = converter.Bool(plan.IsContribution.ValueBool())
-	if !plan.Contribution.IsNull() && !plan.Contribution.IsUnknown() {
-		var contribModels []controlContributionModel
-		resp.Diagnostics.Append(plan.Contribution.ElementsAs(ctx, &contribModels, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-		if len(contribModels) > 0 {
-			control.Contribution = expandControlContribution(contribModels[0])
-		}
+	control, diags := expandControl(ctx, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	// If group_id changed, move the control
@@ -500,7 +459,9 @@ func (r *controlResource) Update(ctx context.Context, req resource.UpdateRequest
 		}
 	}
 
-	if err := r.readControlIntoModel(ctx, &plan); err != nil {
+	// The layout is eventually consistent after a write: poll until the read
+	// reflects what was written (bounded, context-aware), never trust the first read.
+	if err := r.waitForControlWrite(ctx, &plan); err != nil {
 		resp.Diagnostics.AddError("Update error (read-back)", err.Error())
 		return
 	}
@@ -604,95 +565,48 @@ func (r *controlResource) readControlIntoModel(ctx context.Context, model *contr
 	}
 
 	model.GroupID = types.StringValue(groupID)
-	if foundControl.Label != nil {
-		model.Label = types.StringValue(*foundControl.Label)
-	}
-	if foundControl.Order != nil {
-		model.Order = types.Int64Value(int64(*foundControl.Order))
-	}
-	if foundControl.Visible != nil {
-		model.Visible = types.BoolValue(*foundControl.Visible)
-	}
-	if foundControl.ReadOnly != nil {
-		model.ReadOnly = types.BoolValue(*foundControl.ReadOnly)
-	}
-	if foundControl.Metadata != nil {
-		model.Metadata = types.StringValue(*foundControl.Metadata)
-	}
-	if foundControl.Watermark != nil {
-		model.Watermark = types.StringValue(*foundControl.Watermark)
-	}
-	if foundControl.ControlType != nil {
-		model.ControlType = types.StringValue(*foundControl.ControlType)
-	}
-	if foundControl.Inherited != nil {
-		model.Inherited = types.BoolValue(*foundControl.Inherited)
-	}
-	if foundControl.Overridden != nil {
-		model.Overridden = types.BoolValue(*foundControl.Overridden)
-	}
-	if foundControl.IsContribution != nil {
-		model.IsContribution = types.BoolValue(*foundControl.IsContribution)
-	}
-
-	// Flatten contribution
-	if foundControl.Contribution != nil {
-		contrib := foundControl.Contribution
-		inputsMap := types.MapValueMust(types.StringType, map[string]attr.Value{})
-		if contrib.Inputs != nil {
-			inputAttrs := map[string]attr.Value{}
-			for k, v := range *contrib.Inputs {
-				if sv, ok := v.(string); ok {
-					inputAttrs[k] = types.StringValue(sv)
-				}
-			}
-			m, d := types.MapValue(types.StringType, inputAttrs)
-			if !d.HasError() {
-				inputsMap = m
-			}
-		}
-		contribAttrs := map[string]attr.Value{
-			"contribution_id":           types.StringValue(converter.ToString(contrib.ContributionId, "")),
-			"height":                    types.Int64Value(int64(converter.ToInt(contrib.Height, 0))),
-			"inputs":                    inputsMap,
-			"show_on_deleted_work_item": types.BoolValue(converter.ToBool(contrib.ShowOnDeletedWorkItem, false)),
-		}
-		contribObj, diags := types.ObjectValue(controlContributionAttrTypes, contribAttrs)
-		if diags.HasError() {
-			return fmt.Errorf("building contribution object")
-		}
-		model.Contribution = types.ListValueMust(controlContributionObjectType, []attr.Value{contribObj})
-	} else {
-		model.Contribution = types.ListValueMust(controlContributionObjectType, []attr.Value{})
-	}
-
-	return nil
+	return flattenControl(model, foundControl)
 }
 
-func expandControlContribution(m controlContributionModel) *workitemtrackingprocess.WitContribution {
-	contrib := &workitemtrackingprocess.WitContribution{}
+// controlWriteTimeout bounds how long Update waits for the layout to show a write.
+const controlWriteTimeout = 2 * time.Minute
 
-	if !m.ContributionID.IsNull() && !m.ContributionID.IsUnknown() {
-		contrib.ContributionId = converter.String(m.ContributionID.ValueString())
-	}
-	if !m.Height.IsNull() && !m.Height.IsUnknown() && m.Height.ValueInt64() != 0 {
-		h := int(m.Height.ValueInt64())
-		contrib.Height = &h
-	}
-	if !m.ShowOnDeletedWorkItem.IsNull() && !m.ShowOnDeletedWorkItem.IsUnknown() {
-		contrib.ShowOnDeletedWorkItem = converter.Bool(m.ShowOnDeletedWorkItem.ValueBool())
-	}
-	if !m.Inputs.IsNull() && !m.Inputs.IsUnknown() {
-		inputMap := map[string]interface{}{}
-		for k, v := range m.Inputs.Elements() {
-			if sv, ok := v.(types.String); ok {
-				inputMap[k] = sv.ValueString()
-			}
-		}
-		if len(inputMap) > 0 {
-			contrib.Inputs = &inputMap
-		}
-	}
+// errControlWriteNotVisible marks a read that does not yet reflect the written control.
+var errControlWriteNotVisible = errors.New("the layout does not yet show the written control")
 
-	return contrib
+// controlWriteVisible reports whether the read-back control carries the fields a
+// write sets deterministically (label, visibility, read-only). Order is
+// left out: the service normalises positions.
+func controlWriteVisible(written, read controlResourceModel) bool {
+	if !written.Label.IsNull() && !written.Label.IsUnknown() && written.Label.ValueString() != read.Label.ValueString() {
+		return false
+	}
+	if written.Visible.ValueBool() != read.Visible.ValueBool() || written.ReadOnly.ValueBool() != read.ReadOnly.ValueBool() {
+		return false
+	}
+	return true
+}
+
+// waitForControlWrite reads the control into model, retrying while the control
+// is not found in its group or the read still shows the state before the write.
+func (r *controlResource) waitForControlWrite(ctx context.Context, model *controlResourceModel) error {
+	written := *model
+	var latest controlResourceModel
+	err := utils.RetryOnCondition(ctx, controlWriteTimeout, func() error {
+		latest = written
+		if err := r.readControlIntoModel(ctx, &latest); err != nil {
+			return err
+		}
+		if !controlWriteVisible(written, latest) {
+			return errControlWriteNotVisible
+		}
+		return nil
+	}, func(err error) bool {
+		return errors.Is(err, errControlWriteNotVisible) || utils.ResponseWasNotFound(err)
+	})
+	if err != nil {
+		return fmt.Errorf("reading back control %s after the write: %w", written.ID.ValueString(), err)
+	}
+	*model = latest
+	return nil
 }

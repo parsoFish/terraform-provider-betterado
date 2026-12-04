@@ -35,6 +35,61 @@ FEATURES:
 * resource/betterado_serviceendpoint_azurecr: support `terraform import` by `<project_id>/<service_endpoint_id>`.
 * resource/betterado_serviceendpoint_azurecr: add a `credentials` block (`serviceprincipalid`, `serviceprincipalkey`, `serviceprincipalcertificate`) to create a connection with a service principal you supply.
 * resource/betterado_serviceendpoint_azurecr: support the `ManagedServiceIdentity` authentication scheme.
+* `betterado_build_definition` gains the `jobs` block to define a classic designer pipeline: jobs with `name`, `ref_name`, `condition`, `job_timeout_in_minutes`, `job_cancel_timeout_in_minutes`, `job_authorization_scope`, `variables`, `dependencies` (`scope`, `event`), a `target` (`type`, `agent_specification`, `allow_scripts_auth_access_option`, `demands`, `execution_options`, `queue`, `server_execution_options_type`) and `steps` (task, condition, inputs, environment, timeouts, retries). Azure DevOps organisations that disable classic build pipelines refuse such definitions.
+* `betterado_build_definition` gains the `option` block (classic build options with `definition_id`, `enabled`, `inputs`), the `process_parameters` block (`inputs`, `source_definitions`, `data_source_bindings`) and the `retention_rule` block for classic pipelines (`branches`, `artifacts`, `artifact_types_to_delete`, `days_to_keep`, `minimum_to_keep`, `delete_build_record`, `delete_test_results`).
+* betterado_build_definition gains the `schedules` block (scheduled build triggers: `days_to_build`, `start_hours`, `start_minutes`, `time_zone_id`, `schedule_only_with_changes`, `branch_filter`, computed `schedule_job_id`).
+* betterado_build_definition gains `tags` and `variable_groups`.
+* betterado_build_definition exports the computed `uri`, `type`, `web_url` and `yaml_errors`.
+* data.betterado_build_definition can look a definition up by `definition_id` as an alternative to `name`.
+* Add the `betterado_branch_policy_min_reviewers` data source, which reads one Minimum number of reviewers policy configuration by project and ID.
+* **New Data Source**: `betterado_branch_policy_status_check` reads a status check branch policy configuration by project and policy id.
+* New data source `betterado_repository_policy_max_file_size` reads one File size restriction policy configuration.
+* Add the `betterado_branch_policy_auto_reviewers` data source, which reads one Required reviewers policy configuration by project and ID.
+* New data source `betterado_branch_policy_build_validation` reads a Build validation branch policy configuration by project and id.
+* **New Data Source:** `betterado_branch_policy_comment_resolution`
+* New data source `betterado_branch_policy_merge_types` reads a Require a merge strategy branch policy.
+* **New Data Source:** `betterado_branch_policy_work_item_linking`
+* New data source `betterado_repository_policy_case_enforcement` reads one Git repository settings policy configuration.
+* New data source `betterado_repository_policy_author_email_pattern` reads one Commit author email validation policy configuration.
+* New data source `betterado_repository_policy_file_path_pattern` reads a File name restriction policy configuration.
+* **New Data Source:** `betterado_repository_policy_max_path_length`
+* new data source betterado_repository_policy_reserved_names
+* **New Data Source:** `betterado_policy_types` lists the policy types available in a project
+* **New Data Source:** `betterado_policy_type` reads one policy type by ID
+* **New Data Source:** `betterado_policy_configurations` lists a project's policy configurations, optionally filtered by policy type or scope, including those created outside Terraform
+* New data source betterado_project_pipeline_settings reads the pipeline general settings of a project.
+* Added data source betterado_project_properties to read the properties of one or more projects in a single call, optionally filtered by name with wildcards.
+* New data source `betterado_project_features` reads whether boards, repositories, pipelines, testplans and artifacts are enabled on a project.
+* **New Data Source:** `betterado_team_members` lists the members of a team with display name, unique name, id, descriptor and team-admin flag.
+* **New Resource:** `betterado_project_properties` manages custom key/value properties of a project.
+* **New Data Source:** `betterado_project_properties` reads the properties of a project, with an optional `keys` filter.
+* **New Data Source:** `betterado_project_tags` reads the tags of a project.
+* **New Data Source:** `betterado_project_settings` reads a project's settings (admin message).
+* **New Data Source:** `betterado_project_collection` reads a project collection by id or name.
+* **New Data Source:** `betterado_project_collections` lists the organization's project collections.
+* **New Data Source:** `betterado_connected_services` lists a project's legacy connected services, optionally by kind.
+* **New Resource:** `betterado_project_avatar` sets and removes a project's avatar image.
+* **New Resource:** `betterado_connected_service` manages a project's legacy connected service (Azure DevOps has no delete route: destroy removes it from state only, with a warning).
+* **New Data Source:** `betterado_project_history` reads the revision history of the organisation's projects, optionally from a `min_revision`.
+* **New Resource:** `betterado_proxy` manages a proxy registration, keyed by its URL.
+* **New Data Source:** `betterado_proxies` lists the organisation's proxy registrations.
+* **New Resource:** `betterado_tag_definition` manages a Tagging-service tag definition of a project (name, active), with import.
+* **New Data Source:** `betterado_tag_definitions` lists the tag definitions of a project, optionally with the inactive ones.
+* **New Resource:** `betterado_workitemtrackingprocess_behavior` manages a custom backlog-level behavior of an inherited process (name, colour, parent behavior, reference name; import by `<process_id>/<reference_name>`).
+* **New Data Source:** `betterado_workitemtrackingprocess_behavior` reads a system or custom behavior of a process, with its colour, rank, customization, parent and fields.
+* `betterado_workitemtrackingprocess_page` accepts `is_contribution` and `contribution` for extension-contributed pages.
+* New data source `betterado_workitemtrackingprocess_rule` reads one work item type rule, including system rules.
+* New data source `betterado_workitemtrackingprocess_behaviors` lists the behaviors of a process, system behaviors included, with `abstract`, `overridden`, `custom`, `icon` and `fields` from the process admin route.
+* new data source betterado_workitemtrackingprocess_field reads a field as assigned to a work item type of a process.
+* **New Resource:** `betterado_workitemtrackingprocess_workitemtype_behavior` (associate a work item type with a backlog behavior and mark it the default)
+* **New Data Source:** `betterado_workitemtrackingprocess_workitemtype_behavior`
+* New data source `betterado_workitemtrackingprocess_process_fields` lists every field (reference name, name, type, description, `is_identity`, `is_locked`, url) of a process.
+* **New Resource:** `betterado_workitemtrackingprocess_inherited_workitemtype` customizes the color, description, icon and enabled flag of a system or inherited work item type of a derived process
+* **New Data Source:** `betterado_workitemtrackingprocess_state` reads one work item state by id or name
+* **New Data Source:** `betterado_workitemtrackingprocess_layout` reads the form layout (pages, sections, groups, controls, system controls, extensions) of a work item type, system types included
+* **New Data Source:** `betterado_workitemtrackingprocess_fields` lists the fields of a work item type
+* **New Data Source:** `betterado_workitemtrackingprocess_system_controls` lists the edited system controls of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_workitemtype_behaviors` lists the backlog behaviors a work item type of a process is associated with.
 
 ENHANCEMENTS:
 
@@ -74,6 +129,56 @@ ENHANCEMENTS:
 * resource/betterado_serviceendpoint_azurecr: expose computed `registry_id`, `login_server`, `creation_mode` and `workload_identity_federation_issuer_type`.
 * resource/betterado_serviceendpoint_azurecr: `service_endpoint_authentication_scheme` is validated at plan time, and combinations the service cannot honour (`credentials` with `ManagedServiceIdentity`, a key together with a certificate, `role` or `access_token` with `credentials`) are rejected at plan time.
 * data-source/betterado_serviceendpoint_azurecr: add `description`, `workload_identity_federation_issuer` and `workload_identity_federation_subject`; a lookup by name also finds connections the service flags as failed and checks the endpoint type.
+* `betterado_build_definition` exports `latest_build` (id, build number, status, result, source branch and version, queue, start and finish time).
+* `betterado_build_definition` gains `properties` and `process_type`, `repository.checkout_submodules`, `repository.clean`, `repository.root_folder` and `repository.properties`, and `pull_request_trigger.forks.allow_full_access_token`.
+* `betterado_build_definition` `pull_request_trigger.comment_required` accepts `NonTeamMembersAndNonContributors`.
+* `betterado_build_definition` exports `quality`, `queue_id`, `process_resources` and `latest_completed_build`.
+* data.betterado_build_definition returns the CI trigger overrides (`batch`, `branch_filter`, `path_filter`, `max_concurrent_builds_per_branch`, `polling_interval`, `polling_job_id`), the pull request trigger overrides and forks, the gated check-in trigger and the server job execution options.
+* data.betterado_build_definition reports `schedules`, `build_completion_trigger`, the settings of each classic job (`name`, `ref_name`, `condition`, timeouts, `job_authorization_scope`, `dependencies`), and `description`, `comment`, `build_number_format`, `badge_enabled`, `job_timeout_in_minutes`, `job_cancel_timeout_in_minutes`, `demands`, `drop_location`, `created_date`, `authored_by`, `draft_of`, `drafts`, `agent_pool_id` and `agent_pool_is_hosted`.
+* data.betterado_build_definition reports the `variables`, `target` (`type`, `agent_specification`, `allow_scripts_auth_access_option`, `demands`, `execution_options`, `queue`) and `steps` of each classic job.
+* data.betterado_build_definition reports `option`, `process_parameters`, `process_resources` and `process_type`.
+* data.betterado_build_definition reports `tags`, `variable_groups`, `properties`, `retention_rule`, `uri`, `type`, `quality`, `queue_id`, `web_url` and `yaml_errors`.
+* data.betterado_build_definition reports the `checkout_submodules`, `clean`, `root_folder` and `properties` of its `repository`.
+* `betterado_branch_policy_min_reviewers` exposes the computed `revision`, `created_by` and `created_date` attributes and the optional `is_enterprise_managed` attribute.
+* `betterado_branch_policy_min_reviewers` validates `settings.scope.match_type` (Exact, Prefix or DefaultBranch; default Exact).
+* `betterado_branch_policy_status_check`: new computed attributes `revision`, `created_by` and `created_date`, and a new optional `is_enterprise_managed` attribute.
+* `betterado_branch_policy_status_check`: create and update now take state from the service's write response instead of a follow-up read.
+* `betterado_repository_policy_max_file_size` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed` and `use_uncompressed_size`.
+* `betterado_repository_policy_max_file_size.max_file_size` accepts any positive size in MiB (for example 25 or 1.5), no longer only 1, 2, 5, 10, 50, 100 and 200.
+* `betterado_branch_policy_auto_reviewers` exposes the computed `revision`, `created_by` and `created_date` attributes and the optional `is_enterprise_managed` attribute.
+* `betterado_branch_policy_auto_reviewers` validates `settings.scope.match_type` (Exact, Prefix or DefaultBranch; default Exact).
+* `betterado_branch_policy_build_validation` exposes the computed `revision`, `created_by` and `created_date` attributes.
+* `betterado_branch_policy_build_validation` accepts `is_enterprise_managed` and reads it back.
+* `betterado_branch_policy_build_validation` builds its state from the create and update responses instead of a read issued straight after the write.
+* `betterado_branch_policy_comment_resolution`: new computed attributes `revision`, `created_by` and `created_date`, and new optional `is_enterprise_managed`
+* `betterado_branch_policy_comment_resolution`: `settings.scope.match_type` is validated (Exact, Prefix, DefaultBranch) and defaults to Exact
+* `betterado_branch_policy_merge_types` gains computed `revision`, `created_by` and `created_date`, and optional `is_enterprise_managed`.
+* `betterado_branch_policy_merge_types` Create and Update build state from the write response instead of a read issued straight after the write.
+* resource/betterado_branch_policy_work_item_linking: add `revision`, `created_by` and `created_date` computed attributes and an optional `is_enterprise_managed` attribute
+* `betterado_repository_policy_case_enforcement` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed`.
+* `betterado_repository_policy_case_enforcement` accepts the other settings of the Git repository settings policy: `reject_dot_git`, `revert_enabled`, `strict_vote_mode`, `repo_pull_request_as_draft_by_default`, `repo_pull_request_auto_complete_by_default`, `inherit_pull_request_creation_mode`, `optimized_by_default`, `detect_rename_false_positives_by_default`, `copilot_reviewer_enabled`, `copilot_review_effort_level`, `gvfs_only`, `gvfs_exempt_users`, `gvfs_allowed_version_ranges`, `allowed_fork_targets` and `breadcrumb_days`.
+* `betterado_repository_policy_author_email_pattern` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed`.
+* `betterado_repository_policy_file_path_pattern` exposes `revision`, `created_by` and `created_date` and accepts `is_enterprise_managed`.
+* `betterado_repository_policy_max_path_length` - add computed `revision`, `created_by`, `created_date` and optional `is_enterprise_managed`
+* betterado_repository_policy_reserved_names: new computed attributes revision, created_by and created_date, and an optional is_enterprise_managed
+* `betterado_project_pipeline_settings` manages `disable_classic_release_pipeline_creation`, `disable_implied_yaml_ci_trigger`, `enable_shell_tasks_args_sanitizing`, `enable_shell_tasks_args_sanitizing_audit`, `disable_classic_build_pipeline_creation`, `disable_classic_pipeline_creation`, `builds_enabled_for_forks`, `audit_enforce_settable_var` and `enforce_even_stricter_job_auth_scope_in_run_related_apis`, and reports `allow_projects_to_enable_pipeline_failure_analysis` (read-only).
+* destroying `betterado_project_pipeline_settings` now restores the settings the project had when Terraform took it over (resources created before this release, and imported ones, leave the settings as they are).
+* `betterado_project_pipeline_settings` waits for the service to report a write before storing state, and fails with a clear error naming a setting an organization policy pins to another value.
+* betterado_project_pipeline_settings manages nine more settings: enforce_job_scope_for_forks, enforce_no_access_to_secrets_from_forks, enforce_referenced_github_repo_scoped_token, fork_protection_enabled, is_comment_required_for_pull_request, project_pipeline_failure_analysis_enabled, require_comments_for_non_team_member_and_non_contributors, require_comments_for_non_team_members_only and restrict_eol_node_versions (Optional and Computed; the originals are restored on destroy). The service ignores the fork and pull-request settings on private projects: Terraform reports the unapplied setting as an error instead of storing it.
+* data.betterado_projects now returns description, visibility, abbreviation, default_team_image_url, last_update_time and revision for each project.
+* data source betterado_teams: each listed team now has descriptor, project_name, identity_url and identity_descriptor; new optional arguments skip and mine.
+* `betterado_team_members` can now be imported with `<project_id>/<team_id>` (imported in `add` mode with every current member).
+* `betterado_team_administrators` can be imported with `<project_id>/<team_id>` or `<project_id>/<team_id>/<mode>`.
+* betterado_workitemtrackingprocess_inherited_control now exports the computed attributes control_type, inherited, overridden, is_contribution, height and contribution.
+* betterado_workitemtrackingprocess_inherited_page exports page_type, locked, inherited, overridden, is_contribution, contribution and sections (with groups and controls).
+* `betterado_workitemtrackingprocess_page` exports `page_type`, `locked`, `inherited`, `overridden`, `sections[*].overridden` and `sections[*].groups`.
+* `betterado_workitemtrackingprocess_system_control` gains `metadata` and `watermark` (writable) and `is_contribution` (computed).
+* `betterado_workitemtrackingprocess_rule` exposes the computed `customization_type` (`system`, `inherited` or `custom`).
+* resource betterado_workitemtrackingprocess_field now exports the computed attributes name, description and type.
+* resource betterado_workitemtrackingprocess_field waits for the service to reflect a create or update before writing state.
+* `betterado_workitemtrackingprocess_inherited_state` now exposes the computed attributes `color`, `state_category`, `order` and `customization_type`.
+* `betterado_workitemtrackingprocess_state` exposes the computed `customization_type` and `hidden` attributes
+* `betterado_workitemtrackingprocess_workitemtypes` data source returns `behaviors`, `states` and `layout` for every work item type
 
 BUG FIXES:
 
@@ -123,6 +228,55 @@ BUG FIXES:
 * resource/betterado_serviceendpoint_azurecr: an omitted `resource_group` no longer produces a `resourceGroups//` scope.
 * resource/betterado_serviceendpoint_azurecr: changing `azurecr_spn_tenantid`, `azurecr_subscription_id`, `azurecr_subscription_name` or the credentials now replaces the connection instead of failing at apply (the service does not update them); only the name and the description update in place.
 * resource/betterado_serviceendpoint_azurecr: renaming a WorkloadIdentityFederation connection no longer fails with an inconsistent `workload_identity_federation_subject`, and a connection deleted outside Terraform (404) is removed from state on refresh.
+* `betterado_build_definition` create and update now take their state from the service's response to the write instead of a read issued straight after it, so an eventually consistent read can no longer report the previous revision.
+* `betterado_build_definition` rejects `retention_rule` on a YAML pipeline at plan time; Azure DevOps silently drops retention rules for YAML pipelines.
+* data.betterado_build_definition always returned empty `ci_trigger` and `pull_request_trigger` lists; they now reflect the definition.
+* data.betterado_build_definition read `repository.yml_path` from the TFVC workspace mapping property; it now reads the pipeline YAML file name.
+* data.betterado_build_definition always returned an empty `agent_specification`; it now reports the agent specification the service holds.
+* data.betterado_build_definition `schedules` was always empty; its `days_to_build` is now a set of day names and `branch_filter` a list, matching the resource.
+* `betterado_branch_policy_min_reviewers` returns an error instead of crashing the provider when the `settings` block is omitted.
+* `betterado_branch_policy_min_reviewers` builds its state from the create/update response, so a stale read after a write no longer gives an inconsistent result.
+* `betterado_branch_policy_min_reviewers` with `on_push_reset_all_votes = true` no longer fails with an inconsistent result: `on_push_reset_approved_votes` now reads back false whenever all votes are reset.
+* `betterado_branch_policy_status_check`: an absent `settings` block, or more than one, is now a validation error instead of a provider panic.
+* `betterado_branch_policy_status_check`: `scope.match_type` is validated against Exact, Prefix and DefaultBranch and defaults to Exact.
+* `betterado_branch_policy_status_check`: an unexpected type for `policyApplicability` or `filenamePatterns` in the API response is reported as an error instead of a panic or a silently emptied list.
+* `betterado_repository_policy_max_file_size` no longer truncates a size that is not a whole number of MiB on read, and builds its state from the write response instead of a read straight after the write.
+* `betterado_branch_policy_auto_reviewers` returns an error instead of crashing the provider when the `settings` block is omitted.
+* `betterado_branch_policy_auto_reviewers` builds its state from the create/update response, so a stale read after a write no longer gives an inconsistent result.
+* `betterado_branch_policy_build_validation` with no `settings` block, or more than one, is now a validation error instead of a provider panic.
+* `betterado_branch_policy_build_validation` rejects a `scope.match_type` other than Exact, Prefix or DefaultBranch at plan time and defaults it to Exact.
+* `betterado_branch_policy_comment_resolution`: omitting the `settings` block is a validation error instead of a provider panic
+* `betterado_branch_policy_comment_resolution`: state after create and update is built from the write response rather than a read-back that can be stale
+* `betterado_branch_policy_merge_types` returns a validation error instead of panicking when the `settings` block is omitted.
+* `betterado_branch_policy_merge_types` rejects an invalid `settings.scope.match_type` at plan time and defaults it to `Exact`.
+* resource/betterado_branch_policy_work_item_linking: an omitted or repeated `settings` block is rejected at validation instead of panicking the provider
+* resource/betterado_branch_policy_work_item_linking: `settings.scope.match_type` is validated against Exact, Prefix and DefaultBranch and defaults to Exact
+* resource/betterado_branch_policy_work_item_linking: Create and Update build state from the write response instead of a read that can return the previous object
+* `betterado_repository_policy_case_enforcement` builds its state from the write response instead of a read straight after the write.
+* `betterado_repository_policy_author_email_pattern` builds its state after create and update from the service's write response instead of an immediately repeated read, which the eventually consistent service can answer with the previous revision.
+* `betterado_repository_policy_file_path_pattern` builds its state from the create/update response instead of a read straight after the write, and reads an empty pattern list as an empty list.
+* `betterado_repository_policy_max_path_length` - state after create and update is built from the write response instead of a read issued straight after the write; a configuration without a `maxPathLength` setting is reported instead of read as 0
+* betterado_repository_policy_reserved_names: state after create and update is built from the write response instead of a read that can return the previous revision
+* `betterado_project_pipeline_settings` no longer fails with an unknown value after apply when a setting is omitted from the configuration.
+* data source betterado_teams without project_id lists the organisation's teams in one call instead of one call per project, and with top unset returns every team instead of silently truncating at 100 (top is now an input only and no longer computed).
+* `betterado_project_features` no longer fails with 'inconsistent result after apply' when the service still serves the old feature states right after a write; apply waits (bounded) until the read reflects the write.
+* `betterado_project_features` is removed from state when its project was deleted outside Terraform, instead of failing the refresh.
+* `betterado_team_members` in `add` mode now detects a managed member removed outside Terraform and plans to re-add it.
+* `betterado_team_members` waits for the service's membership reads to show a write before it returns, fixing 'refresh plan was not empty' after overwrite-mode updates.
+* destroying `betterado_team_members` no longer fails when the team or project was already deleted outside Terraform.
+* `betterado_team_administrators` no longer hides the removal of every managed administrator outside Terraform, waits for the service to show a change, and can be destroyed after its team or project was deleted.
+* `betterado_project_tags` is removed from state when its project was deleted outside Terraform, can be destroyed after that, and waits for the service to show a change.
+* betterado_workitemtrackingprocess_inherited_control no longer leaves label unknown after apply, no longer drops the resource from state on a read error other than not-found, and waits for the layout to reflect a customisation before storing state.
+* betterado_workitemtrackingprocess_inherited_page no longer drops itself from state when a read fails for a reason other than the page being gone; the error is reported.
+* betterado_workitemtrackingprocess_inherited_page waits for the service to reflect a label change before saving state.
+* `betterado_workitemtrackingprocess_page` no longer drops the resource from state on any read error (auth, throttling, 5xx); only a not-found removes it. Create and update take state from the write response and wait for the layout when the response is incomplete.
+* `betterado_workitemtrackingprocess_system_control` no longer drops the resource from state when reading the controls fails for a reason other than the control being gone; create and update take state from the write response.
+* betterado_workitemtrackingprocess_field allow_groups is now write-only (the API never returns it), so it is no longer stored in state or shown as drift after import; changing only allow_groups does not trigger an update.
+* `betterado_workitemtrackingprocess_control` no longer fails apply with unknown `inherited`, `overridden`, `metadata` and `watermark` values when the service omits them.
+* `betterado_workitemtrackingprocess_control` Read removes the resource from state only when the control is gone (404); other errors are reported instead of silently dropping the resource.
+* `betterado_workitemtrackingprocess_control` keeps non-string contribution input values (booleans, numbers, objects) instead of dropping them on read.
+* `betterado_workitemtrackingprocess_control` waits for the layout to show an update before building state.
+* work item type `states[*].hidden` reads `false` instead of null for a visible state
 
 ## 2.0.1 (2026-07-11)
 

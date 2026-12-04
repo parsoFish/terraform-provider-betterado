@@ -38,13 +38,18 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
 )
@@ -66,6 +71,7 @@ type AggregatedClient struct {
 	BasicAuth                     string
 	AccountsClient                accounts.Client
 	CoreClient                    core.Client
+	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
 	DashboardClient               dashboard.Client
 	DashboardClientExtra          dashboardextras.Client
@@ -74,6 +80,7 @@ type AggregatedClient struct {
 	GraphClient                   graph.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
+	ProjectPropertiesClient       projectproperties.Client
 	PipelinesChecksClient         pipelineschecks.Client
 	PipelinePermissionsClient     pipelinepermissions.Client
 	PipelinesChecksClientExtras   pipelineschecksextras.Client
@@ -96,12 +103,15 @@ type AggregatedClient struct {
 	WikiClient                    wiki.Client
 	WorkItemTrackingClient        workitemtracking.Client
 	WorkItemTrackingProcessClient workitemtrackingprocess.Client
+	WitProcessTemplateClient      workitemtrackingprocesstemplate.Client
 	ServiceHooksClient            servicehooks.Client
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
 	GitExtrasClient               gitextras.Client
 	GitTemplatesClient            gittemplates.Client
 	PoolMetadataClient            poolmetadata.Client
+	ProjectHistoryClient          projecthistory.Client
+	TaggingClient                 tagging.Client
 	WitProcessFieldClient         witprocessfield.Client
 }
 
@@ -169,6 +179,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	operationsClient := operations.NewClient(ctx, connection)
 
 	organizationClient := organization.NewClient(ctx, connection)
+
+	projectPropertiesClient := projectproperties.NewClient(ctx, connection)
 
 	elasticClient := elastic.NewClient(ctx, connection)
 
@@ -279,6 +291,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	witProcessTemplateClient, err := workitemtrackingprocesstemplate.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): workitemtrackingprocesstemplate.NewClient failed.")
+		return nil, err
+	}
+
 	pipelines := pipelines.NewClient(ctx, connection)
 
 	pipelinesChecksClient, err := pipelineschecks.NewClient(ctx, connection)
@@ -313,6 +331,10 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
+	coreExtrasClient := coreextras.NewClient(ctx, connection)
+
+	projectHistoryClient := projecthistory.NewClient(ctx, connection)
+	taggingClient := tagging.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
@@ -329,6 +351,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GraphClient:                   graphClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
+		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
 		PipelinesChecksClient:         pipelinesChecksClient,
 		PipelinePermissionsClient:     pipelinepermissionsClient,
@@ -350,11 +373,15 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		WikiClient:                    wikiClient,
 		WorkItemTrackingClient:        workitemtrackingClient,
 		WorkItemTrackingProcessClient: workitemtrackingprocessClient,
+		WitProcessTemplateClient:      witProcessTemplateClient,
 		ServiceHooksClient:            serviceHooksClient,
 		SecurityRolesClient:           securityRolesClient,
 		GitExtrasClient:               gitExtrasClient,
 		GitTemplatesClient:            gitTemplatesClient,
 		PoolMetadataClient:            poolMetadataClient,
+		CoreExtrasClient:              coreExtrasClient,
+		ProjectHistoryClient:          projectHistoryClient,
+		TaggingClient:                 taggingClient,
 		WitProcessFieldClient:         witProcessFieldClient,
 		Ctx:                           ctx,
 	}

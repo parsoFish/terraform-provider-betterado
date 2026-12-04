@@ -14,4 +14,7 @@ resource "betterado_repository_policy_file_path_pattern" "example" {
 
   repository_ids    = [data.betterado_git_repository.example.id]
   filepath_patterns = ["*.exe", "*.dll", "/secrets/*"]
+
+  # Optional: require the Manage Enterprise Policies permission to edit the policy.
+  is_enterprise_managed = false
 }
