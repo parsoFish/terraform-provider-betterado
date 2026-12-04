@@ -48,6 +48,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witcoloricon"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
 )
@@ -109,6 +110,7 @@ type AggregatedClient struct {
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
 	WitProcessFieldClient         witprocessfield.Client
+	WitColorIconClient            witcoloricon.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -329,6 +331,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
 	taggingClient := tagging.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
+	witColorIconClient := witcoloricon.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
@@ -374,6 +377,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
 		WitProcessFieldClient:         witProcessFieldClient,
+		WitColorIconClient:            witColorIconClient,
 		Ctx:                           ctx,
 	}
 
