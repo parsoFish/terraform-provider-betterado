@@ -341,6 +341,10 @@ func GetProjectFeatureStatesForEvidence(clients *client.AggregatedClient, projec
 var (
 	projectFeaturesPollTimeout  = 60 * time.Second
 	projectFeaturesPollInterval = 2 * time.Second
+	// projectFeaturesStableReads is how many reads in a row must show the write:
+	// reads served by different replicas flip between the old and the new state
+	// for a short while, so one matching read does not settle it.
+	projectFeaturesStableReads = 2
 )
 
 // applyFeatureStates calls the ADO featuremanagement API to set the given
@@ -409,6 +413,7 @@ func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projec
 // want is read back, the context ends, or projectFeaturesPollTimeout passes.
 func (r *ProjectFeaturesResource) awaitFeatureStates(ctx context.Context, projectID string, want map[string]string) error {
 	deadline := time.Now().Add(projectFeaturesPollTimeout)
+	stable := 0
 	for {
 		states, err := getProjectFeatureStates(ctx, r.client.FeatureManagementClient, projectID)
 		if err != nil {
@@ -421,10 +426,18 @@ func (r *ProjectFeaturesResource) awaitFeatureStates(ctx context.Context, projec
 			}
 		}
 		if len(pending) == 0 {
-			return nil
+			stable++
+			if stable >= projectFeaturesStableReads {
+				return nil
+			}
+		} else {
+			stable = 0
+			sort.Strings(pending)
 		}
-		sort.Strings(pending)
 		if !time.Now().Before(deadline) {
+			if len(pending) == 0 {
+				pending = []string{"(reads kept flipping between the old and the new state)"}
+			}
 			return fmt.Errorf("timed out after %s waiting for project %s to report the requested states of features %v",
 				projectFeaturesPollTimeout, projectID, pending)
 		}

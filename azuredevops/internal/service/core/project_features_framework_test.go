@@ -119,7 +119,8 @@ func TestProjectFeaturesResource_Create_StateFromWriteAndWaitsForTheReadToCatchU
 	fresh := projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "disabled", "artifacts": "disabled"})
 	gomock.InOrder(
 		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).Return(stale, nil).Times(2),
-		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).Return(fresh, nil),
+		// Two matching reads in a row settle the write.
+		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).Return(fresh, nil).Times(2),
 	)
 
 	m := projectFeaturesModelOf(t, "", map[string]string{"boards": "disabled", "artifacts": "disabled"})
@@ -138,7 +139,7 @@ func TestProjectFeaturesResource_Create_WriteReturningNoStateIsConfirmedByTheRea
 
 	fm.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(&featuremanagement.ContributedFeatureState{}, nil)
 	fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
-		Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "disabled"}), nil)
+		Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "disabled"}), nil).Times(2)
 
 	m := projectFeaturesModelOf(t, "", map[string]string{"boards": "disabled"})
 	resp := &resource.CreateResponse{State: state}
@@ -192,7 +193,7 @@ func TestProjectFeaturesResource_Update_WaitsForTheReadToCatchUp(t *testing.T) {
 		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
 			Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"artifacts": "disabled"}), nil),
 		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
-			Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"artifacts": "enabled"}), nil),
+			Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"artifacts": "enabled"}), nil).Times(2),
 	)
 
 	prior := projectFeaturesModelOf(t, projectFeaturesTestProjectID, map[string]string{"artifacts": "disabled"})
