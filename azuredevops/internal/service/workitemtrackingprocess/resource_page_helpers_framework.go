@@ -73,29 +73,52 @@ func pageFromModel(ctx context.Context, model pageResourceModel, create bool) (w
 }
 
 // pageStateAfterWrite returns the state for a page the service just wrote. The
-// write's own response is trusted when it carries the whole page; otherwise the
-// layout is polled until the page shows in it.
-func (r *pageResource) pageStateAfterWrite(ctx context.Context, model pageResourceModel, written *workitemtrackingprocess.Page) (pageResourceModel, error) {
-	if written != nil && written.Id != nil && written.Sections != nil {
-		return flattenPageIntoModel(model, written)
+// write's own response is trusted when it carries the whole page (the service
+// leaves order and sections out of some responses); otherwise the layout is
+// polled until the page shows in it with the values that were written, because
+// a read straight after a write can serve the layout as it was.
+func (r *pageResource) pageStateAfterWrite(ctx context.Context, want pageResourceModel, written *workitemtrackingprocess.Page) (pageResourceModel, error) {
+	if written != nil && written.Id != nil && written.Order != nil && written.Sections != nil {
+		return flattenPageIntoModel(want, written)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, pageSettleTimeout)
 	defer cancel()
+	var lastErr error
 	for {
-		state, err := r.readPage(ctx, model)
-		if err == nil {
+		state, err := r.readPage(ctx, want)
+		switch {
+		case err == nil && pageReflectsWrite(want, state):
 			return state, nil
-		}
-		if !errors.Is(err, errPageNotFound) {
+		case err == nil:
+			lastErr = fmt.Errorf("page %s still shows its previous values", want.ID.ValueString())
+		case errors.Is(err, errPageNotFound):
+			lastErr = fmt.Errorf("page %s is not in the work item type layout yet", want.ID.ValueString())
+		default:
 			return pageResourceModel{}, err
 		}
 		select {
 		case <-ctx.Done():
-			return pageResourceModel{}, fmt.Errorf("page %s did not appear in the work item type layout: %w", model.ID.ValueString(), ctx.Err())
+			return pageResourceModel{}, fmt.Errorf("page %s did not reach the written state: %w (last: %s)", want.ID.ValueString(), ctx.Err(), lastErr)
 		case <-time.After(pageSettleInterval):
 		}
 	}
+}
+
+// pageReflectsWrite reports whether the page read back carries every value the
+// write set: the planned label and visibility, the order when one was planned,
+// and the contribution flag.
+func pageReflectsWrite(want, got pageResourceModel) bool {
+	if !got.Label.Equal(want.Label) || !got.Visible.Equal(want.Visible) {
+		return false
+	}
+	if !want.Order.IsNull() && !want.Order.IsUnknown() && !got.Order.Equal(want.Order) {
+		return false
+	}
+	if !want.IsContribution.IsNull() && !want.IsContribution.IsUnknown() && !got.IsContribution.Equal(want.IsContribution) {
+		return false
+	}
+	return true
 }
 
 // readPage fetches the work item type layout and returns the model for the page.

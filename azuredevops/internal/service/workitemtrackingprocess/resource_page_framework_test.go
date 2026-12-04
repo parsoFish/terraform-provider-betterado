@@ -206,6 +206,7 @@ func TestUnitPageResource_createSendsContribution(t *testing.T) {
 
 func TestUnitPageResource_createPollsWhenTheResponseHasNoSections(t *testing.T) {
 	r, mock := newPageTestResource(t)
+	// The service leaves order and sections out of the create response.
 	bare := workitemtrackingprocess.Page{Id: strPtr(pageTestPageID), Label: strPtr("Page")}
 	mock.EXPECT().AddPage(gomock.Any(), gomock.Any()).Return(&bare, nil)
 	gomock.InOrder(
@@ -221,6 +222,27 @@ func TestUnitPageResource_createPollsWhenTheResponseHasNoSections(t *testing.T) 
 	assert.Len(t, pageTestModel(t, resp.State).Sections.Elements(), 1)
 }
 
+func TestUnitPageResource_updatePollsPastAStaleLayout(t *testing.T) {
+	r, mock := newPageTestResource(t)
+	// The update response carries no sections, so the layout is read; the first
+	// read still serves the old label and must be rejected.
+	mock.EXPECT().UpdatePage(gomock.Any(), gomock.Any()).Return(&workitemtrackingprocess.Page{Id: strPtr(pageTestPageID)}, nil)
+	gomock.InOrder(
+		mock.EXPECT().GetProcessWorkItemType(gomock.Any(), gomock.Any()).Return(pageTestLayout(pageTestPage("old")), nil),
+		mock.EXPECT().GetProcessWorkItemType(gomock.Any(), gomock.Any()).Return(pageTestLayout(pageTestPage("renamed")), nil),
+	)
+
+	plan, _, _ := pageTestPlan(t, r, map[string]tftypes.Value{
+		"id":    tftypes.NewValue(tftypes.String, pageTestPageID),
+		"label": tftypes.NewValue(tftypes.String, "renamed"),
+	})
+	prior := pageTestPriorState(t, r, nil)
+	resp := &resource.UpdateResponse{State: prior}
+	r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: prior}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, "renamed", pageTestModel(t, resp.State).Label.ValueString())
+}
+
 func TestUnitPageResource_createTimesOutWhenThePageNeverAppears(t *testing.T) {
 	r, mock := newPageTestResource(t)
 	bare := workitemtrackingprocess.Page{Id: strPtr(pageTestPageID)}
@@ -231,7 +253,7 @@ func TestUnitPageResource_createTimesOutWhenThePageNeverAppears(t *testing.T) {
 	resp := &resource.CreateResponse{State: state}
 	r.Create(context.Background(), resource.CreateRequest{Plan: plan}, resp)
 	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "did not appear")
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "did not reach the written state")
 }
 
 func TestUnitPageResource_updateStateComesFromTheWriteResponseNotAStaleRead(t *testing.T) {
