@@ -162,9 +162,15 @@ func checkDataWikiFixtureDestroyed(s *terraform.State) error {
 		if res.Type != "betterado_wiki" {
 			continue
 		}
-		w, getErr := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(res.Primary.ID)})
-		if getErr == nil && (w.IsDisabled == nil || !*w.IsDisabled) {
-			return fmt.Errorf("wiki %s still exists after destroy", res.Primary.ID)
+		wikiID := res.Primary.ID
+		if goneErr := testutils.EventuallyGone(func() error {
+			w, getErr := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(wikiID)})
+			if getErr == nil && (w.IsDisabled == nil || !*w.IsDisabled) {
+				return fmt.Errorf("wiki %s still exists after destroy", wikiID)
+			}
+			return nil
+		}); goneErr != nil {
+			return goneErr
 		}
 	}
 	return nil
