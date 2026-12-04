@@ -253,11 +253,13 @@ func createBuildDefinitionPermissionsExternalDefinition(t *testing.T) (string, i
 		Definition: &build.BuildDefinition{
 			Name: converter.String(testutils.GenerateResourceName()),
 			Queue: &build.AgentPoolQueue{
-				Pool: &build.TaskAgentPoolReference{Name: converter.String("Azure Pipelines")},
+				Name: converter.String("Azure Pipelines"),
 			},
 			Repository: &build.BuildRepository{
 				Type:          converter.String("GitHub"),
 				Id:            converter.String("repoOrg/repoName"),
+				Name:          converter.String("repoOrg/repoName"),
+				Url:           converter.String("https://github.com/repoOrg/repoName.git"),
 				DefaultBranch: converter.String("refs/heads/master"),
 			},
 			Process: &build.YamlProcess{YamlFilename: converter.String("path/to/yaml")},
