@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
@@ -26,6 +27,32 @@ var provider = azuredevops.Provider()
 // GetProvider returns the azuredevops provider
 func GetProvider() *schema.Provider {
 	return provider
+}
+
+// providerMetaOnce guards the one-time population of the SDKv2 provider singleton's
+// Meta. The SDKv2 provider serves no resources and is never configured by a test
+// run, so without this every check helper that reads GetProvider().Meta() would
+// find nil. PreCheck fills it with a client built from the same credentials the
+// framework provider uses.
+var providerMetaOnce sync.Once
+
+func ensureProviderMeta(t *testing.T) {
+	t.Helper()
+	var metaErr error
+	providerMetaOnce.Do(func() {
+		c, err := GetDirectClient()
+		if err != nil {
+			metaErr = err
+			return
+		}
+		provider.SetMeta(c)
+	})
+	if metaErr != nil {
+		t.Fatalf("building the API client for check helpers: %v", metaErr)
+	}
+	if provider.Meta() == nil {
+		t.Fatalf("the API client for check helpers was not built (an earlier test's setup failed)")
+	}
 }
 
 // GetDirectClient builds an AggregatedClient directly from AZDO env vars.
@@ -99,6 +126,7 @@ func PreCheck(t *testing.T, additionalEnvVars *[]string) {
 	if missing {
 		t.Fatalf("Live acceptance creds missing. Put AZDO_ORG_SERVICE_URL + AZDO_PERSONAL_ACCESS_TOKEN in secrets.env (the project's gitignored live-creds file, using these canonical names) or the shell env.")
 	}
+	ensureProviderMeta(t)
 }
 
 // RunTagEnvVar names an optional environment variable holding a short tag that is
