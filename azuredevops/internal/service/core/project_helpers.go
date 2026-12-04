@@ -274,7 +274,8 @@ func getProjectsForStateAndName(clients *client.AggregatedClient, projectState s
 // continuation token, returning the next token for pagination.
 func getProjectsWithContinuationToken(clients *client.AggregatedClient, projectState string, continuationToken string) ([]adocore.TeamProjectReference, string, error) {
 	args := adocore.GetProjectsArgs{
-		StateFilter: converter.ToPtr(adocore.ProjectState(projectState)),
+		StateFilter:            converter.ToPtr(adocore.ProjectState(projectState)),
+		GetDefaultTeamImageUrl: converter.Bool(true),
 	}
 	if continuationToken != "" {
 		token, err := strconv.Atoi(continuationToken)
