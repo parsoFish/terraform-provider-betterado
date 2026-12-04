@@ -39,6 +39,7 @@ func TestAccDataNotificationSubscriptions_basic(t *testing.T) {
 	byCondition := "data.betterado_notification_subscriptions.by_condition"
 	byEvent := "data.betterado_notification_subscriptions.by_event"
 	byTyped := "data.betterado_notification_subscriptions.by_typed"
+	byFlags := "data.betterado_notification_subscriptions.by_flags"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -77,7 +78,9 @@ func TestAccDataNotificationSubscriptions_basic(t *testing.T) {
 					notificationSubscriptionsAccContainsCreated(byTyped),
 					resource.TestCheckResourceAttr(byTyped, "subscriptions.#", "1"),
 					resource.TestCheckResourceAttr(byTyped, "subscriptions.0.filter_type", "Expression"),
-					resource.TestCheckResourceAttr(byTyped, "condition.0.flags", "none"),
+					// The created subscription is a user's, not a group's: the flag condition excludes it.
+					resource.TestCheckResourceAttr(byFlags, "condition.0.flags", "groupSubscription"),
+					resource.TestCheckResourceAttr(byFlags, "subscriptions.#", "0"),
 				),
 			},
 			// Step 3: idempotency.
@@ -211,7 +214,15 @@ data "betterado_notification_subscriptions" "by_event" {
 data "betterado_notification_subscriptions" "by_typed" {
   condition {
     filter_type   = "Expression"
-    flags         = "none"
+    subscriber_id = %[2]q
+  }
+
+  depends_on = [betterado_notification_subscription.test]
+}
+
+data "betterado_notification_subscriptions" "by_flags" {
+  condition {
+    flags         = "groupSubscription"
     subscriber_id = %[2]q
   }
 
