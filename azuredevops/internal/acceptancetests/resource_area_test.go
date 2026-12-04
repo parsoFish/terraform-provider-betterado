@@ -106,8 +106,9 @@ func checkAreaDestroyed(s *terraform.State) error {
 		return fmt.Errorf("checkAreaDestroyed: building ADO client: %w", err)
 	}
 	structure := workitemtracking.TreeStructureGroupValues.Areas
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_area" {
+	for address, res := range s.RootModule().Resources {
+		// The data source shares the type name; only managed resources can be dangling.
+		if res.Type != "betterado_area" || strings.HasPrefix(address, "data.") {
 			continue
 		}
 		projectID := res.Primary.Attributes["project_id"]
