@@ -75,14 +75,24 @@ func checkAreaPermissionsLive(tfNode string, want map[string]string) resource.Te
 		if !ok {
 			return fmt.Errorf("resource %s not found in state", tfNode)
 		}
-		details, token, err := areaPermissionsAccDetails(res.Primary.Attributes)
+		// The service is eventually consistent: a read right after a write can still
+		// serve the previous ACE, so the assertion retries until it holds.
+		var token string
+		err := testutils.EventuallyGone(func() error {
+			details, tok, err := areaPermissionsAccDetails(res.Primary.Attributes)
+			if err != nil {
+				return err
+			}
+			token = tok
+			for action, perm := range want {
+				if got := string(details.Explicit[securityhelper.ActionName(action)]); got != perm {
+					return fmt.Errorf("live permission %s is %q, want %q", action, got, perm)
+				}
+			}
+			return nil
+		})
 		if err != nil {
 			return err
-		}
-		for action, perm := range want {
-			if got := string(details.Explicit[securityhelper.ActionName(action)]); got != perm {
-				return fmt.Errorf("live permission %s is %q, want %q", action, got, perm)
-			}
 		}
 		clients, err := areaPermissionsAccClient()
 		if err != nil {
