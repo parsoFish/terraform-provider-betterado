@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -98,7 +99,7 @@ func (d *identityGroupsDataSource) Schema(_ context.Context, _ datasource.Schema
 			},
 			"include_deleted": schema.BoolAttribute{
 				Optional:    true,
-				Description: "Whether the group listing includes deleted groups. The service default applies when unset.",
+				Description: "The deleted flag of the group listing. When true the service lists the deleted groups of the scope (and only those); when false or unset it lists the live groups.",
 			},
 			"recurse": schema.BoolAttribute{
 				Optional:    true,
@@ -122,7 +123,7 @@ func (d *identityGroupsDataSource) Schema(_ context.Context, _ datasource.Schema
 						"is_active":           computedBool("True if the identity has a membership in any Azure DevOps group in the organization."),
 						"is_container":        computedBool("True if the identity is a group."),
 						"custom_display_name": computedString("The custom display name override of the identity, if any."),
-						"master_id":           computedString("The master identity id."),
+						"master_id":           computedString("The master identity id (the group listing's masterId)."),
 						"member_ids":          computedStringList("Ids of the members of the group. Populated only when query_membership is set."),
 						"member_of":           computedStringList("Descriptors of the groups this group is a member of. Populated only when query_membership is set."),
 						"members":             computedStringList("Descriptors of the members of the group. Populated only when query_membership is set."),
@@ -251,7 +252,18 @@ func (d *identityGroupsDataSource) Read(ctx context.Context, req datasource.Read
 	}
 
 	groupItems := make([]identityGroupItemModel, 0, len(identityGroups))
+	listedByID := make(map[uuid.UUID]identity.Identity, len(groups))
+	for _, group := range groups {
+		if group.Id != nil {
+			listedByID[*group.Id] = group
+		}
+	}
 	for _, grp := range identityGroups {
+		if grp.Id != nil {
+			if listedGroup, found := listedByID[*grp.Id]; found {
+				grp = identityGroupsFillFromListing(grp, listedGroup)
+			}
+		}
 		item, diags := identityGroupFlatten(ctx, grp)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {

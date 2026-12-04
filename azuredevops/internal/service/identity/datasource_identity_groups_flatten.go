@@ -198,3 +198,41 @@ func identityGroupsJoinProperties(names []string) *string {
 	joined := strings.Join(names, ",")
 	return &joined
 }
+
+// identityGroupsFillFromListing completes an identity returned by ReadIdentities
+// with what the group listing already said about it. The lookup by id leaves out
+// masterId, customDisplayName, socialDescriptor and uniqueUserId on groups that
+// the listing returns, so a field the lookup left empty is taken from the listing;
+// a field the lookup returned is never replaced. Membership is not completed:
+// it belongs to the lookup, which is the call that honours query_membership.
+func identityGroupsFillFromListing(read identity.Identity, listed identity.Identity) identity.Identity {
+	filled := read
+	if filled.MasterId == nil {
+		filled.MasterId = listed.MasterId
+	}
+	if filled.CustomDisplayName == nil {
+		filled.CustomDisplayName = listed.CustomDisplayName
+	}
+	if filled.SocialDescriptor == nil {
+		filled.SocialDescriptor = listed.SocialDescriptor
+	}
+	if filled.UniqueUserId == nil {
+		filled.UniqueUserId = listed.UniqueUserId
+	}
+	if filled.IsActive == nil {
+		filled.IsActive = listed.IsActive
+	}
+	if filled.IsContainer == nil {
+		filled.IsContainer = listed.IsContainer
+	}
+	if filled.MetaTypeId == nil {
+		filled.MetaTypeId = listed.MetaTypeId
+	}
+	if filled.ResourceVersion == nil {
+		filled.ResourceVersion = listed.ResourceVersion
+	}
+	if filled.Properties == nil {
+		filled.Properties = listed.Properties
+	}
+	return filled
+}

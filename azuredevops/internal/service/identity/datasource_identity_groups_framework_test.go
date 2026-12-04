@@ -167,6 +167,41 @@ func TestIdentityGroupsDataSource_FlattensEveryIdentityField(t *testing.T) {
 	}, props)
 }
 
+func TestIdentityGroupsDataSource_FieldsTheLookupLeavesOutComeFromTheListing(t *testing.T) {
+	t.Parallel()
+	scope, id, master := uuid.New(), uuid.New(), uuid.New()
+	listedActive, listedContainer := true, true
+	listedMeta, listedVersion, listedUnique := 255, 2, 9
+	listedCustom, listedSocial := "listed custom", "listed social"
+	readActive := false
+
+	resp, model := identityGroupsRead(t, identityGroupsConfig{projectID: scope.String()}, func(m *azdosdkmocks.MockIdentityClient) {
+		listed := []identity.Identity{{
+			Id: &id, MasterId: &master, IsActive: &listedActive, IsContainer: &listedContainer,
+			MetaTypeId: &listedMeta, ResourceVersion: &listedVersion, UniqueUserId: &listedUnique,
+			CustomDisplayName: &listedCustom, SocialDescriptor: &listedSocial,
+			Properties: map[string]interface{}{"Account": map[string]interface{}{"$value": "from listing"}},
+		}}
+		m.EXPECT().ListGroups(gomock.Any(), gomock.Any()).Return(&listed, nil)
+		m.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{{Id: &id, IsActive: &readActive}}, nil)
+	})
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	got := identityGroupsItems(t, model)[0]
+	assert.Equal(t, master.String(), got.MasterID.ValueString())
+	assert.False(t, got.IsActive.ValueBool(), "a field the lookup returned is never replaced")
+	assert.True(t, got.IsContainer.ValueBool())
+	assert.Equal(t, int64(255), got.MetaTypeID.ValueInt64())
+	assert.Equal(t, int64(2), got.ResourceVersion.ValueInt64())
+	assert.Equal(t, int64(9), got.UniqueUserID.ValueInt64())
+	assert.Equal(t, "listed custom", got.CustomDisplayName.ValueString())
+	assert.Equal(t, "listed social", got.SocialDescriptor.ValueString())
+	var props map[string]string
+	require.False(t, got.Properties.ElementsAs(context.Background(), &props, false).HasError())
+	assert.Equal(t, map[string]string{"Account": "from listing"}, props)
+	assert.True(t, got.Members.IsNull(), "membership is never completed from the listing")
+}
+
 func TestIdentityGroupsDataSource_AbsentOptionalFieldsAreNull(t *testing.T) {
 	t.Parallel()
 	scope, id := uuid.New(), uuid.New()

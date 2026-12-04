@@ -132,15 +132,14 @@ func TestAccIdentityGroupsDataSource(t *testing.T) {
 	})
 }
 
-// TestAccIdentityGroupsDataSource_Filters sets the listing filters to non-default values and
+// TestAccIdentityGroupsDataSource_Filters sets the recurse flag to a non-default value and
 // narrows the property bag to a single entry.
 func TestAccIdentityGroupsDataSource_Filters(t *testing.T) {
 	tfNode := "data.betterado_identity_groups.test"
 	buildAdmins := identityGroupsBuiltInGroup("Build Administrators")
 	filtered := hclIdentityGroupsDataSourceConfig(`
-  include_deleted = true
-  recurse         = true
-  properties      = ["Description"]
+  recurse    = true
+  properties = ["Description"]
 `)
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -150,7 +149,6 @@ func TestAccIdentityGroupsDataSource_Filters(t *testing.T) {
 			{
 				Config: filtered,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(tfNode, "include_deleted", "true"),
 					resource.TestCheckResourceAttr(tfNode, "recurse", "true"),
 					resource.TestCheckResourceAttr(tfNode, "properties.0", "Description"),
 					identityGroupsCheckGroup(tfNode, buildAdmins, func(attrs map[string]string, prefix string) error {
@@ -169,13 +167,71 @@ func TestAccIdentityGroupsDataSource_Filters(t *testing.T) {
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Update: the defaults again.
+			// Update: the filters unset again.
 			{
-				Config: hclIdentityGroupsDataSourceConfig(`include_deleted = false`),
+				Config: hclIdentityGroupsDataSourceConfig(`recurse = false`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "recurse", "false"),
+					resource.TestCheckNoResourceAttr(tfNode, "properties.#"),
+				),
+			},
+		},
+	})
+}
+
+// TestAccIdentityGroupsDataSource_IncludeDeleted reads the deleted-groups listing of a project
+// of its own. The shared project has more than a thousand deleted groups (every fixture group
+// ever removed from it), which the test harness cannot hold in one state, so it needs its own.
+func TestAccIdentityGroupsDataSource_IncludeDeleted(t *testing.T) {
+	projectName := testutils.GenerateResourceName()
+	tfNode := "data.betterado_identity_groups.test"
+	hcl := func(deleted bool) string {
+		return fmt.Sprintf(`
+resource "betterado_project" "test" {
+  name = %[1]q
+}
+
+data "betterado_identity_groups" "test" {
+  project_id      = betterado_project.test.id
+  include_deleted = %[2]t
+}
+`, projectName, deleted)
+	}
+	projectAdmins := fmt.Sprintf("[%s]\\Project Administrators", projectName)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				// The service lists only the deleted groups with deleted=true: the live built-in
+				// groups of a project that has just been created are not among them.
+				Config: hcl(true),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "include_deleted", "true"),
+					resource.TestCheckResourceAttrSet(tfNode, "groups.#"),
+					func(s *terraform.State) error {
+						rs := s.RootModule().Resources[tfNode]
+						if _, err := identityGroupsFind(rs.Primary.Attributes, projectAdmins); err == nil {
+							return fmt.Errorf("live group %q listed with include_deleted = true", projectAdmins)
+						}
+						return nil
+					},
+				),
+			},
+			{
+				Config:             hcl(true),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// Update: the live groups.
+			{
+				Config: hcl(false),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "include_deleted", "false"),
-					resource.TestCheckNoResourceAttr(tfNode, "recurse"),
-					resource.TestCheckNoResourceAttr(tfNode, "properties.#"),
+					identityGroupsCheckGroup(tfNode, projectAdmins, func(attrs map[string]string, prefix string) error {
+						return identityGroupsAttrEquals(attrs, prefix, "is_container", "true")
+					}),
 				),
 			},
 		},
