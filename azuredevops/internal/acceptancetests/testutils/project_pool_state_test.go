@@ -158,7 +158,7 @@ func TestPoolState_ignoresLinesThatAreNotUUIDs(t *testing.T) {
 	good := uuid.New()
 	poolStateTestWrite(t, filepath.Join(dir, poolStateRejectedFile),
 		"", "not a uuid "+stamp, "# comment", "test-acc-abcdefghij "+stamp, good.String()+" "+stamp,
-		"  "+uuid.New().String()+" "+stamp+"  extra", good.String()[:35]+" "+stamp, "Ohana "+stamp,
+		"  "+uuid.New().String()+" "+stamp+"  extra", good.String()[:35]+" "+stamp, "Fabrikam "+stamp,
 		uuid.New().String()+" soon", uuid.New().String()+" -5", uuid.New().String()+" 1.5")
 	state := newPoolState(dir)
 	state.now = func() time.Time { return now }
@@ -338,7 +338,7 @@ func TestPoolAcquire_excludeWinsOverPreferred(t *testing.T) {
 // The safety rule: a state file can only narrow or order the candidates. A served
 // id whose project name is not a fixture name is never restored, renamed or deleted.
 func TestPoolAcquire_aServedIDWithANonFixtureNameIsNeverPicked(t *testing.T) {
-	realProject, wrapped := poolTestProject("Ohana"), poolTestProject("acctest-test-acc-abcdefghij")
+	realProject, wrapped := poolTestProject("Fabrikam"), poolTestProject("acctest-test-acc-abcdefghij")
 	fixture := poolTestProject("test-acc-aaaaaaaaaa")
 	api := newPoolFakeAPI(realProject, wrapped, fixture)
 	opts := poolTestOptions()
@@ -366,7 +366,7 @@ func TestPoolAcquire_aServedIDWithANonFixtureNameIsNeverPicked(t *testing.T) {
 
 // The same rule through the wrapper, which reads the state files.
 func TestPoolWrapper_aServedIDInTheFileCannotAddACandidate(t *testing.T) {
-	realProject, fixture := poolTestProject("Ohana"), poolTestProject("test-acc-aaaaaaaaaa")
+	realProject, fixture := poolTestProject("Fabrikam"), poolTestProject("test-acc-aaaaaaaaaa")
 	api := newPoolFakeAPI(realProject, fixture)
 	dir := t.TempDir()
 	poolStateTestWrite(t, filepath.Join(dir, poolStateServedFile), realProject.ID.String())

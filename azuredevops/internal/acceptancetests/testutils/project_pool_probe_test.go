@@ -110,7 +110,7 @@ func TestPoolProbeTrial_aRestoreThatFailsLeavesNothingToRelease(t *testing.T) {
 // The safety rule: the probe never restores, renames or deletes a project whose name
 // is not a fixture name, whatever it is handed.
 func TestPoolProbeTrial_refusesAProjectThatIsNotAFixture(t *testing.T) {
-	for _, name := range []string{"Ohana", "DPLife", "PublicProjects", "betterado-standing-demo", "acctest-test-acc-abcdefghij"} {
+	for _, name := range []string{"Fabrikam", "Contoso Web", "AdventureWorks", "betterado-standing-demo", "acctest-test-acc-abcdefghij"} {
 		project := poolTestProject(name)
 		api := newPoolFakeAPI(project)
 		out := poolProbeTrial(context.Background(), api, poolProbeTestConfig(t.Logf), poolProbeStrategyA, project)
@@ -125,7 +125,7 @@ func TestPoolProbeRun_interleavesStrategiesAndCountsSuccesses(t *testing.T) {
 	for i := 0; i < 6; i++ {
 		deleted = append(deleted, poolTestProject(fmt.Sprintf("test-acc-fixture%03d", i)[:19]))
 	}
-	deleted = append(deleted, poolTestProject("Ohana"), poolTestProject("DPLife"), poolTestProject("PublicProjects"))
+	deleted = append(deleted, poolTestProject("Fabrikam"), poolTestProject("Contoso Web"), poolTestProject("AdventureWorks"))
 	api := newPoolFakeAPI(deleted...)
 	api.brokenTeam = map[uuid.UUID]bool{}
 	cfg := poolProbeTestConfig(func(string, ...any) {})
@@ -154,7 +154,7 @@ func TestPoolProbeRun_interleavesStrategiesAndCountsSuccesses(t *testing.T) {
 		t.Errorf("trial order = %s, want interleaved", got)
 	}
 	for _, line := range order {
-		if strings.Contains(line, "Ohana") || strings.Contains(line, "DPLife") {
+		if strings.Contains(line, "Fabrikam") || strings.Contains(line, "Contoso Web") {
 			t.Errorf("a real project appears in the log: %s", line)
 		}
 	}
@@ -186,7 +186,7 @@ func TestPoolProbeRun_stopsStartingTrialsAfterTheBudget(t *testing.T) {
 }
 
 func TestPoolProbeRun_needsFixtures(t *testing.T) {
-	api := newPoolFakeAPI(poolTestProject("Ohana"))
+	api := newPoolFakeAPI(poolTestProject("Fabrikam"))
 	if _, err := poolProbeRun(context.Background(), api, poolProbeTestConfig(t.Logf), 1, time.Minute); err == nil {
 		t.Fatal("a run with no fixture-named deleted project must fail")
 	}
