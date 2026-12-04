@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"testing"
 
@@ -43,18 +44,21 @@ func build03AccFixtureRun(t *testing.T) build03AccRun {
 	if err != nil {
 		t.Fatalf("building the ADO client: %v", err)
 	}
-	order := build.BuildQueryOrderValues.QueueTimeAscending
 	status := build.BuildStatusValues.Completed
 	got, err := clients.BuildClient.GetBuilds(clients.Ctx, build.GetBuildsArgs{
 		Project:      converter.String(SharedFixtureProjectName),
 		StatusFilter: &status,
-		QueryOrder:   &order,
-		Top:          converter.Int(20),
+		Top:          converter.Int(100),
 	})
 	if err != nil {
 		t.Fatalf("listing the completed runs of %s: %v", SharedFixtureProjectName, err)
 	}
-	for _, b := range got.Value {
+	// The service lists newest first and returns nothing for an ascending order: sort here.
+	runs := append([]build.Build(nil), got.Value...)
+	sort.Slice(runs, func(i, j int) bool {
+		return runs[i].Id != nil && runs[j].Id != nil && *runs[i].Id < *runs[j].Id
+	})
+	for _, b := range runs {
 		if b.Id == nil || b.Definition == nil || b.Definition.Id == nil {
 			continue
 		}
