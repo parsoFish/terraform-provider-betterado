@@ -233,6 +233,8 @@ func TestGraphAvatarResource_Update_WaitsPastTheStaleTimeStamp(t *testing.T) {
 		mock,
 		graphAvatarServed(false, priorStamp),
 		graphAvatarServed(false, priorStamp),
+		graphAvatarServed(false, priorStamp),
+		graphAvatarServed(false, priorStamp),
 		graphAvatarServed(false, newStamp),
 	)
 
