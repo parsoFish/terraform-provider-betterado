@@ -426,6 +426,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		testplan.NewTestVariableResource,
 		pipelinesapproval.NewPipelineApprovalResource,
 		extensionmanagement.NewExtensionInstallResource,
+		extensionmanagement.NewExtensionDataDocumentResource,
 		core.NewProjectResource,
 		core.NewProjectFeaturesResource,
 		core.NewProjectPipelineSettingsResource,
@@ -567,5 +568,11 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		repository.NewAuthorEmailPatternsDataSource,
 		repository.NewMaxPathLengthDataSource,
 		repository.NewReservedNamesDataSource,
+		extensionmanagement.NewExtensionDataDocumentDataSource,
+		extensionmanagement.NewExtensionDataCollectionDataSource,
+		extensionmanagement.NewExtensionAuditLogDataSource,
+		extensionmanagement.NewExtensionAuthorizationDataSource,
+		extensionmanagement.NewExtensionPolicyDataSource,
+		extensionmanagement.NewExtensionRequestsDataSource,
 	}
 }

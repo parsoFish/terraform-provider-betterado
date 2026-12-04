@@ -41,6 +41,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -88,6 +89,7 @@ type AggregatedClient struct {
 	ElasticClient                 elastic.Client
 	ExtensionManagementClient     extensionmanagement.Client
 	ExtensionManagementExtras     extensionmanagementextras.Client
+	ExtensionMgmtDataClient       extensionmgmtdata.Client
 	ReleaseClient                 release.Client
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
@@ -189,6 +191,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	extensionManagementExtras, err := extensionmanagementextras.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): extensionmanagementextras.NewClient failed.")
+		return nil, err
+	}
+
+	extensionMgmtDataClient, err := extensionmgmtdata.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): extensionmgmtdata.NewClient failed.")
 		return nil, err
 	}
 
@@ -341,6 +349,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ElasticClient:                 elasticClient,
 		ExtensionManagementClient:     extensionManagementClient,
 		ExtensionManagementExtras:     extensionManagementExtras,
+		ExtensionMgmtDataClient:       extensionMgmtDataClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
 		OperationsClient:              operationsClient,
