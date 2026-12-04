@@ -505,6 +505,8 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		serviceendpoint.NewServiceEndpointNpmDataSource,
 		serviceendpoint.NewServiceEndpointServiceFabricDataSource,
 		serviceendpoint.NewServiceEndpointNuGetDataSource,
+		serviceendpoint.NewServiceEndpointJFrogPlatformV2DataSource,
+		serviceendpoint.NewServiceEndpointJFrogXRayV2DataSource,
 		serviceendpoint.NewServiceEndpointSonarCloudDataSource,
 		git.NewGitRepositoryDataSource,
 		git.NewGitRepositoriesDataSource,
