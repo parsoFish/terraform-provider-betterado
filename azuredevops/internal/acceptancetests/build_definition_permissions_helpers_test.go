@@ -73,7 +73,7 @@ resource "betterado_build_definition_permissions" "permissions" {
 %s
   }
 }
-`, SharedFixtureProjectName, testutils.GenerateResourceName(), strings.ReplaceAll(folder, `\`, `\\`), replaceLine, strings.Join(lines, "\n"))
+`, SharedFixtureProjectName, testutils.GenerateResourceName(), folder, replaceLine, strings.Join(lines, "\n"))
 }
 
 // buildDefinitionPermissionsLiveACE reads the explicit ACE of the principal of the
