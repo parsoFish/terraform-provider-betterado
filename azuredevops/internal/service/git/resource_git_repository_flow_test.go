@@ -378,12 +378,24 @@ func TestCreate_forkSendsSourceRefAndImportTakesThePasswordFromConfig(t *testing
 				return apiRepo("new-repo", true), nil
 			})
 
+		// a fork limited to one branch has no default branch: Create waits for the ref and makes it the default
+		gitMock.EXPECT().GetRefs(gomock.Any(), gomock.Any()).Return(&git.GetRefsResponseValue{
+			Value: []git.GitRef{{Name: converter.String("refs/heads/dev")}},
+		}, nil)
+		var updated git.UpdateRepositoryArgs
+		gitMock.EXPECT().UpdateRepository(gomock.Any(), gomock.Any()).
+			DoAndReturn(func(_ context.Context, args git.UpdateRepositoryArgs) (*git.GitRepository, error) {
+				updated = args
+				return apiRepo("new-repo", true), nil
+			})
+
 		resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}}
 		r.Create(ctx, resource.CreateRequest{Plan: plan(m), Config: repoConfig(t, m)}, resp)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		require.NotNil(t, created.SourceRef)
 		assert.Equal(t, "refs/heads/dev", *created.SourceRef)
 		assert.Equal(t, testParentUUID, *created.GitRepositoryToCreate.ParentRepository.Id)
+		assert.Equal(t, "refs/heads/dev", *updated.NewRepositoryInfo.DefaultBranch)
 	})
 
 	t.Run("fork without source_ref sends none", func(t *testing.T) {

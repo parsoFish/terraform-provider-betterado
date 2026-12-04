@@ -154,14 +154,28 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 		resp.Diagnostics.AddError("Failed to initialize repository", err.Error())
 		return
 	}
-	if !strings.EqualFold(initMeta.initType, string(RepoInitTypeValues.Uninitialized)) {
+	defaultBranch := ""
+	if !plan.DefaultBranch.IsNull() && !plan.DefaultBranch.IsUnknown() {
+		defaultBranch = plan.DefaultBranch.ValueString()
+	}
+	switch {
+	case initMeta.sourceRef != "":
+		// A fork limited to one source branch has no default branch until one is chosen.
+		if err = waitForRef(r.client, createdRepo.Id.String(), initMeta.sourceRef, 10*time.Minute); err != nil {
+			resp.Diagnostics.AddError("Waiting for the fork source branch", err.Error())
+			return
+		}
+		if defaultBranch == "" {
+			defaultBranch = initMeta.sourceRef
+		}
+	case !strings.EqualFold(initMeta.initType, string(RepoInitTypeValues.Uninitialized)):
 		if err = waitForBranch(r.client, createdRepo.Name, &projectID, 10*time.Minute); err != nil {
 			resp.Diagnostics.AddError("Waiting for repository branch", err.Error())
 			return
 		}
 	}
-	if !plan.DefaultBranch.IsNull() && !plan.DefaultBranch.IsUnknown() && plan.DefaultBranch.ValueString() != "" {
-		createdRepo.DefaultBranch = converter.String(plan.DefaultBranch.ValueString())
+	if defaultBranch != "" {
+		createdRepo.DefaultBranch = converter.String(defaultBranch)
 		if _, err = updateGitRepository(r.client, createdRepo, &projectID); err != nil {
 			resp.Diagnostics.AddError("Failed to set default branch", err.Error())
 			return

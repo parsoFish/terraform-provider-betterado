@@ -236,6 +236,8 @@ func TestAccGitRepository_forkSourceRef(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(gitForkNode, "is_fork", "true"),
 					resource.TestCheckResourceAttr(gitForkNode, "initialization.0.source_ref", "refs/heads/"+branchName),
+					// the limited fork has no other branch to be the default
+					resource.TestCheckResourceAttr(gitForkNode, "default_branch", "refs/heads/"+branchName),
 					// the fork limited to the second branch holds that branch and not the default one
 					checkGitForkBranches(gitForkNode, []string{branchName}, []string{"master"}),
 					// a fork without source_ref holds the default branch

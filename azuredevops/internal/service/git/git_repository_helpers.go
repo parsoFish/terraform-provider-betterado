@@ -107,6 +107,32 @@ func waitForBranch(clients *client.AggregatedClient, repoName *string, projectID
 	return nil
 }
 
+// waitForRef polls until the repository holds the given ref.
+func waitForRef(clients *client.AggregatedClient, repoID string, ref string, timeout time.Duration) error {
+	stateConf := &retry.StateChangeConf{
+		Pending: []string{"Waiting"},
+		Target:  []string{"Present"},
+		Refresh: func() (interface{}, string, error) {
+			found, err := checkRepositoryBranchExists(clients, repoID, ref)
+			if err != nil {
+				return nil, "", err
+			}
+			if found != nil {
+				return "Present", "Present", nil
+			}
+			return "Waiting", "Waiting", nil
+		},
+		Timeout:                   timeout,
+		MinTimeout:                2 * time.Second,
+		Delay:                     1 * time.Second,
+		ContinuousTargetOccurence: 1,
+	}
+	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
+		return fmt.Errorf("Waiting for ref %s in repository %s: %+v", ref, repoID, err)
+	}
+	return nil
+}
+
 // initializeGitRepository pushes an initial README commit to a newly created repo.
 func initializeGitRepository(clients *client.AggregatedClient, repo *git.GitRepository, defaultBranch *string) error {
 	branchName := converter.ToString(defaultBranch, "")
