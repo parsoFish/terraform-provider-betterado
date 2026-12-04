@@ -11,7 +11,6 @@ import (
 )
 
 func TestAccServiceEndpointJenkins_basic_usernamepassword(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
 	serviceEndpointName := testutils.GenerateResourceName()
 
 	resourceType := "betterado_serviceendpoint_jenkins"
@@ -19,10 +18,10 @@ func TestAccServiceEndpointJenkins_basic_usernamepassword(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointJenkinsResourceBasicUsernamePassword(projectName, serviceEndpointName, t.Name()),
+				Config: hclSvcEndpointJenkinsResourceBasicUsernamePassword(serviceEndpointName, t.Name()),
 				Check: resource.ComposeTestCheckFunc(
 					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
@@ -34,7 +33,6 @@ func TestAccServiceEndpointJenkins_basic_usernamepassword(t *testing.T) {
 }
 
 func TestAccServiceEndpointJenkins_complete_usernamepassword(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
 	serviceEndpointName := testutils.GenerateResourceName()
 	description := t.Name()
 
@@ -43,10 +41,10 @@ func TestAccServiceEndpointJenkins_complete_usernamepassword(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointJenkinsResourceCompleteUsernamePassword(projectName, serviceEndpointName, description),
+				Config: hclSvcEndpointJenkinsResourceCompleteUsernamePassword(serviceEndpointName, description),
 				Check: resource.ComposeTestCheckFunc(
 					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
@@ -62,7 +60,6 @@ func TestAccServiceEndpointJenkins_complete_usernamepassword(t *testing.T) {
 }
 
 func TestAccServiceEndpointJenkins_update_usernamepassword(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
 	serviceEndpointNameFirst := testutils.GenerateResourceName()
 
 	description := t.Name()
@@ -73,17 +70,17 @@ func TestAccServiceEndpointJenkins_update_usernamepassword(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointJenkinsResourceBasicUsernamePassword(projectName, serviceEndpointNameFirst, t.Name()),
+				Config: hclSvcEndpointJenkinsResourceBasicUsernamePassword(serviceEndpointNameFirst, t.Name()),
 				Check: resource.ComposeTestCheckFunc(
 					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointNameFirst), resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointNameFirst),
 				),
 			},
 			{
-				Config: hclSvcEndpointJenkinsResourceUpdateUsernamePassword(projectName, serviceEndpointNameSecond, description),
+				Config: hclSvcEndpointJenkinsResourceUpdateUsernamePassword(serviceEndpointNameSecond, description),
 				Check: resource.ComposeTestCheckFunc(
 					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointNameSecond),
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
@@ -99,7 +96,6 @@ func TestAccServiceEndpointJenkins_update_usernamepassword(t *testing.T) {
 }
 
 func TestAccServiceEndpointJenkins_RequiresImportErrorStepUsernamePassword(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
 	serviceEndpointName := testutils.GenerateResourceName()
 	resourceType := "betterado_serviceendpoint_jenkins"
 	tfSvcEpNode := resourceType + ".test"
@@ -107,26 +103,26 @@ func TestAccServiceEndpointJenkins_RequiresImportErrorStepUsernamePassword(t *te
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclSvcEndpointJenkinsResourceBasicUsernamePassword(projectName, serviceEndpointName, t.Name()),
+				Config: hclSvcEndpointJenkinsResourceBasicUsernamePassword(serviceEndpointName, t.Name()),
 				Check: resource.ComposeTestCheckFunc(
 					testutils.CheckServiceEndpointExistsWithName(tfSvcEpNode, serviceEndpointName),
 				),
 			},
 			{
-				Config:      hclSvcEndpointJenkinsResourceRequiresImportUsernamePassword(projectName, serviceEndpointName, t.Name()),
+				Config:      hclSvcEndpointJenkinsResourceRequiresImportUsernamePassword(serviceEndpointName, t.Name()),
 				ExpectError: testutils.RequiresImportError(serviceEndpointName),
 			},
 		},
 	})
 }
 
-func hclSvcEndpointJenkinsResourceBasicUsernamePassword(projectName string, serviceEndpointName string, description string) string {
+func hclSvcEndpointJenkinsResourceBasicUsernamePassword(serviceEndpointName string, description string) string {
 	serviceEndpointResource := fmt.Sprintf(`
 resource "betterado_serviceendpoint_jenkins" "test" {
-  project_id             = betterado_project.project.id
+  project_id             = data.betterado_project.project.id
   service_endpoint_name  = "%s"
   username               = "u"
   password               = "redacted"
@@ -135,14 +131,13 @@ resource "betterado_serviceendpoint_jenkins" "test" {
   accept_untrusted_certs = false
 }`, serviceEndpointName, description)
 
-	projectResource := testutils.HclProjectResource(projectName)
-	return fmt.Sprintf("%s\n%s", projectResource, serviceEndpointResource)
+	return fmt.Sprintf("%s\n%s", hclSvcEndpoint26SharedProject("project"), serviceEndpointResource)
 }
 
-func hclSvcEndpointJenkinsResourceCompleteUsernamePassword(projectName string, serviceEndpointName string, description string) string {
+func hclSvcEndpointJenkinsResourceCompleteUsernamePassword(serviceEndpointName string, description string) string {
 	serviceEndpointResource := fmt.Sprintf(`
 resource "betterado_serviceendpoint_jenkins" "test" {
-  project_id             = betterado_project.project.id
+  project_id             = data.betterado_project.project.id
   service_endpoint_name  = "%s"
   description            = "%s"
   username               = "u"
@@ -151,14 +146,13 @@ resource "betterado_serviceendpoint_jenkins" "test" {
   accept_untrusted_certs = false
 }`, serviceEndpointName, description)
 
-	projectResource := testutils.HclProjectResource(projectName)
-	return fmt.Sprintf("%s\n%s", projectResource, serviceEndpointResource)
+	return fmt.Sprintf("%s\n%s", hclSvcEndpoint26SharedProject("project"), serviceEndpointResource)
 }
 
-func hclSvcEndpointJenkinsResourceUpdateUsernamePassword(projectName string, serviceEndpointName string, description string) string {
+func hclSvcEndpointJenkinsResourceUpdateUsernamePassword(serviceEndpointName string, description string) string {
 	serviceEndpointResource := fmt.Sprintf(`
 resource "betterado_serviceendpoint_jenkins" "test" {
-  project_id             = betterado_project.project.id
+  project_id             = data.betterado_project.project.id
   service_endpoint_name  = "%s"
   description            = "%s"
   username               = "u2"
@@ -167,12 +161,11 @@ resource "betterado_serviceendpoint_jenkins" "test" {
   accept_untrusted_certs = false
 }`, serviceEndpointName, description)
 
-	projectResource := testutils.HclProjectResource(projectName)
-	return fmt.Sprintf("%s\n%s", projectResource, serviceEndpointResource)
+	return fmt.Sprintf("%s\n%s", hclSvcEndpoint26SharedProject("project"), serviceEndpointResource)
 }
 
-func hclSvcEndpointJenkinsResourceRequiresImportUsernamePassword(projectName string, serviceEndpointName string, description string) string {
-	template := hclSvcEndpointJenkinsResourceBasicUsernamePassword(projectName, serviceEndpointName, description)
+func hclSvcEndpointJenkinsResourceRequiresImportUsernamePassword(serviceEndpointName string, description string) string {
+	template := hclSvcEndpointJenkinsResourceBasicUsernamePassword(serviceEndpointName, description)
 	return fmt.Sprintf(`
 %s
 resource "betterado_serviceendpoint_jenkins" "import" {
@@ -185,4 +178,109 @@ resource "betterado_serviceendpoint_jenkins" "import" {
   password               = "redacted"
 }
 `, template)
+}
+
+// TestAccServiceEndpointJenkins_importAndDataSource covers import and the
+// betterado_serviceendpoint_jenkins data source in the shared fixture project:
+// apply with a non-default accept_untrusted_certs, idempotency, update, the
+// data source by ID and by name, then import by project ID and by project name
+// (the password is write-only).
+func TestAccServiceEndpointJenkins_importAndDataSource(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	updatedName := name + "-upd"
+
+	resourceType := "betterado_serviceendpoint_jenkins"
+	node := resourceType + ".test"
+	dsByID := "data." + resourceType + ".by_id"
+	dsByName := "data." + resourceType + ".by_name"
+
+	first := hclSvcEndpointJenkinsShared(name, "first", true) + hclSvcEndpointJenkinsDataSources()
+	updated := hclSvcEndpointJenkinsShared(updatedName, "second", false) + hclSvcEndpointJenkinsDataSources()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
+		Steps: []resource.TestStep{
+			{
+				Config: first,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "service_endpoint_name", name),
+					resource.TestCheckResourceAttr(node, "url", "https://first.jenkins.example.com"),
+					resource.TestCheckResourceAttr(node, "username", "first-user"),
+					resource.TestCheckResourceAttr(node, "description", "first description"),
+					resource.TestCheckResourceAttr(node, "accept_untrusted_certs", "true"),
+					resource.TestCheckResourceAttrPair(dsByID, "service_endpoint_id", node, "id"),
+					resource.TestCheckResourceAttr(dsByID, "url", "https://first.jenkins.example.com"),
+					resource.TestCheckResourceAttr(dsByID, "username", "first-user"),
+					resource.TestCheckResourceAttr(dsByID, "description", "first description"),
+					resource.TestCheckResourceAttr(dsByID, "accept_untrusted_certs", "true"),
+					resource.TestCheckResourceAttr(dsByID, "authorization.scheme", "UsernamePassword"),
+					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
+					captureSvcEpEvidence("acceptance-resource-jenkins", node),
+				),
+			},
+			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: updated,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "service_endpoint_name", updatedName),
+					resource.TestCheckResourceAttr(node, "url", "https://second.jenkins.example.com"),
+					resource.TestCheckResourceAttr(node, "username", "second-user"),
+					resource.TestCheckResourceAttr(node, "description", "second description"),
+					resource.TestCheckResourceAttr(node, "accept_untrusted_certs", "false"),
+					resource.TestCheckResourceAttr(dsByID, "service_endpoint_name", updatedName),
+					resource.TestCheckResourceAttr(dsByID, "url", "https://second.jenkins.example.com"),
+					resource.TestCheckResourceAttr(dsByID, "username", "second-user"),
+					resource.TestCheckResourceAttr(dsByID, "accept_untrusted_certs", "false"),
+					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
+				),
+			},
+			{Config: updated, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(node),
+				ImportStateVerifyIgnore: []string{"password"},
+			},
+			{
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportIDByProjectName(node),
+				ImportStateVerifyIgnore: []string{"password"},
+			},
+		},
+	})
+}
+
+// hclSvcEndpointJenkinsShared returns HCL for a Jenkins endpoint in the shared
+// fixture project; prefix varies every value that can be updated.
+func hclSvcEndpointJenkinsShared(serviceEndpointName, prefix string, acceptUntrustedCerts bool) string {
+	return hclSvcEndpoint26SharedProject("test") + fmt.Sprintf(`
+resource "betterado_serviceendpoint_jenkins" "test" {
+  project_id             = data.betterado_project.test.id
+  service_endpoint_name  = %[1]q
+  description            = "%[2]s description"
+  url                    = "https://%[2]s.jenkins.example.com"
+  username               = "%[2]s-user"
+  password               = "not-a-real-password"
+  accept_untrusted_certs = %[3]t
+}
+`, serviceEndpointName, prefix, acceptUntrustedCerts)
+}
+
+func hclSvcEndpointJenkinsDataSources() string {
+	return `
+data "betterado_serviceendpoint_jenkins" "by_id" {
+  project_id          = betterado_serviceendpoint_jenkins.test.project_id
+  service_endpoint_id = betterado_serviceendpoint_jenkins.test.id
+}
+
+data "betterado_serviceendpoint_jenkins" "by_name" {
+  project_id            = data.betterado_project.test.name
+  service_endpoint_name = betterado_serviceendpoint_jenkins.test.service_endpoint_name
+}
+`
 }
