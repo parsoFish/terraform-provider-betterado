@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointGitLabResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointGitLabResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointGitLabResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointGitLabResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointGitLabResource)(nil)
 )
 
 // ── local plan modifier + default helpers ─────────────────────────────────────
@@ -258,6 +260,10 @@ func (r *ServiceEndpointGitLabResource) Read(ctx context.Context, req resource.R
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -289,6 +295,14 @@ func (r *ServiceEndpointGitLabResource) Read(ctx context.Context, req resource.R
 	state.Authorization = seGitLabBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The API never returns api_token, so it is null in state after import.
+func (r *ServiceEndpointGitLabResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────
