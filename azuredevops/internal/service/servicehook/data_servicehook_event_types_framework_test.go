@@ -136,7 +136,7 @@ func TestUnitServicehookEventType_AReleasePublisherIsReadFromTheReleaseHost(t *t
 
 func TestUnitServicehookEventType_ANotFoundIsAnErrorNotAnEmptyResult(t *testing.T) {
 	f := newEventTypesFixture(t)
-	f.org.EXPECT().GetEventType(gomock.Any(), gomock.Any()).Return(nil, caNotFound())
+	f.org.EXPECT().GetEventType(gomock.Any(), gomock.Any()).Return(nil, consumerActionTestNotFound())
 
 	var model eventTypeDataModel
 	resp := readDataSource(t, &servicehookEventTypeDataSource{client: f.client}, map[string]attr.Value{
@@ -204,7 +204,7 @@ func TestUnitServicehookEventTypes_AReleasePublisherUsesTheReleaseHostAndNoneIsA
 
 func TestUnitServicehookEventTypes_AServiceErrorIsReturned(t *testing.T) {
 	f := newEventTypesFixture(t)
-	f.org.EXPECT().ListEventTypes(gomock.Any(), gomock.Any()).Return(nil, caNotFound())
+	f.org.EXPECT().ListEventTypes(gomock.Any(), gomock.Any()).Return(nil, consumerActionTestNotFound())
 	var model eventTypesDataModel
 	resp := readDataSource(t, &servicehookEventTypesDataSource{client: f.client}, map[string]attr.Value{
 		"publisher_id": types.StringValue("nope"),

@@ -45,7 +45,7 @@ func TestAccServicehookJenkinsTriggerGitBuild_basic(t *testing.T) {
 	node := jenkinsTriggerGitBuildType + ".test"
 	urlA, urlB := "https://"+name+".example.com", "https://"+name+"-b.example.com"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: jenkinsTriggerGitBuildType,
 		node:         node,
 		consumer:     "jenkins",

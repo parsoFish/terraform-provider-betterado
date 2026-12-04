@@ -48,7 +48,7 @@ func monitoringPlan(t *testing.T, r *consumerActionResource, publisher, eventTyp
 	for k, v := range inputs {
 		values[k] = v
 	}
-	return caPlan(t, r, values)
+	return consumerActionTestPlan(t, r, values)
 }
 
 // monitoringValidates runs the validators of one string attribute against a
@@ -56,7 +56,7 @@ func monitoringPlan(t *testing.T, r *consumerActionResource, publisher, eventTyp
 func monitoringValidates(t *testing.T, typeName, attribute, value string) bool {
 	t.Helper()
 	r := monitoringResources[typeName]().(*consumerActionResource)
-	attrSchema, ok := caSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
+	attrSchema, ok := consumerActionTestSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
 	require.True(t, ok, "%s.%s is not a string attribute", typeName, attribute)
 	require.NotEmpty(t, attrSchema.Validators, "%s.%s has no validators", typeName, attribute)
 	for _, v := range attrSchema.Validators {
@@ -119,7 +119,7 @@ func TestUnitMonitoringConsumerAction_RequiredAndSensitiveAttributes(t *testing.
 	}
 	for typeName, w := range want {
 		t.Run(typeName, func(t *testing.T) {
-			sch := caSchemaOf(t, monitoringResources[typeName]().(*consumerActionResource)).Schema
+			sch := consumerActionTestSchemaOf(t, monitoringResources[typeName]().(*consumerActionResource)).Schema
 			for _, n := range w.required {
 				require.Contains(t, sch.Attributes, n)
 				assert.True(t, sch.Attributes[n].IsRequired(), n)
@@ -140,7 +140,7 @@ func TestUnitMonitoringConsumerAction_RequiredAndSensitiveAttributes(t *testing.
 }
 
 func TestUnitMonitoringConsumerAction_Datadog_CreateBuildsStateFromTheWriteResponse(t *testing.T) {
-	f := newCAFixture(t, NewServicehookDatadogPostEventInDatadogResource)
+	f := newConsumerActionTestFixture(t, NewServicehookDatadogPostEventInDatadogResource)
 	// No GetSubscription is expected: state comes from the POST response.
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
@@ -149,7 +149,7 @@ func TestUnitMonitoringConsumerAction_Datadog_CreateBuildsStateFromTheWriteRespo
 			assert.Equal(t, "postEventInDatadog", *sub.ConsumerActionId)
 			assert.Equal(t, map[string]string{"apiKey": datadogKey, "accountType": "eu"}, *sub.ConsumerInputs)
 			// The service never returns the API key.
-			return caAPISubscription("datadog", "postEventInDatadog", "tfs", "workitem.created",
+			return consumerActionTestAPISubscription("datadog", "postEventInDatadog", "tfs", "workitem.created",
 				map[string]string{"accountType": "eu", "businessJustification": ""}), nil
 		},
 	)
@@ -161,14 +161,14 @@ func TestUnitMonitoringConsumerAction_Datadog_CreateBuildsStateFromTheWriteRespo
 	f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, caSubscriptionID, caStr(t, resp.State, "id").ValueString())
-	assert.Equal(t, datadogKey, caStr(t, resp.State, "api_key").ValueString(), "the secret is kept from the configuration")
-	assert.Equal(t, "eu", caStr(t, resp.State, "account_type").ValueString())
-	assert.True(t, caStr(t, resp.State, "business_justification").IsNull())
+	assert.Equal(t, consumerActionTestSubscriptionID, consumerActionTestStr(t, resp.State, "id").ValueString())
+	assert.Equal(t, datadogKey, consumerActionTestStr(t, resp.State, "api_key").ValueString(), "the secret is kept from the configuration")
+	assert.Equal(t, "eu", consumerActionTestStr(t, resp.State, "account_type").ValueString())
+	assert.True(t, consumerActionTestStr(t, resp.State, "business_justification").IsNull())
 }
 
 func TestUnitMonitoringConsumerAction_Grafana_UsesTheReleaseHostAndSendsTheBooleanAsAString(t *testing.T) {
-	f := newCAFixture(t, NewServicehookGrafanaAddAnnotationResource)
+	f := newConsumerActionTestFixture(t, NewServicehookGrafanaAddAnnotationResource)
 	f.release.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
 			sub := args.Subscription
@@ -180,7 +180,7 @@ func TestUnitMonitoringConsumerAction_Grafana_UsesTheReleaseHostAndSendsTheBoole
 				"annotationDeploymentDurationWindow": "true", "dashboardId": "dash-1",
 			}, *sub.ConsumerInputs)
 			// A service that stores a boolean writes it capitalised.
-			return caAPISubscription("grafana", "addAnnotation", "rm", "ms.vss-release.deployment-completed-event",
+			return consumerActionTestAPISubscription("grafana", "addAnnotation", "rm", "ms.vss-release.deployment-completed-event",
 				map[string]string{
 					"url": "https://grafana.example.com", "tags": "release,prod",
 					"annotationDeploymentDurationWindow": "True", "dashboardId": "dash-1",
@@ -196,14 +196,14 @@ func TestUnitMonitoringConsumerAction_Grafana_UsesTheReleaseHostAndSendsTheBoole
 	f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.True(t, caBool(t, resp.State, "annotation_deployment_duration_window").ValueBool())
-	assert.Equal(t, "dash-1", caStr(t, resp.State, "dashboard_id").ValueString())
-	assert.Equal(t, "token", caStr(t, resp.State, "api_token").ValueString())
-	assert.True(t, caStr(t, resp.State, "text").IsNull())
+	assert.True(t, consumerActionTestBool(t, resp.State, "annotation_deployment_duration_window").ValueBool())
+	assert.Equal(t, "dash-1", consumerActionTestStr(t, resp.State, "dashboard_id").ValueString())
+	assert.Equal(t, "token", consumerActionTestStr(t, resp.State, "api_token").ValueString())
+	assert.True(t, consumerActionTestStr(t, resp.State, "text").IsNull())
 }
 
 func TestUnitMonitoringConsumerAction_JenkinsGeneric_CreateSendsEveryInput(t *testing.T) {
-	f := newCAFixture(t, NewServicehookJenkinsTriggerGenericBuildResource)
+	f := newConsumerActionTestFixture(t, NewServicehookJenkinsTriggerGenericBuildResource)
 	const params = "branch:main\nenv:prod"
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
@@ -214,7 +214,7 @@ func TestUnitMonitoringConsumerAction_JenkinsGeneric_CreateSendsEveryInput(t *te
 				"buildName": "app", "useTfsPlugin": "built-in", "buildAuthToken": "tok",
 				"buildParameterized": "true", "buildParams": params, "businessJustification": "why",
 			}, *args.Subscription.ConsumerInputs)
-			return caAPISubscription("jenkins", "triggerGenericBuild", "tfs", "git.push", map[string]string{
+			return consumerActionTestAPISubscription("jenkins", "triggerGenericBuild", "tfs", "git.push", map[string]string{
 				"serverBaseUrl": "https://jenkins.example.com", "username": "ci",
 				"buildName": "app", "useTfsPlugin": "built-in", "buildParameterized": "True", "buildParams": params,
 				"businessJustification": "why",
@@ -231,32 +231,32 @@ func TestUnitMonitoringConsumerAction_JenkinsGeneric_CreateSendsEveryInput(t *te
 	f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "pw", caStr(t, resp.State, "password").ValueString())
-	assert.Equal(t, "tok", caStr(t, resp.State, "build_auth_token").ValueString())
-	assert.Equal(t, params, caStr(t, resp.State, "build_params").ValueString())
-	assert.True(t, caBool(t, resp.State, "build_parameterized").ValueBool())
+	assert.Equal(t, "pw", consumerActionTestStr(t, resp.State, "password").ValueString())
+	assert.Equal(t, "tok", consumerActionTestStr(t, resp.State, "build_auth_token").ValueString())
+	assert.Equal(t, params, consumerActionTestStr(t, resp.State, "build_params").ValueString())
+	assert.True(t, consumerActionTestBool(t, resp.State, "build_parameterized").ValueBool())
 }
 
 // A rename must come back from the write's own response: a read straight after
 // the PUT can still show the old build name. gomock fails on any GET.
 func TestUnitMonitoringConsumerAction_JenkinsGeneric_UpdateBuildsStateFromTheWriteResponse(t *testing.T) {
-	f := newCAFixture(t, NewServicehookJenkinsTriggerGenericBuildResource)
-	prior := caState(t, f.r, map[string]attr.Value{
-		"id": s(caSubscriptionID), "publisher_id": s("tfs"), "event_type": s("git.push"),
+	f := newConsumerActionTestFixture(t, NewServicehookJenkinsTriggerGenericBuildResource)
+	prior := consumerActionTestState(t, f.r, map[string]attr.Value{
+		"id": s(consumerActionTestSubscriptionID), "publisher_id": s("tfs"), "event_type": s("git.push"),
 		"status": s("enabled"), "resource_version": s("1.0"),
 		"event_description": s("d"), "action_description": s("a"),
 		"server_base_url": s("https://jenkins.example.com"), "username": s("ci"), "password": s("pw"), "build_name": s("old"),
 	})
 	plan := monitoringPlan(t, f.r, "tfs", "git.push", map[string]attr.Value{
-		"id": s(caSubscriptionID), "status": s("enabled"), "resource_version": s("1.0"),
+		"id": s(consumerActionTestSubscriptionID), "status": s("enabled"), "resource_version": s("1.0"),
 		"server_base_url": s("https://jenkins.example.com"), "username": s("ci"), "password": s("pw2"), "build_name": s("renamed"),
 	})
 	f.org.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.ReplaceSubscriptionArgs) (*servicehooks.Subscription, error) {
-			assert.Equal(t, caSubscriptionID, args.SubscriptionId.String())
+			assert.Equal(t, consumerActionTestSubscriptionID, args.SubscriptionId.String())
 			assert.Equal(t, "renamed", (*args.Subscription.ConsumerInputs)["buildName"])
 			assert.Equal(t, "pw2", (*args.Subscription.ConsumerInputs)["password"])
-			return caAPISubscription("jenkins", "triggerGenericBuild", "tfs", "git.push", map[string]string{
+			return consumerActionTestAPISubscription("jenkins", "triggerGenericBuild", "tfs", "git.push", map[string]string{
 				"serverBaseUrl": "https://jenkins.example.com", "username": "ci", "buildName": "renamed",
 			}), nil
 		},
@@ -265,17 +265,17 @@ func TestUnitMonitoringConsumerAction_JenkinsGeneric_UpdateBuildsStateFromTheWri
 	resp := resource.UpdateResponse{State: prior}
 	f.r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: prior}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "renamed", caStr(t, resp.State, "build_name").ValueString())
-	assert.Equal(t, "pw2", caStr(t, resp.State, "password").ValueString())
+	assert.Equal(t, "renamed", consumerActionTestStr(t, resp.State, "build_name").ValueString())
+	assert.Equal(t, "pw2", consumerActionTestStr(t, resp.State, "password").ValueString())
 }
 
 func TestUnitMonitoringConsumerAction_JenkinsGit_CreateSendsTheConnectionOnly(t *testing.T) {
-	f := newCAFixture(t, NewServicehookJenkinsTriggerGitBuildResource)
+	f := newConsumerActionTestFixture(t, NewServicehookJenkinsTriggerGitBuildResource)
 	f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, "triggerGitBuild", *args.Subscription.ConsumerActionId)
 			assert.Equal(t, map[string]string{"serverBaseUrl": "https://jenkins.example.com", "username": "ci", "password": "pw"}, *args.Subscription.ConsumerInputs)
-			return caAPISubscription("jenkins", "triggerGitBuild", "tfs", "git.pullrequest.merged", map[string]string{
+			return consumerActionTestAPISubscription("jenkins", "triggerGitBuild", "tfs", "git.pullrequest.merged", map[string]string{
 				"serverBaseUrl": "https://jenkins.example.com", "username": "ci",
 			}), nil
 		},
@@ -287,16 +287,16 @@ func TestUnitMonitoringConsumerAction_JenkinsGit_CreateSendsTheConnectionOnly(t 
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: plan.Schema}}
 	f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.True(t, caStr(t, resp.State, "use_tfs_plugin").IsNull(), "an input the service does not return and the configuration never set stays null")
+	assert.True(t, consumerActionTestStr(t, resp.State, "use_tfs_plugin").IsNull(), "an input the service does not return and the configuration never set stays null")
 }
 
 func TestUnitMonitoringConsumerAction_ImportRefusesAnotherConsumersSubscription(t *testing.T) {
-	f := newCAFixture(t, NewServicehookJenkinsTriggerGitBuildResource)
+	f := newConsumerActionTestFixture(t, NewServicehookJenkinsTriggerGitBuildResource)
 	f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
-		caAPISubscription("jenkins", "triggerGenericBuild", "tfs", "git.push", map[string]string{"username": "ci"}), nil,
+		consumerActionTestAPISubscription("jenkins", "triggerGenericBuild", "tfs", "git.push", map[string]string{"username": "ci"}), nil,
 	)
 
-	state := caState(t, f.r, map[string]attr.Value{"id": s(caSubscriptionID)})
+	state := consumerActionTestState(t, f.r, map[string]attr.Value{"id": s(consumerActionTestSubscriptionID)})
 	resp := resource.ReadResponse{State: state}
 	f.r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
 	require.True(t, resp.Diagnostics.HasError())

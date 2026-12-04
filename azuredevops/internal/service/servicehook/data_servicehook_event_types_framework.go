@@ -35,9 +35,9 @@ type servicehookEventTypesDataSource struct {
 
 // eventTypesDataModel is the tfsdk model of betterado_servicehook_event_types.
 type eventTypesDataModel struct {
-	ID          types.String     `tfsdk:"id"`
-	PublisherID types.String     `tfsdk:"publisher_id"`
-	EventTypes  []eventTypeModel `tfsdk:"event_types"`
+	ID          types.String               `tfsdk:"id"`
+	PublisherID types.String               `tfsdk:"publisher_id"`
+	EventTypes  []publishersEventTypeModel `tfsdk:"event_types"`
 }
 
 func (d *servicehookEventTypesDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -100,9 +100,9 @@ func (d *servicehookEventTypesDataSource) Read(ctx context.Context, req datasour
 	if listed != nil {
 		found = append(found, *listed...)
 	}
-	sort.SliceStable(found, func(i, j int) bool { return deref(found[i].Id) < deref(found[j].Id) })
+	sort.SliceStable(found, func(i, j int) bool { return consumerActionDeref(found[i].Id) < consumerActionDeref(found[j].Id) })
 
-	model.EventTypes = make([]eventTypeModel, 0, len(found))
+	model.EventTypes = make([]publishersEventTypeModel, 0, len(found))
 	for _, e := range found {
 		flat, diags := flattenEventType(ctx, e)
 		resp.Diagnostics.Append(diags...)

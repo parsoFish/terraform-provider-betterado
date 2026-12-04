@@ -9,7 +9,7 @@ import (
 // consumer is Jenkins and whose action triggers the builds of a Git repository.
 func NewServicehookJenkinsTriggerGitBuildResource() resource.Resource {
 	inputs := jenkinsConnectionInputs()
-	inputs = append(inputs, jenkinsUseTfsPluginInput(), businessJustificationInput())
+	inputs = append(inputs, jenkinsUseTfsPluginInput(), consumerActionBusinessJustificationInput())
 	return newConsumerActionResource(consumerActionSpec{
 		TypeSuffix:  "jenkins_trigger_git_build",
 		ConsumerID:  "jenkins",

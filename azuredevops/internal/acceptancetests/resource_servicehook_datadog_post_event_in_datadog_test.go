@@ -55,7 +55,7 @@ func TestAccServicehookDatadogPostEventInDatadog_basic(t *testing.T) {
 	node := datadogPostEventType + ".test"
 	keyA, keyB := datadogTestKey(name, 'a'), datadogTestKey(name, 'b')
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: datadogPostEventType,
 		node:         node,
 		consumer:     "datadog",

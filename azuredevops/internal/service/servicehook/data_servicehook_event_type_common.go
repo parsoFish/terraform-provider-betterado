@@ -24,23 +24,23 @@ func eventTypeFields() map[string]schema.Attribute {
 		"input_descriptors": schema.ListNestedAttribute{
 			Computed:     true,
 			Description:  "The inputs of the event type, such as `branch`: the keys a subscription can set in its `publisher_inputs`.",
-			NestedObject: schema.NestedAttributeObject{Attributes: inputDescriptorAttributes()},
+			NestedObject: schema.NestedAttributeObject{Attributes: publishersInputDescriptorAttributes()},
 		},
 	}
 }
 
 // flattenEventType turns one event type of the API into the model the event
 // type data sources return.
-func flattenEventType(ctx context.Context, e servicehooks.EventTypeDescriptor) (eventTypeModel, diag.Diagnostics) {
+func flattenEventType(ctx context.Context, e servicehooks.EventTypeDescriptor) (publishersEventTypeModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	inputs, d := flattenInputDescriptors(ctx, e.InputDescriptors)
+	inputs, d := publishersFlattenInputDescriptors(ctx, e.InputDescriptors)
 	diags.Append(d...)
-	versions, d := types.ListValueFrom(ctx, types.StringType, derefStrings(e.SupportedResourceVersions))
+	versions, d := types.ListValueFrom(ctx, types.StringType, publishersDerefStrings(e.SupportedResourceVersions))
 	diags.Append(d...)
-	return eventTypeModel{
-		ID:                        optString(e.Id),
-		Name:                      optString(e.Name),
-		Description:               optString(e.Description),
+	return publishersEventTypeModel{
+		ID:                        publishersOptString(e.Id),
+		Name:                      publishersOptString(e.Name),
+		Description:               publishersOptString(e.Description),
 		SupportedResourceVersions: versions,
 		InputDescriptors:          inputs,
 	}, diags

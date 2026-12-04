@@ -35,7 +35,7 @@ func NewServicehookDatadogPostEventInDatadogResource() resource.Resource {
 				Required:   true,
 				Validators: []validator.String{stringvalidator.OneOf(datadogAccountTypes...)},
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

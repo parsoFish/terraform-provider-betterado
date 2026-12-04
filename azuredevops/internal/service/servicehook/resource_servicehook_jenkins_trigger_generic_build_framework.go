@@ -18,7 +18,7 @@ func NewServicehookJenkinsTriggerGenericBuildResource() resource.Resource {
 			Key:         "buildName",
 			Description: "The name of the Jenkins build (job) to trigger.",
 			Required:    true,
-			Validators:  nonEmptyString(),
+			Validators:  consumerActionNonEmptyString(),
 		},
 		jenkinsUseTfsPluginInput(),
 		consumerActionInput{
@@ -26,7 +26,7 @@ func NewServicehookJenkinsTriggerGenericBuildResource() resource.Resource {
 			Key:         "buildAuthToken",
 			Description: "The authorization token of the Jenkins project, so that only those who know it can trigger its builds remotely.",
 			Sensitive:   true,
-			Validators:  nonEmptyString(),
+			Validators:  consumerActionNonEmptyString(),
 		},
 		consumerActionInput{
 			Attr:        "build_parameterized",
@@ -42,7 +42,7 @@ func NewServicehookJenkinsTriggerGenericBuildResource() resource.Resource {
 				stringvalidator.RegexMatches(jenkinsBuildParamsRegexp, "must hold one `name:value` pair per line"),
 			},
 		},
-		businessJustificationInput(),
+		consumerActionBusinessJustificationInput(),
 	)
 	return newConsumerActionResource(consumerActionSpec{
 		TypeSuffix:  "jenkins_trigger_generic_build",

@@ -34,13 +34,13 @@ type servicehookEventTypeDataSource struct {
 
 // eventTypeDataModel is the tfsdk model of betterado_servicehook_event_type.
 type eventTypeDataModel struct {
-	ID                        types.String           `tfsdk:"id"`
-	PublisherID               types.String           `tfsdk:"publisher_id"`
-	EventTypeID               types.String           `tfsdk:"event_type_id"`
-	Name                      types.String           `tfsdk:"name"`
-	Description               types.String           `tfsdk:"description"`
-	SupportedResourceVersions types.List             `tfsdk:"supported_resource_versions"`
-	InputDescriptors          []inputDescriptorModel `tfsdk:"input_descriptors"`
+	ID                        types.String                     `tfsdk:"id"`
+	PublisherID               types.String                     `tfsdk:"publisher_id"`
+	EventTypeID               types.String                     `tfsdk:"event_type_id"`
+	Name                      types.String                     `tfsdk:"name"`
+	Description               types.String                     `tfsdk:"description"`
+	SupportedResourceVersions types.List                       `tfsdk:"supported_resource_versions"`
+	InputDescriptors          []publishersInputDescriptorModel `tfsdk:"input_descriptors"`
 }
 
 func (d *servicehookEventTypeDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {

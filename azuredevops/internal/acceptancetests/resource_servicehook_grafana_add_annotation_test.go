@@ -50,7 +50,7 @@ func TestAccServicehookGrafanaAddAnnotation_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	node := grafanaAddAnnotationType + ".test"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: grafanaAddAnnotationType,
 		node:         node,
 		consumer:     "grafana",

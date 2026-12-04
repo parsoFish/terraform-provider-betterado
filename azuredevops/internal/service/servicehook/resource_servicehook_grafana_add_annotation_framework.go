@@ -23,14 +23,14 @@ func NewServicehookGrafanaAddAnnotationResource() resource.Resource {
 				Description: "The Grafana API token that lets Azure DevOps post annotations onto dashboards.",
 				Required:    true,
 				Sensitive:   true,
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
 			{
 				Attr:        "tags",
 				Key:         "tags",
 				Description: "The tags, comma separated, that the annotation is added with.",
 				Required:    true,
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
 			{
 				Attr:        "annotation_deployment_duration_window",
@@ -42,15 +42,15 @@ func NewServicehookGrafanaAddAnnotationResource() resource.Resource {
 				Attr:        "text",
 				Key:         "text",
 				Description: "A custom description of the annotation. When unset the service describes the release and its status. Hypertext links are allowed.",
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
 			{
 				Attr:        "dashboard_id",
 				Key:         "dashboardId",
 				Description: "The Grafana dashboard to annotate. When unset the annotation is added at the global level.",
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

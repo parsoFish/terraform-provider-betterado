@@ -34,7 +34,7 @@ func httpURLInput(attr, key, description string) consumerActionInput {
 		Description: description,
 		Required:    true,
 		Validators: []validator.String{
-			stringvalidator.RegexMatches(httpURLRegexp, "must be an absolute http or https URL"),
+			stringvalidator.RegexMatches(consumerActionHTTPURLRegexp, "must be an absolute http or https URL"),
 		},
 	}
 }
@@ -48,7 +48,7 @@ func jenkinsConnectionInputs() []consumerActionInput {
 			Key:         "username",
 			Description: "The Jenkins user name of a user who is allowed to trigger the build.",
 			Required:    true,
-			Validators:  nonEmptyString(),
+			Validators:  consumerActionNonEmptyString(),
 		},
 		{
 			Attr:        "password",
@@ -56,7 +56,7 @@ func jenkinsConnectionInputs() []consumerActionInput {
 			Description: "The user's Jenkins API token (or, for Jenkins before 1.426, the user's password).",
 			Required:    true,
 			Sensitive:   true,
-			Validators:  nonEmptyString(),
+			Validators:  consumerActionNonEmptyString(),
 		},
 	}
 }
@@ -67,6 +67,6 @@ func jenkinsUseTfsPluginInput() consumerActionInput {
 		Attr:        "use_tfs_plugin",
 		Key:         "useTfsPlugin",
 		Description: "The integration level: `built-in` uses the Jenkins API, any other value the extended integration of the Azure DevOps Server Plugin installed on the Jenkins server. The service uses `built-in` when unset.",
-		Validators:  nonEmptyString(),
+		Validators:  consumerActionNonEmptyString(),
 	}
 }
