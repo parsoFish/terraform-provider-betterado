@@ -111,18 +111,36 @@ func TestAccNotificationSubscriptionSDKWire_filterAndChannel(t *testing.T) {
 	// Step 2: idempotency: a second read is unchanged.
 	read(address, true, value1)
 
-	// Step 3: update through the typed update parameters: new criteria.
+	// Step 3: update through the typed update parameters: new criteria. The
+	// service answers a criteria update that carries no scope with a
+	// NullReferenceException (TF400898), so the scope is sent.
 	_, err = clients.NotificationClient.UpdateSubscription(clients.Ctx, notificationapi.UpdateSubscriptionArgs{
 		SubscriptionId: &subID,
 		UpdateParameters: &notificationapi.NotificationSubscriptionUpdateParameters{
 			Filter:  &notificationapi.ISubscriptionFilter{EventType: &eventType, Type: &filterType, Criteria: criteriaFor(value2)},
 			Channel: &notificationapi.ISubscriptionChannel{Type: &channelType, Address: &address, UseCustomAddress: &useCustom},
+			Scope:   &notificationapi.SubscriptionScope{Id: project.Id, Type: &scopeType},
 		},
 	})
 	if err != nil {
 		t.Fatalf("update subscription %s: %v", subID, err)
 	}
 	read(address, true, value2)
+
+	// Step 4: the custom-address switch turned off; the service then returns
+	// no address.
+	notCustom := false
+	_, err = clients.NotificationClient.UpdateSubscription(clients.Ctx, notificationapi.UpdateSubscriptionArgs{
+		SubscriptionId: &subID,
+		UpdateParameters: &notificationapi.NotificationSubscriptionUpdateParameters{
+			Channel: &notificationapi.ISubscriptionChannel{Type: &channelType, UseCustomAddress: &notCustom},
+			Scope:   &notificationapi.SubscriptionScope{Id: project.Id, Type: &scopeType},
+		},
+	})
+	if err != nil {
+		t.Fatalf("update subscription %s (custom address off): %v", subID, err)
+	}
+	read("", false, value2)
 }
 
 // notificationSDKWireMismatch returns "" when the subscription carries the
