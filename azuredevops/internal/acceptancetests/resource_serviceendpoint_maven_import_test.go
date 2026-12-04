@@ -157,12 +157,13 @@ func TestAccServiceEndpointMaven_authBlocksValidated(t *testing.T) {
 		"neither": {blocks: ""},
 	}
 	for name, tc := range cases {
-		resource.ParallelTest(t, resource.TestCase{
-			PreCheck:                 func() { testutils.PreCheck(t, nil) },
-			ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-			Steps: []resource.TestStep{
-				{
-					Config: fmt.Sprintf(`
+		t.Run(name, func(t *testing.T) {
+			resource.Test(t, resource.TestCase{
+				PreCheck:                 func() { testutils.PreCheck(t, nil) },
+				ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+				Steps: []resource.TestStep{
+					{
+						Config: fmt.Sprintf(`
 resource "betterado_serviceendpoint_maven" "test" {
   project_id            = "00000000-0000-0000-0000-000000000001"
   service_endpoint_name = "%s"
@@ -171,10 +172,11 @@ resource "betterado_serviceendpoint_maven" "test" {
   %s
 }
 `, name, tc.blocks),
-					PlanOnly:    true,
-					ExpectError: regexp.MustCompile(`(?s)Exactly\s+one\s+authentication_token\s+or\s+authentication_basic`),
+						PlanOnly:    true,
+						ExpectError: regexp.MustCompile(`(?s)Exactly\s+one\s+authentication_token\s+or\s+authentication_basic`),
+					},
 				},
-			},
+			})
 		})
 	}
 }
