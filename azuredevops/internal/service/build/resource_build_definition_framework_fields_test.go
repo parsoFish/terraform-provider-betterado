@@ -58,6 +58,10 @@ func newTestModel(t *testing.T) buildDefinitionModel {
 		URL:                 types.StringValue(""),
 		ReportBuildStatus:   types.BoolValue(true),
 		Name:                types.StringUnknown(),
+		CheckoutSubmodules:  types.BoolUnknown(),
+		Clean:               types.StringUnknown(),
+		RootFolder:          types.StringUnknown(),
+		Properties:          types.MapUnknown(types.StringType),
 	}
 	repoList, diags := types.ListValueFrom(context.Background(), bdFwRepoObjType, []buildDefinitionRepositoryModel{repo})
 	require.False(t, diags.HasError(), "%s", diags)
@@ -95,13 +99,22 @@ func newTestModel(t *testing.T) buildDefinitionModel {
 		Drafts:                    types.ListUnknown(bdFwDefRefObjType),
 		Jobs:                      types.ListNull(bdFwJobObjType),
 		LatestBuild:               types.ObjectUnknown(bdFwLatestBuildObjType.AttrTypes),
+		Quality:                   types.StringUnknown(),
+		QueueID:                   types.Int64Unknown(),
+		ProcessType:               types.Int64Unknown(),
+		ProcessResources:          types.ObjectUnknown(bdFwProcessResourcesObjType.AttrTypes),
+		LatestCompletedBuild:      types.ObjectUnknown(bdFwLatestBuildObjType.AttrTypes),
+		Properties:                types.MapUnknown(types.StringType),
+		Option:                    types.ListNull(bdFwOptionObjType),
+		RetentionRule:             types.ListNull(bdFwRetentionObjType),
+		ProcessParameters:         types.ListNull(bdFwProcessParametersObjType),
 	}
 }
 
 func prModel(t *testing.T, useYAML bool, initial, comment string) types.List {
 	t.Helper()
 	forks, diags := types.ListValueFrom(context.Background(), bdFwForksObjType, []buildDefinitionForksModel{{
-		Enabled: types.BoolValue(false), ShareSecrets: types.BoolValue(false),
+		Enabled: types.BoolValue(false), ShareSecrets: types.BoolValue(false), AllowFullAccessToken: types.BoolValue(false),
 	}})
 	require.False(t, diags.HasError(), "%s", diags)
 	override := types.ListValueMust(bdFwPROverrideObjType, []attr.Value{})

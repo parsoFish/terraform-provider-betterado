@@ -64,6 +64,10 @@ type buildDefinitionRepositoryModel struct {
 	URL                 types.String `tfsdk:"url"`
 	ReportBuildStatus   types.Bool   `tfsdk:"report_build_status"`
 	Name                types.String `tfsdk:"name"`
+	CheckoutSubmodules  types.Bool   `tfsdk:"checkout_submodules"`
+	Clean               types.String `tfsdk:"clean"`
+	RootFolder          types.String `tfsdk:"root_folder"`
+	Properties          types.Map    `tfsdk:"properties"`
 }
 
 type buildDefinitionVariableModel struct {
@@ -108,8 +112,9 @@ type buildDefinitionPROverrideModel struct {
 }
 
 type buildDefinitionForksModel struct {
-	Enabled      types.Bool `tfsdk:"enabled"`
-	ShareSecrets types.Bool `tfsdk:"share_secrets"`
+	Enabled              types.Bool `tfsdk:"enabled"`
+	ShareSecrets         types.Bool `tfsdk:"share_secrets"`
+	AllowFullAccessToken types.Bool `tfsdk:"allow_full_access_token"`
 }
 
 type buildDefinitionModel struct {
@@ -146,6 +151,16 @@ type buildDefinitionModel struct {
 	Drafts                    types.List   `tfsdk:"drafts"`
 	BuildCompletionTrigger    types.List   `tfsdk:"build_completion_trigger"`
 	GatedCheckInTrigger       types.List   `tfsdk:"gated_check_in_trigger"`
+
+	Quality              types.String `tfsdk:"quality"`
+	QueueID              types.Int64  `tfsdk:"queue_id"`
+	ProcessType          types.Int64  `tfsdk:"process_type"`
+	ProcessResources     types.Object `tfsdk:"process_resources"`
+	LatestCompletedBuild types.Object `tfsdk:"latest_completed_build"`
+	Properties           types.Map    `tfsdk:"properties"`
+	Option               types.List   `tfsdk:"option"`
+	RetentionRule        types.List   `tfsdk:"retention_rule"`
+	ProcessParameters    types.List   `tfsdk:"process_parameters"`
 }
 
 type buildDefinitionCompletionTriggerModel struct {
@@ -197,6 +212,7 @@ func (r *BuildDefinitionResource) ValidateConfig(ctx context.Context, req resour
 			ymlPath = types.StringNull()
 		}
 		resp.Diagnostics.Append(bdFwValidateJobs(ctx, jobs, ymlPath)...)
+		resp.Diagnostics.Append(r.validateProcessShape(ctx, req, jobs)...)
 	}
 
 	// AC3: repository.github_enterprise_url and repository.url are mutually exclusive.
@@ -271,6 +287,7 @@ func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.Creat
 	}
 	// A new definition has no builds; the next refresh reports any the first run queues.
 	model.LatestBuild = types.ObjectNull(bdFwLatestBuildObjType.AttrTypes)
+	model.LatestCompletedBuild = types.ObjectNull(bdFwLatestBuildObjType.AttrTypes)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -387,6 +404,7 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 	}
 	// latest_build is only returned by a read; an update does not change it.
 	plan.LatestBuild = state.LatestBuild
+	plan.LatestCompletedBuild = state.LatestCompletedBuild
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 

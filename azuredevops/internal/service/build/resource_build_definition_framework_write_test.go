@@ -153,6 +153,7 @@ func TestUpdate_StateComesFromTheWriteResponse(t *testing.T) {
 	prior.ID = types.StringValue("11")
 	prior.Revision = types.Int64Value(2)
 	prior.LatestBuild = types.ObjectNull(bdFwLatestBuildObjType.AttrTypes)
+	prior.LatestCompletedBuild = types.ObjectNull(bdFwLatestBuildObjType.AttrTypes)
 	require.NoError(t, flattenBdFwDefinition(context.Background(), classicDefinition("old-name", 2), "proj-guid", &prior))
 
 	plan := prior
@@ -188,6 +189,7 @@ func TestRead_ReportsTheLatestBuild(t *testing.T) {
 	state := classicPlan(t)
 	state.ID = types.StringValue("11")
 	state.LatestBuild = types.ObjectNull(bdFwLatestBuildObjType.AttrTypes)
+	state.LatestCompletedBuild = types.ObjectNull(bdFwLatestBuildObjType.AttrTypes)
 
 	status, result := build.BuildStatusValues.Completed, build.BuildResultValues.Succeeded
 	def := classicDefinition("pipeline", 1)
