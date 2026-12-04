@@ -491,6 +491,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		serviceendpoint.NewServiceEndpointGenericV2DataSource,
 		serviceendpoint.NewServiceEndpointGitHubDataSource,
 		serviceendpoint.NewServiceEndpointKubernetesDataSource,
+		serviceendpoint.NewServiceEndpointGitHubEnterpriseDataSource,
 		serviceendpoint.NewServiceEndpointNpmDataSource,
 		serviceendpoint.NewServiceEndpointSonarCloudDataSource,
 		git.NewGitRepositoryDataSource,
