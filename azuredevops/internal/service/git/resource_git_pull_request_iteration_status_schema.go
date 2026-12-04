@@ -8,7 +8,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -108,9 +107,8 @@ func (r *gitPullRequestIterationStatusResource) Schema(_ context.Context, _ reso
 				Description: "The numeric ID the service gave the status. It changes when the status is updated: the service answers an update with a new status.",
 			},
 			"created_by": schema.SingleNestedAttribute{
-				Computed:      true,
-				Description:   "The identity that created the status.",
-				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
+				Computed:    true,
+				Description: "The identity that created the status. An update replaces the status, so it is the identity that made the update.",
 				Attributes: map[string]schema.Attribute{
 					"id":           schema.StringAttribute{Computed: true, Description: "The ID of the identity."},
 					"display_name": schema.StringAttribute{Computed: true, Description: "The display name of the identity."},
@@ -118,9 +116,8 @@ func (r *gitPullRequestIterationStatusResource) Schema(_ context.Context, _ reso
 				},
 			},
 			"creation_date": schema.StringAttribute{
-				Computed:      true,
-				Description:   "When the status was created (RFC 3339).",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Computed:    true,
+				Description: "When the status was created (RFC 3339). An update replaces the status, so it is the time of the update.",
 			},
 			"updated_date": schema.StringAttribute{
 				Computed:    true,
