@@ -42,6 +42,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -90,6 +91,7 @@ type AggregatedClient struct {
 	ExtensionManagementClient     extensionmanagement.Client
 	ExtensionManagementExtras     extensionmanagementextras.Client
 	ExtensionMgmtDataClient       extensionmgmtdata.Client
+	ExtensionMgmtReadsClient      extensionmgmtreads.Client
 	ReleaseClient                 release.Client
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
@@ -197,6 +199,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	extensionMgmtDataClient, err := extensionmgmtdata.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): extensionmgmtdata.NewClient failed.")
+		return nil, err
+	}
+
+	extensionMgmtReadsClient, err := extensionmgmtreads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): extensionmgmtreads.NewClient failed.")
 		return nil, err
 	}
 
@@ -350,6 +358,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ExtensionManagementClient:     extensionManagementClient,
 		ExtensionManagementExtras:     extensionManagementExtras,
 		ExtensionMgmtDataClient:       extensionMgmtDataClient,
+		ExtensionMgmtReadsClient:      extensionMgmtReadsClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
 		OperationsClient:              operationsClient,

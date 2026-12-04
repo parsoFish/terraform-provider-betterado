@@ -574,5 +574,8 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		extensionmanagement.NewExtensionAuthorizationDataSource,
 		extensionmanagement.NewExtensionPolicyDataSource,
 		extensionmanagement.NewExtensionRequestsDataSource,
+		extensionmanagement.NewExtensionsDataSource,
+		extensionmanagement.NewExtensionStatesDataSource,
+		extensionmanagement.NewExtensionScopesDataSource,
 	}
 }
