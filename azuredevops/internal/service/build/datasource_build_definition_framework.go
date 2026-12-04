@@ -25,7 +25,6 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
@@ -62,6 +61,8 @@ type buildDefinitionDataSourceModel struct {
 	JobAuthorizationScope types.String `tfsdk:"job_authorization_scope"`
 	QueueStatus           types.String `tfsdk:"queue_status"`
 	Schedules             types.List   `tfsdk:"schedules"`
+	GatedCheckInTrigger   types.List   `tfsdk:"gated_check_in_trigger"`
+	Jobs                  types.List   `tfsdk:"jobs"`
 }
 
 // ── Metadata / Schema ────────────────────────────────────────────────────────
@@ -135,38 +136,10 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 					},
 				},
 			},
-			"ci_trigger": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The continuous integration trigger configuration.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"use_yaml": schema.BoolAttribute{
-							Computed:    true,
-							Description: "Whether the YAML-defined trigger is used.",
-						},
-					},
-				},
-			},
-			"pull_request_trigger": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The pull request trigger configuration.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"use_yaml": schema.BoolAttribute{
-							Computed:    true,
-							Description: "Whether the YAML-defined PR trigger is used.",
-						},
-						"initial_branch": schema.StringAttribute{
-							Computed:    true,
-							Description: "The initial branch used for PR triggers.",
-						},
-						"comment_required": schema.StringAttribute{
-							Computed:    true,
-							Description: "Whether a comment is required to trigger the PR build.",
-						},
-					},
-				},
-			},
+			"ci_trigger":             bddsDsCITriggerAttribute(),
+			"pull_request_trigger":   bddsDsPRTriggerAttribute(),
+			"gated_check_in_trigger": bddsDsGatedTriggerAttribute(),
+			"jobs":                   bddsDsJobsAttribute(),
 			"variable": schema.SetNestedAttribute{
 				Computed:    true,
 				Description: "The variables set on the build definition.",
@@ -346,8 +319,11 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		model.AgentPoolName = types.StringValue("")
 	}
 
-	// Agent specification.
+	// Agent specification: the service echoes it for classic designer pipelines only.
 	model.AgentSpecification = types.StringValue("")
+	if spec := bdFwAgentSpecFromProcess(def.Process, types.StringNull()); !spec.IsNull() {
+		model.AgentSpecification = spec
+	}
 
 	// Job authorization scope.
 	if def.JobAuthorizationScope != nil {
@@ -366,7 +342,7 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 	// Repository.
 	repoObjType := bddsDsRepoObjectType()
 	if def.Repository != nil {
-		repoObj, rDiags := bddsDsRepoToObject(def.Repository)
+		repoObj, rDiags := bddsDsRepoToObject(def.Repository, def.Process)
 		resp.Diagnostics.Append(rDiags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -378,13 +354,25 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		model.Repository = types.ListValueMust(repoObjType, []attr.Value{})
 	}
 
-	// CI trigger.
-	ciObjType := bddsDsCITriggerObjectType()
-	model.CITrigger = types.ListValueMust(ciObjType, []attr.Value{})
+	// Triggers.
+	var triggers []interface{}
+	if def.Triggers != nil {
+		triggers = *def.Triggers
+	}
+	ciList, prList, gatedList, trigErr := bddsDsFlattenTriggers(ctx, triggers)
+	if trigErr != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("parsing the triggers of build definition %d: %s", *def.Id, trigErr))
+		return
+	}
+	model.CITrigger, model.PullRequestTrigger, model.GatedCheckInTrigger = ciList, prList, gatedList
 
-	// Pull request trigger.
-	prObjType := bddsDsPRTriggerObjectType()
-	model.PullRequestTrigger = types.ListValueMust(prObjType, []attr.Value{})
+	// Designer jobs.
+	jobs, jobsErr := bddsDsFlattenJobs(ctx, def.Process)
+	if jobsErr != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("parsing the process of build definition %d: %s", *def.Id, jobsErr))
+		return
+	}
+	model.Jobs = jobs
 
 	// Variables.
 	varObjType := bddsDsVariableObjectType()
@@ -441,20 +429,6 @@ func bddsDsRepoObjectType() types.ObjectType {
 	}}
 }
 
-func bddsDsCITriggerObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: map[string]attr.Type{
-		"use_yaml": types.BoolType,
-	}}
-}
-
-func bddsDsPRTriggerObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: map[string]attr.Type{
-		"use_yaml":         types.BoolType,
-		"initial_branch":   types.StringType,
-		"comment_required": types.StringType,
-	}}
-}
-
 func bddsDsVariableObjectType() types.ObjectType {
 	return types.ObjectType{AttrTypes: map[string]attr.Type{
 		"name":           types.StringType,
@@ -480,9 +454,8 @@ func bddsDsScheduleObjectType() types.ObjectType {
 	}}
 }
 
-// bddsDsRepoToObject converts a *build.BuildRepository to an ObjectValue.
-func bddsDsRepoToObject(repo *build.BuildRepository) (types.Object, diag.Diagnostics) {
-	ymlPath := ""
+// bddsDsRepoToObject converts a *build.BuildRepository and the definition process to an ObjectValue.
+func bddsDsRepoToObject(repo *build.BuildRepository, process interface{}) (types.Object, diag.Diagnostics) {
 	repoID := ""
 	repoType := ""
 	branchName := ""
@@ -514,11 +487,9 @@ func bddsDsRepoToObject(repo *build.BuildRepository) (types.Object, diag.Diagnos
 		if v, ok := (*repo.Properties)["githubEnterpriseUrl"]; ok {
 			gheURL = v
 		}
-		if v, ok := (*repo.Properties)["tfvcMapping"]; ok {
-			ymlPath = v
-		}
 	}
-	_ = converter.String // import converter to satisfy compiler
+	// The YAML file is part of the process, not of the repository.
+	ymlPath := bdFwYamlFilename(process)
 
 	return types.ObjectValue(bddsDsRepoObjectType().AttrTypes, map[string]attr.Value{
 		"yml_path":              types.StringValue(ymlPath),
