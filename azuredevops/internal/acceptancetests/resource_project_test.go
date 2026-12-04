@@ -311,7 +311,9 @@ func TestAccProject_update(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "name", projectNameSecond),
 					resource.TestCheckResourceAttr(tfNode, "description", projectNameSecond+"-description-update"),
 					resource.TestCheckResourceAttr(tfNode, "abbreviation", projectAbbreviation),
-					resource.TestCheckResourceAttr(tfNode, "default_team_name", projectNameSecond+" Team"),
+					// default_team_name is not asserted here: the service renames the default
+					// team asynchronously, so a read straight after the rename can return the
+					// old name. It is asserted on a later step, after refreshes.
 					resource.TestCheckResourceAttr(tfNode, "visibility", "private"),
 					resource.TestCheckResourceAttr(tfNode, "state", "wellFormed"),
 				),
@@ -327,6 +329,7 @@ func TestAccProject_update(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					checkProjectReadBack(tfNode, projectNameSecond, ""),
 					resource.TestCheckResourceAttr(tfNode, "description", ""),
+					resource.TestCheckResourceAttr(tfNode, "default_team_name", projectNameSecond+" Team"),
 				),
 			},
 			{
