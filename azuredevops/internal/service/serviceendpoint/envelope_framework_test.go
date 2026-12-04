@@ -262,7 +262,9 @@ func TestEnvelope_AResourcesOwnAttributeWins(t *testing.T) {
 	NewServiceEndpointGenericV2DataSource().Schema(context.Background(), datasource.SchemaRequest{}, &inner)
 	assert.Equal(t, inner.Schema.Attributes["data"], resp.Schema.Attributes["data"])
 	assert.NotContains(t, ds.extras, "data")
-	assert.Contains(t, ds.extras, envAttrIsReady)
+	// generic_v2 also declares is_ready itself, so the envelope adds the rest.
+	assert.NotContains(t, ds.extras, envAttrIsReady)
+	assert.Contains(t, ds.extras, envAttrIsOutdated)
 }
 
 func TestEnvelopeAppliesTo(t *testing.T) {
