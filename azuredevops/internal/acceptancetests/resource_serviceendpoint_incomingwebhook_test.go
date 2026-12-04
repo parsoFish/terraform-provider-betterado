@@ -118,7 +118,7 @@ func TestAccServiceEndpointIncomingWebhook_requiresImportErrorStep(t *testing.T)
 			},
 			{
 				Config:      hclSvcEndpointIncomingWebhookResourceRequiresImport(serviceEndpointName),
-				ExpectError: testutils.RequiresImportError(serviceEndpointName),
+				ExpectError: svcEndpoint26RequiresImportError(serviceEndpointName),
 			},
 		},
 	})

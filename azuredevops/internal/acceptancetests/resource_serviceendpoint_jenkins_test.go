@@ -113,7 +113,7 @@ func TestAccServiceEndpointJenkins_RequiresImportErrorStepUsernamePassword(t *te
 			},
 			{
 				Config:      hclSvcEndpointJenkinsResourceRequiresImportUsernamePassword(serviceEndpointName, t.Name()),
-				ExpectError: testutils.RequiresImportError(serviceEndpointName),
+				ExpectError: svcEndpoint26RequiresImportError(serviceEndpointName),
 			},
 		},
 	})

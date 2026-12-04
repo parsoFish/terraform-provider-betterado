@@ -117,7 +117,7 @@ func TestAccServiceEndpointGitLab_requiresImportErrorStep(t *testing.T) {
 			},
 			{
 				Config:      hclSvcEndpointGitLabResourceRequiresImport(serviceEndpointName),
-				ExpectError: testutils.RequiresImportError(serviceEndpointName),
+				ExpectError: svcEndpoint26RequiresImportError(serviceEndpointName),
 			},
 		},
 	})
