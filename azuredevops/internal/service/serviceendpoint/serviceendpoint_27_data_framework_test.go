@@ -83,7 +83,7 @@ func se27DataCases() []se27DataCase {
 			},
 			wantType: "workloadidentityuser", includeFailed: true, endpoint: byName["azuredevops_workload_identity"].response,
 			wantValues: map[string]string{
-				"service_endpoint_id": importTestEndpointID.String(), "url": "https://vssps.example.com/org", "object_id": "obj-1",
+				"service_endpoint_id": importTestEndpointID.String(), "url": "https://dev.azure.com/", "object_id": "obj-1",
 				"subject_descriptor": "aad.xyz", "subscription_id": "sub-id", "subscription_name": "sub-name",
 				"service_principal_id": "44444444-4444-4444-4444-444444444444", "tenant_id": "55555555-5555-5555-5555-555555555555",
 				"workload_identity_federation_service_principal_type": "Application", "managed_identity_resource_id": "/subscriptions/x/mi",

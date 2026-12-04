@@ -268,18 +268,18 @@ func se27Cases() []se27Case {
 			},
 			plan: map[string]any{
 				"id": se27Unknown{}, "project_id": se27ProjectID, "service_endpoint_name": "ep-name", "description": "ep description",
-				"url": se27Unknown{}, "object_id": "obj-1", "subject_descriptor": se27Unknown{}, "subscription_id": se27Unknown{}, "subscription_name": se27Unknown{},
+				"url": "https://dev.azure.com/", "object_id": "obj-1", "subject_descriptor": se27Unknown{}, "subscription_id": se27Unknown{}, "subscription_name": se27Unknown{},
 				"service_principal_id": "44444444-4444-4444-4444-444444444444", "tenant_id": "55555555-5555-5555-5555-555555555555",
 				"is_draft": se27Unknown{}, "workload_identity_federation_service_principal_type": se27Unknown{}, "managed_identity_resource_id": se27Unknown{},
 				"is_auto_fic_creation_failed": se27Unknown{}, "federated_credential_draft_state": se27Unknown{},
 				"workload_identity_federation_subject": se27Unknown{}, "workload_identity_federation_issuer": se27Unknown{},
 				"workload_identity_federation_issuer_type": se27Unknown{}, "authorization": se27Unknown{},
 			},
-			wantType: "workloadidentityuser", wantURL: "", wantScheme: "WorkloadIdentityFederation",
+			wantType: "workloadidentityuser", wantURL: "https://dev.azure.com/", wantScheme: "WorkloadIdentityFederation",
 			wantParams: map[string]string{"serviceprincipalid": "44444444-4444-4444-4444-444444444444", "tenantid": "55555555-5555-5555-5555-555555555555"},
 			wantData:   map[string]string{"objectId": "obj-1"},
 			response: func() *serviceendpoint.ServiceEndpoint {
-				return se27Response("workloadidentityuser", "WorkloadIdentityFederation", "https://vssps.example.com/org",
+				return se27Response("workloadidentityuser", "WorkloadIdentityFederation", "https://dev.azure.com/",
 					map[string]string{
 						"objectId": "obj-1", "subjectDescriptor": "aad.xyz", "subscriptionId": "sub-id", "subscriptionName": "sub-name",
 						"isDraft": "True", "isAutoFICCreationFailed": "False", "workloadIdentityFederationServicePrincipalType": "Application",
@@ -292,7 +292,7 @@ func se27Cases() []se27Case {
 					})
 			},
 			wantState: map[string]string{
-				"id": importTestEndpointID.String(), "url": "https://vssps.example.com/org", "object_id": "obj-1", "subject_descriptor": "aad.xyz",
+				"id": importTestEndpointID.String(), "url": "https://dev.azure.com/", "object_id": "obj-1", "subject_descriptor": "aad.xyz",
 				"subscription_id": "sub-id", "subscription_name": "sub-name", "workload_identity_federation_service_principal_type": "Application",
 				"managed_identity_resource_id": "/subscriptions/x/mi", "federated_credential_draft_state": "actionRequired",
 				"workload_identity_federation_subject": "sc://org/project/ep", "workload_identity_federation_issuer": "https://vstoken.example.com/org",

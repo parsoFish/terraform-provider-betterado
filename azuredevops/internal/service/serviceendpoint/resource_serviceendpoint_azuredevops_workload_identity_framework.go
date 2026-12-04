@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -29,6 +30,8 @@ const (
 	// betterado_serviceendpoint_azuredevops sends).
 	serviceEndpointWorkloadIdentityType   = "workloadidentityuser"
 	serviceEndpointWorkloadIdentityScheme = "WorkloadIdentityFederation"
+	// serviceEndpointWorkloadIdentityDefaultURL is the server URL the endpoint type defaults to.
+	serviceEndpointWorkloadIdentityDefaultURL = "https://dev.azure.com/"
 
 	serviceEndpointWorkloadIdentityDataObjectID          = "objectId"
 	serviceEndpointWorkloadIdentityDataSubjectDescriptor = "subjectDescriptor"
@@ -125,10 +128,13 @@ func (r *ServiceEndpointAzureDevOpsWorkloadIdentityResource) Schema(_ context.Co
 			"service_endpoint_name": se27NameAttribute(),
 			"description":           se27DescriptionAttribute(),
 			"url": schema.StringAttribute{
-				Optional:      true,
-				Computed:      true,
-				Description:   "The URL of the endpoint. The service fills it in when it is not set.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(serviceEndpointWorkloadIdentityDefaultURL),
+				Description: "The URL of the Azure DevOps server. Defaults to " + serviceEndpointWorkloadIdentityDefaultURL + ".",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(se27HTTPURLRegexp, "must be an http or https URL"),
+				},
 			},
 			"object_id": schema.StringAttribute{
 				Required:      true,
@@ -234,11 +240,6 @@ func serviceEndpointWorkloadIdentityOps() se27Ops[serviceEndpointWorkloadIdentit
 		FromWrite: func(plan serviceEndpointWorkloadIdentityModel, written *serviceendpoint.ServiceEndpoint) (serviceEndpointWorkloadIdentityModel, error) {
 			state := plan
 			// Writable values the plan holds stand; an unknown takes the response's value.
-			url := ""
-			if written.Url != nil {
-				url = *written.Url
-			}
-			state.URL = se27FillUnknown(plan.URL, url, written.Url != nil)
 			v, ok := se27ResponseData(written, serviceEndpointWorkloadIdentityDataSubjectDescriptor)
 			state.SubjectDescriptor = se27FillUnknown(plan.SubjectDescriptor, v, ok)
 			v, ok = se27ResponseData(written, serviceEndpointWorkloadIdentityDataSubscriptionID)
