@@ -189,7 +189,7 @@ func TestPoolProbeConcurrent_aBrokenTrialReleasesTheMutex(t *testing.T) {
 	api.restoreErr[fixtures[0].ID] = errors.New("restore refused")
 	cfg := poolConcurrentConfig(t.Logf)
 	for _, condition := range []string{poolProbeCondRestore, poolProbeCondWhole} {
-		lock := newPoolLock("")
+		lock := newPoolLock()
 		out := poolProbeConcurrentTrial(context.Background(), api, cfg, lock, condition, 1, fixtures[0])
 		if !strings.Contains(out.SetupErr, "restore refused") {
 			t.Errorf("condition %s setup error = %q, want the restore error", condition, out.SetupErr)
@@ -204,7 +204,7 @@ func TestPoolProbeConcurrent_waitingForTheMutexRespectsTheContext(t *testing.T) 
 	fixture := poolConcurrentFixtures(1)[0]
 	api := newPoolFakeAPI(fixture)
 	cfg := poolConcurrentConfig(t.Logf)
-	lock := newPoolLock("")
+	lock := newPoolLock()
 	release, err := lock.Acquire(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -215,7 +215,7 @@ func TestPoolProbeConcurrent_waitingForTheMutexRespectsTheContext(t *testing.T) 
 
 	out := poolProbeConcurrentTrial(ctx, api, cfg, lock, poolProbeCondWhole, 1, fixture)
 
-	if !strings.Contains(out.SetupErr, "pool lock") {
+	if !strings.Contains(out.SetupErr, "probe lock") {
 		t.Errorf("setup error = %q, want the wait for the lock reported", out.SetupErr)
 	}
 	if api.callLog() != "" {
@@ -227,7 +227,7 @@ func TestPoolProbeConcurrent_refusesAProjectThatIsNotAFixture(t *testing.T) {
 	for _, name := range []string{"Fabrikam", "Contoso Web", "AdventureWorks", "acctest-test-acc-abcdefghij"} {
 		project := poolTestProject(name)
 		api := newPoolFakeAPI(project)
-		out := poolProbeConcurrentTrial(context.Background(), api, poolConcurrentConfig(t.Logf), newPoolLock(""), poolProbeCondNone, 1, project)
+		out := poolProbeConcurrentTrial(context.Background(), api, poolConcurrentConfig(t.Logf), newPoolLock(), poolProbeCondNone, 1, project)
 		if out.SetupErr == "" || api.callLog() != "" {
 			t.Errorf("%s: outcome %+v, calls %q; want a refusal and no call at all", name, out, api.callLog())
 		}

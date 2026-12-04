@@ -3,7 +3,6 @@ package testutils
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -83,19 +82,20 @@ func TestProjectPoolEnabled(t *testing.T) {
 
 // poolFakeAPI is an in-memory poolAPI.
 type poolFakeAPI struct {
-	mu          sync.Mutex
-	deleted     []poolProject
-	listErr     error
-	restoreErr  map[uuid.UUID]error  // restore calls that fail
-	takenBy     map[uuid.UUID]string // a project another process renamed first
-	live        map[uuid.UUID]*poolProjectInfo
-	teams       map[uuid.UUID][]poolTeam
-	brokenTeam  map[uuid.UUID]bool // RenameTeam always answers "does not exist" for these
-	renameFails int                // RenameTeam answers "does not exist" this many times first
-	hideDefault bool               // Get does not report the default team of a restored project
-	restoreLog  []uuid.UUID
-	renames     []string
-	softDeleted []uuid.UUID
+	mu           sync.Mutex
+	deleted      []poolProject
+	listErr      error
+	restoreErr   map[uuid.UUID]error  // restore calls that fail
+	takenBy      map[uuid.UUID]string // a project another process renamed first
+	live         map[uuid.UUID]*poolProjectInfo
+	teams        map[uuid.UUID][]poolTeam
+	brokenTeam   map[uuid.UUID]bool // RenameTeam always answers "does not exist" for these
+	renameFails  int                // RenameTeam answers "does not exist" this many times first
+	hideDefault  bool               // Get does not report the default team of a restored project
+	restoreDelay time.Duration      // every restore call takes this long
+	restoreLog   []uuid.UUID
+	renames      []string
+	softDeleted  []uuid.UUID
 	// defaultDelay is the number of Get calls a restored project answers without its
 	// default team before it reports it; hideDefault never reports it.
 	defaultDelay   int
@@ -107,7 +107,10 @@ type poolFakeAPI struct {
 	lagLeft          map[uuid.UUID]int
 	getCalls         map[uuid.UUID]int
 	projectRenameErr map[uuid.UUID]error
-	calls            []string // every mutating call, in order
+	// projectRenameFails is the number of RenameProject calls that answer with the
+	// restore-still-at-work error before one succeeds.
+	projectRenameFails int
+	calls              []string // every mutating call, in order
 }
 
 func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
@@ -147,6 +150,7 @@ func (f *poolFakeAPI) Restore(_ context.Context, id uuid.UUID, name string) erro
 
 // RestoreOnly restores under the name the project was deleted with.
 func (f *poolFakeAPI) RestoreOnly(_ context.Context, id uuid.UUID) error {
+	time.Sleep(f.restoreDelay)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "restore-only")
@@ -165,6 +169,10 @@ func (f *poolFakeAPI) RenameProject(_ context.Context, id uuid.UUID, name string
 	f.calls = append(f.calls, "rename-project")
 	if err := f.projectRenameErr[id]; err != nil {
 		return err
+	}
+	if f.projectRenameFails > 0 {
+		f.projectRenameFails--
+		return errors.New("VS402392: Project operation may not be performed due to ongoing work for the team project")
 	}
 	if info, ok := f.live[id]; ok {
 		f.lagOldName[id], f.lagLeft[id] = info.Name, f.renameLag
@@ -253,7 +261,7 @@ func (f *poolFakeAPI) SoftDelete(_ context.Context, id uuid.UUID) error {
 
 func poolTestOptions() poolOptions {
 	return poolOptions{
-		MaxAttempts:  4,
+		Budget:       time.Minute,
 		RestoreWait:  40 * time.Millisecond,
 		TeamWait:     40 * time.Millisecond,
 		DeleteWait:   40 * time.Millisecond,
@@ -359,29 +367,53 @@ func TestPoolAcquire_movesOnWhenAnotherProcessTookTheCandidate(t *testing.T) {
 	}
 }
 
-func TestPoolAcquire_failsClearlyAfterTheBoundedAttempts(t *testing.T) {
-	var deleted []poolProject
+func TestPoolAcquire_failsClearlyOnceTheBudgetIsSpent(t *testing.T) {
 	api := newPoolFakeAPI()
-	for i := 0; i < 10; i++ {
-		p := poolTestProject(fmt.Sprintf("test-acc-%010d", i))
-		deleted = append(deleted, p)
+	api.deleted = poolConcurrentFixtures(200)
+	for _, p := range api.deleted {
 		api.restoreErr[p.ID] = errors.New("restore refused")
 	}
-	api.deleted = deleted
+	api.restoreDelay = 5 * time.Millisecond
 
 	opts := poolTestOptions()
-	opts.MaxAttempts = 3
+	opts.Budget = 60 * time.Millisecond
 	_, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, opts)
 	if err == nil {
 		t.Fatal("acquire succeeded although every restore failed")
 	}
-	for _, want := range []string{"after 3 attempt(s)", "restore refused", `"test-acc-new0123456"`} {
+	for _, want := range []string{"attempt(s)", "budget 60ms", "restore refused", `"test-acc-new0123456"`, "200 candidate(s)"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not contain %q", err, want)
 		}
 	}
-	if len(api.restoreLog) != 3 {
-		t.Fatalf("restore calls = %d, want the bound of 3", len(api.restoreLog))
+	if n := len(api.restoreLog); n < 2 || n >= 200 {
+		t.Fatalf("restore calls = %d, want several (the old bound of 6 no longer applies) but stopped by the budget, not by running out of candidates", n)
+	}
+}
+
+// A run of candidates that cannot be restored (another process holds them) costs time,
+// not the test: more than the old 6 candidates are tried while the budget lasts.
+func TestPoolAcquire_triesMoreThanSixCandidatesWithinTheBudget(t *testing.T) {
+	api := newPoolFakeAPI(poolConcurrentFixtures(10)...)
+	for _, p := range api.deleted[:9] {
+		api.restoreErr[p.ID] = errors.New("TF200019: the project already exists")
+	}
+
+	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
+	if err != nil || got.ID != api.deleted[9].ID {
+		t.Fatalf("acquire = %+v, %v; want the tenth candidate", got, err)
+	}
+	if len(api.restoreLog) != 10 {
+		t.Fatalf("restore calls = %d, want 10", len(api.restoreLog))
+	}
+}
+
+func TestPoolAcquire_theFirstCandidateIsTriedWhateverTheBudget(t *testing.T) {
+	api := newPoolFakeAPI(poolTestProject("test-acc-aaaaaaaaaa"))
+	opts := poolTestOptions()
+	opts.Budget = 0
+	if _, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, opts); err != nil {
+		t.Fatalf("acquire with no budget: %v", err)
 	}
 }
 
@@ -444,27 +476,64 @@ func TestPoolAcquire_waitsForTheDefaultTeamBeforeRenamingTheProject(t *testing.T
 	}
 }
 
-func TestPoolAcquire_putsBackAProjectThatReportsNoDefaultTeamAndMovesOn(t *testing.T) {
-	broken, good := poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb")
-	api := newPoolFakeAPI(broken, good)
-	api.hideDefaultFor[broken.ID] = true
+// Under load most restored projects never report a default team (37 of 48 in the
+// concurrent probe) and their default team renames all the same: such a project is used.
+func TestPoolAcquire_goesOnWithAProjectThatReportsNoDefaultTeam(t *testing.T) {
+	quiet, good := poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb")
+	api := newPoolFakeAPI(quiet, good)
+	api.hideDefaultFor[quiet.ID] = true
+	opts := poolTestOptions()
+	opts.DefaultTeamWait = 5 * time.Millisecond
 
-	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
-	if err != nil || got.ID != good.ID {
-		t.Fatalf("acquire = %+v, %v; want the project that reports its default team", got, err)
+	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, opts)
+	if err != nil || got.ID != quiet.ID {
+		t.Fatalf("acquire = %+v, %v; want the first candidate although it reports no default team", got, err)
 	}
-	if len(api.softDeleted) != 1 || api.softDeleted[0] != broken.ID {
-		t.Fatalf("soft deletes = %v, want the project without a default team put back", api.softDeleted)
+	if len(api.softDeleted) != 0 {
+		t.Fatalf("soft deletes = %v, want none", api.softDeleted)
 	}
-	if info := api.live[broken.ID]; info != nil {
-		t.Fatalf("the unusable project is still live: %+v", info)
+	if info := api.live[quiet.ID]; info == nil || info.Name != "test-acc-new0123456" {
+		t.Fatalf("live project = %+v, want it renamed", info)
 	}
+	// its default team is then found by its old name in the team list
+	info, _ := api.Get(context.Background(), got.ID) //nolint:errcheck // the fake never fails
+	if err := poolRenameDefaultTeam(context.Background(), api, got, info, poolTestOptions()); err != nil {
+		t.Fatalf("renaming the default team of a project that reported none: %v", err)
+	}
+}
 
-	only := newPoolFakeAPI(broken)
-	only.hideDefaultFor[broken.ID] = true
-	_, err = poolAcquire(context.Background(), only, "test-acc-new0123456", nil, poolTestOptions())
-	if err == nil || !strings.Contains(err.Error(), "default team") {
-		t.Fatalf("error = %v, want it to say the default team was never reported", err)
+func TestPoolAcquire_aContextThatEndsDuringTheDefaultTeamWaitPutsTheProjectBack(t *testing.T) {
+	fixture := poolTestProject("test-acc-aaaaaaaaaa")
+	api := newPoolFakeAPI(fixture)
+	api.hideDefaultFor[fixture.ID] = true
+	opts := poolTestOptions()
+	opts.DefaultTeamWait = time.Minute
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+
+	if _, err := poolAcquire(ctx, api, "test-acc-new0123456", nil, opts); err == nil {
+		t.Fatal("acquire succeeded although its context ended")
+	}
+	if len(api.softDeleted) != 1 || api.softDeleted[0] != fixture.ID || len(api.live) != 0 {
+		t.Fatalf("soft deletes = %v, live = %v; want the restored project put back", api.softDeleted, api.live)
+	}
+}
+
+// Right after a restore the rename can be refused for a while ("ongoing work for the
+// team project", seen in the concurrent probe): the rename is retried, not given up.
+func TestPoolAcquire_retriesTheProjectRenameWhileTheRestoreIsAtWork(t *testing.T) {
+	fixture := poolTestProject("test-acc-aaaaaaaaaa")
+	api := newPoolFakeAPI(fixture)
+	api.projectRenameFails = 5
+	opts := poolTestOptions()
+	opts.RenameWait = time.Second
+
+	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, opts)
+	if err != nil || got.ID != fixture.ID {
+		t.Fatalf("acquire = %+v, %v; want the project once the rename was accepted", got, err)
+	}
+	if len(api.softDeleted) != 0 {
+		t.Fatalf("soft deletes = %v, want none", api.softDeleted)
 	}
 }
 

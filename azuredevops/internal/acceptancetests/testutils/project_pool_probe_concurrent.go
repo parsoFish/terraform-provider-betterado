@@ -154,7 +154,7 @@ func poolProbeSeconds(d time.Duration) string {
 
 // poolProbeConcurrentCondition runs workers x trials trials of one condition at the same time.
 func poolProbeConcurrentCondition(ctx context.Context, api poolAPI, cfg poolProbeConfig, condition string, picker *poolProbePicker, workers, trials int, deadline time.Time) []poolConcurrentOutcome {
-	lock := newPoolLock("")
+	lock := newPoolLock()
 	var mu sync.Mutex
 	var outcomes []poolConcurrentOutcome
 	var wg sync.WaitGroup

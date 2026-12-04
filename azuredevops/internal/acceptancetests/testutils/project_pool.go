@@ -56,19 +56,28 @@ const ProjectPoolEnvVar = "AZDO_TEST_PROJECT_POOL"
 const PoolSkipMessage = "org project cap: needs a free project slot"
 
 const (
-	poolProjectTypeName    = "betterado_project"
-	poolDefaultTeamSuffix  = " Team"
-	poolWellFormedState    = "wellFormed"
-	poolMaxRestoreAttempts = 6
-	poolMaxServeAttempts   = 12
-	poolRestoreWait        = 90 * time.Second
-	poolTeamRenameWait     = 20 * time.Second
-	poolSoftDeleteWait     = 90 * time.Second
-	poolPollInterval       = 2 * time.Second
+	poolProjectTypeName   = "betterado_project"
+	poolDefaultTeamSuffix = " Team"
+	poolWellFormedState   = "wellFormed"
+	poolMaxServeAttempts  = 12
+	// poolAcquireBudget bounds how long poolAcquire keeps starting new candidates: a run
+	// of candidates that report no default team (another process is restoring at the
+	// same time) costs time instead of failing the test.
+	poolAcquireBudget  = 5 * time.Minute
+	poolRestoreWait    = 90 * time.Second
+	poolTeamRenameWait = 20 * time.Second
+	poolSoftDeleteWait = 90 * time.Second
+	poolPollInterval   = 2 * time.Second
 	// poolDefaultTeamWait: a restored project that reports a default team does so
-	// within seconds (7 s at most in 22 of 24 probe trials); one that has not after
-	// this is unusable.
+	// within seconds (7 s at most in every trial of the concurrent probe), but most of
+	// them do not report one at all under load (37 of 48) and their default team renames
+	// fine all the same (35 of 37). The wait is only a pause for the restore to settle:
+	// the project is used when it ends, reported or not.
 	poolDefaultTeamWait = 20 * time.Second
+	// poolProjectRenameWait bounds the retries of the project rename: right after a
+	// restore the service answers "does not exist" or "ongoing work for the team
+	// project" for a while.
+	poolProjectRenameWait = 60 * time.Second
 )
 
 // poolFixtureNameRE is the sweeper's own fixture pattern: only a deleted project
@@ -149,13 +158,17 @@ type poolAPI interface {
 
 // poolOptions bound the pool's work; the tests shrink them.
 type poolOptions struct {
-	MaxAttempts  int
+	// Budget is how long poolAcquire may keep starting new candidates; an attempt in
+	// flight when it is spent finishes. The first candidate is always tried.
+	Budget       time.Duration
 	RestoreWait  time.Duration
 	TeamWait     time.Duration
 	DeleteWait   time.Duration
 	PollInterval time.Duration
 	// DefaultTeamWait bounds the wait for a restored project to report its default team.
 	DefaultTeamWait time.Duration
+	// RenameWait bounds the retries of the project rename.
+	RenameWait time.Duration
 	// Intn picks a random index in [0, n).
 	Intn func(n int) int
 	// Preferred holds ids to try before any other candidate (the fixtures served
@@ -165,7 +178,7 @@ type poolOptions struct {
 
 func defaultPoolOptions() poolOptions {
 	return poolOptions{
-		MaxAttempts:     poolMaxRestoreAttempts,
+		Budget:          poolAcquireBudget,
 		RestoreWait:     poolRestoreWait,
 		TeamWait:        poolTeamRenameWait,
 		DeleteWait:      poolSoftDeleteWait,
@@ -293,7 +306,7 @@ func poolSleep(ctx context.Context, d time.Duration) error {
 // poolAcquire restores a random fixture-named deleted project under name and waits
 // until the service shows it wellFormed under that name. A failed restore call, or a
 // candidate another process took first, moves on to another candidate, up to
-// opts.MaxAttempts; the error after that says why every attempt failed. Candidates in
+// opts.Budget; the error after that says why every attempt failed. Candidates in
 // exclude are never chosen; those in opts.Preferred are tried first.
 func poolAcquire(ctx context.Context, api poolAPI, name string, exclude map[uuid.UUID]struct{}, opts poolOptions) (poolProject, error) {
 	if name == "" {
@@ -310,9 +323,14 @@ func poolAcquire(ctx context.Context, api poolAPI, name string, exclude map[uuid
 
 	tried := map[uuid.UUID]struct{}{}
 	var failures []error
-	for attempt := 0; attempt < opts.MaxAttempts; attempt++ {
+	started := time.Now()
+	deadline := started.Add(opts.Budget)
+	for attempt := 0; ; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return poolProject{}, fmt.Errorf("project pool: %w", err)
+		}
+		if attempt > 0 && !time.Now().Before(deadline) {
+			break
 		}
 		pick, ok := poolPickPreferred(candidates, tried, opts.Preferred, opts.Intn)
 		if !ok {
@@ -332,17 +350,19 @@ func poolAcquire(ctx context.Context, api poolAPI, name string, exclude map[uuid
 		log.Printf("[pool] restored %s (was %s) as %s", restored.ID, pick.Name, name)
 		return restored, nil
 	}
-	return poolProject{}, fmt.Errorf("project pool: no project could be restored as %q after %d attempt(s) (%d candidate(s)): %w",
-		name, len(tried), len(candidates), errors.Join(failures...))
+	return poolProject{}, fmt.Errorf("project pool: no project could be restored as %q after %d attempt(s) in %s (%d candidate(s), budget %s): %w",
+		name, len(tried), time.Since(started).Round(time.Second), len(candidates), opts.Budget, errors.Join(failures...))
 }
 
 // poolRestoreOne restores one candidate in two steps and brings it to name: restore it
-// under the name it was deleted with, wait until it is wellFormed and reports its
-// default team, then rename the project. Restoring and renaming in one call leaves the
-// project without a usable default team in about 5 of 8 cases (TestAccProjectPoolProbe:
-// 3 of 8 renames of the default team succeeded, against 7 of 8 in two steps). A project
+// under the name it was deleted with, wait until it is wellFormed, give it a moment to
+// report its default team, then rename the project (retrying while the service says the
+// restore is still at work). Restoring and renaming in one call leaves the project
+// without a usable default team in about 5 of 8 cases (TestAccProjectPoolProbe: 3 of 8
+// renames of the default team succeeded, against 7 of 8 in two steps). A project
 // restored here that cannot be brought to name is soft-deleted again; one another
-// process took is left alone.
+// process took is left alone. Whether the default team can be renamed is decided
+// afterwards by poolRenameDefaultTeam, which finds the team by id or by its old name.
 func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name string, opts poolOptions) (poolProject, error) {
 	if err := api.RestoreOnly(ctx, pick.ID); err != nil {
 		return poolProject{}, fmt.Errorf("restore call: %w", err)
@@ -351,9 +371,12 @@ func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name str
 		return poolProject{}, err
 	}
 	if err := poolWaitDefaultTeam(ctx, api, pick.ID, opts); err != nil {
-		return poolProject{}, poolPutBack(api, pick.ID, opts, err)
+		if ctx.Err() != nil {
+			return poolProject{}, poolPutBack(api, pick.ID, opts, err)
+		}
+		log.Printf("[pool] %s: %v; going on without it", pick.ID, err)
 	}
-	if err := api.RenameProject(ctx, pick.ID, name); err != nil {
+	if err := poolRenameProject(ctx, api, pick.ID, name, opts); err != nil {
 		return poolProject{}, poolPutBack(api, pick.ID, opts, fmt.Errorf("renaming the project: %w", err))
 	}
 	if _, err := poolWaitWellFormedAs(ctx, api, pick.ID, name, pick.Name, opts); err != nil {
@@ -363,6 +386,25 @@ func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name str
 		return poolProject{}, poolPutBack(api, pick.ID, opts, err)
 	}
 	return poolProject{ID: pick.ID, Name: name, Was: pick.Name}, nil
+}
+
+// poolRenameProject renames the project, retrying every error for opts.RenameWait: a
+// project that was just restored answers "does not exist" (VS800075) or "ongoing work
+// for the team project" (VS402392) until the restore has finished.
+func poolRenameProject(ctx context.Context, api poolAPI, id uuid.UUID, name string, opts poolOptions) error {
+	deadline := time.Now().Add(opts.RenameWait)
+	for {
+		err := api.RenameProject(ctx, id, name)
+		if err == nil {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("not renamed within %s: last error: %w", opts.RenameWait, err)
+		}
+		if sleepErr := poolSleep(ctx, opts.PollInterval); sleepErr != nil {
+			return errors.Join(err, sleepErr)
+		}
+	}
 }
 
 // poolPutBack soft-deletes a project the pool restored and cannot use, and returns
@@ -376,8 +418,10 @@ func poolPutBack(api poolAPI, id uuid.UUID, opts poolOptions, cause error) error
 	return cause
 }
 
-// poolWaitDefaultTeam polls until the project reports a default team. A restored
-// project that never does cannot have its default team renamed.
+// poolWaitDefaultTeam polls until the project reports a default team or
+// opts.DefaultTeamWait passes. Not reporting one is not a failure of the project (see
+// poolDefaultTeamWait): the error says so, and only a context that ended stops the
+// restore.
 func poolWaitDefaultTeam(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) error {
 	deadline := time.Now().Add(opts.DefaultTeamWait)
 	var lastErr error

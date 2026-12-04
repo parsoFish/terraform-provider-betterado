@@ -3,8 +3,6 @@ package testutils
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -45,7 +43,7 @@ func poolLockExpectDone(t *testing.T, done <-chan error, what string) error {
 }
 
 func TestPoolLock_inProcessHoldersTakeTurns(t *testing.T) {
-	l := newPoolLock("")
+	l := newPoolLock()
 	release, err := l.Acquire(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +59,7 @@ func TestPoolLock_inProcessHoldersTakeTurns(t *testing.T) {
 }
 
 func TestPoolLock_waitingRespectsTheContext(t *testing.T) {
-	l := newPoolLock("")
+	l := newPoolLock()
 	release, err := l.Acquire(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +81,7 @@ func TestPoolLock_waitingRespectsTheContext(t *testing.T) {
 }
 
 func TestPoolLock_aDoneContextNeverTakesAFreeLock(t *testing.T) {
-	l := newPoolLock("")
+	l := newPoolLock()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for i := 0; i < 50; i++ {
@@ -97,7 +95,7 @@ func TestPoolLock_aDoneContextNeverTakesAFreeLock(t *testing.T) {
 }
 
 func TestPoolLock_releaseIsIdempotentAndNeverReleasesAnotherHolder(t *testing.T) {
-	l := newPoolLock("")
+	l := newPoolLock()
 	first, err := l.Acquire(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -119,41 +117,4 @@ func TestPoolLock_aNilLockTakesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	release()
-}
-
-func TestPoolLockFromEnv_unsetIsInProcessOnly(t *testing.T) {
-	t.Setenv(PoolLockEnvVar, "")
-	l := poolLockFromEnv()
-	if l.path != "" {
-		t.Fatalf("path = %q, want none when %s is unset", l.path, PoolLockEnvVar)
-	}
-	release, err := l.Acquire(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// every poolLockFromEnv shares the process mutex
-	poolLockExpectBlocked(t, poolLockAcquireAsync(context.Background(), poolLockFromEnv()), "another env lock")
-	release()
-}
-
-func TestPoolLockFromEnv_readsThePath(t *testing.T) {
-	want := filepath.Join(t.TempDir(), "pool.lock")
-	t.Setenv(PoolLockEnvVar, want)
-	if got := poolLockFromEnv().path; got != want {
-		t.Fatalf("path = %q, want %q", got, want)
-	}
-}
-
-func TestPoolLock_unsetCreatesNoFile(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-	release, err := newPoolLock("").Acquire(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	release()
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 0 {
-		t.Fatalf("directory = %v (err %v), want no file written", entries, err)
-	}
 }
