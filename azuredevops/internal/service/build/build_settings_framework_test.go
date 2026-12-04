@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/stretchr/testify/assert"
@@ -86,8 +87,16 @@ func build04FastSettingsPolling(t *testing.T) {
 
 func TestBuildSettings_Schemas(t *testing.T) {
 	s := build04ResourceSchema(t, NewBuildSettingsResource())
-	assert.True(t, s.Attributes["project_id"].IsOptional())
-	assert.False(t, s.Attributes["project_id"].IsComputed())
+	assert.True(t, s.Attributes["project_id"].IsRequired())
+	policy, ok := s.Attributes["default_retention_policy"].(schema.SingleNestedAttribute)
+	require.True(t, ok)
+	for _, name := range []string{"days_to_keep", "minimum_to_keep"} {
+		assert.True(t, policy.Attributes[name].IsOptional(), name)
+	}
+	for _, name := range []string{"branches", "artifacts", "artifact_types_to_delete", "delete_build_record", "delete_test_results"} {
+		assert.False(t, policy.Attributes[name].IsOptional(), name+" is read-only: the service ignores a write")
+		assert.True(t, policy.Attributes[name].IsComputed(), name)
+	}
 	for _, name := range []string{"days_to_keep_deleted_builds_before_destroy", "default_retention_policy", "maximum_retention_policy"} {
 		a := s.Attributes[name]
 		require.NotNil(t, a, name)
@@ -108,7 +117,8 @@ func TestBuildSettingsMerge_KeepsWhatThePlanLeavesUnset(t *testing.T) {
 	require.False(t, diags.HasError(), "%v", diags)
 	assert.Equal(t, 15, *merged.DefaultRetentionPolicy.DaysToKeep, "the planned value is sent")
 	assert.Equal(t, 1, *merged.DefaultRetentionPolicy.MinimumToKeep, "an unset value keeps the current one")
-	assert.Equal(t, []string{"+refs/heads/*"}, *merged.DefaultRetentionPolicy.Branches)
+	assert.Equal(t, []string{"+refs/heads/*"}, *merged.DefaultRetentionPolicy.Branches, "the read-only values are sent as they are")
+	assert.True(t, *merged.DefaultRetentionPolicy.DeleteBuildRecord)
 	assert.Equal(t, 30, *merged.DaysToKeepDeletedBuildsBeforeDestroy)
 	assert.Equal(t, 30, *merged.MaximumRetentionPolicy.DaysToKeep)
 	assert.Equal(t, 10, *current.DefaultRetentionPolicy.DaysToKeep, "the current settings are not modified")
@@ -121,11 +131,14 @@ func TestBuildSettingsShows(t *testing.T) {
 	assert.False(t, buildSettingsShows(want, nil))
 	assert.True(t, buildSettingsShows(&build.BuildSettings{}, build04Settings(10, 30)), "no value set is trivially shown")
 
-	reordered := build04Settings(15, 30)
-	reordered.DefaultRetentionPolicy.ArtifactTypesToDelete = build04Strings("SymbolStore", "FilePath")
-	assert.True(t, buildSettingsShows(want, reordered), "string lists compare as sets")
-	reordered.DefaultRetentionPolicy.ArtifactTypesToDelete = build04Strings("SymbolStore")
-	assert.False(t, buildSettingsShows(want, reordered))
+	readOnlyDrift := build04Settings(15, 30)
+	readOnlyDrift.DefaultRetentionPolicy.Branches = build04Strings("+refs/heads/other")
+	readOnlyDrift.DefaultRetentionPolicy.DeleteBuildRecord = build04Bool(false)
+	assert.True(t, buildSettingsShows(want, readOnlyDrift), "the values the service ignores on write are not compared")
+
+	otherMax := build04Settings(15, 30)
+	otherMax.MaximumRetentionPolicy.MinimumToKeep = build04Int(11)
+	assert.False(t, buildSettingsShows(want, otherMax), "the maximum policy's writable values are compared")
 }
 
 func build04SettingsCreate(t *testing.T, env build04Env, plan buildSettingsModel) (*resource.CreateResponse, buildSettingsModel) {
@@ -362,4 +375,23 @@ func TestBuildSettingsDataSource_ReturnsAnAPIError(t *testing.T) {
 	}
 	resp := build04DataSourceRead(t, &BuildSettingsDataSource{client: env.client}, &cfg)
 	require.True(t, resp.Diagnostics.HasError())
+}
+
+func TestBuildSettingsDataSource_NoProjectReadsTheOrganisationSettings(t *testing.T) {
+	env := build04NewEnv(t)
+	env.mock.EXPECT().GetBuildSettings(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, args build.GetBuildSettingsArgs) (*build.BuildSettings, error) {
+			assert.Nil(t, args.Project)
+			return build04Settings(10, 30), nil
+		},
+	)
+	cfg := buildSettingsDataSourceModel{
+		ID: types.StringNull(), ProjectID: types.StringNull(), DaysToKeepDeletedBuildsBeforeDestroy: types.Int64Null(),
+		DefaultRetentionPolicy: types.ObjectNull(buildSettingsPolicyAttrTypes), MaximumRetentionPolicy: types.ObjectNull(buildSettingsPolicyAttrTypes),
+	}
+	resp := build04DataSourceRead(t, &BuildSettingsDataSource{client: env.client}, &cfg)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var got buildSettingsDataSourceModel
+	require.False(t, resp.State.Get(context.Background(), &got).HasError())
+	assert.Equal(t, buildSettingsOrganizationID, got.ID.ValueString())
 }

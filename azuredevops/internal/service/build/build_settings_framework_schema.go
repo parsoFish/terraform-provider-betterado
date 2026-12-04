@@ -2,8 +2,6 @@ package build
 
 import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	dsschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -35,22 +33,19 @@ func buildSettingsResourcePolicyAttribute(description string) schema.SingleNeste
 		PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 		Attributes: map[string]schema.Attribute{
 			"branches": schema.SetAttribute{
-				Optional: true, Computed: true, ElementType: types.StringType,
-				Description:   buildSettingsPolicyDoc.branches,
+				Computed: true, ElementType: types.StringType,
+				Description:   buildSettingsPolicyDoc.branches + buildSettingsReadOnlyNote,
 				PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
-				Validators:    []validator.Set{setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))},
 			},
 			"artifacts": schema.SetAttribute{
-				Optional: true, Computed: true, ElementType: types.StringType,
-				Description:   buildSettingsPolicyDoc.artifacts,
+				Computed: true, ElementType: types.StringType,
+				Description:   buildSettingsPolicyDoc.artifacts + buildSettingsReadOnlyNote,
 				PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
-				Validators:    []validator.Set{setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))},
 			},
 			"artifact_types_to_delete": schema.SetAttribute{
-				Optional: true, Computed: true, ElementType: types.StringType,
-				Description:   buildSettingsPolicyDoc.artifactTypes,
+				Computed: true, ElementType: types.StringType,
+				Description:   buildSettingsPolicyDoc.artifactTypes + buildSettingsReadOnlyNote,
 				PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
-				Validators:    []validator.Set{setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1))},
 			},
 			"days_to_keep": schema.Int64Attribute{
 				Optional: true, Computed: true,
@@ -65,13 +60,13 @@ func buildSettingsResourcePolicyAttribute(description string) schema.SingleNeste
 				Validators:    []validator.Int64{int64validator.AtLeast(0)},
 			},
 			"delete_build_record": schema.BoolAttribute{
-				Optional: true, Computed: true,
-				Description:   buildSettingsPolicyDoc.deleteRecord,
+				Computed:      true,
+				Description:   buildSettingsPolicyDoc.deleteRecord + buildSettingsReadOnlyNote,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"delete_test_results": schema.BoolAttribute{
-				Optional: true, Computed: true,
-				Description:   buildSettingsPolicyDoc.deleteTests,
+				Computed:      true,
+				Description:   buildSettingsPolicyDoc.deleteTests + buildSettingsReadOnlyNote,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 		},
@@ -95,6 +90,7 @@ func buildSettingsDataSourcePolicyAttribute(description string) dsschema.SingleN
 }
 
 const (
+	buildSettingsReadOnlyNote    = " Read-only: the service accepts a change and ignores it."
 	buildSettingsDaysDescription = "The number of days a deleted build's record is kept before it is destroyed."
 	buildSettingsDefaultDoc      = "The default retention policy a pipeline starts with."
 	buildSettingsMaximumDoc      = "The maximum retention policy: the most a pipeline's own policy may keep."
@@ -103,7 +99,7 @@ const (
 func buildSettingsResourceIDAttribute() schema.StringAttribute {
 	return schema.StringAttribute{
 		Computed:      true,
-		Description:   "The ID of the project the settings are scoped to, or `organization` when no project is set.",
+		Description:   "The ID of the project the settings belong to.",
 		PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 	}
 }

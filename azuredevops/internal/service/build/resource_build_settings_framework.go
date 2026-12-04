@@ -63,13 +63,13 @@ func (r *BuildSettingsResource) Schema(_ context.Context, _ resource.SchemaReque
 	resp.Schema = schema.Schema{
 		Description: "Manages the build settings: the default and the maximum retention policy of builds and how long " +
 			"deleted builds are kept. The settings always exist, so creating the resource takes them over and destroying it " +
-			"puts back the values they had before. A value left unset is not managed. Without `project_id` the " +
-			"organisation-wide settings are managed.",
+			"puts back the values they had before. A value left unset is not managed. Only the day counts and minimums can be set: the service ignores a " +
+			"change to the branch filters, artifact lists and delete flags, so those are read-only.",
 		Attributes: map[string]schema.Attribute{
 			"id": buildSettingsResourceIDAttribute(),
 			"project_id": schema.StringAttribute{
-				Optional:      true,
-				Description:   "The ID or name of the project the settings are scoped to. Without it the organisation-wide settings are managed. Changing it replaces the resource.",
+				Required:      true,
+				Description:   "The ID or name of the project whose build settings are managed. Changing it replaces the resource.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
@@ -291,16 +291,13 @@ func (r *BuildSettingsResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 }
 
-// ImportState imports the settings by the project ID or name, or by `organization` for the
-// organisation-wide settings. The prior settings are not known for an import, so a later destroy
-// leaves the settings unchanged.
+// ImportState imports the settings of a project by the project ID or name. The prior settings are
+// not known for an import, so a later destroy leaves the settings unchanged.
 func (r *BuildSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if req.ID == "" {
-		resp.Diagnostics.AddError("Invalid import ID", "expected the project ID or name, or `organization`")
+		resp.Diagnostics.AddError("Invalid import ID", "expected the project ID or name")
 		return
 	}
-	if req.ID != buildSettingsOrganizationID {
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), req.ID)...)
-	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), req.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
 }

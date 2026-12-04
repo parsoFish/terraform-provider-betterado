@@ -2,8 +2,6 @@ package build
 
 import (
 	"context"
-	"fmt"
-	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -14,8 +12,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// buildSettingsOrganizationID is the ID of the resource that manages the organisation-wide settings
-// (no project_id): the API serves the settings with or without a project in the route.
+// buildSettingsOrganizationID is the ID of the data source that reads the organisation-wide
+// settings (no project_id): the API serves the settings with or without a project in the route.
 const buildSettingsOrganizationID = "organization"
 
 // buildSettingsModel is the tfsdk model of the betterado_build_settings resource.
@@ -125,8 +123,10 @@ func buildSettingsFlatten(ctx context.Context, settings *build.BuildSettings) (d
 	return days, def, maxi, diags
 }
 
-// buildSettingsPolicyOverlay returns current with every value the plan sets applied. Values the
-// plan leaves null or unknown keep the current setting, so a partial policy never resets the rest.
+// buildSettingsPolicyOverlay returns current with the writable values the plan sets applied. The
+// service honours only the retention day counts: the branch filters, artifact lists and delete
+// flags it accepts without error and ignores, so they are read-only here. Values the plan leaves
+// null or unknown keep the current setting, so a partial policy never resets the rest.
 // The inputs are not modified.
 func buildSettingsPolicyOverlay(ctx context.Context, current *build.RetentionPolicy, plan types.Object) (*build.RetentionPolicy, diag.Diagnostics) {
 	merged := buildSettingsCopyPolicy(current)
@@ -141,31 +141,11 @@ func buildSettingsPolicyOverlay(ctx context.Context, current *build.RetentionPol
 	if merged == nil {
 		merged = &build.RetentionPolicy{}
 	}
-	apply := func(set types.Set, target **[]string) {
-		if set.IsNull() || set.IsUnknown() {
-			return
-		}
-		var items []string
-		diags.Append(set.ElementsAs(ctx, &items, false)...)
-		if items == nil {
-			items = []string{}
-		}
-		*target = &items
-	}
-	apply(model.Branches, &merged.Branches)
-	apply(model.Artifacts, &merged.Artifacts)
-	apply(model.ArtifactTypesToDelete, &merged.ArtifactTypesToDelete)
 	if !model.DaysToKeep.IsNull() && !model.DaysToKeep.IsUnknown() {
 		merged.DaysToKeep = converter.Int(int(model.DaysToKeep.ValueInt64()))
 	}
 	if !model.MinimumToKeep.IsNull() && !model.MinimumToKeep.IsUnknown() {
 		merged.MinimumToKeep = converter.Int(int(model.MinimumToKeep.ValueInt64()))
-	}
-	if !model.DeleteBuildRecord.IsNull() && !model.DeleteBuildRecord.IsUnknown() {
-		merged.DeleteBuildRecord = converter.Bool(model.DeleteBuildRecord.ValueBool())
-	}
-	if !model.DeleteTestResults.IsNull() && !model.DeleteTestResults.IsUnknown() {
-		merged.DeleteTestResults = converter.Bool(model.DeleteTestResults.ValueBool())
 	}
 	return merged, diags
 }
@@ -220,8 +200,8 @@ func buildSettingsCopy(s *build.BuildSettings) *build.BuildSettings {
 	}
 }
 
-// buildSettingsShows reports whether got carries every value want sets. A value want leaves nil is
-// not compared, and string lists compare as sets.
+// buildSettingsShows reports whether got carries every writable value want sets. A value want
+// leaves nil is not compared.
 func buildSettingsShows(want, got *build.BuildSettings) bool {
 	if want == nil {
 		return true
@@ -244,34 +224,7 @@ func buildSettingsPolicyShows(want, got *build.RetentionPolicy) bool {
 	if got == nil {
 		return false
 	}
-	return buildSettingsStringSetShows(want.Branches, got.Branches) &&
-		buildSettingsStringSetShows(want.Artifacts, got.Artifacts) &&
-		buildSettingsStringSetShows(want.ArtifactTypesToDelete, got.ArtifactTypesToDelete) &&
-		buildSettingsIntShows(want.DaysToKeep, got.DaysToKeep) &&
-		buildSettingsIntShows(want.MinimumToKeep, got.MinimumToKeep) &&
-		buildSettingsBoolShows(want.DeleteBuildRecord, got.DeleteBuildRecord) &&
-		buildSettingsBoolShows(want.DeleteTestResults, got.DeleteTestResults)
+	return buildSettingsIntShows(want.DaysToKeep, got.DaysToKeep) && buildSettingsIntShows(want.MinimumToKeep, got.MinimumToKeep)
 }
 
 func buildSettingsIntShows(want, got *int) bool { return want == nil || (got != nil && *got == *want) }
-
-func buildSettingsBoolShows(want, got *bool) bool {
-	return want == nil || (got != nil && *got == *want)
-}
-
-func buildSettingsStringSetShows(want, got *[]string) bool {
-	if want == nil {
-		return true
-	}
-	var g []string
-	if got != nil {
-		g = *got
-	}
-	return fmt.Sprint(buildSettingsSorted(*want)) == fmt.Sprint(buildSettingsSorted(g))
-}
-
-func buildSettingsSorted(in []string) []string {
-	out := append([]string{}, in...)
-	sort.Strings(out)
-	return out
-}
