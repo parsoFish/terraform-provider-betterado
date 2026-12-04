@@ -51,6 +51,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphavatar"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphmembers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
@@ -94,6 +95,7 @@ type AggregatedClient struct {
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
 	OAuthConfigurationListClient  oauthconfigurationlist.Client
+	GraphAvatarClient             graphavatar.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
 	ProjectPropertiesClient       projectproperties.Client
@@ -286,6 +288,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	graphAvatarClient, err := graphavatar.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): graphavatar.NewClient failed.")
+		return nil, err
+	}
+
 	memberentitlementmanagementClient, err := memberentitlementmanagement.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): memberentitlementmanagement.NewClient failed.")
@@ -430,6 +438,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
 		OAuthConfigurationListClient:  oauthConfigurationListClient,
+		GraphAvatarClient:             graphAvatarClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
