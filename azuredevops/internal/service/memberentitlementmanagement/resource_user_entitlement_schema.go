@@ -119,26 +119,6 @@ func (m ueUseStateForUnknown) PlanModifyString(_ context.Context, req planmodifi
 	resp.PlanValue = req.StateValue
 }
 
-// ueCaseInsensitive is a plan modifier that normalises a string attribute to
-// lower-case so that case-only API round-trips do not produce a diff.
-type ueCaseInsensitive struct{}
-
-func ueLowerCase() planmodifier.String { return ueCaseInsensitive{} }
-func (m ueCaseInsensitive) Description(_ context.Context) string {
-	return "normalises value to lower-case to suppress case-only diffs"
-}
-
-func (m ueCaseInsensitive) MarkdownDescription(_ context.Context) string {
-	return "normalises value to lower-case to suppress case-only diffs"
-}
-
-func (m ueCaseInsensitive) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if req.PlanValue.IsUnknown() || req.PlanValue.IsNull() {
-		return
-	}
-	resp.PlanValue = types.StringValue(strings.ToLower(req.PlanValue.ValueString()))
-}
-
 // userEntitlementProjectsReplace forces replacement when a project is removed
 // from project_entitlements.
 type userEntitlementProjectsReplace struct{}
@@ -259,9 +239,6 @@ func userEntitlementResourceSchema() schema.Schema {
 				Validators: []validator.String{
 					stringvalidator.OneOfCaseInsensitive(userEntitlementAccountLicenseTypes()...),
 				},
-				PlanModifiers: []planmodifier.String{
-					ueLowerCase(),
-				},
 				Description: "The account license type of the user: `none`, `earlyAdopter`, `express` (alias `basic`), `professional`, `advanced` or `stakeholder`, in any letter case. Defaults to 'express'.",
 			},
 			"licensing_source": schema.StringAttribute{
@@ -270,9 +247,6 @@ func userEntitlementResourceSchema() schema.Schema {
 				Default:  userEntitlementStringDefault(string(licensing.LicensingSourceValues.Account)),
 				Validators: []validator.String{
 					stringvalidator.OneOfCaseInsensitive(userEntitlementLicensingSources()...),
-				},
-				PlanModifiers: []planmodifier.String{
-					ueLowerCase(),
 				},
 				Description: "The licensing source of the user: `none`, `account`, `msdn`, `profile`, `auto` or `trial`, in any letter case. Defaults to 'account'.",
 			},

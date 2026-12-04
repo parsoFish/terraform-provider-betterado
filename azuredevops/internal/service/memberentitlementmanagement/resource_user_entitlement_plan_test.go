@@ -183,7 +183,7 @@ func TestUserEntitlementProjectsReplace_OnlyWhenAProjectIsDropped(t *testing.T) 
 	require.False(t, run(one, types.ListUnknown(types.ObjectType{AttrTypes: userEntitlementProjectAttrTypes})), "unset in config")
 }
 
-func TestUserEntitlementPlanModifiers_StateForUnknownAndLowerCase(t *testing.T) {
+func TestUserEntitlementPlanModifiers_StateForUnknown(t *testing.T) {
 	resp := &planmodifier.StringResponse{PlanValue: types.StringUnknown()}
 	ueStateForUnknown().PlanModifyString(context.Background(),
 		planmodifier.StringRequest{PlanValue: types.StringUnknown(), StateValue: types.StringValue("kept")}, resp)

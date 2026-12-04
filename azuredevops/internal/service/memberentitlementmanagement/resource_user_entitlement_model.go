@@ -246,8 +246,8 @@ func flattenUserEntitlementAccessLevel(model *userEntitlementModel, al *licensin
 		status = &v
 	}
 
-	// Normalise to lower-case to match the plan modifier and suppress case-only
-	// diffs; a configured spelling that means the same is kept.
+	// A configured spelling that means the same as the API's value is kept, so
+	// the state equals the plan; otherwise the API value is stored lower-case.
 	model.AccountLicenseType = userEntitlementKeepEquivalent(model.AccountLicenseType, accountType,
 		userEntitlementLicenseTypeEquivalent, strings.ToLower)
 	model.LicensingSource = userEntitlementKeepEquivalent(model.LicensingSource, source,

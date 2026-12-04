@@ -111,30 +111,30 @@ func TestAccUserEntitlement_Update(t *testing.T) {
 		CheckDestroy:             checkUserEntitlementDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclUserEntitlementLicence(principalName, "stakeholder"),
+				Config: hclUserEntitlementLicence(principalName, "Stakeholder"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(userEntitlementTfNode, "account_license_type", "stakeholder"),
+					resource.TestCheckResourceAttr(userEntitlementTfNode, "account_license_type", "Stakeholder"),
 					resource.TestCheckResourceAttr(userEntitlementTfNode, "license_display_name", "Stakeholder"),
 					recordUserEntitlementID(userEntitlementTfNode, &idBefore),
 				),
 			},
 			{
-				Config: hclUserEntitlementLicence(principalName, "stakeholder"),
+				Config: hclUserEntitlementLicence(principalName, "Stakeholder"),
 				// Idempotency.
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: hclUserEntitlementLicence(principalName, "express"),
+				Config: hclUserEntitlementLicence(principalName, "Express"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(userEntitlementTfNode, "account_license_type", "express"),
+					resource.TestCheckResourceAttr(userEntitlementTfNode, "account_license_type", "Express"),
 					resource.TestCheckResourceAttr(userEntitlementTfNode, "license_display_name", "Basic"),
 					checkUserEntitlementIDUnchanged(userEntitlementTfNode, &idBefore),
 					checkUserEntitlementMatchesAPI(userEntitlementTfNode),
 				),
 			},
 			{
-				Config:             hclUserEntitlementLicence(principalName, "express"),
+				Config:             hclUserEntitlementLicence(principalName, "Express"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -149,7 +149,9 @@ func TestAccUserEntitlement_Update(t *testing.T) {
 }
 
 // TestAccUserEntitlement_BasicAlias: `basic` is accepted as the name of the
-// express licence and the apply does not end in an inconsistent result.
+// express licence, in any letter case, the apply does not end in an
+// inconsistent result and the configured spelling is planned and stored as
+// written (Terraform rejects a plan that rewrites a configured value).
 func TestAccUserEntitlement_BasicAlias(t *testing.T) {
 	principalName := userEntitlementOptIn(t, userEntitlementOptInVar)
 	resource.ParallelTest(t, resource.TestCase{
@@ -157,6 +159,18 @@ func TestAccUserEntitlement_BasicAlias(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkUserEntitlementDestroyed,
 		Steps: []resource.TestStep{
+			{
+				Config: hclUserEntitlementLicence(principalName, "Basic"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(userEntitlementTfNode, "account_license_type", "Basic"),
+					resource.TestCheckResourceAttr(userEntitlementTfNode, "license_display_name", "Basic"),
+				),
+			},
+			{
+				Config:             hclUserEntitlementLicence(principalName, "Basic"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 			{
 				Config: hclUserEntitlementLicence(principalName, "basic"),
 				Check: resource.ComposeTestCheckFunc(
