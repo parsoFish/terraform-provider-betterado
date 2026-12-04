@@ -166,14 +166,28 @@ func userResourceExistingDescriptor(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	page, err := clients.GraphClient.ListUsers(clients.Ctx, graph.ListUsersArgs{SubjectTypes: &[]string{"msa"}})
-	if err != nil {
-		t.Fatalf("listing users: %v", err)
+	token := ""
+	for {
+		args := graph.ListUsersArgs{}
+		if token != "" {
+			args.ContinuationToken = &token
+		}
+		page, err := clients.GraphClient.ListUsers(clients.Ctx, args)
+		if err != nil {
+			t.Fatalf("listing users: %v", err)
+		}
+		if page.GraphUsers != nil {
+			for _, u := range *page.GraphUsers {
+				if u.Descriptor != nil && strings.EqualFold(converter.ToString(u.Origin, ""), "msa") {
+					return *u.Descriptor
+				}
+			}
+		}
+		if page.ContinuationToken == nil || len(*page.ContinuationToken) == 0 || (*page.ContinuationToken)[0] == "" {
+			t.Skip("Skip test: the organisation has no Microsoft-account user to import")
+		}
+		token = (*page.ContinuationToken)[0]
 	}
-	if page.GraphUsers == nil || len(*page.GraphUsers) == 0 || (*page.GraphUsers)[0].Descriptor == nil {
-		t.Skip("Skip test: the organisation has no Microsoft-account user to import")
-	}
-	return *(*page.GraphUsers)[0].Descriptor
 }
 
 // userResourceSkipIfExists skips the test when the identity is already a user
