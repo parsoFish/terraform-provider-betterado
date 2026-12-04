@@ -586,3 +586,51 @@ func TestUnitServicehookSubscription_Metadata(t *testing.T) {
 	NewServicehookSubscriptionResource().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
 	assert.Equal(t, "betterado_servicehook_subscription", resp.TypeName)
 }
+
+// TestUnitServicehookSubscription_Create_ExternalPublishers covers the event
+// types that need a real connection and so have no live test here (github,
+// bitbucket, jenkins, azurecontainerregistry, dockerhub): the request carries the
+// publisher, event type and inputs as configured and goes to the host that serves
+// the publisher.
+func TestUnitServicehookSubscription_Create_ExternalPublishers(t *testing.T) {
+	cases := []struct {
+		publisher, eventType string
+		inputs               map[string]string
+		releaseHost          bool
+	}{
+		{"github", "externalgit.push", map[string]string{"repo": "o/r", "connectedServiceId": "c"}, false},
+		{"github", "externalgit.pullrequest", map[string]string{"repo": "o/r", "connectedServiceId": "c"}, false},
+		{"github", "externalgit.issuecomment", map[string]string{"repo": "o/r", "connectedServiceId": "c"}, false},
+		{"bitbucket", "externalgit.push", map[string]string{"repo": "w/r", "connectedServiceId": "c"}, false},
+		{"bitbucket", "externalgit.pullrequest", map[string]string{"repo": "w/r", "connectedServiceId": "c"}, false},
+		{"jenkins", "externalbuild.completed", map[string]string{"job.name": "j", "job.result": "[Any]", "connectedServiceId": "c"}, false},
+		{"azurecontainerregistry", "acr.push", map[string]string{"registry": "r", "location": "l", "repository": "p", "connectedServiceId": "c"}, true},
+		{"dockerhub", "dockerhub.push", map[string]string{"repo": "library/alpine", "connectedServiceId": "c"}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.publisher+"/"+tc.eventType, func(t *testing.T) {
+			f := newSubscriptionFixture(t)
+			target := f.org
+			if tc.releaseHost {
+				target = f.release
+			}
+			target.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
+					assert.Equal(t, tc.publisher, *args.Subscription.PublisherId)
+					assert.Equal(t, tc.eventType, *args.Subscription.EventType)
+					assert.Equal(t, tc.inputs, *args.Subscription.PublisherInputs)
+					return apiSubscription(tc.publisher, tc.eventType, map[string]string{"url": "u"}, tc.inputs), nil
+				},
+			)
+
+			plan := plannedSubscription(t, tc.publisher, tc.eventType, tc.inputs, map[string]string{"url": "u"}, nil)
+			resp := &resource.CreateResponse{State: emptySubscriptionState(t, f.r)}
+			f.r.Create(context.Background(), resource.CreateRequest{Plan: subscriptionPlan(t, f.r, plan)}, resp)
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+			var got subscriptionModel
+			require.False(t, resp.State.Get(context.Background(), &got).HasError())
+			assert.Equal(t, tc.inputs, goMap(t, got.PublisherInputs))
+		})
+	}
+}
