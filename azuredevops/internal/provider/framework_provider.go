@@ -543,5 +543,6 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		repository.NewEnforceConsistentCaseDataSource,
 		repository.NewAuthorEmailPatternsDataSource,
 		repository.NewMaxPathLengthDataSource,
+		repository.NewReservedNamesDataSource,
 	}
 }
