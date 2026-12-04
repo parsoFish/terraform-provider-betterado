@@ -76,8 +76,9 @@ func TestAccDataNotificationSubscriptions_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(byEvent, "condition.0.scope", "data.betterado_project.test", "id"),
 					resource.TestCheckResourceAttrSet(byEvent, "subscriptions.#"),
 					notificationSubscriptionsAccContainsCreated(byTyped),
-					resource.TestCheckResourceAttr(byTyped, "subscriptions.#", "1"),
-					resource.TestCheckResourceAttr(byTyped, "subscriptions.0.filter_type", "Expression"),
+					// Other tests subscribe the same user at the same time: the list holds the created
+					// subscription, and every entry matches the filter type asked for.
+					notificationSubscriptionsAccAllFilterType(byTyped, "Expression"),
 					// The service applies the flags condition by its own rules (it did not narrow the result to
 					// nothing for a user's subscription), so the flag is asserted as sent and answered.
 					resource.TestCheckResourceAttr(byFlags, "condition.0.flags", "groupSubscription"),
@@ -351,4 +352,20 @@ func notificationSubscriptionsAccCheckDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
+}
+
+// notificationSubscriptionsAccAllFilterType asserts every listed subscription has the given filter type.
+func notificationSubscriptionsAccAllFilterType(dsNode, filterType string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		ds, ok := s.RootModule().Resources[dsNode]
+		if !ok {
+			return fmt.Errorf("data source %s not in state", dsNode)
+		}
+		for key, value := range ds.Primary.Attributes {
+			if strings.HasPrefix(key, "subscriptions.") && strings.HasSuffix(key, ".filter_type") && value != filterType {
+				return fmt.Errorf("%s: %s = %q, want %q", dsNode, key, value, filterType)
+			}
+		}
+		return nil
+	}
 }
