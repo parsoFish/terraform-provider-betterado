@@ -55,6 +55,10 @@ func TestAccFeedRetentionPolicyDataSource_noPolicy(t *testing.T) {
 				Config: fmt.Sprintf(`
 resource "betterado_feed" "test" {
   name = %[1]q
+
+  features {
+    permanent_delete = true
+  }
 }
 
 data "betterado_feed_retention_policy" "test" {
@@ -75,6 +79,10 @@ func hclFeedRetentionPolicyDataSource(feedName string, count, days int) string {
 	return fmt.Sprintf(`
 resource "betterado_feed" "test" {
   name = %[1]q
+
+  features {
+    permanent_delete = true
+  }
 }
 
 resource "betterado_feed_retention_policy" "test" {

@@ -159,6 +159,10 @@ func hclFeedRetentionPolicyOrgScoped(feedName string, count, days int) string {
 	return fmt.Sprintf(`
 resource "betterado_feed" "test" {
   name = %[1]q
+
+  features {
+    permanent_delete = true
+  }
 }
 
 resource "betterado_feed_retention_policy" "test" {
@@ -178,6 +182,10 @@ data "betterado_project" "test" {
 resource "betterado_feed" "test" {
   name       = %[1]q
   project_id = data.betterado_project.test.id
+
+  features {
+    permanent_delete = true
+  }
 }
 
 resource "betterado_feed_retention_policy" "test" {
