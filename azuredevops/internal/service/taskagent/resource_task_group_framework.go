@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -132,6 +133,11 @@ var (
 // betterado_task_group.
 type TaskGroupResource struct {
 	client *client.AggregatedClient
+
+	// visibleTimeout and visibleInterval override the wait for a new task group
+	// to become visible; tests set them, zero means the defaults.
+	visibleTimeout  time.Duration
+	visibleInterval time.Duration
 }
 
 // NewTaskGroupResource returns a new resource.Resource for betterado_task_group.
@@ -255,7 +261,7 @@ func (r *TaskGroupResource) Create(ctx context.Context, req resource.CreateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	updated, err := r.putTaskGroup(projectID, *created.Id, updateParam, created.Revision)
+	updated, err := r.putNewTaskGroup(ctx, projectID, *created.Id, updateParam, created.Revision)
 	if err != nil {
 		resp.Diagnostics.AddError("Error recording the task group comment", err.Error())
 		return
@@ -378,6 +384,38 @@ func (r *TaskGroupResource) putTaskGroup(projectID string, tgID uuid.UUID, param
 		return nil, fmt.Errorf("the service returned no task group")
 	}
 	return updated, nil
+}
+
+// Bounds for waiting until a task group that was just created can be updated.
+const (
+	taskGroupVisibleTimeout  = 60 * time.Second
+	taskGroupVisibleInterval = 2 * time.Second
+)
+
+// putNewTaskGroup updates a task group created moments ago. The service is
+// eventually consistent: for a short while the update answers "not found" for
+// a group it just created, so a 404 is retried until the group is visible, the
+// timeout passes or the context ends.
+func (r *TaskGroupResource) putNewTaskGroup(ctx context.Context, projectID string, tgID uuid.UUID, param *taskagent.TaskGroupUpdateParameter, revision *int) (*taskagent.TaskGroup, error) {
+	timeout, interval := taskGroupVisibleTimeout, taskGroupVisibleInterval
+	if r.visibleTimeout > 0 {
+		timeout, interval = r.visibleTimeout, r.visibleInterval
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		updated, err := r.putTaskGroup(projectID, tgID, param, revision)
+		if err == nil || !utils.ResponseWasNotFound(err) {
+			return updated, err
+		}
+		if !time.Now().Before(deadline) {
+			return nil, fmt.Errorf("task group %s was still not visible after %s: %w", tgID, timeout, err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(interval):
+		}
+	}
 }
 
 func (r *TaskGroupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

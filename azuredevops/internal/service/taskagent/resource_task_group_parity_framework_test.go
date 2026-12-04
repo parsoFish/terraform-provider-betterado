@@ -202,6 +202,50 @@ func TestUnitTaskGroup_Create_RecordsTheCommentWithAFollowUpUpdate(t *testing.T)
 	assert.Equal(t, int64(2), got.Revision.ValueInt64())
 }
 
+// The service answers "not found" to an update of a group it created a moment ago.
+func TestUnitTaskGroup_Create_CommentUpdateWaitsUntilTheGroupIsVisible(t *testing.T) {
+	h := newTaskGroupParityHarness(t)
+	h.r.visibleTimeout, h.r.visibleInterval = time.Second, time.Millisecond
+	id := uuid.New()
+	h.mock.EXPECT().AddTaskGroup(gomock.Any(), gomock.Any()).Return(taskGroupParityAPI(id, "tg2b", 1), nil)
+
+	notFound := azuredevops.WrappedError{StatusCode: converter.Int(http.StatusNotFound), Message: converter.String("Task group not found.")}
+	calls := 0
+	h.mock.EXPECT().UpdateTaskGroup(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ taskagent.UpdateTaskGroupArgs) (*taskagent.TaskGroup, error) {
+			calls++
+			if calls < 3 {
+				return nil, notFound
+			}
+			tg := taskGroupParityAPI(id, "tg2b", 2)
+			tg.Comment = converter.String("note")
+			return tg, nil
+		},
+	).Times(3)
+
+	m := taskGroupParityModel(t, "tg2b")
+	m.Comment = types.StringValue("note")
+	resp, got := h.create(t, m)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, "note", got.Comment.ValueString())
+}
+
+func TestUnitTaskGroup_Create_CommentUpdateGivesUpWhenTheGroupStaysInvisible(t *testing.T) {
+	h := newTaskGroupParityHarness(t)
+	h.r.visibleTimeout, h.r.visibleInterval = 20*time.Millisecond, time.Millisecond
+	id := uuid.New()
+	h.mock.EXPECT().AddTaskGroup(gomock.Any(), gomock.Any()).Return(taskGroupParityAPI(id, "tg2c", 1), nil)
+	notFound := azuredevops.WrappedError{StatusCode: converter.Int(http.StatusNotFound), Message: converter.String("Task group not found.")}
+	h.mock.EXPECT().UpdateTaskGroup(gomock.Any(), gomock.Any()).Return(nil, notFound).MinTimes(2)
+
+	m := taskGroupParityModel(t, "tg2c")
+	m.Comment = types.StringValue("note")
+	resp := &resource.CreateResponse{State: tfsdk.State{Schema: h.schema.Schema}}
+	h.r.Create(context.Background(), resource.CreateRequest{Plan: h.plan(t, m)}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "still not visible")
+}
+
 func TestUnitTaskGroup_Create_FailedCommentUpdateLeavesTaintedState(t *testing.T) {
 	h := newTaskGroupParityHarness(t)
 	id := uuid.New()
