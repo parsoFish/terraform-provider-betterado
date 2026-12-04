@@ -3,11 +3,9 @@ package feed
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
@@ -33,76 +31,10 @@ func NewFeedResource() resource.Resource {
 	return &feedFrameworkResource{}
 }
 
-// ── Models ────────────────────────────────────────────────────────────────────
-
-type feedFeaturesModel struct {
-	PermanentDelete types.Bool `tfsdk:"permanent_delete"`
-	Restore         types.Bool `tfsdk:"restore"`
-}
-
-type feedModel struct {
-	ID        types.String        `tfsdk:"id"`
-	Name      types.String        `tfsdk:"name"`
-	ProjectID types.String        `tfsdk:"project_id"`
-	Features  []feedFeaturesModel `tfsdk:"features"`
-}
-
-// ── Metadata / Schema ─────────────────────────────────────────────────────────
+// ── Metadata ──────────────────────────────────────────────────────────────────
 
 func (r *feedFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_feed"
-}
-
-func (r *feedFrameworkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages an Azure DevOps Artifacts feed.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed:    true,
-				Description: "The ID of the feed.",
-				PlanModifiers: []planmodifier.String{
-					useStateForUnknown(),
-				},
-			},
-			"name": schema.StringAttribute{
-				Required:    true,
-				Description: "The name of the feed.",
-				PlanModifiers: []planmodifier.String{
-					requiresReplace(),
-				},
-				Validators: []validator.String{
-					stringNotWhiteSpace(),
-				},
-			},
-			"project_id": schema.StringAttribute{
-				Optional:    true,
-				Description: "The ID of the project the feed belongs to. Omit for an org-scoped feed.",
-				PlanModifiers: []planmodifier.String{
-					requiresReplace(),
-				},
-				Validators: []validator.String{
-					stringIsUUID(),
-				},
-			},
-		},
-		Blocks: map[string]schema.Block{
-			"features": schema.ListNestedBlock{
-				Description: "Optional feature flags for the feed.",
-				NestedObject: schema.NestedBlockObject{
-					Attributes: map[string]schema.Attribute{
-						"permanent_delete": schema.BoolAttribute{
-							Optional:    true,
-							Description: "If true, permanently delete the feed on destroy.",
-						},
-						"restore": schema.BoolAttribute{
-							Optional:    true,
-							Description: "If true, restore a soft-deleted feed with the same name instead of creating.",
-						},
-					},
-				},
-			},
-		},
-	}
 }
 
 // ── Provider data injection ───────────────────────────────────────────────────
@@ -130,49 +62,79 @@ func (r *feedFrameworkResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
-	var model feedModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
+	var plan feedModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	name := model.Name.ValueString()
-	projectID := model.ProjectID.ValueString()
+	name := plan.Name.ValueString()
+	projectID := plan.ProjectID.ValueString()
 
-	// Restore path: if restore=true and a soft-deleted feed exists, restore it.
-	if len(model.Features) > 0 && model.Features[0].Restore.ValueBool() {
-		if r.isFeedRestorable(name, projectID) {
-			if err := r.restoreFeed(name, projectID); err != nil {
-				resp.Diagnostics.AddError("Restore error", fmt.Sprintf("restoring feed %s: %s", name, err))
-				return
-			}
-			feedID, readErr := r.getFeedByName(name, projectID)
-			if readErr != nil {
-				resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading feed after restore %s: %s", name, readErr))
-				return
-			}
-			model.ID = types.StringValue(feedID)
-			resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	// Restore path: if restore=true and a soft-deleted feed exists, restore it,
+	// then bring it to the planned settings.
+	if len(plan.Features) > 0 && plan.Features[0].Restore.ValueBool() && r.isFeedRestorable(name, projectID) {
+		if err := r.restoreFeed(name, projectID); err != nil {
+			resp.Diagnostics.AddError("Restore error", fmt.Sprintf("restoring feed %s: %s", name, err))
 			return
 		}
+		restored, err := r.waitFeedRestored(ctx, name, projectID)
+		if err != nil {
+			resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading feed after restore %s: %s", name, err))
+			return
+		}
+		current, d := feedFlatten(ctx, plan, restored)
+		resp.Diagnostics.Append(d...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		final, d := r.applyUpdate(ctx, plan, current)
+		resp.Diagnostics.Append(d...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		resp.Diagnostics.Append(resp.State.Set(ctx, &final)...)
+		return
 	}
 
-	feedDetail, err := r.client.FeedClient.CreateFeed(r.client.Ctx, feedapi.CreateFeedArgs{
-		Feed:    &feedapi.Feed{Name: &name},
+	body, d := feedCreateBody(ctx, plan)
+	resp.Diagnostics.Append(d...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	created, err := r.client.FeedClient.CreateFeed(r.client.Ctx, feedapi.CreateFeedArgs{
+		Feed:    body,
 		Project: nilIfEmpty(projectID),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("creating feed %s: %s", name, err))
 		return
 	}
-
-	model.ID = types.StringValue(feedDetail.Id.String())
-	model.Name = types.StringValue(*feedDetail.Name)
-	if feedDetail.Project != nil {
-		model.ProjectID = types.StringValue(feedDetail.Project.Id.String())
+	if created == nil || created.Id == nil || created.Name == nil {
+		resp.Diagnostics.AddError("Create error", fmt.Sprintf("creating feed %s: the service returned no feed", name))
+		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	// State is built from the write's own response, never from a read issued
+	// straight after it: the service is eventually consistent.
+	current, d := feedFlatten(ctx, plan, created)
+	resp.Diagnostics.Append(d...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// The create body cannot carry every writable field (allow_upstream_name_conflict,
+	// default_view_id) nor disable the feed; send those as an update.
+	desired := plan
+	desired.Name = current.Name
+	final, d := r.applyFollowUp(ctx, desired, current)
+	resp.Diagnostics.Append(d...)
+	if resp.Diagnostics.HasError() {
+		// The feed exists but is not at the planned settings: persist what was
+		// created so the next apply updates it instead of failing on the name.
+		resp.Diagnostics.Append(resp.State.Set(ctx, &current)...)
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &final)...)
 }
 
 // ── Read ──────────────────────────────────────────────────────────────────────
@@ -204,30 +166,20 @@ func (r *feedFrameworkResource) Read(ctx context.Context, req resource.ReadReque
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading feed %s: %s", feedID, err))
 		return
 	}
-
-	if feedDetail != nil {
-		// ADO soft-deletes feeds: GetFeed still returns them after DeleteFeed
-		// is called, but with DeletedDate set. Treat a soft-deleted feed the
-		// same as 404 — remove it from state so Terraform will recreate it.
-		if feedDetail.DeletedDate != nil {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-
-		model.ID = types.StringValue(feedDetail.Id.String())
-		model.Name = types.StringValue(*feedDetail.Name)
-		if feedDetail.Project != nil {
-			model.ProjectID = types.StringValue(feedDetail.Project.Id.String())
-		} else {
-			// Org-scoped feed: ADO returns no project. Preserve null so that a
-			// config with no project_id attribute sees no diff (null == not set).
-			// Do NOT write "" — empty-string != null in terraform-plugin-framework
-			// and would cause a perpetual destroy+recreate via requiresReplace.
-			model.ProjectID = types.StringNull()
-		}
+	// ADO soft-deletes feeds: GetFeed still returns them after DeleteFeed is
+	// called, but with DeletedDate set. Treat a soft-deleted feed the same as
+	// 404 — remove it from state so Terraform will recreate it.
+	if feedDetail == nil || feedDetail.DeletedDate != nil {
+		resp.State.RemoveResource(ctx)
+		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	flat, d := feedFlatten(ctx, model, feedDetail)
+	resp.Diagnostics.Append(d...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &flat)...)
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────
@@ -238,38 +190,20 @@ func (r *feedFrameworkResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	// name and project_id are ForceNew — only the features block is mutable.
-	var planModel feedModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &planModel)...)
+	// project_id is ForceNew; everything else, name included, updates in place.
+	var plan, state feedModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	var stateModel feedModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &stateModel)...)
+	final, d := r.applyUpdate(ctx, plan, state)
+	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-
-	name := stateModel.Name.ValueString()
-	projectID := stateModel.ProjectID.ValueString()
-
-	_, err := r.client.FeedClient.UpdateFeed(r.client.Ctx, feedapi.UpdateFeedArgs{
-		Feed:    &feedapi.FeedUpdate{},
-		FeedId:  &name,
-		Project: nilIfEmpty(projectID),
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating feed %s: %s", name, err))
-		return
-	}
-
-	// Carry forward the immutable fields from state; only features changed.
-	planModel.ID = stateModel.ID
-	planModel.Name = stateModel.Name
-	planModel.ProjectID = stateModel.ProjectID
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &planModel)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &final)...)
 }
 
 // ── Delete ────────────────────────────────────────────────────────────────────
@@ -286,7 +220,8 @@ func (r *feedFrameworkResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 
-	name := model.Name.ValueString()
+	// Address the feed by ID: a name can be stale right after a rename.
+	name := model.ID.ValueString()
 	projectID := model.ProjectID.ValueString()
 
 	if err := r.client.FeedClient.DeleteFeed(r.client.Ctx, feedapi.DeleteFeedArgs{
@@ -311,28 +246,19 @@ func (r *feedFrameworkResource) Delete(ctx context.Context, req resource.DeleteR
 
 func (r *feedFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import format: "<feedId>" (org-scoped) or "<projectId>/<feedId>" (project-scoped).
-	importID := req.ID
-	model := feedModel{}
-
-	slashIdx := -1
-	for i, ch := range importID {
-		if ch == '/' {
-			slashIdx = i
-			break
+	model := feedNullModel()
+	feedID := req.ID
+	if projectID, id, found := strings.Cut(req.ID, "/"); found {
+		if projectID == "" || id == "" {
+			resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("expected <feedId> or <projectId>/<feedId>, got %q", req.ID))
+			return
 		}
-	}
-
-	if slashIdx < 0 {
-		model.ID = types.StringValue(importID)
-		model.Name = types.StringValue(importID)
-		model.ProjectID = types.StringValue("")
-	} else {
-		projectID := importID[:slashIdx]
-		feedID := importID[slashIdx+1:]
-		model.ID = types.StringValue(feedID)
-		model.Name = types.StringValue(feedID)
 		model.ProjectID = types.StringValue(projectID)
+		feedID = id
 	}
+	// Read refreshes every other attribute from the service.
+	model.ID = types.StringValue(feedID)
+	model.Name = types.StringValue(feedID)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -359,17 +285,6 @@ func (r *feedFrameworkResource) restoreFeed(name, projectID string) error {
 			Value: false,
 		}},
 	})
-}
-
-func (r *feedFrameworkResource) getFeedByName(name, projectID string) (string, error) {
-	feedDetail, err := r.client.FeedClient.GetFeed(r.client.Ctx, feedapi.GetFeedArgs{
-		FeedId:  &name,
-		Project: nilIfEmpty(projectID),
-	})
-	if err != nil {
-		return "", err
-	}
-	return feedDetail.Id.String(), nil
 }
 
 // nilIfEmpty returns nil if s is empty string, otherwise &s.
