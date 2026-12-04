@@ -22,12 +22,188 @@ Reads a work item type from an Azure DevOps process.
 
 ### Read-Only
 
+- `behaviors` (Attributes List) The backlog behaviors the work item type is associated with. (see [below for nested schema](#nestedatt--behaviors))
 - `color` (String) Color hexadecimal code to represent the work item type.
 - `customization` (String) Indicates the type of customization on this work item type.
 - `description` (String) Description of the work item type.
 - `icon` (String) Icon to represent the work item type.
 - `id` (String) The reference name of the work item type (used as ID).
 - `is_enabled` (Boolean) Indicates if the work item type is enabled.
+- `layout` (Attributes) The form layout of the work item type. (see [below for nested schema](#nestedatt--layout))
 - `name` (String) Name of the work item type.
 - `parent_work_item_reference_name` (String) Parent work item type reference name.
+- `states` (Attributes List) The states of the work item type. (see [below for nested schema](#nestedatt--states))
 - `url` (String) URL of the work item type.
+
+<a id="nestedatt--behaviors"></a>
+### Nested Schema for `behaviors`
+
+Read-Only:
+
+- `behavior_id` (String) The ID of the behavior.
+- `behavior_url` (String) The URL of the behavior.
+- `is_default` (Boolean) Whether the work item type is the default work item type of the behavior.
+- `is_legacy_default` (Boolean) Whether the work item type is the default work item type of the parent behavior.
+- `url` (String) The URL of the work item type behavior.
+
+
+<a id="nestedatt--layout"></a>
+### Nested Schema for `layout`
+
+Read-Only:
+
+- `extensions` (Attributes List) The extensions installed on the form layout. (see [below for nested schema](#nestedatt--layout--extensions))
+- `pages` (Attributes List) List of pages for the work item type. (see [below for nested schema](#nestedatt--layout--pages))
+- `system_controls` (Attributes List) The header (system) controls of the layout, such as Title and State. (see [below for nested schema](#nestedatt--layout--system_controls))
+
+<a id="nestedatt--layout--extensions"></a>
+### Nested Schema for `layout.extensions`
+
+Read-Only:
+
+- `id` (String) The ID of the extension.
+
+
+<a id="nestedatt--layout--pages"></a>
+### Nested Schema for `layout.pages`
+
+Read-Only:
+
+- `contribution` (Attributes) The contribution of the node. (see [below for nested schema](#nestedatt--layout--pages--contribution))
+- `id` (String) The ID of the page.
+- `inherited` (Boolean) Whether the node is inherited from a parent layout.
+- `is_contribution` (Boolean) Whether the node is a contribution.
+- `label` (String) The label of the node.
+- `locked` (Boolean) Whether user operations on the page and its contents are blocked.
+- `order` (Number) The order in which the node appears in its parent.
+- `overridden` (Boolean) Whether the node is overridden by a child layout.
+- `page_type` (String) The type of the page.
+- `sections` (Attributes List) List of sections in the page. (see [below for nested schema](#nestedatt--layout--pages--sections))
+- `visible` (Boolean) Whether the node is visible.
+
+<a id="nestedatt--layout--pages--contribution"></a>
+### Nested Schema for `layout.pages.contribution`
+
+Read-Only:
+
+- `contribution_id` (String) The id of the contribution.
+- `height` (Number) The height of the contribution.
+- `inputs_json` (String) The contribution inputs, JSON encoded.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution is shown on a deleted work item.
+
+
+<a id="nestedatt--layout--pages--sections"></a>
+### Nested Schema for `layout.pages.sections`
+
+Read-Only:
+
+- `groups` (Attributes List) List of groups in the section. (see [below for nested schema](#nestedatt--layout--pages--sections--groups))
+- `id` (String) The ID of the section.
+- `overridden` (Boolean) Whether the section is overridden by a child layout.
+
+<a id="nestedatt--layout--pages--sections--groups"></a>
+### Nested Schema for `layout.pages.sections.groups`
+
+Read-Only:
+
+- `contribution` (Attributes) The contribution of the node. (see [below for nested schema](#nestedatt--layout--pages--sections--groups--contribution))
+- `controls` (Attributes List) List of controls in the group. (see [below for nested schema](#nestedatt--layout--pages--sections--groups--controls))
+- `height` (Number) The height of the contribution.
+- `id` (String) The ID of the group.
+- `inherited` (Boolean) Whether the node is inherited from a parent layout.
+- `is_contribution` (Boolean) Whether the node is a contribution.
+- `label` (String) The label of the node.
+- `order` (Number) The order in which the node appears in its parent.
+- `overridden` (Boolean) Whether the node is overridden by a child layout.
+- `visible` (Boolean) Whether the node is visible.
+
+<a id="nestedatt--layout--pages--sections--groups--contribution"></a>
+### Nested Schema for `layout.pages.sections.groups.contribution`
+
+Read-Only:
+
+- `contribution_id` (String) The id of the contribution.
+- `height` (Number) The height of the contribution.
+- `inputs_json` (String) The contribution inputs, JSON encoded.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution is shown on a deleted work item.
+
+
+<a id="nestedatt--layout--pages--sections--groups--controls"></a>
+### Nested Schema for `layout.pages.sections.groups.controls`
+
+Read-Only:
+
+- `contribution` (Attributes) The contribution of the node. (see [below for nested schema](#nestedatt--layout--pages--sections--groups--controls--contribution))
+- `control_type` (String) The type of the control.
+- `height` (Number) The height of the control, for html controls.
+- `id` (String) The ID of the control.
+- `inherited` (Boolean) Whether the node is inherited from a parent layout.
+- `is_contribution` (Boolean) Whether the node is a contribution.
+- `label` (String) The label of the node.
+- `metadata` (String) The inner text of the control.
+- `order` (Number) The order in which the node appears in its parent.
+- `overridden` (Boolean) Whether the node is overridden by a child layout.
+- `read_only` (Boolean) Whether the control is read only.
+- `visible` (Boolean) Whether the node is visible.
+- `watermark` (String) The watermark text of the control.
+
+<a id="nestedatt--layout--pages--sections--groups--controls--contribution"></a>
+### Nested Schema for `layout.pages.sections.groups.controls.contribution`
+
+Read-Only:
+
+- `contribution_id` (String) The id of the contribution.
+- `height` (Number) The height of the contribution.
+- `inputs_json` (String) The contribution inputs, JSON encoded.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution is shown on a deleted work item.
+
+
+
+
+
+
+<a id="nestedatt--layout--system_controls"></a>
+### Nested Schema for `layout.system_controls`
+
+Read-Only:
+
+- `contribution` (Attributes) The contribution of the node. (see [below for nested schema](#nestedatt--layout--system_controls--contribution))
+- `control_type` (String) The type of the control.
+- `height` (Number) The height of the control, for html controls.
+- `id` (String) The ID of the control.
+- `inherited` (Boolean) Whether the node is inherited from a parent layout.
+- `is_contribution` (Boolean) Whether the node is a contribution.
+- `label` (String) The label of the node.
+- `metadata` (String) The inner text of the control.
+- `order` (Number) The order in which the node appears in its parent.
+- `overridden` (Boolean) Whether the node is overridden by a child layout.
+- `read_only` (Boolean) Whether the control is read only.
+- `visible` (Boolean) Whether the node is visible.
+- `watermark` (String) The watermark text of the control.
+
+<a id="nestedatt--layout--system_controls--contribution"></a>
+### Nested Schema for `layout.system_controls.contribution`
+
+Read-Only:
+
+- `contribution_id` (String) The id of the contribution.
+- `height` (Number) The height of the contribution.
+- `inputs_json` (String) The contribution inputs, JSON encoded.
+- `show_on_deleted_work_item` (Boolean) Whether the contribution is shown on a deleted work item.
+
+
+
+
+<a id="nestedatt--states"></a>
+### Nested Schema for `states`
+
+Read-Only:
+
+- `color` (String) The color of the state.
+- `customization_type` (String) The customization type of the state (system, inherited or custom).
+- `hidden` (Boolean) Whether the state is hidden.
+- `id` (String) The ID of the state.
+- `name` (String) The name of the state.
+- `order` (Number) The order of the state.
+- `state_category` (String) The state category.
+- `url` (String) The URL of the state.

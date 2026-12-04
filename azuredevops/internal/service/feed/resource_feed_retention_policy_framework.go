@@ -2,10 +2,12 @@ package feed
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -26,13 +28,18 @@ var (
 // feedRetentionPolicyFrameworkResource is the terraform-plugin-framework
 // implementation of betterado_feed_retention_policy.
 type feedRetentionPolicyFrameworkResource struct {
-	client *client.AggregatedClient
+	client         *client.AggregatedClient
+	settleInterval time.Duration
+	settleTimeout  time.Duration
 }
 
 // NewFeedRetentionPolicyResource returns a new framework resource for
 // betterado_feed_retention_policy.
 func NewFeedRetentionPolicyResource() resource.Resource {
-	return &feedRetentionPolicyFrameworkResource{}
+	return &feedRetentionPolicyFrameworkResource{
+		settleInterval: feedRetentionPolicySettleInterval,
+		settleTimeout:  feedRetentionPolicySettleTimeout,
+	}
 }
 
 // ── Model ──────────────────────────────────────────────────────────────────────
@@ -136,7 +143,23 @@ func (r *feedRetentionPolicyFrameworkResource) Create(ctx context.Context, req r
 	countLimit := int(model.CountLimit.ValueInt64())
 	days := int(model.DaysToKeepRecentlyDownloadedPackages.ValueInt64())
 
-	_, err := r.client.FeedClient.SetFeedRetentionPolicies(r.client.Ctx, feedapi.SetFeedRetentionPoliciesArgs{
+	written, err := r.writePolicy(ctx, feedID, projectID, countLimit, days)
+	if err != nil {
+		resp.Diagnostics.AddError("Create error",
+			fmt.Sprintf("creating feed retention policy for feed %s: %s", feedID, err))
+		return
+	}
+
+	model.ID = types.StringValue(feedID)
+	applyFeedRetentionPolicy(&model, written)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// writePolicy sets the retention policy and returns the policy as applied. State
+// is built from the write's own response; only when the response does not carry
+// both values is the read polled until it reflects what was written.
+func (r *feedRetentionPolicyFrameworkResource) writePolicy(ctx context.Context, feedID, projectID string, countLimit, days int) (*feedapi.FeedRetentionPolicy, error) {
+	written, err := r.client.FeedClient.SetFeedRetentionPolicies(r.client.Ctx, feedapi.SetFeedRetentionPoliciesArgs{
 		Policy: &feedapi.FeedRetentionPolicy{
 			CountLimit:                           converter.Int(countLimit),
 			DaysToKeepRecentlyDownloadedPackages: converter.Int(days),
@@ -145,21 +168,22 @@ func (r *feedRetentionPolicyFrameworkResource) Create(ctx context.Context, req r
 		Project: nilIfEmpty(projectID),
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Create error",
-			fmt.Sprintf("creating feed retention policy for feed %s: %s", feedID, err))
-		return
+		return nil, err
 	}
-
-	model.ID = types.StringValue(feedID)
-
-	// Re-read to confirm applied values from ADO.
-	d := r.readPolicy(feedID, projectID, &model)
-	resp.Diagnostics.Append(d...)
-	if resp.Diagnostics.HasError() {
-		return
+	if feedRetentionPolicyComplete(written) {
+		return written, nil
 	}
+	return feedRetentionPolicySettle(ctx, r.client.FeedClient, feedID, projectID, countLimit, days, r.settleInterval, r.settleTimeout)
+}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+// applyFeedRetentionPolicy copies the policy values onto the model.
+func applyFeedRetentionPolicy(model *feedRetentionPolicyModel, policy *feedapi.FeedRetentionPolicy) {
+	if policy.CountLimit != nil {
+		model.CountLimit = types.Int64Value(int64(*policy.CountLimit))
+	}
+	if policy.DaysToKeepRecentlyDownloadedPackages != nil {
+		model.DaysToKeepRecentlyDownloadedPackages = types.Int64Value(int64(*policy.DaysToKeepRecentlyDownloadedPackages))
+	}
 }
 
 // ── Read ───────────────────────────────────────────────────────────────────────
@@ -182,52 +206,23 @@ func (r *feedRetentionPolicyFrameworkResource) Read(ctx context.Context, req res
 	}
 	projectID := model.ProjectID.ValueString()
 
-	d := r.readPolicy(feedID, projectID, &model)
-	if d.HasError() {
-		// Check if it's a 404 — if so, remove from state.
+	policy, err := feedRetentionPolicyFetch(ctx, r.client.FeedClient, feedID, projectID)
+	if err != nil && !errors.Is(err, errFeedRetentionPolicyFeedNotFound) {
+		resp.Diagnostics.AddError("Read error", err.Error())
+		return
+	}
+	if policy == nil {
+		// The feed (404) or its policy (empty answer) was deleted outside Terraform.
 		resp.State.RemoveResource(ctx)
 		return
-	}
-	resp.Diagnostics.Append(d...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-// readPolicy calls GetFeedRetentionPolicies and populates model. Returns
-// diagnostics with an error if the API call fails (including 404).
-func (r *feedRetentionPolicyFrameworkResource) readPolicy(feedID, projectID string, model *feedRetentionPolicyModel) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	policy, err := r.client.FeedClient.GetFeedRetentionPolicies(r.client.Ctx, feedapi.GetFeedRetentionPoliciesArgs{
-		FeedId:  &feedID,
-		Project: nilIfEmpty(projectID),
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			diags.AddError("Not found", fmt.Sprintf("feed retention policy for feed %s was not found", feedID))
-			return diags
-		}
-		diags.AddError("Read error",
-			fmt.Sprintf("reading feed retention policy for feed %s: %s", feedID, err))
-		return diags
 	}
 
 	model.FeedID = types.StringValue(feedID)
 	if model.ID.IsNull() || model.ID.IsUnknown() || model.ID.ValueString() == "" {
 		model.ID = types.StringValue(feedID)
 	}
-	if policy != nil {
-		if policy.CountLimit != nil {
-			model.CountLimit = types.Int64Value(int64(*policy.CountLimit))
-		}
-		if policy.DaysToKeepRecentlyDownloadedPackages != nil {
-			model.DaysToKeepRecentlyDownloadedPackages = types.Int64Value(int64(*policy.DaysToKeepRecentlyDownloadedPackages))
-		}
-	}
-	return diags
+	applyFeedRetentionPolicy(&model, policy)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
 // ── Update ─────────────────────────────────────────────────────────────────────
@@ -255,14 +250,7 @@ func (r *feedRetentionPolicyFrameworkResource) Update(ctx context.Context, req r
 	countLimit := int(plan.CountLimit.ValueInt64())
 	days := int(plan.DaysToKeepRecentlyDownloadedPackages.ValueInt64())
 
-	_, err := r.client.FeedClient.SetFeedRetentionPolicies(r.client.Ctx, feedapi.SetFeedRetentionPoliciesArgs{
-		Policy: &feedapi.FeedRetentionPolicy{
-			CountLimit:                           converter.Int(countLimit),
-			DaysToKeepRecentlyDownloadedPackages: converter.Int(days),
-		},
-		FeedId:  &feedID,
-		Project: nilIfEmpty(projectID),
-	})
+	written, err := r.writePolicy(ctx, feedID, projectID, countLimit, days)
 	if err != nil {
 		resp.Diagnostics.AddError("Update error",
 			fmt.Sprintf("updating feed retention policy for feed %s: %s", feedID, err))
@@ -272,13 +260,7 @@ func (r *feedRetentionPolicyFrameworkResource) Update(ctx context.Context, req r
 	plan.ID = state.ID
 	plan.FeedID = state.FeedID
 	plan.ProjectID = state.ProjectID
-
-	// Re-read to confirm applied values.
-	d := r.readPolicy(feedID, projectID, &plan)
-	resp.Diagnostics.Append(d...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
+	applyFeedRetentionPolicy(&plan, written)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -303,7 +285,7 @@ func (r *feedRetentionPolicyFrameworkResource) Delete(ctx context.Context, req r
 		FeedId:  &feedID,
 		Project: nilIfEmpty(projectID),
 	})
-	if err != nil {
+	if err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Delete error",
 			fmt.Sprintf("deleting feed retention policy for feed %s: %s", feedID, err))
 	}
@@ -313,8 +295,16 @@ func (r *feedRetentionPolicyFrameworkResource) Delete(ctx context.Context, req r
 
 func (r *feedRetentionPolicyFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	// Import format: "<feedId>" or "<projectId>/<feedId>"
-	parts := strings.SplitN(req.ID, "/", 2)
+	parts := strings.Split(req.ID, "/")
 	model := feedRetentionPolicyModel{}
+
+	for _, part := range parts {
+		if _, err := uuid.Parse(part); err != nil {
+			resp.Diagnostics.AddError("Invalid import ID",
+				fmt.Sprintf("Unexpected ID format (%q). Expected: <feedId> or <projectId>/<feedId>, each a UUID", req.ID))
+			return
+		}
+	}
 
 	switch len(parts) {
 	case 1:

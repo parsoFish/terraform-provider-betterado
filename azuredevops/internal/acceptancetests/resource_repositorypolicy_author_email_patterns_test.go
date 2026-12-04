@@ -1,3 +1,5 @@
+//go:build (all || resource_repository_policy_author_email_pattern || data_repository_policy_author_email_pattern) && !exclude_resource_repository_policy_author_email_pattern && !exclude_data_repository_policy_author_email_pattern
+
 package acceptancetests
 
 import (
@@ -29,6 +31,7 @@ func testAccRepositoryPolicyAuthorEmailPatternsRepoPolicyBasic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyAuthorEmailDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepositoryPolicyAuthorEmailPatternsResourceRepoPolicyBasic(projectID, repoName),
@@ -54,6 +57,7 @@ func testAccRepositoryPolicyAuthorEmailPatternsRepoPolicyUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyAuthorEmailDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepositoryPolicyAuthorEmailPatternsResourceRepoPolicyBasic(projectID, repoName),
@@ -84,6 +88,7 @@ func testAccRepositoryPolicyAuthorEmailPatternsProjectPolicyBasic(t *testing.T) 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyAuthorEmailDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyBasic(projectID, repoName),
@@ -109,6 +114,7 @@ func testAccRepositoryPolicyAuthorEmailPatternsProjectPolicyUpdate(t *testing.T)
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyAuthorEmailDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepositoryPolicyAuthorEmailPatternsResourceProjectPolicyBasic(projectID, repoName),

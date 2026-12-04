@@ -47,5 +47,18 @@ resource "betterado_feed_permission" "example" {
 
 ### Read-Only
 
-- `id` (String) The unique identifier of this feed permission resource.
+- `id` (String) The unique identifier of this feed permission resource: <feed_id>/<identity_descriptor>, or <project_id>/<feed_id>/<identity_descriptor> for a project-scoped feed (the import ID form).
 - `identity_id` (String) The identity ID resolved from the descriptor.
+- `is_inherited_role` (Boolean) Whether the service reports the role as inherited rather than set directly on the feed. Inherited roles are not managed by this resource.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Organisation-scoped feed: <feed_id>/<identity_descriptor>
+terraform import betterado_feed_permission.example 00000000-0000-0000-0000-000000000000/vssgp.Uy0xLTktMTIzNDU2Nzg5
+
+# Project-scoped feed: <project_id>/<feed_id>/<identity_descriptor>
+terraform import betterado_feed_permission.example 11111111-1111-1111-1111-111111111111/00000000-0000-0000-0000-000000000000/vssgp.Uy0xLTktMTIzNDU2Nzg5
+```

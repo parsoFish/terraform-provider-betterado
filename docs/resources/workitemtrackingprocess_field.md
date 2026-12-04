@@ -32,7 +32,7 @@ resource "betterado_workitemtrackingprocess_field" "example" {
 
 ### Optional
 
-- `allow_groups` (Boolean) Allow setting field value to a group identity. Only applies to identity fields.
+- `allow_groups` (Boolean) Allow setting field value to a group identity. Only applies to identity fields. Write-only: the API does not return it, so it is not stored in state, and changing only this value does not trigger an update.
 - `default_value` (String) The default value of the field.
 - `read_only` (Boolean) If true, the field cannot be edited.
 - `required` (Boolean) If true, the field cannot be empty.
@@ -40,6 +40,9 @@ resource "betterado_workitemtrackingprocess_field" "example" {
 ### Read-Only
 
 - `customization` (String) Indicates the type of customization on this work item. Possible values are `system`, `inherited`, or `custom`.
+- `description` (String) The description of the field.
 - `id` (String) The ID of the field assignment (process_id/work_item_type_id/field_id).
 - `is_locked` (Boolean) Indicates whether the field definition is locked for editing.
+- `name` (String) The display name of the field.
+- `type` (String) The data type of the field, for example `string`, `integer` or `dateTime`.
 - `url` (String) The URL of the field resource.

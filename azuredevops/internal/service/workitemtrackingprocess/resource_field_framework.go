@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -104,6 +105,9 @@ type fieldResourceModel struct {
 	ReadOnly       types.Bool   `tfsdk:"read_only"`
 	Required       types.Bool   `tfsdk:"required"`
 	AllowGroups    types.Bool   `tfsdk:"allow_groups"`
+	Name           types.String `tfsdk:"name"`
+	Description    types.String `tfsdk:"description"`
+	Type           types.String `tfsdk:"type"`
 	Customization  types.String `tfsdk:"customization"`
 	IsLocked       types.Bool   `tfsdk:"is_locked"`
 	URL            types.String `tfsdk:"url"`
@@ -165,13 +169,36 @@ func (r *fieldResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Default:     fieldStaticBoolDefault{value: false},
 				Description: "If true, the field cannot be empty.",
 			},
-			// allow_groups is write-only to circumvent the Azure DevOps API bug
+			// The Azure DevOps API accepts allowGroups on a write but never returns it
 			// https://developercommunity.visualstudio.com/t/Custom-field-APIs-are-missing-attributes/11032086
-			// The framework does not have a built-in WriteOnly, so we mark it as Optional
-			// and simply never read it back from the API. Import will set it to null.
+			// so it is write-only: sent from the configuration, never stored in state.
 			"allow_groups": schema.BoolAttribute{
-				Optional:    true,
-				Description: "Allow setting field value to a group identity. Only applies to identity fields.",
+				Optional:  true,
+				WriteOnly: true,
+				Description: "Allow setting field value to a group identity. Only applies to identity fields. " +
+					"Write-only: the API does not return it, so it is not stored in state, and changing only this " +
+					"value does not trigger an update.",
+			},
+			"name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the field.",
+				PlanModifiers: []planmodifier.String{
+					fieldUseStateForUnknownString{},
+				},
+			},
+			"description": schema.StringAttribute{
+				Computed:    true,
+				Description: "The description of the field.",
+				PlanModifiers: []planmodifier.String{
+					fieldUseStateForUnknownString{},
+				},
+			},
+			"type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The data type of the field, for example `string`, `integer` or `dateTime`.",
+				PlanModifiers: []planmodifier.String{
+					fieldUseStateForUnknownString{},
+				},
 			},
 			"customization": schema.StringAttribute{
 				Computed:    true,
@@ -227,6 +254,13 @@ func (r *fieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 	witRefName := model.WorkItemTypeID.ValueString()
 	referenceName := model.FieldID.ValueString()
 
+	// allow_groups is write-only: it is null in the plan, so it is read from the configuration.
+	var allowGroups types.Bool
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("allow_groups"), &allowGroups)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	fieldRequest := &workitemtrackingprocess.AddProcessWorkItemTypeFieldRequest{
 		ReferenceName: &referenceName,
 		ReadOnly:      converter.Bool(model.ReadOnly.ValueBool()),
@@ -236,8 +270,8 @@ func (r *fieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if !model.DefaultValue.IsNull() && !model.DefaultValue.IsUnknown() {
 		fieldRequest.DefaultValue = model.DefaultValue.ValueString()
 	}
-	if !model.AllowGroups.IsNull() && !model.AllowGroups.IsUnknown() {
-		fieldRequest.AllowGroups = converter.Bool(model.AllowGroups.ValueBool())
+	if !allowGroups.IsNull() && !allowGroups.IsUnknown() {
+		fieldRequest.AllowGroups = converter.Bool(allowGroups.ValueBool())
 	}
 
 	args := workitemtrackingprocess.AddFieldToWorkItemTypeArgs{
@@ -260,8 +294,19 @@ func (r *fieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
+	settled, err := r.settleField(ctx, createdField, workitemtrackingprocess.GetWorkItemTypeFieldArgs{
+		ProcessId:    converter.UUID(processID),
+		WitRefName:   &witRefName,
+		FieldRefName: createdField.ReferenceName,
+		Expand:       &workitemtrackingprocess.ProcessWorkItemTypeFieldsExpandLevelValues.All,
+	}, fieldWrite{readOnly: model.ReadOnly.ValueBool(), required: model.Required.ValueBool()})
+	if err != nil {
+		resp.Diagnostics.AddError("Create error", fmt.Sprintf("field %s was added to work item type %s but could not be read back: %s", referenceName, witRefName, err))
+		return
+	}
+
 	model.ID = types.StringValue(fmt.Sprintf("%s/%s/%s", processID, witRefName, *createdField.ReferenceName))
-	r.flattenField(&model, createdField)
+	r.flattenField(&model, settled)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -327,6 +372,12 @@ func (r *fieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	witRefName := plan.WorkItemTypeID.ValueString()
 	fieldRefName := plan.FieldID.ValueString()
 
+	var allowGroups types.Bool
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("allow_groups"), &allowGroups)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	fieldUpdate := &workitemtrackingprocess.UpdateProcessWorkItemTypeFieldRequest{
 		ReadOnly: converter.Bool(plan.ReadOnly.ValueBool()),
 		Required: converter.Bool(plan.Required.ValueBool()),
@@ -335,8 +386,8 @@ func (r *fieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if !plan.DefaultValue.IsNull() && !plan.DefaultValue.IsUnknown() {
 		fieldUpdate.DefaultValue = plan.DefaultValue.ValueString()
 	}
-	if !plan.AllowGroups.IsNull() && !plan.AllowGroups.IsUnknown() {
-		fieldUpdate.AllowGroups = converter.Bool(plan.AllowGroups.ValueBool())
+	if !allowGroups.IsNull() && !allowGroups.IsUnknown() {
+		fieldUpdate.AllowGroups = converter.Bool(allowGroups.ValueBool())
 	}
 
 	args := workitemtrackingprocess.UpdateWorkItemTypeFieldArgs{
@@ -352,10 +403,19 @@ func (r *fieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	plan.ID = state.ID
-	if updatedField != nil {
-		r.flattenField(&plan, updatedField)
+	settled, err := r.settleField(ctx, updatedField, workitemtrackingprocess.GetWorkItemTypeFieldArgs{
+		ProcessId:    converter.UUID(processID),
+		WitRefName:   &witRefName,
+		FieldRefName: &fieldRefName,
+		Expand:       &workitemtrackingprocess.ProcessWorkItemTypeFieldsExpandLevelValues.All,
+	}, fieldWrite{readOnly: plan.ReadOnly.ValueBool(), required: plan.Required.ValueBool()})
+	if err != nil {
+		resp.Diagnostics.AddError("Update error", fmt.Sprintf("field %s was updated but could not be read back: %s", fieldRefName, err))
+		return
 	}
+
+	plan.ID = state.ID
+	r.flattenField(&plan, settled)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -442,5 +502,12 @@ func (r *fieldResource) flattenField(model *fieldResourceModel, field *workitemt
 	if field.Url != nil {
 		model.URL = types.StringValue(*field.Url)
 	}
-	// allow_groups is write-only; never read back from API.
+	model.Name = optionalString(field.Name)
+	model.Description = optionalString(field.Description)
+	model.Type = types.StringNull()
+	if field.Type != nil {
+		model.Type = types.StringValue(string(*field.Type))
+	}
+	// allow_groups is write-only: never stored in state.
+	model.AllowGroups = types.BoolNull()
 }

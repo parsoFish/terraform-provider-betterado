@@ -4,15 +4,15 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
@@ -22,12 +22,12 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// Feed permission propagation states (moved from the deleted SDKv2
-// resource_feed_permission.go — used by the create/read polling below).
+// Feed permission propagation polling. The service is eventually consistent
+// after a write: a permission set through SetFeedPermissions is visible on
+// GetFeedPermissions only after a few seconds.
 const (
-	syncing = "Syncing"
-	failed  = "Failed"
-	succeed = "Succeeded"
+	feedPermissionPollInterval = 2 * time.Second
+	feedPermissionPollTimeout  = 2 * time.Minute
 )
 
 // Ensure interface compliance at compile time.
@@ -40,6 +40,11 @@ var (
 // of betterado_feed_permission.
 type feedPermissionFrameworkResource struct {
 	client *client.AggregatedClient
+
+	// pollInterval and pollTimeout bound the wait for a written permission to
+	// become visible. Zero values use the package defaults; tests shorten them.
+	pollInterval time.Duration
+	pollTimeout  time.Duration
 }
 
 // NewFeedPermissionResource returns a new framework resource for betterado_feed_permission.
@@ -57,6 +62,7 @@ type feedPermissionModel struct {
 	Role               types.String `tfsdk:"role"`
 	ProjectID          types.String `tfsdk:"project_id"`
 	DisplayName        types.String `tfsdk:"display_name"`
+	IsInheritedRole    types.Bool   `tfsdk:"is_inherited_role"`
 }
 
 // ── Metadata / Schema ─────────────────────────────────────────────────────────
@@ -71,7 +77,7 @@ func (r *feedPermissionFrameworkResource) Schema(_ context.Context, _ resource.S
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
-				Description: "The unique identifier of this feed permission resource.",
+				Description: "The unique identifier of this feed permission resource: <feed_id>/<identity_descriptor>, or <project_id>/<feed_id>/<identity_descriptor> for a project-scoped feed (the import ID form).",
 				PlanModifiers: []planmodifier.String{
 					useStateForUnknown(),
 				},
@@ -129,6 +135,13 @@ func (r *feedPermissionFrameworkResource) Schema(_ context.Context, _ resource.S
 				},
 				Validators: []validator.String{
 					stringNotWhiteSpace(),
+				},
+			},
+			"is_inherited_role": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the service reports the role as inherited rather than set directly on the feed. Inherited roles are not managed by this resource.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
 				},
 			},
 		},
@@ -211,36 +224,19 @@ func (r *feedPermissionFrameworkResource) Create(ctx context.Context, req resour
 		return
 	}
 
-	// Poll until the permission appears (ADO propagation delay).
-	if pollErr := r.pollPermissions(feedID, projectID, *identityResp.Descriptor); pollErr != nil {
+	// Wait until the permission is visible with the role just written (ADO
+	// propagation delay); state is built from that row, never from a read that
+	// may still show the old one.
+	perm, pollErr := r.waitForPermission(ctx, feedID, projectID, *identityResp.Descriptor, role)
+	if pollErr != nil {
 		resp.Diagnostics.AddError("Sync error",
 			fmt.Sprintf("waiting for feed permission to sync: %s", pollErr))
 		return
 	}
 
-	id, idErr := uuid.NewUUID()
-	if idErr != nil {
-		resp.Diagnostics.AddError("ID generation error", fmt.Sprintf("generating resource ID: %s", idErr))
-		return
-	}
-	model.ID = types.StringValue(fmt.Sprintf("fp-%s", id.String()))
+	model.ID = types.StringValue(feedPermissionResourceID(projectID, feedID, identityDescriptor))
 	model.IdentityID = types.StringValue(identityResp.Id.String())
-
-	// Re-read to populate computed display_name from ADO.
-	// MUST set display_name to a known value; if it stays unknown Terraform
-	// raises "provider still indicated an unknown value after apply".
-	// We only overwrite if the config did not explicitly set display_name (i.e.
-	// it was null or unknown in the plan), to avoid idempotency issues when the
-	// user provides an explicit value that differs from what ADO echoes back.
-	if model.DisplayName.IsUnknown() || model.DisplayName.IsNull() {
-		perm, readErr := r.findPermission(feedID, projectID, *identityResp.Descriptor)
-		if readErr == nil && perm != nil && perm.DisplayName != nil {
-			model.DisplayName = types.StringValue(*perm.DisplayName)
-		} else {
-			// Fall back to empty string so the attribute is known after apply.
-			model.DisplayName = types.StringValue("")
-		}
-	}
+	feedPermissionApplyRow(&model, perm, false)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -290,14 +286,13 @@ func (r *feedPermissionFrameworkResource) Read(ctx context.Context, req resource
 		return
 	}
 
-	if perm.DisplayName != nil {
-		model.DisplayName = types.StringValue(*perm.DisplayName)
-	}
 	if perm.Role != nil {
 		model.Role = types.StringValue(string(*perm.Role))
 	}
+	model.ID = types.StringValue(feedPermissionResourceID(projectID, feedID, identityDescriptor))
 	model.IdentityDescriptor = types.StringValue(identityDescriptor)
 	model.IdentityID = types.StringValue(identityResp.Id.String())
+	feedPermissionApplyRow(&model, perm, true)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -353,23 +348,27 @@ func (r *feedPermissionFrameworkResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	if pollErr := r.pollPermissions(feedID, projectID, *identityResp.Descriptor); pollErr != nil {
+	perm, pollErr := r.waitForPermission(ctx, feedID, projectID, *identityResp.Descriptor, role)
+	if pollErr != nil {
 		resp.Diagnostics.AddError("Sync error",
 			fmt.Sprintf("waiting for feed permission update to sync: %s", pollErr))
 		return
 	}
 
+	// The planned id is the prior state value (UseStateForUnknown); Read has
+	// already migrated a legacy random id to the derived one.
 	plan.ID = state.ID
+	if plan.ID.IsNull() || plan.ID.IsUnknown() {
+		plan.ID = types.StringValue(feedPermissionResourceID(projectID, feedID, identityDescriptor))
+	}
 	plan.IdentityID = types.StringValue(identityResp.Id.String())
 
-	// Ensure display_name is always a known value after update.
-	if plan.DisplayName.IsUnknown() {
-		if state.DisplayName.IsNull() || state.DisplayName.IsUnknown() {
-			plan.DisplayName = types.StringValue("")
-		} else {
-			plan.DisplayName = state.DisplayName
-		}
+	// Keep a known display_name after update: an explicit plan value wins,
+	// otherwise the prior state value, otherwise what the service returned.
+	if plan.DisplayName.IsUnknown() && !state.DisplayName.IsNull() && !state.DisplayName.IsUnknown() {
+		plan.DisplayName = state.DisplayName
 	}
+	feedPermissionApplyRow(&plan, perm, false)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -436,6 +435,14 @@ func (r *feedPermissionFrameworkResource) ImportState(ctx context.Context, req r
 			fmt.Sprintf("Unexpected ID format (%q). Expected: <feedId>/<identityDescriptor> or <projectId>/<feedId>/<identityDescriptor>", req.ID))
 		return
 	}
+	for _, part := range parts {
+		if strings.TrimSpace(part) == "" {
+			resp.Diagnostics.AddError("Invalid import ID",
+				fmt.Sprintf("Import ID %q has an empty segment. Expected: <feedId>/<identityDescriptor> or <projectId>/<feedId>/<identityDescriptor>", req.ID))
+			return
+		}
+	}
+	model.ID = types.StringValue(req.ID)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -460,66 +467,154 @@ func (r *feedPermissionFrameworkResource) resolveIdentity(descriptor string) (*i
 	return id, nil
 }
 
-// findPermission returns the FeedPermission matching the given identity descriptor,
-// or a 404 WrappedError if not found.
+// findPermission returns the directly set FeedPermission of the given identity
+// descriptor, or a 404 WrappedError when there is none.
+//
+// The listing is filtered server side by IdentityDescriptor. It deliberately
+// does not send ExcludeInheritedPermissions: live, that flag does not drop the
+// inherited rows, it relabels them as IsInheritedRole=false, which would make
+// an inherited role indistinguishable from the one this resource set. Instead
+// the rows are matched here: an inherited row, or a row whose role is none
+// (what Delete leaves behind), is not a permission this resource owns.
 func (r *feedPermissionFrameworkResource) findPermission(feedID, projectID, identityDescriptor string) (*feedapi.FeedPermission, error) {
+	rows, err := r.identityRows(feedID, projectID, identityDescriptor)
+	if err != nil {
+		return nil, err
+	}
+	for _, perm := range rows {
+		if perm.IsInheritedRole != nil && *perm.IsInheritedRole {
+			continue
+		}
+		if perm.Role != nil && *perm.Role == feedapi.FeedRoleValues.None {
+			continue
+		}
+		p := perm
+		return &p, nil
+	}
+	return nil, feedPermissionNotFound(feedID, identityDescriptor)
+}
+
+// identityRows lists the permission rows of one identity descriptor, inherited
+// ones included. A 404 on the feed is returned as a 404 WrappedError.
+func (r *feedPermissionFrameworkResource) identityRows(feedID, projectID, identityDescriptor string) ([]feedapi.FeedPermission, error) {
 	permissions, err := r.client.FeedClient.GetFeedPermissions(r.client.Ctx, feedapi.GetFeedPermissionsArgs{
-		FeedId:  &feedID,
-		Project: nilIfEmpty(projectID),
+		FeedId:             &feedID,
+		Project:            nilIfEmpty(projectID),
+		IdentityDescriptor: &identityDescriptor,
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
-			msg := fmt.Sprintf("error reading permission for Feed: %s and Identity: %s", feedID, identityDescriptor)
-			return nil, azuredevops.WrappedError{
-				StatusCode: converter.Int(http.StatusNotFound),
-				Message:    &msg,
-			}
+			return nil, feedPermissionNotFound(feedID, identityDescriptor)
 		}
 		return nil, err
 	}
 
-	for _, perm := range *permissions {
-		if perm.IdentityDescriptor != nil && *perm.IdentityDescriptor == identityDescriptor {
-			p := perm
-			return &p, nil
+	var rows []feedapi.FeedPermission
+	if permissions != nil {
+		for _, perm := range *permissions {
+			if perm.IdentityDescriptor != nil && *perm.IdentityDescriptor == identityDescriptor {
+				rows = append(rows, perm)
+			}
 		}
 	}
+	return rows, nil
+}
 
+func feedPermissionNotFound(feedID, identityDescriptor string) error {
 	msg := fmt.Sprintf("error reading permission for Feed: %s and Identity: %s", feedID, identityDescriptor)
-	return nil, azuredevops.WrappedError{
+	return azuredevops.WrappedError{
 		StatusCode: converter.Int(http.StatusNotFound),
 		Message:    &msg,
 	}
 }
 
-// pollPermissions waits until the permission is visible in the ADO API.
-func (r *feedPermissionFrameworkResource) pollPermissions(feedID, projectID, identityDescriptor string) error {
-	stateConf := &retry.StateChangeConf{
-		ContinuousTargetOccurence: 2,
-		Delay:                     5 * time.Second,
-		MinTimeout:                10 * time.Second,
-		Timeout:                   10 * time.Minute,
-		Pending:                   []string{syncing},
-		Target:                    []string{succeed, failed},
-		Refresh: func() (interface{}, string, error) {
-			perm, err := r.findPermission(feedID, projectID, identityDescriptor)
-			if err != nil {
-				if utils.ResponseWasNotFound(err) {
-					return nil, syncing, nil
-				}
-				return nil, failed, err
-			}
-			if perm == nil {
-				return nil, syncing, nil
-			}
-			return perm, succeed, nil
-		},
+// waitForPermission polls until the identity's direct permission is visible
+// with the wanted role and returns that row. It is bounded, honours ctx and
+// reports a clear error on timeout; any error other than "not found yet" is
+// returned at once.
+func (r *feedPermissionFrameworkResource) waitForPermission(ctx context.Context, feedID, projectID, identityDescriptor string, want feedapi.FeedRole) (*feedapi.FeedPermission, error) {
+	interval, timeout := r.pollInterval, r.pollTimeout
+	if interval <= 0 {
+		interval = feedPermissionPollInterval
 	}
-	_, err := stateConf.WaitForStateContext(r.client.Ctx)
-	if err != nil {
-		return fmt.Errorf("waiting for feed permission: %w", err)
+	if timeout <= 0 {
+		timeout = feedPermissionPollTimeout
 	}
-	return nil
+
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	lastSeen := "no permission"
+	for {
+		perm, err := r.findPermission(feedID, projectID, identityDescriptor)
+		switch {
+		case err == nil && perm.Role != nil && *perm.Role == want:
+			return perm, nil
+		case err == nil:
+			lastSeen = "a permission without a role"
+			if perm.Role != nil {
+				lastSeen = "role " + string(*perm.Role)
+			}
+		case !utils.ResponseWasNotFound(err):
+			return nil, err
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("waiting for feed permission: %w", ctx.Err())
+		case <-deadline.C:
+			if rows, rowsErr := r.identityRows(feedID, projectID, identityDescriptor); rowsErr == nil {
+				lastSeen = feedPermissionDescribeRows(rows)
+			}
+			return nil, fmt.Errorf("timed out after %s waiting for role %q to be set directly on feed %s for identity %s (service shows: %s)",
+				timeout, want, feedID, identityDescriptor, lastSeen)
+		case <-ticker.C:
+		}
+	}
+}
+
+// feedPermissionDescribeRows summarises an identity's rows for an error message.
+func feedPermissionDescribeRows(rows []feedapi.FeedPermission) string {
+	if len(rows) == 0 {
+		return "no permission"
+	}
+	parts := make([]string, 0, len(rows))
+	for _, row := range rows {
+		role, kind := "no role", "direct"
+		if row.Role != nil {
+			role = string(*row.Role)
+		}
+		if row.IsInheritedRole != nil && *row.IsInheritedRole {
+			kind = "inherited"
+		}
+		parts = append(parts, kind+" "+role)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// feedPermissionResourceID is the resource ID, identical to the import ID so
+// that it is derivable from the configuration.
+func feedPermissionResourceID(projectID, feedID, identityDescriptor string) string {
+	if projectID == "" {
+		return feedID + "/" + identityDescriptor
+	}
+	return projectID + "/" + feedID + "/" + identityDescriptor
+}
+
+// feedPermissionApplyRow copies what the service returned for the row into the
+// model. display_name: after a write (serviceWins false) an explicit configured
+// value is kept; on a read (serviceWins true) the service's value wins so
+// drift shows. Either way it is always known: "" when neither side has one.
+func feedPermissionApplyRow(model *feedPermissionModel, perm *feedapi.FeedPermission, serviceWins bool) {
+	switch {
+	case perm.DisplayName != nil && (serviceWins || model.DisplayName.IsNull() || model.DisplayName.IsUnknown()):
+		model.DisplayName = types.StringValue(*perm.DisplayName)
+	case model.DisplayName.IsNull() || model.DisplayName.IsUnknown():
+		model.DisplayName = types.StringValue("")
+	}
+	model.IsInheritedRole = types.BoolValue(perm.IsInheritedRole != nil && *perm.IsInheritedRole)
 }
 
 // splitImportID splits s by '/' into at most maxParts parts.
