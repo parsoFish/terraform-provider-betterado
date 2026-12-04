@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
@@ -18,7 +19,15 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-const userResourceTestEnv = "AZDO_TEST_AAD_USER_EMAIL"
+// The operator-supplied identities the user tests add to the organisation. Each
+// test skips when its variable is absent: adding a user adds a real person.
+const (
+	userResourceTestEnv            = "AZDO_TEST_AAD_USER_EMAIL"
+	userResourcePrincipalNameEnv   = "AZDO_TEST_AAD_USER_PRINCIPAL_NAME"
+	userResourceOriginIDEnv        = "AZDO_TEST_AAD_USER_ORIGIN_ID"
+	userResourceOriginEnv          = "AZDO_TEST_AAD_USER_ORIGIN"
+	userResourceMappingOriginIDEnv = "AZDO_TEST_AAD_USER_MAPPING_ORIGIN_ID"
+)
 
 // TestAccUserResource_basic adds a user to the organisation by mail address,
 // joins it to a group, moves it to another group and removes it again.
@@ -82,6 +91,202 @@ func TestAccUserResource_basic(t *testing.T) {
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"member_of"},
 			},
+		},
+	})
+}
+
+// TestAccUserResource_userID creates a user with a caller-chosen storage key
+// (user_id) and asserts the service holds the user under exactly that key.
+//
+// It adds a real person to the organisation, so it runs only when
+// AZDO_TEST_AAD_USER_EMAIL names an operator-supplied identity that is not yet
+// a user of the organisation. It is serial: it uses the same identity as the
+// other tests of this file.
+func TestAccUserResource_userID(t *testing.T) {
+	email := os.Getenv(userResourceTestEnv)
+	if email == "" {
+		t.Skip("Skip test due to AZDO_TEST_AAD_USER_EMAIL not set")
+	}
+	tfNode := "betterado_user.test"
+	storageKey := uuid.NewString()
+	config := fmt.Sprintf("resource \"betterado_user\" \"test\" {\n  mail_address = %q\n  user_id      = %q\n}\n", email, storageKey)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testutils.PreCheck(t, &[]string{userResourceTestEnv})
+			userResourceSkipIfExists(t, email)
+		},
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             userResourceCheckDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "user_id", storageKey),
+					resource.TestCheckResourceAttr(tfNode, "mail_address", email),
+					userResourceCheckAPI(tfNode, func(user *graph.GraphUser, apiStorageKey string) error {
+						if !strings.EqualFold(apiStorageKey, storageKey) {
+							return fmt.Errorf("the service holds the user under storage key %s, expected the configured %s", apiStorageKey, storageKey)
+						}
+						return nil
+					}),
+				),
+			},
+			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{ResourceName: tfNode, ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"member_of"}},
+		},
+	})
+}
+
+// TestAccUserResource_principalName creates a user by principal name (UPN) and
+// asserts the service reports that principal name.
+//
+// It adds a real person to the organisation, so it runs only when
+// AZDO_TEST_AAD_USER_PRINCIPAL_NAME names an operator-supplied identity that is
+// not yet a user of the organisation.
+func TestAccUserResource_principalName(t *testing.T) {
+	upn := os.Getenv(userResourcePrincipalNameEnv)
+	if upn == "" {
+		t.Skip("Skip test due to AZDO_TEST_AAD_USER_PRINCIPAL_NAME not set")
+	}
+	tfNode := "betterado_user.test"
+	config := fmt.Sprintf("resource \"betterado_user\" \"test\" {\n  principal_name = %q\n}\n", upn)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testutils.PreCheck(t, &[]string{userResourcePrincipalNameEnv})
+			userResourceSkipIfExists(t, upn)
+		},
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             userResourceCheckDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "principal_name", upn),
+					resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
+					resource.TestCheckResourceAttrSet(tfNode, "origin_id"),
+					resource.TestCheckResourceAttrSet(tfNode, "user_id"),
+					userResourceCheckAPI(tfNode, func(user *graph.GraphUser, _ string) error {
+						if !strings.EqualFold(converter.ToString(user.PrincipalName, ""), upn) {
+							return fmt.Errorf("the service reports principal name %v, expected %s", user.PrincipalName, upn)
+						}
+						return nil
+					}),
+				),
+			},
+			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{ResourceName: tfNode, ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"member_of"}},
+		},
+	})
+}
+
+// TestAccUserResource_originID creates a user by origin_id and origin and
+// asserts the service reports both.
+//
+// It adds a real person to the organisation, so it runs only when
+// AZDO_TEST_AAD_USER_ORIGIN_ID and AZDO_TEST_AAD_USER_ORIGIN name an
+// operator-supplied identity that is not yet a user of the organisation.
+func TestAccUserResource_originID(t *testing.T) {
+	originID, origin := os.Getenv(userResourceOriginIDEnv), os.Getenv(userResourceOriginEnv)
+	if originID == "" || origin == "" {
+		t.Skip("Skip test due to AZDO_TEST_AAD_USER_ORIGIN_ID or AZDO_TEST_AAD_USER_ORIGIN not set")
+	}
+	tfNode := "betterado_user.test"
+	config := fmt.Sprintf("resource \"betterado_user\" \"test\" {\n  origin_id = %q\n  origin    = %q\n}\n", originID, origin)
+
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testutils.PreCheck(t, &[]string{userResourceOriginIDEnv, userResourceOriginEnv})
+			userResourceSkipIfExists(t, originID)
+		},
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             userResourceCheckDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "origin_id", originID),
+					resource.TestCheckResourceAttr(tfNode, "origin", origin),
+					resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
+					resource.TestCheckResourceAttrSet(tfNode, "user_id"),
+					userResourceCheckAPI(tfNode, func(user *graph.GraphUser, _ string) error {
+						if !strings.EqualFold(converter.ToString(user.OriginId, ""), originID) || !strings.EqualFold(converter.ToString(user.Origin, ""), origin) {
+							return fmt.Errorf("the service reports origin %v and origin id %v, expected %s and %s", user.Origin, user.OriginId, origin, originID)
+						}
+						return nil
+					}),
+				),
+			},
+			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{ResourceName: tfNode, ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"member_of"}},
+		},
+	})
+}
+
+// TestAccUserResource_updateMapping creates a user by mail address, then maps it
+// in place to a second identity with update_mapping and asserts the user keeps
+// its descriptor while the service reports the new origin id.
+//
+// The service is not known to accept this PATCH for every tenant; the test is
+// the way to find out. It adds a real person to the organisation, so it runs
+// only when AZDO_TEST_AAD_USER_EMAIL and AZDO_TEST_AAD_USER_MAPPING_ORIGIN_ID
+// name two operator-supplied identities that are not yet users of the
+// organisation.
+func TestAccUserResource_updateMapping(t *testing.T) {
+	email, mappedOriginID := os.Getenv(userResourceTestEnv), os.Getenv(userResourceMappingOriginIDEnv)
+	if email == "" || mappedOriginID == "" {
+		t.Skip("Skip test due to AZDO_TEST_AAD_USER_EMAIL or AZDO_TEST_AAD_USER_MAPPING_ORIGIN_ID not set")
+	}
+	tfNode := "betterado_user.test"
+	created := fmt.Sprintf("resource \"betterado_user\" \"test\" {\n  mail_address = %q\n}\n", email)
+	mapped := fmt.Sprintf("resource \"betterado_user\" \"test\" {\n  update_mapping = {\n    origin_id = %q\n  }\n}\n", mappedOriginID)
+	var descriptor string
+
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testutils.PreCheck(t, &[]string{userResourceTestEnv, userResourceMappingOriginIDEnv})
+			userResourceSkipIfExists(t, email, mappedOriginID)
+		},
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             userResourceCheckDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: created,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "mail_address", email),
+					func(s *terraform.State) error {
+						descriptor = s.RootModule().Resources[tfNode].Primary.Attributes["descriptor"]
+						return nil
+					},
+					userResourceCheckAPI(tfNode, func(user *graph.GraphUser, _ string) error {
+						if strings.EqualFold(converter.ToString(user.OriginId, ""), mappedOriginID) {
+							return fmt.Errorf("the user already has the origin id %s it is to be mapped to", mappedOriginID)
+						}
+						return nil
+					}),
+				),
+			},
+			{
+				Config: mapped,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "update_mapping.origin_id", mappedOriginID),
+					resource.TestCheckResourceAttr(tfNode, "origin_id", mappedOriginID),
+					func(s *terraform.State) error {
+						if got := s.RootModule().Resources[tfNode].Primary.Attributes["descriptor"]; got != descriptor {
+							return fmt.Errorf("mapping replaced the user: descriptor %s, expected %s", got, descriptor)
+						}
+						return nil
+					},
+					userResourceCheckAPI(tfNode, func(user *graph.GraphUser, _ string) error {
+						if !strings.EqualFold(converter.ToString(user.OriginId, ""), mappedOriginID) {
+							return fmt.Errorf("the service reports origin id %v, expected the mapped %s", user.OriginId, mappedOriginID)
+						}
+						return nil
+					}),
+				),
+			},
+			{Config: mapped, PlanOnly: true, ExpectNonEmptyPlan: false},
 		},
 	})
 }
@@ -190,9 +395,10 @@ func userResourceExistingDescriptor(t *testing.T) string {
 	}
 }
 
-// userResourceSkipIfExists skips the test when the identity is already a user
-// of the organisation: the test would adopt it and destroy it.
-func userResourceSkipIfExists(t *testing.T, email string) {
+// userResourceSkipIfExists skips the test when one of the identities (a mail
+// address, a principal name or an origin id) is already a user of the
+// organisation: the test would adopt it and destroy it.
+func userResourceSkipIfExists(t *testing.T, identities ...string) {
 	t.Helper()
 	clients, err := testutils.GetDirectClient()
 	if err != nil {
@@ -210,8 +416,12 @@ func userResourceSkipIfExists(t *testing.T, email string) {
 		}
 		if page.GraphUsers != nil {
 			for _, u := range *page.GraphUsers {
-				if strings.EqualFold(converter.ToString(u.MailAddress, ""), email) || strings.EqualFold(converter.ToString(u.PrincipalName, ""), email) {
-					t.Skipf("Skip test: %s is already a user of the organisation, and the test would delete it", email)
+				for _, identity := range identities {
+					if strings.EqualFold(converter.ToString(u.MailAddress, ""), identity) ||
+						strings.EqualFold(converter.ToString(u.PrincipalName, ""), identity) ||
+						strings.EqualFold(converter.ToString(u.OriginId, ""), identity) {
+						t.Skipf("Skip test: %s is already a user of the organisation, and the test would delete it", identity)
+					}
 				}
 			}
 		}
@@ -219,6 +429,35 @@ func userResourceSkipIfExists(t *testing.T, email string) {
 			return
 		}
 		token = (*page.ContinuationToken)[0]
+	}
+}
+
+// userResourceCheckAPI reads the user and its storage key back from the Graph
+// API and hands them to expect.
+func userResourceCheckAPI(tfNode string, expect func(user *graph.GraphUser, storageKey string) error) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return err
+		}
+		descriptor := res.Primary.Attributes["descriptor"]
+		user, err := clients.GraphClient.GetUser(clients.Ctx, graph.GetUserArgs{UserDescriptor: &descriptor})
+		if err != nil {
+			return fmt.Errorf("reading user %s: %w", descriptor, err)
+		}
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-user", "GET https://vssps.dev.azure.com/{organization}/_apis/graph/users/{userDescriptor}?api-version=7.1-preview.1", user)
+		key, err := clients.GraphClient.GetStorageKey(clients.Ctx, graph.GetStorageKeyArgs{SubjectDescriptor: &descriptor})
+		if err != nil {
+			return fmt.Errorf("reading the storage key of %s: %w", descriptor, err)
+		}
+		if key == nil || key.Value == nil {
+			return fmt.Errorf("the service reports no storage key for %s", descriptor)
+		}
+		return expect(user, key.Value.String())
 	}
 }
 
