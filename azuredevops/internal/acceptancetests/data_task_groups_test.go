@@ -70,7 +70,7 @@ data "betterado_task_groups" "by_id" {
 
 // TestAccTaskGroupsDataSource_basic creates a task group and finds it again
 // through the list, through the list ordered newest first, and through the task
-// group query by name and by id.
+// group filters by name and by id.
 func TestAccTaskGroupsDataSource_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	config := hclTaskGroupsDataSource(name)

@@ -18,7 +18,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
 )
 
 var (
@@ -76,13 +75,10 @@ func (d *taskGroupsDataSource) Metadata(_ context.Context, req datasource.Metada
 
 func (d *taskGroupsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	uuidRule := stringvalidator.RegexMatches(regexp.MustCompile(taskDefinitionUUIDPattern), "must be a UUID")
-	listFilters := []path.Expression{
-		path.MatchRoot("task_id_filter"), path.MatchRoot("include_deleted"), path.MatchRoot("expanded"),
-		path.MatchRoot("query_order"), path.MatchRoot("top"),
-	}
+	top := path.MatchRoot("top")
 	resp.Schema = schema.Schema{
 		Description: "Lists the task groups of a project, optionally filtered. " +
-			"`ids` and `names` select task groups through the task group query; they cannot be combined with the other filters.",
+			"`ids` and `names` keep only the task groups that match every filter that is set; they cannot be combined with `top`, which the service applies before them.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{Computed: true, Description: "The id of the data source: the project id."},
 			"project_id": schema.StringAttribute{
@@ -113,21 +109,21 @@ func (d *taskGroupsDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 			"ids": schema.SetAttribute{
 				ElementType: types.StringType,
 				Optional:    true,
-				Description: "Selects the task groups with these ids (UUIDs).",
+				Description: "Keeps only the task groups with one of these ids (UUIDs).",
 				Validators: []validator.Set{
 					setvalidator.ValueStringsAre(uuidRule),
 					setvalidator.SizeAtLeast(1),
-					setvalidator.ConflictsWith(listFilters...),
+					setvalidator.ConflictsWith(top),
 				},
 			},
 			"names": schema.SetAttribute{
 				ElementType: types.StringType,
 				Optional:    true,
-				Description: "Selects the task groups with these names.",
+				Description: "Keeps only the task groups with one of these names.",
 				Validators: []validator.Set{
 					setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
 					setvalidator.SizeAtLeast(1),
-					setvalidator.ConflictsWith(listFilters...),
+					setvalidator.ConflictsWith(top),
 				},
 			},
 			"task_groups": schema.ListNestedAttribute{
@@ -188,24 +184,11 @@ func (d *taskGroupsDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// list reads the task groups through the query route when ids or names select
-// them, and through the list route otherwise.
+// list reads the task groups of the project and keeps those that match ids and
+// names. The task group query route (POST taskgroupsquery) is not used: its
+// request body is undocumented and the service answers every body that was
+// tried with an empty result.
 func (d *taskGroupsDataSource) list(ctx context.Context, project string, model taskGroupsDataModel) ([]taskagent.TaskGroup, error) {
-	if len(model.IDs.Elements()) > 0 || len(model.Names.Elements()) > 0 {
-		query := taskagentorgextras.TaskGroupQuery{}
-		for _, id := range model.IDs.Elements() {
-			parsed, err := uuid.Parse(id.(types.String).ValueString())
-			if err != nil {
-				return nil, fmt.Errorf("ids: %w", err)
-			}
-			query.IDs = append(query.IDs, parsed)
-		}
-		for _, name := range model.Names.Elements() {
-			query.Names = append(query.Names, name.(types.String).ValueString())
-		}
-		return d.client.TaskAgentOrgExtrasClient.QueryTaskGroups(ctx, project, query)
-	}
-
 	args := taskagent.GetTaskGroupsArgs{Project: &project}
 	if !model.TaskIDFilter.IsNull() {
 		id, err := uuid.Parse(model.TaskIDFilter.ValueString())
@@ -237,7 +220,39 @@ func (d *taskGroupsDataSource) list(ctx context.Context, project string, model t
 	if groups == nil {
 		return nil, nil
 	}
-	return *groups, nil
+	return taskGroupsFilter(*groups, model.IDs, model.Names)
+}
+
+// taskGroupsFilter keeps the task groups whose id is in ids (when ids is set)
+// and whose name is in names (when names is set). Ids compare without case.
+func taskGroupsFilter(groups []taskagent.TaskGroup, ids, names types.Set) ([]taskagent.TaskGroup, error) {
+	if len(ids.Elements()) == 0 && len(names.Elements()) == 0 {
+		return groups, nil
+	}
+	wantID := map[uuid.UUID]bool{}
+	for _, e := range ids.Elements() {
+		parsed, err := uuid.Parse(e.(types.String).ValueString())
+		if err != nil {
+			return nil, fmt.Errorf("ids: %w", err)
+		}
+		wantID[parsed] = true
+	}
+	wantName := map[string]bool{}
+	for _, e := range names.Elements() {
+		wantName[e.(types.String).ValueString()] = true
+	}
+
+	kept := make([]taskagent.TaskGroup, 0, len(groups))
+	for _, g := range groups {
+		if len(wantID) > 0 && (g.Id == nil || !wantID[*g.Id]) {
+			continue
+		}
+		if len(wantName) > 0 && (g.Name == nil || !wantName[*g.Name]) {
+			continue
+		}
+		kept = append(kept, g)
+	}
+	return kept, nil
 }
 
 func flattenTaskGroupsRows(ctx context.Context, groups []taskagent.TaskGroup) ([]taskGroupsRowModel, diag.Diagnostics) {

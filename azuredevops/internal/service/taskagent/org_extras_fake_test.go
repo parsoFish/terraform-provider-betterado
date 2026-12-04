@@ -30,7 +30,6 @@ type orgExtrasFake struct {
 	getTask         func(ctx context.Context, id uuid.UUID, version string) (*taskagent.TaskDefinition, error)
 	uploadTask      func(ctx context.Context, id uuid.UUID, pkg []byte, overwrite bool) (*taskagent.TaskDefinition, error)
 	deleteTask      func(ctx context.Context, id uuid.UUID, version string) error
-	queryTaskGroups func(ctx context.Context, project string, q taskagentorgextras.TaskGroupQuery) ([]taskagent.TaskGroup, error)
 	maintenanceDefs func(ctx context.Context, poolID int) ([]taskagent.TaskAgentPoolMaintenanceDefinition, error)
 }
 
@@ -88,13 +87,6 @@ func (f *orgExtrasFake) DeleteTaskDefinition(ctx context.Context, id uuid.UUID, 
 		f.unexpected("DeleteTaskDefinition")
 	}
 	return f.deleteTask(ctx, id, version)
-}
-
-func (f *orgExtrasFake) QueryTaskGroups(ctx context.Context, project string, q taskagentorgextras.TaskGroupQuery) ([]taskagent.TaskGroup, error) {
-	if f.queryTaskGroups == nil {
-		f.unexpected("QueryTaskGroups")
-	}
-	return f.queryTaskGroups(ctx, project, q)
 }
 
 func (f *orgExtrasFake) GetMaintenanceDefinitions(ctx context.Context, poolID int) ([]taskagent.TaskAgentPoolMaintenanceDefinition, error) {

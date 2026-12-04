@@ -18,12 +18,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const orgExtrasLocationsBody = `{"count":5,"value":[
+const orgExtrasLocationsBody = `{"count":4,"value":[
  {"id":"1f1f0557-c445-42a6-b4a0-0df605a3a0f8","area":"distributedtask","resourceName":"resourcelimits","routeTemplate":"_apis/{area}/{resource}","resourceVersion":1,"minVersion":"5.0","maxVersion":"7.2","releasedVersion":"0.0"},
  {"id":"f9f0f436-b8a1-4475-9041-1ccdbf8f0128","area":"distributedtask","resourceName":"hublicense","routeTemplate":"_apis/{area}/{resource}/{hubName}","resourceVersion":3,"minVersion":"3.0","maxVersion":"7.2","releasedVersion":"7.1"},
  {"id":"60aac929-f0cd-4bc8-9ce4-6b30e8f1b1bd","area":"distributedtask","resourceName":"tasks","routeTemplate":"_apis/{area}/{resource}/{taskId}/{versionString}","resourceVersion":1,"minVersion":"1.0","maxVersion":"7.2","releasedVersion":"7.1"},
- {"id":"80572e16-58f0-4419-ac07-d19fde32195c","area":"distributedtask","resourceName":"maintenancedefinitions","routeTemplate":"_apis/{area}/pools/{poolId}/{resource}/{definitionId}","resourceVersion":1,"minVersion":"3.2","maxVersion":"7.2","releasedVersion":"0.0"},
- {"id":"7abe49bc-6acb-41ca-ad17-9d738ba6601f","area":"distributedtask","resourceName":"taskgroupsquery","routeTemplate":"{project}/_apis/{area}/{resource}","resourceVersion":1,"minVersion":"7.2","maxVersion":"7.2","releasedVersion":"0.0"}
+ {"id":"80572e16-58f0-4419-ac07-d19fde32195c","area":"distributedtask","resourceName":"maintenancedefinitions","routeTemplate":"_apis/{area}/pools/{poolId}/{resource}/{definitionId}","resourceVersion":1,"minVersion":"3.2","maxVersion":"7.2","releasedVersion":"0.0"}
 ]}`
 
 // orgExtrasRequest is what the test server saw.
@@ -179,22 +178,4 @@ func TestGetMaintenanceDefinitions(t *testing.T) {
 	defs, err = c.GetMaintenanceDefinitions(context.Background(), 1)
 	require.NoError(t, err)
 	assert.Empty(t, defs)
-}
-
-func TestQueryTaskGroups(t *testing.T) {
-	id := uuid.MustParse("3dc37e79-a0cb-4b4c-b91c-bfe8d5957dba")
-	c, srv := newOrgExtrasTestClient(t, 200, `{"count":1,"value":[{"id":"3dc37e79-a0cb-4b4c-b91c-bfe8d5957dba","name":"deploy-steps","revision":2}]}`)
-	groups, err := c.QueryTaskGroups(context.Background(), "Fabrikam", TaskGroupQuery{IDs: []uuid.UUID{id}, Names: []string{"deploy-steps"}})
-	require.NoError(t, err)
-	require.Len(t, groups, 1)
-	assert.Equal(t, "deploy-steps", *groups[0].Name)
-
-	req := srv.last()
-	assert.Equal(t, http.MethodPost, req.method)
-	assert.Equal(t, "/Fabrikam/_apis/distributedtask/taskgroupsquery", req.path)
-	assert.Contains(t, req.accept, "api-version=7.2-preview.1")
-	assert.JSONEq(t, `{"ids":["3dc37e79-a0cb-4b4c-b91c-bfe8d5957dba"],"names":["deploy-steps"]}`, req.body)
-
-	_, err = c.QueryTaskGroups(context.Background(), "", TaskGroupQuery{})
-	require.Error(t, err)
 }

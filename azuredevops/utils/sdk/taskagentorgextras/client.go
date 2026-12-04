@@ -1,8 +1,7 @@
 // Package taskagentorgextras is a minimal client for the organisation-scope
 // distributed task routes the vendored taskagent SDK has no method for: hosted
 // parallelism limits, the task hub licence, task definitions (list, get,
-// upload, delete), the maintenance definitions of an agent pool and the
-// task group query.
+// upload, delete) and the maintenance definitions of an agent pool.
 package taskagentorgextras
 
 import (
@@ -26,11 +25,9 @@ const (
 	hubLicenseLocationID             = "f9f0f436-b8a1-4475-9041-1ccdbf8f0128"
 	tasksLocationID                  = "60aac929-f0cd-4bc8-9ce4-6b30e8f1b1bd"
 	maintenanceDefinitionsLocationID = "80572e16-58f0-4419-ac07-d19fde32195c"
-	taskGroupsQueryLocationID        = "7abe49bc-6acb-41ca-ad17-9d738ba6601f"
 
 	apiVersionPreview1 = "7.1-preview.1"
 	apiVersionPreview3 = "7.1-preview.3"
-	apiVersionQuery    = "7.2-preview.1"
 
 	mediaJSON  = "application/json"
 	mediaBytes = "application/octet-stream"
@@ -48,12 +45,6 @@ type ResourceLimit struct {
 	ResourceLimitsData        map[string]string `json:"resourceLimitsData,omitempty"`
 	TotalCount                *int              `json:"totalCount,omitempty"`
 	TotalMinutes              *int              `json:"totalMinutes,omitempty"`
-}
-
-// TaskGroupQuery selects task groups by id or by name.
-type TaskGroupQuery struct {
-	IDs   []uuid.UUID `json:"ids,omitempty"`
-	Names []string    `json:"names,omitempty"`
 }
 
 // Client reads and writes the organisation-scope distributed task objects.
@@ -74,8 +65,6 @@ type Client interface {
 	UploadTaskDefinition(ctx context.Context, taskID uuid.UUID, pkg []byte, overwrite bool) (*taskagent.TaskDefinition, error)
 	// DeleteTaskDefinition deletes one version of a task definition.
 	DeleteTaskDefinition(ctx context.Context, taskID uuid.UUID, version string) error
-	// QueryTaskGroups lists the task groups of a project that match the query.
-	QueryTaskGroups(ctx context.Context, project string, query TaskGroupQuery) ([]taskagent.TaskGroup, error)
 	// GetMaintenanceDefinitions lists the maintenance definitions of an agent pool.
 	GetMaintenanceDefinitions(ctx context.Context, poolID int) ([]taskagent.TaskAgentPoolMaintenanceDefinition, error)
 }
@@ -208,25 +197,6 @@ func (c *ClientImpl) GetMaintenanceDefinitions(ctx context.Context, poolID int) 
 		return nil, fmt.Errorf("decoding maintenance definitions of pool %d: %w", poolID, err)
 	}
 	return defs, nil
-}
-
-func (c *ClientImpl) QueryTaskGroups(ctx context.Context, project string, query TaskGroupQuery) ([]taskagent.TaskGroup, error) {
-	if project == "" {
-		return nil, errors.New("project must not be empty")
-	}
-	body, err := json.Marshal(query)
-	if err != nil {
-		return nil, fmt.Errorf("encoding the task group query: %w", err)
-	}
-	resp, err := c.send(ctx, http.MethodPost, taskGroupsQueryLocationID, apiVersionQuery, map[string]string{"project": project}, nil, bytes.NewReader(body), mediaJSON)
-	if err != nil {
-		return nil, err
-	}
-	var groups []taskagent.TaskGroup
-	if err := c.Client.UnmarshalCollectionBody(resp, &groups); err != nil {
-		return nil, fmt.Errorf("decoding the task group query result of project %s: %w", project, err)
-	}
-	return groups, nil
 }
 
 // send issues one request; media is the request body's content type ("" for none).

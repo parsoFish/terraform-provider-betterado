@@ -21,7 +21,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -52,8 +51,8 @@ func taskGroupsTestAPI(id uuid.UUID, name string) taskagent.TaskGroup {
 	}
 }
 
-func newTaskGroupsDataSourceUnderTest(mock *azdosdkmocks.MockTaskagentClient, extras *orgExtrasFake) datasource.DataSource {
-	return &taskGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, TaskAgentOrgExtrasClient: extras, Ctx: context.Background()}}
+func newTaskGroupsDataSourceUnderTest(mock *azdosdkmocks.MockTaskagentClient) datasource.DataSource {
+	return &taskGroupsDataSource{client: &client.AggregatedClient{TaskAgentClient: mock, Ctx: context.Background()}}
 }
 
 func TestUnitTaskGroupsDataSource_ListWithFilters(t *testing.T) {
@@ -72,7 +71,7 @@ func TestUnitTaskGroupsDataSource_ListWithFilters(t *testing.T) {
 	cfg.IncludeDeleted, cfg.Expanded = types.BoolValue(true), types.BoolValue(false)
 	cfg.QueryOrder, cfg.Top = types.StringValue("createdOnDescending"), types.Int64Value(5)
 
-	resp, got := orgExtrasReadDataSource(t, newTaskGroupsDataSourceUnderTest(mock, nil), cfg)
+	resp, got := orgExtrasReadDataSource(t, newTaskGroupsDataSourceUnderTest(mock), cfg)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, "Fabrikam", got.ID.ValueString())
 	require.Len(t, got.TaskGroups, 2)
@@ -97,52 +96,73 @@ func TestUnitTaskGroupsDataSource_ListEmpty(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockTaskagentClient(ctrl)
 	mock.EXPECT().GetTaskGroups(gomock.Any(), taskagent.GetTaskGroupsArgs{Project: converter.String("Fabrikam")}).Return(&[]taskagent.TaskGroup{}, nil)
-	resp, got := orgExtrasReadDataSource(t, newTaskGroupsDataSourceUnderTest(mock, nil), taskGroupsTestConfig("Fabrikam"))
+	resp, got := orgExtrasReadDataSource(t, newTaskGroupsDataSourceUnderTest(mock), taskGroupsTestConfig("Fabrikam"))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.NotNil(t, got.TaskGroups)
 	assert.Empty(t, got.TaskGroups)
 }
 
-func TestUnitTaskGroupsDataSource_QueryByIDsAndNames(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockTaskagentClient(ctrl) // the list route must not be called
-	extras := &orgExtrasFake{t: t, queryTaskGroups: func(_ context.Context, project string, q taskagentorgextras.TaskGroupQuery) ([]taskagent.TaskGroup, error) {
-		assert.Equal(t, "Fabrikam", project)
-		assert.Equal(t, []uuid.UUID{taskGroupsTestID}, q.IDs)
-		assert.Equal(t, []string{"deploy-steps"}, q.Names)
-		return []taskagent.TaskGroup{taskGroupsTestAPI(taskGroupsTestID, "deploy-steps")}, nil
-	}}
+func TestUnitTaskGroupsDataSource_FilterByIDsAndNames(t *testing.T) {
+	other := uuid.MustParse("6f785e04-cf39-454f-876e-9cfb5df21bb4")
+	groups := []taskagent.TaskGroup{
+		taskGroupsTestAPI(taskGroupsTestID, "deploy-steps"),
+		taskGroupsTestAPI(other, "build-steps"),
+		{Name: converter.String("no-id")},
+	}
+	names := func(rows []taskGroupsRowModel) []string {
+		out := make([]string, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, r.Name.ValueString())
+		}
+		return out
+	}
+	set := func(values ...string) types.Set {
+		elems := make([]attr.Value, 0, len(values))
+		for _, v := range values {
+			elems = append(elems, types.StringValue(v))
+		}
+		return types.SetValueMust(types.StringType, elems)
+	}
 
-	cfg := taskGroupsTestConfig("Fabrikam")
-	cfg.IDs = types.SetValueMust(types.StringType, []attr.Value{types.StringValue(taskGroupsTestID.String())})
-	cfg.Names = types.SetValueMust(types.StringType, []attr.Value{types.StringValue("deploy-steps")})
-	resp, got := orgExtrasReadDataSource(t, newTaskGroupsDataSourceUnderTest(mock, extras), cfg)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Len(t, got.TaskGroups, 1)
-	assert.Equal(t, "deploy-steps", got.TaskGroups[0].Name.ValueString())
+	cases := map[string]struct {
+		ids, names types.Set
+		want       []string
+	}{
+		"ids only":      {set(taskGroupsTestID.String()), types.SetNull(types.StringType), []string{"deploy-steps"}},
+		"ids upper":     {set("3DC37E79-A0CB-4B4C-B91C-BFE8D5957DBA"), types.SetNull(types.StringType), []string{"deploy-steps"}},
+		"names only":    {types.SetNull(types.StringType), set("build-steps", "no-id"), []string{"build-steps", "no-id"}},
+		"both must hit": {set(taskGroupsTestID.String(), other.String()), set("build-steps"), []string{"build-steps"}},
+		"no match":      {set("00000000-0000-0000-0000-000000000001"), types.SetNull(types.StringType), []string{}},
+		"no filter":     {types.SetNull(types.StringType), types.SetNull(types.StringType), []string{"deploy-steps", "build-steps", "no-id"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			mock := azdosdkmocks.NewMockTaskagentClient(ctrl)
+			listed := append([]taskagent.TaskGroup(nil), groups...)
+			mock.EXPECT().GetTaskGroups(gomock.Any(), taskagent.GetTaskGroupsArgs{Project: converter.String("Fabrikam")}).Return(&listed, nil)
+
+			cfg := taskGroupsTestConfig("Fabrikam")
+			cfg.IDs, cfg.Names = tc.ids, tc.names
+			resp, got := orgExtrasReadDataSource(t, newTaskGroupsDataSourceUnderTest(mock), cfg)
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.Equal(t, tc.want, names(got.TaskGroups))
+		})
+	}
 }
 
 func TestUnitTaskGroupsDataSource_Errors(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockTaskagentClient(ctrl)
 	mock.EXPECT().GetTaskGroups(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-	resp, _ := orgExtrasReadDataSource(t, newTaskGroupsDataSourceUnderTest(mock, nil), taskGroupsTestConfig("Fabrikam"))
+	resp, _ := orgExtrasReadDataSource(t, newTaskGroupsDataSourceUnderTest(mock), taskGroupsTestConfig("Fabrikam"))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "Fabrikam")
-
-	extras := &orgExtrasFake{t: t, queryTaskGroups: func(context.Context, string, taskagentorgextras.TaskGroupQuery) ([]taskagent.TaskGroup, error) {
-		return nil, errors.New("query refused")
-	}}
-	cfg := taskGroupsTestConfig("Fabrikam")
-	cfg.Names = types.SetValueMust(types.StringType, []attr.Value{types.StringValue("x")})
-	resp, _ = orgExtrasReadDataSource(t, newTaskGroupsDataSourceUnderTest(mock, extras), cfg)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "query refused")
 }
 
-func TestUnitTaskGroupsDataSource_QueryExcludesListFilters(t *testing.T) {
-	ds := newTaskGroupsDataSourceUnderTest(nil, nil)
+func TestUnitTaskGroupsDataSource_IDsExcludeTop(t *testing.T) {
+	ds := newTaskGroupsDataSourceUnderTest(nil)
 	schemaResp := datasource.SchemaResponse{}
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &schemaResp)
 
