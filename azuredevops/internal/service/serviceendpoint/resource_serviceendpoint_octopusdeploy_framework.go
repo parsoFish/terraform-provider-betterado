@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -14,13 +15,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointOctopusDeployResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointOctopusDeployResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointOctopusDeployResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointOctopusDeployResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointOctopusDeployResource)(nil)
 )
 
 type seOctopusRequiresReplaceModifier struct{}
@@ -250,6 +253,10 @@ func (r *ServiceEndpointOctopusDeployResource) Read(ctx context.Context, req res
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -283,6 +290,17 @@ func (r *ServiceEndpointOctopusDeployResource) Read(ctx context.Context, req res
 	state.Authorization = seOctopusBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The API key is never returned by the API and stays null in state;
+// ignore_ssl_error starts at its schema default so a Read that finds no value leaves no diff.
+func (r *ServiceEndpointOctopusDeployResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("ignore_ssl_error"), false)...)
 }
 
 func (r *ServiceEndpointOctopusDeployResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

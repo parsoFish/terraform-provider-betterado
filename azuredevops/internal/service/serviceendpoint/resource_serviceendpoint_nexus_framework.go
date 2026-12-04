@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointNexusResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointNexusResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointNexusResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointNexusResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointNexusResource)(nil)
 )
 
 type seNexusRequiresReplaceModifier struct{}
@@ -241,6 +243,10 @@ func (r *ServiceEndpointNexusResource) Read(ctx context.Context, req resource.Re
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -271,6 +277,12 @@ func (r *ServiceEndpointNexusResource) Read(ctx context.Context, req resource.Re
 	state.Authorization = seNexusBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The password is never returned by the API and stays null in state.
+func (r *ServiceEndpointNexusResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 func (r *ServiceEndpointNexusResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
