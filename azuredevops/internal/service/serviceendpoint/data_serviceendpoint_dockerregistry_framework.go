@@ -34,6 +34,7 @@ type serviceEndpointDockerRegistryDataModel struct {
 	ProjectID           types.String `tfsdk:"project_id"`
 	ServiceEndpointID   types.String `tfsdk:"service_endpoint_id"`
 	ServiceEndpointName types.String `tfsdk:"service_endpoint_name"`
+	Description         types.String `tfsdk:"description"`
 	DockerRegistry      types.String `tfsdk:"docker_registry"`
 	DockerUsername      types.String `tfsdk:"docker_username"`
 	DockerPassword      types.String `tfsdk:"docker_password"`
@@ -62,6 +63,10 @@ func (d *ServiceEndpointDockerRegistryDataSource) Schema(_ context.Context, _ da
 				Optional:    true,
 				Computed:    true,
 				Description: "The service endpoint name.",
+			},
+			"description": schema.StringAttribute{
+				Computed:    true,
+				Description: "The Service Endpoint description.",
 			},
 			"docker_registry": schema.StringAttribute{
 				Computed:    true,
@@ -160,6 +165,7 @@ func (d *ServiceEndpointDockerRegistryDataSource) Read(ctx context.Context, req 
 	if ep.Name != nil {
 		config.ServiceEndpointName = types.StringValue(*ep.Name)
 	}
+	config.Description = endpointString(ep.Description)
 
 	if ep.Authorization != nil && ep.Authorization.Parameters != nil {
 		params := *ep.Authorization.Parameters
