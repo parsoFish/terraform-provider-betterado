@@ -33,19 +33,13 @@ const (
 
 // promoFakePromotion records the writes the resource sends.
 type promoFakePromotion struct {
-	added, removed []packagepromotion.ViewArgs
-	addErr         error
-	removeErr      error
+	added  []packagepromotion.ViewArgs
+	addErr error
 }
 
 func (f *promoFakePromotion) AddToView(_ context.Context, a packagepromotion.ViewArgs) error {
 	f.added = append(f.added, a)
 	return f.addErr
-}
-
-func (f *promoFakePromotion) RemoveFromView(_ context.Context, a packagepromotion.ViewArgs) error {
-	f.removed = append(f.removed, a)
-	return f.removeErr
 }
 
 type promoFixture struct {
@@ -319,70 +313,16 @@ func TestFeedPackageVersionPromotion_Read_pagesThroughPackages(t *testing.T) {
 	assert.False(t, resp.State.Raw.IsNull())
 }
 
-func TestFeedPackageVersionPromotion_Delete(t *testing.T) {
-	member := promoPackages("left-pad", "1.3.0", false, promoView(promoViewID, "Release"))
-	notMember := promoPackages("left-pad", "1.3.0", false, promoView(promoOtherView, "Local"))
-
-	t.Run("removes and waits for a stale read to catch up", func(t *testing.T) {
-		f := newPromoFixture(t)
-		gomock.InOrder(
-			f.feed.EXPECT().GetPackages(gomock.Any(), gomock.Any()).Return(member, nil),    // is it a member
-			f.feed.EXPECT().GetPackages(gomock.Any(), gomock.Any()).Return(member, nil),    // stale after the write
-			f.feed.EXPECT().GetPackages(gomock.Any(), gomock.Any()).Return(notMember, nil), // caught up
-		)
-		resp := f.del(t, promoStored())
-		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		require.Len(t, f.prom.removed, 1)
-		assert.Equal(t, promoViewID, f.prom.removed[0].ViewID)
-	})
-
-	t.Run("already gone is success without a write", func(t *testing.T) {
-		f := newPromoFixture(t)
-		f.feed.EXPECT().GetPackages(gomock.Any(), gomock.Any()).Return(notMember, nil)
-		resp := f.del(t, promoStored())
-		require.False(t, resp.Diagnostics.HasError())
-		assert.Empty(t, f.prom.removed)
-	})
-
-	t.Run("feed already deleted is success", func(t *testing.T) {
-		f := newPromoFixture(t)
-		f.feed.EXPECT().GetPackages(gomock.Any(), gomock.Any()).Return(nil, promoStatus(404))
-		resp := f.del(t, promoStored())
-		require.False(t, resp.Diagnostics.HasError())
-		assert.Empty(t, f.prom.removed)
-	})
-
-	t.Run("404 on the write is success", func(t *testing.T) {
-		f := newPromoFixture(t)
-		f.prom.removeErr = promoStatus(404)
-		f.feed.EXPECT().GetPackages(gomock.Any(), gomock.Any()).Return(member, nil)
-		resp := f.del(t, promoStored())
-		require.False(t, resp.Diagnostics.HasError())
-	})
-
-	t.Run("a failed write is returned", func(t *testing.T) {
-		f := newPromoFixture(t)
-		f.prom.removeErr = promoStatus(500)
-		f.feed.EXPECT().GetPackages(gomock.Any(), gomock.Any()).Return(member, nil)
-		resp := f.del(t, promoStored())
-		require.True(t, resp.Diagnostics.HasError())
-	})
-
-	t.Run("a lookup error is returned", func(t *testing.T) {
-		f := newPromoFixture(t)
-		f.feed.EXPECT().GetPackages(gomock.Any(), gomock.Any()).Return(nil, promoStatus(500))
-		resp := f.del(t, promoStored())
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Empty(t, f.prom.removed)
-	})
-
-	t.Run("times out when the version never leaves the view", func(t *testing.T) {
-		f := newPromoFixture(t)
-		f.feed.EXPECT().GetPackages(gomock.Any(), gomock.Any()).Return(member, nil).AnyTimes()
-		resp := f.del(t, promoStored())
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "timed out")
-	})
+// The service cannot remove a version from a view, so Delete only forgets: it
+// makes no write and no read, and it says so with a warning.
+func TestFeedPackageVersionPromotion_Delete_onlyForgets(t *testing.T) {
+	f := newPromoFixture(t) // no feed call is expected: the mock fails the test on one
+	resp := f.del(t, promoStored())
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Len(t, resp.Diagnostics.Warnings(), 1)
+	assert.Contains(t, resp.Diagnostics.Warnings()[0].Detail(), "left-pad")
+	assert.Contains(t, resp.Diagnostics.Warnings()[0].Detail(), "Release")
+	assert.Empty(t, f.prom.added)
 }
 
 func TestFeedPackageVersionPromotion_ImportState(t *testing.T) {

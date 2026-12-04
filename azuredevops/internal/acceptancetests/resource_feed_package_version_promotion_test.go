@@ -142,31 +142,38 @@ func feedPromotionMembershipCheck(spec feedPromotionPackageSpec, view string, wa
 	}
 }
 
-// checkFeedPromotionDestroyed asserts that no promoted version is still in its
-// view, or that the whole feed is gone (the test destroys it for good).
-func checkFeedPromotionDestroyed(spec feedPromotionPackageSpec) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		for _, rs := range s.RootModule().Resources {
-			if rs.Type != "betterado_feed_package_version_promotion" {
-				continue
-			}
-			feedID, projectID, view := rs.Primary.Attributes["feed_id"], rs.Primary.Attributes["project_id"], rs.Primary.Attributes["view"]
-			err := testutils.EventuallyGone(func() error {
-				names, _, err := feedPromotionViewsOf(projectID, feedID, spec)
-				if err != nil {
-					return nil // the feed is gone: so is the membership
-				}
-				if feedPromotionContains(names, view) {
-					return fmt.Errorf("version %s of %s is still in view %s", spec.version, spec.name, view)
-				}
-				return nil
-			})
-			if err != nil {
-				return err
-			}
-		}
-		return nil
+// checkFeedPromotionDestroyed asserts that the feed the test created is gone
+// (permanently deleted with it: the packaging service cannot remove a version
+// from a view, so deleting the feed is what removes the promoted version).
+func checkFeedPromotionDestroyed(s *terraform.State) error {
+	c, err := feedPromotionDirectClient()
+	if err != nil {
+		return err
 	}
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "betterado_feed" {
+			continue
+		}
+		feedID, projectID := rs.Primary.ID, rs.Primary.Attributes["project_id"]
+		err := testutils.EventuallyGone(func() error {
+			var project *string
+			if projectID != "" {
+				project = &projectID
+			}
+			f, getErr := c.FeedClient.GetFeed(c.Ctx, feedapi.GetFeedArgs{FeedId: &feedID, Project: project})
+			if getErr != nil {
+				return nil // 404: gone
+			}
+			if f != nil && f.DeletedDate != nil {
+				return nil
+			}
+			return fmt.Errorf("feed %s still exists after destroy", feedID)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func feedPromotionImportID(s *terraform.State) (string, error) {
@@ -223,8 +230,9 @@ resource "betterado_feed_package_version_promotion" "test" {
 
 // runFeedPromotionAcceptance is the shared body of every protocol's test:
 // publish a package into a fresh feed, promote it into a view, check by API
-// read-back, re-plan, move it to a second view (a replacement), import it,
-// and destroy.
+// read-back, re-plan, promote it into a second view (a replacement: the
+// service cannot remove a version from a view, so the first membership stays),
+// import it, and destroy the feed.
 func runFeedPromotionAcceptance(t *testing.T, c feedPromotionCase) {
 	feedName := testutils.GenerateResourceName()
 	spec := c.spec
@@ -232,7 +240,7 @@ func runFeedPromotionAcceptance(t *testing.T, c feedPromotionCase) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkFeedPromotionDestroyed(spec),
+		CheckDestroy:             checkFeedPromotionDestroyed,
 		Steps: []resource.TestStep{
 			{
 				// The feed exists and the package is published into it.
@@ -257,14 +265,15 @@ func runFeedPromotionAcceptance(t *testing.T, c feedPromotionCase) {
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Every argument forces a new resource: moving to another view
-			// replaces the membership.
+			// Every argument forces a new resource: naming another view
+			// replaces the promotion. The old membership cannot be undone, so
+			// the version is now in both views.
 			{
 				Config: hclFeedPromotion(feedName, c, feedPromotionSecondView),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(feedPromotionNode, "view", feedPromotionSecondView),
 					feedPromotionMembershipCheck(spec, feedPromotionSecondView, true, false),
-					feedPromotionMembershipCheck(spec, feedPromotionFirstView, false, false),
+					feedPromotionMembershipCheck(spec, feedPromotionFirstView, true, false),
 				),
 			},
 			{
@@ -309,7 +318,8 @@ func TestAccFeedPackageVersionPromotion_pypi(t *testing.T) {
 // organisation holding a Universal Package; AZDO_TEST_UPACK_PACKAGE and
 // AZDO_TEST_UPACK_VERSION, that package and one of its versions;
 // optionally AZDO_TEST_UPACK_PROJECT_ID for a project-scoped feed. The test
-// adds the version to the Prerelease view and removes it again.
+// adds the version to the Prerelease view; the service cannot take it out
+// again, so use a package version whose view membership does not matter.
 func TestAccFeedPackageVersionPromotion_universal(t *testing.T) {
 	feedID := os.Getenv("AZDO_TEST_UPACK_FEED_ID")
 	name := os.Getenv("AZDO_TEST_UPACK_PACKAGE")
@@ -349,9 +359,7 @@ resource "betterado_feed_package_version_promotion" "test" {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy: func(*terraform.State) error {
-			return testutils.EventuallyGone(func() error { return memberCheck(false)(nil) })
-		},
+		// Nothing to check after destroy: the promotion cannot be undone.
 		Steps: []resource.TestStep{
 			{
 				Config: config,

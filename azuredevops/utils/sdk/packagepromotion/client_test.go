@@ -80,10 +80,10 @@ func promotionTestClient() (*ClientImpl, *promotionFakeNpm, *promotionFakeNuget,
 	return &ClientImpl{npmC: n, nugetC: g, mavenC: m, pypiC: p, universal: u}, n, g, m, p, u
 }
 
-func promotionAssertPatch(t *testing.T, patch *webapi.JsonPatchOperation, op webapi.Operation) {
+func promotionAssertPatch(t *testing.T, patch *webapi.JsonPatchOperation) {
 	t.Helper()
 	require.NotNil(t, patch)
-	assert.Equal(t, op, *patch.Op)
+	assert.Equal(t, webapi.OperationValues.Add, *patch.Op)
 	assert.Equal(t, "/views/-", *patch.Path)
 	assert.Equal(t, "view-1", patch.Value)
 }
@@ -101,18 +101,18 @@ func TestPackagePromotion_RoutesEachProtocol(t *testing.T) {
 		assert.Nil(t, n.scoped)
 		assert.Equal(t, "left-pad", *n.unscoped.PackageName)
 		assert.Equal(t, "proj", *n.unscoped.Project)
-		promotionAssertPatch(t, n.unscoped.PackageVersionDetails.Views, webapi.OperationValues.Add)
+		promotionAssertPatch(t, n.unscoped.PackageVersionDetails.Views)
 	})
-	t.Run("npm scoped remove", func(t *testing.T) {
+	t.Run("npm scoped add", func(t *testing.T) {
 		c, n, _, _, _, _ := promotionTestClient()
 		a := base
 		a.Protocol, a.PackageName = ProtocolNpm, "@acme/widget"
-		require.NoError(t, c.RemoveFromView(ctx, a))
+		require.NoError(t, c.AddToView(ctx, a))
 		require.NotNil(t, n.scoped)
 		assert.Nil(t, n.unscoped)
 		assert.Equal(t, "acme", *n.scoped.PackageScope)
 		assert.Equal(t, "widget", *n.scoped.UnscopedPackageName)
-		promotionAssertPatch(t, n.scoped.PackageVersionDetails.Views, webapi.OperationValues.Remove)
+		promotionAssertPatch(t, n.scoped.PackageVersionDetails.Views)
 	})
 	t.Run("nuget", func(t *testing.T) {
 		c, _, g, _, _, _ := promotionTestClient()
@@ -120,7 +120,7 @@ func TestPackagePromotion_RoutesEachProtocol(t *testing.T) {
 		a.Protocol, a.PackageName = ProtocolNuGet, "Acme.Lib"
 		require.NoError(t, c.AddToView(ctx, a))
 		assert.Equal(t, "Acme.Lib", *g.got.PackageName)
-		promotionAssertPatch(t, g.got.PackageVersionDetails.Views, webapi.OperationValues.Add)
+		promotionAssertPatch(t, g.got.PackageVersionDetails.Views)
 	})
 	t.Run("maven splits group and artifact; org-scoped sends no project", func(t *testing.T) {
 		c, _, _, m, _, _ := promotionTestClient()
@@ -132,15 +132,15 @@ func TestPackagePromotion_RoutesEachProtocol(t *testing.T) {
 		assert.Equal(t, "core", *m.got.ArtifactId)
 		assert.Equal(t, "feed-1", *m.got.Feed)
 		assert.Nil(t, m.got.Project)
-		promotionAssertPatch(t, m.got.PackageVersionDetails.Views, webapi.OperationValues.Add)
+		promotionAssertPatch(t, m.got.PackageVersionDetails.Views)
 	})
 	t.Run("pypi", func(t *testing.T) {
 		c, _, _, _, p, _ := promotionTestClient()
 		a := base
 		a.Protocol, a.PackageName = ProtocolPyPI, "acme-lib"
-		require.NoError(t, c.RemoveFromView(ctx, a))
+		require.NoError(t, c.AddToView(ctx, a))
 		assert.Equal(t, "acme-lib", *p.got.PackageName)
-		promotionAssertPatch(t, p.got.PackageVersionDetails.Views, webapi.OperationValues.Remove)
+		promotionAssertPatch(t, p.got.PackageVersionDetails.Views)
 	})
 	t.Run("universal", func(t *testing.T) {
 		c, _, _, _, _, u := promotionTestClient()
@@ -148,7 +148,7 @@ func TestPackagePromotion_RoutesEachProtocol(t *testing.T) {
 		a.Protocol, a.PackageName = ProtocolUniversal, "bundle"
 		require.NoError(t, c.AddToView(ctx, a))
 		assert.Equal(t, "bundle", *u.got.PackageName)
-		promotionAssertPatch(t, u.got.PackageVersionDetails.Views, webapi.OperationValues.Add)
+		promotionAssertPatch(t, u.got.PackageVersionDetails.Views)
 	})
 }
 

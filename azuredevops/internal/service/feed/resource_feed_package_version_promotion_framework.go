@@ -60,8 +60,9 @@ func (r *feedPackageVersionPromotionResource) Schema(_ context.Context, _ resour
 	resp.Schema = schema.Schema{
 		Description: "Manages the membership of one published package version in one view of an Azure DevOps Artifacts feed (a promotion). " +
 			"The package version must already exist in the feed: it is pushed by the package tool, not by Terraform. " +
-			"Creating the resource adds the version to the view, destroying it removes the version from the view; the package itself is never deleted. " +
-			"All arguments force a new resource.",
+			"Creating the resource adds the version to the view. A promotion cannot be undone through the API: the packaging service has no operation " +
+			"that removes a version from a view, so destroying the resource only forgets it and the version stays in the view " +
+			"(deleting the package version or the feed removes it). Changing any argument creates a new promotion and leaves the old one in place.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -286,59 +287,21 @@ func (r *feedPackageVersionPromotionResource) Update(ctx context.Context, req re
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
+// Delete forgets the promotion. It cannot undo it: the packaging service has no
+// operation that removes a package version from a view (it rejects the
+// JSON-patch "remove" and "replace" on views), so the version stays in the view
+// until the version or the feed is deleted. The warning says so on every destroy.
 func (r *feedPackageVersionPromotionResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Client not configured", "betterado_feed_package_version_promotion Delete: provider client not configured")
-		return
-	}
 	var model feedPackageVersionPromotionModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	key := model.key()
-	viewID := model.ViewID.ValueString()
-	viewName := model.View.ValueString()
-
-	isMember := func() (bool, error) {
-		l, err := feedPromotionLookupVersion(ctx, r.client.FeedClient, key)
-		if err != nil {
-			return false, err
-		}
-		return l.found && l.view(viewID, viewName) != nil, nil
-	}
-
-	member, err := isMember()
-	if err != nil {
-		resp.Diagnostics.AddError("Delete error", err.Error())
-		return
-	}
-	if !member {
-		return
-	}
-	if viewID == "" {
-		resp.Diagnostics.AddError("Delete error", "the stored state has no view_id; refresh the state and try again")
-		return
-	}
-
-	if err := r.client.PackagePromotionClient.RemoveFromView(ctx, model.viewArgs(viewID)); err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf(
-			"removing %s package %s version %s from view %s: %s", key.protocol, key.packageName, key.version, viewName, err,
-		))
-		return
-	}
-
-	what := fmt.Sprintf("%s package %s version %s to leave view %s", key.protocol, key.packageName, key.version, viewName)
-	err = feedPromotionPoll(ctx, what, func() (bool, error) {
-		m, pollErr := isMember()
-		return !m, pollErr
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Delete error", err.Error())
-	}
+	resp.Diagnostics.AddWarning("Package version stays in the view", fmt.Sprintf(
+		"The Azure DevOps packaging service cannot remove a package version from a view, so %s package %s version %s "+
+			"remains a member of view %s. Only deleting the package version or the feed removes it.",
+		model.Protocol.ValueString(), model.PackageName.ValueString(), model.PackageVersion.ValueString(), model.View.ValueString(),
+	))
 }
 
 // ImportState reads `[<project_id>/]<feed_id>/<protocol>/<package_name>/<package_version>/<view>`.

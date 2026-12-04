@@ -57,10 +57,13 @@ type ViewArgs struct {
 	ViewID string
 }
 
-// Client moves a package version into or out of a view.
+// Client adds a package version to a view. There is no removal: the packaging
+// service rejects the JSON-patch "remove" and "replace" operations on views
+// ("Operation 'Remove' is not supported on views", HTTP 400), so a promotion
+// can only be undone by deleting the package version. The service answers an
+// add with 202 Accepted and applies it a moment later.
 type Client interface {
 	AddToView(ctx context.Context, args ViewArgs) error
-	RemoveFromView(ctx context.Context, args ViewArgs) error
 }
 
 // ClientImpl implements Client over the SDK clients, constructed lazily.
@@ -82,18 +85,10 @@ func NewClient(connection *azuredevops.Connection) *ClientImpl {
 
 // AddToView adds the package version to the view.
 func (c *ClientImpl) AddToView(ctx context.Context, args ViewArgs) error {
-	return c.patch(ctx, args, webapi.OperationValues.Add)
-}
-
-// RemoveFromView removes the package version from the view.
-func (c *ClientImpl) RemoveFromView(ctx context.Context, args ViewArgs) error {
-	return c.patch(ctx, args, webapi.OperationValues.Remove)
-}
-
-func (c *ClientImpl) patch(ctx context.Context, args ViewArgs, op webapi.Operation) error {
 	if err := args.validate(); err != nil {
 		return err
 	}
+	op := webapi.OperationValues.Add
 	patch := &webapi.JsonPatchOperation{Op: &op, Path: ptr(viewsPatchPath), Value: args.ViewID}
 	project := nilIfEmpty(args.Project)
 
