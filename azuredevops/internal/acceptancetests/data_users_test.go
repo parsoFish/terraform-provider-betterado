@@ -12,8 +12,8 @@ func TestAccUsers_DataSource(t *testing.T) {
 	userName := "foo@email.com"
 	tfNode := "data.betterado_users.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataUsersBasic(userName),
@@ -30,8 +30,8 @@ func TestAccUsers_DataSource(t *testing.T) {
 func TestAccUsers_DataSource_AllSvc(t *testing.T) {
 	tfNode := "data.betterado_users.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataUserAllSvc(),
@@ -48,8 +48,8 @@ func TestAccUsers_DataSource_AllSvc(t *testing.T) {
 func TestAccUsers_DataSource_All_WithFeatures(t *testing.T) {
 	tfNode := "data.betterado_users.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataUserAllWithFeatures(3),
@@ -66,8 +66,8 @@ func TestAccUsers_DataSource_All_WithFeatures(t *testing.T) {
 func TestAccUsers_DataSource_userNotFound(t *testing.T) {
 	tfNode := "data.betterado_users.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataUserUserNotFound(),

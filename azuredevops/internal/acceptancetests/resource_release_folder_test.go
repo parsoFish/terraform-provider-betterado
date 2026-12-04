@@ -21,9 +21,9 @@ func TestAccReleaseFolder_basic(t *testing.T) {
 	tfNode := "betterado_release_folder.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkReleaseFolderDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkReleaseFolderDestroyed,
 		Steps: []resource.TestStep{
 			// Step 1: create + assert read-back
 			{

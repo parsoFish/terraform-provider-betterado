@@ -19,8 +19,8 @@ func TestAccServicePrincipalDataSource_Read_HappyPath(t *testing.T) {
 
 	tfBuildDefNode := "data.betterado_service_principal.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServicePrincipalDataBasic(servicePrincipalObjectId),

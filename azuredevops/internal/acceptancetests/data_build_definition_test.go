@@ -16,8 +16,8 @@ func TestAccBuildDefinition_DataSource(t *testing.T) {
 
 	tfNode := "data.betterado_build_definition.build"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: createAndGetVariableGroupData,
@@ -38,8 +38,8 @@ func TestAccBuildDefinition_with_path_DataSource(t *testing.T) {
 
 	tfNode := "data.betterado_build_definition.build"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: createAndGetVariableGroupData,

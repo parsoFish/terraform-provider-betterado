@@ -15,7 +15,7 @@ func TestAccServiceEndpointAzureCR_dataSource(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, &[]string{"TEST_ARM_SUBSCRIPTION_ID", "TEST_ARM_SUBSCRIPTION_NAME", "TEST_ARM_TENANT_ID", "TEST_ARM_RESOURCE_GROUP", "TEST_ARM_ACR_NAME"})
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointAzureCRDataSource(name),

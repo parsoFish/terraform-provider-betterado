@@ -14,9 +14,9 @@ func TestAccSecurityPermissions_ProjectNamespace(t *testing.T) {
 	tfNode := "betterado_security_permissions.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclSecurityPermissionsProjectNamespace(projectName),
@@ -42,9 +42,9 @@ func TestAccSecurityPermissions_ProjectNamespaceUpdate(t *testing.T) {
 	tfNode := "betterado_security_permissions.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclSecurityPermissionsProjectNamespace(projectName),
@@ -78,9 +78,9 @@ func TestAccSecurityPermissions_GitRepositoryNamespace(t *testing.T) {
 	tfNode := "betterado_security_permissions.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclSecurityPermissionsGitRepoNamespace(projectName, repoName),
@@ -106,9 +106,9 @@ func TestAccSecurityPermissions_WithReplace(t *testing.T) {
 	tfNode := "betterado_security_permissions.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclSecurityPermissionsWithReplace(projectName, false),
@@ -136,9 +136,9 @@ func TestAccSecurityPermissions_BuildNamespace(t *testing.T) {
 	tfNode := "betterado_security_permissions.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclSecurityPermissionsBuildNamespace(projectName),
@@ -164,9 +164,9 @@ func TestAccSecurityPermissions_MultiplePermissionSets(t *testing.T) {
 	tfNode2 := "betterado_security_permissions.test2"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclSecurityPermissionsMultipleSets(projectName),

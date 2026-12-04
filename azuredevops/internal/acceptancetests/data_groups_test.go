@@ -16,8 +16,8 @@ func TestAccGroupsDataSource_Read_Project(t *testing.T) {
 	tfNode := "data.betterado_groups.groups"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupsDataSourceBasic(projectName),
@@ -34,8 +34,8 @@ func TestAccGroupsDataSource_Read_NoProject(t *testing.T) {
 	tfNode := "data.betterado_groups.groups"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupsDataSourceAllGroups(),
@@ -51,8 +51,8 @@ func TestAccGroupsDataSource_ProjectID_FiltersOutCollectionGroups(t *testing.T) 
 	projectName := testutils.GenerateResourceName()
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupsDataProjectScopedConfig(projectName),

@@ -19,8 +19,8 @@ func TestAccServiceEndpointGitHub_dataSource_with_serviceEndpointID(t *testing.T
 
 	tfNode := "data.betterado_serviceendpoint_github.serviceendpoint"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: createServiceEndpointGitHubWithServiceEndpointIDData,
@@ -44,8 +44,8 @@ func TestAccServiceEndpointGitHub_dataSource_with_serviceEndpointName_DataSource
 
 	tfNode := "data.betterado_serviceendpoint_github.serviceendpoint"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: createServiceEndpointGitHubWithServiceEndpointNameData,

@@ -20,9 +20,9 @@ func TestAccGroupResource_basic(t *testing.T) {
 	groupName := testutils.GenerateResourceName()
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkGroupDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupBasic(projectName, groupName),
@@ -48,9 +48,9 @@ func TestAccGroupResource_update(t *testing.T) {
 	groupNameUpdate := groupName + "update"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkGroupDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupBasic(projectName, groupName),
@@ -89,9 +89,9 @@ func TestAccGroupResource_updateMembers(t *testing.T) {
 	groupName := testutils.GenerateResourceName()
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkGroupDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupMembers(projectName, groupName),
@@ -132,9 +132,9 @@ func TestAccGroupResource_complete(t *testing.T) {
 	groupName := testutils.GenerateResourceName()
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkGroupDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupComplete(projectName, groupName),

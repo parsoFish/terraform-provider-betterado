@@ -27,8 +27,8 @@ func TestAccServiceEndpointAzureRM_dataSource_with_serviceEndpointID(t *testing.
 
 	tfNode := "data.betterado_serviceendpoint_azurerm.serviceendpointrm"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: createServiceEndpointAzureRMWithServiceEndpointIDData,
@@ -56,8 +56,8 @@ func TestAccServiceEndpointAzureRM_dataSource_with_serviceEndpointName(t *testin
 
 	tfNode := "data.betterado_serviceendpoint_azurerm.serviceendpointrm"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: createServiceEndpointAzureRMWithServiceEndpointNameData,
@@ -95,8 +95,8 @@ func TestAccServiceEndpointAzureRM_dataSource_with_WorkloadIdentityFederation(t 
 
 	tfNode := "data.betterado_serviceendpoint_azurerm.serviceendpointrm"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: createServiceEndpointAzureRMWithServiceEndpointNameData,

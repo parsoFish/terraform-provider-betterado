@@ -17,8 +17,8 @@ func TestAccGroupDataSource_Read_HappyPath(t *testing.T) {
 	tfBuildDefNode := "data.betterado_group.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupDataBasic(projectName, group),
@@ -41,8 +41,8 @@ func TestAccGroupDataSource_Read_ProjectCollectionAdministrators(t *testing.T) {
 	tfBuildDefNode := "data.betterado_group.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupDataAllGroups(group),
@@ -63,8 +63,8 @@ func TestAccGroupDataSource_ReadersResolvesWithProjectID(t *testing.T) {
 	projectName := testutils.GenerateResourceName()
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclGroupDataReadersConfig(projectName),

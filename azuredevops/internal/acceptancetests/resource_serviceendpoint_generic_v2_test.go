@@ -23,9 +23,9 @@ func TestAccServiceEndpointGenericV2_Basic(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_generic_v2"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointGenericV2TokenBasic(projectName, serviceEndpointName, serviceEndpointType),
@@ -60,9 +60,9 @@ func TestAccServiceEndpointGenericV2_Update(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_generic_v2"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointGenericV2TokenCustomUrl(projectName, serviceEndpointName, serviceEndpointType, serverUrlInitial),
@@ -97,9 +97,9 @@ func TestAccServiceEndpointGenericV2_UsernamePassword(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_generic_v2"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointGenericV2UsernamePassword(projectName, serviceEndpointName, serviceEndpointType, username, password),
@@ -130,9 +130,9 @@ func TestAccServiceEndpointGenericV2_SharedProjects(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_generic_v2"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointGenericV2WithSharedProjects(projectName1, projectName2, serviceEndpointName, serviceEndpointType),
@@ -166,9 +166,9 @@ func TestAccServiceEndpointGenericV2_SharedProjectsUpdate(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_generic_v2"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointGenericV2WithSharedProjects(projectName1, projectName2, serviceEndpointName, serviceEndpointType),
@@ -212,9 +212,9 @@ func TestAccServiceEndpointGenericV2_SharedProjectsRemoveAll(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_generic_v2"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointGenericV2WithSharedProjects(projectName1, projectName2, serviceEndpointName, serviceEndpointType),
@@ -244,9 +244,9 @@ func TestAccServiceEndpointGenericV2_ValidateServiceEndpointType(t *testing.T) {
 
 	resourceType := "betterado_serviceendpoint_generic_v2"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config:      hclServiceEndpointGenericV2TokenBasic(projectName, serviceEndpointName, serviceEndpointType),

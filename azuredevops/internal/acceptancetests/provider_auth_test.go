@@ -14,7 +14,7 @@ func TestAccProviderAuth(t *testing.T) {
 	}
 
 	resource.ParallelTest(t, resource.TestCase{
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: providerAuthConfig(),

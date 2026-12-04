@@ -15,9 +15,9 @@ func TestAccServiceEndpointVisualStudioMarketplace_basicToken(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_visualstudiomarketplace"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointVisualStudioMarketplaceResourceBasicToken(projectName, serviceEndpointName),
@@ -40,9 +40,9 @@ func TestAccServiceEndpointVisualStudioMarketplace_basicUsernamePassword(t *test
 	resourceType := "betterado_serviceendpoint_visualstudiomarketplace"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointVisualStudioMarketplaceResourceBasicUsernamePasword(projectName, serviceEndpointName),
@@ -68,9 +68,9 @@ func TestAccServiceEndpointVisualStudioMarketplace_update(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_visualstudiomarketplace"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointVisualStudioMarketplaceResourceBasicToken(projectName, serviceEndpointNameFirst),
@@ -102,9 +102,9 @@ func TestAccServiceEndpointVisualStudioMarketplace_requiresImportErrorStep(t *te
 	tfSvcEpNode := resourceType + ".test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointVisualStudioMarketplaceResourceBasicToken(projectName, serviceEndpointName),

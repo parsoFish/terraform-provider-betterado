@@ -60,9 +60,9 @@ func TestAccProject_basic(t *testing.T) {
 	tfNode := "betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectBasic(projectName),
@@ -236,9 +236,9 @@ func TestAccProject_update(t *testing.T) {
 	tfNode := "betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectBasic(projectNameFirst),
@@ -283,9 +283,9 @@ func TestAccProject_features(t *testing.T) {
 	tfNode := "betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectFeature(projectName, "disabled", "disabled"),
@@ -336,9 +336,9 @@ func TestAccProject_requireImportError(t *testing.T) {
 	tfNode := "betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectBasic(projectName),

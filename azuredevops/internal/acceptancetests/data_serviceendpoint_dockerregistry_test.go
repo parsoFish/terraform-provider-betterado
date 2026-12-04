@@ -18,8 +18,8 @@ func TestAccServiceEndpointDockerRegistry_data_withName(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataServiceConnectionDockerRegistryWithName(projectName, serviceEndpointName),
@@ -43,8 +43,8 @@ func TestAccServiceEndpointDockerRegistry_data_withID(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataServiceConnectionDockerRegistryWithID(projectName, serviceEndpointName),

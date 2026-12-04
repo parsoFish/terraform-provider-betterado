@@ -14,8 +14,8 @@ func TestAccServiceEndpointBitbucketDataSource_withID(t *testing.T) {
 
 	tfNode := "data.betterado_serviceendpoint_bitbucket.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataSourceServiceConnectionBitbucketWithID(projectName, serviceEndpointName),
@@ -34,8 +34,8 @@ func TestAccServiceEndpointBitbucketDataSource_withName(t *testing.T) {
 
 	tfNode := "data.betterado_serviceendpoint_bitbucket.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataSourceServiceConnectionBitbucketWithName(projectName, serviceEndpointName),

@@ -13,8 +13,8 @@ func TestAccIdentityGroupDataSource(t *testing.T) {
 	groupName := "Contributors"
 	tfNode := "data.betterado_identity_group.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclIdentityGroupConfig(groupName, projectName),

@@ -38,8 +38,8 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 				"KUBE_ARM_KUBE_CLUSTER_NAME",
 			})
 		},
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: checkSvcEndpointKubernetesDestroyed,
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEndpointKubernetesDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointKubernetesAzureSubscriptionResource(projectName, serviceEndpointNameFirst),
@@ -71,9 +71,9 @@ func TestAccServiceEndpointKubernetes_serviceAccount(t *testing.T) {
 
 	tfSvcEpNode := "betterado_serviceendpoint_kubernetes.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      checkSvcEndpointKubernetesDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEndpointKubernetesDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointKubernetesServiceAccount(projectName, serviceEndpointNameFirst),
@@ -106,9 +106,9 @@ func TestAccServiceEndpointKubernetes_kubeConfig(t *testing.T) {
 
 	tfSvcEpNode := "betterado_serviceendpoint_kubernetes.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:          func() { testutils.PreCheck(t, nil) },
-		ProviderFactories: testutils.GetSDKv2ProviderFactories(),
-		CheckDestroy:      checkSvcEndpointKubernetesDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEndpointKubernetesDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceEndpointKubernetesKubeConfig(projectName, serviceEndpointNameFirst),

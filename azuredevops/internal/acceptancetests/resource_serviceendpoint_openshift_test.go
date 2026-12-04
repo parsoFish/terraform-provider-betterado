@@ -15,9 +15,9 @@ func TestAccServiceEndpointOpenshift_authorizationBasic_basic(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_openshift"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceConnectionOpenshiftAuthorizationBasic(projectName, serviceEndpointName, "https://ado.test"),
@@ -49,9 +49,9 @@ func TestAccServiceEndpointOpenshift_authorizationBasic_complete(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_openshift"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceConnectionOpenshiftAuthorizationBasicComplete(projectName, serviceEndpointName, "https://ado.test", "/opt/tmp/file", true),
@@ -83,9 +83,9 @@ func TestAccServiceEndpointOpenshift_authorizationBasic_update(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_openshift"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceConnectionOpenshiftAuthorizationBasic(projectName, serviceEndpointName, "https://ado.test"),
@@ -155,9 +155,9 @@ func TestAccServiceEndpointOpenshift_authorizationToken_basic(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_openshift"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceConnectionOpenshiftAuthorizationTokenBasic(projectName, serviceEndpointName, "https://ado.test"),
@@ -188,9 +188,9 @@ func TestAccServiceEndpointOpenshift_authorizationToken_complete(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_openshift"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceConnectionOpenshiftAuthorizationTokenComplete(projectName, serviceEndpointName, "https://ado.test", "/opt/tmp/file", true),
@@ -223,9 +223,9 @@ func TestAccServiceEndpointOpenshift_authorizationToken_update(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_openshift"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceConnectionOpenshiftAuthorizationTokenBasic(projectName, serviceEndpointName, "https://ado.test"),
@@ -294,9 +294,9 @@ func TestAccServiceEndpointOpenshift_authorizationNone_basic(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_openshift"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceConnectionOpenshiftAuthorizationNoneBasic(projectName, serviceEndpointName, "https://ado.test"),
@@ -328,9 +328,9 @@ func TestAccServiceEndpointOpenshift_authorizationNone_update(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_openshift"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceConnectionOpenshiftAuthorizationNoneBasic(projectName, serviceEndpointName, "https://ado.test"),
@@ -399,9 +399,9 @@ func TestAccServiceEndpointOpenshift_requireImportError(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_openshift"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckServiceEndpointDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclServiceConnectionOpenshiftAuthorizationBasic(projectName, serviceEndpointName, "https://ado.test"),
