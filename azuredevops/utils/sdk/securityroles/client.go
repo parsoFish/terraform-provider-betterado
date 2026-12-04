@@ -12,8 +12,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -46,7 +48,10 @@ type ListSecurityRoleDefinitionsArgs struct {
 func (client *ClientImpl) ListSecurityRoleDefinitions(ctx context.Context, args *ListSecurityRoleDefinitionsArgs) (*[]SecurityRoleDefinition, error) {
 	routeValues := make(map[string]string)
 	if args == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.ScopeId"}
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args"}
+	}
+	if args.Scope == nil {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Scope"}
 	}
 	routeValues["scopeId"] = *args.Scope
 
@@ -72,14 +77,18 @@ type ListSecurityRoleAssignmentsArgs struct {
 func (client *ClientImpl) ListSecurityRoleAssignments(ctx context.Context, args *ListSecurityRoleAssignmentsArgs) (*[]SecurityRoleAssignment, error) {
 	routeValues := make(map[string]string)
 	if args == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.ScopeId"}
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args"}
 	}
-
-	resId := args.ResourceId
+	if args.Scope == nil {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Scope"}
+	}
+	if args.ResourceId == nil {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.ResourceId"}
+	}
 
 	routeValues["scopeId"] = *args.Scope
 	routeValues["resource"] = "roleassignments"
-	routeValues["resourceId"] = *resId
+	routeValues["resourceId"] = *args.ResourceId
 
 	queryParams := url.Values{}
 
@@ -102,9 +111,23 @@ type GetSecurityRoleAssignmentArgs struct {
 	IdentityId *uuid.UUID
 }
 
+// GetSecurityRoleAssignment returns the role assignment of one identity on a
+// resource. The service's per-identity route does not filter (it returns the
+// full list whatever identity is given), so the resource's assignments are
+// listed and matched on identity id. When the identity has no assignment the
+// error wraps ErrAssignmentNotFound.
 func (client *ClientImpl) GetSecurityRoleAssignment(ctx context.Context, args *GetSecurityRoleAssignmentArgs) (*SecurityRoleAssignment, error) {
 	if args == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.ScopeId"}
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args"}
+	}
+	if args.Scope == nil {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Scope"}
+	}
+	if args.ResourceId == nil {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.ResourceId"}
+	}
+	if args.IdentityId == nil {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.IdentityId"}
 	}
 
 	assignments, err := client.ListSecurityRoleAssignments(ctx, &ListSecurityRoleAssignmentsArgs{
@@ -115,14 +138,20 @@ func (client *ClientImpl) GetSecurityRoleAssignment(ctx context.Context, args *G
 		return nil, err
 	}
 
-	var responseValue SecurityRoleAssignment
-	for _, assignment := range *assignments {
-		if *assignment.Identity.ID == args.IdentityId.String() {
-			responseValue = assignment
+	wanted := args.IdentityId.String()
+	if assignments != nil {
+		for i := range *assignments {
+			assignment := (*assignments)[i]
+			if assignment.Identity == nil || assignment.Identity.ID == nil {
+				continue
+			}
+			if strings.EqualFold(*assignment.Identity.ID, wanted) {
+				return &assignment, nil
+			}
 		}
 	}
 
-	return &responseValue, err
+	return nil, fmt.Errorf("%w: scope=%s resource_id=%s identity_id=%s", ErrAssignmentNotFound, *args.Scope, *args.ResourceId, wanted)
 }
 
 // Arguments for the SetSecurityRoleAssignment function
@@ -135,7 +164,16 @@ type SetSecurityRoleAssignmentArgs struct {
 
 func (client *ClientImpl) SetSecurityRoleAssignment(ctx context.Context, args *SetSecurityRoleAssignmentArgs) error {
 	if args == nil {
-		return &azuredevops.ArgumentNilError{ArgumentName: "args.ScopeId"}
+		return &azuredevops.ArgumentNilError{ArgumentName: "args"}
+	}
+	if args.Scope == nil {
+		return &azuredevops.ArgumentNilError{ArgumentName: "args.Scope"}
+	}
+	if args.ResourceId == nil {
+		return &azuredevops.ArgumentNilError{ArgumentName: "args.ResourceId"}
+	}
+	if args.IdentityId == nil {
+		return &azuredevops.ArgumentNilError{ArgumentName: "args.IdentityId"}
 	}
 	routeValues := make(map[string]string)
 	resId := args.ResourceId
@@ -173,7 +211,16 @@ type DeleteSecurityRoleAssignmentArgs struct {
 
 func (client *ClientImpl) DeleteSecurityRoleAssignment(ctx context.Context, args *DeleteSecurityRoleAssignmentArgs) error {
 	if args == nil {
-		return &azuredevops.ArgumentNilError{ArgumentName: "args.ScopeId"}
+		return &azuredevops.ArgumentNilError{ArgumentName: "args"}
+	}
+	if args.Scope == nil {
+		return &azuredevops.ArgumentNilError{ArgumentName: "args.Scope"}
+	}
+	if args.ResourceId == nil {
+		return &azuredevops.ArgumentNilError{ArgumentName: "args.ResourceId"}
+	}
+	if args.IdentityId == nil {
+		return &azuredevops.ArgumentNilError{ArgumentName: "args.IdentityId"}
 	}
 	routeValues := make(map[string]string)
 	resId := args.ResourceId
