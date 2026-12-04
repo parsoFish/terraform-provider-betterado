@@ -35,13 +35,32 @@ resource "betterado_workitemtrackingprocess_group" "example" {
 
 ### Optional
 
-- `control` (Attributes List) Controls to be created with the group. Required for HTML controls which cannot be added to existing groups. (see [below for nested schema](#nestedatt--control))
+- `contribution` (Attributes List) Contribution for the group (an extension group). (see [below for nested schema](#nestedatt--contribution))
+- `control` (Attributes List) Controls to be created with the group. Required for HTML controls which cannot be added to existing groups. The group update API cannot change controls: changing this list replaces the group. (see [below for nested schema](#nestedatt--control))
+- `height` (Number) The height for the contribution group. Only meaningful for a contribution group.
+- `is_contribution` (Boolean) Whether the group is a contribution (an extension group).
 - `order` (Number) Order in which the group should appear in the section.
 - `visible` (Boolean) A value indicating if the group should be hidden or not.
 
 ### Read-Only
 
 - `id` (String) The ID of the group.
+- `inherited` (Boolean) Whether the group is inherited from a parent layout.
+- `overridden` (Boolean) Whether the group is overridden by a child layout.
+
+<a id="nestedatt--contribution"></a>
+### Nested Schema for `contribution`
+
+Required:
+
+- `contribution_id` (String) The id for the contribution.
+
+Optional:
+
+- `height` (Number) The height for the contribution.
+- `inputs` (Map of String) A dictionary holding key value pairs for contribution inputs.
+- `show_on_deleted_work_item` (Boolean) A value indicating if the contribution should be shown on deleted work item.
+
 
 <a id="nestedatt--control"></a>
 ### Nested Schema for `control`
@@ -79,3 +98,12 @@ Optional:
 - `height` (Number) The height for the contribution.
 - `inputs` (Map of String) A dictionary holding key value pairs for contribution inputs.
 - `show_on_deleted_work_item` (Boolean) A value indicating if the contribution should be shown on deleted work item.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import a group as <process_id>/<work_item_type_reference_name>/<page_id>/<section_id>/<group_id>.
+terraform import betterado_workitemtrackingprocess_group.example 00000000-0000-0000-0000-000000000000/Custom.MyType/00000000-0000-0000-0000-000000000001/Section1/00000000-0000-0000-0000-000000000002
+```
