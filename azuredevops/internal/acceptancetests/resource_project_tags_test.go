@@ -36,7 +36,7 @@ func TestAccProjectTags_basic(t *testing.T) {
 	projectID := ResolveFixtureProjectID(t)
 
 	tfNode := "betterado_project_tags.test"
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkProjectTagsDestroyed,
@@ -104,17 +104,24 @@ func captureProjectTagsEvidence(tfNode string) resource.TestCheckFunc {
 	}
 }
 
+// TestAccProjectTags_update runs on the fixture project, like every project tags
+// test: a project of its own would count against the organisation's project cap.
+// The tests share the fixture's tag set, so they run serially.
 func TestAccProjectTags_update(t *testing.T) {
-	name := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 
 	tfNode := "betterado_project_tags.test"
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkProjectTagsDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectTagsBasic(name),
+				Config: hclProjectTagsBasic(projectID),
 				Check: resource.ComposeTestCheckFunc(
 					CheckProjectTagsExist(),
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
@@ -124,12 +131,12 @@ func TestAccProjectTags_update(t *testing.T) {
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             hclProjectTagsBasic(name),
+				Config:             hclProjectTagsBasic(projectID),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: hclProjectTagsUpdate(name),
+				Config: hclProjectTagsUpdate(projectID),
 				Check: resource.ComposeTestCheckFunc(
 					CheckProjectTagsExist(),
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
@@ -148,23 +155,27 @@ func TestAccProjectTags_update(t *testing.T) {
 }
 
 func TestAccProjectTags_requiresImportError(t *testing.T) {
-	name := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 
 	tfNode := "betterado_project_tags.test"
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkProjectTagsDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectTagsBasic(name),
+				Config: hclProjectTagsBasic(projectID),
 				Check: resource.ComposeTestCheckFunc(
 					CheckProjectTagsExist(),
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
 				),
 			},
 			{
-				Config: hclProjectTagsImport(name),
+				Config: hclProjectTagsImport(projectID),
 				Check: resource.ComposeTestCheckFunc(
 					CheckProjectTagsExist(),
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
@@ -242,36 +253,16 @@ func CheckProjectTagsExist() resource.TestCheckFunc {
 	}
 }
 
-func hclProjectTagsTemplate(name string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%[1]s"
-}`, name)
+func hclProjectTagsBasic(projectID string) string {
+	return hclProjectTagsFixture(projectID, []string{"tag1", "tag2"})
 }
 
-func hclProjectTagsBasic(name string) string {
-	return fmt.Sprintf(`
-%s
-
-resource "betterado_project_tags" "test" {
-  project_id = betterado_project.test.id
-  tags       = ["tag1", "tag2"]
-}
-`, hclProjectTagsTemplate(name))
+func hclProjectTagsUpdate(projectID string) string {
+	return hclProjectTagsFixture(projectID, []string{"tag1", "tag3"})
 }
 
-func hclProjectTagsUpdate(name string) string {
-	return fmt.Sprintf(`
-%s
-
-resource "betterado_project_tags" "test" {
-  project_id = betterado_project.test.id
-  tags       = ["tag1", "tag3"]
-}
-`, hclProjectTagsTemplate(name))
-}
-
-func hclProjectTagsImport(name string) string {
+// hclProjectTagsImport adds a second resource over the same project's tags.
+func hclProjectTagsImport(projectID string) string {
 	return fmt.Sprintf(`
 %s
 
@@ -279,7 +270,7 @@ resource "betterado_project_tags" "import" {
   project_id = betterado_project_tags.test.project_id
   tags       = betterado_project_tags.test.tags
 }
-`, hclProjectTagsBasic(name))
+`, hclProjectTagsBasic(projectID))
 }
 
 // hclProjectTagsFixture sets tags on the betterado-standing-demo fixture project

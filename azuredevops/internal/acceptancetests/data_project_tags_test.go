@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -11,22 +12,26 @@ import (
 )
 
 // TestAccProjectTagsDataSource_basic reads back the tags the betterado_project_tags
-// resource set on a project of its own: the fixture project's tags belong to
-// TestAccProjectTags_basic, which owns the whole tag set there.
+// resource set on the fixture project. Every project tags test owns the fixture's
+// whole tag set, so this one runs serially with them (resource.Test).
 func TestAccProjectTagsDataSource_basic(t *testing.T) {
-	name := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 	dataNode := "data.betterado_project_tags.test"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             checkProjectTagsDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectTagsDataSource(name),
+				Config: hclProjectTagsDataSource(projectID),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrPair(dataNode, "id", "betterado_project.test", "id"),
-					resource.TestCheckResourceAttrPair(dataNode, "project_id", "betterado_project.test", "id"),
+					resource.TestCheckResourceAttr(dataNode, "id", projectID),
+					resource.TestCheckResourceAttr(dataNode, "project_id", projectID),
 					resource.TestCheckResourceAttr(dataNode, "tags.#", "2"),
 					resource.TestCheckTypeSetElemAttr(dataNode, "tags.*", "alpha"),
 					resource.TestCheckTypeSetElemAttr(dataNode, "tags.*", "beta"),
@@ -36,17 +41,15 @@ func TestAccProjectTagsDataSource_basic(t *testing.T) {
 	})
 }
 
-func hclProjectTagsDataSource(name string) string {
+func hclProjectTagsDataSource(projectID string) string {
 	return fmt.Sprintf(`
-%s
-
 resource "betterado_project_tags" "test" {
-  project_id = betterado_project.test.id
+  project_id = %[1]q
   tags       = ["alpha", "beta"]
 }
 
 data "betterado_project_tags" "test" {
   project_id = betterado_project_tags.test.project_id
 }
-`, hclProjectTagsTemplate(name))
+`, projectID)
 }

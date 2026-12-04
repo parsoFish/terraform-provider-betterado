@@ -20,24 +20,25 @@ import (
 const projectPropertiesNode = "betterado_project_properties.test"
 
 // TestAccProjectProperties_basic sets, changes, adds and removes custom
-// properties of a project of its own: importing adopts every property of a
-// project, so the shared fixture project (other tests add properties to it) would
-// make the import step flaky.
+// properties of the fixture project (a project of its own would count against
+// the organisation's project cap). Only this test writes custom properties
+// there, and it removes them again on destroy.
 func TestAccProjectProperties_basic(t *testing.T) {
-	name := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy: resource.ComposeTestCheckFunc(
-			checkProjectPropertiesGone,
-			testutils.CheckProjectDestroyed,
-		),
+		CheckDestroy:             checkProjectPropertiesGone,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectProperties(name, map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42"}),
+				Config: hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42"}),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrPair(projectPropertiesNode, "id", "betterado_project.test", "id"),
+					resource.TestCheckResourceAttr(projectPropertiesNode, "id", projectID),
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.%", "2"),
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.betterado.owner", "team-a"),
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.betterado.cost-center", "cc-42"),
@@ -47,13 +48,13 @@ func TestAccProjectProperties_basic(t *testing.T) {
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             hclProjectProperties(name, map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42"}),
+				Config:             hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-a", "betterado.cost-center": "cc-42"}),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			// Update: change one value, drop one, add one.
 			{
-				Config: hclProjectProperties(name, map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold"}),
+				Config: hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold"}),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.%", "2"),
 					resource.TestCheckResourceAttr(projectPropertiesNode, "properties.betterado.owner", "team-b"),
@@ -65,7 +66,7 @@ func TestAccProjectProperties_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclProjectProperties(name, map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold"}),
+				Config:             hclProjectProperties(projectID, map[string]string{"betterado.owner": "team-b", "betterado.tier": "gold"}),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -184,7 +185,7 @@ func captureProjectPropertiesEvidence(tfNode string) resource.TestCheckFunc {
 	}
 }
 
-func hclProjectProperties(name string, props map[string]string) string {
+func hclProjectProperties(projectID string, props map[string]string) string {
 	var b strings.Builder
 	b.WriteString("{\n")
 	for _, k := range sortedPropertyNames(props) {
@@ -192,15 +193,11 @@ func hclProjectProperties(name string, props map[string]string) string {
 	}
 	b.WriteString("  }")
 	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = %q
-}
-
 resource "betterado_project_properties" "test" {
-  project_id = betterado_project.test.id
+  project_id = %q
   properties = %s
 }
-`, name, b.String())
+`, projectID, b.String())
 }
 
 func sortedPropertyNames(m map[string]string) []string {

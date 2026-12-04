@@ -281,77 +281,50 @@ resource "betterado_team_administrators" "team_administrators" {
 `, projectID, teamName, projectID)
 }
 
+// TestAccTeamAdministrators_CreateAndUpdate_Overwrite shrinks the set in
+// overwrite mode: the administrator that is no longer listed is removed. It runs
+// on the fixture project, as a project of its own would count against the
+// organisation's project cap.
 func TestAccTeamAdministrators_CreateAndUpdate_Overwrite(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 	teamName := testutils.GenerateResourceName()
 
-	config1 := fmt.Sprintf(`
-%s
+	both := hclTeamAdministratorsInFixtureProject(projectID, teamName, 2)
+	readersOnly := hclTeamAdministratorsReadersOnly(projectID, teamName)
 
-data "betterado_group" "builtin_project_contributors" {
-  project_id = betterado_project.project.id
-  name       = "Contributors"
-}
-
-resource "betterado_team_administrators" "team_administrators" {
-  project_id = betterado_team.team.project_id
-  team_id    = betterado_team.team.id
-  mode       = "overwrite"
-  administrators = [
-    data.betterado_group.builtin_project_contributors.descriptor
-  ]
-}
-`, testutils.HclTeamConfiguration(projectName, teamName, "", nil, nil))
-
-	config2 := fmt.Sprintf(`
-%s
-
-data "betterado_group" "builtin_project_contributors" {
-  project_id = betterado_project.project.id
-  name       = "Contributors"
-}
-
-data "betterado_group" "builtin_project_readers" {
-  project_id = betterado_project.project.id
-  name       = "Readers"
-}
-
-resource "betterado_team_administrators" "team_administrators" {
-  project_id = betterado_team.team.project_id
-  team_id    = betterado_team.team.id
-  mode       = "overwrite"
-  administrators = [
-    data.betterado_group.builtin_project_contributors.descriptor,
-    data.betterado_group.builtin_project_readers.descriptor
-  ]
-}
-`, testutils.HclTeamConfiguration(projectName, teamName, "", nil, nil))
-
-	resource.Test(t, resource.TestCase{
+	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             checkTeamAdministratorsTeamGone,
 		Steps: []resource.TestStep{
 			{
-				Config: config1,
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(teamAdministratorsNode, "project_id"),
-					resource.TestCheckResourceAttrSet(teamAdministratorsNode, "team_id"),
-					resource.TestCheckResourceAttr(teamAdministratorsNode, "administrators.#", "1"),
-				),
-			},
-			{
-				Config:             config1,
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config: config2,
+				Config: both,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(teamAdministratorsNode, "project_id"),
 					resource.TestCheckResourceAttrSet(teamAdministratorsNode, "team_id"),
 					resource.TestCheckResourceAttr(teamAdministratorsNode, "administrators.#", "2"),
 				),
+			},
+			{
+				Config:             both,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: readersOnly,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(teamAdministratorsNode, "administrators.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(teamAdministratorsNode, "administrators.*", "data.betterado_group.readers", "descriptor"),
+				),
+			},
+			{
+				Config:             readersOnly,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      teamAdministratorsNode,
@@ -361,4 +334,34 @@ resource "betterado_team_administrators" "team_administrators" {
 			},
 		},
 	})
+}
+
+// hclTeamAdministratorsReadersOnly makes the project's Readers group the only
+// administrator of a fixture-project team, in overwrite mode.
+func hclTeamAdministratorsReadersOnly(projectID, teamName string) string {
+	return fmt.Sprintf(`
+resource "betterado_team" "team" {
+  project_id = %q
+  name       = %q
+}
+
+data "betterado_group" "contributors" {
+  project_id = %q
+  name       = "Contributors"
+}
+
+data "betterado_group" "readers" {
+  project_id = %q
+  name       = "Readers"
+}
+
+resource "betterado_team_administrators" "team_administrators" {
+  project_id = betterado_team.team.project_id
+  team_id    = betterado_team.team.id
+  mode       = "overwrite"
+  administrators = [
+    data.betterado_group.readers.descriptor
+  ]
+}
+`, projectID, teamName, projectID, projectID)
 }
