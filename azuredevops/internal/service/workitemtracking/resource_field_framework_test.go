@@ -561,3 +561,55 @@ func TestFieldDataSource_OtherErrorIsReturned(t *testing.T) {
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Equal(t, "Error reading field", resp.Diagnostics.Errors()[0].Summary())
 }
+
+func fieldDeleteRun(t *testing.T, r *FieldResource) *resource.DeleteResponse {
+	t.Helper()
+	oldTimeout := fieldDeleteTimeout
+	fieldDeleteTimeout = 5 * time.Second
+	t.Cleanup(func() { fieldDeleteTimeout = oldTimeout })
+
+	s := fieldTestSchema(t)
+	state := tfsdk.State{Schema: s, Raw: fieldRaw(t, fieldStateModel(false, false))}
+	resp := &resource.DeleteResponse{State: state}
+	r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+	return resp
+}
+
+func fieldBadRequest(message string) error {
+	return azuredevops.WrappedError{StatusCode: converter.Int(400), Message: converter.String(message)}
+}
+
+func TestFieldDelete_AlreadyGoneIsSuccess(t *testing.T) {
+	r, mock := fieldTestResource(t)
+	mock.EXPECT().DeleteWorkItemField(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, args workitemtracking.DeleteWorkItemFieldArgs) error {
+			assert.Equal(t, fieldTestRef, *args.FieldNameOrRefName)
+			assert.Nil(t, args.Project)
+			return fieldNotFound()
+		},
+	)
+	assert.False(t, fieldDeleteRun(t, r).Diagnostics.HasError())
+}
+
+func TestFieldDelete_RetriesWhileAWorkItemTypeStillReferencesTheField(t *testing.T) {
+	r, mock := fieldTestResource(t)
+	gomock.InOrder(
+		mock.EXPECT().DeleteWorkItemField(gomock.Any(), gomock.Any()).Return(fieldBadRequest("VS402806: Work item type 'x' does not contain field")),
+		mock.EXPECT().DeleteWorkItemField(gomock.Any(), gomock.Any()).Return(nil),
+	)
+	assert.False(t, fieldDeleteRun(t, r).Diagnostics.HasError())
+}
+
+func TestFieldDelete_OtherErrorIsReturnedNotTreatedAsGone(t *testing.T) {
+	r, mock := fieldTestResource(t)
+	mock.EXPECT().DeleteWorkItemField(gomock.Any(), gomock.Any()).Return(fieldBadRequest("VS403: something else"))
+	resp := fieldDeleteRun(t, r)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Equal(t, "Error deleting field", resp.Diagnostics.Errors()[0].Summary())
+}
+
+func TestFieldDeleteRetryable(t *testing.T) {
+	assert.True(t, fieldDeleteRetryable(fieldBadRequest("VS402806: Work item type does not contain field")))
+	assert.False(t, fieldDeleteRetryable(fieldBadRequest("VS800075: project does not exist")))
+	assert.False(t, fieldDeleteRetryable(errors.New("boom")))
+}

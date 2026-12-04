@@ -3,6 +3,7 @@ package workitemtracking
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -29,6 +30,7 @@ var referenceNameValidChars = regexp.MustCompile(`^[^,;~:/\\*|?"&%$!+=()[\]{}<>\
 var (
 	fieldSettleTimeout  = 30 * time.Second
 	fieldSettleInterval = 2 * time.Second
+	fieldDeleteTimeout  = 5 * time.Minute
 )
 
 // Compile-time interface checks.
@@ -334,15 +336,24 @@ func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 		FieldNameOrRefName: &referenceName,
 	}
 
-	err := utils.RetryOnUnexpectedException(ctx, 10*time.Minute, func() error {
-		return r.client.WorkItemTrackingClient.DeleteWorkItemField(r.client.Ctx, args)
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return
+	err := utils.RetryOnCondition(ctx, fieldDeleteTimeout, func() error {
+		delErr := r.client.WorkItemTrackingClient.DeleteWorkItemField(r.client.Ctx, args)
+		if utils.ResponseWasStatusCode(delErr, http.StatusNotFound) {
+			return nil // already gone
 		}
+		return delErr
+	}, fieldDeleteRetryable)
+	if err != nil {
 		resp.Diagnostics.AddError("Error deleting field", fmt.Sprintf("deleting field %s: %+v", referenceName, err))
 	}
+}
+
+// fieldDeleteRetryable reports a delete the service refuses only until a process has
+// released the field. VS402806 ("work item type does not contain field") is how it says a
+// work item type still references the field; it is not "field not found", and treating
+// it so left the field behind after the apply reported success.
+func fieldDeleteRetryable(err error) bool {
+	return utils.ResponseWasTypeKey(err, "UnexpectedException") || utils.ResponseContainsStatusMessage(err, "VS402806")
 }
 
 // ── ImportState ───────────────────────────────────────────────────────────────
