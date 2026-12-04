@@ -111,7 +111,18 @@ func runQueueCreate(t *testing.T, r *AgentQueueResource, plan agentQueueModel) (
 	t.Helper()
 	s := queueResourceSchema(t).Schema
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: queueNullRaw(t)}}
-	r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: s, Raw: queueRaw(t, plan)}}, resp)
+	// The configuration holds exactly what the user wrote: the plan minus computed-only values.
+	cfg := plan
+	if cfg.Name.IsUnknown() {
+		cfg.Name = types.StringNull()
+	}
+	if cfg.AgentPoolID.IsUnknown() {
+		cfg.AgentPoolID = types.Int64Null()
+	}
+	r.Create(context.Background(), resource.CreateRequest{
+		Config: tfsdk.Config{Schema: s, Raw: queueRaw(t, cfg)},
+		Plan:   tfsdk.Plan{Schema: s, Raw: queueRaw(t, plan)},
+	}, resp)
 	var state agentQueueModel
 	if !resp.Diagnostics.HasError() {
 		require.False(t, resp.State.Get(context.Background(), &state).HasError())
@@ -316,6 +327,20 @@ func TestAgentQueueResource_Create_NeitherNameNorPool_FailsBeforeAnyCall(t *test
 
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Equal(t, "Missing agent queue name", resp.Diagnostics.Errors()[0].Summary())
+	assert.True(t, resp.State.Raw.IsNull(), "nothing may be written to state")
+}
+
+func TestAgentQueueResource_Create_NameAndPoolID_FailsBeforeAnyCall(t *testing.T) {
+	// taskagent-pools-054: with an unknown-at-plan agent_pool_id the plan-time validator
+	// cannot see the conflict. Create must reject it instead of overwriting name.
+	r, _, _ := newQueueResource(t)
+	plan := unknownComputedQueuePlan()
+	plan.Name = types.StringValue("mine")
+	plan.AgentPoolID = types.Int64Value(12)
+	resp, _ := runQueueCreate(t, r, plan)
+
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Equal(t, "Conflicting agent queue attributes", resp.Diagnostics.Errors()[0].Summary())
 	assert.True(t, resp.State.Raw.IsNull(), "nothing may be written to state")
 }
 

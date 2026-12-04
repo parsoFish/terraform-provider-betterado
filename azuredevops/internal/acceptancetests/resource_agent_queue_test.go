@@ -127,7 +127,9 @@ func TestAccAgentQueue_byName(t *testing.T) {
 }
 
 // TestAccAgentQueue_nameAndPoolConflict: name and agent_pool_id are mutually
-// exclusive, and one of them is required. Both are rejected at plan time.
+// exclusive, and one of them is required. Literal values are rejected at plan time;
+// a pool created in the same apply (unknown at plan time) is rejected by Create
+// before any queue exists.
 func TestAccAgentQueue_nameAndPoolConflict(t *testing.T) {
 	poolName := testutils.GenerateResourceName()
 	exactlyOne := regexp.MustCompile(`Exactly one of these attributes must be configured`)
@@ -138,9 +140,13 @@ func TestAccAgentQueue_nameAndPoolConflict(t *testing.T) {
 		CheckDestroy:             checkAgentQueueDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config:      hclAgentQueueBasedOnPool(poolName, fmt.Sprintf("name = %q", poolName)),
+				Config:      hclAgentQueueBothLiteral(),
 				PlanOnly:    true,
 				ExpectError: exactlyOne,
+			},
+			{
+				Config:      hclAgentQueueBasedOnPool(poolName, fmt.Sprintf("name = %q", poolName)),
+				ExpectError: regexp.MustCompile(`Conflicting agent queue attributes`),
 			},
 			{
 				Config:      hclAgentQueueNeither(),
@@ -186,6 +192,20 @@ resource "betterado_agent_queue" "test" {
   authorize_pipelines = %[3]t
 }
 `, queueName, SharedFixtureProjectName, authorize)
+}
+
+func hclAgentQueueBothLiteral() string {
+	return fmt.Sprintf(`
+data "betterado_project" "fixture" {
+  name = %[1]q
+}
+
+resource "betterado_agent_queue" "test" {
+  project_id    = data.betterado_project.fixture.id
+  name          = "conflicting"
+  agent_pool_id = 1
+}
+`, SharedFixtureProjectName)
 }
 
 func hclAgentQueueNeither() string {

@@ -226,6 +226,22 @@ func (r *AgentQueueResource) Create(ctx context.Context, req resource.CreateRequ
 	projectID := model.ProjectID.ValueString()
 	queue := &taskagent.TaskAgentQueue{}
 
+	// ExactlyOneOf cannot judge an agent_pool_id that is unknown at plan time (a reference to
+	// a pool created in the same apply), so the conflict is enforced again here, on the
+	// configuration, before anything is sent: name used to be silently overwritten.
+	var cfgName types.String
+	var cfgPoolID types.Int64
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("name"), &cfgName)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("agent_pool_id"), &cfgPoolID)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if !cfgName.IsNull() && !cfgPoolID.IsNull() {
+		resp.Diagnostics.AddError("Conflicting agent queue attributes",
+			"name and agent_pool_id cannot both be set: a queue created for a pool takes the pool's name")
+		return
+	}
+
 	hasPool := !model.AgentPoolID.IsNull() && !model.AgentPoolID.IsUnknown()
 	hasName := !model.Name.IsNull() && !model.Name.IsUnknown() && model.Name.ValueString() != ""
 	if !hasPool && !hasName {
