@@ -46,7 +46,6 @@ type dashboardWidgetTypeObject struct {
 	SupportedScopes                     types.List   `tfsdk:"supported_scopes"`
 	Tags                                types.List   `tfsdk:"tags"`
 	Targets                             types.List   `tfsdk:"targets"`
-	TypeID                              types.String `tfsdk:"type_id"`
 }
 
 var (
@@ -82,7 +81,6 @@ var (
 		"supported_scopes":                       types.ListType{ElemType: types.StringType},
 		"tags":                                   types.ListType{ElemType: types.StringType},
 		"targets":                                types.ListType{ElemType: types.StringType},
-		"type_id":                                types.StringType,
 	}
 )
 
@@ -123,7 +121,6 @@ func flattenDashboardWidgetType(ctx context.Context, in *azdodashboard.WidgetMet
 		LoadingImageURL:                     types.StringPointerValue(in.LoadingImageUrl),
 		Name:                                types.StringPointerValue(in.Name),
 		PublisherName:                       types.StringPointerValue(in.PublisherName),
-		TypeID:                              types.StringPointerValue(in.TypeId),
 	}
 
 	var d diag.Diagnostics

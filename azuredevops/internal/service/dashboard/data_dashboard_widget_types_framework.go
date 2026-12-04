@@ -135,7 +135,6 @@ func (d *DashboardWidgetTypesDataSource) Schema(_ context.Context, _ datasource.
 						"supported_scopes":  strList("The scopes the widget works in (`project_Team`, `collection_User`)."),
 						"tags":              strList("Tags of the widget, shown on it and used to filter the catalogue."),
 						"targets":           strList("The contribution target IDs of the widget."),
-						"type_id":           str("The deprecated, locally unique ID of the widget type; `contribution_id` is the globally unique one."),
 					},
 				},
 			},

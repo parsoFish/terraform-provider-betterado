@@ -93,7 +93,6 @@ func dashboardWidgetTypesFull() azdodashboard.WidgetMetadata {
 		SupportedScopes: &scopes,
 		Tags:            &[]string{"boards"},
 		Targets:         &[]string{"ms.vss-dashboards-web.widget-catalog"},
-		TypeId:          dashboardWidgetTypesStr("Legacy.Burndown"),
 	}
 }
 
@@ -179,7 +178,6 @@ func TestUnitDashboardWidgetTypes_ReadsEveryField(t *testing.T) {
 	assert.Equal(t, "https://example.test/loading.png", w.LoadingImageURL.ValueString())
 	assert.Equal(t, "Burndown", w.Name.ValueString())
 	assert.Equal(t, "ms", w.PublisherName.ValueString())
-	assert.Equal(t, "Legacy.Burndown", w.TypeID.ValueString())
 
 	var keywords, tags, targets, scopes []string
 	require.False(t, w.Keywords.ElementsAs(context.Background(), &keywords, false).HasError())

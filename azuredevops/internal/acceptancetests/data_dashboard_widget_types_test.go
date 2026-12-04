@@ -86,7 +86,6 @@ func dashboardWidgetTypesAccCheckMatchesService(node string, scope dashboard.Wid
 			setStr("name", w.Name)
 			setStr("publisher_name", w.PublisherName)
 			setStr("contribution_id", w.ContributionId)
-			setStr("type_id", w.TypeId)
 			setStr("description", w.Description)
 			setStr("catalog_icon_url", w.CatalogIconUrl)
 			setStr("catalog_info_url", w.CatalogInfoUrl)
