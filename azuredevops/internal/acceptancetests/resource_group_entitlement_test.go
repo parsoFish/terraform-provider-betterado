@@ -89,8 +89,7 @@ func TestAccGroupEntitlement_Create(t *testing.T) {
 	})
 }
 
-// TestAccGroupEntitlement_Options sets the destroy-time and rule options and a
-// non-default MSDN licence source.
+// TestAccGroupEntitlement_Options sets the destroy-time and rule options.
 func TestAccGroupEntitlement_Options(t *testing.T) {
 	groupEntitlementRequireOptIn(t)
 	tfNode := "betterado_group_entitlement.test"
@@ -133,9 +132,9 @@ resource "betterado_group_entitlement" "test" {
 	})
 }
 
-// TestAccGroupEntitlement_ProjectEntitlements places the group in the shared
-// fixture project as a Reader, then moves it to Contributor.
-func TestAccGroupEntitlement_ProjectEntitlements(t *testing.T) {
+// TestAccGroupEntitlement_Msdn sets a non-default MSDN licence type with the
+// "msdn" licensing source, reads it back from the service, then changes it.
+func TestAccGroupEntitlement_Msdn(t *testing.T) {
 	groupEntitlementRequireOptIn(t)
 	tfNode := "betterado_group_entitlement.test"
 	displayName := testutils.GenerateResourceName()
@@ -145,7 +144,51 @@ func TestAccGroupEntitlement_ProjectEntitlements(t *testing.T) {
 		CheckDestroy:             checkGroupEntitlementDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclGroupEntitlementResourceProject(displayName, "projectReader"),
+				Config: hclGroupEntitlementResourceMsdn(displayName, "professional"),
+				Check: resource.ComposeTestCheckFunc(
+					checkGroupEntitlementExists(),
+					resource.TestCheckResourceAttr(tfNode, "licensing_source", "msdn"),
+					resource.TestCheckResourceAttr(tfNode, "msdn_license_type", "professional"),
+					checkGroupEntitlementMsdnLicence("professional"),
+				),
+			},
+			{Config: hclGroupEntitlementResourceMsdn(displayName, "professional"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			// In-place update of the MSDN licence type (PATCH /licenseRule).
+			{
+				Config: hclGroupEntitlementResourceMsdn(displayName, "enterprise"),
+				Check: resource.ComposeTestCheckFunc(
+					checkGroupEntitlementExists(),
+					resource.TestCheckResourceAttr(tfNode, "msdn_license_type", "enterprise"),
+					checkGroupEntitlementMsdnLicence("enterprise"),
+				),
+			},
+			{Config: hclGroupEntitlementResourceMsdn(displayName, "enterprise"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"rule_option", "remove_group_membership"},
+			},
+		},
+	})
+}
+
+// TestAccGroupEntitlement_ProjectEntitlements places the group in the shared
+// fixture project as a Reader in one team, then moves it to Contributor in
+// another team, reading team_ids and team_names back each time.
+func TestAccGroupEntitlement_ProjectEntitlements(t *testing.T) {
+	groupEntitlementRequireOptIn(t)
+	tfNode := "betterado_group_entitlement.test"
+	displayName := testutils.GenerateResourceName()
+	teamA := testutils.GenerateResourceName()
+	teamB := testutils.GenerateResourceName()
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, &[]string{groupEntitlementOptInVar}) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupEntitlementDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclGroupEntitlementResourceProject(displayName, "projectReader", teamA, teamB, "a"),
 				Check: resource.ComposeTestCheckFunc(
 					checkGroupEntitlementExists(),
 					resource.TestCheckResourceAttr(tfNode, "project_entitlements.#", "1"),
@@ -155,15 +198,24 @@ func TestAccGroupEntitlement_ProjectEntitlements(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.group_display_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.assignment_source"),
 					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.project_permission_inherited"),
-					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.team_ids.#"),
-					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.team_names.#"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_ids.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "project_entitlements.0.team_ids.*", "betterado_team.a", "id"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_names.#", "1"),
+					resource.TestCheckTypeSetElemAttr(tfNode, "project_entitlements.0.team_names.*", teamA),
 				),
 			},
-			{Config: hclGroupEntitlementResourceProject(displayName, "projectReader"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: hclGroupEntitlementResourceProject(displayName, "projectReader", teamA, teamB, "a"), PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
-				Config: hclGroupEntitlementResourceProject(displayName, "projectContributor"),
-				Check:  resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.group_type", "projectContributor"),
+				Config: hclGroupEntitlementResourceProject(displayName, "projectContributor", teamA, teamB, "b"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.group_type", "projectContributor"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_ids.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "project_entitlements.0.team_ids.*", "betterado_team.b", "id"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_names.#", "1"),
+					resource.TestCheckTypeSetElemAttr(tfNode, "project_entitlements.0.team_names.*", teamB),
+				),
 			},
+			{Config: hclGroupEntitlementResourceProject(displayName, "projectContributor", teamA, teamB, "b"), PlanOnly: true, ExpectNonEmptyPlan: false},
 			{ResourceName: tfNode, ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"rule_option", "remove_group_membership"}},
 		},
 	})
@@ -262,6 +314,28 @@ func checkGroupEntitlementLicence(want string) resource.TestCheckFunc {
 	}
 }
 
+// checkGroupEntitlementMsdnLicence asserts the MSDN licence type the service
+// holds for the group, independently of what the state says.
+func checkGroupEntitlementMsdnLicence(want string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources["betterado_group_entitlement.test"]
+		if !ok {
+			return fmt.Errorf("Did not find a GroupEntitlement in the TF state")
+		}
+		groupEntitlement, err := groupEntitlementFetch(res)
+		if err != nil {
+			return err
+		}
+		if groupEntitlement == nil || groupEntitlement.LicenseRule == nil || groupEntitlement.LicenseRule.MsdnLicenseType == nil {
+			return fmt.Errorf("GroupEntitlement %s has no MSDN licence type", res.Primary.ID)
+		}
+		if got := string(*groupEntitlement.LicenseRule.MsdnLicenseType); !strings.EqualFold(got, want) {
+			return fmt.Errorf("the service holds MSDN licence type %q for group entitlement %s, want %q", got, res.Primary.ID, want)
+		}
+		return nil
+	}
+}
+
 // captureGroupEntitlementEvidence performs a real live API GET of the created
 // group entitlement and persists the response as forge demo live-evidence
 // (before the resource is destroyed). Best-effort: a capture failure never
@@ -300,10 +374,32 @@ resource "betterado_group_entitlement" "test" {
 }`, displayName, attribute+" = "+value)
 }
 
-func hclGroupEntitlementResourceProject(displayName, groupType string) string {
+func hclGroupEntitlementResourceMsdn(displayName, msdnLicenseType string) string {
+	return fmt.Sprintf(`
+resource "betterado_group_entitlement" "test" {
+  display_name         = "%s"
+  account_license_type = "express"
+  licensing_source     = "msdn"
+  msdn_license_type    = "%s"
+}`, displayName, msdnLicenseType)
+}
+
+// hclGroupEntitlementResourceProject places the group in the fixture project in
+// one of two teams created by the config ("a" or "b" selects which).
+func hclGroupEntitlementResourceProject(displayName, groupType, teamA, teamB, team string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = "betterado-standing-demo"
+}
+
+resource "betterado_team" "a" {
+  project_id = data.betterado_project.project.id
+  name       = "%s"
+}
+
+resource "betterado_team" "b" {
+  project_id = data.betterado_project.project.id
+  name       = "%s"
 }
 
 resource "betterado_group_entitlement" "test" {
@@ -314,9 +410,10 @@ resource "betterado_group_entitlement" "test" {
     {
       project_id = data.betterado_project.project.id
       group_type = "%s"
+      team_ids   = [betterado_team.%s.id]
     },
   ]
-}`, displayName, groupType)
+}`, teamA, teamB, displayName, groupType, team)
 }
 
 func hclGroupEntitlementResourceAAD(originId string) string {
