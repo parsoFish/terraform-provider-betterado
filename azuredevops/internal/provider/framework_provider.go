@@ -524,6 +524,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		profile.NewProfileDataSource,
 		branch.NewAutoReviewersDataSource,
 		testplan.NewTestPlanDataSource,
+		testplan.NewTestSuiteDataSource,
 		testplan.NewTestRunDataSource,
 		testplan.NewTestResultDataSource,
 		wiki.NewWikiPageDataSource,
