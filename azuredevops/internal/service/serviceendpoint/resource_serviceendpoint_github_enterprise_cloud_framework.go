@@ -23,14 +23,12 @@ var (
 const (
 	// serviceEndpointGitHubEnterpriseCloudType is the endpoint type of a GitHub Enterprise Cloud with data residency service connection.
 	serviceEndpointGitHubEnterpriseCloudType = "githubproximapipelines"
-	// serviceEndpointGitHubEnterpriseCloudSchemeOAuth2 authorizes through an OAuth configuration.
+	// serviceEndpointGitHubEnterpriseCloudSchemeOAuth2 authorizes through an OAuth
+	// configuration. The type's other scheme, InstallationToken (the Azure
+	// Pipelines GitHub App), is not creatable through the API: the service wants an
+	// installation ID and signature minted by the interactive installation
+	// handshake. Terraform reads such an endpoint (an import) and never writes one.
 	serviceEndpointGitHubEnterpriseCloudSchemeOAuth2 = "OAuth2"
-	// serviceEndpointGitHubEnterpriseCloudSchemeApp is the scheme of an endpoint
-	// authorized through the Azure Pipelines GitHub App installed on a GitHub
-	// organisation. The service accepts such an endpoint only with an installation
-	// ID and signature minted by the interactive installation handshake, so
-	// Terraform reads one (an import) but never creates one.
-	serviceEndpointGitHubEnterpriseCloudSchemeApp = "InstallationToken"
 )
 
 // ServiceEndpointGitHubEnterpriseCloudResource is the terraform-plugin-framework implementation
