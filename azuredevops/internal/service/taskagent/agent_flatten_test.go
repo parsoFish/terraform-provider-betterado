@@ -134,10 +134,10 @@ func TestUnitAgentSchema_BaseAttributes(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError())
 	require.False(t, resp.Schema.ValidateImplementation(context.Background()).HasError())
 
-	for _, name := range []string{"pool_id", "name"} {
+	for _, name := range []string{"pool_id", "name", "version"} {
 		assert.True(t, resp.Schema.Attributes[name].IsRequired(), name)
 	}
-	for _, name := range []string{"enabled", "max_parallelism", "user_capabilities", "system_capabilities", "version", "os_description"} {
+	for _, name := range []string{"enabled", "max_parallelism", "user_capabilities", "system_capabilities", "os_description"} {
 		a := resp.Schema.Attributes[name]
 		assert.True(t, a.IsOptional() && a.IsComputed(), "%s is optional and computed: the service defaults it", name)
 	}
@@ -200,5 +200,29 @@ func TestUnitAgentValidators(t *testing.T) {
 	}
 	for _, bad := range []string{"", "!!", "a b", "=AQAB", "AQAB===", "ab_cd"} {
 		assert.False(t, poolAgentBase64.MatchString(bad), bad)
+	}
+}
+
+func TestUnitAgentMinVersion(t *testing.T) {
+	check := func(in string) bool {
+		resp := &validator.StringResponse{}
+		poolAgentMinVersion{}.ValidateString(context.Background(), validator.StringRequest{ConfigValue: types.StringValue(in)}, resp)
+		return resp.Diagnostics.HasError()
+	}
+	for _, rejected := range []string{"1.0.0", "2.101.9", "2.0", "0.9.9.9", "2"} {
+		assert.True(t, check(rejected), rejected)
+	}
+	for _, accepted := range []string{"2.102.0", "2.102", "2.102.0.1", "2.103.0", "3.225.0", "10.0.0"} {
+		assert.False(t, check(accepted), accepted)
+	}
+	// not dotted numbers: left for the service to judge
+	for _, unknown := range []string{"", "latest", "3.x.0", "3.225.0-preview", "-1.0.0"} {
+		assert.False(t, check(unknown), unknown)
+	}
+	// null and unknown values are not judged
+	for _, v := range []types.String{types.StringNull(), types.StringUnknown()} {
+		resp := &validator.StringResponse{}
+		poolAgentMinVersion{}.ValidateString(context.Background(), validator.StringRequest{ConfigValue: v}, resp)
+		assert.False(t, resp.Diagnostics.HasError())
 	}
 }

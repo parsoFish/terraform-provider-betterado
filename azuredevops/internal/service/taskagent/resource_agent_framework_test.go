@@ -73,7 +73,7 @@ func poolAgentPlan(name string) poolAgentModel {
 		MaxParallelism:         types.Int64Unknown(),
 		UserCapabilities:       types.MapUnknown(types.StringType),
 		SystemCapabilities:     types.MapUnknown(types.StringType),
-		Version:                types.StringUnknown(),
+		Version:                types.StringValue("3.225.0"),
 		OsDescription:          types.StringUnknown(),
 		AuthorizationPublicKey: types.ObjectNull(poolAgentPublicKeyAttrTypes),
 		AuthorizationClientID:  types.StringUnknown(),
@@ -111,7 +111,7 @@ func poolAgentAPI(id int, name string) *taskagent.TaskAgent {
 		Name:              &name,
 		Enabled:           converter.Bool(true),
 		MaxParallelism:    converter.Int(1),
-		Version:           converter.String("1.0.0"),
+		Version:           converter.String("3.225.0"),
 		OsDescription:     converter.String("Linux"),
 		ProvisioningState: converter.String("Provisioned"),
 		Status:            &status,
@@ -121,7 +121,7 @@ func poolAgentAPI(id int, name string) *taskagent.TaskAgent {
 		UserCapabilities:  &map[string]string{},
 		SystemCapabilities: &map[string]string{
 			"Agent.Name":    name,
-			"Agent.Version": "1.0.0",
+			"Agent.Version": "3.225.0",
 		},
 	}
 }

@@ -139,17 +139,22 @@ func TestAccAgent_invalidConfig(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config:      hclPoolAgentRaw(`pool_id = 1` + "\n  name = \"   \""),
+				Config:      hclPoolAgentRaw(`pool_id = 1` + "\n  name = \"   \"\n  version = \"3.225.0\""),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`must not be empty or whitespace`),
 			},
 			{
-				Config:      hclPoolAgentRaw(`pool_id = 1` + "\n  name = \"x\"\n  max_parallelism = 0"),
+				Config:      hclPoolAgentRaw(`pool_id = 1` + "\n  name = \"x\"\n  version = \"3.225.0\"\n  max_parallelism = -1"),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)max_parallelism.*at least 1`),
+				ExpectError: regexp.MustCompile(`(?s)max_parallelism.*at least 0`),
 			},
 			{
-				Config:      hclPoolAgentRaw(`pool_id = 1` + "\n  name = \"x\"\n  authorization_public_key = { exponent = \"!!\", modulus = \"AQAB\" }"),
+				Config:      hclPoolAgentRaw(`pool_id = 1` + "\n  name = \"x\"\n  version = \"2.101.0\""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`not supported`),
+			},
+			{
+				Config:      hclPoolAgentRaw(`pool_id = 1` + "\n  name = \"x\"\n  version = \"3.225.0\"\n  authorization_public_key = { exponent = \"!!\", modulus = \"AQAB\" }"),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`must be base64`),
 			},

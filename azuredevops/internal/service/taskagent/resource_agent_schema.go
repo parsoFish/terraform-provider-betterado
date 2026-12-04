@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
@@ -57,7 +59,7 @@ func poolAgentResourceAttributes() map[string]schema.Attribute {
 			Optional:      true,
 			Computed:      true,
 			Description:   "The maximum number of jobs the agent runs in parallel. The service defaults it to 1.",
-			Validators:    []validator.Int64{int64validator.AtLeast(1)},
+			Validators:    []validator.Int64{int64validator.AtLeast(0)},
 			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
 		},
 		"user_capabilities": schema.MapAttribute{
@@ -81,10 +83,10 @@ func poolAgentResourceAttributes() map[string]schema.Attribute {
 			},
 		},
 		"version": schema.StringAttribute{
-			Optional:      true,
-			Computed:      true,
-			Description:   "The agent software version.",
-			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			Required: true,
+			Description: "The agent software version. The service refuses an agent older than " +
+				poolAgentMinVersionText + ".",
+			Validators: []validator.String{poolAgentMinVersion{}},
 		},
 		"os_description": schema.StringAttribute{
 			Optional:      true,
@@ -186,4 +188,67 @@ func (poolAgentNotDerivedKey) ValidateString(_ context.Context, req validator.St
 		resp.Diagnostics.AddAttributeError(req.Path, "Invalid system capability",
 			fmt.Sprintf("The service derives %q from the name and version of the agent; remove it from system_capabilities.", req.ConfigValue.ValueString()))
 	}
+}
+
+// poolAgentMinVersionText is the oldest agent version the service registers
+// ("Agent version '1.0.0' is not supported. Upgrade the agent to version
+// '2.102.0' or later."; 2.102.0 itself is accepted).
+const poolAgentMinVersionText = "2.102.0"
+
+var poolAgentMinVersionParts = []int{2, 102, 0}
+
+// poolAgentMinVersion rejects a version below the oldest one the service
+// registers. A value that is not dotted numbers is left for the service to judge.
+type poolAgentMinVersion struct{}
+
+func (poolAgentMinVersion) Description(_ context.Context) string {
+	return "version must be " + poolAgentMinVersionText + " or later"
+}
+
+func (v poolAgentMinVersion) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (poolAgentMinVersion) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	parts, ok := poolAgentParseVersion(req.ConfigValue.ValueString())
+	if !ok || poolAgentVersionAtLeast(parts, poolAgentMinVersionParts) {
+		return
+	}
+	resp.Diagnostics.AddAttributeError(req.Path, "Unsupported agent version",
+		fmt.Sprintf("Agent version %q is not supported: the service registers agents of version %s or later.",
+			req.ConfigValue.ValueString(), poolAgentMinVersionText))
+}
+
+// poolAgentParseVersion reads dotted numbers ("3.225.0"); ok is false for anything else.
+func poolAgentParseVersion(s string) ([]int, bool) {
+	fields := strings.Split(strings.TrimSpace(s), ".")
+	parts := make([]int, len(fields))
+	for i, f := range fields {
+		n, err := strconv.Atoi(f)
+		if err != nil || n < 0 {
+			return nil, false
+		}
+		parts[i] = n
+	}
+	return parts, true
+}
+
+// poolAgentVersionAtLeast compares dotted versions, a missing part counting as zero.
+func poolAgentVersionAtLeast(have, want []int) bool {
+	for i := 0; i < len(have) || i < len(want); i++ {
+		var h, w int
+		if i < len(have) {
+			h = have[i]
+		}
+		if i < len(want) {
+			w = want[i]
+		}
+		if h != w {
+			return h > w
+		}
+	}
+	return true
 }
