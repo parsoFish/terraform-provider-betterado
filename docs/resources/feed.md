@@ -18,8 +18,22 @@ resource "betterado_project" "example" {
 }
 
 resource "betterado_feed" "example" {
-  name       = "my-artifacts-feed"
-  project_id = betterado_project.example.id
+  name        = "my-artifacts-feed"
+  project_id  = betterado_project.example.id
+  description = "Packages for the example project"
+
+  badges_enabled                = true
+  hide_deleted_package_versions = true
+
+  # Replaces the whole list of upstream sources; leave unset to keep the
+  # service's default public sources.
+  upstream_source = [
+    {
+      name     = "npmjs"
+      protocol = "npm"
+      location = "https://registry.npmjs.org/"
+    },
+  ]
 }
 ```
 
@@ -28,16 +42,37 @@ resource "betterado_feed" "example" {
 
 ### Required
 
-- `name` (String) The name of the feed.
+- `name` (String) The name of the feed. Renaming a feed updates it in place. At most 64 characters, no whitespace, not starting with an underscore or period, not ending with a period, none of @ ~ ; { } \ + = < > | / ? : & $ * " # [ ].
 
 ### Optional
 
+- `allow_upstream_name_conflict` (Boolean) Allow upload of packages whose names already exist on an upstream source. Write-only: the service does not return it, so it is not refreshed from the API and an imported feed leaves it unset.
+- `badges_enabled` (Boolean) Whether the feed supports generation of package badges.
+- `default_view_id` (String) The ID of the view that is the default experience for readers of the feed.
+- `description` (String) A description for the feed (at most 255 characters).
 - `features` (Block List) Optional feature flags for the feed. (see [below for nested schema](#nestedblock--features))
+- `hide_deleted_package_versions` (Boolean) Whether the feed hides deleted and unpublished package versions.
+- `is_enabled` (Boolean) Whether the feed is enabled. Disabling a feed is sent as its own request because the service does not allow combining it with other changes.
 - `project_id` (String) The ID of the project the feed belongs to. Omit for an org-scoped feed.
+- `upstream_enabled` (Boolean) Whether the feed can fetch packages from its upstream sources. When false, every entry of `upstream_source` is ignored by the service.
+- `upstream_source` (Attributes List) The upstream sources the feed fetches packages from. Setting the attribute replaces the whole list on the service, and `[]` removes every upstream source. A new feed starts with the service's default public sources; leave the attribute unset to keep whatever the feed has. (see [below for nested schema](#nestedatt--upstream_source))
 
 ### Read-Only
 
+- `capabilities` (String) The capabilities of the feed: none, upstreamV2, underMaintenance or defaultCapabilities.
+- `deleted_date` (String) When the feed was soft-deleted (RFC 3339); null while it exists.
+- `fully_qualified_id` (String) The feed GUID, or the feed and view GUIDs when addressed through a view.
+- `fully_qualified_name` (String) The feed name, or feed@view when addressed through a view.
 - `id` (String) The ID of the feed.
+- `is_read_only` (Boolean) Whether every package in the feed is immutable (always true for a view).
+- `permanent_deleted_date` (String) When the feed was permanently deleted (RFC 3339); null while it exists.
+- `project_name` (String) The name of the project the feed belongs to; null for an org-scoped feed.
+- `project_visibility` (String) The visibility of the project the feed belongs to; null for an org-scoped feed.
+- `scheduled_permanent_delete_date` (String) When the feed is scheduled to be permanently deleted (RFC 3339); null while it exists.
+- `upstream_enabled_changed_date` (String) When `upstream_enabled` last changed (RFC 3339); null if it never did.
+- `view` (Attributes) The view the feed was addressed through (id, name, type, visibility); null when read by feed ID. (see [below for nested schema](#nestedatt--view))
+- `view_id` (String) The view the feed was addressed through; null when read by feed ID.
+- `view_name` (String) The name of the view the feed was addressed through; null when read by feed ID.
 
 <a id="nestedblock--features"></a>
 ### Nested Schema for `features`
@@ -46,3 +81,62 @@ Optional:
 
 - `permanent_delete` (Boolean) If true, permanently delete the feed on destroy.
 - `restore` (Boolean) If true, restore a soft-deleted feed with the same name instead of creating.
+
+
+<a id="nestedatt--upstream_source"></a>
+### Nested Schema for `upstream_source`
+
+Required:
+
+- `location` (String) The locator of the upstream source: the URL of a public registry, or the azure-feed:// locator of an internal feed.
+- `name` (String) The display name of the upstream source.
+- `protocol` (String) The package type of the upstream source: one of npm, nuget, maven, pypi, upack, cargo (case-insensitive).
+
+Optional:
+
+- `internal_upstream_collection_id` (String) For an internal upstream source, the ID of the Azure DevOps organization that contains the referenced feed.
+- `internal_upstream_feed_id` (String) For an internal upstream source, the ID of the referenced feed.
+- `internal_upstream_project_id` (String) For an internal upstream source, the ID of the project of the referenced feed.
+- `internal_upstream_view_id` (String) For an internal upstream source, the ID of the view of the referenced feed.
+- `service_endpoint_id` (String) The ID of the service endpoint that holds the credentials for a private external upstream source.
+- `service_endpoint_project_id` (String) The ID of the project of the service endpoint named by `service_endpoint_id`.
+- `upstream_source_type` (String) The kind of upstream source: `public` (the default) or `internal`.
+
+Read-Only:
+
+- `deleted_date` (String) When the upstream source was deleted (RFC 3339), if it was.
+- `display_location` (String) A human-readable locator for the upstream source. It can change over time.
+- `id` (String) The service-assigned ID of the upstream source.
+- `status` (String) The health of the upstream source: `ok` or `disabled`.
+- `status_details` (Attributes List) The reasons for the status of the upstream source. (see [below for nested schema](#nestedatt--upstream_source--status_details))
+
+<a id="nestedatt--upstream_source--status_details"></a>
+### Nested Schema for `upstream_source.status_details`
+
+Read-Only:
+
+- `reason` (String) A human-readable reason for the status.
+
+
+
+<a id="nestedatt--view"></a>
+### Nested Schema for `view`
+
+Read-Only:
+
+- `id` (String) The ID of the view.
+- `name` (String) The name of the view.
+- `type` (String) The type of the view.
+- `visibility` (String) The visibility of the view.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import an organisation-scoped feed by feed ID...
+terraform import betterado_feed.example 00000000-0000-0000-0000-000000000000
+
+# ...or a project-scoped feed by "<project ID>/<feed ID>".
+terraform import betterado_feed.example 00000000-0000-0000-0000-000000000000/11111111-1111-1111-1111-111111111111
+```

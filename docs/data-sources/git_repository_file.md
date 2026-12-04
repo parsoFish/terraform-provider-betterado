@@ -28,8 +28,19 @@ data "betterado_git_repository_file" "example" {
   branch        = "refs/heads/main"
 }
 
+# Read the same file at the exact commit that was just resolved, for pinning.
+data "betterado_git_repository_file" "pinned" {
+  repository_id = data.betterado_git_repository.example.id
+  file          = "README.md"
+  commit_id     = data.betterado_git_repository_file.example.commit_id
+}
+
 output "file_content" {
   value = data.betterado_git_repository_file.example.content
+}
+
+output "file_author" {
+  value = data.betterado_git_repository_file.example.author_name
 }
 ```
 
@@ -43,11 +54,38 @@ output "file_content" {
 
 ### Optional
 
-- `branch` (String) The branch name, no default.
-- `tag` (String) Optional tag name, no default.
+- `branch` (String) The branch name, no default. Exactly one of `branch`, `tag` and `commit_id` must be set.
+- `commit_id` (String) The commit SHA to read the file at. Set it to pin the read; otherwise it is the SHA of the commit the branch or tag resolved to, for downstream pinning.
+- `tag` (String) Optional tag name, no default. Exactly one of `branch`, `tag` and `commit_id` must be set.
 
 ### Read-Only
 
-- `content` (String) The file's content.
+- `author_date` (String) The author timestamp of the last commit, RFC 3339.
+- `author_email` (String) The author email of the last commit.
+- `author_name` (String) The author name of the last commit.
+- `committer_date` (String) The committer timestamp of the last commit, RFC 3339.
+- `committer_email` (String) The committer email of the last commit.
+- `committer_name` (String) The committer name of the last commit.
+- `content` (String) The file's text content. Null for a binary file or a folder; see `content_base64`.
+- `content_base64` (String) The file's content as standard base64, for any file including binary ones. Null for a folder.
+- `content_metadata` (Attributes) Content type, encoding and binary flags the service reports for the file. (see [below for nested schema](#nestedatt--content_metadata))
+- `git_object_type` (String) The Git object type of the item, for example `blob`.
 - `id` (String) The ID of the data source.
+- `is_folder` (Boolean) Whether the item is a folder.
+- `is_symlink` (Boolean) Whether the item is a symbolic link.
+- `last_change_commit_id` (String) The SHA of the commit that last changed the item.
 - `last_commit_message` (String) The last commit message.
+- `object_id` (String) The SHA of the item's Git object.
+- `original_object_id` (String) The SHA of the item's Git object before the change, when the service reports one.
+
+<a id="nestedatt--content_metadata"></a>
+### Nested Schema for `content_metadata`
+
+Read-Only:
+
+- `content_type` (String) The MIME content type.
+- `encoding` (Number) The text encoding code page.
+- `extension` (String) The file extension.
+- `file_name` (String) The file name.
+- `is_binary` (Boolean) Whether the service treats the file as binary.
+- `is_image` (Boolean) Whether the service treats the file as an image.
