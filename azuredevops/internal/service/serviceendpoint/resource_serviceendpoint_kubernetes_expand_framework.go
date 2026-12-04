@@ -52,8 +52,17 @@ const (
 	seKubKeyRoleBindingName    = "roleBindingName"
 )
 
-// seKubernetesBuildEndpoint expands the plan into the API object.
+// seKubernetesBuildEndpoint expands the plan into the API object for a create.
 func seKubernetesBuildEndpoint(plan serviceEndpointKubernetesModel) (*serviceendpoint.ServiceEndpoint, error) {
+	return seKubernetesBuildEndpointFrom(plan, nil)
+}
+
+// seKubernetesBuildEndpointFrom expands the plan into the API object. prior is
+// the state before an update (nil on create): the service rejects an update of
+// an Azure subscription endpoint that passes a secret it already holds, since
+// it never returns secrets and so sees them as changed. An unchanged secret is
+// therefore sent empty, which keeps the stored value.
+func seKubernetesBuildEndpointFrom(plan serviceEndpointKubernetesModel, prior *serviceEndpointKubernetesModel) (*serviceendpoint.ServiceEndpoint, error) {
 	ep := &serviceendpoint.ServiceEndpoint{
 		Name:        converter.String(plan.ServiceEndpointName.ValueString()),
 		Owner:       converter.String("library"),
@@ -79,9 +88,14 @@ func seKubernetesBuildEndpoint(plan serviceEndpointKubernetesModel) (*serviceend
 			seKubKeyAzureTenantID:    sub.TenantID.ValueString(),
 		}
 		putString(params, seKubKeySPNID, sub.SPNID)
-		putString(params, seKubKeySPNKey, sub.SPNKey)
+		var priorSub seKubernetesAzureSubModel
+		hasPrior := prior != nil && len(prior.AzureSubscription) > 0
+		if hasPrior {
+			priorSub = prior.AzureSubscription[0]
+		}
+		putSecret(params, seKubKeySPNKey, sub.SPNKey, hasPrior, priorSub.SPNKey)
 		putString(params, seKubKeySPNCreationMethod, sub.SPNCreationMethod)
-		putString(params, seKubKeyAzureAccessToken, sub.AzureAccessToken)
+		putSecret(params, seKubKeyAzureAccessToken, sub.AzureAccessToken, hasPrior, priorSub.AzureAccessToken)
 		putString(params, seKubKeyAccessTokenMethod, sub.AzureAccessTokenFetchingMethod)
 		ep.Authorization = &serviceendpoint.EndpointAuthorization{
 			Parameters: &params,
@@ -146,6 +160,20 @@ func seKubernetesBuildEndpoint(plan serviceEndpointKubernetesModel) (*serviceend
 // putString stores v under key when it is a known, non-null value.
 func putString(m map[string]string, key string, v types.String) {
 	if v.IsNull() || v.IsUnknown() {
+		return
+	}
+	m[key] = v.ValueString()
+}
+
+// putSecret stores a secret under key. On an update where the value is the one
+// already held (hasPrior and equal to prior) it is sent empty, see
+// seKubernetesBuildEndpointFrom.
+func putSecret(m map[string]string, key string, v types.String, hasPrior bool, prior types.String) {
+	if v.IsNull() || v.IsUnknown() {
+		return
+	}
+	if hasPrior && v.Equal(prior) {
+		m[key] = ""
 		return
 	}
 	m[key] = v.ValueString()

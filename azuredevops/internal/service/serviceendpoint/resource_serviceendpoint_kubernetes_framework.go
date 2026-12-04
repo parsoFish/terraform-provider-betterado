@@ -521,7 +521,7 @@ func (r *ServiceEndpointKubernetesResource) Update(ctx context.Context, req reso
 	name := plan.ServiceEndpointName.ValueString()
 	description := plan.Description.ValueString()
 
-	endpoint, err := seKubernetesBuildEndpoint(plan)
+	endpoint, err := seKubernetesBuildEndpointFrom(plan, &state)
 	if err != nil {
 		resp.Diagnostics.AddError("Error building service endpoint", err.Error())
 		return
