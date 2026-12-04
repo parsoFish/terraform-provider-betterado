@@ -17,16 +17,18 @@ import (
 // taskDefinitionDataPowerShellID is the id of the built-in PowerShell task.
 const taskDefinitionDataPowerShellID = "e213ff0f-5d5c-4791-802d-52ea3e7be1f1"
 
-const hclTaskDefinitionDataSource = `
+func hclTaskDefinitionDataSource() string {
+	return fmt.Sprintf(`
 data "betterado_task_definition" "latest" {
-  task_id = "` + taskDefinitionDataPowerShellID + `"
+  task_id = %[1]q
 }
 
 data "betterado_task_definition" "pinned" {
-  task_id = "` + taskDefinitionDataPowerShellID + `"
+  task_id = %[1]q
   version = data.betterado_task_definition.latest.version
 }
-`
+`, taskDefinitionDataPowerShellID)
+}
 
 // TestAccTaskDefinitionDataSource_builtinTask reads the built-in PowerShell task,
 // at its latest version and at that version named explicitly.
@@ -39,7 +41,7 @@ func TestAccTaskDefinitionDataSource_builtinTask(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: hclTaskDefinitionDataSource,
+				Config: hclTaskDefinitionDataSource(),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(latest, "task_id", taskDefinitionDataPowerShellID),
 					resource.TestCheckResourceAttr(latest, "name", "PowerShell"),
@@ -61,7 +63,7 @@ func TestAccTaskDefinitionDataSource_builtinTask(t *testing.T) {
 			},
 			// Idempotency: no perpetual diff.
 			{
-				Config:             hclTaskDefinitionDataSource,
+				Config:             hclTaskDefinitionDataSource(),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
