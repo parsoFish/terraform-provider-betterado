@@ -1,27 +1,35 @@
-// This is a copy of github.com/microsoft/azure-devops-go-api/azuredevops/pipelineschecks/client.go
-// The existing version does not contain the "Timeout" property on the CheckConfiguration struct
-
-// This file cannot be under "internal", because azdosdkmocks/pipelines_checks_v5_extras_mock.go depends on it.
+// Package dashboardextras holds the dashboard calls the vendored SDK does not
+// have. Updating a dashboard is dashboard.ReplaceDashboard; what is missing is
+// the read of a whole dashboard group, which the SDK only offers as a flat
+// project listing.
 
 package dashboardextras
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils"
 )
 
+// ResourceAreaId is the dashboard resource area.
 var ResourceAreaId, _ = uuid.Parse("31c84e0a-3ece-48fd-a29d-100849af99ba") //nolint:errcheck
 
+// dashboardGroupLocationID is the location of the dashboard routes; the group
+// listing and a single dashboard share it.
+const dashboardGroupLocationID = "454b3e51-2e6e-48d4-ad81-978154089351"
+
+// dashboardGroupAPIVersion is the version that answers a request without a
+// dashboard id with the whole group (7.1-preview.3 answers with a flat list of
+// every dashboard of the project).
+const dashboardGroupAPIVersion = "3.0-preview.2"
+
 type Client interface {
-	// [Preview API] Update the supplied dashboard.
-	UpdateDashboard(context.Context, UpdateDashboardArgs) (*dashboard.Dashboard, error)
+	// GetDashboardGroup returns the dashboard group of a team, or the caller's
+	// own group when no team is given.
+	GetDashboardGroup(context.Context, GetDashboardGroupArgs) (*dashboard.DashboardGroup, error)
 }
 
 type ClientImpl struct {
@@ -38,38 +46,26 @@ func NewClient(ctx context.Context, connection *azuredevops.Connection) (Client,
 	}, nil
 }
 
-// [Preview API] Update a dashboard
-func (client *ClientImpl) UpdateDashboard(ctx context.Context, args UpdateDashboardArgs) (*dashboard.Dashboard, error) {
-	if args.Dashboard == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Dashboard"}
-	}
-
-	routeValues := make(map[string]string)
+// GetDashboardGroup reads a dashboard group with its entries.
+func (client *ClientImpl) GetDashboardGroup(ctx context.Context, args GetDashboardGroupArgs) (*dashboard.DashboardGroup, error) {
 	if args.Project == nil || *args.Project == "" {
 		return nil, &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "args.Project"}
 	}
-	routeValues["project"] = *args.Project
-
-	if args.Dashboard.Id == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Dashboard.Id"}
-	}
-	routeValues["dashboardId"] = args.Dashboard.Id.String()
-
-	if args.Team != nil {
+	routeValues := map[string]string{"project": *args.Project}
+	if args.Team != nil && *args.Team != "" {
 		routeValues["team"] = *args.Team
 	}
 
-	body, marshalErr := json.Marshal(args.Dashboard)
-	if marshalErr != nil {
-		return nil, marshalErr
+	locationId, err := uuid.Parse(dashboardGroupLocationID)
+	if err != nil {
+		return nil, err
 	}
-	locationId, _ := uuid.Parse("454b3e51-2e6e-48d4-ad81-978154089351") //nolint:errcheck
-	resp, err := client.Client.Send(ctx, http.MethodPut, locationId, utils.ApiVersion, routeValues, nil, bytes.NewReader(body), "application/json", "application/json", nil)
+	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, dashboardGroupAPIVersion, routeValues, nil, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}
 
-	var responseValue dashboard.Dashboard
+	var responseValue dashboard.DashboardGroup
 	err = client.Client.UnmarshalBody(resp, &responseValue)
 	return &responseValue, err
 }

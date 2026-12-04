@@ -14,7 +14,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 )
 
 // Compile-time interface checks.
@@ -122,7 +121,8 @@ func (r *DashboardResource) Metadata(_ context.Context, _ resource.MetadataReque
 
 func (r *DashboardResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages an Azure DevOps Dashboard.",
+		Description: "Manages an Azure DevOps Dashboard. The last dashboard of a team cannot be deleted on its own: " +
+			"destroying it removes it from state and leaves it to the deletion of its team.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -134,10 +134,12 @@ func (r *DashboardResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"name": schema.StringAttribute{
 				Required:    true,
 				Description: "The name of the Dashboard.",
+				Validators:  dashboardNameValidators(),
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the Project.",
+				Validators:  dashboardIDValidators(),
 				PlanModifiers: []planmodifier.String{
 					dashboardRequiresReplace(),
 				},
@@ -145,6 +147,7 @@ func (r *DashboardResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"team_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the team associated with the Dashboard. If not provided, the Dashboard is project-scoped.",
+				Validators:  dashboardTeamIDValidators(),
 				PlanModifiers: []planmodifier.String{
 					dashboardRequiresReplace(),
 				},
@@ -153,11 +156,22 @@ func (r *DashboardResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Optional:    true,
 				Computed:    true,
 				Description: "The description of the Dashboard.",
+				PlanModifiers: []planmodifier.String{
+					dashboardUseStateForUnknown(),
+				},
 			},
 			"refresh_interval": schema.Int64Attribute{
 				Optional:    true,
 				Computed:    true,
-				Description: "The interval for the client to automatically refresh the Dashboard. Expressed in minutes. Valid values: 0 (disabled), 5.",
+				Description: "The interval for the client to automatically refresh the Dashboard. Expressed in minutes. The portal offers 0 (disabled) and 5.",
+				PlanModifiers: []planmodifier.Int64{
+					dashboardUseStateForUnknownInt64(),
+				},
+			},
+			"position": schema.Int64Attribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The position of the Dashboard within its dashboard group. If unset the service decides.",
 				PlanModifiers: []planmodifier.Int64{
 					dashboardUseStateForUnknownInt64(),
 				},
@@ -168,6 +182,34 @@ func (r *DashboardResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				PlanModifiers: []planmodifier.String{
 					dashboardUseStateForUnknown(),
 				},
+			},
+			"dashboard_scope": schema.StringAttribute{
+				Computed:    true,
+				Description: "The scope of the Dashboard, `project` or `project_Team`.",
+				PlanModifiers: []planmodifier.String{
+					dashboardUseStateForUnknown(),
+				},
+			},
+			"etag": schema.StringAttribute{
+				Computed:    true,
+				Description: "The version tracking value the service keeps for the Dashboard. It changes with each update.",
+			},
+			"modified_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The ID of the identity that last modified the Dashboard.",
+			},
+			"modified_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "The time the Dashboard was last modified (RFC 3339).",
+			},
+			"widget_ids": schema.ListAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The IDs of the widgets on the Dashboard. The widgets themselves are managed with `betterado_dashboard_widget`.",
+			},
+			"global_parameters_config": schema.StringAttribute{
+				Computed:    true,
+				Description: "The global parameters configuration of the Dashboard as JSON, or null when the Dashboard has none.",
 			},
 		},
 	}
@@ -188,19 +230,6 @@ func (r *DashboardResource) Configure(_ context.Context, req resource.ConfigureR
 		return
 	}
 	r.client = agg
-}
-
-// ── State model ───────────────────────────────────────────────────────────────
-
-// dashboardModel is the Terraform state model for betterado_dashboard.
-type dashboardModel struct {
-	ID              types.String `tfsdk:"id"`
-	Name            types.String `tfsdk:"name"`
-	ProjectID       types.String `tfsdk:"project_id"`
-	TeamID          types.String `tfsdk:"team_id"`
-	Description     types.String `tfsdk:"description"`
-	RefreshInterval types.Int64  `tfsdk:"refresh_interval"`
-	OwnerID         types.String `tfsdk:"owner_id"`
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
@@ -225,8 +254,11 @@ func (r *DashboardResource) Create(ctx context.Context, req resource.CreateReque
 		ri := int(model.RefreshInterval.ValueInt64())
 		params.Dashboard.RefreshInterval = &ri
 	}
-
-	if !model.TeamID.IsNull() && !model.TeamID.IsUnknown() && model.TeamID.ValueString() != "" {
+	if !model.Position.IsNull() && !model.Position.IsUnknown() {
+		pos := int(model.Position.ValueInt64())
+		params.Dashboard.Position = &pos
+	}
+	if dashboardTeamSet(model.TeamID) {
 		params.Team = converter.String(model.TeamID.ValueString())
 	}
 
@@ -235,12 +267,28 @@ func (r *DashboardResource) Create(ctx context.Context, req resource.CreateReque
 		resp.Diagnostics.AddError("Creating Dashboard in Azure DevOps", err.Error())
 		return
 	}
-
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Creating Dashboard in Azure DevOps", "the service returned no dashboard id")
+		return
+	}
 	model.ID = types.StringValue(created.Id.String())
 
-	found := r.readIntoModel(&model)
-	if !found {
-		resp.Diagnostics.AddError("Error reading Dashboard after create", "Dashboard was not found immediately after creation")
+	// The create response omits server-computed attributes (dashboard_scope),
+	// and a read straight after the write can answer "not found": wait until the
+	// service shows what was written, then build the state from that read.
+	written := dashboardWritten{
+		name:            model.Name.ValueString(),
+		description:     dashboardPlannedDescription(model.Description),
+		refreshInterval: params.Dashboard.RefreshInterval,
+		position:        params.Dashboard.Position,
+	}
+	seen, err := r.dashboardAwaitWrite(ctx, &model, written, dashboardDefaultConverge)
+	if err != nil {
+		resp.Diagnostics.AddError("Reading the created Dashboard", err.Error())
+		return
+	}
+	if err := dashboardApplyResponse(&model, seen); err != nil {
+		resp.Diagnostics.AddError("Reading the created Dashboard", err.Error())
 		return
 	}
 
@@ -254,7 +302,11 @@ func (r *DashboardResource) Read(ctx context.Context, req resource.ReadRequest, 
 		return
 	}
 
-	found := r.readIntoModel(&model)
+	found, err := r.readIntoModel(&model)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Dashboard", err.Error())
+		return
+	}
 	if !found {
 		resp.State.RemoveResource(ctx)
 		return
@@ -286,46 +338,62 @@ func (r *DashboardResource) Update(ctx context.Context, req resource.UpdateReque
 
 	projectID := plan.ProjectID.ValueString()
 
-	// First fetch the existing dashboard (required to preserve server-set fields).
-	getArgs := azdodashboard.GetDashboardArgs{
-		Project:     &projectID,
-		DashboardId: &dashboardID,
+	// The body carries only the fields this resource manages. ReplaceDashboard
+	// replaces the widget list when the property is supplied, so the widgets are
+	// left out: a dashboard update never overwrites widgets changed in between.
+	body := &azdodashboard.Dashboard{
+		Id:          &dashboardID,
+		Name:        converter.String(plan.Name.ValueString()),
+		Description: converter.String(plan.Description.ValueString()),
 	}
-	if !plan.TeamID.IsNull() && !plan.TeamID.IsUnknown() && plan.TeamID.ValueString() != "" {
-		getArgs.Team = converter.String(plan.TeamID.ValueString())
-	}
-
-	existing, err := r.client.DashboardClient.GetDashboard(r.client.Ctx, getArgs)
-	if err != nil {
-		resp.Diagnostics.AddError("Error reading Dashboard", err.Error())
-		return
-	}
-
-	existing.Name = converter.String(plan.Name.ValueString())
-	existing.Description = converter.String(plan.Description.ValueString())
-
 	if !plan.RefreshInterval.IsNull() && !plan.RefreshInterval.IsUnknown() {
 		ri := int(plan.RefreshInterval.ValueInt64())
-		existing.RefreshInterval = &ri
+		body.RefreshInterval = &ri
+	}
+	if !plan.Position.IsNull() && !plan.Position.IsUnknown() {
+		pos := int(plan.Position.ValueInt64())
+		body.Position = &pos
 	}
 
-	updateArgs := dashboardextras.UpdateDashboardArgs{
-		Project:   &projectID,
-		Dashboard: existing,
+	updateArgs := azdodashboard.ReplaceDashboardArgs{
+		Project:     &projectID,
+		DashboardId: &dashboardID,
+		Dashboard:   body,
 	}
-	if !plan.TeamID.IsNull() && !plan.TeamID.IsUnknown() && plan.TeamID.ValueString() != "" {
+	if dashboardTeamSet(plan.TeamID) {
 		updateArgs.Team = converter.String(plan.TeamID.ValueString())
 	}
 
-	_, err = r.client.DashboardClientExtra.UpdateDashboard(r.client.Ctx, updateArgs)
-	if err != nil {
+	// The position is written through the group, before the rename: the group
+	// write sets the name of every entry to the one it read.
+	if body.Position != nil && !stateModel.Position.IsNull() && stateModel.Position.ValueInt64() != int64(*body.Position) {
+		if err := r.dashboardWritePosition(ctx, &plan, *body.Position); err != nil {
+			resp.Diagnostics.AddError("Error moving Dashboard", err.Error())
+			return
+		}
+	}
+
+	if _, err := r.client.DashboardClient.ReplaceDashboard(r.client.Ctx, updateArgs); err != nil {
 		resp.Diagnostics.AddError("Error updating Dashboard", err.Error())
 		return
 	}
 
-	found := r.readIntoModel(&plan)
-	if !found {
-		resp.Diagnostics.AddError("Error reading Dashboard after update", "Dashboard was not found after update")
+	// The update response omits server-computed attributes and a read straight
+	// after it can still show the old values: wait for the service to show the
+	// write, then build the state from that read.
+	written := dashboardWritten{
+		name:            plan.Name.ValueString(),
+		description:     dashboardPlannedDescription(plan.Description),
+		refreshInterval: body.RefreshInterval,
+		position:        body.Position,
+	}
+	seen, err := r.dashboardAwaitWrite(ctx, &plan, written, dashboardDefaultConverge)
+	if err != nil {
+		resp.Diagnostics.AddError("Reading the updated Dashboard", err.Error())
+		return
+	}
+	if err := dashboardApplyResponse(&plan, seen); err != nil {
+		resp.Diagnostics.AddError("Reading the updated Dashboard", err.Error())
 		return
 	}
 
@@ -350,22 +418,28 @@ func (r *DashboardResource) Delete(ctx context.Context, req resource.DeleteReque
 		Project:     &projectID,
 		DashboardId: &dashboardID,
 	}
-
-	if !model.TeamID.IsNull() && !model.TeamID.IsUnknown() && model.TeamID.ValueString() != "" {
+	if dashboardTeamSet(model.TeamID) {
 		params.Team = converter.String(model.TeamID.ValueString())
 	}
 
 	err = r.client.DashboardClient.DeleteDashboard(r.client.Ctx, params)
-	if err != nil {
-		if strings.Contains(err.Error(), "VS402433") {
-			resp.Diagnostics.AddError(
-				"Cannot delete last team dashboard",
-				fmt.Sprintf("You can't delete the last dashboard of a team. You can delete the team directly. Dashboard ID: %s. Error: %s", model.ID.ValueString(), err.Error()),
-			)
-			return
-		}
-		resp.Diagnostics.AddError("Error deleting Dashboard", err.Error())
+	if err == nil {
+		return
 	}
+	// Already deleted outside Terraform: nothing left to destroy.
+	if utils.ResponseWasNotFound(err) {
+		return
+	}
+	// The service never deletes the last dashboard of a team; it goes with the
+	// team. Report it and let the destroy go on, so the team can be deleted.
+	if strings.Contains(err.Error(), dashboardLastTeamDashboardCode) {
+		resp.Diagnostics.AddWarning(
+			"Last team dashboard left to its team",
+			fmt.Sprintf("The service does not delete the last dashboard of a team, so dashboard %s was removed from state only. It is deleted with its team. Service message: %s", model.ID.ValueString(), err.Error()),
+		)
+		return
+	}
+	resp.Diagnostics.AddError("Error deleting Dashboard", err.Error())
 }
 
 // ── ImportState ───────────────────────────────────────────────────────────────
@@ -380,8 +454,20 @@ func (r *DashboardResource) ImportState(ctx context.Context, req resource.Import
 		return
 	}
 
-	var model dashboardModel
-	model.ProjectID = types.StringValue(idParts[0])
+	model := dashboardModel{
+		ProjectID:              types.StringValue(idParts[0]),
+		Name:                   types.StringUnknown(),
+		Description:            types.StringUnknown(),
+		RefreshInterval:        types.Int64Unknown(),
+		Position:               types.Int64Unknown(),
+		OwnerID:                types.StringUnknown(),
+		DashboardScope:         types.StringUnknown(),
+		ETag:                   types.StringUnknown(),
+		ModifiedBy:             types.StringUnknown(),
+		ModifiedDate:           types.StringUnknown(),
+		WidgetIDs:              types.ListUnknown(types.StringType),
+		GlobalParametersConfig: types.StringUnknown(),
+	}
 
 	if len(idParts) == 2 {
 		model.ID = types.StringValue(idParts[1])
@@ -391,12 +477,11 @@ func (r *DashboardResource) ImportState(ctx context.Context, req resource.Import
 		model.ID = types.StringValue(idParts[2])
 	}
 
-	model.Name = types.StringUnknown()
-	model.Description = types.StringUnknown()
-	model.RefreshInterval = types.Int64Unknown()
-	model.OwnerID = types.StringUnknown()
-
-	found := r.readIntoModel(&model)
+	found, err := r.readIntoModel(&model)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Dashboard", err.Error())
+		return
+	}
 	if !found {
 		resp.Diagnostics.AddError("Dashboard not found", fmt.Sprintf("Dashboard with ID %s was not found", req.ID))
 		return
@@ -407,12 +492,22 @@ func (r *DashboardResource) ImportState(ctx context.Context, req resource.Import
 
 // ── Internal read helper ──────────────────────────────────────────────────────
 
-// readIntoModel fetches the dashboard by ID and populates model. Returns false
-// if the resource was not found.
-func (r *DashboardResource) readIntoModel(model *dashboardModel) bool {
+// dashboardLastTeamDashboardCode is the service error code for deleting the
+// last dashboard of a team.
+const dashboardLastTeamDashboardCode = "VS402433"
+
+// dashboardTeamSet reports whether a team id was given.
+func dashboardTeamSet(team types.String) bool {
+	return !team.IsNull() && !team.IsUnknown() && team.ValueString() != ""
+}
+
+// readIntoModel fetches the dashboard by ID and populates model. It reports
+// false, with no error, only when the service answers that the dashboard does
+// not exist; any other failure is returned.
+func (r *DashboardResource) readIntoModel(model *dashboardModel) (bool, error) {
 	dashboardID, err := uuid.Parse(model.ID.ValueString())
 	if err != nil {
-		return false
+		return false, fmt.Errorf("invalid dashboard id %q: %w", model.ID.ValueString(), err)
 	}
 
 	projectID := model.ProjectID.ValueString()
@@ -420,44 +515,22 @@ func (r *DashboardResource) readIntoModel(model *dashboardModel) bool {
 		Project:     &projectID,
 		DashboardId: &dashboardID,
 	}
-
-	if !model.TeamID.IsNull() && !model.TeamID.IsUnknown() && model.TeamID.ValueString() != "" {
+	if dashboardTeamSet(model.TeamID) {
 		params.Team = converter.String(model.TeamID.ValueString())
 	}
 
 	apiResp, err := r.client.DashboardClient.GetDashboard(r.client.Ctx, params)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
-			return false
+			return false, nil
 		}
-		return false
+		return false, err
 	}
-
 	if apiResp == nil {
-		return false
+		return false, fmt.Errorf("the service returned an empty response for dashboard %s", dashboardID)
 	}
-
-	if apiResp.Name != nil {
-		model.Name = types.StringValue(*apiResp.Name)
+	if err := dashboardApplyResponse(model, apiResp); err != nil {
+		return false, err
 	}
-	if apiResp.Description != nil {
-		model.Description = types.StringValue(*apiResp.Description)
-	} else {
-		model.Description = types.StringValue("")
-	}
-	if apiResp.RefreshInterval != nil {
-		model.RefreshInterval = types.Int64Value(int64(*apiResp.RefreshInterval))
-	} else {
-		model.RefreshInterval = types.Int64Value(0)
-	}
-	if apiResp.OwnerId != nil {
-		model.OwnerID = types.StringValue(apiResp.OwnerId.String())
-	}
-
-	// team_id: use the GroupId from the response if team_id was not already set.
-	if (model.TeamID.IsNull() || model.TeamID.IsUnknown() || model.TeamID.ValueString() == "") && apiResp.GroupId != nil {
-		model.TeamID = types.StringValue(apiResp.GroupId.String())
-	}
-
-	return true
+	return true, nil
 }

@@ -1,0 +1,327 @@
+//go:build (all || resource_dashboard) && !exclude_resource_dashboard
+
+package acceptancetests
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+)
+
+// dashboardParityGet reads the dashboard the resource at tfNode manages, straight
+// from the service.
+func dashboardParityGet(s *terraform.State, tfNode string) (*dashboard.Dashboard, error) {
+	res, ok := s.RootModule().Resources[tfNode]
+	if !ok {
+		return nil, fmt.Errorf("resource %s not found in state", tfNode)
+	}
+	clients, err := getDirectDashboardClient()
+	if err != nil {
+		return nil, fmt.Errorf("getting client: %w", err)
+	}
+	id, err := uuid.Parse(res.Primary.ID)
+	if err != nil {
+		return nil, fmt.Errorf("parsing dashboard id %q: %w", res.Primary.ID, err)
+	}
+	args := dashboard.GetDashboardArgs{
+		Project:     converter.String(res.Primary.Attributes["project_id"]),
+		DashboardId: &id,
+	}
+	if team := res.Primary.Attributes["team_id"]; team != "" {
+		args.Team = converter.String(team)
+	}
+	return clients.DashboardClient.GetDashboard(clients.Ctx, args)
+}
+
+// dashboardParityCheckService asserts what the service holds for the dashboard.
+func dashboardParityCheckService(tfNode, wantName, wantDescription string, wantPosition int) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		got, err := dashboardParityGet(s, tfNode)
+		if err != nil {
+			return err
+		}
+		if got.Name == nil || *got.Name != wantName {
+			return fmt.Errorf("service name is %v, want %q", got.Name, wantName)
+		}
+		description := ""
+		if got.Description != nil {
+			description = *got.Description
+		}
+		if description != wantDescription {
+			return fmt.Errorf("service description is %q, want %q", description, wantDescription)
+		}
+		if wantPosition > 0 && (got.Position == nil || *got.Position != wantPosition) {
+			return fmt.Errorf("service position is %v, want %d", got.Position, wantPosition)
+		}
+		return nil
+	}
+}
+
+// dashboardParityCheckETagMatches asserts the etag and modified_date in state
+// are the ones the service reports.
+func dashboardParityCheckETagMatches(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		got, err := dashboardParityGet(s, tfNode)
+		if err != nil {
+			return err
+		}
+		attrs := s.RootModule().Resources[tfNode].Primary.Attributes
+		if got.ETag == nil || attrs["etag"] != *got.ETag {
+			return fmt.Errorf("state etag is %q, service etag is %v", attrs["etag"], got.ETag)
+		}
+		if got.ModifiedBy == nil || attrs["modified_by"] != got.ModifiedBy.String() {
+			return fmt.Errorf("state modified_by is %q, service modifiedBy is %v", attrs["modified_by"], got.ModifiedBy)
+		}
+		return nil
+	}
+}
+
+// dashboardParityDeleteOutOfBand removes the dashboard behind tfNode without
+// Terraform, to see the next plan notice it.
+func dashboardParityDeleteOutOfBand(t *testing.T, tfNode string, state **terraform.State) func() {
+	return func() {
+		res, ok := (*state).RootModule().Resources[tfNode]
+		if !ok {
+			t.Fatalf("resource %s not found in state", tfNode)
+		}
+		clients, err := getDirectDashboardClient()
+		if err != nil {
+			t.Fatalf("getting client: %v", err)
+		}
+		id := uuid.MustParse(res.Primary.ID)
+		if err := clients.DashboardClient.DeleteDashboard(clients.Ctx, dashboard.DeleteDashboardArgs{
+			Project:     converter.String(res.Primary.Attributes["project_id"]),
+			DashboardId: &id,
+		}); err != nil {
+			t.Fatalf("deleting dashboard %s: %v", id, err)
+		}
+	}
+}
+
+// dashboardParityTeamHCL is a team with a first dashboard and a second one whose
+// position and name are under test. The first dashboard is destroyed last so
+// that the second never is the last of its team.
+func dashboardParityTeamHCL(name, secondName, secondAttrs string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[1]q
+}
+
+resource "betterado_team" "test" {
+  project_id = data.betterado_project.test.id
+  name       = "%[2]s dashboard"
+}
+
+resource "betterado_dashboard" "first" {
+  project_id = data.betterado_project.test.id
+  name       = "%[2]s-a"
+  team_id    = betterado_team.test.id
+}
+
+resource "betterado_dashboard" "test" {
+  project_id = data.betterado_project.test.id
+  name       = %[3]q
+  team_id    = betterado_team.test.id
+  %[4]s
+
+  depends_on = [betterado_dashboard.first]
+}
+`, SharedFixtureProjectName, name, secondName, secondAttrs)
+}
+
+// TestAccDashboard_team_position sets a non-default position on create, moves the
+// dashboard on update (through the group, the single-dashboard update ignores
+// it) and reads the position back from the service.
+func TestAccDashboard_team_position(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	second := name + "-b"
+	renamed := name + "-c"
+
+	tfNode := "betterado_dashboard.test"
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckDashboard(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkDashboardDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: dashboardParityTeamHCL(name, second, "position = 3"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "position", "3"),
+					dashboardParityCheckService(tfNode, second, "", 3),
+					dashboardParityCheckETagMatches(tfNode),
+				),
+			},
+			{
+				Config:             dashboardParityTeamHCL(name, second, "position = 3"),
+				ExpectNonEmptyPlan: false,
+				PlanOnly:           true,
+			},
+			{
+				// Move and rename in one apply.
+				Config: dashboardParityTeamHCL(name, renamed, "position = 2"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "position", "2"),
+					resource.TestCheckResourceAttr(tfNode, "name", renamed),
+					dashboardParityCheckService(tfNode, renamed, "", 2),
+				),
+			},
+			{
+				Config:             dashboardParityTeamHCL(name, renamed, "position = 2"),
+				ExpectNonEmptyPlan: false,
+				PlanOnly:           true,
+			},
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateIdFunc: importDashboardId(tfNode),
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// TestAccDashboard_descriptionSurvivesAnUpdate renames a dashboard with the
+// description left out of the configuration: the description the service holds
+// must not be blanked.
+func TestAccDashboard_descriptionSurvivesAnUpdate(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	renamed := name + "-r"
+
+	tfNode := "betterado_dashboard.test"
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckDashboard(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkDashboardDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclDashboardProjectComplete(name),
+				Check: resource.ComposeTestCheckFunc(
+					dashboardParityCheckService(tfNode, name, "description", 0),
+				),
+			},
+			{
+				Config: fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[2]q
+}
+
+resource "betterado_dashboard" "test" {
+  project_id = data.betterado_project.test.id
+  name       = %[1]q
+}
+`, renamed, SharedFixtureProjectName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "name", renamed),
+					resource.TestCheckResourceAttr(tfNode, "description", "description"),
+					resource.TestCheckResourceAttr(tfNode, "refresh_interval", "5"),
+					dashboardParityCheckService(tfNode, renamed, "description", 0),
+					dashboardParityCheckETagMatches(tfNode),
+				),
+			},
+		},
+	})
+}
+
+// TestAccDashboard_refreshIntervalAcceptsAnyValue: the service takes any
+// refresh interval, so the provider must not restrict it to the portal's 0 and 5.
+func TestAccDashboard_refreshIntervalAcceptsAnyValue(t *testing.T) {
+	name := testutils.GenerateResourceName()
+
+	tfNode := "betterado_dashboard.test"
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckDashboard(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkDashboardDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[2]q
+}
+
+resource "betterado_dashboard" "test" {
+  project_id       = data.betterado_project.test.id
+  name             = %[1]q
+  refresh_interval = 10
+}
+`, name, SharedFixtureProjectName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "refresh_interval", "10"),
+				),
+			},
+		},
+	})
+}
+
+// TestAccDashboard_deletedOutsideTerraform deletes the dashboard behind
+// Terraform's back: the next apply must recreate it rather than fail.
+func TestAccDashboard_deletedOutsideTerraform(t *testing.T) {
+	name := testutils.GenerateResourceName()
+
+	tfNode := "betterado_dashboard.test"
+	var last *terraform.State
+	remember := func(s *terraform.State) error {
+		last = s
+		return nil
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckDashboard(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkDashboardDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclDashboardProjectBasic(name),
+				Check:  resource.ComposeTestCheckFunc(checkDashboardExist(name), remember),
+			},
+			{
+				PreConfig: dashboardParityDeleteOutOfBand(t, tfNode, &last),
+				Config:    hclDashboardProjectBasic(name),
+				Check:     resource.ComposeTestCheckFunc(checkDashboardExist(name), remember),
+			},
+		},
+	})
+}
+
+// TestAccDashboard_invalidInputs: what the service rejects at apply is rejected
+// at plan.
+func TestAccDashboard_invalidInputs(t *testing.T) {
+	valid := uuid.NewString()
+	cases := map[string]struct {
+		name, project, team string
+		want                string
+	}{
+		"empty name":     {name: "", project: valid, team: valid, want: `(?s)1\s+to\s+32\s+characters`},
+		"blank name":     {name: "   ", project: valid, team: valid, want: `(?s)white\s+space\s+only`},
+		"name too long":  {name: strings.Repeat("n", 33), project: valid, team: valid, want: `(?s)1\s+to\s+32\s+characters`},
+		"project not id": {name: "x", project: "Fabrikam", team: valid, want: `(?s)must\s+be\s+a\s+UUID`},
+		"team not id":    {name: "x", project: valid, team: "Contoso Web", want: `(?s)must\s+be\s+a\s+UUID`},
+		"project path":   {name: "x", project: valid + "/x", team: valid, want: `(?s)must\s+be\s+a\s+UUID`},
+	}
+	var steps []resource.TestStep
+	for _, c := range cases {
+		steps = append(steps, resource.TestStep{
+			PlanOnly: true,
+			Config: fmt.Sprintf(`
+resource "betterado_dashboard" "test" {
+  name       = %[1]q
+  project_id = %[2]q
+  team_id    = %[3]q
+}
+`, c.name, c.project, c.team),
+			ExpectError: regexp.MustCompile(c.want),
+		})
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckDashboard(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps:                    steps,
+	})
+}
