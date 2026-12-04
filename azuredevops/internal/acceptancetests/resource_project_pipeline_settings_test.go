@@ -115,6 +115,9 @@ func TestAccProjectPipelineSettings_Enabled(t *testing.T) {
 // allow_projects_to_enable_pipeline_failure_analysis is read-only: the test asserts
 // the pinned values, not a change.
 func TestAccProjectPipelineSettings_allSettings(t *testing.T) {
+	if os.Getenv("AZDO_TEST_OWN_PROJECT") == "" {
+		t.Skip("org project cap: this test creates a project; AZDO_TEST_OWN_PROJECT not set")
+	}
 	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_project_pipeline_settings.test"
 

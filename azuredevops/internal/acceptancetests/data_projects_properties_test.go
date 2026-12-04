@@ -54,6 +54,9 @@ func TestAccProjectsProperties_dataSource(t *testing.T) {
 // the test creates (a project tag is a project property) together with a system
 // property of the standing-demo project, in one call.
 func TestAccProjectsProperties_dataSource_twoProjects(t *testing.T) {
+	if os.Getenv("AZDO_TEST_OWN_PROJECT") == "" {
+		t.Skip("org project cap: this test creates a project; AZDO_TEST_OWN_PROJECT not set")
+	}
 	name := testutils.GenerateResourceName()
 	tfNode := "data.betterado_projects_properties.test"
 	tagKey := projectsPropertiesTagKeyPrefix + "core04tag"
