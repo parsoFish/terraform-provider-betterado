@@ -34,7 +34,8 @@ var (
 const graphMembersMaxPages = 1000
 
 // graphMembersDataSource is the data source for betterado_graph_members: the
-// Graph "Members" routes (list, get by descriptor) and "MemberLookup" (batch).
+// Graph "Members" routes (list, get by descriptor). The "MemberLookup" batch
+// route is not offered: it answers 404 to every POST on Azure DevOps Services.
 type graphMembersDataSource struct {
 	client *client.AggregatedClient
 }
@@ -47,7 +48,6 @@ func NewGraphMembersDataSource() datasource.DataSource {
 type graphMembersDataSourceModel struct {
 	ID              types.String `tfsdk:"id"`
 	Descriptor      types.String `tfsdk:"descriptor"`
-	Descriptors     types.Set    `tfsdk:"descriptors"`
 	SubjectTypes    types.Set    `tfsdk:"subject_types"`
 	ScopeDescriptor types.String `tfsdk:"scope_descriptor"`
 	Members         types.Set    `tfsdk:"members"`
@@ -96,9 +96,8 @@ func (d *graphMembersDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 	}
 	resp.Schema = schema.Schema{
 		Description: "Reads graph members (the users, service identities and other non-group subjects of the " +
-			"organization) through the Graph Members routes. Set `descriptor` to read one member, `descriptors` to " +
-			"resolve a batch, or neither to list the members, optionally narrowed by `subject_types` and " +
-			"`scope_descriptor`. An unfiltered list covers the whole organization and can be large.",
+			"organization) through the Graph Members routes. Set `descriptor` to read one member, or leave it unset to list the " +
+			"members, optionally narrowed by `subject_types` and `scope_descriptor`. An unfiltered list covers the whole organization and can be large.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -106,24 +105,18 @@ func (d *graphMembersDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 			},
 			"descriptor": schema.StringAttribute{
 				Optional:    true,
-				Description: "The descriptor of one member to read. Conflicts with `descriptors`, `subject_types` and `scope_descriptor`.",
+				Description: "The descriptor of one member to read. Conflicts with `subject_types` and `scope_descriptor`.",
 				Validators:  nonEmpty,
-			},
-			"descriptors": schema.SetAttribute{
-				Optional:    true,
-				ElementType: types.StringType,
-				Description: "Descriptors to resolve in one batch (MemberLookup). A descriptor the service cannot resolve is omitted from `members`. Conflicts with `descriptor`, `subject_types` and `scope_descriptor`.",
-				Validators:  append(nonEmptyElements, setvalidator.SizeAtLeast(1)),
 			},
 			"subject_types": schema.SetAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
-				Description: "Subject subtypes to list (for example `aad`, `msa`, `svc`, `imp`). Conflicts with `descriptor` and `descriptors`.",
+				Description: "Subject subtypes to list (for example `aad`, `msa`, `svc`, `imp`). Conflicts with `descriptor`.",
 				Validators:  nonEmptyElements,
 			},
 			"scope_descriptor": schema.StringAttribute{
 				Optional:    true,
-				Description: "Descriptor of a project or collection scope whose members are listed. Conflicts with `descriptor` and `descriptors`.",
+				Description: "Descriptor of a project or collection scope whose members are listed. Conflicts with `descriptor`.",
 				Validators:  nonEmpty,
 			},
 			"members": schema.SetNestedAttribute{
@@ -155,15 +148,11 @@ func (d *graphMembersDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 	}
 }
 
-// ConfigValidators makes the single read, the batch lookup and the filtered
-// list mutually exclusive.
+// ConfigValidators keeps the single read apart from the filtered list.
 func (d *graphMembersDataSource) ConfigValidators(_ context.Context) []datasource.ConfigValidator {
 	return []datasource.ConfigValidator{
-		datasourcevalidator.Conflicting(path.MatchRoot("descriptor"), path.MatchRoot("descriptors")),
 		datasourcevalidator.Conflicting(path.MatchRoot("descriptor"), path.MatchRoot("subject_types")),
 		datasourcevalidator.Conflicting(path.MatchRoot("descriptor"), path.MatchRoot("scope_descriptor")),
-		datasourcevalidator.Conflicting(path.MatchRoot("descriptors"), path.MatchRoot("subject_types")),
-		datasourcevalidator.Conflicting(path.MatchRoot("descriptors"), path.MatchRoot("scope_descriptor")),
 	}
 }
 
@@ -203,13 +192,6 @@ func (d *graphMembersDataSource) Read(ctx context.Context, req datasource.ReadRe
 		descriptor := model.Descriptor.ValueString()
 		members, err = d.readOne(ctx, descriptor)
 		id = descriptor
-	case !model.Descriptors.IsNull() && !model.Descriptors.IsUnknown():
-		var descriptors []string
-		resp.Diagnostics.Append(model.Descriptors.ElementsAs(ctx, &descriptors, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-		members, err = d.lookup(ctx, descriptors)
 	default:
 		var subjectTypes []string
 		if !model.SubjectTypes.IsNull() && !model.SubjectTypes.IsUnknown() {
@@ -258,22 +240,6 @@ func (d *graphMembersDataSource) readOne(ctx context.Context, descriptor string)
 		return nil, fmt.Errorf("reading graph member %q: the service returned no member", descriptor)
 	}
 	return []graphmembers.Member{*member}, nil
-}
-
-// lookup resolves a batch of descriptors; unresolved descriptors are omitted.
-func (d *graphMembersDataSource) lookup(ctx context.Context, descriptors []string) ([]graphmembers.Member, error) {
-	found, err := d.client.GraphMembersClient.LookupMembers(ctx, &graphmembers.LookupMembersArgs{Descriptors: &descriptors})
-	if err != nil {
-		return nil, fmt.Errorf("looking up graph members: %w", err)
-	}
-	if found == nil {
-		return nil, nil
-	}
-	members := make([]graphmembers.Member, 0, len(*found))
-	for _, m := range *found {
-		members = append(members, m)
-	}
-	return members, nil
 }
 
 // list pages through every member of the scope.

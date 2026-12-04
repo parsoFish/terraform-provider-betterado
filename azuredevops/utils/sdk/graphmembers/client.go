@@ -1,14 +1,12 @@
-// Package graphmembers is a small client for the Graph "Members" and
-// "MemberLookup" routes of the vssps host. The vendored Graph SDK carries the
-// models (AadGraphMember, PagedGraphMembers) but no methods for these routes.
+// Package graphmembers is a small client for the Graph "Members" routes of the
+// vssps host. The vendored Graph SDK carries the models (AadGraphMember,
+// PagedGraphMembers) but no methods for these routes. The Graph "MemberLookup"
+// route is not offered: it is listed in the resource locations but answers 404
+// to every POST on Azure DevOps Services.
 package graphmembers
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -23,11 +21,10 @@ const (
 	membersListLocationID = "8b9ecdb2-b752-485a-8418-cc15cf12ee07"
 	// memberGetLocationID is Graph/Members/{memberDescriptor}, resource version 2.
 	memberGetLocationID = "b9af63a7-5db6-4af8-aae7-387f775ea9c6"
-	// memberLookupLocationID is Graph/MemberLookup (POST), resource version 1.
-	memberLookupLocationID = "3d74d524-ae3d-4d24-a9a7-f8a5cf82347a"
 
-	membersAPIVersion      = "7.1-preview.2"
-	memberLookupAPIVersion = "7.1-preview.1"
+	// membersAPIVersion is the resource version both Members routes are served at;
+	// the version 1 route of the same name answers 404.
+	membersAPIVersion = "7.1-preview.2"
 
 	continuationHeader = "X-MS-ContinuationToken"
 )
@@ -48,7 +45,6 @@ type PagedMembers struct {
 type Client interface {
 	GetMember(ctx context.Context, args *GetMemberArgs) (*Member, error)
 	ListMembers(ctx context.Context, args *ListMembersArgs) (*PagedMembers, error)
-	LookupMembers(ctx context.Context, args *LookupMembersArgs) (*map[string]Member, error)
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -133,72 +129,4 @@ func (client *ClientImpl) ListMembers(ctx context.Context, args *ListMembersArgs
 		return nil, err
 	}
 	return &PagedMembers{Members: &members, ContinuationToken: resp.Header.Get(continuationHeader)}, nil
-}
-
-// LookupMembersArgs are the arguments of LookupMembers.
-type LookupMembersArgs struct {
-	Descriptors *[]string
-}
-
-// LookupMembers resolves a batch of descriptors to members. The result is
-// keyed by descriptor; descriptors the service did not resolve (a null entry)
-// are absent.
-func (client *ClientImpl) LookupMembers(ctx context.Context, args *LookupMembersArgs) (*map[string]Member, error) {
-	if args == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args"}
-	}
-	if args.Descriptors == nil || len(*args.Descriptors) == 0 {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Descriptors"}
-	}
-	keys := make([]graph.GraphSubjectLookupKey, 0, len(*args.Descriptors))
-	for _, d := range *args.Descriptors {
-		descriptor := d
-		keys = append(keys, graph.GraphSubjectLookupKey{Descriptor: &descriptor})
-	}
-	body, err := json.Marshal(graph.GraphSubjectLookup{LookupKeys: &keys})
-	if err != nil {
-		return nil, err
-	}
-	locationID := uuid.MustParse(memberLookupLocationID)
-	resp, err := client.Client.Send(ctx, http.MethodPost, locationID, memberLookupAPIVersion, nil, nil, bytes.NewReader(body), "application/json", "application/json", nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	return parseLookupBody(raw)
-}
-
-// parseLookupBody reads the lookup response: a map keyed by descriptor, either
-// bare or wrapped in the collection envelope {"count":N,"value":{...}}. A null
-// entry is dropped.
-func parseLookupBody(raw []byte) (*map[string]Member, error) {
-	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
-	var entries map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &entries); err != nil {
-		return nil, fmt.Errorf("decoding member lookup response: %w", err)
-	}
-	if wrapped, ok := entries["value"]; ok {
-		if _, hasCount := entries["count"]; hasCount {
-			entries = nil
-			if err := json.Unmarshal(wrapped, &entries); err != nil {
-				return nil, fmt.Errorf("decoding member lookup response value: %w", err)
-			}
-		}
-	}
-	out := make(map[string]Member, len(entries))
-	for descriptor, entry := range entries {
-		if bytes.Equal(bytes.TrimSpace(entry), []byte("null")) {
-			continue
-		}
-		var member Member
-		if err := json.Unmarshal(entry, &member); err != nil {
-			return nil, fmt.Errorf("decoding member %q: %w", descriptor, err)
-		}
-		out[descriptor] = member
-	}
-	return &out, nil
 }

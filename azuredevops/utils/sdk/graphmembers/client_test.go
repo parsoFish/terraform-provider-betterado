@@ -4,11 +4,8 @@ package graphmembers
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -16,10 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const graphMembersLocationsBody = `{"count":3,"value":[
+const graphMembersLocationsBody = `{"count":2,"value":[
  {"id":"8b9ecdb2-b752-485a-8418-cc15cf12ee07","area":"Graph","resourceName":"Members","routeTemplate":"_apis/{area}/{resource}","resourceVersion":2,"minVersion":"3.2","maxVersion":"7.2","releasedVersion":"0.0"},
- {"id":"b9af63a7-5db6-4af8-aae7-387f775ea9c6","area":"Graph","resourceName":"Members","routeTemplate":"_apis/{area}/{resource}/{memberDescriptor}","resourceVersion":2,"minVersion":"3.2","maxVersion":"7.2","releasedVersion":"0.0"},
- {"id":"3d74d524-ae3d-4d24-a9a7-f8a5cf82347a","area":"Graph","resourceName":"MemberLookup","routeTemplate":"_apis/{area}/{resource}","resourceVersion":1,"minVersion":"3.2","maxVersion":"7.2","releasedVersion":"0.0"}
+ {"id":"b9af63a7-5db6-4af8-aae7-387f775ea9c6","area":"Graph","resourceName":"Members","routeTemplate":"_apis/{area}/{resource}/{memberDescriptor}","resourceVersion":2,"minVersion":"3.2","maxVersion":"7.2","releasedVersion":"0.0"}
 ]}`
 
 // graphMembersServer serves the location document and delegates every other
@@ -102,49 +98,4 @@ func TestGraphMembersClient_ListMembers_LastPageHasNoToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got.ContinuationToken)
 	assert.Empty(t, *got.Members)
-}
-
-func TestGraphMembersClient_LookupMembers_PostsKeysAndParsesMap(t *testing.T) {
-	var gotMethod string
-	var gotBody map[string]any
-	c := graphMembersServer(t, func(w http.ResponseWriter, r *http.Request) {
-		gotMethod = r.Method
-		raw, _ := io.ReadAll(r.Body)
-		require.NoError(t, json.Unmarshal(raw, &gotBody))
-		_, _ = w.Write([]byte(`{"aad.a":{"descriptor":"aad.a","displayName":"A"},"aad.b":null}`))
-	})
-	got, err := c.LookupMembers(context.Background(), &LookupMembersArgs{Descriptors: &[]string{"aad.a", "aad.b"}})
-	require.NoError(t, err)
-	assert.Equal(t, http.MethodPost, gotMethod)
-	keys, ok := gotBody["lookupKeys"].([]any)
-	require.True(t, ok, "body: %v", gotBody)
-	assert.Len(t, keys, 2)
-	assert.Equal(t, "A", *(*got)["aad.a"].DisplayName)
-	_, hasB := (*got)["aad.b"]
-	assert.False(t, hasB, "a null entry is a descriptor the service did not resolve")
-}
-
-func TestGraphMembersClient_LookupMembers_AcceptsWrappedMap(t *testing.T) {
-	c := graphMembersServer(t, func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"count":1,"value":{"aad.a":{"descriptor":"aad.a"}}}`))
-	})
-	got, err := c.LookupMembers(context.Background(), &LookupMembersArgs{Descriptors: &[]string{"aad.a"}})
-	require.NoError(t, err)
-	assert.Contains(t, strings.Join(keysOf(*got), ","), "aad.a")
-}
-
-func TestGraphMembersClient_LookupMembers_RequiresDescriptors(t *testing.T) {
-	c := graphMembersServer(t, func(http.ResponseWriter, *http.Request) {})
-	_, err := c.LookupMembers(context.Background(), &LookupMembersArgs{})
-	require.Error(t, err)
-	_, err = c.LookupMembers(context.Background(), &LookupMembersArgs{Descriptors: &[]string{}})
-	require.Error(t, err)
-}
-
-func keysOf(m map[string]Member) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
 }

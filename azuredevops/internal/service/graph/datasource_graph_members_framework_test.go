@@ -26,7 +26,6 @@ type graphMembersFake struct {
 	pages     []graphmembers.PagedMembers
 	listErr   error
 	listCalls []graphmembers.ListMembersArgs
-	lookup    func(*graphmembers.LookupMembersArgs) (*map[string]graphmembers.Member, error)
 }
 
 func (f *graphMembersFake) GetMember(_ context.Context, a *graphmembers.GetMemberArgs) (*graphmembers.Member, error) {
@@ -43,10 +42,6 @@ func (f *graphMembersFake) ListMembers(_ context.Context, a *graphmembers.ListMe
 		i = len(f.pages) - 1
 	}
 	return &f.pages[i], nil
-}
-
-func (f *graphMembersFake) LookupMembers(_ context.Context, a *graphmembers.LookupMembersArgs) (*map[string]graphmembers.Member, error) {
-	return f.lookup(a)
 }
 
 func graphMembersPtr(s string) *string { return &s }
@@ -84,7 +79,7 @@ func graphMembersSchema(t *testing.T) dsschema.Schema {
 func graphMembersNullModel() graphMembersDataSourceModel {
 	itemType := types.ObjectType{AttrTypes: graphMembersItemAttrTypes}
 	return graphMembersDataSourceModel{
-		ID: types.StringNull(), Descriptor: types.StringNull(), Descriptors: types.SetNull(types.StringType),
+		ID: types.StringNull(), Descriptor: types.StringNull(),
 		SubjectTypes: types.SetNull(types.StringType), ScopeDescriptor: types.StringNull(), Members: types.SetNull(itemType),
 	}
 }
@@ -121,7 +116,7 @@ func runGraphMembers(t *testing.T, fake graphmembers.Client, cfg graphMembersDat
 
 func TestGraphMembersDataSource_Schema(t *testing.T) {
 	s := graphMembersSchema(t)
-	for _, n := range []string{"descriptor", "descriptors", "subject_types", "scope_descriptor"} {
+	for _, n := range []string{"descriptor", "subject_types", "scope_descriptor"} {
 		assert.True(t, s.Attributes[n].IsOptional(), n)
 		assert.False(t, s.Attributes[n].IsComputed(), n)
 	}
@@ -159,34 +154,18 @@ func TestGraphMembersDataSource_ConfigValidators(t *testing.T) {
 	one.Descriptor = types.StringValue("aad.a")
 	assert.False(t, invalid(one))
 
-	batch := graphMembersNullModel()
-	batch.Descriptors = graphMembersStringSet(t, "aad.a")
-	assert.False(t, invalid(batch))
-
 	filtered := graphMembersNullModel()
 	filtered.SubjectTypes = graphMembersStringSet(t, "svc")
 	filtered.ScopeDescriptor = types.StringValue("scp.x")
 	assert.False(t, invalid(filtered), "subject_types and scope_descriptor combine")
 
 	for name, mutate := range map[string]func(*graphMembersDataSourceModel){
-		"descriptor+descriptors": func(m *graphMembersDataSourceModel) {
-			m.Descriptor = types.StringValue("a")
-			m.Descriptors = graphMembersStringSet(t, "b")
-		},
 		"descriptor+subject_types": func(m *graphMembersDataSourceModel) {
 			m.Descriptor = types.StringValue("a")
 			m.SubjectTypes = graphMembersStringSet(t, "svc")
 		},
 		"descriptor+scope_descriptor": func(m *graphMembersDataSourceModel) {
 			m.Descriptor = types.StringValue("a")
-			m.ScopeDescriptor = types.StringValue("scp.x")
-		},
-		"descriptors+subject_types": func(m *graphMembersDataSourceModel) {
-			m.Descriptors = graphMembersStringSet(t, "b")
-			m.SubjectTypes = graphMembersStringSet(t, "svc")
-		},
-		"descriptors+scope_descriptor": func(m *graphMembersDataSourceModel) {
-			m.Descriptors = graphMembersStringSet(t, "b")
 			m.ScopeDescriptor = types.StringValue("scp.x")
 		},
 	} {
@@ -265,33 +244,6 @@ func TestGraphMembersDataSource_ReadOne_OtherErrorsAreReturned(t *testing.T) {
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics[0].Detail(), "boom")
 	assert.NotContains(t, resp.Diagnostics[0].Detail(), "not found")
-}
-
-func TestGraphMembersDataSource_Lookup(t *testing.T) {
-	var asked []string
-	fake := &graphMembersFake{lookup: func(a *graphmembers.LookupMembersArgs) (*map[string]graphmembers.Member, error) {
-		asked = *a.Descriptors
-		out := map[string]graphmembers.Member{"aad.b": graphMembersMember("aad.b"), "aad.a": graphMembersMember("aad.a")}
-		return &out, nil
-	}}
-	cfg := graphMembersNullModel()
-	cfg.Descriptors = graphMembersStringSet(t, "aad.a", "aad.b", "aad.missing")
-	resp, got, items := runGraphMembers(t, fake, cfg)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.ElementsMatch(t, []string{"aad.a", "aad.b", "aad.missing"}, asked)
-	require.Len(t, items, 2, "an unresolved descriptor is omitted")
-	assert.Contains(t, got.ID.ValueString(), "members#")
-}
-
-func TestGraphMembersDataSource_Lookup_ErrorIsReturned(t *testing.T) {
-	fake := &graphMembersFake{lookup: func(*graphmembers.LookupMembersArgs) (*map[string]graphmembers.Member, error) {
-		return nil, errors.New("lookup failed")
-	}}
-	cfg := graphMembersNullModel()
-	cfg.Descriptors = graphMembersStringSet(t, "aad.a")
-	resp, _, _ := runGraphMembers(t, fake, cfg)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics[0].Detail(), "lookup failed")
 }
 
 func TestGraphMembersDataSource_ListPagesAndPassesFilters(t *testing.T) {

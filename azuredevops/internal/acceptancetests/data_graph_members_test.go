@@ -18,9 +18,9 @@ import (
 const (
 	graphMembersScopedNode = "data.betterado_graph_members.scoped"
 	graphMembersOneNode    = "data.betterado_graph_members.one"
-	graphMembersBatchNode  = "data.betterado_graph_members.batch"
 	graphMembersTypedNode  = "data.betterado_graph_members.typed"
-	graphMembersSvcNode    = "data.betterado_graph_members.svc"
+	graphMembersMsaNode    = "data.betterado_graph_members.msa"
+	graphMembersAadNode    = "data.betterado_graph_members.aad"
 )
 
 // graphMembersItemAttr reads attribute attr of the member whose descriptor is
@@ -51,7 +51,7 @@ func graphMembersFirstDescriptor(s *terraform.State, node string) (string, error
 }
 
 // graphMembersCheckReadBack compares the member read through the scoped list,
-// the single read and the batch lookup with what the API serves, field by
+// and the single read with what the API serves, field by
 // field, and captures the live response once.
 func graphMembersCheckReadBack() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
@@ -92,7 +92,7 @@ func graphMembersCheckReadBack() resource.TestCheckFunc {
 		if live.IsDeletedInOrigin != nil {
 			want["is_deleted_in_origin"] = fmt.Sprintf("%t", *live.IsDeletedInOrigin)
 		}
-		for _, node := range []string{graphMembersScopedNode, graphMembersOneNode, graphMembersBatchNode} {
+		for _, node := range []string{graphMembersScopedNode, graphMembersOneNode} {
 			attrs := s.RootModule().Resources[node].Primary.Attributes
 			for k, v := range want {
 				got, ok := graphMembersItemAttr(attrs, descriptor, k)
@@ -108,7 +108,7 @@ func graphMembersCheckReadBack() resource.TestCheckFunc {
 	}
 }
 
-func TestAccGraphMembers_DataSource_scopeSingleAndBatch(t *testing.T) {
+func TestAccGraphMembers_DataSource_scopeAndSingle(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
@@ -118,7 +118,6 @@ func TestAccGraphMembers_DataSource_scopeSingleAndBatch(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestMatchResourceAttr(graphMembersScopedNode, "members.#", regexp.MustCompile(`^[1-9][0-9]*$`)),
 					resource.TestCheckResourceAttr(graphMembersOneNode, "members.#", "1"),
-					resource.TestCheckResourceAttr(graphMembersBatchNode, "members.#", "1"),
 					resource.TestCheckResourceAttrSet(graphMembersScopedNode, "id"),
 					resource.TestCheckResourceAttrPair(graphMembersOneNode, "id", graphMembersOneNode, "descriptor"),
 					graphMembersCheckReadBack(),
@@ -130,37 +129,116 @@ func TestAccGraphMembers_DataSource_scopeSingleAndBatch(t *testing.T) {
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				// An update step: narrow the scoped list to a subject type the scope holds
-				// and add a descriptor the service cannot resolve to the batch.
+				// An update step: narrow the scoped list to the subject type the scope holds.
 				Config: hclGraphMembersScopedTyped(),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestMatchResourceAttr(graphMembersTypedNode, "members.#", regexp.MustCompile(`^[1-9][0-9]*$`)),
-					resource.TestCheckResourceAttr(graphMembersBatchNode, "members.#", "1"),
 				),
 			},
 		},
 	})
 }
 
-func TestAccGraphMembers_DataSource_subjectTypes(t *testing.T) {
+// TestAccGraphMembers_DataSource_unscopedList reads the organization-wide list
+// narrowed to one subject type. An unfiltered read returns thousands of service
+// identities and takes minutes in state handling, so the test filters.
+func TestAccGraphMembers_DataSource_unscopedList(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: hclGraphMembersSubjectTypes(),
+				Config: hclGraphMembersUnscoped(),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestMatchResourceAttr(graphMembersSvcNode, "members.#", regexp.MustCompile(`^[1-9][0-9]*$`)),
-					resource.TestCheckResourceAttrSet(graphMembersSvcNode, "id"),
+					resource.TestCheckResourceAttrSet(graphMembersMsaNode, "id"),
+					resource.TestCheckResourceAttrSet(graphMembersMsaNode, "members.#"),
 				),
 			},
 			{
-				Config:             hclGraphMembersSubjectTypes(),
+				Config:             hclGraphMembersUnscoped(),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 		},
 	})
+}
+
+// TestAccGraphMembers_DataSource_aadMember reads an Entra-backed member and
+// asserts the AAD-only fields (directory_alias, meta_type, is_deleted_in_origin)
+// against the API. It needs an AAD-backed organization and the descriptor of an
+// existing member of it.
+func TestAccGraphMembers_DataSource_aadMember(t *testing.T) {
+	descriptor := os.Getenv("AZDO_TEST_AAD_MEMBER_DESCRIPTOR")
+	if descriptor == "" {
+		t.Skip("Skip test due to AZDO_TEST_AAD_MEMBER_DESCRIPTOR not set")
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, &[]string{"AZDO_TEST_AAD_MEMBER_DESCRIPTOR"}) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+data "betterado_graph_members" "aad" {
+  descriptor = %q
+}
+`, descriptor),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(graphMembersAadNode, "members.#", "1"),
+					graphMembersCheckAadFields(graphMembersAadNode, descriptor),
+				),
+			},
+			{
+				Config: fmt.Sprintf(`
+data "betterado_graph_members" "aad" {
+  descriptor = %q
+}
+`, descriptor),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+// graphMembersCheckAadFields compares the AAD-only fields of a state member
+// with the API.
+func graphMembersCheckAadFields(node, descriptor string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return err
+		}
+		live, err := clients.GraphMembersClient.GetMember(clients.Ctx, &graphmembers.GetMemberArgs{MemberDescriptor: &descriptor})
+		if err != nil {
+			return fmt.Errorf("reading member from the API: %w", err)
+		}
+		attrs := s.RootModule().Resources[node].Primary.Attributes
+		check := func(attr string, want *string) error {
+			got, ok := graphMembersItemAttr(attrs, descriptor, attr)
+			if want == nil {
+				if ok && got != "" {
+					return fmt.Errorf("%s: state %q, API has none", attr, got)
+				}
+				return nil
+			}
+			if !ok || got != *want {
+				return fmt.Errorf("%s: state %q (present %t), API %q", attr, got, ok, *want)
+			}
+			return nil
+		}
+		if err := check("directory_alias", live.DirectoryAlias); err != nil {
+			return err
+		}
+		if err := check("meta_type", live.MetaType); err != nil {
+			return err
+		}
+		var deleted *string
+		if live.IsDeletedInOrigin != nil {
+			v := fmt.Sprintf("%t", *live.IsDeletedInOrigin)
+			deleted = &v
+		}
+		return check("is_deleted_in_origin", deleted)
+	}
 }
 
 func hclGraphMembersScopeBase() string {
@@ -184,10 +262,6 @@ func hclGraphMembersScoped() string {
 data "betterado_graph_members" "one" {
   descriptor = tolist(data.betterado_graph_members.scoped.members)[0].descriptor
 }
-
-data "betterado_graph_members" "batch" {
-  descriptors = [tolist(data.betterado_graph_members.scoped.members)[0].descriptor]
-}
 `
 }
 
@@ -201,17 +275,13 @@ data "betterado_graph_members" "typed" {
 data "betterado_graph_members" "one" {
   descriptor = tolist(data.betterado_graph_members.scoped.members)[0].descriptor
 }
-
-data "betterado_graph_members" "batch" {
-  descriptors = [tolist(data.betterado_graph_members.scoped.members)[0].descriptor, "svc.not-a-real-descriptor"]
-}
 `
 }
 
-func hclGraphMembersSubjectTypes() string {
+func hclGraphMembersUnscoped() string {
 	return `
-data "betterado_graph_members" "svc" {
-  subject_types = ["svc"]
+data "betterado_graph_members" "msa" {
+  subject_types = ["msa"]
 }
 `
 }
