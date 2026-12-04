@@ -144,3 +144,35 @@ func notifSubDiagnosticsFlatten(d *notificationapi.SubscriptionDiagnostics) type
 	}
 	return types.ObjectValueMust(notifSubDiagnosticsAttrTypes(), values)
 }
+
+// ── user_settings ─────────────────────────────────────────────────────────────
+
+const notifSubUserOptedOut = "opted_out"
+
+func notifSubUserSettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{notifSubUserOptedOut: types.BoolType}
+}
+
+func notifSubUserSettingsSchema() schema.SingleNestedAttribute {
+	return schema.SingleNestedAttribute{
+		Computed: true,
+		Description: "Settings of the calling identity for a group subscription. The service reports them only for " +
+			"subscriptions shared with a group or team; for a personal subscription this is null.",
+		Attributes: map[string]schema.Attribute{
+			notifSubUserOptedOut: schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the calling identity opted out of receiving the group subscription.",
+			},
+		},
+	}
+}
+
+// notifSubUserSettingsFlatten maps the user settings to the state object; absent settings are a null object.
+func notifSubUserSettingsFlatten(settings *notificationapi.SubscriptionUserSettings) types.Object {
+	if settings == nil {
+		return types.ObjectNull(notifSubUserSettingsAttrTypes())
+	}
+	return types.ObjectValueMust(notifSubUserSettingsAttrTypes(), map[string]attr.Value{
+		notifSubUserOptedOut: types.BoolPointerValue(settings.OptedOut),
+	})
+}

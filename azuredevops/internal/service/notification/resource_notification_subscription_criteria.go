@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
@@ -102,8 +103,50 @@ func notifSubCriteriaToCanonical(model *notificationapi.ExpressionFilterModel) n
 			})
 		}
 	}
-	out.MaxGroupLevel = notifSubIntOrZero(model.MaxGroupLevel)
+	out.Groups, out.MaxGroupLevel = notifSubCriteriaNormalizeGroups(out.Groups)
 	return out
+}
+
+// notifSubCriteriaNormalizeGroups reproduces what the service does with the groups of criteria: it
+// ignores the written levels and the written maximum, derives each level from the nesting (0 for a
+// group with no group inside it, one more than the deepest group inside it otherwise) and lists the
+// groups by level, then by position. It returns the groups so ordered and the deepest level.
+func notifSubCriteriaNormalizeGroups(groups []notifSubCriteriaCanonicalGroup) ([]notifSubCriteriaCanonicalGroup, int) {
+	out := make([]notifSubCriteriaCanonicalGroup, len(groups))
+	copy(out, groups)
+	contains := func(outer, inner notifSubCriteriaCanonicalGroup) bool {
+		return inner.Start >= outer.Start && inner.End <= outer.End && (inner.Start != outer.Start || inner.End != outer.End)
+	}
+	var height func(i int) int
+	height = func(i int) int {
+		level := 0
+		for j := range out {
+			if contains(out[i], out[j]) {
+				if h := height(j) + 1; h > level {
+					level = h
+				}
+			}
+		}
+		return level
+	}
+	deepest := 0
+	for i := range out {
+		out[i].Level = height(i)
+		if out[i].Level > deepest {
+			deepest = out[i].Level
+		}
+	}
+	sort.SliceStable(out, func(a, b int) bool {
+		switch {
+		case out[a].Level != out[b].Level:
+			return out[a].Level < out[b].Level
+		case out[a].Start != out[b].Start:
+			return out[a].Start < out[b].Start
+		default:
+			return out[a].End < out[b].End
+		}
+	})
+	return out, deepest
 }
 
 // notifSubCriteriaIsPlaceholder reports whether the criteria carry no real condition. The service

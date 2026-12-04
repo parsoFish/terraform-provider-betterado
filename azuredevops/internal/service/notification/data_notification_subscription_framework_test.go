@@ -73,12 +73,10 @@ func TestFlattenNotificationSubscriptionData(t *testing.T) {
 		"project_id must be flattened from scope.Id")
 	assert.Equal(t, "enabled", model.Status.ValueString(),
 		"status must be flattened from subscription.Status")
-	// channel_address and filter_criteria are not returned by the ADO API on the
-	// ISubscriptionChannel/ISubscriptionFilter interfaces, so they must default to "".
-	assert.Equal(t, "", model.ChannelAddress.ValueString(),
-		"channel_address should default to empty string when not returned by API")
-	assert.Equal(t, "", model.FilterCriteria.ValueString(),
-		"filter_criteria should default to empty string when not returned by API")
+	// The service reports neither a channel address nor filter criteria here, so both are null
+	// rather than a misleading empty string.
+	assert.True(t, model.ChannelAddress.IsNull(), "channel_address is null when the service reports none")
+	assert.True(t, model.FilterCriteria.IsNull(), "filter_criteria is null when the service reports none")
 }
 
 // TestFlattenNotificationSubscriptionData_NilSubscription verifies that
@@ -132,9 +130,30 @@ func notificationDataSourceSchemaType() tftypes.Object {
 			"last_modified_by_display_name":         tftypes.String,
 			"last_modified_by_descriptor":           tftypes.String,
 			"last_modified_by_is_deleted_in_origin": tftypes.Bool,
+			"subscriber_is_deleted_in_origin":       tftypes.Bool,
+			"user_settings":                         tftypes.Object{AttributeTypes: map[string]tftypes.Type{"opted_out": tftypes.Bool}},
+
+			"query_flags":            tftypes.Set{ElementType: tftypes.String},
+			"filter_clause":          tftypes.List{ElementType: notifSubTestClauseTFType},
+			"filter_group":           tftypes.List{ElementType: notifSubTestGroupTFType},
+			"filter_max_group_level": tftypes.Number,
+			"filter_inclusions":      tftypes.Set{ElementType: tftypes.String},
+			"filter_exclusions":      tftypes.Set{ElementType: tftypes.String},
+			"filter_artifact_id":     tftypes.String,
+			"filter_artifact_type":   tftypes.String,
+			"filter_artifact_uri":    tftypes.String,
 		},
 	}
 }
+
+var notifSubTestClauseTFType = tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+	"field_name": tftypes.String, "value": tftypes.String, "operator": tftypes.String,
+	"index": tftypes.Number, "logical_operator": tftypes.String,
+}}
+
+var notifSubTestGroupTFType = tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+	"start": tftypes.Number, "end": tftypes.Number, "level": tftypes.Number,
+}}
 
 // notificationDataSourceConfigRaw builds a tftypes.Value representing the config
 // passed to the datasource Read() method, with only the subscription ID populated.
@@ -163,16 +182,24 @@ func notificationDataSourceConfigRaw(subID string) tftypes.Value {
 		"last_modified_by_display_name":         tftypes.NewValue(tftypes.String, nil),
 		"last_modified_by_descriptor":           tftypes.NewValue(tftypes.String, nil),
 		"last_modified_by_is_deleted_in_origin": tftypes.NewValue(tftypes.Bool, nil),
+		"subscriber_is_deleted_in_origin":       tftypes.NewValue(tftypes.Bool, nil),
+		"user_settings":                         tftypes.NewValue(objType.AttributeTypes["user_settings"], nil),
+
+		"query_flags":            tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, nil),
+		"filter_clause":          tftypes.NewValue(tftypes.List{ElementType: notifSubTestClauseTFType}, nil),
+		"filter_group":           tftypes.NewValue(tftypes.List{ElementType: notifSubTestGroupTFType}, nil),
+		"filter_max_group_level": tftypes.NewValue(tftypes.Number, nil),
+		"filter_inclusions":      tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, nil),
+		"filter_exclusions":      tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, nil),
+		"filter_artifact_id":     tftypes.NewValue(tftypes.String, nil),
+		"filter_artifact_type":   tftypes.NewValue(tftypes.String, nil),
+		"filter_artifact_uri":    tftypes.NewValue(tftypes.String, nil),
 	})
 }
 
 // TestDataSource_404NotFound verifies that when the ADO API returns HTTP 404
-// for a GetSubscription call, the datasource Read() actually invokes
-// resp.State.RemoveResource(ctx), leaving the state Raw as a typed null.
-//
-// This drives the datasource Read() method directly (not just the mock client),
-// exercising data_notification_subscription_framework.go lines 128-131 — the
-// RemoveResource branch demanded by UWI-2 AC2 / UWI-4 AC2.
+// for a GetSubscription call, the datasource Read() returns an error diagnostic
+// instead of an empty result.
 func TestDataSource_404NotFound(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -227,14 +254,18 @@ func TestDataSource_404NotFound(t *testing.T) {
 		},
 	}
 
-	// Drive Read() directly — this exercises the 404 branch in Read():
-	//   if utils.ResponseWasNotFound(err) { resp.State.RemoveResource(ctx); return }
+	// Drive Read() directly — this exercises the 404 branch in Read().
 	ds.Read(ctx, readReq, &readResp)
 
-	// RemoveResource sets State.Raw to a typed null; no diagnostic error must be present.
-	require.False(t, readResp.Diagnostics.HasError(),
-		"Read must not return an error on 404; it should gracefully remove the resource")
-	assert.True(t, readResp.State.Raw.IsNull(),
-		"RemoveResource must set State.Raw to a typed null — "+
-			"Terraform uses this signal to remove the data source from state")
+	// A data source that finds nothing is an error: it must not yield an empty state.
+	require.True(t, readResp.Diagnostics.HasError(),
+		"Read must return an error diagnostic on 404, not silently remove the data source")
+	assert.Contains(t, readResp.Diagnostics.Errors()[0].Summary(), "not found")
+	assert.False(t, readResp.State.Raw.IsNull(), "a 404 must not turn the state into an empty result")
+}
+
+// notifSubTestNotFound is the error the service answers a missing subscription with.
+func notifSubTestNotFound() error {
+	statusCode := http.StatusNotFound
+	return azuredevops.WrappedError{StatusCode: &statusCode}
 }

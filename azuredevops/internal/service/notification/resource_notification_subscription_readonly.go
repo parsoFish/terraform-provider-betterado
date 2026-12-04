@@ -141,6 +141,8 @@ type notifSubReadOnlyValues struct {
 	LastModifiedByID, LastModifiedByDisplayName types.String
 	LastModifiedByDescriptor                    types.String
 	LastModifiedByIsDeletedInOrigin             types.Bool
+	SubscriberIsDeletedInOrigin                 types.Bool
+	UserSettings                                types.Object
 }
 
 func notifSubReadOnlyOf(sub *notificationapi.NotificationSubscription) notifSubReadOnlyValues {
@@ -164,6 +166,11 @@ func notifSubReadOnlyOf(sub *notificationapi.NotificationSubscription) notifSubR
 	}
 	v.ExtendedProperties = notifSubExtendedProperties(sub.ExtendedProperties)
 	v.SubscriberDescriptor, v.SubscriberDisplayName = notifSubIdentityNames(sub.Subscriber)
+	v.SubscriberIsDeletedInOrigin = types.BoolNull()
+	if sub.Subscriber != nil {
+		v.SubscriberIsDeletedInOrigin = types.BoolPointerValue(sub.Subscriber.IsDeletedInOrigin)
+	}
+	v.UserSettings = notifSubUserSettingsFlatten(sub.UserSettings)
 	v.LastModifiedByDescriptor, v.LastModifiedByDisplayName = notifSubIdentityNames(sub.LastModifiedBy)
 	v.LastModifiedByID = types.StringNull()
 	v.LastModifiedByIsDeletedInOrigin = types.BoolNull()
@@ -206,6 +213,8 @@ func notifSubFlattenReadOnly(sub *notificationapi.NotificationSubscription, mode
 	model.LastModifiedByDisplayName = v.LastModifiedByDisplayName
 	model.LastModifiedByDescriptor = v.LastModifiedByDescriptor
 	model.LastModifiedByIsDeletedInOrigin = v.LastModifiedByIsDeletedInOrigin
+	model.SubscriberIsDeletedInOrigin = v.SubscriberIsDeletedInOrigin
+	model.UserSettings = v.UserSettings
 	model.StatusMessage = types.StringPointerValue(sub.StatusMessage)
 }
 
@@ -226,7 +235,12 @@ func notifSubReadOnlySchemaAttributes() map[string]schema.Attribute {
 			ElementType: types.StringType,
 			Description: "Extra properties the service attaches to the subscription.",
 		},
-		"subscriber_descriptor":   computedString("Descriptor of the subscriber identity."),
+		"subscriber_descriptor": computedString("Descriptor of the subscriber identity."),
+		"subscriber_is_deleted_in_origin": schema.BoolAttribute{
+			Computed:    true,
+			Description: "Whether the subscriber identity was deleted in its origin directory.",
+		},
+		"user_settings":           notifSubUserSettingsSchema(),
 		"subscriber_display_name": computedString("Display name of the subscriber identity."),
 		"last_modified_by_id":     computedString("Identity ID of the user that last modified (or created) the subscription."),
 		"last_modified_by_display_name": computedString("Display name of the user that last modified (or created) " +

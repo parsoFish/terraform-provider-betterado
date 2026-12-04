@@ -89,6 +89,7 @@ func TestAccNotificationSubscription_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "status", "enabled"),
 					resource.TestCheckResourceAttr(tfNode, "filter_type", "Expression"),
 					resource.TestCheckResourceAttr(tfNode, "flags", "none"),
+					resource.TestCheckNoResourceAttr(tfNode, "user_settings.opted_out"),
 					resource.TestCheckResourceAttrSet(tfNode, "permissions"),
 					resource.TestCheckResourceAttrSet(tfNode, "modified_date"),
 					resource.TestCheckResourceAttrSet(tfNode, "last_modified_by_id"),
@@ -267,6 +268,14 @@ func TestAccNotificationSubscription_groupAdminSettings(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "channel_type", "Group"),
 					resource.TestCheckResourceAttr(tfNode, "admin_settings.block_user_opt_out", "true"),
 					resource.TestCheckResourceAttr(tfNode, "flags", "groupSubscription, canOptOut"),
+					// user settings exist only on a subscription shared with a group
+					resource.TestCheckResourceAttr(tfNode, "user_settings.opted_out", "false"),
+					checkNotificationSubscriptionAPI(tfNode, func(sub *notificationapi.NotificationSubscription) error {
+						if sub.UserSettings == nil || sub.UserSettings.OptedOut == nil || *sub.UserSettings.OptedOut {
+							return fmt.Errorf("API userSettings = %+v, want optedOut false", sub.UserSettings)
+						}
+						return nil
+					}),
 					checkNotificationSubscriptionComputedMatchesAPI(tfNode),
 					checkNotificationSubscriptionAPI(tfNode, func(sub *notificationapi.NotificationSubscription) error {
 						if sub.AdminSettings == nil || sub.AdminSettings.BlockUserOptOut == nil || !*sub.AdminSettings.BlockUserOptOut {
@@ -598,6 +607,12 @@ func checkNotificationSubscriptionComputedMatchesAPI(tfNode string) resource.Tes
 				want["last_modified_by_is_deleted_in_origin"] = fmt.Sprintf("%t", *sub.LastModifiedBy.IsDeletedInOrigin)
 			}
 		}
+		if sub.Subscriber != nil && sub.Subscriber.IsDeletedInOrigin != nil {
+			want["subscriber_is_deleted_in_origin"] = fmt.Sprintf("%t", *sub.Subscriber.IsDeletedInOrigin)
+		}
+		if sub.UserSettings != nil && sub.UserSettings.OptedOut != nil {
+			want["user_settings.opted_out"] = fmt.Sprintf("%t", *sub.UserSettings.OptedOut)
+		}
 		if sub.ExtendedProperties != nil {
 			want["extended_properties.%"] = fmt.Sprintf("%d", len(*sub.ExtendedProperties))
 			for k, v := range *sub.ExtendedProperties {
@@ -608,7 +623,7 @@ func checkNotificationSubscriptionComputedMatchesAPI(tfNode string) resource.Tes
 			"flags", "permissions", "modified_date", "status", "status_message", "scope_name",
 			"subscriber_display_name", "subscriber_descriptor", "last_modified_by_id",
 			"last_modified_by_display_name", "last_modified_by_descriptor", "last_modified_by_is_deleted_in_origin",
-			"extended_properties.%",
+			"extended_properties.%", "subscriber_is_deleted_in_origin", "user_settings.opted_out",
 		} {
 			got, inState := attrs[name]
 			wantValue, inAPI := want[name]
