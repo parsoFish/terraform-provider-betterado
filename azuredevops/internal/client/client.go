@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/accounts"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/cix"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/elastic"
@@ -57,6 +58,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelinestemplates"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
@@ -90,6 +92,8 @@ type AggregatedClient struct {
 	DashboardClient               dashboard.Client
 	DashboardClientExtra          dashboardextras.Client
 	PipelinesClient               pipelines.Client
+	CixClient                     cix.Client
+	PipelinesTemplatesClient      pipelinestemplates.Client
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
 	OAuthConfigurationListClient  oauthconfigurationlist.Client
@@ -426,6 +430,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		OrganizationClient:            organizationClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
+		CixClient:                     cix.NewClient(ctx, connection),
+		PipelinesTemplatesClient:      pipelinestemplates.NewClient(connection),
 		PipelinesChecksClient:         pipelinesChecksClient,
 		PipelinePermissionsClient:     pipelinepermissionsClient,
 		PipelinesChecksClientExtras:   pipelinesChecksClientExtras,
