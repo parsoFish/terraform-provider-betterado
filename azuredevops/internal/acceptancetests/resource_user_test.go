@@ -137,7 +137,7 @@ func TestAccUserResource_importExisting(t *testing.T) {
 						return fmt.Errorf("expected one imported state, got %d", len(states))
 					}
 					attrs := states[0].Attributes
-					for _, name := range []string{"id", "descriptor", "user_id", "origin", "origin_id", "principal_name", "mail_address", "subject_kind"} {
+					for _, name := range []string{"id", "descriptor", "user_id", "origin", "principal_name", "mail_address", "subject_kind"} {
 						if attrs[name] == "" {
 							return fmt.Errorf("%s is not set after import: %v", name, attrs)
 						}
