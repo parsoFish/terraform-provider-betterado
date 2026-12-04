@@ -35,6 +35,12 @@ FEATURES:
 * resource/betterado_serviceendpoint_azurecr: support `terraform import` by `<project_id>/<service_endpoint_id>`.
 * resource/betterado_serviceendpoint_azurecr: add a `credentials` block (`serviceprincipalid`, `serviceprincipalkey`, `serviceprincipalcertificate`) to create a connection with a service principal you supply.
 * resource/betterado_serviceendpoint_azurecr: support the `ManagedServiceIdentity` authentication scheme.
+* `betterado_build_definition` gains the `jobs` block to define a classic designer pipeline: jobs with `name`, `ref_name`, `condition`, `job_timeout_in_minutes`, `job_cancel_timeout_in_minutes`, `job_authorization_scope`, `variables`, `dependencies` (`scope`, `event`), a `target` (`type`, `agent_specification`, `allow_scripts_auth_access_option`, `demands`, `execution_options`, `queue`, `server_execution_options_type`) and `steps` (task, condition, inputs, environment, timeouts, retries). Azure DevOps organisations that disable classic build pipelines refuse such definitions.
+* `betterado_build_definition` gains the `option` block (classic build options with `definition_id`, `enabled`, `inputs`), the `process_parameters` block (`inputs`, `source_definitions`, `data_source_bindings`) and the `retention_rule` block for classic pipelines (`branches`, `artifacts`, `artifact_types_to_delete`, `days_to_keep`, `minimum_to_keep`, `delete_build_record`, `delete_test_results`).
+* betterado_build_definition gains the `schedules` block (scheduled build triggers: `days_to_build`, `start_hours`, `start_minutes`, `time_zone_id`, `schedule_only_with_changes`, `branch_filter`, computed `schedule_job_id`).
+* betterado_build_definition gains `tags` and `variable_groups`.
+* betterado_build_definition exports the computed `uri`, `type`, `web_url` and `yaml_errors`.
+* data.betterado_build_definition can look a definition up by `definition_id` as an alternative to `name`.
 
 ENHANCEMENTS:
 
@@ -74,6 +80,16 @@ ENHANCEMENTS:
 * resource/betterado_serviceendpoint_azurecr: expose computed `registry_id`, `login_server`, `creation_mode` and `workload_identity_federation_issuer_type`.
 * resource/betterado_serviceendpoint_azurecr: `service_endpoint_authentication_scheme` is validated at plan time, and combinations the service cannot honour (`credentials` with `ManagedServiceIdentity`, a key together with a certificate, `role` or `access_token` with `credentials`) are rejected at plan time.
 * data-source/betterado_serviceendpoint_azurecr: add `description`, `workload_identity_federation_issuer` and `workload_identity_federation_subject`; a lookup by name also finds connections the service flags as failed and checks the endpoint type.
+* `betterado_build_definition` exports `latest_build` (id, build number, status, result, source branch and version, queue, start and finish time).
+* `betterado_build_definition` gains `properties` and `process_type`, `repository.checkout_submodules`, `repository.clean`, `repository.root_folder` and `repository.properties`, and `pull_request_trigger.forks.allow_full_access_token`.
+* `betterado_build_definition` `pull_request_trigger.comment_required` accepts `NonTeamMembersAndNonContributors`.
+* `betterado_build_definition` exports `quality`, `queue_id`, `process_resources` and `latest_completed_build`.
+* data.betterado_build_definition returns the CI trigger overrides (`batch`, `branch_filter`, `path_filter`, `max_concurrent_builds_per_branch`, `polling_interval`, `polling_job_id`), the pull request trigger overrides and forks, the gated check-in trigger and the server job execution options.
+* data.betterado_build_definition reports `schedules`, `build_completion_trigger`, the settings of each classic job (`name`, `ref_name`, `condition`, timeouts, `job_authorization_scope`, `dependencies`), and `description`, `comment`, `build_number_format`, `badge_enabled`, `job_timeout_in_minutes`, `job_cancel_timeout_in_minutes`, `demands`, `drop_location`, `created_date`, `authored_by`, `draft_of`, `drafts`, `agent_pool_id` and `agent_pool_is_hosted`.
+* data.betterado_build_definition reports the `variables`, `target` (`type`, `agent_specification`, `allow_scripts_auth_access_option`, `demands`, `execution_options`, `queue`) and `steps` of each classic job.
+* data.betterado_build_definition reports `option`, `process_parameters`, `process_resources` and `process_type`.
+* data.betterado_build_definition reports `tags`, `variable_groups`, `properties`, `retention_rule`, `uri`, `type`, `quality`, `queue_id`, `web_url` and `yaml_errors`.
+* data.betterado_build_definition reports the `checkout_submodules`, `clean`, `root_folder` and `properties` of its `repository`.
 
 BUG FIXES:
 
@@ -123,6 +139,12 @@ BUG FIXES:
 * resource/betterado_serviceendpoint_azurecr: an omitted `resource_group` no longer produces a `resourceGroups//` scope.
 * resource/betterado_serviceendpoint_azurecr: changing `azurecr_spn_tenantid`, `azurecr_subscription_id`, `azurecr_subscription_name` or the credentials now replaces the connection instead of failing at apply (the service does not update them); only the name and the description update in place.
 * resource/betterado_serviceendpoint_azurecr: renaming a WorkloadIdentityFederation connection no longer fails with an inconsistent `workload_identity_federation_subject`, and a connection deleted outside Terraform (404) is removed from state on refresh.
+* `betterado_build_definition` create and update now take their state from the service's response to the write instead of a read issued straight after it, so an eventually consistent read can no longer report the previous revision.
+* `betterado_build_definition` rejects `retention_rule` on a YAML pipeline at plan time; Azure DevOps silently drops retention rules for YAML pipelines.
+* data.betterado_build_definition always returned empty `ci_trigger` and `pull_request_trigger` lists; they now reflect the definition.
+* data.betterado_build_definition read `repository.yml_path` from the TFVC workspace mapping property; it now reads the pipeline YAML file name.
+* data.betterado_build_definition always returned an empty `agent_specification`; it now reports the agent specification the service holds.
+* data.betterado_build_definition `schedules` was always empty; its `days_to_build` is now a set of day names and `branch_filter` a list, matching the resource.
 
 ## 2.0.1 (2026-07-11)
 
