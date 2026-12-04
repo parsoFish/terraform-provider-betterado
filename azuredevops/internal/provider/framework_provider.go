@@ -425,6 +425,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		testplan.NewTestVariableResource,
 		pipelinesapproval.NewPipelineApprovalResource,
 		extensionmanagement.NewExtensionInstallResource,
+		extensionmanagement.NewExtensionDataDocumentResource,
 		core.NewProjectResource,
 		core.NewProjectFeaturesResource,
 		core.NewProjectPipelineSettingsResource,
