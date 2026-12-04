@@ -63,19 +63,16 @@ func hclIdentityGroupMembers(containerName, memberName, otherName string) string
 data "betterado_identity_group_members" "list" {
   container_id     = betterado_group.container.origin_id
   query_membership = "Expanded"
-  depends_on       = [betterado_group_membership.test]
 }
 
 data "betterado_identity_group_members" "member" {
   container_id = betterado_group.container.origin_id
   member_id    = betterado_group.member.origin_id
-  depends_on   = [betterado_group_membership.test]
 }
 
 data "betterado_identity_group_members" "other" {
   container_id = betterado_group.container.origin_id
   member_id    = betterado_group.other.origin_id
-  depends_on   = [betterado_group_membership.test]
 }
 `
 }

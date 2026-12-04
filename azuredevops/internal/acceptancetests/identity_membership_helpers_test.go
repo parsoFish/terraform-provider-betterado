@@ -25,16 +25,11 @@ const (
 )
 
 // hclIdentityMembershipFixture creates the three groups and makes `member` a
-// member of `container`. Every data source of a test depends on the membership.
+// member of `container`, through the container group's own members attribute.
 func hclIdentityMembershipFixture(containerName, memberName, otherName string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
-}
-
-resource "betterado_group" "container" {
-  scope        = data.betterado_project.project.id
-  display_name = %[2]q
 }
 
 resource "betterado_group" "member" {
@@ -47,10 +42,10 @@ resource "betterado_group" "other" {
   display_name = %[4]q
 }
 
-resource "betterado_group_membership" "test" {
-  group   = betterado_group.container.descriptor
-  mode    = "overwrite"
-  members = [betterado_group.member.descriptor]
+resource "betterado_group" "container" {
+  scope        = data.betterado_project.project.id
+  display_name = %[2]q
+  members      = [betterado_group.member.descriptor]
 }
 `, SharedFixtureProjectName, containerName, memberName, otherName)
 }
