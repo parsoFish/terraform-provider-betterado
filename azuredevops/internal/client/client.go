@@ -39,6 +39,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -89,6 +90,7 @@ type AggregatedClient struct {
 	NotificationClient            notification.Client
 	FeatureManagementClient       featuremanagement.Client
 	FeedClient                    feed.Client
+	FeedPyPiClient                feedpypi.Client
 	SecurityClient                security.Client
 	IdentityClient                identity.Client
 	WikiClient                    wiki.Client
@@ -338,6 +340,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		NotificationClient:            notificationClient,
 		FeatureManagementClient:       featuremanagementClient,
 		FeedClient:                    feedClient,
+		FeedPyPiClient:                feedpypi.NewClient(connection),
 		SecurityClient:                securityClient,
 		IdentityClient:                identityClient,
 		WikiClient:                    wikiClient,
