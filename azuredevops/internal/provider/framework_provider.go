@@ -475,6 +475,8 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		serviceendpoint.NewServiceEndpointDynamicsLifecycleServicesDataSource,
 		serviceendpoint.NewServiceEndpointGenericDataSource,
 		serviceendpoint.NewServiceEndpointGenericV2DataSource,
+		serviceendpoint.NewServiceEndpointOpenshiftDataSource,
+		serviceendpoint.NewServiceEndpointRunPipelineDataSource,
 		serviceendpoint.NewServiceEndpointGitHubDataSource,
 		serviceendpoint.NewServiceEndpointNpmDataSource,
 		serviceendpoint.NewServiceEndpointSonarCloudDataSource,

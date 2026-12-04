@@ -3,6 +3,7 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -13,13 +14,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointOpenshiftResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointOpenshiftResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointOpenshiftResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointOpenshiftResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointOpenshiftResource)(nil)
 )
 
 type seOpenshiftRequiresReplaceModifier struct{}
@@ -291,6 +294,10 @@ func (r *ServiceEndpointOpenshiftResource) Read(ctx context.Context, req resourc
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -308,6 +315,7 @@ func (r *ServiceEndpointOpenshiftResource) Read(ctx context.Context, req resourc
 	if ep.Url != nil {
 		state.ServerURL = types.StringValue(*ep.Url)
 	}
+	seOpenshiftApplyAuthParameters(&state, ep)
 
 	scheme := ""
 	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
@@ -316,6 +324,36 @@ func (r *ServiceEndpointOpenshiftResource) Read(ctx context.Context, req resourc
 	state.Authorization = seOpenshiftBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The credentials in the auth_basic, auth_token and auth_none blocks are never
+// returned by the API: after an import the first apply sends them from the configuration.
+func (r *ServiceEndpointOpenshiftResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
+}
+
+// seOpenshiftApplyAuthParameters copies the non-secret authorization parameters of the endpoint into
+// the state. accept_untrusted_certs falls back to its schema default when the API does not return it
+// and no value is known yet (after an import).
+func seOpenshiftApplyAuthParameters(state *serviceEndpointOpenshiftModel, ep *serviceendpoint.ServiceEndpoint) {
+	params := map[string]string{}
+	if ep.Authorization != nil && ep.Authorization.Parameters != nil {
+		params = *ep.Authorization.Parameters
+	}
+	if v, ok := params["acceptUntrustedCerts"]; ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			state.AcceptUntrustedCerts = types.BoolValue(b)
+		}
+	}
+	if state.AcceptUntrustedCerts.IsNull() || state.AcceptUntrustedCerts.IsUnknown() {
+		state.AcceptUntrustedCerts = types.BoolValue(false)
+	}
+	if v := params["certificateAuthorityFile"]; v != "" {
+		state.CertificateAuthorityFile = types.StringValue(v)
+	}
 }
 
 func (r *ServiceEndpointOpenshiftResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
