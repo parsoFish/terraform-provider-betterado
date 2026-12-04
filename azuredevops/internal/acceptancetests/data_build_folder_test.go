@@ -34,7 +34,6 @@ func TestAccDataBuildFolder_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfDataNode, "last_changed_by.display_name", tfResNode, "last_changed_by.display_name"),
 					resource.TestCheckResourceAttrPair(tfDataNode, "last_changed_date", tfResNode, "last_changed_date"),
 					resource.TestCheckResourceAttrSet(tfDataNode, "created_on"),
-					resource.TestCheckResourceAttrSet(tfDataNode, "last_changed_date"),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

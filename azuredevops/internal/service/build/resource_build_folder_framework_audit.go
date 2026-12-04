@@ -156,9 +156,11 @@ func buildFolderAuditOf(f *build.Folder) (buildFolderAudit, diag.Diagnostics) {
 	}, diags
 }
 
-// buildFolderComplete reports whether a folder answer carries what state needs.
+// buildFolderComplete reports whether a folder answer carries what state needs: its
+// path and creation time. The last-changed fields are absent until the folder has
+// been changed after creation, so they cannot be required.
 func buildFolderComplete(f *build.Folder) bool {
-	return f != nil && f.Path != nil && f.CreatedOn != nil && f.LastChangedDate != nil
+	return f != nil && f.Path != nil && f.CreatedOn != nil
 }
 
 // buildFolderDescriptionIs reports whether the folder's description is want (an

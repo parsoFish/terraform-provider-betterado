@@ -27,7 +27,7 @@ data "betterado_project" "project" {
 // TestAccBuildFolder_Framework_basic exercises betterado_build_folder end to end:
 //
 //  1. apply with a non-default description; read back the ID (<project_id>/<path>)
-//     and the server-computed audit fields (created_by, created_on, last_changed_by,
+//     and the server-computed audit fields (created_by, created_on, and last_changed_by,
 //     last_changed_date) and compare them with the REST answer
 //  2. idempotency — re-plan produces no diff
 //  3. update — description and path change; the ID follows the path and the
@@ -56,8 +56,6 @@ func TestAccBuildFolder_Framework_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "created_by.display_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "created_by.id"),
 					resource.TestCheckResourceAttrSet(tfNode, "created_on"),
-					resource.TestCheckResourceAttrSet(tfNode, "last_changed_by.display_name"),
-					resource.TestCheckResourceAttrSet(tfNode, "last_changed_date"),
 					checkBuildFolderFrameworkAuditMatchesAPI(tfNode),
 				),
 			},
@@ -73,8 +71,6 @@ func TestAccBuildFolder_Framework_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "description", "Updated description"),
 					checkBuildFolderFrameworkID(tfNode),
 					resource.TestCheckResourceAttrSet(tfNode, "created_on"),
-					resource.TestCheckResourceAttrSet(tfNode, "last_changed_by.display_name"),
-					resource.TestCheckResourceAttrSet(tfNode, "last_changed_date"),
 					checkBuildFolderFrameworkAuditMatchesAPI(tfNode),
 				),
 			},
@@ -198,23 +194,29 @@ func checkBuildFolderFrameworkAuditMatchesAPI(tfNode string) resource.TestCheckF
 		_ = testutils.CaptureLiveEvidence("acceptance-resource-build_folder", apiURL, folder)
 
 		attrs := res.Primary.Attributes
-		if folder.CreatedBy == nil || folder.CreatedBy.DisplayName == nil {
-			return fmt.Errorf("the API reports no createdBy for %q", path)
+		if folder.CreatedBy == nil || folder.CreatedBy.DisplayName == nil || folder.CreatedOn == nil {
+			return fmt.Errorf("the API reports no createdBy or createdOn for %q", path)
 		}
 		if got, want := attrs["created_by.display_name"], *folder.CreatedBy.DisplayName; got != want {
 			return fmt.Errorf("created_by.display_name = %q, API says %q", got, want)
 		}
-		if folder.CreatedOn == nil || folder.LastChangedDate == nil || folder.LastChangedBy == nil || folder.LastChangedBy.DisplayName == nil {
-			return fmt.Errorf("the API reports incomplete audit fields for %q", path)
-		}
-		if got, want := attrs["last_changed_by.display_name"], *folder.LastChangedBy.DisplayName; got != want {
-			return fmt.Errorf("last_changed_by.display_name = %q, API says %q", got, want)
-		}
 		if got, want := attrs["created_on"], folder.CreatedOn.Time.UTC().Format(time.RFC3339); got != want {
 			return fmt.Errorf("created_on = %q, API says %q", got, want)
 		}
-		if got, want := attrs["last_changed_date"], folder.LastChangedDate.Time.UTC().Format(time.RFC3339); got != want {
-			return fmt.Errorf("last_changed_date = %q, API says %q", got, want)
+		// The service reports the last-changed fields only once the folder has been
+		// changed after creation; state must mirror whichever it says.
+		wantChangedBy, wantChangedDate := "", ""
+		if folder.LastChangedBy != nil && folder.LastChangedBy.DisplayName != nil {
+			wantChangedBy = *folder.LastChangedBy.DisplayName
+		}
+		if folder.LastChangedDate != nil {
+			wantChangedDate = folder.LastChangedDate.Time.UTC().Format(time.RFC3339)
+		}
+		if got := attrs["last_changed_by.display_name"]; got != wantChangedBy {
+			return fmt.Errorf("last_changed_by.display_name = %q, API says %q", got, wantChangedBy)
+		}
+		if got := attrs["last_changed_date"]; got != wantChangedDate {
+			return fmt.Errorf("last_changed_date = %q, API says %q", got, wantChangedDate)
 		}
 		return nil
 	}

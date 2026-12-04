@@ -238,6 +238,27 @@ func TestBuildFolderFramework_Create_buildsStateFromTheWriteResponse(t *testing.
 	assert.Equal(t, "creator", buildFolderIdentityName(t, got.LastChangedBy))
 }
 
+// The service reports the last-changed fields only once a folder has been changed
+// after it was created; a fresh folder has them null and the write response is
+// trusted as it is (no poll).
+func TestBuildFolderFramework_Create_neverChangedFolderHasNullLastChanged(t *testing.T) {
+	ctx := context.Background()
+	r, mock := buildFolderTestResource(t)
+	created := buildFolderTestFolder(buildFolderTestPath, "desc", 1, "creator")
+	created.LastChangedBy = nil
+	created.LastChangedDate = nil
+	mock.EXPECT().CreateFolder(gomock.Any(), gomock.Any()).Return(&created, nil)
+
+	resp := resource.CreateResponse{State: buildFolderTestEmptyState(t)}
+	r.Create(ctx, resource.CreateRequest{Plan: buildFolderTestPlan(t, buildFolderPlannedModel("desc"))}, &resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	got := buildFolderStateModel(t, resp.State)
+	assert.Equal(t, "creator", buildFolderIdentityName(t, got.CreatedBy))
+	assert.True(t, got.LastChangedBy.IsNull())
+	assert.True(t, got.LastChangedDate.IsNull())
+}
+
 // The create answer without audit fields is not trusted: the folder is polled until
 // the service serves it complete (the first read can still answer "no such folder").
 func TestBuildFolderFramework_Create_staleReadAfterWrite(t *testing.T) {
