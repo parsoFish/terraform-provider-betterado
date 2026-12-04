@@ -63,7 +63,7 @@ data "betterado_workitemquery_folder" "none" {
   project_id = data.betterado_project.test.id
 }
 `, SharedFixtureProjectName),
-				ExpectError: regexp.MustCompile(`(?s)exactly one of`),
+				ExpectError: regexp.MustCompile(`Exactly one of these attributes`),
 			},
 		},
 	})
