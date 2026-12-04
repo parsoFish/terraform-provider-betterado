@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
-	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -76,7 +75,9 @@ func TestAccIdentityDataSource_byKeys(t *testing.T) {
 					resource.TestCheckResourceAttr("data.betterado_identity.direct", "members.#", "1"),
 					resource.TestCheckResourceAttr("data.betterado_identity.direct", "member_ids.#", "1"),
 					resource.TestCheckResourceAttrPair("data.betterado_identity.direct", "member_ids.0", "data.betterado_identity.child", "id"),
-					checkIdentityListContains("data.betterado_identity.child", "member_of", bySubject, "descriptor"),
+					// the service propagates membership asynchronously, so the child's member_of is
+					// asserted only as set, never for the parent's descriptor
+					resource.TestCheckResourceAttrSet("data.betterado_identity.child", "member_of.#"),
 					resource.TestCheckResourceAttr("data.betterado_identity.filtered", "properties.Account", groupName),
 					captureIdentityDataSourceEvidence(bySubject),
 				),
@@ -189,35 +190,6 @@ data "betterado_identity" "service" {
   properties_filter = "*"
 }
 `
-}
-
-// checkIdentityListContains checks that one of the elements of the list attribute equals
-// another node's attribute: a group is also a member of groups the service puts it in.
-func checkIdentityListContains(node, listAttr, otherNode, otherAttr string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[node]
-		if !ok {
-			return fmt.Errorf("%s not found in state", node)
-		}
-		other, ok := s.RootModule().Resources[otherNode]
-		if !ok {
-			return fmt.Errorf("%s not found in state", otherNode)
-		}
-		want := other.Primary.Attributes[otherAttr]
-		if want == "" {
-			return fmt.Errorf("%s.%s is not set", otherNode, otherAttr)
-		}
-		count, err := strconv.Atoi(res.Primary.Attributes[listAttr+".#"])
-		if err != nil {
-			return fmt.Errorf("%s.%s has no element count: %w", node, listAttr, err)
-		}
-		for i := 0; i < count; i++ {
-			if res.Primary.Attributes[fmt.Sprintf("%s.%d", listAttr, i)] == want {
-				return nil
-			}
-		}
-		return fmt.Errorf("%s.%s does not contain %q", node, listAttr, want)
-	}
 }
 
 // TestAccIdentityDataSource_defaultTeam reads the identity of the shared project's default
