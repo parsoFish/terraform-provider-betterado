@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -617,6 +618,9 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &settledModel)...)
 }
 
+// groupDeleteRetryTimeout bounds the retry of a group delete the service refuses with TF401349.
+const groupDeleteRetryTimeout = 10 * time.Minute
+
 // ── Delete ─────────────────────────────────────────────────────────────────────
 
 func (r *groupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -637,12 +641,16 @@ func (r *groupResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	pageID := model.PageID.ValueString()
 	sectionID := model.SectionID.ValueString()
 
-	err := r.client.WorkItemTrackingProcessClient.RemoveGroup(ctx, workitemtrackingprocess.RemoveGroupArgs{
-		ProcessId:  processID,
-		WitRefName: &witRefName,
-		PageId:     &pageID,
-		SectionId:  &sectionID,
-		GroupId:    &groupID,
+	// The service answers TF401349 while a control that was just moved out of
+	// the group is still settling; retry that (as the control resource does).
+	err := utils.RetryOnUnexpectedException(ctx, groupDeleteRetryTimeout, func() error {
+		return r.client.WorkItemTrackingProcessClient.RemoveGroup(ctx, workitemtrackingprocess.RemoveGroupArgs{
+			ProcessId:  processID,
+			WitRefName: &witRefName,
+			PageId:     &pageID,
+			SectionId:  &sectionID,
+			GroupId:    &groupID,
+		})
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting group %q: %s", model.Label.ValueString(), err))
