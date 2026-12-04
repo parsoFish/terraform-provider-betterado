@@ -418,6 +418,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		feed.NewFeedNpmPackageDistTagResource,
 		graph.NewGroupResource,
 		graph.NewGroupMembershipResource,
+		identity.NewIdentityServiceResource,
 		workitemtracking.NewWorkItemResource,
 		workitemtracking.NewAreaResource,
 		workitemtracking.NewFieldResource,
