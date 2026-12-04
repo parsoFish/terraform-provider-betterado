@@ -14,13 +14,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointSSHResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointSSHResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointSSHResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointSSHResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointSSHResource)(nil)
 )
 
 type seSSHRequiresReplaceModifier struct{}
@@ -268,6 +270,10 @@ func (r *ServiceEndpointSSHResource) Read(ctx context.Context, req resource.Read
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -306,6 +312,14 @@ func (r *ServiceEndpointSSHResource) Read(ctx context.Context, req resource.Read
 	state.Authorization = seSSHBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The password and private key are never returned by the API and stay null.
+func (r *ServiceEndpointSSHResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 func (r *ServiceEndpointSSHResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
