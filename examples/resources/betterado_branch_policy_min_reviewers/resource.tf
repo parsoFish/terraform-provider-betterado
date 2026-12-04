@@ -12,6 +12,9 @@ resource "betterado_branch_policy_min_reviewers" "example" {
   enabled    = true
   blocking   = true
 
+  # Optional: require the Manage Enterprise Policies permission to edit the policy.
+  # is_enterprise_managed = true
+
   settings {
     reviewer_count                         = 2
     submitter_can_vote                     = false
