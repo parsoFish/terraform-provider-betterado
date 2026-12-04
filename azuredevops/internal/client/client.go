@@ -40,6 +40,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -86,6 +87,7 @@ type AggregatedClient struct {
 	ProfileClient                 profile.Client
 	ElasticClient                 elastic.Client
 	ExtensionManagementClient     extensionmanagement.Client
+	ExtensionManagementExtras     extensionmanagementextras.Client
 	ReleaseClient                 release.Client
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
@@ -181,6 +183,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	extensionManagementClient, err := extensionmanagement.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): extensionmanagement.NewClient failed.")
+		return nil, err
+	}
+
+	extensionManagementExtras, err := extensionmanagementextras.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): extensionmanagementextras.NewClient failed.")
 		return nil, err
 	}
 
@@ -332,6 +340,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		DashboardClientExtra:          dashboardClientExtra,
 		ElasticClient:                 elasticClient,
 		ExtensionManagementClient:     extensionManagementClient,
+		ExtensionManagementExtras:     extensionManagementExtras,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
 		OperationsClient:              operationsClient,

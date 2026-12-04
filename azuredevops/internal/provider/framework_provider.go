@@ -469,6 +469,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		policytype.NewPolicyConfigurationsDataSource,
 		policytype.NewPolicyTypeDataSource,
 		policytype.NewPolicyTypesDataSource,
+		extension.NewExtensionDataSource,
 		release.NewReleaseDefinitionDataSource,
 		release.NewReleaseDefinitionHistoryDataSource,
 		release.NewReleaseDefinitionRevisionDataSource,
