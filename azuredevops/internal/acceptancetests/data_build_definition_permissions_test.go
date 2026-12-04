@@ -16,7 +16,8 @@ const buildDefinitionPermissionsDataNode = "data.betterado_build_definition_perm
 // TestAccBuildDefinitionPermissionsDataSource_basic reads back what the resource
 // set, plus the inheritance flag and the inherited and effective permissions.
 func TestAccBuildDefinitionPermissionsDataSource_basic(t *testing.T) {
-	config := hclBuildDefinitionPermissionsConfig(`\`, nil, map[string]string{
+	definitionName := testutils.GenerateResourceName()
+	config := hclBuildDefinitionPermissionsConfig(definitionName, `\`, nil, map[string]string{
 		"ViewBuilds":   "allow",
 		"DeleteBuilds": "deny",
 	}) + `

@@ -21,7 +21,8 @@ import (
 // uses is kept in state, the service holds the lower-case value, and the computed
 // ACL attributes are filled.
 func TestAccBuildDefinitionPermissions_SetPermissions(t *testing.T) {
-	config := hclBuildDefinitionPermissionsConfig(`\`, nil, map[string]string{
+	definitionName := testutils.GenerateResourceName()
+	config := hclBuildDefinitionPermissionsConfig(definitionName, `\`, nil, map[string]string{
 		"ViewBuilds":         "Allow",
 		"EditBuildQuality":   "NotSet",
 		"RetainIndefinitely": "Deny",
@@ -69,13 +70,14 @@ func TestAccBuildDefinitionPermissions_SetPermissions(t *testing.T) {
 // TestAccBuildDefinitionPermissions_UpdatePermissions changes a permission and
 // moves the definition to a folder (its ACL token changes with the folder).
 func TestAccBuildDefinitionPermissions_UpdatePermissions(t *testing.T) {
-	config1 := hclBuildDefinitionPermissionsConfig(`\`, nil, map[string]string{
+	definitionName := testutils.GenerateResourceName()
+	config1 := hclBuildDefinitionPermissionsConfig(definitionName, `\`, nil, map[string]string{
 		"ViewBuilds":         "Deny",
 		"EditBuildQuality":   "NotSet",
 		"RetainIndefinitely": "Deny",
 		"DeleteBuilds":       "Deny",
 	})
-	config2 := hclBuildDefinitionPermissionsConfig(`\dir1\dir2`, nil, map[string]string{
+	config2 := hclBuildDefinitionPermissionsConfig(definitionName, `\dir1\dir2`, nil, map[string]string{
 		"ViewBuilds":         "Deny",
 		"EditBuildQuality":   "Allow",
 		"RetainIndefinitely": "Deny",
@@ -135,7 +137,8 @@ func TestAccBuildDefinitionPermissions_UpdatePermissions(t *testing.T) {
 // TestAccBuildDefinitionPermissions_Import adopts an existing ACE by
 // "<acl token>/<principal>": the import names every permission the ACE sets.
 func TestAccBuildDefinitionPermissions_Import(t *testing.T) {
-	config := hclBuildDefinitionPermissionsConfig(`\dir1`, nil, map[string]string{
+	definitionName := testutils.GenerateResourceName()
+	config := hclBuildDefinitionPermissionsConfig(definitionName, `\dir1`, nil, map[string]string{
 		"ViewBuilds":         "allow",
 		"RetainIndefinitely": "deny",
 		"DeleteBuilds":       "deny",
@@ -175,10 +178,11 @@ func TestAccBuildDefinitionPermissions_Import(t *testing.T) {
 // permissions the config does not name: replace = true clears them, replace = false
 // keeps them, and flipping between the two changes nothing else.
 func TestAccBuildDefinitionPermissions_Replace(t *testing.T) {
+	definitionName := testutils.GenerateResourceName()
 	replaceTrue, replaceFalse := true, false
 	step := func(replace *bool, perms map[string]string, live map[string]string) resource.TestStep {
 		return resource.TestStep{
-			Config: hclBuildDefinitionPermissionsConfig(`\`, replace, perms),
+			Config: hclBuildDefinitionPermissionsConfig(definitionName, `\`, replace, perms),
 			Check: resource.ComposeTestCheckFunc(
 				resource.TestCheckResourceAttr(buildDefinitionPermissionsNode, "replace", strconv.FormatBool(*replace)),
 				checkBuildDefinitionPermissionsLive(buildDefinitionPermissionsNode, false, live),
@@ -201,7 +205,7 @@ func TestAccBuildDefinitionPermissions_Replace(t *testing.T) {
 			step(&replaceFalse, map[string]string{"EditBuildQuality": "allow"},
 				map[string]string{"ViewBuilds": "allow", "EditBuildQuality": "allow", "DeleteBuilds": "notset"}),
 			{
-				Config:             hclBuildDefinitionPermissionsConfig(`\`, &replaceFalse, map[string]string{"EditBuildQuality": "allow"}),
+				Config:             hclBuildDefinitionPermissionsConfig(definitionName, `\`, &replaceFalse, map[string]string{"EditBuildQuality": "allow"}),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -216,7 +220,8 @@ func TestAccBuildDefinitionPermissions_Replace(t *testing.T) {
 // definition behind Terraform's back: the permissions resource must leave state
 // (the next apply recreates both) instead of failing the refresh.
 func TestAccBuildDefinitionPermissions_DefinitionDeletedOutOfBand(t *testing.T) {
-	config := hclBuildDefinitionPermissionsConfig(`\`, nil, map[string]string{
+	definitionName := testutils.GenerateResourceName()
+	config := hclBuildDefinitionPermissionsConfig(definitionName, `\`, nil, map[string]string{
 		"ViewBuilds":   "allow",
 		"DeleteBuilds": "deny",
 	})
@@ -276,12 +281,13 @@ func TestAccBuildDefinitionPermissions_DefinitionDeletedOutOfBand(t *testing.T) 
 
 // TestAccBuildDefinitionPermissions_InvalidPermissionValue is rejected at plan time.
 func TestAccBuildDefinitionPermissions_InvalidPermissionValue(t *testing.T) {
+	definitionName := testutils.GenerateResourceName()
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config:      hclBuildDefinitionPermissionsConfig(`\`, nil, map[string]string{"ViewBuilds": "maybe"}),
+				Config:      hclBuildDefinitionPermissionsConfig(definitionName, `\`, nil, map[string]string{"ViewBuilds": "maybe"}),
 				ExpectError: regexp.MustCompile(`value must be one of`),
 				PlanOnly:    true,
 			},

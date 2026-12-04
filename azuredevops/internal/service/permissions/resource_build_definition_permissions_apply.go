@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -46,6 +47,28 @@ func buildDefinitionPermissionsToken(ctx context.Context, c *client.AggregatedCl
 	return fmt.Sprintf("%s/%d", projectID, definitionID), nil
 }
 
+// waitForBuildDefinitionPermissionsToken is buildDefinitionPermissionsToken for a
+// definition that was created a moment ago: the service can still answer 404 for it,
+// so a 404 is retried until the timeout passes. Any other failure is returned at once.
+func waitForBuildDefinitionPermissionsToken(ctx context.Context, c *client.AggregatedClient, projectID, buildDefinitionID string, timeout, interval time.Duration) (string, error) {
+	pollCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for {
+		token, err := buildDefinitionPermissionsToken(pollCtx, c, projectID, buildDefinitionID)
+		if err == nil || !utils.ResponseWasNotFound(err) {
+			return token, err
+		}
+		select {
+		case <-pollCtx.Done():
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			return "", fmt.Errorf("build definition %s was still not found after %s: %w", buildDefinitionID, timeout, err)
+		case <-time.After(interval):
+		}
+	}
+}
+
 // newBuildDefinitionPermissionsNamespace builds the Build security namespace for a token.
 func newBuildDefinitionPermissionsNamespace(c *client.AggregatedClient, token string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
@@ -61,7 +84,7 @@ func newBuildDefinitionPermissionsNamespace(c *client.AggregatedClient, token st
 // applyPermissions writes the planned permissions, waits until the service reports
 // them, and fills the ID and the computed attributes from what it reported.
 func (r *buildDefinitionPermissionsFrameworkResource) applyPermissions(ctx context.Context, model *buildDefinitionPermissionsModel, timeout time.Duration) error {
-	token, err := buildDefinitionPermissionsToken(ctx, r.client, model.ProjectID.ValueString(), model.BuildDefinitionID.ValueString())
+	token, err := waitForBuildDefinitionPermissionsToken(ctx, r.client, model.ProjectID.ValueString(), model.BuildDefinitionID.ValueString(), timeout, buildDefinitionPermissionsPollInterval)
 	if err != nil {
 		return fmt.Errorf("getting build definition: %w", err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -623,4 +624,43 @@ func TestBuildDefinitionPermissionsDataSource_reportsAMissingDefinition(t *testi
 	}, &resp)
 
 	assert.True(t, resp.Diagnostics.HasError())
+}
+
+func TestBuildDefinitionPermissions_tokenWaitSurvivesAFreshDefinitionNotYetServed(t *testing.T) {
+	f := newBuildDefinitionPermissionsFakes(t)
+	gomock.InOrder(
+		f.build.EXPECT().GetDefinition(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)}),
+		f.build.EXPECT().GetDefinition(gomock.Any(), gomock.Any()).Return(&build.BuildDefinition{Path: converter.String(`\`)}, nil),
+	)
+
+	token, err := waitForBuildDefinitionPermissionsToken(context.Background(), f.client, buildDefinitionPermissionsTestProject, "42", time.Second, time.Millisecond)
+
+	require.NoError(t, err)
+	assert.Equal(t, buildDefinitionPermissionsTestProject+"/42", token)
+}
+
+func TestBuildDefinitionPermissions_tokenWaitFailsWhenTheDefinitionNeverAppears(t *testing.T) {
+	f := newBuildDefinitionPermissionsFakes(t)
+	f.definitionFails(azuredevops.WrappedError{StatusCode: converter.Int(404)})
+
+	_, err := waitForBuildDefinitionPermissionsToken(context.Background(), f.client, buildDefinitionPermissionsTestProject, "42", 30*time.Millisecond, time.Millisecond)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "still not found")
+}
+
+func TestBuildDefinitionPermissions_tokenWaitDoesNotRetryOtherFailures(t *testing.T) {
+	f := newBuildDefinitionPermissionsFakes(t)
+	f.build.EXPECT().GetDefinition(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500)}).Times(1)
+
+	_, err := waitForBuildDefinitionPermissionsToken(context.Background(), f.client, buildDefinitionPermissionsTestProject, "42", time.Second, time.Millisecond)
+
+	require.Error(t, err)
+}
+
+func TestBuildDefinitionPermissions_idIsRecomputedBecauseTheTokenFollowsTheFolder(t *testing.T) {
+	sch := buildDefinitionPermissionsTestSchema(t).Schema
+	idAttr := sch.Attributes["id"].(interface{ StringPlanModifiers() []planmodifier.String })
+
+	assert.Empty(t, idAttr.StringPlanModifiers(), "a kept id would go stale when the definition moves to another folder")
 }

@@ -23,9 +23,9 @@ import (
 
 const buildDefinitionPermissionsNode = "betterado_build_definition_permissions.permissions"
 
-// hclBuildDefinitionPermissionsConfig describes a build definition in the shared
-// fixture project and the permissions of the project's Readers group on it.
-func hclBuildDefinitionPermissionsConfig(folder string, replace *bool, permissions map[string]string) string {
+// hclBuildDefinitionPermissionsConfig describes a build definition (named by the caller,
+// so it stays the same across the steps of a test) in the shared fixture project and the permissions of the project's Readers group on it.
+func hclBuildDefinitionPermissionsConfig(definitionName, folder string, replace *bool, permissions map[string]string) string {
 	keys := make([]string, 0, len(permissions))
 	for k := range permissions {
 		keys = append(keys, k)
@@ -73,7 +73,7 @@ resource "betterado_build_definition_permissions" "permissions" {
 %s
   }
 }
-`, SharedFixtureProjectName, testutils.GenerateResourceName(), folder, replaceLine, strings.Join(lines, "\n"))
+`, SharedFixtureProjectName, definitionName, folder, replaceLine, strings.Join(lines, "\n"))
 }
 
 // buildDefinitionPermissionsLiveACE reads the explicit ACE of the principal of the
@@ -142,7 +142,7 @@ func checkBuildDefinitionPermissionsLive(node string, computed bool, want map[st
 }
 
 // checkBuildDefinitionPermissionsDestroyed asks the service: the build definition is
-// gone, and the principal holds nothing on its token any more.
+// gone, and the principal holds none of the permissions Terraform managed on its token any more.
 func checkBuildDefinitionPermissionsDestroyed(s *terraform.State) error {
 	clients, err := testutils.GetDirectClient()
 	if err != nil {
@@ -180,9 +180,15 @@ func checkBuildDefinitionPermissionsDestroyed(s *terraform.State) error {
 			if err != nil {
 				return err
 			}
-			for action, value := range details.Explicit {
-				if value != securityhelper.PermissionTypeValues.NotSet {
-					return fmt.Errorf("principal still holds %s = %s on token %s", action, value, token)
+			// Delete clears the permissions the config named; others the principal holds
+			// on the token (replace = false) are not Terraform's to remove.
+			for action := range rs.Primary.Attributes {
+				name, ok := strings.CutPrefix(action, "permissions.")
+				if !ok || name == "%" {
+					continue
+				}
+				if value := details.Explicit[securityhelper.ActionName(name)]; value != securityhelper.PermissionTypeValues.NotSet {
+					return fmt.Errorf("principal still holds %s = %s on token %s", name, value, token)
 				}
 			}
 			return nil

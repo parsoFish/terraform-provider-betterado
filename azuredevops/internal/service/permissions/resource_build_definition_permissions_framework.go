@@ -66,11 +66,10 @@ func (r *buildDefinitionPermissionsFrameworkResource) Schema(ctx context.Context
 		Description: "Manages build definition ACL permissions in Azure DevOps.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
+				// No UseStateForUnknown: the token holds the folder of the definition, so
+				// the ID changes when the definition moves to another folder.
 				Computed:    true,
 				Description: "`<acl token>/<principal>`; the token is `<project id>/[<folder>/]<build definition id>`.",
-				PlanModifiers: []planmodifier.String{
-					ppUseStateForUnknownString(),
-				},
 			},
 			"project_id": schema.StringAttribute{
 				Required: true,
