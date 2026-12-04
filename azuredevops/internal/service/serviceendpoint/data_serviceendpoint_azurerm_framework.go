@@ -35,6 +35,7 @@ type serviceEndpointAzureRMDataModel struct {
 	ProjectID                           types.String `tfsdk:"project_id"`
 	ServiceEndpointID                   types.String `tfsdk:"service_endpoint_id"`
 	ServiceEndpointName                 types.String `tfsdk:"service_endpoint_name"`
+	Description                         types.String `tfsdk:"description"`
 	AzureRMSpnTenantID                  types.String `tfsdk:"azurerm_spn_tenantid"`
 	AzureRMSubscriptionID               types.String `tfsdk:"azurerm_subscription_id"`
 	AzureRMSubscriptionName             types.String `tfsdk:"azurerm_subscription_name"`
@@ -70,6 +71,10 @@ func (d *ServiceEndpointAzureRMDataSource) Schema(_ context.Context, _ datasourc
 				Optional:    true,
 				Computed:    true,
 				Description: "The service endpoint name.",
+			},
+			"description": schema.StringAttribute{
+				Computed:    true,
+				Description: "The service endpoint description.",
 			},
 			"azurerm_spn_tenantid": schema.StringAttribute{
 				Computed:    true,
@@ -194,6 +199,12 @@ func (d *ServiceEndpointAzureRMDataSource) Read(ctx context.Context, req datasou
 	config.ServiceEndpointID = types.StringValue(ep.Id.String())
 	if ep.Name != nil {
 		config.ServiceEndpointName = types.StringValue(*ep.Name)
+	}
+
+	if ep.Description != nil {
+		config.Description = types.StringValue(*ep.Description)
+	} else {
+		config.Description = types.StringValue("")
 	}
 
 	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
