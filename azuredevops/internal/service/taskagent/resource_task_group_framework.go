@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -524,7 +525,11 @@ func taskGroupHasComment(v types.String) bool {
 // state in delete_comment alone. Unknown planned values (computed attributes
 // the framework could not carry over) count as unchanged.
 func taskGroupOnlyDeleteCommentChanged(plan, state *taskGroupModel) bool {
-	same := func(p, s attr.Value) bool { return p.IsUnknown() || p.Equal(s) }
+	same := func(p, s attr.Value) bool {
+		pv, perr := p.ToTerraformValue(context.Background())
+		sv, serr := s.ToTerraformValue(context.Background())
+		return perr == nil && serr == nil && taskGroupEqualIgnoringUnknown(pv, sv)
+	}
 	return same(plan.ProjectID, state.ProjectID) &&
 		same(plan.Name, state.Name) &&
 		same(plan.FriendlyName, state.FriendlyName) &&
@@ -538,6 +543,54 @@ func taskGroupOnlyDeleteCommentChanged(plan, state *taskGroupModel) bool {
 		same(plan.Input, state.Input) &&
 		same(plan.Task, state.Task) &&
 		same(plan.Comment, state.Comment)
+}
+
+// taskGroupEqualIgnoringUnknown compares a planned value with the stored one,
+// skipping every part of the plan that is still unknown.
+func taskGroupEqualIgnoringUnknown(planned, stored tftypes.Value) bool {
+	if !planned.IsKnown() {
+		return true
+	}
+	if planned.IsNull() || stored.IsNull() || !stored.IsKnown() {
+		return planned.IsNull() == stored.IsNull() && stored.IsKnown()
+	}
+	switch {
+	case planned.Type().Is(tftypes.Object{}):
+		var p, s map[string]tftypes.Value
+		if planned.As(&p) != nil || stored.As(&s) != nil || len(p) != len(s) {
+			return false
+		}
+		for k, pv := range p {
+			if sv, ok := s[k]; !ok || !taskGroupEqualIgnoringUnknown(pv, sv) {
+				return false
+			}
+		}
+		return true
+	case planned.Type().Is(tftypes.Map{}):
+		var p, s map[string]tftypes.Value
+		if planned.As(&p) != nil || stored.As(&s) != nil || len(p) != len(s) {
+			return false
+		}
+		for k, pv := range p {
+			if sv, ok := s[k]; !ok || !taskGroupEqualIgnoringUnknown(pv, sv) {
+				return false
+			}
+		}
+		return true
+	case planned.Type().Is(tftypes.List{}):
+		var p, s []tftypes.Value
+		if planned.As(&p) != nil || stored.As(&s) != nil || len(p) != len(s) {
+			return false
+		}
+		for i := range p {
+			if !taskGroupEqualIgnoringUnknown(p[i], s[i]) {
+				return false
+			}
+		}
+		return true
+	default:
+		return planned.Equal(stored)
+	}
 }
 
 // ── Internal read helper ──────────────────────────────────────────────────────

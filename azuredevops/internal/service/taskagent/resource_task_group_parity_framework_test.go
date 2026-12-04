@@ -682,6 +682,14 @@ func TestUnitTaskGroup_ModifyPlan(t *testing.T) {
 	marked.Revision = types.Int64Unknown()
 	marked.ModifiedOn = types.StringUnknown()
 	marked.Comment = types.StringUnknown()
+	// ...and the Optional+Computed members of the configured elements unknown too.
+	var markedTasks []taskStepModel
+	require.False(t, prior.Task.ElementsAs(ctx, &markedTasks, false).HasError())
+	markedTasks[0].Inputs = types.MapUnknown(types.StringType)
+	markedTasks[0].Environment = types.MapUnknown(types.StringType)
+	var markedTaskList types.List
+	markedTaskList, _ = types.ListValueFrom(ctx, types.ObjectType{AttrTypes: taskAttrTypes()}, markedTasks)
+	marked.Task = markedTaskList
 
 	run := func(plan taskGroupModel) (*resource.ModifyPlanResponse, taskGroupModel) {
 		resp := &resource.ModifyPlanResponse{Plan: h.plan(t, plan)}
@@ -698,6 +706,7 @@ func TestUnitTaskGroup_ModifyPlan(t *testing.T) {
 		assert.True(t, got.ModifiedOn.Equal(prior.ModifiedOn))
 		assert.True(t, got.Version.Equal(prior.Version))
 		assert.True(t, got.Comment.Equal(prior.Comment))
+		assert.True(t, got.Task.Equal(prior.Task), "unknown members of a configured element are not a change")
 	})
 	t.Run("only delete_comment changed: the plan is the state with it", func(t *testing.T) {
 		plan := marked
@@ -712,6 +721,13 @@ func TestUnitTaskGroup_ModifyPlan(t *testing.T) {
 		_, got := run(plan)
 		assert.True(t, got.Revision.IsUnknown(), "an update keeps its unknown computed attributes")
 		assert.Equal(t, "changed", got.Description.ValueString())
+	})
+	t.Run("a changed task is a change", func(t *testing.T) {
+		plan := marked
+		markedTasks[0].DisplayName = types.StringValue("Renamed")
+		plan.Task, _ = types.ListValueFrom(ctx, types.ObjectType{AttrTypes: taskAttrTypes()}, markedTasks)
+		_, got := run(plan)
+		assert.True(t, got.Revision.IsUnknown())
 	})
 	t.Run("a new comment is a change", func(t *testing.T) {
 		plan := marked
