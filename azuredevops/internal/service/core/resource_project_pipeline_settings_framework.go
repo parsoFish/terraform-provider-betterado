@@ -2,13 +2,16 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -35,19 +38,6 @@ type ProjectPipelineSettingsResource struct {
 // NewProjectPipelineSettingsResource returns a new resource.Resource.
 func NewProjectPipelineSettingsResource() resource.Resource {
 	return &ProjectPipelineSettingsResource{}
-}
-
-// projectPipelineSettingsModel is the Terraform state model for
-// betterado_project_pipeline_settings.
-type projectPipelineSettingsModel struct {
-	ID                               types.String `tfsdk:"id"`
-	ProjectID                        types.String `tfsdk:"project_id"`
-	EnforceJobScope                  types.Bool   `tfsdk:"enforce_job_scope"`
-	EnforceReferencedRepoScopedToken types.Bool   `tfsdk:"enforce_referenced_repo_scoped_token"`
-	EnforceSettableVar               types.Bool   `tfsdk:"enforce_settable_var"`
-	PublishPipelineMetadata          types.Bool   `tfsdk:"publish_pipeline_metadata"`
-	StatusBadgesArePrivate           types.Bool   `tfsdk:"status_badges_are_private"`
-	EnforceJobScopeForRelease        types.Bool   `tfsdk:"enforce_job_scope_for_release"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -81,55 +71,10 @@ func (r *ProjectPipelineSettingsResource) Schema(_ context.Context, _ resource.S
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
-			"enforce_job_scope": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Limit job authorization scope to current project for non-release pipelines.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"enforce_referenced_repo_scoped_token": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Protect access to repositories in YAML pipelines.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"enforce_settable_var": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Limit variables that can be set at queue time.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"publish_pipeline_metadata": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Publish metadata from pipelines.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"status_badges_are_private": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Disable anonymous access to badges.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
-			"enforce_job_scope_for_release": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Limit job authorization scope to current project for release pipelines.",
-				PlanModifiers: []planmodifier.Bool{
-					boolplanmodifier.UseStateForUnknown(),
-				},
-			},
 		},
+	}
+	for name, attr := range projectPipelineSettingsBoolAttributes() {
+		resp.Schema.Attributes[name] = attr
 	}
 }
 
@@ -152,6 +97,10 @@ func (r *ProjectPipelineSettingsResource) Configure(_ context.Context, req resou
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
+// projectPipelineSettingsOriginalKey is the private-state key under which Create keeps
+// the settings the project had before Terraform managed them, so Delete can restore them.
+const projectPipelineSettingsOriginalKey = "original_settings"
+
 func (r *ProjectPipelineSettingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var model projectPipelineSettingsModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
@@ -159,20 +108,57 @@ func (r *ProjectPipelineSettingsResource) Create(ctx context.Context, req resour
 		return
 	}
 
+	diags, wrote := r.createSettings(ctx, &model, resp.Private)
+	resp.Diagnostics.Append(diags...)
+	if wrote {
+		// Once the settings are written the resource exists, even when the service does
+		// not confirm every value: Terraform must track it (it will be tainted) so that
+		// destroying it restores the original settings.
+		resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	}
+}
+
+// projectPipelineSettingsPrivateStore is the part of the framework's private state the
+// resource uses (satisfied by the request's and the response's Private).
+type projectPipelineSettingsPrivateStore interface {
+	GetKey(ctx context.Context, key string) ([]byte, diag.Diagnostics)
+	SetKey(ctx context.Context, key string, value []byte) diag.Diagnostics
+}
+
+// createSettings records the project's current settings in private state, writes the
+// plan, waits for the service to report it and fills model. wrote says whether the
+// settings were written, and so whether model is to be stored even on an error.
+func (r *ProjectPipelineSettingsResource) createSettings(ctx context.Context, model *projectPipelineSettingsModel, private projectPipelineSettingsPrivateStore) (diag.Diagnostics, bool) {
+	var diags diag.Diagnostics
 	projectID := model.ProjectID.ValueString()
-	if err := r.applySettings(ctx, projectID, &model); err != nil {
-		resp.Diagnostics.AddError("creating project pipeline settings", err.Error())
-		return
+
+	// Record what the project has now: destroying the resource puts it back.
+	original, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+		Project: converter.String(projectID),
+	})
+	if err != nil {
+		diags.AddError("reading the original project pipeline settings", err.Error())
+		return diags, false
+	}
+	encoded, err := json.Marshal(original)
+	if err != nil {
+		diags.AddError("recording the original project pipeline settings", err.Error())
+		return diags, false
+	}
+	diags.Append(private.SetKey(ctx, projectPipelineSettingsOriginalKey, encoded)...)
+	if diags.HasError() {
+		return diags, false
 	}
 
-	// Azure DevOps pipeline settings propagate asynchronously. Immediately
-	// reading back the settings after apply can return the old values, which
-	// would cause "Provider produced inconsistent result after apply". Instead
-	// we return the plan values (what we intended to set) so the
-	// plan-after-apply consistency check passes. Subsequent Read calls will
-	// refresh state from the API once propagation has completed.
 	model.ID = types.StringValue(projectID)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	settled, err := r.writeSettings(ctx, projectID, model)
+	if err != nil {
+		diags.AddError("creating project pipeline settings", err.Error())
+		projectPipelineSettingsFlatten(settled, model, false)
+		return diags, settled != nil
+	}
+	projectPipelineSettingsFlatten(settled, model, true)
+	return diags, true
 }
 
 func (r *ProjectPipelineSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -203,21 +189,66 @@ func (r *ProjectPipelineSettingsResource) Update(ctx context.Context, req resour
 	}
 
 	plan.ID = state.ID
-	projectID := state.ID.ValueString()
-
-	if err := r.applySettings(ctx, projectID, &plan); err != nil {
+	settled, err := r.writeSettings(ctx, state.ID.ValueString(), &plan)
+	if err != nil {
 		resp.Diagnostics.AddError("updating project pipeline settings", err.Error())
+		if settled != nil { // record what the service holds, so the next plan shows the difference
+			projectPipelineSettingsFlatten(settled, &plan, false)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		}
 		return
 	}
 
-	// Azure DevOps pipeline settings propagate asynchronously. Return plan
-	// values so the plan-after-apply consistency check passes; a subsequent
-	// Read will pick up the actual API state once propagation completes.
+	projectPipelineSettingsFlatten(settled, &plan, true)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete is a no-op: original settings are unknown so we cannot restore them.
-func (r *ProjectPipelineSettingsResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+// Delete puts back the settings the project had when Create took it over (kept in
+// private state). A resource that was imported never recorded them: there is nothing to
+// restore and the settings stay as they are.
+func (r *ProjectPipelineSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var model projectPipelineSettingsModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.restoreSettings(ctx, model.ID.ValueString(), req.Private)...)
+}
+
+func (r *ProjectPipelineSettingsResource) restoreSettings(ctx context.Context, projectID string, private projectPipelineSettingsPrivateStore) diag.Diagnostics {
+	var diags diag.Diagnostics
+	encoded, d := private.GetKey(ctx, projectPipelineSettingsOriginalKey)
+	diags.Append(d...)
+	if diags.HasError() || len(encoded) == 0 {
+		return diags
+	}
+	var original build.PipelineGeneralSettings
+	if err := json.Unmarshal(encoded, &original); err != nil {
+		diags.AddError("decoding the original project pipeline settings", err.Error())
+		return diags
+	}
+
+	current, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+		Project: converter.String(projectID),
+	})
+	if err != nil {
+		if !utils.ResponseWasNotFound(err) { // a gone project took its settings with it
+			diags.AddError("reading project pipeline settings before restoring them", err.Error())
+		}
+		return diags
+	}
+
+	body := projectPipelineSettingsDiff(&original, current)
+	if projectPipelineSettingsIsEmpty(body) {
+		return diags
+	}
+	if _, err := r.client.BuildClient.UpdateBuildGeneralSettings(r.client.Ctx, build.UpdateBuildGeneralSettingsArgs{
+		Project:     converter.String(projectID),
+		NewSettings: body,
+	}); err != nil && !utils.ResponseWasNotFound(err) {
+		diags.AddError("restoring the original project pipeline settings", err.Error())
+	}
+	return diags
 }
 
 // ── ImportState ───────────────────────────────────────────────────────────────
@@ -226,6 +257,9 @@ func (r *ProjectPipelineSettingsResource) ImportState(ctx context.Context, req r
 	model := projectPipelineSettingsModel{
 		ID:        types.StringValue(req.ID),
 		ProjectID: types.StringValue(req.ID),
+	}
+	for _, f := range projectPipelineSettingsFields {
+		*f.model(&model) = types.BoolNull()
 	}
 	if err := r.readSettings(ctx, &model); err != nil {
 		resp.Diagnostics.AddError("importing project pipeline settings", err.Error())
@@ -236,39 +270,68 @@ func (r *ProjectPipelineSettingsResource) ImportState(ctx context.Context, req r
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-func (r *ProjectPipelineSettingsResource) applySettings(ctx context.Context, projectID string, model *projectPipelineSettingsModel) error {
-	newSettings := &build.PipelineGeneralSettings{}
+// Pipeline settings propagate asynchronously: a read straight after the write can still
+// return the old values, and for the first second or so reads flip between the old and
+// the new value. writeSettings polls until the service has reported every value it sent
+// on projectPipelineSettingsSettleReads reads in a row, for at most the settle timeout.
+var (
+	projectPipelineSettingsSettleTimeout  = 45 * time.Second
+	projectPipelineSettingsSettleInterval = time.Second
+)
 
-	if !model.EnforceJobScope.IsNull() && !model.EnforceJobScope.IsUnknown() {
-		v := model.EnforceJobScope.ValueBool()
-		newSettings.EnforceJobAuthScope = &v
-	}
-	if !model.EnforceReferencedRepoScopedToken.IsNull() && !model.EnforceReferencedRepoScopedToken.IsUnknown() {
-		v := model.EnforceReferencedRepoScopedToken.ValueBool()
-		newSettings.EnforceReferencedRepoScopedToken = &v
-	}
-	if !model.EnforceSettableVar.IsNull() && !model.EnforceSettableVar.IsUnknown() {
-		v := model.EnforceSettableVar.ValueBool()
-		newSettings.EnforceSettableVar = &v
-	}
-	if !model.PublishPipelineMetadata.IsNull() && !model.PublishPipelineMetadata.IsUnknown() {
-		v := model.PublishPipelineMetadata.ValueBool()
-		newSettings.PublishPipelineMetadata = &v
-	}
-	if !model.StatusBadgesArePrivate.IsNull() && !model.StatusBadgesArePrivate.IsUnknown() {
-		v := model.StatusBadgesArePrivate.ValueBool()
-		newSettings.StatusBadgesArePrivate = &v
-	}
-	if !model.EnforceJobScopeForRelease.IsNull() && !model.EnforceJobScopeForRelease.IsUnknown() {
-		v := model.EnforceJobScopeForRelease.ValueBool()
-		newSettings.EnforceJobAuthScopeForReleases = &v
-	}
+const projectPipelineSettingsSettleReads = 3
 
-	_, err := r.client.BuildClient.UpdateBuildGeneralSettings(r.client.Ctx, build.UpdateBuildGeneralSettingsArgs{
+// writeSettings PATCHes the planned values and returns what the service reports once it
+// reflects them. On a timeout (or a failed read) it returns the last reading, when
+// there is one, with the error: a setting the service never applies is pinned by an
+// organization policy.
+func (r *ProjectPipelineSettingsResource) writeSettings(ctx context.Context, projectID string, model *projectPipelineSettingsModel) (*build.PipelineGeneralSettings, error) {
+	sent := projectPipelineSettingsExpand(model)
+	if _, err := r.client.BuildClient.UpdateBuildGeneralSettings(r.client.Ctx, build.UpdateBuildGeneralSettingsArgs{
 		Project:     converter.String(projectID),
-		NewSettings: newSettings,
-	})
-	return err
+		NewSettings: sent,
+	}); err != nil {
+		return nil, err
+	}
+
+	// With nothing sent (a plan of unknowns only) there is nothing to wait for.
+	needed := projectPipelineSettingsSettleReads
+	if projectPipelineSettingsIsEmpty(sent) {
+		needed = 1
+	}
+	deadline := time.Now().Add(projectPipelineSettingsSettleTimeout)
+	var last *build.PipelineGeneralSettings
+	agreeing := 0
+	for {
+		got, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
+			Project: converter.String(projectID),
+		})
+		if err != nil {
+			return last, fmt.Errorf("reading the project pipeline settings after writing them: %w", err)
+		}
+		last = got
+		unapplied := projectPipelineSettingsMismatch(sent, got)
+		if len(unapplied) == 0 {
+			agreeing++
+			if agreeing >= needed {
+				return got, nil
+			}
+		} else {
+			agreeing = 0
+		}
+		if !time.Now().Before(deadline) {
+			if len(unapplied) == 0 {
+				return last, fmt.Errorf("the service kept changing the project pipeline settings for %s after they were written", projectPipelineSettingsSettleTimeout)
+			}
+			return last, fmt.Errorf("the service did not apply %s within %s; an organization policy may pin the setting",
+				strings.Join(unapplied, ", "), projectPipelineSettingsSettleTimeout)
+		}
+		select {
+		case <-ctx.Done():
+			return last, ctx.Err()
+		case <-time.After(projectPipelineSettingsSettleInterval):
+		}
+	}
 }
 
 func (r *ProjectPipelineSettingsResource) readSettings(_ context.Context, model *projectPipelineSettingsModel) error {
@@ -285,24 +348,6 @@ func (r *ProjectPipelineSettingsResource) readSettings(_ context.Context, model 
 	}
 
 	model.ProjectID = types.StringValue(projectID)
-
-	if s.EnforceJobAuthScope != nil {
-		model.EnforceJobScope = types.BoolValue(*s.EnforceJobAuthScope)
-	}
-	if s.EnforceReferencedRepoScopedToken != nil {
-		model.EnforceReferencedRepoScopedToken = types.BoolValue(*s.EnforceReferencedRepoScopedToken)
-	}
-	if s.EnforceSettableVar != nil {
-		model.EnforceSettableVar = types.BoolValue(*s.EnforceSettableVar)
-	}
-	if s.PublishPipelineMetadata != nil {
-		model.PublishPipelineMetadata = types.BoolValue(*s.PublishPipelineMetadata)
-	}
-	if s.StatusBadgesArePrivate != nil {
-		model.StatusBadgesArePrivate = types.BoolValue(*s.StatusBadgesArePrivate)
-	}
-	if s.EnforceJobAuthScopeForReleases != nil {
-		model.EnforceJobScopeForRelease = types.BoolValue(*s.EnforceJobAuthScopeForReleases)
-	}
+	projectPipelineSettingsFlatten(s, model, false)
 	return nil
 }
