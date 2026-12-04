@@ -713,6 +713,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		workitemtracking.NewAreaDataSource,
 		workitemtracking.NewWorkItemDataSource,
 		workitemtracking.NewIterationDataSource,
+		permissions.NewIterationPermissionsDataSource,
 		workitemtracking.NewWorkItemQueryDataSource,
 		workitemtracking.NewWorkItemQueryFolderDataSource,
 		workitemtracking.NewFieldDataSource,
