@@ -4,12 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -34,112 +31,10 @@ type gitRepositoryFileResource struct {
 	clients *client.AggregatedClient
 }
 
-// gitRepositoryFileModel is the Terraform state model.
-type gitRepositoryFileModel struct {
-	ID                types.String `tfsdk:"id"`
-	RepositoryID      types.String `tfsdk:"repository_id"`
-	File              types.String `tfsdk:"file"`
-	Content           types.String `tfsdk:"content"`
-	Branch            types.String `tfsdk:"branch"`
-	CommitMessage     types.String `tfsdk:"commit_message"`
-	CommitterName     types.String `tfsdk:"committer_name"`
-	CommitterEmail    types.String `tfsdk:"committer_email"`
-	AuthorName        types.String `tfsdk:"author_name"`
-	AuthorEmail       types.String `tfsdk:"author_email"`
-	OverwriteOnCreate types.Bool   `tfsdk:"overwrite_on_create"`
-}
-
 // ---------- Metadata / Schema ------------------------------------------------
 
 func (r *gitRepositoryFileResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_repository_file"
-}
-
-func (r *gitRepositoryFileResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages a file within a Git repository in Azure DevOps.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					gitStateString(),
-				},
-			},
-			"repository_id": schema.StringAttribute{
-				Required:    true,
-				Description: "The repository ID.",
-				PlanModifiers: []planmodifier.String{
-					gitRequiresReplace(),
-				},
-			},
-			"file": schema.StringAttribute{
-				Required:    true,
-				Description: "The file path to manage.",
-				PlanModifiers: []planmodifier.String{
-					gitRequiresReplace(),
-				},
-			},
-			"content": schema.StringAttribute{
-				Required:    true,
-				Description: "The file's content.",
-			},
-			"branch": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: `The branch name, defaults to "refs/heads/master".`,
-				Default:     gitDefaultString("refs/heads/master"),
-				PlanModifiers: []planmodifier.String{
-					gitRequiresReplace(),
-				},
-			},
-			"commit_message": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The commit message when creating or updating the file.",
-				PlanModifiers: []planmodifier.String{
-					gitStateString(),
-				},
-			},
-			"committer_name": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The committer name.",
-				PlanModifiers: []planmodifier.String{
-					gitStateString(),
-				},
-			},
-			"committer_email": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The committer email.",
-				PlanModifiers: []planmodifier.String{
-					gitStateString(),
-				},
-			},
-			"author_name": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The author name.",
-				PlanModifiers: []planmodifier.String{
-					gitStateString(),
-				},
-			},
-			"author_email": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The author email.",
-				PlanModifiers: []planmodifier.String{
-					gitStateString(),
-				},
-			},
-			"overwrite_on_create": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: `Enable overwriting existing files, defaults to "false".`,
-				Default:     gitDefaultBool(false),
-			},
-		},
-	}
 }
 
 // ---------- Configure --------------------------------------------------------
@@ -213,46 +108,24 @@ func (r *gitRepositoryFileResource) Create(ctx context.Context, req resource.Cre
 		changeType = git.VersionControlChangeTypeValues.Edit
 	}
 
-	timeout := 10 * time.Minute
-	deadline := time.Now().Add(timeout)
-
-	var createErr error
-	for time.Now().Before(deadline) {
-		objectID, err := getLastCommitId(r.clients, repoID, branch)
-		if err != nil {
-			resp.Diagnostics.AddError("Error getting last commit ID", err.Error())
-			return
-		}
-
-		pushArgs := r.buildPushArgs(plan, objectID, changeType)
-		commits := *pushArgs.Push.Commits
+	push, _, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
+		args := r.buildPushArgs(plan, objectID, changeType)
+		commits := *args.Push.Commits
 		if commits[0].Comment == nil {
 			m := fmt.Sprintf("Add %s", file)
 			commits[0].Comment = &m
-			pushArgs.Push.Commits = &commits
+			args.Push.Commits = &commits
 		}
-
-		_, createErr = r.clients.GitReposClient.CreatePush(ctx, *pushArgs)
-		if createErr == nil {
-			break
-		}
-		if !utils.ResponseContainsStatusMessage(createErr, "has already been updated by another client") {
-			resp.Diagnostics.AddError("Error creating repository file",
-				fmt.Sprintf("Create repository file failed, repositoryID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, createErr))
-			return
-		}
-		time.Sleep(2 * time.Second)
-	}
-	if createErr != nil {
-		resp.Diagnostics.AddError("Error creating repository file (timeout)",
-			fmt.Sprintf("Create repository file failed after retries, repositoryID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, createErr))
+		return *args
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating repository file",
+			fmt.Sprintf("Create repository file failed, repositoryID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, err))
 		return
 	}
 
 	plan.ID = types.StringValue(fmt.Sprintf("%s/%s", repoID, file))
-
-	diags := &resp.Diagnostics
-	r.readIntoModel(ctx, &plan, diags)
+	r.settleAfterWrite(ctx, &plan, gitRepositoryFilePushedCommit(push), &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -321,44 +194,36 @@ func (r *gitRepositoryFileResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	timeout := 10 * time.Minute
-	deadline := time.Now().Add(timeout)
-
-	var updateErr error
-	for time.Now().Before(deadline) {
-		objectID, err := getLastCommitId(r.clients, repoID, branch)
-		if err != nil {
-			resp.Diagnostics.AddError("Error getting last commit ID", err.Error())
+	if gitRepositoryFileModeOf(&plan) == gitRepositoryFileModeTemplate {
+		// A template-created file has no content of its own to push: a changed
+		// commit message or identity cannot be applied to the existing commit.
+		resp.Diagnostics.AddWarning("Nothing to push",
+			"The file was created from content_template, so a change to its commit message or author/committer is not pushed. Change content_template to replace the file.")
+		r.settleAfterWrite(ctx, &plan, "", &resp.Diagnostics)
+		if resp.Diagnostics.HasError() {
 			return
 		}
-
-		pushArgs := r.buildPushArgs(plan, objectID, git.VersionControlChangeTypeValues.Edit)
-		commits := *pushArgs.Push.Commits
-		if commits[0].Comment != nil && *commits[0].Comment == fmt.Sprintf("Add %s", file) {
-			m := fmt.Sprintf("Update %s", file)
-			commits[0].Comment = &m
-			pushArgs.Push.Commits = &commits
-		}
-
-		_, updateErr = r.clients.GitReposClient.CreatePush(ctx, *pushArgs)
-		if updateErr == nil {
-			break
-		}
-		if !utils.ResponseContainsStatusMessage(updateErr, "has already been updated by another client") {
-			resp.Diagnostics.AddError("Error updating repository file",
-				fmt.Sprintf("Update repository file failed, repositoryID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, updateErr))
-			return
-		}
-		time.Sleep(2 * time.Second)
-	}
-	if updateErr != nil {
-		resp.Diagnostics.AddError("Error updating repository file (timeout)",
-			fmt.Sprintf("Update repository file failed after retries, repositoryID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, updateErr))
+		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 		return
 	}
 
-	diags := &resp.Diagnostics
-	r.readIntoModel(ctx, &plan, diags)
+	push, _, err := r.pushWithRetry(ctx, repoID, branch, nil, func(objectID string) git.CreatePushArgs {
+		args := r.buildPushArgs(plan, objectID, git.VersionControlChangeTypeValues.Edit)
+		commits := *args.Push.Commits
+		if commits[0].Comment == nil {
+			m := fmt.Sprintf("Update %s", file)
+			commits[0].Comment = &m
+			args.Push.Commits = &commits
+		}
+		return *args
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Error updating repository file",
+			fmt.Sprintf("Update repository file failed, repositoryID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, err))
+		return
+	}
+
+	r.settleAfterWrite(ctx, &plan, gitRepositoryFilePushedCommit(push), &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -385,58 +250,44 @@ func (r *gitRepositoryFileResource) Delete(ctx context.Context, req resource.Del
 	branch := state.Branch.ValueString()
 	message := fmt.Sprintf("Delete %s", file)
 
-	timeout := 10 * time.Minute
-	deadline := time.Now().Add(timeout)
-
-	var deleteErr error
-	for time.Now().Before(deadline) {
-		objectID, err := getLastCommitId(r.clients, repoID, branch)
-		if err != nil {
-			resp.Diagnostics.AddError("Error getting last commit ID", err.Error())
-			return
-		}
-
-		change := &git.GitChange{
-			ChangeType: &git.VersionControlChangeTypeValues.Delete,
-			Item: git.GitItem{
-				Path: &file,
-			},
-		}
-
-		_, deleteErr = r.clients.GitReposClient.CreatePush(ctx, git.CreatePushArgs{
-			RepositoryId: &repoID,
-			Push: &git.GitPush{
-				RefUpdates: &[]git.GitRefUpdate{
-					{
-						Name:        &branch,
-						OldObjectId: &objectID,
-					},
+	// A repository, branch or file already removed outside Terraform is a
+	// deleted file: nothing to push.
+	_, _, err := r.pushWithRetry(ctx, repoID, branch,
+		func() (bool, error) {
+			return gitRepositoryFileGone(ctx, r.clients, repoID, file, branch)
+		},
+		func(objectID string) git.CreatePushArgs {
+			change := &git.GitChange{
+				ChangeType: &git.VersionControlChangeTypeValues.Delete,
+				Item: git.GitItem{
+					Path: &file,
 				},
-				Commits: &[]git.GitCommitRef{
-					{
-						Author: &git.GitUserDate{
-							Name:  converter.String(state.AuthorName.ValueString()),
-							Email: converter.String(state.AuthorEmail.ValueString()),
+			}
+			return git.CreatePushArgs{
+				RepositoryId: &repoID,
+				Push: &git.GitPush{
+					RefUpdates: &[]git.GitRefUpdate{
+						{
+							Name:        &branch,
+							OldObjectId: &objectID,
 						},
-						Comment: &message,
-						Changes: &[]interface{}{change},
+					},
+					Commits: &[]git.GitCommitRef{
+						{
+							Author: &git.GitUserDate{
+								Name:  converter.String(state.AuthorName.ValueString()),
+								Email: converter.String(state.AuthorEmail.ValueString()),
+							},
+							Comment: &message,
+							Changes: &[]interface{}{change},
+						},
 					},
 				},
-			},
+			}
 		})
-		if deleteErr == nil {
-			break
-		}
-		if !utils.ResponseContainsStatusMessage(deleteErr, "has already been updated by another client") {
-			resp.Diagnostics.AddError("Error deleting repository file",
-				fmt.Sprintf("Failed to destroy the repository file, repository ID: %s, branch: %s. file %s. Error %+v", repoID, branch, file, deleteErr))
-			return
-		}
-		time.Sleep(2 * time.Second)
-	}
-	if deleteErr != nil {
-		resp.Diagnostics.AddError("Error deleting repository file (timeout)",
-			fmt.Sprintf("Failed to destroy the repository file after retries, repository ID: %s, branch: %s. file %s. Error %+v", repoID, branch, file, deleteErr))
+	if err != nil {
+		resp.Diagnostics.AddError("Error deleting repository file",
+			fmt.Sprintf("Failed to destroy the repository file, repository ID: %s, branch: %s. file %s. Error %+v", repoID, branch, file, err))
 	}
 }
 
@@ -464,14 +315,18 @@ func (r *gitRepositoryFileResource) ImportState(ctx context.Context, req resourc
 		return
 	}
 
+	// Content stays null: Read holds it as text or base64 by the item's binary flag.
 	state := gitRepositoryFileModel{
 		ID:                types.StringValue(fmt.Sprintf("%s/%s", repoID, file)),
 		RepositoryID:      types.StringValue(repoID),
 		File:              types.StringValue(file),
 		Branch:            types.StringValue(branch),
 		OverwriteOnCreate: types.BoolValue(false),
+		Content:           types.StringNull(),
+		ContentBase64:     types.StringNull(),
+		ContentTemplate:   types.ObjectNull(gitRepositoryFileTemplateAttrTypes),
+		ContentMetadata:   types.ObjectNull(gitRepositoryFileMetadataAttrTypes),
 		// Computed fields default to empty strings; Read will populate them
-		Content:        types.StringValue(""),
 		CommitMessage:  types.StringValue(""),
 		CommitterName:  types.StringValue(""),
 		CommitterEmail: types.StringValue(""),
@@ -483,15 +338,8 @@ func (r *gitRepositoryFileResource) ImportState(ctx context.Context, req resourc
 
 // ---------- Helpers ----------------------------------------------------------
 
-// readIntoModel reads the current state of the file from Azure DevOps into m.
-// Errors are appended to diags.
-func (r *gitRepositoryFileResource) readIntoModel(ctx context.Context, m *gitRepositoryFileModel, diags *diag.Diagnostics) {
-	gone := false
-	r.readIntoModelCheckGone(ctx, m, diags, &gone)
-}
-
-// readIntoModelCheckGone is the internal implementation; sets *gone=true when
-// the resource no longer exists (repository/branch/file deleted externally).
+// readIntoModelCheckGone reads the file at the branch head into m; sets *gone=true
+// when the resource no longer exists (repository/branch/file deleted externally).
 func (r *gitRepositoryFileResource) readIntoModelCheckGone(ctx context.Context, m *gitRepositoryFileModel, diags *diag.Diagnostics, gone *bool) {
 	repoID, file := splitRepoFilePath(m.ID.ValueString())
 	branch := m.Branch.ValueString()
@@ -520,64 +368,23 @@ func (r *gitRepositoryFileResource) readIntoModelCheckGone(ctx context.Context, 
 		return
 	}
 
-	repoItem, err := r.clients.GitReposClient.GetItem(ctx, git.GetItemArgs{
-		RepositoryId:   &repoID,
-		Path:           &file,
-		IncludeContent: converter.Bool(true),
-		VersionDescriptor: &git.GitVersionDescriptor{
-			Version:     converter.String(shortBranchName(branch)),
-			VersionType: &git.GitVersionTypeValues.Branch,
-		},
-	})
+	found, err := r.readFile(ctx, m, repoID, file, git.GitVersionDescriptor{
+		Version:     converter.String(shortBranchName(branch)),
+		VersionType: &git.GitVersionTypeValues.Branch,
+	}, "")
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			*gone = true
-			return
-		}
 		diags.AddError("Error reading file",
 			fmt.Sprintf("Query repository item failed, repositoryID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, err))
 		return
 	}
-
-	m.Content = types.StringValue(converter.ToString(repoItem.Content, ""))
-	m.RepositoryID = types.StringValue(repoID)
-	m.File = types.StringValue(file)
-
-	commit, err := r.clients.GitReposClient.GetCommit(ctx, git.GetCommitArgs{
-		RepositoryId: &repoID,
-		CommitId:     repoItem.CommitId,
-	})
-	if err != nil {
-		diags.AddError("Error reading commit",
-			fmt.Sprintf("Get repository file commit failed, repositoryID: %s, branch: %s, file: %s. Error: %+v", repoID, branch, file, err))
-		return
-	}
-
-	if commit.Committer != nil {
-		if commit.Committer.Name != nil {
-			m.CommitterName = types.StringValue(*commit.Committer.Name)
-		}
-		if commit.Committer.Email != nil {
-			m.CommitterEmail = types.StringValue(*commit.Committer.Email)
-		}
-	}
-	if commit.Author != nil {
-		if commit.Author.Name != nil {
-			m.AuthorName = types.StringValue(*commit.Author.Name)
-		}
-		if commit.Author.Email != nil {
-			m.AuthorEmail = types.StringValue(*commit.Author.Email)
-		}
-	}
-	if commit.Comment != nil {
-		m.CommitMessage = types.StringValue(*commit.Comment)
+	if !found {
+		*gone = true
 	}
 }
 
 // buildPushArgs constructs the CreatePushArgs from the model.
 func (r *gitRepositoryFileResource) buildPushArgs(m gitRepositoryFileModel, objectID string, changeType git.VersionControlChangeType) *git.CreatePushArgs {
 	repoID := m.RepositoryID.ValueString()
-	content := m.Content.ValueString()
 	file := m.File.ValueString()
 	branch := m.Branch.ValueString()
 
@@ -592,10 +399,28 @@ func (r *gitRepositoryFileResource) buildPushArgs(m gitRepositoryFileModel, obje
 		Item: git.GitItem{
 			Path: &file,
 		},
-		NewContent: &git.ItemContent{
+	}
+	switch gitRepositoryFileModeOf(&m) {
+	case gitRepositoryFileModeBase64:
+		content := m.ContentBase64.ValueString()
+		change.NewContent = &git.ItemContent{
+			Content:     &content,
+			ContentType: &git.ItemContentTypeValues.Base64Encoded,
+		}
+	case gitRepositoryFileModeTemplate:
+		attrs := m.ContentTemplate.Attributes()
+		name, _ := attrs["name"].(types.String)
+		kind, _ := attrs["type"].(types.String)
+		change.NewContentTemplate = &git.GitTemplate{
+			Name: converter.String(name.ValueString()),
+			Type: converter.String(kind.ValueString()),
+		}
+	default:
+		content := m.Content.ValueString()
+		change.NewContent = &git.ItemContent{
 			Content:     &content,
 			ContentType: &git.ItemContentTypeValues.RawText,
-		},
+		}
 	}
 
 	return &git.CreatePushArgs{
