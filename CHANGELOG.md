@@ -40,6 +40,8 @@ ENHANCEMENTS:
 * `betterado_build_definition` `agent_specification` is now sent to the API as `process.target.agentSpecification` (the service honours it only for classic pipelines).
 * betterado_workitemtrackingprocess_workitemtype resource: new computed attributes customization, behaviors, states, layout (system_controls, extensions), and the page, section, group and control fields (label, order, visible, locked, inherited, overridden, is_contribution, contribution, control_type, read_only, metadata, watermark, height).
 * betterado_workitemtrackingprocess_workitemtype data source: new computed attributes behaviors, states and layout (pages, system_controls, extensions), so page, group and control ids of system and inherited work item types can be looked up.
+* `betterado_team` exposes the computed attributes `project_name`, `identity_url` and `identity_descriptor` (the legacy `Microsoft.TeamFoundation.Identity;...` descriptor).
+* `data.betterado_team` exposes `project_name`, `identity_url` and `identity_descriptor`, and can look a team up by `team_id` as an alternative to `name` (exactly one of the two).
 
 BUG FIXES:
 
@@ -66,6 +68,9 @@ BUG FIXES:
 * `betterado_build_definition` `pull_request_trigger.comment_required` is sent under the keys the API uses, and `initial_branch` is written as the branch filter when `use_yaml` is true.
 * `betterado_build_definition` import (`<project_id>/<definition_id>`) now populates the full definition.
 * betterado_workitemtrackingprocess_workitemtype: a work item type deleted outside Terraform (the service answers HTTP 500 ProcessWorkItemTypeNotFoundException) is now removed from state instead of failing the refresh.
+* `betterado_team` rejects a description over 256 characters, and whitespace-only `administrators` / `members` elements, at plan instead of at apply.
+* `betterado_team` waits until the service shows the written name, description, members and administrators before saving state, so an update no longer fails with an inconsistent result or leaves a plan diff.
+* `betterado_team` no longer trusts a read straight after a write: the name and description in state come from the create/update response, the team's name, description and existence are read from the project's team list (a GET by id can keep returning the previous name for minutes after a rename, or a deleted team), and the apply waits, up to 60 seconds, for the service to show the write, failing with a clear error if it does not.
 
 ## 2.0.1 (2026-07-11)
 
