@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -37,7 +38,10 @@ func proxyTestAPI(url, friendly, description, site string, siteDefault, globalDe
 func newProxyTestResource(t *testing.T) (*ProxyResource, *azdosdkmocks.MockCoreClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockCoreClient(gomock.NewController(t))
-	return &ProxyResource{client: &client.AggregatedClient{CoreClient: m, Ctx: context.Background()}}, m
+	return &ProxyResource{
+		client:    &client.AggregatedClient{CoreClient: m, Ctx: context.Background()},
+		settleCfg: writeSettleConfig{timeout: time.Second, interval: time.Millisecond, stableReads: 2},
+	}, m
 }
 
 func proxyTestSchema(t *testing.T) resource.SchemaResponse {
@@ -132,7 +136,14 @@ func TestProxyStateFromWrite_UnknownTakenFromAnswerPlannedKept(t *testing.T) {
 func TestProxyResource_CreateBuildsStateFromTheWriteResponse(t *testing.T) {
 	t.Parallel()
 	r, m := newProxyTestResource(t)
-	// No GetProxies expectation: the state comes from the answer to the write, not from a read after it.
+	// The state comes from the answer to the write; the list is only waited on until it shows the
+	// write (the first list still shows the registration as it was).
+	stale := proxyTestAPI(proxyTestURLValue, "stale", "", "", false, false)
+	fresh := proxyTestAPI(proxyTestURLValue, "friendly", "desc", "", false, false)
+	gomock.InOrder(
+		m.EXPECT().GetProxies(gomock.Any(), gomock.Any()).Return(&[]adocore.Proxy{stale}, nil),
+		m.EXPECT().GetProxies(gomock.Any(), gomock.Any()).Return(&[]adocore.Proxy{fresh}, nil).Times(2),
+	)
 	m.EXPECT().CreateOrUpdateProxy(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args adocore.CreateOrUpdateProxyArgs) (*adocore.Proxy, error) {
 			require.NotNil(t, args.Proxy)
@@ -231,6 +242,8 @@ func TestProxyResource_UpdateSendsThePlanAndKeepsTheState(t *testing.T) {
 			return &answer, nil
 		},
 	)
+	updated := proxyTestAPI(proxyTestURLValue, "f", "new description", "NA", false, false)
+	m.EXPECT().GetProxies(gomock.Any(), gomock.Any()).Return(&[]adocore.Proxy{updated}, nil).Times(2)
 	prior := proxyModel{
 		ID: types.StringValue(proxyTestURLValue), URL: types.StringValue(proxyTestURLValue),
 		FriendlyName: types.StringValue("f"), Description: types.StringValue("old"), Site: types.StringValue("NA"),
@@ -340,4 +353,46 @@ func TestProxiesDataSource_ListsAndFilters(t *testing.T) {
 
 	resp, _ = read(nil)
 	require.True(t, resp.Diagnostics.HasError())
+}
+
+func TestProxyResource_CreateThatTheListNeverShowsFailsButKeepsTheState(t *testing.T) {
+	t.Parallel()
+	r, m := newProxyTestResource(t)
+	r.settleCfg = writeSettleConfig{timeout: 30 * time.Millisecond, interval: 5 * time.Millisecond, stableReads: 2}
+	m.EXPECT().CreateOrUpdateProxy(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ adocore.CreateOrUpdateProxyArgs) (*adocore.Proxy, error) {
+			answer := proxyTestAPI(proxyTestURLValue, "f", "", "", false, false)
+			return &answer, nil
+		},
+	)
+	m.EXPECT().GetProxies(gomock.Any(), gomock.Any()).Return(&[]adocore.Proxy{}, nil).AnyTimes()
+
+	resp := &resource.CreateResponse{State: proxyTestState(t, nil)}
+	r.Create(context.Background(), resource.CreateRequest{Plan: proxyTestPlan(t, proxyUnknownPlan(proxyTestURLValue))}, resp)
+
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "not listed")
+	assert.False(t, resp.State.Raw.IsNull(), "the proxy is registered, so the state is kept for Terraform to taint")
+}
+
+func TestProxyDifference(t *testing.T) {
+	t.Parallel()
+	want := proxyModel{
+		FriendlyName: types.StringValue("f"), Description: types.StringValue("d"), Site: types.StringValue("s"),
+		SiteDefault: types.BoolValue(true), GlobalDefault: types.BoolValue(false),
+	}
+	same := proxyTestAPI(proxyTestURLValue, "f", "d", "s", true, false)
+	assert.Equal(t, "", proxyDifference(&same, want))
+	assert.Contains(t, proxyDifference(nil, want), "not listed")
+	for name, mutate := range map[string]func(p *adocore.Proxy){
+		"friendly_name":  func(p *adocore.Proxy) { p.FriendlyName = converter.String("x") },
+		"description":    func(p *adocore.Proxy) { p.Description = nil },
+		"site":           func(p *adocore.Proxy) { p.Site = converter.String("x") },
+		"site_default":   func(p *adocore.Proxy) { p.SiteDefault = nil },
+		"global_default": func(p *adocore.Proxy) { v := true; p.GlobalDefault = &v },
+	} {
+		p := proxyTestAPI(proxyTestURLValue, "f", "d", "s", true, false)
+		mutate(&p)
+		assert.Containsf(t, proxyDifference(&p, want), name, "a stale %s must be noticed", name)
+	}
 }

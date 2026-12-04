@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -35,7 +36,10 @@ func tagDefinitionNotFound() error {
 func newTagDefinitionTestResource(t *testing.T) (*TagDefinitionResource, *azdosdkmocks.MockTaggingClient) {
 	t.Helper()
 	m := azdosdkmocks.NewMockTaggingClient(gomock.NewController(t))
-	return &TagDefinitionResource{client: &client.AggregatedClient{TaggingClient: m, Ctx: context.Background()}}, m
+	return &TagDefinitionResource{
+		client:    &client.AggregatedClient{TaggingClient: m, Ctx: context.Background()},
+		settleCfg: writeSettleConfig{timeout: time.Second, interval: time.Millisecond, stableReads: 2},
+	}, m
 }
 
 func tagDefinitionTestSchema(t *testing.T) resource.SchemaResponse {
@@ -168,7 +172,10 @@ func TestTagDefinitionResource_CreateBuildsStateFromTheWriteResponses(t *testing
 	t.Parallel()
 	r, m := newTagDefinitionTestResource(t)
 	scope, id := uuid.New(), uuid.New()
-	// No GetTag/ListTags expectation: state comes from the answers to the writes.
+	// No GetTag expectation: state comes from the answers to the writes, and the list is
+	// waited on until it shows them (the first list still shows the definition active).
+	m.EXPECT().ListTags(gomock.Any(), scope, true).Return([]adocore.WebApiTagDefinition{*tagDefinitionTestTag(id, "inactive-tag", true)}, nil)
+	m.EXPECT().ListTags(gomock.Any(), scope, true).Return([]adocore.WebApiTagDefinition{*tagDefinitionTestTag(id, "inactive-tag", false)}, nil).Times(2)
 	m.EXPECT().CreateTag(gomock.Any(), scope, "inactive-tag").Return(tagDefinitionTestTag(id, "inactive-tag", true), nil)
 	m.EXPECT().UpdateTag(gomock.Any(), scope, id, nil, gomock.Any()).DoAndReturn(
 		func(_ context.Context, _, _ uuid.UUID, name *string, active *bool) (*adocore.WebApiTagDefinition, error) {
@@ -194,6 +201,7 @@ func TestTagDefinitionResource_CreateActiveIsOneWrite(t *testing.T) {
 	r, m := newTagDefinitionTestResource(t)
 	scope, id := uuid.New(), uuid.New()
 	m.EXPECT().CreateTag(gomock.Any(), scope, "tag").Return(tagDefinitionTestTag(id, "tag", true), nil)
+	m.EXPECT().ListTags(gomock.Any(), scope, true).Return([]adocore.WebApiTagDefinition{*tagDefinitionTestTag(id, "tag", true)}, nil).Times(2)
 
 	plan := tagDefinitionModel{ID: types.StringUnknown(), ProjectID: types.StringValue(scope.String()), Name: types.StringValue("tag"), Active: types.BoolValue(true)}
 	resp := &resource.CreateResponse{State: tagDefinitionTestState(t, nil)}
@@ -231,6 +239,7 @@ func TestTagDefinitionResource_UpdateBuildsStateFromTheWriteResponse(t *testing.
 		},
 	)
 
+	m.EXPECT().ListTags(gomock.Any(), scope, true).Return([]adocore.WebApiTagDefinition{*tagDefinitionTestTag(id, "new-name", false)}, nil).Times(2)
 	prior := tagDefinitionModel{ID: types.StringValue(id.String()), ProjectID: types.StringValue(scope.String()), Name: types.StringValue("old"), Active: types.BoolValue(true)}
 	plan := tagDefinitionModel{ID: types.StringValue(id.String()), ProjectID: types.StringValue(scope.String()), Name: types.StringValue("new-name"), Active: types.BoolValue(false)}
 	resp := &resource.UpdateResponse{State: tagDefinitionTestState(t, &prior)}
@@ -307,4 +316,32 @@ func TestTagDefinitionResource_ImportStateParsesProjectAndTagId(t *testing.T) {
 		r.ImportState(context.Background(), resource.ImportStateRequest{ID: bad}, resp)
 		assert.Truef(t, resp.Diagnostics.HasError(), "import id %q must be rejected", bad)
 	}
+}
+
+func TestTagDefinitionResource_CreateThatTheListNeverShowsFailsButKeepsTheState(t *testing.T) {
+	t.Parallel()
+	r, m := newTagDefinitionTestResource(t)
+	r.settleCfg = writeSettleConfig{timeout: 30 * time.Millisecond, interval: 5 * time.Millisecond, stableReads: 2}
+	scope, id := uuid.New(), uuid.New()
+	m.EXPECT().CreateTag(gomock.Any(), scope, "tag").Return(tagDefinitionTestTag(id, "tag", true), nil)
+	m.EXPECT().ListTags(gomock.Any(), scope, true).Return(nil, nil).AnyTimes()
+
+	plan := tagDefinitionModel{ID: types.StringUnknown(), ProjectID: types.StringValue(scope.String()), Name: types.StringValue("tag"), Active: types.BoolValue(true)}
+	resp := &resource.CreateResponse{State: tagDefinitionTestState(t, nil)}
+	r.Create(context.Background(), resource.CreateRequest{Plan: tagDefinitionTestPlan(t, plan)}, resp)
+
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "not listed")
+	assert.False(t, resp.State.Raw.IsNull(), "the definition exists, so the state is kept for Terraform to taint")
+}
+
+func TestTagDefinitionDifference(t *testing.T) {
+	t.Parallel()
+	want := tagDefinitionModel{Name: types.StringValue("n"), Active: types.BoolValue(false)}
+	id := uuid.New()
+	assert.Equal(t, "", tagDefinitionDifference(tagDefinitionTestTag(id, "n", false), want))
+	assert.Contains(t, tagDefinitionDifference(nil, want), "not listed")
+	assert.Contains(t, tagDefinitionDifference(tagDefinitionTestTag(id, "old", false), want), `name is "old"`)
+	assert.Contains(t, tagDefinitionDifference(tagDefinitionTestTag(id, "n", true), want), "active is true, want false")
+	assert.Contains(t, tagDefinitionDifference(&adocore.WebApiTagDefinition{Id: &id}, want), "<unset>")
 }

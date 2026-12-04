@@ -27,6 +27,8 @@ var (
 // ProxyResource is the terraform-plugin-framework implementation of betterado_proxy.
 type ProxyResource struct {
 	client *client.AggregatedClient
+	// settleCfg overrides defaultWriteSettle; the zero value means the default.
+	settleCfg writeSettleConfig
 }
 
 // NewProxyResource returns a new resource.Resource.
@@ -191,6 +193,46 @@ func (r *ProxyResource) write(ctx context.Context, plan proxyModel) (*proxyModel
 	return &state, nil
 }
 
+func (r *ProxyResource) settleConfig() writeSettleConfig {
+	if r.settleCfg.timeout > 0 {
+		return r.settleCfg
+	}
+	return defaultWriteSettle
+}
+
+// settle waits until the proxy list shows the registration as written, so that the
+// refresh that follows the apply does not see it as it was before the write.
+func (r *ProxyResource) settle(ctx context.Context, want proxyModel) error {
+	return settleAfterWrite(ctx, "the proxy list", r.settleConfig(), func(ctx context.Context) (string, error) {
+		found, err := findProxyByURL(ctx, r.client, want.URL.ValueString())
+		if err != nil {
+			return "", err
+		}
+		return proxyDifference(found, want), nil
+	})
+}
+
+// proxyDifference says how the listed proxy differs from the written one; it is empty when they agree.
+func proxyDifference(listed *adocore.Proxy, want proxyModel) string {
+	if listed == nil {
+		return "the proxy is not listed"
+	}
+	got := flattenProxy(*listed)
+	switch {
+	case proxyStringOrEmpty(got.FriendlyName).ValueString() != want.FriendlyName.ValueString():
+		return "friendly_name differs"
+	case proxyStringOrEmpty(got.Description).ValueString() != want.Description.ValueString():
+		return "description differs"
+	case proxyStringOrEmpty(got.Site).ValueString() != want.Site.ValueString():
+		return "site differs"
+	case proxyBoolOrFalse(got.SiteDefault).ValueBool() != want.SiteDefault.ValueBool():
+		return "site_default differs"
+	case proxyBoolOrFalse(got.GlobalDefault).ValueBool() != want.GlobalDefault.ValueBool():
+		return "global_default differs"
+	}
+	return ""
+}
+
 func (r *ProxyResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan proxyModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -203,6 +245,10 @@ func (r *ProxyResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	if err := r.settle(ctx, *state); err != nil {
+		// The proxy is registered: the state stays, so that it is tainted rather than orphaned.
+		resp.Diagnostics.AddError("creating proxy", err.Error())
+	}
 }
 
 func (r *ProxyResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -242,6 +288,9 @@ func (r *ProxyResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
+	if err := r.settle(ctx, *state); err != nil {
+		resp.Diagnostics.AddError("updating proxy", err.Error())
+	}
 }
 
 func (r *ProxyResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

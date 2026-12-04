@@ -35,6 +35,8 @@ var (
 // betterado_tag_definition: a tag definition of the Tagging service, scoped to a project.
 type TagDefinitionResource struct {
 	client *client.AggregatedClient
+	// settleCfg overrides defaultWriteSettle; the zero value means the default.
+	settleCfg writeSettleConfig
 }
 
 // NewTagDefinitionResource returns a new resource.Resource.
@@ -167,6 +169,10 @@ func (r *TagDefinitionResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	if err := r.settle(ctx, scope, state); err != nil {
+		// The definition exists: the state stays, so that it is tainted rather than orphaned.
+		resp.Diagnostics.AddError("creating tag definition", err.Error())
+	}
 }
 
 func (r *TagDefinitionResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -229,6 +235,45 @@ func (r *TagDefinitionResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	if err := r.settle(ctx, scope, state); err != nil {
+		resp.Diagnostics.AddError("updating tag definition", err.Error())
+	}
+}
+
+func (r *TagDefinitionResource) settleConfig() writeSettleConfig {
+	if r.settleCfg.timeout > 0 {
+		return r.settleCfg
+	}
+	return defaultWriteSettle
+}
+
+// settle waits until the scope's tag list shows the definition as written.
+func (r *TagDefinitionResource) settle(ctx context.Context, scope uuid.UUID, want tagDefinitionModel) error {
+	tagID, err := uuid.Parse(want.ID.ValueString())
+	if err != nil {
+		return err
+	}
+	return settleAfterWrite(ctx, "the tag definition list", r.settleConfig(), func(ctx context.Context) (string, error) {
+		listed, err := listedTagDefinition(ctx, r.client.TaggingClient, scope, tagID)
+		if err != nil {
+			return "", err
+		}
+		return tagDefinitionDifference(listed, want), nil
+	})
+}
+
+// tagDefinitionDifference says how the listed definition differs from the written one;
+// it is empty when they agree.
+func tagDefinitionDifference(listed *adocore.WebApiTagDefinition, want tagDefinitionModel) string {
+	switch {
+	case listed == nil:
+		return "the definition is not listed"
+	case listed.Name == nil || *listed.Name != want.Name.ValueString():
+		return fmt.Sprintf("name is %q, want %q", tagDefinitionStringOrNil(listed.Name), want.Name.ValueString())
+	case listed.Active == nil || *listed.Active != want.Active.ValueBool():
+		return fmt.Sprintf("active is %t, want %t", listed.Active != nil && *listed.Active, want.Active.ValueBool())
+	}
+	return ""
 }
 
 func (r *TagDefinitionResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -270,14 +315,9 @@ func (r *TagDefinitionResource) ImportState(ctx context.Context, req resource.Im
 // calls. A definition the list does not show is looked up by id before it is
 // called gone, in case the list itself is the lagging side.
 func findTagDefinition(ctx context.Context, c tagging.Client, scope, tagID uuid.UUID) (*adocore.WebApiTagDefinition, error) {
-	tags, err := c.ListTags(ctx, scope, true)
-	if err != nil {
-		return nil, fmt.Errorf("listing tag definitions: %w", err)
-	}
-	for i := range tags {
-		if tags[i].Id != nil && *tags[i].Id == tagID {
-			return &tags[i], nil
-		}
+	listed, err := listedTagDefinition(ctx, c, scope, tagID)
+	if err != nil || listed != nil {
+		return listed, err
 	}
 	tag, err := c.GetTag(ctx, scope, tagID)
 	if err != nil {
@@ -287,6 +327,21 @@ func findTagDefinition(ctx context.Context, c tagging.Client, scope, tagID uuid.
 		return nil, err
 	}
 	return tag, nil
+}
+
+// listedTagDefinition returns the definition as the scope's tag list shows it, or nil
+// when the list does not show it.
+func listedTagDefinition(ctx context.Context, c tagging.Client, scope, tagID uuid.UUID) (*adocore.WebApiTagDefinition, error) {
+	tags, err := c.ListTags(ctx, scope, true)
+	if err != nil {
+		return nil, fmt.Errorf("listing tag definitions: %w", err)
+	}
+	for i := range tags {
+		if tags[i].Id != nil && *tags[i].Id == tagID {
+			return &tags[i], nil
+		}
+	}
+	return nil, nil
 }
 
 func parseTagDefinitionIDs(projectID, tagID string) (uuid.UUID, uuid.UUID, error) {
@@ -299,4 +354,11 @@ func parseTagDefinitionIDs(projectID, tagID string) (uuid.UUID, uuid.UUID, error
 		return uuid.Nil, uuid.Nil, fmt.Errorf("parsing tag definition id %q: %w", tagID, err)
 	}
 	return scope, tag, nil
+}
+
+func tagDefinitionStringOrNil(s *string) string {
+	if s == nil {
+		return "<unset>"
+	}
+	return *s
 }
