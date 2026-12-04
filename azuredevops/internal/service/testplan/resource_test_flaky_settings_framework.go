@@ -259,6 +259,8 @@ func (r *TestFlakySettingsResource) restore(ctx context.Context, projectID strin
 		diags.AddError("decoding the original flaky test settings", err.Error())
 		return diags
 	}
+	// A value the project did not report is put back as an explicit null.
+	original.ClearIsFlakyBugCreated = original.IsFlakyBugCreated == nil
 	if _, err := r.write(ctx, projectID, &original); err != nil && !utils.ResponseWasNotFound(err) {
 		diags.AddError("restoring the original flaky test settings", err.Error())
 	}

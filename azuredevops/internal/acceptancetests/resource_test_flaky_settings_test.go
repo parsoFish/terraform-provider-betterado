@@ -52,7 +52,8 @@ func TestAccTestFlakySettings_basic(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: hclTestFlakySettings(`flaky_in_summary_report = false
-  manual_mark_unmark_flaky = true`),
+  manual_mark_unmark_flaky = true
+  is_flaky_bug_created     = true`),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "flaky_in_summary_report", "false"),
 					resource.TestCheckResourceAttr(tfNode, "manual_mark_unmark_flaky", "true"),
@@ -68,12 +69,15 @@ func TestAccTestFlakySettings_basic(t *testing.T) {
 			},
 			{
 				Config: hclTestFlakySettings(`flaky_in_summary_report = false
-  manual_mark_unmark_flaky = true`),
+  manual_mark_unmark_flaky = true
+  is_flaky_bug_created     = true`),
 				PlanOnly: true, ExpectNonEmptyPlan: false,
 			},
 			{
 				Config: hclTestFlakySettings(`flaky_in_summary_report = true
-  manual_mark_unmark_flaky = false`),
+  manual_mark_unmark_flaky = false
+  is_flaky_bug_created     = false
+  flaky_detection_type     = "custom"`),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "flaky_in_summary_report", "true"),
 					resource.TestCheckResourceAttr(tfNode, "manual_mark_unmark_flaky", "false"),
@@ -82,7 +86,9 @@ func TestAccTestFlakySettings_basic(t *testing.T) {
 			},
 			{
 				Config: hclTestFlakySettings(`flaky_in_summary_report = true
-  manual_mark_unmark_flaky = false`),
+  manual_mark_unmark_flaky = false
+  is_flaky_bug_created     = false
+  flaky_detection_type     = "custom"`),
 				PlanOnly: true, ExpectNonEmptyPlan: false,
 			},
 			{ResourceName: tfNode, ImportState: true, ImportStateVerify: true},
@@ -130,7 +136,9 @@ func testFlakySettingsAccCheckRestored(original **testflakysettings.FlakySetting
 				}
 				if want := *original; want == nil || *got.FlakyInSummaryReport != *want.FlakyInSummaryReport ||
 					*got.ManualMarkUnmarkFlaky != *want.ManualMarkUnmarkFlaky ||
-					*got.FlakyDetection.FlakyDetectionType != *want.FlakyDetection.FlakyDetectionType {
+					*got.FlakyDetection.FlakyDetectionType != *want.FlakyDetection.FlakyDetectionType ||
+					(got.IsFlakyBugCreated == nil) != (want.IsFlakyBugCreated == nil) ||
+					(got.IsFlakyBugCreated != nil && *got.IsFlakyBugCreated != *want.IsFlakyBugCreated) {
 					return fmt.Errorf("the settings were not restored: want %+v, the service holds %+v", want, got)
 				}
 				return nil

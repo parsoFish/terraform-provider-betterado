@@ -178,6 +178,9 @@ func testFlakySettingsUnapplied(sent, got *testflakysettings.FlakySettings) []st
 	if sent.IsFlakyBugCreated != nil && !testFlakySettingsEqual(sent.IsFlakyBugCreated, got.IsFlakyBugCreated) {
 		pending = append(pending, "is_flaky_bug_created")
 	}
+	if sent.ClearIsFlakyBugCreated && sent.IsFlakyBugCreated == nil && got.IsFlakyBugCreated != nil {
+		pending = append(pending, "is_flaky_bug_created")
+	}
 	if sent.ManualMarkUnmarkFlaky != nil && !testFlakySettingsEqual(sent.ManualMarkUnmarkFlaky, got.ManualMarkUnmarkFlaky) {
 		pending = append(pending, "manual_mark_unmark_flaky")
 	}
