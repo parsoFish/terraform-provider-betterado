@@ -41,6 +41,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/commercereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
@@ -51,6 +52,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/groupentitlementmembers"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/licensingreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -113,6 +116,9 @@ type AggregatedClient struct {
 	TestClient                    test.Client
 	TestPlanClient                testplan.Client
 	MemberEntitleManagementClient memberentitlementmanagement.Client
+	GroupEntitlementMembersClient groupentitlementmembers.Client
+	LicensingReadsClient          licensingreads.Client
+	CommerceReadsClient           commercereads.Client
 	NotificationClient            notification.Client
 	FeatureAvailabilityClient     featureavailability.Client
 	FeatureManagementClient       featuremanagement.Client
@@ -290,6 +296,24 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	groupEntitlementMembersClient, err := groupentitlementmembers.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): groupentitlementmembers.NewClient failed.")
+		return nil, err
+	}
+
+	licensingReadsClient, err := licensingreads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): licensingreads.NewClient failed.")
+		return nil, err
+	}
+
+	commerceReadsClient, err := commercereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): commercereads.NewClient failed.")
+		return nil, err
+	}
+
 	notificationClient := notification.NewClient(ctx, connection)
 
 	policyClient, err := policy.NewClient(ctx, connection)
@@ -438,6 +462,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestClient:                    testClient,
 		TestPlanClient:                testplanClient,
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
+		GroupEntitlementMembersClient: groupEntitlementMembersClient,
+		LicensingReadsClient:          licensingReadsClient,
+		CommerceReadsClient:           commerceReadsClient,
 		NotificationClient:            notificationClient,
 		FeatureAvailabilityClient:     featureavailabilityClient,
 		FeatureManagementClient:       featuremanagementClient,
