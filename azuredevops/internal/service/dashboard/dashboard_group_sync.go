@@ -27,7 +27,7 @@ func dashboardGroupAwait(
 	interval, timeout time.Duration,
 ) (*azdodashboard.DashboardGroup, error) {
 	deadline := time.Now().Add(timeout)
-	lacking := "the group was not found"
+	var lacking string
 	for {
 		group, err := read(ctx)
 		switch {
