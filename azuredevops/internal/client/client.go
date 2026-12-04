@@ -36,6 +36,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tfvc"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -139,6 +140,7 @@ type AggregatedClient struct {
 	PoolMetadataClient            poolmetadata.Client
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
+	TfvcClient                    tfvc.Client
 	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
 	OAuthConfigurationClient      oauthconfiguration.Client
@@ -401,6 +403,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
 	taggingClient := tagging.NewClient(ctx, connection)
+	// The TFVC area is not in every organisation's resource-area list, so the client is addressed by URL
+	// and the location is looked up on its first call, as the accounts client does.
+	tfvcClient := &tfvc.ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 	packagePromotionClient := packagepromotion.NewClient(connection)
 
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
@@ -463,6 +468,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
+		TfvcClient:                    tfvcClient,
 		PackagePromotionClient:        packagePromotionClient,
 		WitProcessFieldClient:         witProcessFieldClient,
 		CargoClient:                   cargoClient,
