@@ -1,8 +1,10 @@
+//go:build (all || resource_serviceendpoint_kubernetes) && !exclude_resource_serviceendpoint_kubernetes
+
 package acceptancetests
 
 import (
 	"fmt"
-	"os"
+	"regexp"
 	"testing"
 
 	"github.com/google/uuid"
@@ -10,264 +12,405 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
+const (
+	svcEpKubernetesType = "betterado_serviceendpoint_kubernetes"
+	svcEpKubernetesNode = svcEpKubernetesType + ".test"
+	svcEpKubernetesByID = "data." + svcEpKubernetesType + ".by_id"
+	svcEpKubernetesByNm = "data." + svcEpKubernetesType + ".by_name"
+)
+
+// TestAccServiceEndpointKubernetes_azureSubscription needs no cluster: the
+// service stores an endpoint with a manual service principal without calling
+// Azure. It covers the service principal and namespace flags, an update, the
+// data source and import.
 func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
-	if os.Getenv("KUBE_ARM_SUBSCRIPTION_ID") == "" || os.Getenv("KUBE_ARM_SUBSCRIPTION_NAME") == "" ||
-		os.Getenv("KUBE_ARM_TENANT_ID") == "" || os.Getenv("KUBE_ARM_RESOURCE_GROUP") == "" ||
-		os.Getenv("KUBE_ARM_KUBE_NAMESPACE") == "" || os.Getenv("KUBE_ARM_KUBE_CLUSTER_NAME") == "" ||
-		os.Getenv("KUBE_ARM_KUBE_API_URL") == "" {
-		t.Skip("Skipping tests due to missing Kubernetes Resource")
-	}
+	name := testutils.GenerateResourceName()
+	updatedName := name + "-upd"
 
-	projectName := testutils.GenerateResourceName()
-	serviceEndpointNameFirst := testutils.GenerateResourceName()
-	serviceEndpointNameSecond := testutils.GenerateResourceName()
+	first := hclSvcEpKubernetesAzure(name, "first", "default", false)
+	second := hclSvcEpKubernetesAzure(updatedName, "second", "other", true) + hclSvcEpKubernetesDataSources()
 
-	tfSvcEpNode := "betterado_serviceendpoint_kubernetes.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, &[]string{
-				"KUBE_ARM_SUBSCRIPTION_ID",
-				"KUBE_ARM_SUBSCRIPTION_NAME",
-				"KUBE_ARM_TENANT_ID",
-				"KUBE_ARM_RESOURCE_GROUP",
-				"KUBE_ARM_KUBE_API_URL",
-				"KUBE_ARM_KUBE_NAMESPACE",
-				"KUBE_ARM_KUBE_CLUSTER_NAME",
-			})
-		},
+		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkSvcEndpointKubernetesDestroyed,
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpKubernetesType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclServiceEndpointKubernetesAzureSubscriptionResource(projectName, serviceEndpointNameFirst),
+				Config: first,
 				Check: resource.ComposeTestCheckFunc(
-					checkSvcEndpointKubernetesExists(serviceEndpointNameFirst),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "azure_subscription.#"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization_type", "AzureSubscription"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointNameFirst),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", name),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "authorization_type", "AzureSubscription"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "apiserver_url", "https://first.aks.example.com"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "authorization.scheme", "Kubernetes"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.#", "1"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.cluster_name", "first-cluster"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.namespace", "default"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000a"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_creation_method", "Manual"),
+					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
+						"data:authorizationType":     "AzureSubscription",
+						"data:namespace":             "default",
+						"data:clusterAdmin":          "false",
+						"data:azureSubscriptionId":   "00000000-0000-0000-0000-0000000000b1",
+						"param:spnId":                "00000000-0000-0000-0000-00000000000a",
+						"param:spnCreationMethod":    "Manual",
+						"param:azureTenantId":        "00000000-0000-0000-0000-0000000000c1",
+						"data:clusterId":             "/subscriptions/00000000-0000-0000-0000-0000000000b1/resourcegroups/first-rg/providers/Microsoft.ContainerService/managedClusters/first-cluster",
+						"data:azureSubscriptionName": "first subscription",
+						"param:azureEnvironment":     "AzureCloud",
+					}),
+					captureSvcEpEvidence("acceptance-resource-serviceendpoint-kubernetes", svcEpKubernetesNode),
 				),
-			}, {
-				Config: hclServiceEndpointKubernetesAzureSubscriptionResource(projectName, serviceEndpointNameSecond),
+			},
+			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: second,
 				Check: resource.ComposeTestCheckFunc(
-					checkSvcEndpointKubernetesExists(serviceEndpointNameSecond),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "azure_subscription.#"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization_type", "AzureSubscription"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointNameSecond),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", updatedName),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.namespace", "other"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.cluster_admin", "true"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000b"),
+					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
+						"data:namespace":    "other",
+						"data:clusterAdmin": "true",
+						"param:spnId":       "00000000-0000-0000-0000-00000000000b",
+					}),
+					resource.TestCheckResourceAttrPair(svcEpKubernetesByID, "service_endpoint_id", svcEpKubernetesNode, "id"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization_type", "AzureSubscription"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "apiserver_url", "https://second.aks.example.com"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.namespace", "other"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.cluster_name", "second-cluster"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000b"),
+					resource.TestCheckResourceAttrPair(svcEpKubernetesByNm, "service_endpoint_id", svcEpKubernetesNode, "id"),
 				),
+			},
+			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:            svcEpKubernetesNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(svcEpKubernetesNode),
+				ImportStateVerifyIgnore: []string{"azure_subscription.0.spn_key"},
+			},
+			{
+				ResourceName:            svcEpKubernetesNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportIDByProjectName(svcEpKubernetesNode),
+				ImportStateVerifyIgnore: []string{"azure_subscription.0.spn_key"},
 			},
 		},
 	})
 }
 
 func TestAccServiceEndpointKubernetes_serviceAccount(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-	serviceEndpointNameFirst := testutils.GenerateResourceName()
-	serviceEndpointNameSecond := testutils.GenerateResourceName()
+	name := testutils.GenerateResourceName()
+	updatedName := name + "-upd"
 
-	tfSvcEpNode := "betterado_serviceendpoint_kubernetes.test"
+	first := hclSvcEpKubernetesServiceAccount(name, "first", true, true)
+	second := hclSvcEpKubernetesServiceAccount(updatedName, "second", false, false) + hclSvcEpKubernetesDataSources()
+
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkSvcEndpointKubernetesDestroyed,
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpKubernetesType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclServiceEndpointKubernetesServiceAccount(projectName, serviceEndpointNameFirst),
+				Config: first,
 				Check: resource.ComposeTestCheckFunc(
-					checkSvcEndpointKubernetesExists(serviceEndpointNameFirst),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "service_account.#"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "service_account.0.accept_untrusted_certs"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization_type", "ServiceAccount"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointNameFirst),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", name),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "authorization_type", "ServiceAccount"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "authorization.scheme", "Token"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_account.#", "1"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_account.0.accept_untrusted_certs", "true"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_account.0.is_created_from_secret_yaml", "true"),
+					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
+						"data:authorizationType":        "ServiceAccount",
+						"data:acceptUntrustedCerts":     "true",
+						"param:isCreatedFromSecretYaml": "true",
+					}),
+					captureSvcEpEvidence("acceptance-resource-serviceendpoint-kubernetes-serviceaccount", svcEpKubernetesNode),
 				),
-			}, {
-				Config: hclServiceEndpointKubernetesServiceAccount(projectName, serviceEndpointNameSecond),
+			},
+			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: second,
 				Check: resource.ComposeTestCheckFunc(
-					checkSvcEndpointKubernetesExists(serviceEndpointNameSecond),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "service_account.#"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization_type", "ServiceAccount"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointNameSecond),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", updatedName),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_account.0.accept_untrusted_certs", "false"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_account.0.is_created_from_secret_yaml", "false"),
+					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
+						"data:acceptUntrustedCerts":     "false",
+						"param:isCreatedFromSecretYaml": "false",
+					}),
+					resource.TestCheckResourceAttrPair(svcEpKubernetesByID, "service_endpoint_id", svcEpKubernetesNode, "id"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization_type", "ServiceAccount"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization.scheme", "Token"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "service_account.0.accept_untrusted_certs", "false"),
+					resource.TestCheckResourceAttrPair(svcEpKubernetesByNm, "service_endpoint_id", svcEpKubernetesNode, "id"),
 				),
+			},
+			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:            svcEpKubernetesNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(svcEpKubernetesNode),
+				ImportStateVerifyIgnore: []string{"service_account.0.token", "service_account.0.ca_cert"},
 			},
 		},
 	})
 }
 
 func TestAccServiceEndpointKubernetes_kubeConfig(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-	serviceEndpointNameFirst := testutils.GenerateResourceName()
-	serviceEndpointNameSecond := testutils.GenerateResourceName()
+	name := testutils.GenerateResourceName()
+	updatedName := name + "-upd"
 
-	tfSvcEpNode := "betterado_serviceendpoint_kubernetes.test"
+	first := hclSvcEpKubernetesKubeConfig(name, "dev-frontend", true)
+	second := hclSvcEpKubernetesKubeConfig(updatedName, "dev-backend", false) + hclSvcEpKubernetesDataSources()
+
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkSvcEndpointKubernetesDestroyed,
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpKubernetesType),
 		Steps: []resource.TestStep{
 			{
-				Config: hclServiceEndpointKubernetesKubeConfig(projectName, serviceEndpointNameFirst),
+				Config: first,
 				Check: resource.ComposeTestCheckFunc(
-					checkSvcEndpointKubernetesExists(serviceEndpointNameFirst),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "kubeconfig.#"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization_type", "Kubeconfig"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointNameFirst),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", name),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "authorization_type", "Kubeconfig"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "authorization.scheme", "Kubernetes"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "kubeconfig.#", "1"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "kubeconfig.0.cluster_context", "dev-frontend"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "kubeconfig.0.accept_untrusted_certs", "true"),
+					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
+						"data:authorizationType":    "Kubeconfig",
+						"data:acceptUntrustedCerts": "true",
+						"param:clusterContext":      "dev-frontend",
+					}),
 				),
-			}, {
-				Config: hclServiceEndpointKubernetesKubeConfig(projectName, serviceEndpointNameSecond),
+			},
+			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: second,
 				Check: resource.ComposeTestCheckFunc(
-					checkSvcEndpointKubernetesExists(serviceEndpointNameSecond),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
-					resource.TestCheckResourceAttrSet(tfSvcEpNode, "kubeconfig.#"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization_type", "Kubeconfig"),
-					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointNameSecond),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", updatedName),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "kubeconfig.0.cluster_context", "dev-backend"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "kubeconfig.0.accept_untrusted_certs", "false"),
+					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
+						"data:acceptUntrustedCerts": "false",
+						"param:clusterContext":      "dev-backend",
+					}),
+					resource.TestCheckResourceAttrPair(svcEpKubernetesByID, "service_endpoint_id", svcEpKubernetesNode, "id"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization_type", "Kubeconfig"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "kubeconfig.0.cluster_context", "dev-backend"),
+					resource.TestCheckResourceAttrPair(svcEpKubernetesByNm, "service_endpoint_id", svcEpKubernetesNode, "id"),
 				),
+			},
+			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:            svcEpKubernetesNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(svcEpKubernetesNode),
+				ImportStateVerifyIgnore: []string{"kubeconfig.0.kube_config"},
 			},
 		},
 	})
 }
 
-func checkSvcEndpointKubernetesExists(expectedName string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		serviceEndpointDef, ok := s.RootModule().Resources["betterado_serviceendpoint_kubernetes.test"]
-		if !ok {
-			return fmt.Errorf("Did not find a service endpoint in the TF state")
-		}
+// TestAccServiceEndpointKubernetes_authorizationTypeValidation checks that a
+// typo in authorization_type and a block that does not match it fail at plan.
+func TestAccServiceEndpointKubernetes_authorizationTypeValidation(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpKubernetesType),
+		Steps: []resource.TestStep{
+			{
+				Config:      hclSvcEpKubernetesMismatch(name, "Kubeconfig"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)Block does not match authorization_type|Missing or repeated block`),
+			},
+			{
+				Config:      hclSvcEpKubernetesMismatch(name, "Token"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)must be one of`),
+			},
+		},
+	})
+}
 
-		serviceEndpoint, err := getServiceEndpointKubernetesFromResource(serviceEndpointDef)
+// checkSvcEpKubernetesAPI reads the endpoint from the API and asserts the
+// listed values. Keys are "data:<key>" (endpoint data), "param:<key>"
+// (authorization parameter).
+func checkSvcEpKubernetesAPI(tfNode string, want map[string]string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		id, err := uuid.Parse(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("invalid service endpoint ID %q: %w", res.Primary.ID, err)
+		}
+		clients, err := getDirectClient()
 		if err != nil {
 			return err
 		}
-
-		if *serviceEndpoint.Name != expectedName {
-			return fmt.Errorf("Service Endpoint has Name=%s, but expected Name=%s", *serviceEndpoint.Name, expectedName)
+		projectID := res.Primary.Attributes["project_id"]
+		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
+			serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &projectID})
+		if err != nil {
+			return fmt.Errorf("reading service endpoint %s: %w", id, err)
 		}
-
+		if ep == nil || ep.Type == nil || *ep.Type != "kubernetes" {
+			return fmt.Errorf("service endpoint %s is not a kubernetes endpoint", id)
+		}
+		for key, expected := range want {
+			var got string
+			var found bool
+			switch {
+			case len(key) > 5 && key[:5] == "data:":
+				if ep.Data != nil {
+					got, found = (*ep.Data)[key[5:]]
+				}
+			case len(key) > 6 && key[:6] == "param:":
+				if ep.Authorization != nil && ep.Authorization.Parameters != nil {
+					got, found = (*ep.Authorization.Parameters)[key[6:]]
+				}
+			default:
+				return fmt.Errorf("unknown check key %q", key)
+			}
+			if !found || got != expected {
+				return fmt.Errorf("service endpoint %s: %s = %q (present %v), want %q", id, key, got, found, expected)
+			}
+		}
 		return nil
 	}
 }
 
-func checkSvcEndpointKubernetesDestroyed(s *terraform.State) error {
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_serviceendpoint_kubernetes" {
-			continue
-		}
-
-		if _, err := getServiceEndpointKubernetesFromResource(res); err == nil {
-			return fmt.Errorf("Unexpectedly found a service endpoint that should be deleted")
-		}
-	}
-
-	return nil
-}
-
-func getServiceEndpointKubernetesFromResource(resource *terraform.ResourceState) (*serviceendpoint.ServiceEndpoint, error) {
-	serviceEndpointDefID, err := uuid.Parse(resource.Primary.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	projectID := resource.Primary.Attributes["project_id"]
-	clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
-	return clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
-		Project:    &projectID,
-		EndpointId: &serviceEndpointDefID,
-	})
-}
-
-func hclServiceEndpointKubernetesAzureSubscriptionResource(projectName, serviceEndpointName string) string {
+func hclSvcEpKubernetesProject() string {
 	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
+data "betterado_project" "test" {
+  name = %q
+}
+`, SharedFixtureProjectName)
 }
 
+func hclSvcEpKubernetesAzure(name, prefix, namespace string, clusterAdmin bool) string {
+	spnID := "00000000-0000-0000-0000-00000000000a"
+	if prefix == "second" {
+		spnID = "00000000-0000-0000-0000-00000000000b"
+	}
+	return hclSvcEpKubernetesProject() + fmt.Sprintf(`
 resource "betterado_serviceendpoint_kubernetes" "test" {
-  project_id            = betterado_project.test.id
-  service_endpoint_name = "%s"
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[1]q
+  apiserver_url         = "https://%[2]s.aks.example.com"
   authorization_type    = "AzureSubscription"
-  apiserver_url         = "%s"
+
   azure_subscription {
-    subscription_id   = "%s"
-    subscription_name = "%s"
-    tenant_id         = "%s"
-    resourcegroup_id  = "%s"
-    namespace         = "%s"
-    cluster_name      = "%s"
+    subscription_id     = "00000000-0000-0000-0000-0000000000b1"
+    subscription_name   = "%[2]s subscription"
+    tenant_id           = "00000000-0000-0000-0000-0000000000c1"
+    resourcegroup_id    = "%[2]s-rg"
+    cluster_name        = "%[2]s-cluster"
+    namespace           = %[3]q
+    cluster_admin       = %[4]t
+    spn_id              = %[5]q
+    spn_key             = "not-a-real-key"
+    spn_creation_method = "Manual"
   }
 }
-`, projectName, serviceEndpointName,
-		os.Getenv("KUBE_ARM_KUBE_API_URL"),
-		os.Getenv("KUBE_ARM_SUBSCRIPTION_ID"),
-		os.Getenv("KUBE_ARM_SUBSCRIPTION_NAME"),
-		os.Getenv("KUBE_ARM_TENANT_ID"),
-		os.Getenv("KUBE_ARM_RESOURCE_GROUP"),
-		os.Getenv("KUBE_ARM_KUBE_NAMESPACE"),
-		os.Getenv("KUBE_ARM_KUBE_CLUSTER_NAME"))
+`, name, prefix, namespace, clusterAdmin, spnID)
 }
 
-func hclServiceEndpointKubernetesServiceAccount(projectName, serviceEndpointName string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
-}
-
+func hclSvcEpKubernetesServiceAccount(name, prefix string, acceptUntrusted, fromSecretYaml bool) string {
+	return hclSvcEpKubernetesProject() + fmt.Sprintf(`
 resource "betterado_serviceendpoint_kubernetes" "test" {
-  project_id            = betterado_project.test.id
-  service_endpoint_name = "%s"
-  apiserver_url         = "https://sample-kubernetes-cluster.hcp.westeurope.azmk8s.io"
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[1]q
+  apiserver_url         = "https://%[2]s.cluster.example.com"
   authorization_type    = "ServiceAccount"
+
   service_account {
-    accept_untrusted_certs = false
-    token                  = "kubernetes_TEST_api_token"
-    ca_cert                = "kubernetes_TEST_ca_cert"
+    accept_untrusted_certs      = %[3]t
+    is_created_from_secret_yaml = %[4]t
+    token                       = "%[2]s-not-a-real-token"
+    ca_cert                     = "%[2]s-not-a-real-cert"
   }
 }
-`, projectName, serviceEndpointName)
+`, name, prefix, acceptUntrusted, fromSecretYaml)
 }
 
-func hclServiceEndpointKubernetesKubeConfig(projectName, serviceEndpointName string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
-}
-
+func hclSvcEpKubernetesKubeConfig(name, clusterContext string, acceptUntrusted bool) string {
+	return hclSvcEpKubernetesProject() + fmt.Sprintf(`
 resource "betterado_serviceendpoint_kubernetes" "test" {
-  project_id            = betterado_project.test.id
-  service_endpoint_name = "%s"
-  apiserver_url         = "https://sample-kubernetes-cluster.hcp.westeurope.azmk8s.io"
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[1]q
+  apiserver_url         = "https://sample-kubernetes-cluster.example.com"
   authorization_type    = "Kubeconfig"
+
   kubeconfig {
-    accept_untrusted_certs = true
-    cluster_context        = "dev-frontend"
-    kube_config            = <<EOT
-								apiVersion: v1
-								clusters:
-								- cluster:
-									certificate-authority: fake-ca-file
-									server: https://1.2.3.4
-								name: development
-								contexts:
-								- context:
-									cluster: development
-									namespace: frontend
-									user: developer
-								name: dev-frontend
-								current-context: dev-frontend
-								kind: Config
-								preferences: {}
-								users:
-								- name: developer
-								user:
-									client-certificate: fake-cert-file
-									client-key: fake-key-file
-								EOT
+    accept_untrusted_certs = %[3]t
+    cluster_context        = %[2]q
+    kube_config            = <<-EOT
+      apiVersion: v1
+      clusters:
+      - cluster:
+          certificate-authority: fake-ca-file
+          server: https://1.2.3.4
+        name: development
+      contexts:
+      - context:
+          cluster: development
+          namespace: frontend
+          user: developer
+        name: %[2]s
+      current-context: %[2]s
+      kind: Config
+      preferences: {}
+      users:
+      - name: developer
+        user:
+          client-certificate: fake-cert-file
+          client-key: fake-key-file
+    EOT
   }
 }
-`, projectName, serviceEndpointName)
+`, name, clusterContext, acceptUntrusted)
+}
+
+func hclSvcEpKubernetesMismatch(name, authType string) string {
+	return hclSvcEpKubernetesProject() + fmt.Sprintf(`
+resource "betterado_serviceendpoint_kubernetes" "test" {
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[1]q
+  apiserver_url         = "https://sample-kubernetes-cluster.example.com"
+  authorization_type    = %[2]q
+
+  service_account {
+    token   = "not-a-real-token"
+    ca_cert = "not-a-real-cert"
+  }
+}
+`, name, authType)
+}
+
+func hclSvcEpKubernetesDataSources() string {
+	return `
+data "betterado_serviceendpoint_kubernetes" "by_id" {
+  project_id          = betterado_serviceendpoint_kubernetes.test.project_id
+  service_endpoint_id = betterado_serviceendpoint_kubernetes.test.id
+}
+
+data "betterado_serviceendpoint_kubernetes" "by_name" {
+  project_id            = data.betterado_project.test.name
+  service_endpoint_name = betterado_serviceendpoint_kubernetes.test.service_endpoint_name
+}
+`
 }
