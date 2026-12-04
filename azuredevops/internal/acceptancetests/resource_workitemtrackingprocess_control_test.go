@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -78,8 +79,16 @@ func TestAccWorkitemtrackingprocessControl_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "read_only", "false"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "order"),
+					resource.TestCheckResourceAttr(tfNode, "inherited", "false"),
+					resource.TestCheckResourceAttr(tfNode, "overridden", "false"),
+					resource.TestCheckResourceAttr(tfNode, "control_type", "FieldControl"),
 					captureControlEvidence(tfNode),
 				),
+			},
+			{
+				Config:             basicControl(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -137,6 +146,11 @@ func TestAccWorkitemtrackingprocessControl_Update(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "overridden", "false"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 				),
+			},
+			{
+				Config:             updatedControl(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -246,7 +260,14 @@ func TestAccWorkitemtrackingprocessControl_Contribution(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "contribution.0.inputs.FieldName", "System.Tags"),
 					resource.TestCheckResourceAttr(tfNode, "contribution.0.inputs.Values", "Option1;Option2;Option3"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					// Every input the service holds is in state, whatever its JSON type.
+					controlContributionInputsMatchAPI(tfNode),
 				),
+			},
+			{
+				Config:             contributionControl(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -269,6 +290,12 @@ resource "betterado_workitemtrackingprocess_group" "test" {
   page_id                       = betterado_workitemtrackingprocess_workitemtype.test.pages[0].id
   section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
   label                         = "Test Group"
+
+  # The group resource reports a diff once a control resource has added a control to it;
+  # the group is a fixture here, not the subject.
+  lifecycle {
+    ignore_changes = [control]
+  }
 }
 
 resource "betterado_workitemtrackingprocess_control" "test" {
@@ -292,6 +319,12 @@ resource "betterado_workitemtrackingprocess_group" "test" {
   page_id                       = betterado_workitemtrackingprocess_workitemtype.test.pages[0].id
   section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
   label                         = "Test Group"
+
+  # The group resource reports a diff once a control resource has added a control to it;
+  # the group is a fixture here, not the subject.
+  lifecycle {
+    ignore_changes = [control]
+  }
 }
 
 resource "betterado_workitemtrackingprocess_control" "test" {
@@ -320,6 +353,12 @@ resource "betterado_workitemtrackingprocess_group" "test" {
   page_id                       = betterado_workitemtrackingprocess_workitemtype.test.pages[0].id
   section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
   label                         = "Test Group"
+
+  # The group resource reports a diff once a control resource has added a control to it;
+  # the group is a fixture here, not the subject.
+  lifecycle {
+    ignore_changes = [control]
+  }
 }
 
 resource "betterado_workitemtrackingprocess_group" "test2" {
@@ -328,6 +367,12 @@ resource "betterado_workitemtrackingprocess_group" "test2" {
   page_id                       = betterado_workitemtrackingprocess_workitemtype.test.pages[0].id
   section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
   label                         = "Test Group 2"
+
+  # The group resource reports a diff once a control resource has added a control to it;
+  # the group is a fixture here, not the subject.
+  lifecycle {
+    ignore_changes = [control]
+  }
 }
 
 resource "betterado_workitemtrackingprocess_control" "test" {
@@ -355,6 +400,12 @@ resource "betterado_workitemtrackingprocess_group" "test" {
   page_id                       = betterado_workitemtrackingprocess_workitemtype.test.pages[0].id
   section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
   label                         = "Test Group"
+
+  # The group resource reports a diff once a control resource has added a control to it;
+  # the group is a fixture here, not the subject.
+  lifecycle {
+    ignore_changes = [control]
+  }
 }
 
 resource "betterado_workitemtrackingprocess_control" "test" {
@@ -363,14 +414,14 @@ resource "betterado_workitemtrackingprocess_control" "test" {
   group_id                      = betterado_workitemtrackingprocess_group.test.id
   control_id                    = "ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control"
   is_contribution               = true
-  contribution {
+  contribution = [{
     contribution_id = "ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control"
     height          = 50
     inputs = {
       FieldName = "System.Tags"
       Values    = "Option1;Option2;Option3"
     }
-  }
+  }]
 }
 `, workItemType)
 }
@@ -386,5 +437,64 @@ func controlImportStateIdFunc(resourceName string) resource.ImportStateIdFunc {
 		groupId := rs.Primary.Attributes["group_id"]
 		controlId := rs.Primary.ID
 		return fmt.Sprintf("%s/%s/%s/%s", processId, witRefName, groupId, controlId), nil
+	}
+}
+
+// controlContributionInputsMatchAPI asserts the number of contribution inputs in
+// state equals the number the service returns: none is dropped on read.
+func controlContributionInputsMatchAPI(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource not found: %s", tfNode)
+		}
+		clients, err := getControlDirectClient()
+		if err != nil {
+			return err
+		}
+		witRefName := rs.Primary.Attributes["work_item_type_reference_name"]
+		expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout
+		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(),
+			workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+				ProcessId:  converter.UUID(rs.Primary.Attributes["process_id"]),
+				WitRefName: &witRefName,
+				Expand:     &expand,
+			})
+		if err != nil {
+			return err
+		}
+		if workItemType.Layout == nil || workItemType.Layout.Pages == nil {
+			return fmt.Errorf("the work item type has no layout")
+		}
+		for _, page := range *workItemType.Layout.Pages {
+			if page.Sections == nil {
+				continue
+			}
+			for _, section := range *page.Sections {
+				if section.Groups == nil {
+					continue
+				}
+				for _, group := range *section.Groups {
+					if group.Id == nil || *group.Id != rs.Primary.Attributes["group_id"] || group.Controls == nil {
+						continue
+					}
+					for _, control := range *group.Controls {
+						if control.Id == nil || *control.Id != rs.Primary.ID || control.Contribution == nil || control.Contribution.Inputs == nil {
+							continue
+						}
+						want := len(*control.Contribution.Inputs)
+						got, err := strconv.Atoi(rs.Primary.Attributes["contribution.0.inputs.%"])
+						if err != nil {
+							return fmt.Errorf("reading the input count from state: %w", err)
+						}
+						if got != want {
+							return fmt.Errorf("state holds %d contribution inputs, the service returns %d: %v", got, want, *control.Contribution.Inputs)
+						}
+						return nil
+					}
+				}
+			}
+		}
+		return fmt.Errorf("control %s with contribution inputs not found in the layout", rs.Primary.ID)
 	}
 }
