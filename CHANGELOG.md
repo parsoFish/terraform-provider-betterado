@@ -257,6 +257,26 @@ FEATURES:
 * New data source `betterado_serviceendpoint_types` lists the service connection types the organisation serves with their authentication schemes and inputs, filterable by type and scheme.
 * New data source `betterado_serviceendpoint_oauth_configurations` lists the organisation's OAuth configurations, filterable by endpoint type and action.
 * **New Data Source:** `betterado_serviceendpoints` lists the service endpoints of a project, filtered by type, owner, authorization scheme, id, failed state or action.
+* **New Resource:** `betterado_git_pull_request_reviewer` manages a reviewer of a pull request: `is_required`, `is_flagged`, `has_declined`, with the read-only `vote`, `voted_for`, `display_name`, `descriptor` and `is_deleted_in_origin`.
+* New Data Source: `betterado_git_commits` searches the commit history of a repository by branch, tag or commit, path, author, committer and date range.
+* New Data Source: `betterado_git_deleted_repositories` lists the deleted repositories of a project, or only those in the recycle bin.
+* New Data Source: `betterado_git_merge_bases` reads the merge base commits of two commits.
+* New Data Source: `betterado_git_pull_request_iterations` reads the iterations of a pull request with, on request, their commits and file changes.
+* New Data Source: `betterado_git_pull_request_reviewers` reads the reviewers of a pull request with their votes.
+* New Resource: `betterado_git_pull_request_iteration_status` manages a status reported on one iteration of a pull request.
+* New Resource: betterado_git_pull_request_status
+* New Data Source: betterado_git_pull_request_statuses
+* New Data Source: betterado_git_pull_requests
+* New Data Source: betterado_git_pushes
+* New Data Source: betterado_git_repository_blob
+* New Data Source: betterado_git_repository_branches
+* New resources `betterado_repository_policy_secrets_scanning` and `betterado_repository_policy_secrets_scanning_alt` manage the two Secrets scanning restriction policy types.
+* New data sources `betterado_repository_policy_secrets_scanning` and `betterado_repository_policy_secrets_scanning_alt` read a secrets scanning policy configuration.
+* New data source `betterado_policy_configuration` reads any policy configuration of a project, with its settings as JSON.
+* New data sources `betterado_policy_configuration_revision` and `betterado_policy_configuration_revisions` read one revision, or the revision history, of a policy configuration.
+* betterado_workitemtrackingprocess_group: new optional `contribution`, `is_contribution` and `height` arguments for extension (contribution) groups, and computed `inherited` and `overridden` attributes.
+* New resource `betterado_branch_policy_copilot_code_review` and data source of the same name manage and read the Automatic Copilot code review branch policy.
+* New resource `betterado_branch_policy_proof_of_presence` and data source of the same name manage and read the Proof Of Presence branch policy (needs an organization connected to an Entra tenant).
 
 ENHANCEMENTS:
 
@@ -449,6 +469,8 @@ ENHANCEMENTS:
 * resource/betterado_serviceendpoint_azuredevops: support `terraform import` by `<project id or name>/<service endpoint id>`
 * betterado_serviceendpoint_black_duck, betterado_serviceendpoint_checkmarx_one and betterado_serviceendpoint_checkmarx_sast can be imported with <project id or name>/<service endpoint id> (secrets are write-only and stay in configuration).
 * betterado_serviceendpoint_gitlab, betterado_serviceendpoint_incomingwebhook and betterado_serviceendpoint_jenkins support terraform import by <project id or name>/<service endpoint id>.
+* betterado_workitemtrackingprocess_group: create and update now wait until the layout reflects the write instead of trusting the first read.
+* `betterado_repository_policy_check_credentials` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed`.
 
 BUG FIXES:
 
@@ -618,6 +640,11 @@ BUG FIXES:
 * resource/betterado_serviceendpoint_visualstudiomarketplace, betterado_serviceendpoint_artifactory, betterado_serviceendpoint_azuredevops: a service endpoint deleted outside Terraform is removed from state on refresh instead of failing with an error
 * betterado_serviceendpoint_black_duck, betterado_serviceendpoint_checkmarx_one and betterado_serviceendpoint_checkmarx_sast are removed from state when the service connection was deleted outside Terraform instead of failing the refresh.
 * betterado_serviceendpoint_gitlab, betterado_serviceendpoint_incomingwebhook and betterado_serviceendpoint_jenkins are removed from state when the endpoint was deleted outside Terraform instead of failing on refresh.
+* Branch policy resources no longer panic when the service returns a policy scope entry that is not a JSON object; the read reports an error instead.
+* betterado_workitemtrackingprocess_group: a failed read (anything other than not-found) is reported as an error instead of silently removing the group from state.
+* betterado_workitemtrackingprocess_group: changing the `control` list now replaces the group (the group update API cannot change controls) instead of being ignored or failing the post-apply consistency check.
+* betterado_workitemtrackingprocess_group: non-string contribution input values are kept (as JSON text) instead of being dropped on read, and controls without a contribution no longer fail with an inconsistent result after apply.
+* `betterado_repository_policy_check_credentials` builds its state from the write response instead of a read straight after the write.
 
 ## 2.0.1 (2026-07-11)
 
