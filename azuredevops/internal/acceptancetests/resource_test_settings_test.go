@@ -39,25 +39,25 @@ func TestAccTestSettings_basic(t *testing.T) {
 		CheckDestroy:             testSettingsAccCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTestSettings(name, "first description", false),
+				Config: hclTestSettings(name, "first description", true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", name),
 					resource.TestCheckResourceAttr(tfNode, "description", "first description"),
-					resource.TestCheckResourceAttr(tfNode, "is_public", "false"),
+					resource.TestCheckResourceAttr(tfNode, "is_public", "true"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "machine_roles"),
 					resource.TestCheckResourceAttrPair(dsNode, "id", tfNode, "id"),
 					resource.TestCheckResourceAttrPair(dsNode, "name", tfNode, "name"),
 					resource.TestCheckResourceAttrPair(dsNode, "test_settings_content", tfNode, "test_settings_content"),
 					resource.TestCheckResourceAttrPair(dsNode, "is_public", tfNode, "is_public"),
-					testSettingsAccCheckLive(tfNode, name, "first description", false),
+					testSettingsAccCheckLive(tfNode, name, "first description", true),
 					func(s *terraform.State) error {
 						firstID = s.RootModule().Resources[tfNode].Primary.ID
 						return nil
 					},
 				),
 			},
-			{Config: hclTestSettings(name, "first description", false), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: hclTestSettings(name, "first description", true), PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
 				ResourceName:            tfNode,
 				ImportState:             true,
@@ -72,11 +72,11 @@ func TestAccTestSettings_basic(t *testing.T) {
 				},
 			},
 			{
-				Config: hclTestSettings(name, "second description", true),
+				Config: hclTestSettings(name, "second description", false),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "description", "second description"),
-					resource.TestCheckResourceAttr(tfNode, "is_public", "true"),
-					testSettingsAccCheckLive(tfNode, name, "second description", true),
+					resource.TestCheckResourceAttr(tfNode, "is_public", "false"),
+					testSettingsAccCheckLive(tfNode, name, "second description", false),
 					func(s *terraform.State) error {
 						if id := s.RootModule().Resources[tfNode].Primary.ID; id == firstID {
 							return fmt.Errorf("changing the description kept test settings %s: the service cannot update them, so the resource must be replaced", id)
@@ -85,7 +85,7 @@ func TestAccTestSettings_basic(t *testing.T) {
 					},
 				),
 			},
-			{Config: hclTestSettings(name, "second description", true), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: hclTestSettings(name, "second description", false), PlanOnly: true, ExpectNonEmptyPlan: false},
 		},
 	})
 }
@@ -141,7 +141,7 @@ func testSettingsAccCheckLive(tfNode, name, description string, isPublic bool) r
 		if got.Description == nil || *got.Description != description {
 			return fmt.Errorf("the service holds description %v, want %s", got.Description, description)
 		}
-		if got.IsPublic == nil || *got.IsPublic != isPublic {
+		if (got.IsPublic != nil && *got.IsPublic) != isPublic {
 			return fmt.Errorf("the service holds is_public %v, want %v", got.IsPublic, isPublic)
 		}
 		url := fmt.Sprintf("%s/%s/_apis/test/TestSettings/%d?api-version=7.1-preview.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), projectID, id)

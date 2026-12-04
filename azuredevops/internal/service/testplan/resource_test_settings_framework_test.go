@@ -411,3 +411,12 @@ func TestUnitTestSettings_UpdateAdoptsTheAreaPathAndKeepsTheRest(t *testing.T) {
 	assert.Equal(t, "Fabrikam", got.AreaPath.ValueString())
 	assert.Equal(t, "d", got.Description.ValueString())
 }
+
+func TestUnitTestSettings_FlattenReadsAnOmittedPublicFlagAsPrivate(t *testing.T) {
+	served := testSettingsServed()
+	served.IsPublic = nil
+	model := testSettingsOpenPlan()
+	testSettingsFlatten(served, &model)
+	assert.False(t, model.IsPublic.IsNull())
+	assert.False(t, model.IsPublic.ValueBool())
+}

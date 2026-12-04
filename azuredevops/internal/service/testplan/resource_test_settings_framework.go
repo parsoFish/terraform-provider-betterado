@@ -351,7 +351,8 @@ func testSettingsFlatten(got *test.TestSettings, m *testSettingsModel) {
 	m.Name = testFlakySettingsString(got.TestSettingsName)
 	m.TestSettingsContent = testFlakySettingsString(got.TestSettingsContent)
 	m.Description = types.StringValue(converter.ToString(got.Description, ""))
-	m.IsPublic = testFlakySettingsBool(got.IsPublic)
+	// The service leaves a private setting's flag out.
+	m.IsPublic = types.BoolValue(got.IsPublic != nil && *got.IsPublic)
 	m.MachineRoles = types.StringValue(converter.ToString(got.MachineRoles, ""))
 }
 
