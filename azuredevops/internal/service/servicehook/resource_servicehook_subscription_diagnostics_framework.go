@@ -30,7 +30,7 @@ var (
 // servicehookSubscriptionDiagnosticsResource manages the diagnostic settings of
 // one service hook subscription (betterado_servicehook_subscription_diagnostics).
 // The settings are a singleton of the subscription: destroying the resource
-// switches the tracing settings off rather than deleting anything.
+// switches the writable settings off rather than deleting anything.
 type servicehookSubscriptionDiagnosticsResource struct {
 	client *client.AggregatedClient
 }
@@ -44,15 +44,19 @@ func (r *servicehookSubscriptionDiagnosticsResource) Metadata(_ context.Context,
 	resp.TypeName = req.ProviderTypeName + "_servicehook_subscription_diagnostics"
 }
 
-func diagnosticSettingAttribute(what string) schema.SingleNestedAttribute {
+func diagnosticSettingAttribute(what string, writable bool) schema.SingleNestedAttribute {
 	enabled := schema.BoolAttribute{
-		Optional:            true,
+		Optional:            writable,
 		Computed:            true,
 		MarkdownDescription: "Whether this diagnostic setting is switched on. The service defaults it to `false`.",
-		PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+	}
+	if writable {
+		enabled.PlanModifiers = []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()}
+	} else {
+		enabled.MarkdownDescription = "Whether this diagnostic setting is switched on (read-only)."
 	}
 	return schema.SingleNestedAttribute{
-		Optional:            true,
+		Optional:            writable,
 		Computed:            true,
 		MarkdownDescription: "Diagnostic setting for " + what + ".",
 		Attributes: map[string]schema.Attribute{
@@ -79,9 +83,8 @@ func diagnosticSettingAttribute(what string) schema.SingleNestedAttribute {
 
 func (r *servicehookSubscriptionDiagnosticsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages the diagnostic settings (delivery results, delivery tracing and evaluation tracing) of one Azure DevOps service hook subscription. " +
-			"The settings are a singleton of the subscription and cannot be deleted: destroying this resource switches both tracing settings off and leaves delivery results as they are. " +
-			"Only the settings you configure are written. Webhook subscriptions always keep delivery results on and the service rejects a write to it, so leave `delivery_results` out for them; consumers that support it (for example storage queue) accept it. " +
+		MarkdownDescription: "Manages the diagnostic settings (delivery tracing and evaluation tracing; the delivery results setting is reported read-only) of one Azure DevOps service hook subscription. " +
+			"The settings are a singleton of the subscription and cannot be deleted: destroying this resource switches both tracing settings off. " +
 			"This uses a preview API.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -97,9 +100,9 @@ func (r *servicehookSubscriptionDiagnosticsResource) Schema(_ context.Context, _
 					stringvalidator.RegexMatches(subscriptionIDPattern, "must be a subscription id (a UUID)"),
 				},
 			},
-			"delivery_results":   diagnosticSettingAttribute("retaining the results of each delivery"),
-			"delivery_tracing":   diagnosticSettingAttribute("troubleshooting notification delivery"),
-			"evaluation_tracing": diagnosticSettingAttribute("troubleshooting event matching"),
+			"delivery_results":   diagnosticSettingAttribute("retaining the results of each delivery. The service rejects writes to it for webhook subscriptions (it is always on), so it is read-only", false),
+			"delivery_tracing":   diagnosticSettingAttribute("troubleshooting notification delivery", true),
+			"evaluation_tracing": diagnosticSettingAttribute("troubleshooting event matching", true),
 		},
 	}
 }
@@ -210,7 +213,7 @@ func (r *servicehookSubscriptionDiagnosticsResource) Read(ctx context.Context, r
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// Delete switches both tracing settings off. A subscription that is already gone has
+// Delete switches the writable settings off. A subscription that is already gone has
 // nothing left to reset.
 func (r *servicehookSubscriptionDiagnosticsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {

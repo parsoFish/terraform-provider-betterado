@@ -76,16 +76,14 @@ func expandTracingEnabled(ctx context.Context, obj types.Object) (*notification.
 	return &notification.UpdateSubscripitonTracingParameters{Enabled: &enabled}, nil
 }
 
-// expandDiagnosticsParameters builds the PUT body from the planned model. Only
-// the settings the user configured are sent: webhook subscriptions reject a
-// write to delivery_results ("This subscription does not support tracing
-// delivery results"), so a configuration that leaves it out never sends it.
+// expandDiagnosticsParameters builds the PUT body from the planned model.
+// delivery_results is not part of it: the service rejects a write to it
+// ("This subscription does not support tracing delivery results"), so it is
+// read-only here.
 func expandDiagnosticsParameters(ctx context.Context, model subscriptionDiagnosticsModel) (*notification.UpdateSubscripitonDiagnosticsParameters, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	params := &notification.UpdateSubscripitonDiagnosticsParameters{}
 	var d diag.Diagnostics
-	params.DeliveryResults, d = expandTracingEnabled(ctx, model.DeliveryResults)
-	diags.Append(d...)
 	params.DeliveryTracing, d = expandTracingEnabled(ctx, model.DeliveryTracing)
 	diags.Append(d...)
 	params.EvaluationTracing, d = expandTracingEnabled(ctx, model.EvaluationTracing)
@@ -95,11 +93,10 @@ func expandDiagnosticsParameters(ctx context.Context, model subscriptionDiagnost
 
 // diagnosticsParametersEmpty reports whether nothing would be written.
 func diagnosticsParametersEmpty(p *notification.UpdateSubscripitonDiagnosticsParameters) bool {
-	return p.DeliveryResults == nil && p.DeliveryTracing == nil && p.EvaluationTracing == nil
+	return p.DeliveryTracing == nil && p.EvaluationTracing == nil
 }
 
-// resetDiagnosticsParameters switches the tracing settings off. delivery_results
-// is left alone: webhook subscriptions always keep it on and reject a write.
+// resetDiagnosticsParameters switches the writable diagnostic settings off.
 func resetDiagnosticsParameters() *notification.UpdateSubscripitonDiagnosticsParameters {
 	off := func() *notification.UpdateSubscripitonTracingParameters {
 		v := false
@@ -160,8 +157,7 @@ func diagnosticsReflect(want *notification.UpdateSubscripitonDiagnosticsParamete
 		on := g != nil && g.Enabled != nil && *g.Enabled
 		return on == *w.Enabled
 	}
-	return match(want.DeliveryResults, got.DeliveryResults) &&
-		match(want.DeliveryTracing, got.DeliveryTracing) &&
+	return match(want.DeliveryTracing, got.DeliveryTracing) &&
 		match(want.EvaluationTracing, got.EvaluationTracing)
 }
 
