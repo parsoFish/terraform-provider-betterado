@@ -4,10 +4,14 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -17,6 +21,8 @@ import (
 var (
 	_ datasource.DataSource              = &gitRepositoryDataSource{}
 	_ datasource.DataSourceWithConfigure = &gitRepositoryDataSource{}
+
+	_ datasource.DataSourceWithConfigValidators = &gitRepositoryDataSource{}
 )
 
 // gitRepositoryDataSource is the framework implementation of betterado_git_repository (data source).
@@ -42,6 +48,13 @@ type gitRepositoryDataModel struct {
 	URL           types.String `tfsdk:"url"`
 	WebURL        types.String `tfsdk:"web_url"`
 	Disabled      types.Bool   `tfsdk:"disabled"`
+
+	RepositoryID       types.String `tfsdk:"repository_id"`
+	ProjectName        types.String `tfsdk:"project_name"`
+	IsInMaintenance    types.Bool   `tfsdk:"is_in_maintenance"`
+	ValidRemoteURLs    types.List   `tfsdk:"valid_remote_urls"`
+	ParentRepositoryID types.String `tfsdk:"parent_repository_id"`
+	ParentRepository   types.Object `tfsdk:"parent_repository"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -65,8 +78,36 @@ func (d *gitRepositoryDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Description: "The ID of the project the repository belongs to.",
 			},
 			"name": schema.StringAttribute{
-				Required:    true,
-				Description: "The name of the git repository.",
+				Optional:    true,
+				Computed:    true,
+				Description: "The name of the git repository. Exactly one of `name` and `repository_id` must be set.",
+			},
+			"repository_id": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The ID of the git repository. Exactly one of `name` and `repository_id` must be set.",
+			},
+			"project_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the project the repository belongs to.",
+			},
+			"is_in_maintenance": schema.BoolAttribute{
+				Computed:    true,
+				Description: "True if the repository is in maintenance.",
+			},
+			"valid_remote_urls": schema.ListAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The clone URLs the service accepts for the repository.",
+			},
+			"parent_repository_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The ID of the repository this repository was forked from. Null when the repository is not a fork.",
+			},
+			"parent_repository": schema.SingleNestedAttribute{
+				Computed:    true,
+				Description: parentRepositoryDescription,
+				Attributes:  parentRepositoryDataSourceAttributes(),
 			},
 			"default_branch": schema.StringAttribute{
 				Computed:    true,
@@ -104,6 +145,27 @@ func (d *gitRepositoryDataSource) Schema(_ context.Context, _ datasource.SchemaR
 	}
 }
 
+// ConfigValidators requires exactly one lookup input.
+func (d *gitRepositoryDataSource) ConfigValidators(_ context.Context) []datasource.ConfigValidator {
+	return []datasource.ConfigValidator{
+		datasourcevalidator.ExactlyOneOf(path.MatchRoot("name"), path.MatchRoot("repository_id")),
+	}
+}
+
+// parentRepositoryDataSourceAttributes builds the computed parent_repository attributes.
+func parentRepositoryDataSourceAttributes() map[string]schema.Attribute {
+	attrs := make(map[string]schema.Attribute, len(parentRepositoryAttrTypes))
+	for name, t := range parentRepositoryAttrTypes {
+		desc := parentRepositoryDescriptions[name]
+		if t == types.BoolType {
+			attrs[name] = schema.BoolAttribute{Computed: true, Description: desc}
+			continue
+		}
+		attrs[name] = schema.StringAttribute{Computed: true, Description: desc}
+	}
+	return attrs
+}
+
 // ── Configure ─────────────────────────────────────────────────────────────────
 
 func (d *gitRepositoryDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
@@ -135,59 +197,92 @@ func (d *gitRepositoryDataSource) Read(ctx context.Context, req datasource.ReadR
 		return
 	}
 
+	projectID := config.ProjectID.ValueString()
+	repo, ok := d.lookupRepository(ctx, config, &resp.Diagnostics)
+	if !ok {
+		return
+	}
+
+	state := flattenGitRepositoryData(repo, projectID)
+
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// lookupRepository finds the repository by id or by name and reports the failure on
+// diags when there is none.
+func (d *gitRepositoryDataSource) lookupRepository(ctx context.Context, config gitRepositoryDataModel, diags *diag.Diagnostics) (*git.GitRepository, bool) {
 	name := config.Name.ValueString()
+	repoID := config.RepositoryID.ValueString()
 	projectID := config.ProjectID.ValueString()
 
-	projectRepos, err := getGitRepositoriesByNameAndProject(d.client, name, projectID, true)
+	var repos *[]git.GitRepository
+	var err error
+	if repoID != "" {
+		var repo *git.GitRepository
+		repo, err = gitRepositoryRead(d.client, repoID, "", projectID)
+		if err == nil && repo != nil {
+			repos = &[]git.GitRepository{*repo}
+		}
+		name = repoID
+	} else {
+		repos, err = getGitRepositoriesByNameAndProject(d.client, name, projectID, true)
+	}
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			tflog.Warn(ctx, fmt.Sprintf("Git repository %s not found in project %s", name, projectID))
-			resp.Diagnostics.AddError(
+			diags.AddError(
 				"Repository not found",
 				fmt.Sprintf("Repository with name %s does not exist in project %s", name, projectID),
 			)
-			return
+			return nil, false
 		}
-		resp.Diagnostics.AddError("Failed to find repositories", fmt.Sprintf("Error: %v", err))
-		return
+		diags.AddError("Failed to find repositories", fmt.Sprintf("Error: %v", err))
+		return nil, false
 	}
-
-	if projectRepos == nil || len(*projectRepos) == 0 {
-		resp.Diagnostics.AddError(
+	if repos == nil || len(*repos) == 0 {
+		diags.AddError(
 			"Repository not found",
 			fmt.Sprintf("Repository with name %s does not exist in project %s", name, projectID),
 		)
-		return
+		return nil, false
 	}
-
-	if len(*projectRepos) > 1 {
-		resp.Diagnostics.AddError(
+	if len(*repos) > 1 {
+		diags.AddError(
 			"Multiple repositories found",
 			fmt.Sprintf("Multiple repositories with name %s found in project %s", name, projectID),
 		)
-		return
+		return nil, false
 	}
+	return &(*repos)[0], true
+}
 
-	repo := (*projectRepos)[0]
-
+// flattenGitRepositoryData maps an API repository to the data source model.
+func flattenGitRepositoryData(repo *git.GitRepository, projectID string) gitRepositoryDataModel {
 	state := gitRepositoryDataModel{
-		ID:            types.StringValue(repo.Id.String()),
-		ProjectID:     types.StringValue(projectID),
-		Name:          types.StringValue(converter.ToString(repo.Name, "")),
-		DefaultBranch: types.StringValue(converter.ToString(repo.DefaultBranch, "")),
-		IsFork:        types.BoolValue(converter.ToBool(repo.IsFork, false)),
-		RemoteURL:     types.StringValue(converter.ToString(repo.RemoteUrl, "")),
-		SSHURL:        types.StringValue(converter.ToString(repo.SshUrl, "")),
-		URL:           types.StringValue(converter.ToString(repo.Url, "")),
-		WebURL:        types.StringValue(converter.ToString(repo.WebUrl, "")),
-		Disabled:      types.BoolValue(converter.ToBool(repo.IsDisabled, false)),
+		ID:               types.StringValue(repo.Id.String()),
+		RepositoryID:     types.StringValue(repo.Id.String()),
+		ProjectID:        types.StringValue(projectID),
+		Name:             types.StringValue(converter.ToString(repo.Name, "")),
+		DefaultBranch:    types.StringValue(converter.ToString(repo.DefaultBranch, "")),
+		IsFork:           types.BoolValue(converter.ToBool(repo.IsFork, false)),
+		RemoteURL:        types.StringValue(converter.ToString(repo.RemoteUrl, "")),
+		SSHURL:           types.StringValue(converter.ToString(repo.SshUrl, "")),
+		URL:              types.StringValue(converter.ToString(repo.Url, "")),
+		WebURL:           types.StringValue(converter.ToString(repo.WebUrl, "")),
+		Disabled:         types.BoolValue(converter.ToBool(repo.IsDisabled, false)),
+		ProjectName:      repositoryProjectName(repo),
+		IsInMaintenance:  types.BoolValue(converter.ToBool(repo.IsInMaintenance, false)),
+		ValidRemoteURLs:  flattenValidRemoteURLs(repo.ValidRemoteUrls),
+		ParentRepository: flattenParentRepository(repo.ParentRepository),
 	}
-
+	state.ParentRepositoryID = types.StringNull()
+	if repo.ParentRepository != nil && repo.ParentRepository.Id != nil {
+		state.ParentRepositoryID = types.StringValue(repo.ParentRepository.Id.String())
+	}
 	if repo.Size != nil {
 		state.Size = types.Int64Value(int64(*repo.Size))
 	} else {
 		state.Size = types.Int64Value(0)
 	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	return state
 }

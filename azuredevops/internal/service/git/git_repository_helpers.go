@@ -50,6 +50,14 @@ type repoInitializationMeta struct {
 	serviceConnectionID string
 	userName            string
 	password            string
+
+	// Optional import / fork settings; nil or empty means "not configured".
+	sourceOverwrite                  *bool
+	deleteServiceEndpointAfterImport *bool
+	sourceRef                        string
+	tfvcPath                         string
+	tfvcImportHistory                *bool
+	tfvcImportHistoryDurationInDays  *int
 }
 
 // ---------------------------------------------------------------------------
@@ -95,6 +103,32 @@ func waitForBranch(clients *client.AggregatedClient, repoName *string, projectID
 	}
 	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
 		return fmt.Errorf("Retrieving expected branch for repository [%s]: %+v", *repoName, err)
+	}
+	return nil
+}
+
+// waitForRef polls until the repository holds the given ref.
+func waitForRef(clients *client.AggregatedClient, repoID string, ref string, timeout time.Duration) error {
+	stateConf := &retry.StateChangeConf{
+		Pending: []string{"Waiting"},
+		Target:  []string{"Present"},
+		Refresh: func() (interface{}, string, error) {
+			found, err := checkRepositoryBranchExists(clients, repoID, ref)
+			if err != nil {
+				return nil, "", err
+			}
+			if found != nil {
+				return "Present", "Present", nil
+			}
+			return "Waiting", "Waiting", nil
+		},
+		Timeout:                   timeout,
+		MinTimeout:                2 * time.Second,
+		Delay:                     1 * time.Second,
+		ContinuousTargetOccurence: 1,
+	}
+	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
+		return fmt.Errorf("Waiting for ref %s in repository %s: %+v", ref, repoID, err)
 	}
 	return nil
 }
@@ -158,7 +192,7 @@ func updateIsDisabledGitRepository(clients *client.AggregatedClient, repoID stri
 	return repo, nil
 }
 
-// gitRepositoryRead looks up a repository by ID or name.
+// gitRepositoryRead looks up a repository by ID or name, including its fork parent.
 // If the repository is disabled (returns 404 from the GET endpoint) it falls
 // back to listing all repos (including hidden) and searching by ID/name.
 func gitRepositoryRead(clients *client.AggregatedClient, repoID string, repoName string, projectID string) (*git.GitRepository, error) {
@@ -167,9 +201,10 @@ func gitRepositoryRead(clients *client.AggregatedClient, repoID string, repoName
 		identifier = repoName
 	}
 
-	repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{
-		RepositoryId: converter.String(identifier),
-		Project:      converter.String(projectID),
+	repo, err := clients.GitReposClient.GetRepositoryWithParent(clients.Ctx, git.GetRepositoryWithParentArgs{
+		RepositoryId:  converter.String(identifier),
+		IncludeParent: converter.Bool(true),
+		Project:       converter.String(projectID),
 	})
 
 	// Disabled repositories cannot be obtained through the normal GET endpoint.

@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -19,7 +18,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -126,34 +124,12 @@ type workItemTypeResourceModel struct {
 	IsEnabled                   types.Bool   `tfsdk:"is_enabled"`
 	ReferenceName               types.String `tfsdk:"reference_name"`
 	URL                         types.String `tfsdk:"url"`
+	Customization               types.String `tfsdk:"customization"`
 	Pages                       types.List   `tfsdk:"pages"`
+	Layout                      types.Object `tfsdk:"layout"`
+	Behaviors                   types.List   `tfsdk:"behaviors"`
+	States                      types.List   `tfsdk:"states"`
 }
-
-// ── Nested attr types ─────────────────────────────────────────────────────────
-
-var witControlAttrTypes = map[string]attr.Type{
-	"id": types.StringType,
-}
-var witControlObjectType = types.ObjectType{AttrTypes: witControlAttrTypes}
-
-var witGroupAttrTypes = map[string]attr.Type{
-	"id":       types.StringType,
-	"controls": types.ListType{ElemType: witControlObjectType},
-}
-var witGroupObjectType = types.ObjectType{AttrTypes: witGroupAttrTypes}
-
-var witSectionAttrTypes = map[string]attr.Type{
-	"id":     types.StringType,
-	"groups": types.ListType{ElemType: witGroupObjectType},
-}
-var witSectionObjectType = types.ObjectType{AttrTypes: witSectionAttrTypes}
-
-var witPageAttrTypes = map[string]attr.Type{
-	"id":        types.StringType,
-	"page_type": types.StringType,
-	"sections":  types.ListType{ElemType: witSectionObjectType},
-}
-var witPageObjectType = types.ObjectType{AttrTypes: witPageAttrTypes}
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
 
@@ -238,58 +214,17 @@ func (r *workItemTypeResource) Schema(_ context.Context, _ resource.SchemaReques
 					witUseStateForUnknownMod(),
 				},
 			},
-			"pages": schema.ListNestedAttribute{
+			"customization": schema.StringAttribute{
 				Computed:    true,
-				Description: "List of pages for the work item type.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"id": schema.StringAttribute{
-							Computed:    true,
-							Description: "The ID of the page.",
-						},
-						"page_type": schema.StringAttribute{
-							Computed:    true,
-							Description: "The type of the page.",
-						},
-						"sections": schema.ListNestedAttribute{
-							Computed:    true,
-							Description: "List of sections in the page.",
-							NestedObject: schema.NestedAttributeObject{
-								Attributes: map[string]schema.Attribute{
-									"id": schema.StringAttribute{
-										Computed:    true,
-										Description: "The ID of the section.",
-									},
-									"groups": schema.ListNestedAttribute{
-										Computed:    true,
-										Description: "List of groups in the section.",
-										NestedObject: schema.NestedAttributeObject{
-											Attributes: map[string]schema.Attribute{
-												"id": schema.StringAttribute{
-													Computed:    true,
-													Description: "The ID of the group.",
-												},
-												"controls": schema.ListNestedAttribute{
-													Computed:    true,
-													Description: "List of controls in the group.",
-													NestedObject: schema.NestedAttributeObject{
-														Attributes: map[string]schema.Attribute{
-															"id": schema.StringAttribute{
-																Computed:    true,
-																Description: "The ID of the control.",
-															},
-														},
-													},
-												},
-											},
-										},
-									},
-								},
-							},
-						},
-					},
+				Description: "The type of customization on the work item type: system, inherited or custom.",
+				PlanModifiers: []planmodifier.String{
+					witUseStateForUnknownMod(),
 				},
 			},
+			"pages":     witPagesField.resourceAttribute(),
+			"layout":    witResourceLayoutField.resourceAttribute(),
+			"behaviors": witBehaviorsField.resourceAttribute(),
+			"states":    witStatesField.resourceAttribute(),
 		},
 	}
 }
@@ -492,13 +427,9 @@ func (r *workItemTypeResource) refreshModel(ctx context.Context, model *workItem
 	referenceName := model.ID.ValueString()
 	processID := model.ProcessID.ValueString()
 
-	wit, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(processID),
-		WitRefName: &referenceName,
-		Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
-	})
+	wit, err := witFetchAll(ctx, r.client, processID, referenceName)
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
+		if witNotFound(err) {
 			model.ID = types.StringValue("")
 			return diags
 		}
@@ -546,134 +477,18 @@ func witPopulateModel(model *workItemTypeResourceModel, wit *workitemtrackingpro
 		model.URL = types.StringValue(*wit.Url)
 	}
 
-	pages, d := witBuildPagesValue(wit)
-	diags.Append(d...)
-	model.Pages = pages
+	var b witBuilder
+	layout := wit.Layout
+	if layout == nil {
+		layout = &workitemtrackingprocess.FormLayout{}
+	}
+	model.Customization = witCustomization(wit.Customization)
+	model.Pages = b.pages(layout.Pages)
+	model.Layout = b.layoutExtras(layout)
+	model.Behaviors = b.behaviors(wit.Behaviors)
+	model.States = b.states(wit.States)
+	diags.Append(b.diags...)
 	return diags
-}
-
-// ── Page builders ─────────────────────────────────────────────────────────────
-
-func witBuildPagesValue(wit *workitemtrackingprocess.ProcessWorkItemType) (types.List, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	empty := types.ListValueMust(witPageObjectType, []attr.Value{})
-	if wit.Layout == nil || wit.Layout.Pages == nil {
-		return empty, diags
-	}
-	objs := make([]attr.Value, 0, len(*wit.Layout.Pages))
-	for _, page := range *wit.Layout.Pages {
-		obj, d := witBuildPageValue(page)
-		diags.Append(d...)
-		if diags.HasError() {
-			return empty, diags
-		}
-		objs = append(objs, obj)
-	}
-	list, d := types.ListValue(witPageObjectType, objs)
-	diags.Append(d...)
-	return list, diags
-}
-
-func witBuildPageValue(page workitemtrackingprocess.Page) (attr.Value, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	sectionsVal, d := witBuildSectionsValue(page.Sections)
-	diags.Append(d...)
-	if diags.HasError() {
-		return nil, diags
-	}
-	pageType := ""
-	if page.PageType != nil {
-		pageType = string(*page.PageType)
-	}
-	attrs := map[string]attr.Value{
-		"id":        types.StringValue(witStrVal(page.Id)),
-		"page_type": types.StringValue(pageType),
-		"sections":  sectionsVal,
-	}
-	obj, d2 := types.ObjectValue(witPageAttrTypes, attrs)
-	diags.Append(d2...)
-	return obj, diags
-}
-
-func witBuildSectionsValue(sections *[]workitemtrackingprocess.Section) (types.List, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	empty := types.ListValueMust(witSectionObjectType, []attr.Value{})
-	if sections == nil {
-		return empty, diags
-	}
-	objs := make([]attr.Value, 0, len(*sections))
-	for _, sec := range *sections {
-		groupsVal, d := witBuildGroupsValue(sec.Groups)
-		diags.Append(d...)
-		if diags.HasError() {
-			return empty, diags
-		}
-		attrs := map[string]attr.Value{
-			"id":     types.StringValue(witStrVal(sec.Id)),
-			"groups": groupsVal,
-		}
-		obj, d2 := types.ObjectValue(witSectionAttrTypes, attrs)
-		diags.Append(d2...)
-		if diags.HasError() {
-			return empty, diags
-		}
-		objs = append(objs, obj)
-	}
-	list, d := types.ListValue(witSectionObjectType, objs)
-	diags.Append(d...)
-	return list, diags
-}
-
-func witBuildGroupsValue(groups *[]workitemtrackingprocess.Group) (types.List, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	empty := types.ListValueMust(witGroupObjectType, []attr.Value{})
-	if groups == nil {
-		return empty, diags
-	}
-	objs := make([]attr.Value, 0, len(*groups))
-	for _, grp := range *groups {
-		ctrlsVal, d := witBuildControlsValue(grp.Controls)
-		diags.Append(d...)
-		if diags.HasError() {
-			return empty, diags
-		}
-		attrs := map[string]attr.Value{
-			"id":       types.StringValue(witStrVal(grp.Id)),
-			"controls": ctrlsVal,
-		}
-		obj, d2 := types.ObjectValue(witGroupAttrTypes, attrs)
-		diags.Append(d2...)
-		if diags.HasError() {
-			return empty, diags
-		}
-		objs = append(objs, obj)
-	}
-	list, d := types.ListValue(witGroupObjectType, objs)
-	diags.Append(d...)
-	return list, diags
-}
-
-func witBuildControlsValue(controls *[]workitemtrackingprocess.Control) (types.List, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	empty := types.ListValueMust(witControlObjectType, []attr.Value{})
-	if controls == nil {
-		return empty, diags
-	}
-	objs := make([]attr.Value, 0, len(*controls))
-	for _, ctrl := range *controls {
-		attrs := map[string]attr.Value{
-			"id": types.StringValue(witStrVal(ctrl.Id)),
-		}
-		obj, d := types.ObjectValue(witControlAttrTypes, attrs)
-		diags.Append(d...)
-		if diags.HasError() {
-			return empty, diags
-		}
-		objs = append(objs, obj)
-	}
-	list, d := types.ListValue(witControlObjectType, objs)
-	diags.Append(d...)
-	return list, diags
 }
 
 // ── Color helpers ─────────────────────────────────────────────────────────────
