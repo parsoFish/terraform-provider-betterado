@@ -51,6 +51,10 @@ type BetteradoFrameworkProvider struct {
 	version string
 }
 
+// providerTypeName is the provider's type name, the prefix of every resource
+// and data source type.
+const providerTypeName = "betterado"
+
 // NewFrameworkProvider returns a provider.Provider backed entirely by
 // terraform-plugin-framework.
 func NewFrameworkProvider(version string) provider.Provider {
@@ -58,7 +62,7 @@ func NewFrameworkProvider(version string) provider.Provider {
 }
 
 func (p *BetteradoFrameworkProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
-	resp.TypeName = "betterado"
+	resp.TypeName = providerTypeName
 	resp.Version = p.version
 }
 
@@ -310,6 +314,11 @@ func (p *BetteradoFrameworkProvider) Configure(ctx context.Context, req provider
 // No changes to main.go are needed to add new resources or data sources here.
 
 func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resource.Resource {
+	// Every service endpoint resource carries the shared envelope attributes.
+	return serviceendpoint.WithEnvelopeResources(providerTypeName, p.resources())
+}
+
+func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 	return []func() resource.Resource{
 		dashboard.NewDashboardResource,
 		extension.NewExtensionResource,
@@ -457,6 +466,11 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 }
 
 func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() datasource.DataSource {
+	// Every service endpoint data source carries the shared envelope attributes.
+	return serviceendpoint.WithEnvelopeDataSources(providerTypeName, p.dataSources())
+}
+
+func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		release.NewReleaseDefinitionDataSource,
 		release.NewReleaseDefinitionHistoryDataSource,
