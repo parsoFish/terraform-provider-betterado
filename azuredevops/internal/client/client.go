@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/elastic"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featureavailability"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
@@ -100,7 +101,11 @@ type AggregatedClient struct {
 	TestPlanClient                testplan.Client
 	MemberEntitleManagementClient memberentitlementmanagement.Client
 	NotificationClient            notification.Client
+	FeatureAvailabilityClient     featureavailability.Client
 	FeatureManagementClient       featuremanagement.Client
+	// FeatureManagementHostClient builds a feature management client for another
+	// service host of the organisation (vsrm, feeds, vsaex, ...).
+	FeatureManagementHostClient   FeatureManagementHostClientFactory
 	FeedClient                    feed.Client
 	SecurityClient                security.Client
 	IdentityClient                identity.Client
@@ -291,6 +296,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	featureavailabilityClient := featureavailability.NewClient(ctx, connection)
 	featuremanagementClient := featuremanagement.NewClient(ctx, connection)
 
 	feedClient, err := feed.NewClient(ctx, connection)
@@ -386,7 +392,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestPlanClient:                testplanClient,
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
 		NotificationClient:            notificationClient,
+		FeatureAvailabilityClient:     featureavailabilityClient,
 		FeatureManagementClient:       featuremanagementClient,
+		FeatureManagementHostClient:   newFeatureManagementHostClientFactory(authProvider, organizationURL),
 		FeedClient:                    feedClient,
 		SecurityClient:                securityClient,
 		IdentityClient:                identityClient,
