@@ -491,6 +491,9 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 
 func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		dashboard.NewDashboardsDataSource,
+		dashboard.NewDashboardWidgetsDataSource,
+		dashboard.NewDashboardWidgetTypeDataSource,
 		branch.NewMinReviewersDataSource,
 		repository.NewFilePathPatternsDataSource,
 		policytype.NewPolicyConfigurationsDataSource,
