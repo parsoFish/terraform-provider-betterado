@@ -157,13 +157,17 @@ resource "betterado_workitemtrackingprocess_workitemtype_behavior" "test" {
 `, witTypeBehaviorAccBehavior, isDefault)
 }
 
+// Serial (resource.Test, not ParallelTest): two processes of the organisation
+// that mark a work item type default for the same behavior at the same time
+// race on the service, and one of them is left with is_default=false. Tests
+// that set is_default therefore never run beside each other.
 func TestAccWorkitemtrackingprocessWorkItemTypeBehavior_basic(t *testing.T) {
 	processName := testutils.GenerateResourceName()
 	witName := testutils.GenerateWorkItemTypeName()
 	tfNode := "betterado_workitemtrackingprocess_workitemtype_behavior.test"
 	witNode := "betterado_workitemtrackingprocess_workitemtype.test"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy: func(s *terraform.State) error {

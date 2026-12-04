@@ -21,13 +21,14 @@ data "betterado_workitemtrackingprocess_workitemtype_behavior" "test" {
 `
 }
 
+// Serial: it marks a work item type default, see the resource test.
 func TestAccWorkitemtrackingprocessWorkItemTypeBehavior_DataSource_Get(t *testing.T) {
 	processName := testutils.GenerateResourceName()
 	witName := testutils.GenerateWorkItemTypeName()
 	tfResourceNode := "betterado_workitemtrackingprocess_workitemtype_behavior.test"
 	tfDataNode := "data.betterado_workitemtrackingprocess_workitemtype_behavior.test"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkWorkItemTypeDestroyed,
