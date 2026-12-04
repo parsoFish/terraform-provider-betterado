@@ -1609,14 +1609,48 @@ type PhaseTarget struct {
 
 // Contains pipeline general settings.
 type PipelineGeneralSettings struct {
+	// Whether the organization allows projects to enable pipeline failure analysis (governed by the organization).
+	AllowProjectsToEnablePipelineFailureAnalysis *bool `json:"allowProjectsToEnablePipelineFailureAnalysis,omitempty"`
 	// If enabled, audit logs will be generated whenever someone queues a pipeline run and defines variables that are not marked as "Settable at queue time".
 	AuditEnforceSettableVar *bool `json:"auditEnforceSettableVar,omitempty"`
+	// Allow builds for pull requests from forks.
+	BuildsEnabledForForks *bool `json:"buildsEnabledForForks,omitempty"`
+	// Disable classic build pipelines creation.
+	DisableClassicBuildPipelineCreation *bool `json:"disableClassicBuildPipelineCreation,omitempty"`
 	// Disable classic pipelines creation.
 	DisableClassicPipelineCreation *bool `json:"disableClassicPipelineCreation,omitempty"`
+	// Disable classic release pipelines creation.
+	DisableClassicReleasePipelineCreation *bool `json:"disableClassicReleasePipelineCreation,omitempty"`
+	// Disable the implied CI trigger of YAML pipelines.
+	DisableImpliedYAMLCiTrigger *bool `json:"disableImpliedYAMLCiTrigger,omitempty"`
+	// Sanitize the arguments passed to shell tasks.
+	EnableShellTasksArgsSanitizing *bool `json:"enableShellTasksArgsSanitizing,omitempty"`
+	// Audit-only mode of the shell task argument sanitizing.
+	EnableShellTasksArgsSanitizingAudit *bool `json:"enableShellTasksArgsSanitizingAudit,omitempty"`
 	// If enabled, scope of access for all non-release pipelines reduces to the current project.
 	EnforceJobAuthScope *bool `json:"enforceJobAuthScope,omitempty"`
 	// If enabled, scope of access for all release pipelines reduces to the current project.
 	EnforceJobAuthScopeForReleases *bool `json:"enforceJobAuthScopeForReleases,omitempty"`
+	// Limit the job authorization scope of builds of pull requests from forks.
+	EnforceJobAuthScopeForForks *bool `json:"enforceJobAuthScopeForForks,omitempty"`
+	// Prevent builds of pull requests from forks from accessing secrets.
+	EnforceNoAccessToSecretsFromForks *bool `json:"enforceNoAccessToSecretsFromForks,omitempty"`
+	// Restricts the token scope for the GitHub repositories referenced by YAML pipelines.
+	EnforceReferencedGitHubRepoScopedToken *bool `json:"enforceReferencedGitHubRepoScopedToken,omitempty"`
+	// Master switch of the fork protections of the pipelines of the project.
+	ForkProtectionEnabled *bool `json:"forkProtectionEnabled,omitempty"`
+	// Require a comment before a build of a pull request from a fork runs.
+	IsCommentRequiredForPullRequest *bool `json:"isCommentRequiredForPullRequest,omitempty"`
+	// Whether pipeline failure analysis is enabled for the project.
+	ProjectPipelineFailureAnalysisEnabled *bool `json:"projectPipelineFailureAnalysisEnabled,omitempty"`
+	// Restrict the required-comment rule to pull requests from non team members and non contributors.
+	RequireCommentsForNonTeamMemberAndNonContributors *bool `json:"requireCommentsForNonTeamMemberAndNonContributors,omitempty"`
+	// Restrict the required-comment rule to pull requests from non team members.
+	RequireCommentsForNonTeamMembersOnly *bool `json:"requireCommentsForNonTeamMembersOnly,omitempty"`
+	// Restrict the use of end-of-life Node versions in tasks.
+	RestrictEolNodeVersions *bool `json:"restrictEolNodeVersions,omitempty"`
+	// Applies the stricter job authorization scope to the run-related APIs as well.
+	EnforceEvenStricterJobAuthScopeInRunRelatedApis *bool `json:"enforceEvenStricterJobAuthScopeInRunRelatedApis,omitempty"`
 	// Restricts the scope of access for all pipelines to only repositories explicitly referenced by the pipeline.
 	EnforceReferencedRepoScopedToken *bool `json:"enforceReferencedRepoScopedToken,omitempty"`
 	// If enabled, only those variables that are explicitly marked as "Settable at queue time" can be set at queue time.

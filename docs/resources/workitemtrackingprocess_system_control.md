@@ -3,12 +3,12 @@
 page_title: "betterado_workitemtrackingprocess_system_control Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages the customisation of a system control in an Azure DevOps process work item type.
 ---
 
 # betterado_workitemtrackingprocess_system_control (Resource)
 
-
+Manages the customisation of a system control in an Azure DevOps process work item type.
 
 ## Example Usage
 
@@ -19,6 +19,8 @@ resource "betterado_workitemtrackingprocess_system_control" "example" {
   control_id        = "System.AreaPath"
   label             = "Area Path"
   visible           = true
+  metadata          = "Where the work belongs"
+  watermark         = "Pick an area"
 }
 ```
 
@@ -27,28 +29,29 @@ resource "betterado_workitemtrackingprocess_system_control" "example" {
 
 ### Required
 
-- `control_id` (String) The ID of the system control (e.g., System.AreaPath, System.IterationPath, System.Reason).
+- `control_id` (String) The ID of the system control (e.g., System.AreaPath, System.IterationPath).
 - `process_id` (String) The ID of the process.
 - `work_item_type_id` (String) The ID (reference name) of the work item type.
 
 ### Optional
 
 - `label` (String) Label for the control.
-- `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
+- `metadata` (String) Inner text of the control.
 - `visible` (Boolean) Whether the control should be visible.
+- `watermark` (String) Watermark text for the textbox.
 
 ### Read-Only
 
 - `control_type` (String) Type of the control.
-- `id` (String) The ID of this resource.
+- `id` (String) The ID of the control (same as control_id).
+- `is_contribution` (Boolean) Whether the layout node is a contribution.
 - `read_only` (Boolean) Whether the control is read-only.
 
-<a id="nestedblock--timeouts"></a>
-### Nested Schema for `timeouts`
+## Import
 
-Optional:
+Import is supported using the following syntax:
 
-- `create` (String)
-- `delete` (String)
-- `read` (String)
-- `update` (String)
+```shell
+# process_id/work_item_type_id/control_id
+terraform import betterado_workitemtrackingprocess_system_control.example 00000000-0000-0000-0000-000000000000/MyProcess.MyType/System.AreaPath
+```

@@ -5,9 +5,11 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -31,6 +33,7 @@ func TestAccEnvironment_CreateAndUpdate(t *testing.T) {
 	environmentNameFirst := testutils.GenerateResourceName()
 	environmentNameSecond := testutils.GenerateResourceName()
 	tfNode := "betterado_environment.environment"
+	var firstCreatedOn, firstModifiedOn string
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -44,6 +47,14 @@ func TestAccEnvironment_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "description", ""),
 					resource.TestCheckResourceAttrSet(tfNode, "project_id"),
 					checkEnvironmentExists(environmentNameFirst),
+					resource.TestCheckResourceAttrSet(tfNode, "created_by"),
+					resource.TestCheckResourceAttrSet(tfNode, "created_on"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_modified_by"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_modified_on"),
+					resource.TestCheckResourceAttr(tfNode, "resources.#", "0"),
+					checkEnvironmentComputedFieldsMatchAPI(tfNode),
+					captureAttr(tfNode, "created_on", &firstCreatedOn),
+					captureAttr(tfNode, "last_modified_on", &firstModifiedOn),
 				),
 			},
 			{
@@ -53,6 +64,9 @@ func TestAccEnvironment_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "description", ""),
 					resource.TestCheckResourceAttrSet(tfNode, "project_id"),
 					checkEnvironmentExists(environmentNameSecond),
+					checkEnvironmentComputedFieldsMatchAPI(tfNode),
+					resource.TestCheckResourceAttrPtr(tfNode, "created_on", &firstCreatedOn),
+					checkNotBefore(tfNode, "last_modified_on", &firstModifiedOn),
 					captureEnvironmentEvidence(tfNode),
 				),
 			},
@@ -142,11 +156,16 @@ func checkEnvironmentDestroyed(s *terraform.State) error {
 		projectID := res.Primary.Attributes["project_id"]
 
 		// indicates the environment still exists - this should fail the test
-		if _, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
-			Project:       converter.String(projectID),
-			EnvironmentId: &id,
-		}); err == nil {
-			return fmt.Errorf("Environment ID %d should not exist", id)
+		if err := testutils.EventuallyGone(func() error {
+			if _, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+				Project:       converter.String(projectID),
+				EnvironmentId: &id,
+			}); err == nil {
+				return fmt.Errorf("Environment ID %d should not exist", id)
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 
@@ -183,5 +202,126 @@ func captureEnvironmentEvidence(tfNode string) resource.TestCheckFunc {
 		url := fmt.Sprintf("%s/%s/_apis/distributedtask/environments/%s?api-version=7.1", orgURL, projectID, envIDStr)
 		_ = testutils.CaptureLiveEvidence("acceptance-resource-environment", url, env)
 		return nil
+	}
+}
+
+// checkEnvironmentComputedFieldsMatchAPI compares the computed attributes in state with a direct API read.
+func checkEnvironmentComputedFieldsMatchAPI(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("Did not find %s in the TF state", tfNode)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building direct client: %v", err)
+		}
+		id, err := strconv.Atoi(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("parse ID error, ID: %v. Error= %v", res.Primary.ID, err)
+		}
+		expand := taskagent.EnvironmentExpandsValues.ResourceReferences
+		env, err := clients.TaskAgentClient.GetEnvironmentById(clients.Ctx, taskagent.GetEnvironmentByIdArgs{
+			Project:       converter.String(res.Primary.Attributes["project_id"]),
+			EnvironmentId: &id,
+			Expands:       &expand,
+		})
+		if err != nil {
+			return fmt.Errorf("Environment with ID=%d cannot be found!. Error=%v", id, err)
+		}
+		attrs := res.Primary.Attributes
+		if env.CreatedBy == nil || env.CreatedBy.DisplayName == nil || attrs["created_by"] != *env.CreatedBy.DisplayName {
+			return fmt.Errorf("created_by in state is %q, API has %+v", attrs["created_by"], env.CreatedBy)
+		}
+		if env.LastModifiedBy == nil || env.LastModifiedBy.DisplayName == nil || attrs["last_modified_by"] != *env.LastModifiedBy.DisplayName {
+			return fmt.Errorf("last_modified_by in state is %q, API has %+v", attrs["last_modified_by"], env.LastModifiedBy)
+		}
+		if env.CreatedOn == nil || !sameInstant(attrs["created_on"], env.CreatedOn.Time) {
+			return fmt.Errorf("created_on in state is %q, API has %+v", attrs["created_on"], env.CreatedOn)
+		}
+		if env.LastModifiedOn == nil || !sameInstant(attrs["last_modified_on"], env.LastModifiedOn.Time) {
+			return fmt.Errorf("last_modified_on in state is %q, API has %+v", attrs["last_modified_on"], env.LastModifiedOn)
+		}
+		want := 0
+		if env.Resources != nil {
+			want = len(*env.Resources)
+		}
+		if attrs["resources.#"] != strconv.Itoa(want) {
+			return fmt.Errorf("resources.# in state is %q, API has %d", attrs["resources.#"], want)
+		}
+		return nil
+	}
+}
+
+func sameInstant(stateValue string, apiValue time.Time) bool {
+	parsed, err := time.Parse(time.RFC3339Nano, stateValue)
+	return err == nil && parsed.Equal(apiValue)
+}
+
+// captureAttr stores the value of an attribute for a later step.
+func captureAttr(tfNode, attr string, dst *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("Did not find %s in the TF state", tfNode)
+		}
+		*dst = res.Primary.Attributes[attr]
+		return nil
+	}
+}
+
+// checkNotBefore asserts that a timestamp attribute is not earlier than a value captured in an earlier step.
+func checkNotBefore(tfNode, attr string, earlier *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("Did not find %s in the TF state", tfNode)
+		}
+		now, err := time.Parse(time.RFC3339Nano, res.Primary.Attributes[attr])
+		if err != nil {
+			return fmt.Errorf("%s is not a timestamp: %v", attr, err)
+		}
+		before, err := time.Parse(time.RFC3339Nano, *earlier)
+		if err != nil {
+			return fmt.Errorf("captured %s is not a timestamp: %v", attr, err)
+		}
+		if now.Before(before) {
+			return fmt.Errorf("%s went backwards: %s < %s", attr, now, before)
+		}
+		return nil
+	}
+}
+
+// TestAccEnvironment_invalidArguments checks that the resource rejects arguments the API rejects;
+// none of these reach the API.
+func TestAccEnvironment_invalidArguments(t *testing.T) {
+	const projectID = "00000000-0000-0000-0000-000000000001"
+	cases := map[string]struct {
+		projectID string
+		name      string
+		expect    string
+	}{
+		"name with a forbidden character": {projectID, "bad/name", `(?s)Invalid environment name`},
+		"empty name":                      {projectID, "", `(?s)must not be empty`},
+		"name too long":                   {projectID, strings.Repeat("a", 128), `(?s)Invalid environment name`},
+		"project id not a uuid":           {"not-a-uuid", "fine", `(?s)must be a project id \(a UUID\)`},
+	}
+	for label, tc := range cases {
+		t.Run(label, func(t *testing.T) {
+			resource.ParallelTest(t, resource.TestCase{
+				PreCheck:                 func() { testutils.PreCheck(t, nil) },
+				ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+				Steps: []resource.TestStep{
+					{
+						Config: fmt.Sprintf(`resource "betterado_environment" "test" {
+  project_id = %q
+  name       = %q
+}`, tc.projectID, tc.name),
+						PlanOnly:    true,
+						ExpectError: regexp.MustCompile(tc.expect),
+					},
+				},
+			})
+		})
 	}
 }

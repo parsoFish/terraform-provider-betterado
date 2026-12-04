@@ -6,15 +6,23 @@ package workitemtrackingprocess
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -67,6 +75,13 @@ func (inheritedControlRequiresReplaceString) PlanModifyString(_ context.Context,
 	resp.RequiresReplace = true
 }
 
+// How long, and how often, applyAndSettle polls the layout after a write.
+// Variables so unit tests do not sleep.
+var (
+	inheritedControlSettleTimeout  = 2 * time.Minute
+	inheritedControlSettleInterval = 2 * time.Second
+)
+
 // ── resource struct ────────────────────────────────────────────────────────────
 
 type inheritedControlResource struct {
@@ -88,6 +103,12 @@ type inheritedControlResourceModel struct {
 	ControlID      types.String `tfsdk:"control_id"`
 	Label          types.String `tfsdk:"label"`
 	Visible        types.Bool   `tfsdk:"visible"`
+	ControlType    types.String `tfsdk:"control_type"`
+	Inherited      types.Bool   `tfsdk:"inherited"`
+	Overridden     types.Bool   `tfsdk:"overridden"`
+	IsContribution types.Bool   `tfsdk:"is_contribution"`
+	Height         types.Int64  `tfsdk:"height"`
+	Contribution   types.List   `tfsdk:"contribution"`
 }
 
 // ── Metadata ───────────────────────────────────────────────────────────────────
@@ -149,6 +170,63 @@ func (r *inheritedControlResource) Schema(_ context.Context, _ resource.SchemaRe
 				Optional:    true,
 				Computed:    true,
 				Description: "Whether the control should be visible.",
+			},
+			"control_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "Type of the control.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"inherited": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether this layout node has been inherited from a parent layout.",
+			},
+			"overridden": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether this layout node has been overridden by a child layout (true once customised).",
+			},
+			"is_contribution": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the layout node is a contribution.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"height": schema.Int64Attribute{
+				Computed:    true,
+				Description: "Height of the control, for html controls.",
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseStateForUnknown(),
+				},
+			},
+			"contribution": schema.ListNestedAttribute{
+				Computed:    true,
+				Description: "Contribution for the control.",
+				PlanModifiers: []planmodifier.List{
+					listplanmodifier.UseStateForUnknown(),
+				},
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"contribution_id": schema.StringAttribute{
+							Computed:    true,
+							Description: "The id for the contribution.",
+						},
+						"height": schema.Int64Attribute{
+							Computed:    true,
+							Description: "The height for the contribution.",
+						},
+						"inputs": schema.MapAttribute{
+							Computed:    true,
+							ElementType: types.StringType,
+							Description: "Key value pairs for contribution inputs.",
+						},
+						"show_on_deleted_work_item": schema.BoolAttribute{
+							Computed:    true,
+							Description: "Whether the contribution shows on deleted work items.",
+						},
+					},
+				},
 			},
 		},
 	}
@@ -218,14 +296,9 @@ func (r *inheritedControlResource) Create(ctx context.Context, req resource.Crea
 
 	model.ID = types.StringValue(controlID)
 
-	// Apply customisation
-	if err := r.applyCustomisation(ctx, model); err != nil {
+	// Apply customisation and wait until the layout read reflects it.
+	if err := r.applyAndSettle(ctx, &model); err != nil {
 		resp.Diagnostics.AddError("Create error (update)", err.Error())
-		return
-	}
-
-	if err := r.readIntoModel(ctx, &model); err != nil {
-		resp.Diagnostics.AddError("Create error (read-back)", err.Error())
 		return
 	}
 
@@ -247,7 +320,11 @@ func (r *inheritedControlResource) Read(ctx context.Context, req resource.ReadRe
 	}
 
 	if err := r.readIntoModel(ctx, &model); err != nil {
-		resp.State.RemoveResource(ctx)
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 
@@ -271,13 +348,8 @@ func (r *inheritedControlResource) Update(ctx context.Context, req resource.Upda
 
 	plan.ID = currentState.ID
 
-	if err := r.applyCustomisation(ctx, plan); err != nil {
+	if err := r.applyAndSettle(ctx, &plan); err != nil {
 		resp.Diagnostics.AddError("Update error", err.Error())
-		return
-	}
-
-	if err := r.readIntoModel(ctx, &plan); err != nil {
-		resp.Diagnostics.AddError("Update error (read-back)", err.Error())
 		return
 	}
 
@@ -347,6 +419,15 @@ func (r *inheritedControlResource) ImportState(ctx context.Context, req resource
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+// inheritedControlNotFoundError is the 404 the resource reports when the
+// group or control is no longer in the layout (deleted outside Terraform).
+func inheritedControlNotFoundError(format string, args ...any) error {
+	return azuredevops.WrappedError{
+		StatusCode: converter.Int(http.StatusNotFound),
+		Message:    converter.String(fmt.Sprintf(format, args...)),
+	}
+}
+
 func (r *inheritedControlResource) readIntoModel(ctx context.Context, model *inheritedControlResourceModel) error {
 	controlID := model.ID.ValueString()
 	processID := model.ProcessID.ValueString()
@@ -359,50 +440,65 @@ func (r *inheritedControlResource) readIntoModel(ctx context.Context, model *inh
 		Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
 	})
 	if err != nil {
-		return fmt.Errorf("getting work item type: %w", err)
+		// Returned as is: the not-found check reads the SDK error's status code.
+		return err
 	}
 
 	group := findGroupById(workItemType.Layout, groupID)
 	if group == nil {
-		return fmt.Errorf("not found")
+		return inheritedControlNotFoundError("group %s not found in layout", groupID)
 	}
 
 	control := findControlInGroup(group, controlID)
 	if control == nil {
-		return fmt.Errorf("not found")
+		return inheritedControlNotFoundError("control %s not found in group %s", controlID, groupID)
 	}
 
-	if control.Label != nil {
-		model.Label = types.StringValue(*control.Label)
-	}
-	if control.Visible != nil {
-		model.Visible = types.BoolValue(*control.Visible)
+	return flattenInheritedControl(model, control)
+}
+
+// applyAndSettle writes the customisation, then reads the layout until it
+// reflects what was written. The PATCH response is only an echo of the request
+// body (no inherited or overridden flag, no label of an untouched control), so
+// state cannot be built from it, and the layout read straight after a write can
+// still show the old values.
+func (r *inheritedControlResource) applyAndSettle(ctx context.Context, model *inheritedControlResourceModel) error {
+	if _, err := r.applyCustomisation(ctx, *model); err != nil {
+		return err
 	}
 
+	want := *model
+	_, err := pollUntilConsistent(ctx, inheritedControlSettleTimeout, inheritedControlSettleInterval, 1, func() (interface{}, string, error) {
+		got := want
+		if readErr := r.readIntoModel(ctx, &got); readErr != nil {
+			if utils.ResponseWasNotFound(readErr) {
+				return nil, "pending", nil
+			}
+			return nil, "", readErr
+		}
+		if !inheritedControlReflects(want, got) {
+			return nil, "pending", nil
+		}
+		*model = got
+		return got, "consistent", nil
+	})
+	if err != nil {
+		return fmt.Errorf("waiting for the customisation to be readable: %w", err)
+	}
 	return nil
 }
 
-func (r *inheritedControlResource) applyCustomisation(ctx context.Context, model inheritedControlResourceModel) error {
+func (r *inheritedControlResource) applyCustomisation(ctx context.Context, model inheritedControlResourceModel) (*workitemtrackingprocess.Control, error) {
 	controlID := model.ID.ValueString()
 	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 
-	control := workitemtrackingprocess.Control{}
-
-	if !model.Visible.IsNull() && !model.Visible.IsUnknown() {
-		control.Visible = converter.Bool(model.Visible.ValueBool())
-	}
-	if !model.Label.IsNull() && !model.Label.IsUnknown() {
-		control.Label = converter.String(model.Label.ValueString())
-	}
-
-	_, err := r.client.WorkItemTrackingProcessClient.UpdateControl(ctx, workitemtrackingprocess.UpdateControlArgs{
+	return r.client.WorkItemTrackingProcessClient.UpdateControl(ctx, workitemtrackingprocess.UpdateControlArgs{
 		ProcessId:  processID,
 		WitRefName: &witRefName,
 		GroupId:    &groupID,
 		ControlId:  &controlID,
-		Control:    &control,
+		Control:    expandInheritedControl(model),
 	})
-	return err
 }
