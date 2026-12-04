@@ -35,6 +35,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testresults"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -48,6 +49,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testextensionfields"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testrecyclebin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
 )
@@ -109,6 +112,9 @@ type AggregatedClient struct {
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
 	WitProcessFieldClient         witprocessfield.Client
+	TestResultsClient             testresults.Client
+	TestRecycleBinClient          testrecyclebin.Client
+	TestExtensionFieldsClient     testextensionfields.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -330,6 +336,14 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	taggingClient := tagging.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 
+	testResultsClient, err := testresults.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): testresults.NewClient failed.")
+		return nil, err
+	}
+	testRecycleBinClient := testrecyclebin.NewClient(ctx, connection)
+	testExtensionFieldsClient := testextensionfields.NewClient(ctx, connection)
+
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
@@ -374,6 +388,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
 		WitProcessFieldClient:         witProcessFieldClient,
+		TestResultsClient:             testResultsClient,
+		TestRecycleBinClient:          testRecycleBinClient,
+		TestExtensionFieldsClient:     testExtensionFieldsClient,
 		Ctx:                           ctx,
 	}
 
