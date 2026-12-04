@@ -160,10 +160,10 @@ func TestGraphSubjectsDataSource_Read_SendsEveryFilterAndFlattens(t *testing.T) 
 	var got graphSubjectsDataSourceModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
 	assert.NotEmpty(t, got.ID.ValueString())
-	var items []graphSubjectItemModel
+	var items []graphSubjectsListItemModel
 	require.False(t, got.Subjects.ElementsAs(context.Background(), &items, false).HasError())
 	require.Len(t, items, 2)
-	byDescriptor := map[string]graphSubjectItemModel{}
+	byDescriptor := map[string]graphSubjectsListItemModel{}
 	for _, it := range items {
 		byDescriptor[it.Descriptor.ValueString()] = it
 	}

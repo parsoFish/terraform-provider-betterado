@@ -43,8 +43,8 @@ type graphSubjectsDataSourceModel struct {
 	Subjects        types.Set    `tfsdk:"subjects"`
 }
 
-// graphSubjectItemAttrTypes is the attr.Type map of one entry of subjects.
-var graphSubjectItemAttrTypes = map[string]attr.Type{
+// graphSubjectsListItemAttrTypes is the attr.Type map of one entry of subjects.
+var graphSubjectsListItemAttrTypes = map[string]attr.Type{
 	"descriptor":   types.StringType,
 	"display_name": types.StringType,
 	"origin":       types.StringType,
@@ -147,7 +147,7 @@ func (d *graphSubjectsDataSource) Read(ctx context.Context, req datasource.ReadR
 	}
 
 	subjects, descriptors := flattenGraphSubjects(found)
-	set, diags := types.SetValueFrom(ctx, types.ObjectType{AttrTypes: graphSubjectItemAttrTypes}, subjects)
+	set, diags := types.SetValueFrom(ctx, types.ObjectType{AttrTypes: graphSubjectsListItemAttrTypes}, subjects)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -158,7 +158,7 @@ func (d *graphSubjectsDataSource) Read(ctx context.Context, req datasource.ReadR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-type graphSubjectItemModel struct {
+type graphSubjectsListItemModel struct {
 	Descriptor  types.String `tfsdk:"descriptor"`
 	DisplayName types.String `tfsdk:"display_name"`
 	Origin      types.String `tfsdk:"origin"`
@@ -168,14 +168,14 @@ type graphSubjectItemModel struct {
 
 // flattenGraphSubjects maps the API subjects to state items and returns the
 // descriptors in the order served.
-func flattenGraphSubjects(found *[]graphapi.GraphSubject) ([]graphSubjectItemModel, []string) {
+func flattenGraphSubjects(found *[]graphapi.GraphSubject) ([]graphSubjectsListItemModel, []string) {
 	if found == nil {
-		return []graphSubjectItemModel{}, nil
+		return []graphSubjectsListItemModel{}, nil
 	}
-	items := make([]graphSubjectItemModel, 0, len(*found))
+	items := make([]graphSubjectsListItemModel, 0, len(*found))
 	descriptors := make([]string, 0, len(*found))
 	for _, s := range *found {
-		items = append(items, graphSubjectItemModel{
+		items = append(items, graphSubjectsListItemModel{
 			Descriptor:  strPtrToStringValue(s.Descriptor),
 			DisplayName: strPtrToStringValue(s.DisplayName),
 			Origin:      strPtrToStringValue(s.Origin),
