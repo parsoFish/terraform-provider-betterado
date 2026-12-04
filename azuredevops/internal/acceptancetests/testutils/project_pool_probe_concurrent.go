@@ -152,7 +152,7 @@ func poolProbeSeconds(d time.Duration) string {
 	return fmt.Sprintf("%.1f", d.Seconds())
 }
 
-// poolProbeConcurrentCondition runs workers x trials trials of one condition at the same time.
+// poolProbeConcurrentCondition runs every worker's trials of one condition at the same time.
 func poolProbeConcurrentCondition(ctx context.Context, api poolAPI, cfg poolProbeConfig, condition string, picker *poolProbePicker, workers, trials int, deadline time.Time) []poolConcurrentOutcome {
 	lock := newPoolLock()
 	var mu sync.Mutex

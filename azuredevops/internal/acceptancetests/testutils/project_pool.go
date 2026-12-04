@@ -184,6 +184,7 @@ func defaultPoolOptions() poolOptions {
 		DeleteWait:      poolSoftDeleteWait,
 		PollInterval:    poolPollInterval,
 		DefaultTeamWait: poolDefaultTeamWait,
+		RenameWait:      poolProjectRenameWait,
 		Intn:            rand.IntN, //nolint:gosec // a fixture choice, not a security decision
 	}
 }

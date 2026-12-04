@@ -710,3 +710,23 @@ func TestPoolUnservableReason(t *testing.T) {
 		}
 	}
 }
+
+// Every bound of the production options is set: a zero wait would make the loop it
+// bounds give up at its first miss.
+func TestDefaultPoolOptions_everyBoundIsSet(t *testing.T) {
+	opts := defaultPoolOptions()
+	for name, d := range map[string]time.Duration{
+		"Budget": opts.Budget, "RestoreWait": opts.RestoreWait, "TeamWait": opts.TeamWait, "DeleteWait": opts.DeleteWait,
+		"PollInterval": opts.PollInterval, "DefaultTeamWait": opts.DefaultTeamWait, "RenameWait": opts.RenameWait,
+	} {
+		if d <= 0 {
+			t.Errorf("%s = %s, want a positive bound", name, d)
+		}
+	}
+	if opts.Budget != 5*time.Minute {
+		t.Errorf("Budget = %s, want 5m", opts.Budget)
+	}
+	if opts.Intn == nil {
+		t.Error("Intn is not set")
+	}
+}
