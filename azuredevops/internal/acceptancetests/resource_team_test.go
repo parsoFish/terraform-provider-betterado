@@ -1,14 +1,133 @@
+//go:build (all || resource_team) && !exclude_resource_team
+
 package acceptancetests
 
 import (
 	"fmt"
 	"os"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
+
+// identityDescriptorPattern is the shape of a team's legacy identity descriptor.
+var identityDescriptorPattern = regexp.MustCompile(`^Microsoft\.TeamFoundation\.Identity;S-1-9-`)
+
+// teamImportID builds the "<project_id>/<team_id>" import address of a team.
+func teamImportID(tfNode string) resource.ImportStateIdFunc {
+	return func(s *terraform.State) (string, error) {
+		rs, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return "", fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		return rs.Primary.Attributes["project_id"] + "/" + rs.Primary.ID, nil
+	}
+}
+
+// teamImportStep imports the team and verifies every attribute round-trips.
+func teamImportStep(tfNode string) resource.TestStep {
+	return resource.TestStep{
+		ResourceName:      tfNode,
+		ImportState:       true,
+		ImportStateVerify: true,
+		ImportStateIdFunc: teamImportID(tfNode),
+	}
+}
+
+// checkTeamDestroyed asserts through the API that every betterado_team of the
+// test is gone. The service can serve a deleted team for a few seconds.
+func checkTeamDestroyed(s *terraform.State) error {
+	clients, err := testutils.GetDirectClient()
+	if err != nil {
+		return fmt.Errorf("checkTeamDestroyed: building the client: %w", err)
+	}
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "betterado_team" {
+			continue
+		}
+		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.ID
+		err := testutils.EventuallyGone(func() error {
+			team, getErr := clients.CoreClient.GetTeam(clients.Ctx, adocore.GetTeamArgs{
+				ProjectId: converter.String(projectID),
+				TeamId:    converter.String(teamID),
+			})
+			if getErr != nil {
+				if utils.ResponseWasNotFound(getErr) {
+					return nil
+				}
+				return fmt.Errorf("checking team %s: %w", teamID, getErr)
+			}
+			if team != nil && team.Id != nil {
+				return fmt.Errorf("team %s still exists in project %s", teamID, projectID)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkTeamLive reads the team straight from the API and asserts what the
+// service holds against what Terraform recorded.
+func checkTeamLive(tfNode, wantName, wantDescription string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
+		}
+		projectID := rs.Primary.Attributes["project_id"]
+		team, err := clients.CoreClient.GetTeam(clients.Ctx, adocore.GetTeamArgs{
+			ProjectId:      converter.String(projectID),
+			TeamId:         converter.String(rs.Primary.ID),
+			ExpandIdentity: converter.Bool(true),
+		})
+		if err != nil {
+			return fmt.Errorf("reading team %s: %w", rs.Primary.ID, err)
+		}
+		if team.Name == nil || *team.Name != wantName {
+			return fmt.Errorf("live team name = %v, want %q", team.Name, wantName)
+		}
+		if team.Description == nil || *team.Description != wantDescription {
+			return fmt.Errorf("live team description = %v, want %q", team.Description, wantDescription)
+		}
+		if team.ProjectName == nil || rs.Primary.Attributes["project_name"] != *team.ProjectName {
+			return fmt.Errorf("project_name = %q, live = %v", rs.Primary.Attributes["project_name"], team.ProjectName)
+		}
+		if team.IdentityUrl == nil || rs.Primary.Attributes["identity_url"] != *team.IdentityUrl {
+			return fmt.Errorf("identity_url = %q, live = %v", rs.Primary.Attributes["identity_url"], team.IdentityUrl)
+		}
+		if team.Identity == nil || team.Identity.Descriptor == nil || rs.Primary.Attributes["identity_descriptor"] != *team.Identity.Descriptor {
+			return fmt.Errorf("identity_descriptor = %q, live identity = %v", rs.Primary.Attributes["identity_descriptor"], team.Identity)
+		}
+		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
+		apiURL := fmt.Sprintf("%s/_apis/projects/%s/teams/%s?$expandIdentity=true&api-version=7.1", orgURL, projectID, rs.Primary.ID)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-team", apiURL, team)
+		return nil
+	}
+}
+
+// checkTeamIdentityAttributes asserts the computed read-only attributes are set.
+func checkTeamIdentityAttributes(tfNode string) resource.TestCheckFunc {
+	return resource.ComposeTestCheckFunc(
+		resource.TestCheckResourceAttr(tfNode, "project_name", SharedFixtureProjectName),
+		resource.TestCheckResourceAttrSet(tfNode, "identity_url"),
+		resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
+		resource.TestMatchResourceAttr(tfNode, "identity_descriptor", identityDescriptorPattern),
+	)
+}
 
 func TestAccTeam_basic(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
@@ -17,109 +136,119 @@ func TestAccTeam_basic(t *testing.T) {
 	testutils.PreCheck(t, nil)
 	projectID := ResolveFixtureProjectID(t)
 	teamName := testutils.GenerateResourceName()
+	description := "acceptance test team"
 
 	tfNode := "betterado_team.test"
-	resource.Test(t, resource.TestCase{
+	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkTeamDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTeamBasicFixture(projectID, teamName),
+				Config: hclTeamBasicFixture(projectID, teamName, description),
 				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "project_id", projectID),
 					resource.TestCheckResourceAttr(tfNode, "name", teamName),
-					captureTeamEvidence(tfNode),
+					resource.TestCheckResourceAttr(tfNode, "description", description),
+					checkTeamIdentityAttributes(tfNode),
+					checkTeamLive(tfNode, teamName, description),
 				),
 			},
+			// Idempotency: re-plan must produce no diff.
+			{
+				Config:             hclTeamBasicFixture(projectID, teamName, description),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			teamImportStep(tfNode),
 		},
 	})
 }
 
-// captureTeamEvidence captures live evidence of the betterado_team resource
-// for the forge demo pipeline. Best-effort: never fails the test check.
-func captureTeamEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		if orgURL == "" {
-			return nil
-		}
-		projectID := rs.Primary.Attributes["project_id"]
-		teamID := rs.Primary.Attributes["id"]
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/teams/%s?api-version=7.1", orgURL, projectID, teamID)
-		attrs := map[string]string{
-			"id":         teamID,
-			"name":       rs.Primary.Attributes["name"],
-			"project_id": projectID,
-		}
-		_ = testutils.CaptureLiveEvidence("team", apiURL, attrs)
-		return nil
-	}
-}
-
 func TestAccTeam_update(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 	teamName := testutils.GenerateResourceName()
 	teamDescription := "description"
 	teamName2 := testutils.GenerateResourceName()
 	teamDescription2 := "@@descriptionUpdate"
 
 	tfNode := "betterado_team.test"
-	resource.Test(t, resource.TestCase{
+	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             checkTeamDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTeamUpdate(projectName, teamName, teamDescription),
+				Config: hclTeamBasicFixture(projectID, teamName, teamDescription),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", teamName),
 					resource.TestCheckResourceAttr(tfNode, "description", teamDescription),
 					resource.TestCheckResourceAttrSet(tfNode, "administrators.#"),
 					resource.TestCheckResourceAttrSet(tfNode, "members.#"),
-					resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
+					checkTeamIdentityAttributes(tfNode),
+					checkTeamLive(tfNode, teamName, teamDescription),
 				),
 			},
 			{
-				Config: hclTeamUpdate(projectName, teamName2, teamDescription2),
+				Config: hclTeamBasicFixture(projectID, teamName2, teamDescription2),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", teamName2),
 					resource.TestCheckResourceAttr(tfNode, "description", teamDescription2),
 					resource.TestCheckResourceAttrSet(tfNode, "administrators.#"),
-					resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
+					checkTeamIdentityAttributes(tfNode),
+					checkTeamLive(tfNode, teamName2, teamDescription2),
 				),
 			},
+			{
+				Config:             hclTeamBasicFixture(projectID, teamName2, teamDescription2),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			teamImportStep(tfNode),
 		},
 	})
 }
 
 func TestAccTeam_membersUpdate(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 	teamName := testutils.GenerateResourceName()
+
 	tfNode := "betterado_team.test"
-	resource.Test(t, resource.TestCase{
+	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             checkTeamDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTeamMembersBasic(projectName, teamName),
+				Config: hclTeamMembers(projectID, teamName, "Contributors"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", teamName),
 					resource.TestCheckResourceAttr(tfNode, "members.#", "1"),
 				),
 			},
 			{
-				Config: hclTeamMembersUpdate(projectName, teamName),
+				Config:             hclTeamMembers(projectID, teamName, "Contributors"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclTeamMembers(projectID, teamName, "Contributors", "Readers"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", teamName),
 					resource.TestCheckResourceAttr(tfNode, "members.#", "2"),
 				),
 			},
+			teamImportStep(tfNode),
 			{
-				Config: hclTeamMembersBasic(projectName, teamName),
+				Config: hclTeamMembers(projectID, teamName, "Contributors"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", teamName),
 					resource.TestCheckResourceAttr(tfNode, "members.#", "1"),
@@ -130,32 +259,42 @@ func TestAccTeam_membersUpdate(t *testing.T) {
 }
 
 func TestAccTeam_administratorsUpdate(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 	teamName := testutils.GenerateResourceName()
 
 	tfNode := "betterado_team.test"
-	resource.Test(t, resource.TestCase{
+	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             checkTeamDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTeamAdministratorsBasic(projectName, teamName),
+				Config: hclTeamAdministrators(projectID, teamName, "Contributors"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", teamName),
-					resource.TestCheckResourceAttrSet(tfNode, "administrators.#"),
+					resource.TestCheckResourceAttr(tfNode, "administrators.#", "1"),
 					resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
 				),
 			},
 			{
-				Config: hclTeamAdministratorsUpdate(projectName, teamName),
+				Config:             hclTeamAdministrators(projectID, teamName, "Contributors"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclTeamAdministrators(projectID, teamName, "Contributors", "Readers"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", teamName),
 					resource.TestCheckResourceAttr(tfNode, "administrators.#", "2"),
 				),
 			},
+			teamImportStep(tfNode),
 			{
-				Config: hclTeamAdministratorsBasic(projectName, teamName),
+				Config: hclTeamAdministrators(projectID, teamName, "Contributors"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", teamName),
 					resource.TestCheckResourceAttr(tfNode, "administrators.#", "1"),
@@ -166,184 +305,168 @@ func TestAccTeam_administratorsUpdate(t *testing.T) {
 }
 
 func TestAccTeam_complete(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 	teamName := testutils.GenerateResourceName()
 
 	tfNode := "betterado_team.test"
-	resource.Test(t, resource.TestCase{
+	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
+		CheckDestroy:             checkTeamDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTeamComplete(projectName, teamName),
+				Config: hclTeamComplete(projectID, teamName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", teamName),
 					resource.TestCheckResourceAttr(tfNode, "administrators.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "members.#", "1"),
 					resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
+					checkTeamIdentityAttributes(tfNode),
 				),
+			},
+			{
+				Config:             hclTeamComplete(projectID, teamName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			teamImportStep(tfNode),
+		},
+	})
+}
+
+// TestAccTeam_validation asserts the schema rejects at plan what the service
+// would reject at apply, without creating anything.
+func TestAccTeam_validation(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
+	teamName := testutils.GenerateResourceName()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      hclTeamBasicFixture(projectID, teamName, strings.Repeat("a", 257)),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)description.*at most 256`),
+			},
+			{
+				Config:      hclTeamBlankMember(projectID, teamName, "   "),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`must not be whitespace-only`),
+			},
+			{
+				Config:      hclTeamBlankAdministrator(projectID, teamName, "   "),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`must not be whitespace-only`),
 			},
 		},
 	})
 }
 
 // hclTeamBasicFixture creates a team inside the standing-demo fixture project
-// (no new project is provisioned — the project UUID is injected directly).
-func hclTeamBasicFixture(projectID, teamName string) string {
+// (no new project is provisioned: the project UUID is injected directly).
+func hclTeamBasicFixture(projectID, teamName, description string) string {
+	return fmt.Sprintf(`
+resource "betterado_team" "test" {
+  project_id  = %q
+  name        = %q
+  description = %q
+}
+`, projectID, teamName, description)
+}
+
+func hclTeamBlankMember(projectID, teamName, value string) string {
 	return fmt.Sprintf(`
 resource "betterado_team" "test" {
   project_id = %q
   name       = %q
+  members    = [%q]
 }
-`, projectID, teamName)
+`, projectID, teamName, value)
 }
 
-func hclTeamUpdate(projectName, teamName, description string) string {
+func hclTeamBlankAdministrator(projectID, teamName, value string) string {
 	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
-}
-
 resource "betterado_team" "test" {
-  project_id  = betterado_project.test.id
-  name        = "%s"
-  description = "%s"
+  project_id     = %q
+  name           = %q
+  administrators = [%q]
 }
-`, projectName, teamName, description)
+`, projectID, teamName, value)
 }
 
-func hclTeamMembersBasic(projectName, teamName string) string {
+// hclTeamGroupDescriptors declares one built-in project group data source per
+// name and returns the descriptor expressions.
+func hclTeamGroupDescriptors(projectID string, groups []string) (string, string) {
+	var data, refs []string
+	for i, g := range groups {
+		data = append(data, fmt.Sprintf(`
+data "betterado_group" "g%d" {
+  project_id = %q
+  name       = %q
+}
+`, i, projectID, g))
+		refs = append(refs, fmt.Sprintf("data.betterado_group.g%d.descriptor", i))
+	}
+	return strings.Join(data, ""), strings.Join(refs, ",\n    ")
+}
+
+func hclTeamMembers(projectID, teamName string, groups ...string) string {
+	data, refs := hclTeamGroupDescriptors(projectID, groups)
 	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
-}
-
-data "betterado_group" "test" {
-  project_id = betterado_project.test.id
-  name       = "Contributors"
-}
-
+%s
 resource "betterado_team" "test" {
-  project_id  = betterado_project.test.id
-  name        = "%s"
+  project_id  = %q
+  name        = %q
   description = "Test sTeam"
 
   members = [
-    data.betterado_group.test.descriptor
+    %s
   ]
 }
-`, projectName, teamName)
+`, data, projectID, teamName, refs)
 }
 
-func hclTeamMembersUpdate(projectName, teamName string) string {
+func hclTeamAdministrators(projectID, teamName string, groups ...string) string {
+	data, refs := hclTeamGroupDescriptors(projectID, groups)
 	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
-}
-
-data "betterado_group" "test" {
-  project_id = betterado_project.test.id
-  name       = "Contributors"
-}
-
-data "betterado_group" "test2" {
-  project_id = betterado_project.test.id
-  name       = "Readers"
-}
-
+%s
 resource "betterado_team" "test" {
-  project_id  = betterado_project.test.id
-  name        = "%s"
-  description = "Test sTeam"
-
-  members = [
-    data.betterado_group.test.descriptor,
-    data.betterado_group.test2.descriptor
-  ]
-}
-`, projectName, teamName)
-}
-
-func hclTeamAdministratorsBasic(projectName, teamName string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
-}
-
-data "betterado_group" "test" {
-  project_id = betterado_project.test.id
-  name       = "Contributors"
-}
-
-resource "betterado_team" "test" {
-  project_id  = betterado_project.test.id
-  name        = "%s"
+  project_id  = %q
+  name        = %q
   description = "Test sTeam"
 
   administrators = [
-    data.betterado_group.test.descriptor
+    %s
   ]
 }
-`, projectName, teamName)
+`, data, projectID, teamName, refs)
 }
 
-func hclTeamAdministratorsUpdate(projectName, teamName string) string {
+func hclTeamComplete(projectID, teamName string) string {
+	data, _ := hclTeamGroupDescriptors(projectID, []string{"Contributors", "Readers"})
 	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
-}
-
-data "betterado_group" "test" {
-  project_id = betterado_project.test.id
-  name       = "Contributors"
-}
-
-data "betterado_group" "test2" {
-  project_id = betterado_project.test.id
-  name       = "Readers"
-}
-
+%s
 resource "betterado_team" "test" {
-  project_id  = betterado_project.test.id
-  name        = "%s"
+  project_id  = %q
+  name        = %q
   description = "Test sTeam"
 
   administrators = [
-    data.betterado_group.test.descriptor,
-    data.betterado_group.test2.descriptor
-  ]
-}
-`, projectName, teamName)
-}
-
-func hclTeamComplete(projectName, teamName string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
-}
-
-data "betterado_group" "test" {
-  project_id = betterado_project.test.id
-  name       = "Contributors"
-}
-
-data "betterado_group" "test2" {
-  project_id = betterado_project.test.id
-  name       = "Readers"
-}
-
-resource "betterado_team" "test" {
-  project_id  = betterado_project.test.id
-  name        = "%s"
-  description = "Test sTeam"
-
-  administrators = [
-    data.betterado_group.test.descriptor,
+    data.betterado_group.g0.descriptor,
   ]
 
   members = [
-    data.betterado_group.test2.descriptor
+    data.betterado_group.g1.descriptor
   ]
-}`, projectName, teamName)
+}
+`, data, projectID, teamName)
 }
