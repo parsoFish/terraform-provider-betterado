@@ -3,26 +3,48 @@
 page_title: "betterado_serviceendpoint_bitbucket Resource - betterado"
 subcategory: ""
 description: |-
-  Manages a Bitbucket Service Connection within Azure DevOps.
+  Manages a Bitbucket Cloud Service Connection within Azure DevOps. Authenticate with an Atlassian email and API token (email, api_token), with a Bitbucket OAuth configuration (oauth_configuration_id), or with the legacy username and password, which Azure DevOps withdrew in June 2026. Set exactly one of the three.
 ---
 
 # betterado_serviceendpoint_bitbucket (Resource)
 
-Manages a Bitbucket Service Connection within Azure DevOps.
+Manages a Bitbucket Cloud Service Connection within Azure DevOps. Authenticate with an Atlassian email and API token (`email`, `api_token`), with a Bitbucket OAuth configuration (`oauth_configuration_id`), or with the legacy `username` and `password`, which Azure DevOps withdrew in June 2026. Set exactly one of the three.
 
 ## Example Usage
 
 ```terraform
-# Bitbucket service connection using username and app password.
+# Bitbucket Cloud service connection using an Atlassian email and API token.
 resource "betterado_serviceendpoint_bitbucket" "example" {
   project_id            = var.project_id
   service_endpoint_name = "my-bitbucket"
-  username              = "myuser"
-  password              = var.bitbucket_app_password
+  email                 = "me@example.com"
+  api_token             = var.bitbucket_api_token
   description           = "Bitbucket connection"
 }
 
+# Bitbucket Cloud service connection using a Bitbucket OAuth configuration.
+resource "betterado_serviceendpoint_bitbucket" "oauth" {
+  project_id             = var.project_id
+  service_endpoint_name  = "my-bitbucket-oauth"
+  oauth_configuration_id = var.bitbucket_oauth_configuration_id
+}
+
+# Legacy username and app password. Azure DevOps withdrew this scheme in June 2026.
+resource "betterado_serviceendpoint_bitbucket" "legacy" {
+  project_id            = var.project_id
+  service_endpoint_name = "my-bitbucket-legacy"
+  username              = "myuser"
+  password              = var.bitbucket_app_password
+}
+
 variable "project_id" {
+  type = string
+}
+variable "bitbucket_api_token" {
+  type      = string
+  sensitive = true
+}
+variable "bitbucket_oauth_configuration_id" {
   type = string
 }
 variable "bitbucket_app_password" {
@@ -36,16 +58,98 @@ variable "bitbucket_app_password" {
 
 ### Required
 
-- `password` (String, Sensitive) The Bitbucket password.
 - `project_id` (String) The ID of the project.
 - `service_endpoint_name` (String) The Service Endpoint name.
-- `username` (String) The Bitbucket username.
 
 ### Optional
 
+- `api_token` (String, Sensitive) The Atlassian API token for the Token scheme. Set together with `email`. Write-only: the API never returns it.
 - `description` (String) The Service Endpoint description.
+- `email` (String) The Atlassian account email for the Token scheme. Set together with `api_token`.
+- `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
+- `oauth_configuration_id` (String) The ID of the Bitbucket OAuth configuration for the OAuth2 scheme.
+- `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
+- `password` (String, Sensitive) The Bitbucket password. Set together with `username`.
+- `service_management_reference` (String) The Service Tree ID of the service the endpoint belongs to.
+- `username` (String) The Bitbucket username. Set together with `password`; this credential type is withdrawn by Azure DevOps (June 2026), prefer `email` and `api_token`.
 
 ### Read-Only
 
 - `authorization` (Map of String) Specifies the authorization scheme.
+- `avatar_url` (String) The avatar URL of the Bitbucket account owning the connection, as recorded by Azure DevOps. Empty when the service did not record one.
+- `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
+- `creation_date` (String) When the service endpoint was created (RFC 3339).
+- `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.
+- `display_name` (String) The display name of the Bitbucket account owning the connection, as recorded by Azure DevOps. Empty when the service did not record one.
 - `id` (String) The ID of the service endpoint.
+- `is_outdated` (Boolean) Whether the service connection is outdated and needs to be re-authorized or migrated.
+- `is_ready` (Boolean) Whether the service endpoint is ready for use. Create and update wait for it to become ready.
+- `is_shared` (Boolean) Whether the service endpoint is shared with other projects.
+- `modification_date` (String) When the service endpoint was last modified (RFC 3339). Null until the endpoint has been modified.
+- `modified_by` (Attributes) The identity that last modified the service endpoint. Null until the endpoint has been modified. (see [below for nested schema](#nestedatt--modified_by))
+- `operation_status` (Attributes) The state and status message of the last create or delete operation. Null unless the service reports one. (see [below for nested schema](#nestedatt--operation_status))
+- `readers_group` (Attributes) The readers group of the service endpoint, usable as a role assignment principal. May be null. (see [below for nested schema](#nestedatt--readers_group))
+- `service_endpoint_project_references` (Attributes List) Every project the service endpoint is shared into, with its name and description there. (see [below for nested schema](#nestedatt--service_endpoint_project_references))
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--modified_by"></a>
+### Nested Schema for `modified_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--operation_status"></a>
+### Nested Schema for `operation_status`
+
+Read-Only:
+
+- `state` (String) The operation state.
+- `status_message` (String) The operation status message.
+
+
+<a id="nestedatt--readers_group"></a>
+### Nested Schema for `readers_group`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--service_endpoint_project_references"></a>
+### Nested Schema for `service_endpoint_project_references`
+
+Read-Only:
+
+- `description` (String) The service endpoint description in that project.
+- `name` (String) The service endpoint name in that project.
+- `project_id` (String) The project ID.
+- `project_name` (String) The project name.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID or name>/<service endpoint ID>". Secrets are never
+# returned by the API; the first plan after import shows the write-only
+# api_token (or password) as a change unless it matches the configuration.
+terraform import betterado_serviceendpoint_bitbucket.example 00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000001
+```
