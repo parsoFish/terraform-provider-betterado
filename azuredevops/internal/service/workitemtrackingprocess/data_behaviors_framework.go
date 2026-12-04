@@ -291,7 +291,7 @@ func behaviorDSObject(b *workitemtrackingprocess.ProcessBehavior, a *workitemtra
 		vals["color"] = optionalString(a.Color)
 		vals["inherits"] = optionalString(a.Inherits)
 		vals["abstract"] = optionalBool(a.Abstract)
-		vals["overridden"] = optionalBool(a.Overriden)
+		vals["overridden"] = optionalBool(a.Overriden) //nolint:misspell // the SDK field is spelled this way (the API key is "overriden")
 		vals["custom"] = optionalBool(a.Custom)
 		vals["icon"] = optionalString(a.Icon)
 		if a.Rank != nil {
