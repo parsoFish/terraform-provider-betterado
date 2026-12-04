@@ -338,7 +338,7 @@ func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 
 	err := utils.RetryOnCondition(ctx, fieldDeleteTimeout, func() error {
 		delErr := r.client.WorkItemTrackingClient.DeleteWorkItemField(r.client.Ctx, args)
-		if utils.ResponseWasStatusCode(delErr, http.StatusNotFound) {
+		if !fieldDeleteRetryable(delErr) && utils.ResponseWasStatusCode(delErr, http.StatusNotFound) {
 			return nil // already gone
 		}
 		return delErr
@@ -349,11 +349,12 @@ func (r *FieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 }
 
 // fieldDeleteRetryable reports a delete the service refuses only until a process has
-// released the field. VS402806 ("work item type does not contain field") is how it says a
-// work item type still references the field; it is not "field not found", and treating
-// it so left the field behind after the apply reported success.
+// released the field. VS402806 ("work item type does not contain field") and VS402805
+// ("cannot find work item type in process") are how it says a work item type, or one
+// already deleted with its process, still references the field. Neither is "field not
+// found": treating them so left the field behind after the apply reported success.
 func fieldDeleteRetryable(err error) bool {
-	return utils.ResponseWasTypeKey(err, "UnexpectedException") || utils.ResponseContainsStatusMessage(err, "VS402806")
+	return utils.ResponseWasTypeKey(err, "UnexpectedException") || utils.ResponseContainsStatusMessage(err, "VS402806", "VS402805")
 }
 
 // ── ImportState ───────────────────────────────────────────────────────────────

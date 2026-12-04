@@ -600,6 +600,16 @@ func TestFieldDelete_RetriesWhileAWorkItemTypeStillReferencesTheField(t *testing
 	assert.False(t, fieldDeleteRun(t, r).Diagnostics.HasError())
 }
 
+func TestFieldDelete_StaleWorkItemTypeReferenceIsRetriedNotTreatedAsGone(t *testing.T) {
+	r, mock := fieldTestResource(t)
+	stale := azuredevops.WrappedError{StatusCode: converter.Int(404), Message: converter.String("VS402805: Cannot find work item type in process")}
+	gomock.InOrder(
+		mock.EXPECT().DeleteWorkItemField(gomock.Any(), gomock.Any()).Return(stale),
+		mock.EXPECT().DeleteWorkItemField(gomock.Any(), gomock.Any()).Return(nil),
+	)
+	assert.False(t, fieldDeleteRun(t, r).Diagnostics.HasError())
+}
+
 func TestFieldDelete_OtherErrorIsReturnedNotTreatedAsGone(t *testing.T) {
 	r, mock := fieldTestResource(t)
 	mock.EXPECT().DeleteWorkItemField(gomock.Any(), gomock.Any()).Return(fieldBadRequest("VS403: something else"))
@@ -610,6 +620,7 @@ func TestFieldDelete_OtherErrorIsReturnedNotTreatedAsGone(t *testing.T) {
 
 func TestFieldDeleteRetryable(t *testing.T) {
 	assert.True(t, fieldDeleteRetryable(fieldBadRequest("VS402806: Work item type does not contain field")))
+	assert.True(t, fieldDeleteRetryable(fieldBadRequest("VS402805: Cannot find work item type")))
 	assert.False(t, fieldDeleteRetryable(fieldBadRequest("VS800075: project does not exist")))
 	assert.False(t, fieldDeleteRetryable(errors.New("boom")))
 }
