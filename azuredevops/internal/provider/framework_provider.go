@@ -530,6 +530,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		branch.NewMinReviewersDataSource,
+		memberentitlementmanagement.NewServicePrincipalEntitlementDataSource,
 		repository.NewFilePathPatternsDataSource,
 		policytype.NewPolicyConfigurationsDataSource,
 		policytype.NewPolicyTypeDataSource,

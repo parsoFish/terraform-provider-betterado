@@ -3,22 +3,13 @@ package memberentitlementmanagement
 import (
 	"context"
 	"fmt"
-	"log"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/accounts"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // ── Plan modifier helpers ─────────────────────────────────────────────────────
@@ -96,59 +87,7 @@ func (r *ServicePrincipalEntitlementResource) Metadata(_ context.Context, _ reso
 // ── Schema ────────────────────────────────────────────────────────────────────
 
 func (r *ServicePrincipalEntitlementResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages a service principal entitlement within Azure DevOps.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					speStateForUnknown(),
-				},
-			},
-			"origin_id": schema.StringAttribute{
-				Required: true,
-				PlanModifiers: []planmodifier.String{
-					speRequiresReplace(),
-				},
-				Description: "The AAD object ID of the service principal.",
-			},
-			"origin": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					speRequiresReplace(),
-					speStateForUnknown(),
-				},
-				Description: "The origin of the service principal, e.g. 'aad'.",
-			},
-			"account_license_type": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     geStringDefault(string(licensing.AccountLicenseTypeValues.Express)),
-				Description: "The account license type. Defaults to 'express'.",
-			},
-			"licensing_source": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     geStringDefault(string(licensing.LicensingSourceValues.Account)),
-				Description: "The licensing source. Defaults to 'account'.",
-			},
-			"display_name": schema.StringAttribute{
-				Computed:    true,
-				Description: "The display name of the service principal.",
-				PlanModifiers: []planmodifier.String{
-					speStateForUnknown(),
-				},
-			},
-			"descriptor": schema.StringAttribute{
-				Computed:    true,
-				Description: "The descriptor of the service principal.",
-				PlanModifiers: []planmodifier.String{
-					speStateForUnknown(),
-				},
-			},
-		},
-	}
+	resp.Schema = servicePrincipalEntitlementResourceSchema()
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -168,19 +107,6 @@ func (r *ServicePrincipalEntitlementResource) Configure(_ context.Context, req r
 	r.client = agg
 }
 
-// ── State model ───────────────────────────────────────────────────────────────
-
-// servicePrincipalEntitlementModel is the Terraform state model for betterado_service_principal_entitlement.
-type servicePrincipalEntitlementModel struct {
-	ID                 types.String `tfsdk:"id"`
-	OriginID           types.String `tfsdk:"origin_id"`
-	Origin             types.String `tfsdk:"origin"`
-	AccountLicenseType types.String `tfsdk:"account_license_type"`
-	LicensingSource    types.String `tfsdk:"licensing_source"`
-	DisplayName        types.String `tfsdk:"display_name"`
-	Descriptor         types.String `tfsdk:"descriptor"`
-}
-
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
 func (r *ServicePrincipalEntitlementResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -195,35 +121,33 @@ func (r *ServicePrincipalEntitlementResource) Create(ctx context.Context, req re
 		return
 	}
 
-	accountLicenseType := model.AccountLicenseType.ValueString()
-	if accountLicenseType == "" {
-		accountLicenseType = string(licensing.AccountLicenseTypeValues.Express)
-	}
-	licensingSource := model.LicensingSource.ValueString()
-	if licensingSource == "" {
-		licensingSource = string(licensing.LicensingSourceValues.Account)
-	}
-
-	spe, err := expandServicePrincipalEntitlementFramework(&model, accountLicenseType, licensingSource)
-	if err != nil {
-		resp.Diagnostics.AddError("Error expanding service principal entitlement", err.Error())
+	want, diags := expandServicePrincipalEntitlementFramework(ctx, &model)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	added, err := addServicePrincipalEntitlementFramework(r.client, spe)
+	added, err := addServicePrincipalEntitlementFramework(r.client, want)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating service principal entitlement", err.Error())
 		return
 	}
-
-	model.ID = types.StringValue(added.Id.String())
-
-	readErr := r.readIntoSPEModel(ctx, &model)
-	if readErr != nil {
-		resp.Diagnostics.AddError("Error reading service principal entitlement after create", readErr.Error())
+	if added == nil || added.Id == nil {
+		resp.Diagnostics.AddError("Error creating service principal entitlement", "the API returned no entitlement id")
 		return
 	}
 
+	settled, err := servicePrincipalEntitlementSettle(ctx, r.client, *added.Id, want, added)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading service principal entitlement after create", err.Error())
+		return
+	}
+
+	model.ID = types.StringValue(added.Id.String())
+	resp.Diagnostics.Append(flattenServicePrincipalEntitlementFramework(ctx, &model, settled)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -239,21 +163,26 @@ func (r *ServicePrincipalEntitlementResource) Read(ctx context.Context, req reso
 		return
 	}
 
-	err := r.readIntoSPEModel(ctx, &model)
+	id, err := servicePrincipalEntitlementID(&model)
 	if err != nil {
-		if err.Error() == "resource_removed" {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("Error reading service principal entitlement", err.Error())
+		resp.Diagnostics.AddError("Invalid service principal entitlement ID", err.Error())
 		return
 	}
 
-	if model.ID.IsNull() || model.ID.ValueString() == "" {
+	spe, gone, err := servicePrincipalEntitlementFetch(r.client, id)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading service principal entitlement", err.Error())
+		return
+	}
+	if gone {
 		resp.State.RemoveResource(ctx)
 		return
 	}
 
+	resp.Diagnostics.Append(flattenServicePrincipalEntitlementFramework(ctx, &model, spe)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -275,63 +204,65 @@ func (r *ServicePrincipalEntitlementResource) Update(ctx context.Context, req re
 		return
 	}
 
-	id, err := uuid.Parse(state.ID.ValueString())
+	id, err := servicePrincipalEntitlementID(&state)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid service principal entitlement ID", err.Error())
 		return
 	}
 
-	accountLicenseType := plan.AccountLicenseType.ValueString()
-	if accountLicenseType == "" {
-		accountLicenseType = string(licensing.AccountLicenseTypeValues.Express)
+	want, diags := expandServicePrincipalEntitlementFramework(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
-	licensingSource := plan.LicensingSource.ValueString()
-	if licensingSource == "" {
-		licensingSource = string(licensing.LicensingSourceValues.Account)
-	}
-
-	alt, err := converter.AccountLicenseType(accountLicenseType)
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid account_license_type", err.Error())
+	ops, diags := servicePrincipalEntitlementPatchOperations(ctx, &state, &plan, want)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	patchResponse, err := r.client.MemberEntitleManagementClient.UpdateServicePrincipalEntitlement(r.client.Ctx,
-		memberentitlementmanagement.UpdateServicePrincipalEntitlementArgs{
-			ServicePrincipalId: &id,
-			Document: &[]webapi.JsonPatchOperation{
-				{
-					Op:   &webapi.OperationValues.Replace,
-					From: nil,
-					Path: converter.String("/accessLevel"),
-					Value: struct {
-						AccountLicenseType string `json:"accountLicenseType"`
-						LicensingSource    string `json:"licensingSource"`
-					}{
-						string(*alt),
-						licensingSource,
-					},
-				},
-			},
-		})
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating service principal entitlement", err.Error())
-		return
+	var written *memberentitlementmanagement.ServicePrincipalEntitlement
+	if len(ops) > 0 {
+		patchResponse, err := r.client.MemberEntitleManagementClient.UpdateServicePrincipalEntitlement(r.client.Ctx,
+			memberentitlementmanagement.UpdateServicePrincipalEntitlementArgs{
+				ServicePrincipalId: &id,
+				Document:           &ops,
+			})
+		if err != nil {
+			resp.Diagnostics.AddError("Error updating service principal entitlement", err.Error())
+			return
+		}
+		if patchResponse != nil && patchResponse.IsSuccess != nil && !*patchResponse.IsSuccess {
+			resp.Diagnostics.AddError("Error updating service principal entitlement",
+				getServicePrincipalEntitlementAPIErrorMessage(patchResponse.OperationResults))
+			return
+		}
+		if patchResponse != nil {
+			written = patchResponse.ServicePrincipalEntitlement
+		}
 	}
 
-	if patchResponse != nil && patchResponse.IsSuccess != nil && !*patchResponse.IsSuccess {
-		resp.Diagnostics.AddError("Error updating service principal entitlement",
-			getServicePrincipalEntitlementAPIErrorMessage(patchResponse.OperationResults))
+	var settled *memberentitlementmanagement.ServicePrincipalEntitlement
+	if len(ops) == 0 {
+		// Nothing the API stores changed, so there is no write to wait for.
+		current, gone, fetchErr := servicePrincipalEntitlementFetch(r.client, id)
+		if fetchErr == nil && gone {
+			fetchErr = fmt.Errorf("service principal entitlement %s no longer exists", id)
+		}
+		settled, err = current, fetchErr
+	} else {
+		settled, err = servicePrincipalEntitlementSettle(ctx, r.client, id, want, written)
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading service principal entitlement after update", err.Error())
 		return
 	}
 
 	plan.ID = state.ID
-	readErr := r.readIntoSPEModel(ctx, &plan)
-	if readErr != nil {
-		resp.Diagnostics.AddError("Error reading service principal entitlement after update", readErr.Error())
+	resp.Diagnostics.Append(flattenServicePrincipalEntitlementFramework(ctx, &plan, settled)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -351,7 +282,7 @@ func (r *ServicePrincipalEntitlementResource) Delete(ctx context.Context, req re
 		return
 	}
 
-	id, err := uuid.Parse(model.ID.ValueString())
+	id, err := servicePrincipalEntitlementID(&model)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid service principal entitlement ID", err.Error())
 		return
@@ -376,7 +307,7 @@ func (r *ServicePrincipalEntitlementResource) ImportState(ctx context.Context, r
 	}
 
 	importID := req.ID
-	_, err := uuid.Parse(importID)
+	id, err := uuid.Parse(importID)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Invalid import ID",
@@ -385,125 +316,25 @@ func (r *ServicePrincipalEntitlementResource) ImportState(ctx context.Context, r
 		return
 	}
 
-	var model servicePrincipalEntitlementModel
-	model.ID = types.StringValue(importID)
-
-	readErr := r.readIntoSPEModel(ctx, &model)
-	if readErr != nil {
-		resp.Diagnostics.AddError("Error reading service principal entitlement on import", readErr.Error())
+	spe, gone, err := servicePrincipalEntitlementFetch(r.client, id)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading service principal entitlement on import", err.Error())
+		return
+	}
+	if gone {
+		resp.Diagnostics.AddError(
+			"Cannot import non-existent remote object",
+			fmt.Sprintf("No service principal entitlement with id %s exists in the organization.", importID),
+		)
 		return
 	}
 
+	model := servicePrincipalEntitlementModel{ID: types.StringValue(importID)}
+	resp.Diagnostics.Append(flattenServicePrincipalEntitlementFramework(ctx, &model, spe)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-// ── Internal read helper ──────────────────────────────────────────────────────
-
-// readIntoSPEModel fetches the service principal entitlement by ID and populates model.
-// Clears model.ID (to types.StringNull) when the resource is gone.
-func (r *ServicePrincipalEntitlementResource) readIntoSPEModel(_ context.Context, model *servicePrincipalEntitlementModel) error {
-	id, err := uuid.Parse(model.ID.ValueString())
-	if err != nil {
-		return fmt.Errorf("parsing ServicePrincipalEntitlementID: %s. %w", model.ID.ValueString(), err)
-	}
-
-	spe, err := r.client.MemberEntitleManagementClient.GetServicePrincipalEntitlement(r.client.Ctx,
-		memberentitlementmanagement.GetServicePrincipalEntitlementArgs{
-			ServicePrincipalId: &id,
-		})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			model.ID = types.StringNull()
-			return nil
-		}
-		return fmt.Errorf("reading service principal entitlement: %w", err)
-	}
-
-	if spe == nil || spe.Id == nil {
-		log.Println("Service Principal Entitlement has been deleted")
-		model.ID = types.StringNull()
-		return nil
-	}
-
-	// Check if the service principal is in a deleted/none access state.
-	if isServicePrincipalEntitlementDeleted(spe) {
-		log.Println("Service Principal Entitlement access level is deleted/none")
-		model.ID = types.StringNull()
-		return nil
-	}
-
-	// Check IsDeletedInOrigin flag on the service principal.
-	if spe.ServicePrincipal != nil && spe.ServicePrincipal.IsDeletedInOrigin != nil && *spe.ServicePrincipal.IsDeletedInOrigin {
-		log.Println("Service Principal has been deleted in origin")
-		model.ID = types.StringNull()
-		return nil
-	}
-
-	flattenServicePrincipalEntitlementFramework(model, spe)
-	return nil
-}
-
-// isServicePrincipalEntitlementDeleted returns true when the access level
-// indicates the service principal has been removed (status == Deleted or None).
-func isServicePrincipalEntitlementDeleted(spe *memberentitlementmanagement.ServicePrincipalEntitlement) bool {
-	if spe == nil || spe.AccessLevel == nil || spe.AccessLevel.Status == nil {
-		return false
-	}
-	return *spe.AccessLevel.Status == accounts.AccountUserStatusValues.Deleted ||
-		*spe.AccessLevel.Status == accounts.AccountUserStatusValues.None
-}
-
-// ── Expand / Flatten ──────────────────────────────────────────────────────────
-
-func expandServicePrincipalEntitlementFramework(model *servicePrincipalEntitlementModel, accountLicenseType, licensingSource string) (*memberentitlementmanagement.ServicePrincipalEntitlement, error) {
-	alt, err := converter.AccountLicenseType(accountLicenseType)
-	if err != nil {
-		return nil, err
-	}
-	ls, err := converter.AccountLicensingSource(licensingSource)
-	if err != nil {
-		return nil, err
-	}
-
-	originID := model.OriginID.ValueString()
-	origin := model.Origin.ValueString()
-
-	return &memberentitlementmanagement.ServicePrincipalEntitlement{
-		AccessLevel: &licensing.AccessLevel{
-			AccountLicenseType: alt,
-			LicensingSource:    ls,
-		},
-		ServicePrincipal: &graph.GraphServicePrincipal{
-			Origin:      &origin,
-			OriginId:    &originID,
-			SubjectKind: converter.String("servicePrincipal"),
-		},
-	}, nil
-}
-
-func flattenServicePrincipalEntitlementFramework(model *servicePrincipalEntitlementModel, spe *memberentitlementmanagement.ServicePrincipalEntitlement) {
-	if spe.ServicePrincipal != nil {
-		if spe.ServicePrincipal.Origin != nil {
-			model.Origin = types.StringValue(*spe.ServicePrincipal.Origin)
-		}
-		if spe.ServicePrincipal.OriginId != nil {
-			model.OriginID = types.StringValue(*spe.ServicePrincipal.OriginId)
-		}
-		if spe.ServicePrincipal.DisplayName != nil {
-			model.DisplayName = types.StringValue(*spe.ServicePrincipal.DisplayName)
-		}
-		if spe.ServicePrincipal.Descriptor != nil {
-			model.Descriptor = types.StringValue(*spe.ServicePrincipal.Descriptor)
-		}
-	}
-	if spe.AccessLevel != nil {
-		if spe.AccessLevel.AccountLicenseType != nil {
-			model.AccountLicenseType = types.StringValue(string(*spe.AccessLevel.AccountLicenseType))
-		}
-		if spe.AccessLevel.LicensingSource != nil {
-			model.LicensingSource = types.StringValue(strings.ToLower(string(*spe.AccessLevel.LicensingSource)))
-		}
-	}
 }
 
 func addServicePrincipalEntitlementFramework(clients *client.AggregatedClient, spe *memberentitlementmanagement.ServicePrincipalEntitlement) (*memberentitlementmanagement.ServicePrincipalEntitlement, error) {
