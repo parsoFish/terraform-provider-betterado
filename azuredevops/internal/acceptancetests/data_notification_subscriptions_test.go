@@ -77,6 +77,7 @@ func TestAccDataNotificationSubscriptions_basic(t *testing.T) {
 					notificationSubscriptionsAccContainsCreated(byTyped),
 					resource.TestCheckResourceAttr(byTyped, "subscriptions.#", "1"),
 					resource.TestCheckResourceAttr(byTyped, "subscriptions.0.filter_type", "Expression"),
+					resource.TestCheckResourceAttr(byTyped, "condition.0.flags", "none"),
 				),
 			},
 			// Step 3: idempotency.
@@ -210,6 +211,7 @@ data "betterado_notification_subscriptions" "by_event" {
 data "betterado_notification_subscriptions" "by_typed" {
   condition {
     filter_type   = "Expression"
+    flags         = "none"
     subscriber_id = %[2]q
   }
 
