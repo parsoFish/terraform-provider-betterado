@@ -303,19 +303,15 @@ func dashboardParityAddWidget(t *testing.T, tfNode string, state **terraform.Sta
 			t.Fatalf("getting client: %v", err)
 		}
 		id := uuid.MustParse(res.Primary.ID)
-		row, column, span := 1, 1, 1
+		row, column, rowSpan, columnSpan := 1, 1, 1, 2
 		_, err = clients.DashboardClient.CreateWidget(clients.Ctx, dashboard.CreateWidgetArgs{
 			Project:     converter.String(res.Primary.Attributes["project_id"]),
 			DashboardId: &id,
 			Widget: &dashboard.Widget{
-				Name:           converter.String("Markdown"),
-				ContributionId: converter.String("ms.vss-dashboards-web.Microsoft.VisualStudioOnline.MarkdownWidget"),
+				Name:           converter.String("Work links"),
+				ContributionId: converter.String("ms.vss-dashboards-web.Microsoft.VisualStudioOnline.Dashboards.WorkLinksWidget"),
 				Position:       &dashboard.WidgetPosition{Row: &row, Column: &column},
-				Size:           &dashboard.WidgetSize{RowSpan: &span, ColumnSpan: &span},
-				Settings:       converter.String(`{"content":"kept"}`),
-				SettingsVersion: &dashboard.SemanticVersion{
-					Major: converter.Int(1), Minor: converter.Int(0), Patch: converter.Int(0),
-				},
+				Size:           &dashboard.WidgetSize{RowSpan: &rowSpan, ColumnSpan: &columnSpan},
 			},
 		})
 		if err != nil {
