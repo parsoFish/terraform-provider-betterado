@@ -108,6 +108,13 @@ func newTestModel(t *testing.T) buildDefinitionModel {
 		Option:                    types.ListNull(bdFwOptionObjType),
 		RetentionRule:             types.ListNull(bdFwRetentionObjType),
 		ProcessParameters:         types.ListNull(bdFwProcessParametersObjType),
+		Schedules:                 types.ListNull(bdFwScheduleObjType),
+		Tags:                      types.SetNull(types.StringType),
+		VariableGroups:            types.SetNull(types.Int64Type),
+		URI:                       types.StringUnknown(),
+		Type:                      types.StringUnknown(),
+		WebURL:                    types.StringUnknown(),
+		YamlErrors:                types.ListUnknown(types.StringType),
 	}
 }
 

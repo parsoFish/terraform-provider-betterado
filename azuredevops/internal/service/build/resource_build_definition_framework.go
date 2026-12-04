@@ -10,10 +10,8 @@ package build
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 //
-// Deliberately deferred subtrees (NOT migrated to this framework schema):
-//   - variable_groups  — complex int-set; documented in docs/build-gap-matrix.md
-//   - schedules        — complex nested with timezone list; documented in docs/build-gap-matrix.md
-//   - features (top-level list) — skip_first_run is promoted to a top-level bool attribute here
+// Not migrated as such: features (top-level list) — skip_first_run is promoted to a top-level
+// bool attribute here.
 
 import (
 	"context"
@@ -161,6 +159,14 @@ type buildDefinitionModel struct {
 	Option               types.List   `tfsdk:"option"`
 	RetentionRule        types.List   `tfsdk:"retention_rule"`
 	ProcessParameters    types.List   `tfsdk:"process_parameters"`
+
+	Schedules      types.List   `tfsdk:"schedules"`
+	Tags           types.Set    `tfsdk:"tags"`
+	VariableGroups types.Set    `tfsdk:"variable_groups"`
+	URI            types.String `tfsdk:"uri"`
+	Type           types.String `tfsdk:"type"`
+	WebURL         types.String `tfsdk:"web_url"`
+	YamlErrors     types.List   `tfsdk:"yaml_errors"`
 }
 
 type buildDefinitionCompletionTriggerModel struct {
@@ -281,15 +287,22 @@ func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.Creat
 
 	// State comes from the write's own response, never from a read straight after it: the service
 	// is eventually consistent and a read can still return the previous revision.
+	plannedTags := model.Tags
 	if flattenErr := flattenBdFwDefinition(ctx, created, projectID, &model); flattenErr != nil {
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("reading the created build definition: %s", flattenErr))
 		return
 	}
+	tagErr := r.applyBdFwTags(ctx, projectID, *created.Id, created.Tags, plannedTags, &model)
 	// A new definition has no builds; the next refresh reports any the first run queues.
 	model.LatestBuild = types.ObjectNull(bdFwLatestBuildObjType.AttrTypes)
 	model.LatestCompletedBuild = types.ObjectNull(bdFwLatestBuildObjType.AttrTypes)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if tagErr != nil {
+		// The definition exists and is saved in state, so the failed tag write taints it instead of orphaning it.
+		resp.Diagnostics.AddError("Create error", tagErr.Error())
 		return
 	}
 
@@ -327,6 +340,21 @@ func (r *BuildDefinitionResource) Create(ctx context.Context, req resource.Creat
 			)
 		}
 	}
+}
+
+// applyBdFwTags reconciles the tags of a just-written definition with the planned ones and
+// stores the resulting tags on the model.
+func (r *BuildDefinitionResource) applyBdFwTags(ctx context.Context, projectID string, defID int, written *[]string, planned types.Set, model *buildDefinitionModel) error {
+	desired, err := bdFwDesiredTags(ctx, planned)
+	if err != nil {
+		return err
+	}
+	tags, err := syncBdFwTags(ctx, r.client.BuildClient, projectID, defID, written, desired)
+	if err != nil {
+		return err
+	}
+	model.Tags = bdFwOptionalStringSetFromAPI(&tags, planned)
+	return nil
 }
 
 // ── Read ─────────────────────────────────────────────────────────────────────
@@ -398,8 +426,13 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 	// State comes from the write's own response, never from a read straight after it: the service
 	// is eventually consistent and a read can still return the previous revision.
 	plan.ID = state.ID
+	plannedTags := plan.Tags
 	if flattenErr := flattenBdFwDefinition(ctx, updated, projectID, &plan); flattenErr != nil {
 		resp.Diagnostics.AddError("Update error", fmt.Sprintf("reading the updated build definition: %s", flattenErr))
+		return
+	}
+	if tagErr := r.applyBdFwTags(ctx, projectID, defID, updated.Tags, plannedTags, &plan); tagErr != nil {
+		resp.Diagnostics.AddError("Update error", tagErr.Error())
 		return
 	}
 	// latest_build is only returned by a read; an update does not change it.

@@ -177,6 +177,7 @@ func flattenBdFwOptionalBlocks(ctx context.Context, def *build.BuildDefinition, 
 	if model.ProcessParameters, err = flattenBdFwProcessParameters(ctx, def.ProcessParameters, model.ProcessParameters); err != nil {
 		return err
 	}
+	flattenBdFwReferences(def, model)
 	model.Properties = bdFwMapFromAPI(bdFwDefinitionProperties(def.Properties), model.Properties)
 	model.ProcessType = flattenBdFwProcessType(def.Process, bdFwKnown(model.Jobs) && len(model.Jobs.Elements()) > 0, model.ProcessType)
 	return flattenBdFwComputed(def, model)

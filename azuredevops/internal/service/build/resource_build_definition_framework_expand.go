@@ -113,6 +113,9 @@ func (r *BuildDefinitionResource) expandBuildDefinitionFw(ctx context.Context, m
 	if err := expandBdFwOptionalBlocks(ctx, model, &def); err != nil {
 		return nil, err
 	}
+	if err := expandBdFwReferences(ctx, model, &def); err != nil {
+		return nil, err
+	}
 
 	vars, err := expandBdFwVariables(ctx, model.Variable)
 	if err != nil {

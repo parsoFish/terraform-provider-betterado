@@ -112,6 +112,11 @@ func expandBdFwTriggers(ctx context.Context, model buildDefinitionModel) ([]inte
 	} else if t != nil {
 		all = append(all, t)
 	}
+	if t, err := expandBdFwScheduleTrigger(ctx, model.Schedules); err != nil {
+		return nil, err
+	} else if t != nil {
+		all = append(all, t)
+	}
 	return all, nil
 }
 
@@ -321,6 +326,7 @@ func (r *BuildDefinitionResource) flattenTriggersIntoModel(ctx context.Context, 
 		prTriggers         []buildDefinitionPRTriggerModel
 		completionTriggers []buildDefinitionCompletionTriggerModel
 		gatedTriggers      []buildDefinitionGatedTriggerModel
+		schedules          []buildDefinitionScheduleModel
 	)
 
 	for _, raw := range triggers {
@@ -356,6 +362,12 @@ func (r *BuildDefinitionResource) flattenTriggersIntoModel(ctx context.Context, 
 				return err
 			}
 			gatedTriggers = append(gatedTriggers, gt)
+		case strings.EqualFold(triggerType, string(build.DefinitionTriggerTypeValues.Schedule)):
+			sched, err := bdFwFlattenScheduleTrigger(ctx, ms)
+			if err != nil {
+				return err
+			}
+			schedules = append(schedules, sched...)
 		}
 	}
 
@@ -371,6 +383,9 @@ func (r *BuildDefinitionResource) flattenTriggersIntoModel(ctx context.Context, 
 	}
 	if model.GatedCheckInTrigger, err = bdFwListFrom(ctx, bdFwGatedObjType, gatedTriggers); err != nil {
 		return fmt.Errorf("gated_check_in_trigger: %w", err)
+	}
+	if model.Schedules, err = bdFwListFrom(ctx, bdFwScheduleObjType, schedules); err != nil {
+		return fmt.Errorf("schedules: %w", err)
 	}
 	return nil
 }

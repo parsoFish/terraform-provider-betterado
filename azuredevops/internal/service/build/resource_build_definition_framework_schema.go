@@ -61,6 +61,9 @@ func bdFwTopLevelAttributes() map[string]schema.Attribute {
 	for name, a := range bdFwComputedAttributes() {
 		attrs[name] = a
 	}
+	for name, a := range bdFwReferenceAttributes() {
+		attrs[name] = a
+	}
 	return attrs
 }
 
@@ -251,6 +254,7 @@ func bdFwBlocks() map[string]schema.Block {
 		"pull_request_trigger":     bdFwPRTriggerBlock(),
 		"build_completion_trigger": bdFwCompletionTriggerBlock(),
 		"gated_check_in_trigger":   bdFwGatedTriggerBlock(),
+		"schedules":                bdFwSchedulesBlock(),
 		"jobs":                     bdFwJobsBlock(),
 		"option":                   bdFwOptionBlock(),
 		"retention_rule":           bdFwRetentionRuleBlock(),
