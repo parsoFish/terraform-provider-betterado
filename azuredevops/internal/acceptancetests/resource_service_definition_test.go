@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,7 +20,23 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
-const serviceDefinitionAccTF = "betterado_service_definition.test"
+const (
+	serviceDefinitionAccTF = "betterado_service_definition.test"
+
+	// serviceDefinitionAccWriteEnv opts a test that writes a service definition in.
+	// Writing needs the ModifyLocationDataInHosted permission ("Write service
+	// definitions and/or access mappings"), which an ordinary personal access
+	// token does not hold: the service answers Access Denied. The variable names
+	// an identity the operator knows has it.
+	serviceDefinitionAccWriteEnv = "AZDO_TEST_ORG_WRITE_SERVICE_DEFINITION"
+)
+
+func serviceDefinitionAccRequireWrite(t *testing.T) {
+	t.Helper()
+	if os.Getenv(serviceDefinitionAccWriteEnv) == "" {
+		t.Skipf("writing a service definition needs the ModifyLocationDataInHosted permission; %s not set", serviceDefinitionAccWriteEnv)
+	}
+}
 
 // serviceDefinitionAccClient builds an AggregatedClient from the AZDO env vars
 // for the checks (the provider factories do not expose the provider's own).
@@ -115,10 +132,12 @@ func captureServiceDefinitionEvidence(tfNode string) resource.TestCheckFunc {
 	}
 }
 
-// TestAccServiceDefinition_basic creates a service definition of its own under
+// TestAccServiceDefinition_basic (skipped unless the opt-in variable is set)
+// creates a service definition of its own under
 // a service type no client resolves, reads it back, updates it, imports it and
 // deletes it. It touches nothing else of the location service.
 func TestAccServiceDefinition_basic(t *testing.T) {
+	serviceDefinitionAccRequireWrite(t)
 	serviceType := testutils.GenerateResourceName()
 	identifier := uuid.NewString()
 	parent := uuid.NewString()
@@ -218,6 +237,7 @@ func TestAccServiceDefinition_basic(t *testing.T) {
 // TestAccServiceDefinition_generatedIdentifier leaves the identifier to the
 // provider and reads the definition with preview_fault_in set.
 func TestAccServiceDefinition_generatedIdentifier(t *testing.T) {
+	serviceDefinitionAccRequireWrite(t)
 	serviceType := testutils.GenerateResourceName()
 	identifierPattern := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
@@ -253,6 +273,7 @@ func TestAccServiceDefinition_generatedIdentifier(t *testing.T) {
 // overwrite a definition the service already holds: a second resource with the
 // key of the first must fail, and the first must keep what it wrote.
 func TestAccServiceDefinition_refusesAnExistingDefinition(t *testing.T) {
+	serviceDefinitionAccRequireWrite(t)
 	serviceType := testutils.GenerateResourceName()
 	identifier := uuid.NewString()
 	first := hclServiceDefinitionMinimalKeyed(serviceType, identifier, "kept")
@@ -282,6 +303,62 @@ resource "betterado_service_definition" "second" {
 					}
 					return nil
 				}),
+			},
+		},
+	})
+}
+
+// TestAccServiceDefinition_importPlatformDefinition imports a definition the
+// platform owns and checks the resource's read of it against the API. It writes
+// nothing: an import step reads, and the state is not kept or applied.
+func TestAccServiceDefinition_importPlatformDefinition(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests need TF_ACC")
+	}
+	want := serviceDefinitionAccPlatformDefinition(t)
+	id := *want.ServiceType + "/" + want.Identifier.String()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+resource "betterado_service_definition" "test" {
+  service_type = "%s"
+  identifier   = "%s"
+}
+`, *want.ServiceType, want.Identifier.String()),
+				ResourceName:  serviceDefinitionAccTF,
+				ImportState:   true,
+				ImportStateId: id,
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if len(states) != 1 {
+						return fmt.Errorf("imported %d resources, want 1", len(states))
+					}
+					a := states[0].Attributes
+					checks := map[string]string{
+						"id":               id,
+						"service_type":     *want.ServiceType,
+						"identifier":       want.Identifier.String(),
+						"display_name":     serviceDefinitionAccString(want.DisplayName),
+						"relative_path":    serviceDefinitionAccString(want.RelativePath),
+						"tool_id":          serviceDefinitionAccString(want.ToolId),
+						"min_version":      *want.MinVersion,
+						"max_version":      *want.MaxVersion,
+						"released_version": *want.ReleasedVersion,
+						"resource_version": strconv.Itoa(*want.ResourceVersion),
+					}
+					for k, v := range checks {
+						if v != "" && a[k] != v {
+							return fmt.Errorf("imported %s = %q, want %q", k, a[k], v)
+						}
+					}
+					if a["service_owner"] == "" {
+						return fmt.Errorf("imported service_owner is not set")
+					}
+					return nil
+				},
 			},
 		},
 	})
