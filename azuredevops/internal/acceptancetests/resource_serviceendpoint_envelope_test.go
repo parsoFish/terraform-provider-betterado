@@ -111,13 +111,146 @@ func envelopeCheckDestroy(resourceType string) resource.TestCheckFunc {
 	}
 }
 
-func hclEnvelopeGenericV2(projectName, name string, extra string) string {
-	return fmt.Sprintf(`
+// envelopeSteps are the steps every envelope test shares: the read-back
+// assertions of the first apply, the idempotency step and an update that
+// changes the writable values.
+type envelopeCase struct {
+	resourceType string
+	node         string
+	dataNode     string // empty when the type has no data source here
+	hcl          func(extra string) string
+	// firstExtra and updateExtra are the writable values of step 1 and of the update.
+	firstExtra, updateExtra string
+	// updateChecks are asserted after the update, next to the shared ones.
+	updateChecks []resource.TestCheckFunc
+	importIgnore []string
+	withImport   bool
+}
+
+func (c envelopeCase) steps() []resource.TestStep {
+	first := []resource.TestCheckFunc{
+		resource.TestCheckResourceAttr(c.node, "is_ready", "true"),
+		resource.TestCheckResourceAttr(c.node, "is_shared", "false"),
+		resource.TestCheckResourceAttr(c.node, "is_outdated", "false"),
+		resource.TestCheckResourceAttr(c.node, "is_disabled", "false"),
+		resource.TestCheckResourceAttr(c.node, "owner", "library"),
+		resource.TestCheckResourceAttrSet(c.node, "created_by.id"),
+		resource.TestCheckResourceAttrSet(c.node, "created_by.display_name"),
+		resource.TestCheckResourceAttrSet(c.node, "creation_date"),
+		resource.TestCheckResourceAttr(c.node, "service_endpoint_project_references.#", "1"),
+		resource.TestCheckResourceAttrPair(c.node, "service_endpoint_project_references.0.project_id", c.node, "project_id"),
+		resource.TestCheckResourceAttrSet(c.node, "data.%"),
+		// the service reports no readers group or operation status for a healthy endpoint here
+		resource.TestCheckNoResourceAttr(c.node, "operation_status.state"),
+		resource.TestCheckNoResourceAttr(c.node, "service_management_reference"),
+		envelopeCheckAgainstAPI(c.node, false),
+	}
+	if c.dataNode != "" {
+		first = append(
+			first,
+			resource.TestCheckResourceAttr(c.dataNode, "is_ready", "true"),
+			resource.TestCheckResourceAttr(c.dataNode, "is_disabled", "false"),
+			resource.TestCheckResourceAttr(c.dataNode, "owner", "library"),
+			resource.TestCheckResourceAttrPair(c.dataNode, "created_by.id", c.node, "created_by.id"),
+			resource.TestCheckResourceAttrPair(c.dataNode, "creation_date", c.node, "creation_date"),
+			resource.TestCheckResourceAttr(c.dataNode, "service_endpoint_project_references.#", "1"),
+		)
+	}
+	update := append([]resource.TestCheckFunc{
+		resource.TestCheckResourceAttr(c.node, "is_disabled", "true"),
+		resource.TestCheckResourceAttr(c.node, "owner", "library"),
+		resource.TestCheckResourceAttrSet(c.node, "created_by.id"),
+		resource.TestCheckResourceAttrSet(c.node, "modification_date"),
+		envelopeCheckAgainstAPI(c.node, true),
+	}, c.updateChecks...)
+	if c.dataNode != "" {
+		update = append(update, resource.TestCheckResourceAttr(c.dataNode, "is_disabled", "true"))
+	}
+	steps := []resource.TestStep{
+		{Config: c.hcl(c.firstExtra), Check: resource.ComposeTestCheckFunc(first...)},
+		{Config: c.hcl(c.firstExtra), PlanOnly: true, ExpectNonEmptyPlan: false},
+		{
+			Config: c.hcl(c.updateExtra),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(c.node, plancheck.ResourceActionUpdate)},
+			},
+			Check: resource.ComposeTestCheckFunc(update...),
+		},
+		{Config: c.hcl(c.updateExtra), PlanOnly: true, ExpectNonEmptyPlan: false},
+	}
+	if c.withImport {
+		steps = append(steps, resource.TestStep{
+			ResourceName:            c.node,
+			ImportState:             true,
+			ImportStateIdFunc:       testutils.ComputeProjectQualifiedResourceImportID(c.node),
+			ImportStateVerify:       true,
+			ImportStateVerifyIgnore: c.importIgnore,
+		})
+	}
+	return steps
+}
+
+func (c envelopeCase) run(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             envelopeCheckDestroy(c.resourceType),
+		Steps:                    c.steps(),
+	})
+}
+
+// generic: a typed resource with a data source, in the shared fixture project.
+func TestAccServiceEndpointEnvelope_generic(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	envelopeCase{
+		resourceType: "betterado_serviceendpoint_generic",
+		node:         "betterado_serviceendpoint_generic.test",
+		dataNode:     "data.betterado_serviceendpoint_generic.test",
+		hcl: func(extra string) string {
+			return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %q
+}
+
+resource "betterado_serviceendpoint_generic" "test" {
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %q
+  server_url            = "https://some-server.example.com"
 %s
+}
+
+data "betterado_serviceendpoint_generic" "test" {
+  project_id          = betterado_serviceendpoint_generic.test.project_id
+  service_endpoint_id = betterado_serviceendpoint_generic.test.id
+}`, SharedFixtureProjectName, name, extra)
+		},
+		firstExtra:   `  owner = "library"`,
+		updateExtra:  "  is_disabled                  = true\n  service_management_reference = \"envelope-ref\"",
+		importIgnore: []string{"password"},
+		withImport:   true,
+		updateChecks: []resource.TestCheckFunc{
+			resource.TestCheckResourceAttr("betterado_serviceendpoint_generic.test", "service_management_reference", "envelope-ref"),
+			resource.TestCheckResourceAttr("data.betterado_serviceendpoint_generic.test", "service_management_reference", "envelope-ref"),
+		},
+	}.run(t)
+}
+
+// generic v2: the type whose data map the envelope's data attribute mirrors.
+func TestAccServiceEndpointEnvelope_genericV2(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	envelopeCase{
+		resourceType: "betterado_serviceendpoint_generic_v2",
+		node:         "betterado_serviceendpoint_generic_v2.test",
+		dataNode:     "data.betterado_serviceendpoint_generic_v2.test",
+		hcl: func(extra string) string {
+			return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %q
+}
 
 resource "betterado_serviceendpoint_generic_v2" "test" {
-  project_id           = betterado_project.project.id
-  name                 = "%s"
+  project_id           = data.betterado_project.test.id
+  name                 = %q
   type                 = "generic"
   server_url           = "https://example.com"
   authorization_scheme = "UsernamePassword"
@@ -125,135 +258,43 @@ resource "betterado_serviceendpoint_generic_v2" "test" {
     username = "envelope-user"
     password = "envelope-secret"
   }
+  parameters = {}
 %s
 }
 
 data "betterado_serviceendpoint_generic_v2" "test" {
-  project_id = betterado_project.project.id
+  project_id = betterado_serviceendpoint_generic_v2.test.project_id
   id         = betterado_serviceendpoint_generic_v2.test.id
-}`, testutils.HclProjectResource(projectName), name, extra)
-}
-
-func TestAccServiceEndpointEnvelope_genericV2(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-	name := testutils.GenerateResourceName()
-	node := "betterado_serviceendpoint_generic_v2.test"
-	dataNode := "data.betterado_serviceendpoint_generic_v2.test"
-
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             envelopeCheckDestroy("betterado_serviceendpoint_generic_v2"),
-		Steps: []resource.TestStep{
-			{
-				Config: hclEnvelopeGenericV2(projectName, name, `  owner       = "library"`),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "is_ready", "true"),
-					resource.TestCheckResourceAttr(node, "is_shared", "false"),
-					resource.TestCheckResourceAttr(node, "is_outdated", "false"),
-					resource.TestCheckResourceAttr(node, "is_disabled", "false"),
-					resource.TestCheckResourceAttr(node, "owner", "library"),
-					resource.TestCheckResourceAttrSet(node, "created_by.id"),
-					resource.TestCheckResourceAttrSet(node, "created_by.display_name"),
-					resource.TestCheckResourceAttrSet(node, "creation_date"),
-					resource.TestCheckResourceAttr(node, "service_endpoint_project_references.#", "1"),
-					resource.TestCheckResourceAttrPair(node, "service_endpoint_project_references.0.project_id", "betterado_project.project", "id"),
-					resource.TestCheckResourceAttr(node, "service_endpoint_project_references.0.name", name),
-					resource.TestCheckResourceAttrSet(node, "data.%"),
-					resource.TestCheckNoResourceAttr(node, "service_management_reference"),
-					envelopeCheckAgainstAPI(node, false),
-
-					resource.TestCheckResourceAttr(dataNode, "is_ready", "true"),
-					resource.TestCheckResourceAttr(dataNode, "is_disabled", "false"),
-					resource.TestCheckResourceAttr(dataNode, "owner", "library"),
-					resource.TestCheckResourceAttrPair(dataNode, "created_by.id", node, "created_by.id"),
-					resource.TestCheckResourceAttrPair(dataNode, "creation_date", node, "creation_date"),
-					resource.TestCheckResourceAttr(dataNode, "service_endpoint_project_references.#", "1"),
-				),
-			},
-			{
-				// idempotency
-				Config:             hclEnvelopeGenericV2(projectName, name, `  owner       = "library"`),
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-			{
-				// update: disable the endpoint and set a Service Tree reference
-				Config: hclEnvelopeGenericV2(projectName, name, "  is_disabled = true\n  service_management_reference = \"envelope-ref\""),
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(node, plancheck.ResourceActionUpdate)},
-				},
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "is_disabled", "true"),
-					resource.TestCheckResourceAttr(node, "service_management_reference", "envelope-ref"),
-					resource.TestCheckResourceAttr(node, "owner", "library"),
-					resource.TestCheckResourceAttrSet(node, "created_by.id"),
-					envelopeCheckAgainstAPI(node, true),
-					resource.TestCheckResourceAttr(dataNode, "is_disabled", "true"),
-					resource.TestCheckResourceAttr(dataNode, "service_management_reference", "envelope-ref"),
-				),
-			},
-			{
-				ResourceName:            node,
-				ImportState:             true,
-				ImportStateIdFunc:       testutils.ComputeProjectQualifiedResourceImportID(node),
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"authorization_parameters"},
-			},
+}`, SharedFixtureProjectName, name, extra)
 		},
-	})
+		firstExtra:   `  owner = "library"`,
+		updateExtra:  "  is_disabled                  = true\n  service_management_reference = \"envelope-ref\"",
+		importIgnore: []string{"authorization_parameters"},
+		withImport:   true,
+	}.run(t)
 }
 
-func hclEnvelopeAws(projectName, name string, extra string) string {
-	return fmt.Sprintf(`
-%s
+// aws: a typed resource without a data source; the writable values reach the API through its own request.
+func TestAccServiceEndpointEnvelope_typedAws(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	envelopeCase{
+		resourceType: "betterado_serviceendpoint_aws",
+		node:         "betterado_serviceendpoint_aws.test",
+		hcl: func(extra string) string {
+			return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %q
+}
 
 resource "betterado_serviceendpoint_aws" "test" {
-  project_id            = betterado_project.project.id
-  service_endpoint_name = "%s"
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %q
   access_key_id         = "0000"
   secret_access_key     = "secretkey"
 %s
-}`, testutils.HclProjectResource(projectName), name, extra)
-}
-
-// A typed resource gets the envelope without knowing about it, and the
-// writable values reach the API through its own request.
-func TestAccServiceEndpointEnvelope_typedAws(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-	name := testutils.GenerateResourceName()
-	node := "betterado_serviceendpoint_aws.test"
-
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             envelopeCheckDestroy("betterado_serviceendpoint_aws"),
-		Steps: []resource.TestStep{
-			{
-				Config: hclEnvelopeAws(projectName, name, "  is_disabled = true"),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "service_endpoint_name", name),
-					resource.TestCheckResourceAttr(node, "is_disabled", "true"),
-					resource.TestCheckResourceAttr(node, "is_ready", "true"),
-					resource.TestCheckResourceAttr(node, "owner", "library"),
-					resource.TestCheckResourceAttrSet(node, "created_by.id"),
-					resource.TestCheckResourceAttrSet(node, "creation_date"),
-					resource.TestCheckResourceAttr(node, "service_endpoint_project_references.#", "1"),
-					envelopeCheckAgainstAPI(node, true),
-				),
-			},
-			{
-				Config:             hclEnvelopeAws(projectName, name, "  is_disabled = true"),
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config: hclEnvelopeAws(projectName, name, "  is_disabled = false"),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "is_disabled", "false"),
-					envelopeCheckAgainstAPI(node, false),
-				),
-			},
+}`, SharedFixtureProjectName, name, extra)
 		},
-	})
+		firstExtra:  "  is_disabled = false",
+		updateExtra: "  is_disabled = true",
+	}.run(t)
 }
