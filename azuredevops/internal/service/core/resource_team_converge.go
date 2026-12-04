@@ -15,6 +15,10 @@ const (
 	teamConvergeTimeout = 60 * time.Second
 	// teamConvergeInterval is the pause between those reads.
 	teamConvergeInterval = 2 * time.Second
+	// teamConvergeStableReads is how many reads in a row must show the write.
+	// Reads served by different replicas can flip between the old and the new
+	// value for a short while, so one matching read is not proof.
+	teamConvergeStableReads = 3
 )
 
 // teamMatchesWant reports whether what the service returned shows every value
@@ -42,17 +46,24 @@ func setMatches(got, want types.Set) bool {
 
 // readTeamConverged reads the team into model and, while the service still
 // shows something other than what was just written (want), reads again until
-// teamConvergeTimeout. When the service never converges the last read is kept:
-// the caller's state then differs from the plan and Terraform reports it.
+// teamConvergeStableReads reads in a row show it or teamConvergeTimeout passes.
+// When the service never converges the last read is kept: the caller's state
+// then differs from the plan and Terraform reports it.
 func (r *TeamResource) readTeamConverged(ctx context.Context, model *teamModel, want teamModel) error {
 	deadline := time.Now().Add(teamConvergeTimeout)
+	stable := 0
 	for {
 		latest := *model
 		if err := r.readTeamIntoModel(ctx, &latest); err != nil {
 			return err
 		}
 		*model = latest
-		if teamMatchesWant(latest, want) || !time.Now().Add(teamConvergeInterval).Before(deadline) {
+		if teamMatchesWant(latest, want) {
+			stable++
+		} else {
+			stable = 0
+		}
+		if stable >= teamConvergeStableReads || !time.Now().Add(teamConvergeInterval).Before(deadline) {
 			return nil
 		}
 		select {

@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -41,8 +40,15 @@ func teamImportStep(tfNode string) resource.TestStep {
 	}
 }
 
+// teamTopForDestroyCheck is how many teams of the fixture project one list call
+// asks for; the project holds a handful.
+const teamTopForDestroyCheck = 1000
+
 // checkTeamDestroyed asserts through the API that every betterado_team of the
-// test is gone. The service can serve a deleted team for a few seconds.
+// test is gone. A deleted team disappears from the project's team list at once,
+// but a GET by id can keep serving its identity for minutes (observed: a team
+// removed from the list answered 200 for over five minutes after the DELETE
+// returned 204), so the list is the authority.
 func checkTeamDestroyed(s *terraform.State) error {
 	clients, err := testutils.GetDirectClient()
 	if err != nil {
@@ -54,18 +60,19 @@ func checkTeamDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			team, getErr := clients.CoreClient.GetTeam(clients.Ctx, adocore.GetTeamArgs{
+			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
 				ProjectId: converter.String(projectID),
-				TeamId:    converter.String(teamID),
+				Top:       converter.Int(teamTopForDestroyCheck),
 			})
-			if getErr != nil {
-				if utils.ResponseWasNotFound(getErr) {
-					return nil
-				}
-				return fmt.Errorf("checking team %s: %w", teamID, getErr)
+			if listErr != nil {
+				return fmt.Errorf("listing the teams of project %s: %w", projectID, listErr)
 			}
-			if team != nil && team.Id != nil {
-				return fmt.Errorf("team %s still exists in project %s", teamID, projectID)
+			if teams != nil {
+				for _, team := range *teams {
+					if team.Id != nil && strings.EqualFold(team.Id.String(), teamID) {
+						return fmt.Errorf("team %s is still listed in project %s", teamID, projectID)
+					}
+				}
 			}
 			return nil
 		})
