@@ -74,6 +74,10 @@ func (r *gitRepositoryResource) ImportState(ctx context.Context, req resource.Im
 	state.URL = types.StringUnknown()
 	state.WebURL = types.StringUnknown()
 	state.ParentRepositoryID = types.StringNull()
+	state.ProjectName = types.StringUnknown()
+	state.IsInMaintenance = types.BoolUnknown()
+	state.ValidRemoteURLs = types.ListUnknown(types.StringType)
+	state.ParentRepository = types.ObjectUnknown(parentRepositoryAttrTypes)
 	state.Initialization = types.ListValueMust(types.ObjectType{AttrTypes: initializationAttrTypes}, []attr.Value{})
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
@@ -95,6 +99,13 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	// The password is write-only: it is in the configuration, never in the plan.
+	password, diags := configPassword(ctx, req.Config)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	initMeta.password = password
 	if !plan.DefaultBranch.IsNull() && !plan.DefaultBranch.IsUnknown() && plan.DefaultBranch.ValueString() != "" {
 		if strings.EqualFold(initMeta.initType, string(RepoInitTypeValues.Uninitialized)) {
 			resp.Diagnostics.AddError("Invalid configuration",
@@ -125,6 +136,9 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 				Id:      parentRepo.Id,
 				Name:    parentRepo.Name,
 				Project: parentRepo.Project,
+			}
+			if initMeta.sourceRef != "" {
+				createArgs.SourceRef = converter.String(initMeta.sourceRef)
 			}
 		}
 	}

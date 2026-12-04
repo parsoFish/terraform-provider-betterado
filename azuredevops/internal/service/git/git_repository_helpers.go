@@ -50,6 +50,14 @@ type repoInitializationMeta struct {
 	serviceConnectionID string
 	userName            string
 	password            string
+
+	// Optional import / fork settings; nil or empty means "not configured".
+	sourceOverwrite                  *bool
+	deleteServiceEndpointAfterImport *bool
+	sourceRef                        string
+	tfvcPath                         string
+	tfvcImportHistory                *bool
+	tfvcImportHistoryDurationInDays  *int
 }
 
 // ---------------------------------------------------------------------------
@@ -158,7 +166,7 @@ func updateIsDisabledGitRepository(clients *client.AggregatedClient, repoID stri
 	return repo, nil
 }
 
-// gitRepositoryRead looks up a repository by ID or name.
+// gitRepositoryRead looks up a repository by ID or name, including its fork parent.
 // If the repository is disabled (returns 404 from the GET endpoint) it falls
 // back to listing all repos (including hidden) and searching by ID/name.
 func gitRepositoryRead(clients *client.AggregatedClient, repoID string, repoName string, projectID string) (*git.GitRepository, error) {
@@ -167,9 +175,10 @@ func gitRepositoryRead(clients *client.AggregatedClient, repoID string, repoName
 		identifier = repoName
 	}
 
-	repo, err := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{
-		RepositoryId: converter.String(identifier),
-		Project:      converter.String(projectID),
+	repo, err := clients.GitReposClient.GetRepositoryWithParent(clients.Ctx, git.GetRepositoryWithParentArgs{
+		RepositoryId:  converter.String(identifier),
+		IncludeParent: converter.Bool(true),
+		Project:       converter.String(projectID),
 	})
 
 	// Disabled repositories cannot be obtained through the normal GET endpoint.

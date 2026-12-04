@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
@@ -30,21 +32,49 @@ func expandInitialization(ctx context.Context, initList types.List) (*repoInitia
 	}
 	b := blocks[0]
 	meta := &repoInitializationMeta{
-		initType:            b.InitType.ValueString(),
-		sourceType:          b.SourceType.ValueString(),
-		sourceURL:           b.SourceURL.ValueString(),
-		serviceConnectionID: b.ServiceConnectionID.ValueString(),
-		userName:            b.Username.ValueString(),
-		password:            b.Password.ValueString(),
+		initType:                         b.InitType.ValueString(),
+		sourceType:                       b.SourceType.ValueString(),
+		sourceURL:                        b.SourceURL.ValueString(),
+		serviceConnectionID:              b.ServiceConnectionID.ValueString(),
+		userName:                         b.Username.ValueString(),
+		password:                         b.Password.ValueString(),
+		sourceOverwrite:                  optionalBool(b.SourceOverwrite),
+		deleteServiceEndpointAfterImport: optionalBool(b.DeleteServiceEndpointAfterImport),
+		sourceRef:                        b.SourceRef.ValueString(),
+		tfvcPath:                         b.TfvcPath.ValueString(),
+		tfvcImportHistory:                optionalBool(b.TfvcImportHistory),
+	}
+	if !b.TfvcImportHistoryDurationInDays.IsNull() && !b.TfvcImportHistoryDurationInDays.IsUnknown() {
+		meta.tfvcImportHistoryDurationInDays = converter.Int(int(b.TfvcImportHistoryDurationInDays.ValueInt64()))
 	}
 	if strings.EqualFold(meta.initType, "clean") {
-		meta.sourceType = ""
-		meta.sourceURL = ""
-		meta.serviceConnectionID = ""
-		meta.userName = ""
-		meta.password = ""
+		*meta = repoInitializationMeta{initType: meta.initType}
 	}
 	return meta, diags
+}
+
+// optionalBool maps a configured bool to a pointer and an unset one to nil.
+func optionalBool(v types.Bool) *bool {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
+	}
+	return converter.Bool(v.ValueBool())
+}
+
+// configPassword reads the write-only initialization.password from the
+// configuration: write-only values are never part of the plan.
+func configPassword(ctx context.Context, cfg tfsdk.Config) (string, diag.Diagnostics) {
+	var initList types.List
+	diags := cfg.GetAttribute(ctx, path.Root("initialization"), &initList)
+	if diags.HasError() || initList.IsNull() || initList.IsUnknown() || len(initList.Elements()) == 0 {
+		return "", diags
+	}
+	var blocks []initializationModel
+	diags.Append(initList.ElementsAs(ctx, &blocks, false)...)
+	if diags.HasError() {
+		return "", diags
+	}
+	return blocks[0].Password.ValueString(), diags
 }
 
 func flattenGitRepositoryFramework(repo *git.GitRepository, prev gitRepositoryModel) gitRepositoryModel {
@@ -58,8 +88,12 @@ func flattenGitRepositoryFramework(repo *git.GitRepository, prev gitRepositoryMo
 		SSHURL:             types.StringValue(converter.ToString(repo.SshUrl, "")),
 		URL:                types.StringValue(converter.ToString(repo.Url, "")),
 		WebURL:             types.StringValue(converter.ToString(repo.WebUrl, "")),
+		ProjectName:        repositoryProjectName(repo),
+		IsInMaintenance:    types.BoolValue(converter.ToBool(repo.IsInMaintenance, false)),
+		ValidRemoteURLs:    flattenValidRemoteURLs(repo.ValidRemoteUrls),
+		ParentRepository:   flattenParentRepository(repo.ParentRepository),
 		Initialization:     prev.Initialization,
-		ParentRepositoryID: prev.ParentRepositoryID,
+		ParentRepositoryID: flattenParentRepositoryID(repo, prev.ParentRepositoryID),
 	}
 	if repo.Project != nil && repo.Project.Id != nil {
 		m.ProjectID = types.StringValue(repo.Project.Id.String())
@@ -74,54 +108,108 @@ func flattenGitRepositoryFramework(repo *git.GitRepository, prev gitRepositoryMo
 	return m
 }
 
+// flattenParentRepositoryID reports the parent the service names. An equal id keeps the
+// configured spelling; a fork whose parent the service no longer reports keeps what was
+// stored, and any other repository has no parent.
+func flattenParentRepositoryID(repo *git.GitRepository, prev types.String) types.String {
+	if repo.ParentRepository != nil && repo.ParentRepository.Id != nil {
+		id := repo.ParentRepository.Id.String()
+		if !prev.IsNull() && !prev.IsUnknown() && strings.EqualFold(prev.ValueString(), id) {
+			return prev
+		}
+		return types.StringValue(id)
+	}
+	if converter.ToBool(repo.IsFork, false) {
+		return prev
+	}
+	return types.StringNull()
+}
+
+// importParameters builds the import request parameters. For a Git source that
+// authenticates with username and password it first creates the service connection
+// the import runs through.
+func (r *gitRepositoryResource) importParameters(initialization *repoInitializationMeta, projectID string) (*git.GitImportRequestParameters, error) {
+	if strings.EqualFold(initialization.sourceType, sourceTypeTfvc) {
+		return &git.GitImportRequestParameters{
+			TfvcSource: &git.GitImportTfvcSource{
+				Path:                        converter.String(initialization.tfvcPath),
+				ImportHistory:               initialization.tfvcImportHistory,
+				ImportHistoryDurationInDays: initialization.tfvcImportHistoryDurationInDays,
+			},
+		}, nil
+	}
+	params := &git.GitImportRequestParameters{
+		GitSource: &git.GitImportGitSource{
+			Url:       &initialization.sourceURL,
+			Overwrite: initialization.sourceOverwrite,
+		},
+	}
+	switch {
+	case initialization.serviceConnectionID != "":
+		endpointID, err := uuid.Parse(initialization.serviceConnectionID)
+		if err != nil {
+			return nil, fmt.Errorf("invalid service_connection_id %q: %w", initialization.serviceConnectionID, err)
+		}
+		params.ServiceEndpointId = &endpointID
+		params.DeleteServiceEndpointAfterImportIsDone = boolOrDefault(initialization.deleteServiceEndpointAfterImport, false)
+	case initialization.userName != "" || initialization.password != "":
+		seName := fmt.Sprintf("Repository Import (%s)", uuid.New().String())
+		projectUUID, err := uuid.Parse(projectID)
+		if err != nil {
+			return nil, fmt.Errorf("invalid project id %q: %w", projectID, err)
+		}
+		se, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(
+			r.client.Ctx,
+			serviceendpoint.CreateServiceEndpointArgs{
+				Endpoint: &serviceendpoint.ServiceEndpoint{
+					Authorization: &serviceendpoint.EndpointAuthorization{
+						Parameters: &map[string]string{
+							"username": initialization.userName,
+							"password": initialization.password,
+						},
+						Scheme: converter.String("UsernamePassword"),
+					},
+					Name:  &seName,
+					Type:  converter.String("git"),
+					Url:   &initialization.sourceURL,
+					Owner: converter.String("library"),
+					ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
+						{
+							ProjectReference: &serviceendpoint.ProjectReference{Id: &projectUUID},
+							Name:             &seName,
+						},
+					},
+				},
+			},
+		)
+		if err != nil {
+			return nil, err
+		}
+		params.ServiceEndpointId = se.Id
+		params.DeleteServiceEndpointAfterImportIsDone = boolOrDefault(initialization.deleteServiceEndpointAfterImport, true)
+	}
+	return params, nil
+}
+
+// boolOrDefault returns a pointer to the configured value, or to the default when unset.
+func boolOrDefault(v *bool, def bool) *bool {
+	if v == nil {
+		return converter.Bool(def)
+	}
+	return converter.Bool(*v)
+}
+
 func (r *gitRepositoryResource) initializeRepository(initialization *repoInitializationMeta, repository *git.GitRepository, projectID string) error {
 	if initialization == nil {
 		return nil
 	}
-	if strings.EqualFold(initialization.initType, string(RepoInitTypeValues.Import)) && strings.EqualFold(initialization.sourceType, "Git") {
-		importRequest := git.GitImportRequest{
-			Parameters: &git.GitImportRequestParameters{
-				GitSource: &git.GitImportGitSource{Url: &initialization.sourceURL},
-			},
-			Repository: repository,
+	isImport := strings.EqualFold(initialization.initType, string(RepoInitTypeValues.Import))
+	if isImport && (strings.EqualFold(initialization.sourceType, sourceTypeGit) || strings.EqualFold(initialization.sourceType, sourceTypeTfvc)) {
+		params, err := r.importParameters(initialization, projectID)
+		if err != nil {
+			return err
 		}
-		if initialization.serviceConnectionID != "" {
-			importRequest.Parameters.ServiceEndpointId = converter.UUID(initialization.serviceConnectionID)
-			importRequest.Parameters.DeleteServiceEndpointAfterImportIsDone = converter.Bool(false)
-		} else if initialization.userName != "" || initialization.password != "" {
-			seName := fmt.Sprintf("Repository Import (%s)", uuid.New().String())
-			se, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(
-				r.client.Ctx,
-				serviceendpoint.CreateServiceEndpointArgs{
-					Endpoint: &serviceendpoint.ServiceEndpoint{
-						Authorization: &serviceendpoint.EndpointAuthorization{
-							Parameters: &map[string]string{
-								"username": initialization.userName,
-								"password": initialization.password,
-							},
-							Scheme: converter.String("UsernamePassword"),
-						},
-						Name:  &seName,
-						Type:  converter.String("git"),
-						Url:   &initialization.sourceURL,
-						Owner: converter.String("library"),
-						ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-							{
-								ProjectReference: &serviceendpoint.ProjectReference{
-									Id: converter.ToPtr(uuid.MustParse(projectID)),
-								},
-								Name: &seName,
-							},
-						},
-					},
-				},
-			)
-			if err != nil {
-				return err
-			}
-			importRequest.Parameters.ServiceEndpointId = se.Id
-			importRequest.Parameters.DeleteServiceEndpointAfterImportIsDone = converter.Bool(true)
-		}
+		importRequest := git.GitImportRequest{Parameters: params, Repository: repository}
 		_, importErr := r.client.GitReposClient.CreateImportRequest(r.client.Ctx, git.CreateImportRequestArgs{
 			ImportRequest: &importRequest,
 			Project:       &projectID,

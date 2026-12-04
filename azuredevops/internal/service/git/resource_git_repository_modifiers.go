@@ -112,3 +112,39 @@ func (m gitRequiresReplaceMod) PlanModifyString(_ context.Context, req planmodif
 	}
 	resp.RequiresReplace = true
 }
+
+type gitRequiresReplaceBoolMod struct{}
+
+func gitRequiresReplaceBool() planmodifier.Bool { return gitRequiresReplaceBoolMod{} }
+func (m gitRequiresReplaceBoolMod) Description(_ context.Context) string {
+	return "forces replacement when value changes"
+}
+
+func (m gitRequiresReplaceBoolMod) MarkdownDescription(_ context.Context) string {
+	return "forces replacement when value changes"
+}
+
+func (m gitRequiresReplaceBoolMod) PlanModifyBool(_ context.Context, req planmodifier.BoolRequest, resp *planmodifier.BoolResponse) {
+	if req.StateValue.IsNull() || req.PlanValue.Equal(req.StateValue) {
+		return
+	}
+	resp.RequiresReplace = true
+}
+
+type gitRequiresReplaceInt64Mod struct{}
+
+func gitRequiresReplaceInt64() planmodifier.Int64 { return gitRequiresReplaceInt64Mod{} }
+func (m gitRequiresReplaceInt64Mod) Description(_ context.Context) string {
+	return "forces replacement when value changes"
+}
+
+func (m gitRequiresReplaceInt64Mod) MarkdownDescription(_ context.Context) string {
+	return "forces replacement when value changes"
+}
+
+func (m gitRequiresReplaceInt64Mod) PlanModifyInt64(_ context.Context, req planmodifier.Int64Request, resp *planmodifier.Int64Response) {
+	if req.StateValue.IsNull() || req.PlanValue.Equal(req.StateValue) {
+		return
+	}
+	resp.RequiresReplace = true
+}
