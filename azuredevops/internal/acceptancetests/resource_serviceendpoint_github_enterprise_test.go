@@ -382,10 +382,14 @@ func TestAccServiceEndpointGitHubEnterprise_tokenToOAuthImport(t *testing.T) {
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				ResourceName:      node,
-				ImportState:       true,
-				ImportStateVerify: true,
-				ImportStateIdFunc: svcEpImportID(node),
+				// The service returns no url for an OAuth endpoint whose configuration
+				// id does not resolve to a real OAuth configuration (this fixture's
+				// id is a placeholder), so url cannot be read back after import.
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(node),
+				ImportStateVerifyIgnore: []string{"url"},
 			},
 		},
 	})
