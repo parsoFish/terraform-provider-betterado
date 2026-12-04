@@ -41,6 +41,9 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -87,6 +90,9 @@ type AggregatedClient struct {
 	ProfileClient                 profile.Client
 	ElasticClient                 elastic.Client
 	ExtensionManagementClient     extensionmanagement.Client
+	ExtensionManagementExtras     extensionmanagementextras.Client
+	ExtensionMgmtDataClient       extensionmgmtdata.Client
+	ExtensionMgmtReadsClient      extensionmgmtreads.Client
 	ReleaseClient                 release.Client
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
@@ -183,6 +189,24 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	extensionManagementClient, err := extensionmanagement.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): extensionmanagement.NewClient failed.")
+		return nil, err
+	}
+
+	extensionManagementExtras, err := extensionmanagementextras.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): extensionmanagementextras.NewClient failed.")
+		return nil, err
+	}
+
+	extensionMgmtDataClient, err := extensionmgmtdata.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): extensionmgmtdata.NewClient failed.")
+		return nil, err
+	}
+
+	extensionMgmtReadsClient, err := extensionmgmtreads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): extensionmgmtreads.NewClient failed.")
 		return nil, err
 	}
 
@@ -340,6 +364,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		DashboardClientExtra:          dashboardClientExtra,
 		ElasticClient:                 elasticClient,
 		ExtensionManagementClient:     extensionManagementClient,
+		ExtensionManagementExtras:     extensionManagementExtras,
+		ExtensionMgmtDataClient:       extensionMgmtDataClient,
+		ExtensionMgmtReadsClient:      extensionMgmtReadsClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
 		OperationsClient:              operationsClient,
