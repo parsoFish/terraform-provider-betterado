@@ -402,49 +402,48 @@ resource "betterado_workitemtrackingprocess_group" "test" {
   section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
   label                         = "All Control Types Group"
 
-  # HtmlFieldControl - for rich text HTML fields
-  control {
-    id    = "System.Description"
-    label = "Description"
-  }
-
-  # FieldControl - for plain text fields
-  control {
-    id    = "System.Title"
-    label = "Title"
-  }
-
-  # FieldControl - for identity fields
-  control {
-    id    = "System.AssignedTo"
-    label = "Assigned To"
-  }
-
-  # DateTimeControl - for date/time fields (System.CreatedDate is a system field available in all work item types)
-  control {
-    id    = "System.CreatedDate"
-    label = "Created Date"
-  }
-
-  # WorkItemClassificationControl - for tree path fields
-  control {
-    id    = "System.AreaPath"
-    label = "Area Path"
-  }
-
-  # Contribution control (extension)
-  control {
-    id              = "ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control"
-    is_contribution = true
-    contribution {
-      contribution_id = "ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control"
-      height          = 50
-      inputs = {
-        FieldName = "System.Tags"
-        Values    = "Option1;Option2;Option3"
-      }
-    }
-  }
+  control = [
+    # HtmlFieldControl - for rich text HTML fields
+    {
+      id    = "System.Description"
+      label = "Description"
+    },
+    # FieldControl - for plain text fields
+    {
+      id    = "System.Title"
+      label = "Title"
+    },
+    # FieldControl - for identity fields
+    {
+      id    = "System.AssignedTo"
+      label = "Assigned To"
+    },
+    # DateTimeControl - for date/time fields (System.CreatedDate is a system field available in all work item types)
+    {
+      id    = "System.CreatedDate"
+      label = "Created Date"
+    },
+    # WorkItemClassificationControl - for tree path fields
+    {
+      id    = "System.AreaPath"
+      label = "Area Path"
+    },
+    # Contribution control (extension)
+    {
+      id              = "ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control"
+      is_contribution = true
+      contribution = [
+        {
+          contribution_id = "ms-devlabs.vsts-extensions-multivalue-control.multivalue-form-control"
+          height          = 50
+          inputs = {
+            FieldName = "System.Tags"
+            Values    = "Option1;Option2;Option3"
+          }
+        },
+      ]
+    },
+  ]
 }
 `, workItemType)
 }
@@ -462,4 +461,207 @@ func groupImportStateIdFunc(resourceName string) resource.ImportStateIdFunc {
 		groupId := rs.Primary.ID
 		return fmt.Sprintf("%s/%s/%s/%s/%s", processId, witRefName, pageId, sectionId, groupId), nil
 	}
+}
+
+// TestAccWorkitemtrackingprocessGroup_Attributes covers the computed layout flags, the
+// HTML control height, an in-place update that leaves the control list alone, and a
+// control list change (the group update API carries no controls, so it replaces the group).
+func TestAccWorkitemtrackingprocessGroup_Attributes(t *testing.T) {
+	workItemTypeName := testutils.GenerateWorkItemTypeName()
+	processName := testutils.GenerateResourceName()
+	tfNode := "betterado_workitemtrackingprocess_group.test"
+
+	var firstGroupID string
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProcessDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: witGroupAttributesConfig(workItemTypeName, processName, "Attributes Group", true, witGroupHTMLControl),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "label", "Attributes Group"),
+					resource.TestCheckResourceAttr(tfNode, "visible", "true"),
+					resource.TestCheckResourceAttr(tfNode, "is_contribution", "false"),
+					resource.TestCheckResourceAttr(tfNode, "inherited", "false"),
+					resource.TestCheckResourceAttr(tfNode, "overridden", "false"),
+					resource.TestCheckResourceAttrSet(tfNode, "height"),
+					resource.TestCheckResourceAttr(tfNode, "control.#", "1"),
+					resource.TestCheckResourceAttr(tfNode, "control.0.id", "System.Description"),
+					resource.TestCheckResourceAttr(tfNode, "control.0.height", "300"),
+					resource.TestCheckResourceAttr(tfNode, "control.0.inherited", "false"),
+					resource.TestCheckResourceAttr(tfNode, "control.0.overridden", "false"),
+					resource.TestCheckResourceAttrWith(tfNode, "id", func(value string) error {
+						firstGroupID = value
+						return nil
+					}),
+					captureWitProcessGroupEvidence(tfNode),
+				),
+			},
+			{
+				// idempotency
+				Config:             witGroupAttributesConfig(workItemTypeName, processName, "Attributes Group", true, witGroupHTMLControl),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				// label and visible change in place; the control list is untouched
+				Config: witGroupAttributesConfig(workItemTypeName, processName, "Attributes Group Renamed", false, witGroupHTMLControl),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "label", "Attributes Group Renamed"),
+					resource.TestCheckResourceAttr(tfNode, "visible", "false"),
+					resource.TestCheckResourceAttr(tfNode, "control.#", "1"),
+					resource.TestCheckResourceAttr(tfNode, "control.0.height", "300"),
+					resource.TestCheckResourceAttrWith(tfNode, "id", func(value string) error {
+						if value != firstGroupID {
+							return fmt.Errorf("a label change must update in place: group id changed from %s to %s", firstGroupID, value)
+						}
+						return nil
+					}),
+				),
+			},
+			{
+				ResourceName:      tfNode,
+				ImportStateIdFunc: groupImportStateIdFunc(tfNode),
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				// a different control list replaces the group with the new controls
+				Config: witGroupAttributesConfig(workItemTypeName, processName, "Attributes Group Renamed", false, witGroupTwoControls),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "control.#", "2"),
+					resource.TestCheckResourceAttr(tfNode, "control.0.id", "System.Description"),
+					resource.TestCheckResourceAttr(tfNode, "control.1.id", "System.Title"),
+					resource.TestCheckResourceAttrWith(tfNode, "id", func(value string) error {
+						if value == firstGroupID {
+							return fmt.Errorf("a control list change must replace the group, but the id is still %s", firstGroupID)
+						}
+						return nil
+					}),
+				),
+			},
+			{
+				Config:             witGroupAttributesConfig(workItemTypeName, processName, "Attributes Group Renamed", false, witGroupTwoControls),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      tfNode,
+				ImportStateIdFunc: groupImportStateIdFunc(tfNode),
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// TestAccWorkitemtrackingprocessGroup_Contribution needs a marketplace extension that
+// contributes a work item form group; none is installed by this test.
+// Set AZDO_TEST_WIT_GROUP_CONTRIBUTION_ID to the full contribution id of such a group.
+func TestAccWorkitemtrackingprocessGroup_Contribution(t *testing.T) {
+	contributionID := os.Getenv("AZDO_TEST_WIT_GROUP_CONTRIBUTION_ID")
+	if contributionID == "" {
+		t.Skip("AZDO_TEST_WIT_GROUP_CONTRIBUTION_ID not set: a work item form group contribution is required")
+	}
+	workItemTypeName := testutils.GenerateWorkItemTypeName()
+	processName := testutils.GenerateResourceName()
+	tfNode := "betterado_workitemtrackingprocess_group.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProcessDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: witGroupContributionConfig(workItemTypeName, processName, contributionID, 120),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "is_contribution", "true"),
+					resource.TestCheckResourceAttr(tfNode, "height", "120"),
+					resource.TestCheckResourceAttr(tfNode, "contribution.#", "1"),
+					resource.TestCheckResourceAttr(tfNode, "contribution.0.contribution_id", contributionID),
+					resource.TestCheckResourceAttr(tfNode, "inherited", "false"),
+					resource.TestCheckResourceAttr(tfNode, "overridden", "false"),
+				),
+			},
+			{
+				Config:             witGroupContributionConfig(workItemTypeName, processName, contributionID, 120),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: witGroupContributionConfig(workItemTypeName, processName, contributionID, 200),
+				Check:  resource.TestCheckResourceAttr(tfNode, "height", "200"),
+			},
+			{
+				ResourceName:      tfNode,
+				ImportStateIdFunc: groupImportStateIdFunc(tfNode),
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+const witGroupHTMLControl = `
+  control = [
+    {
+      id     = "System.Description"
+      label  = "Description"
+      height = 300
+    },
+  ]`
+
+const witGroupTwoControls = `
+  control = [
+    {
+      id     = "System.Description"
+      label  = "Description"
+      height = 300
+    },
+    {
+      id    = "System.Title"
+      label = "Title"
+    },
+  ]`
+
+func witGroupAttributesConfig(workItemTypeName, processName, label string, visible bool, controls string) string {
+	workItemType := basicWorkItemType(workItemTypeName, processName)
+	return fmt.Sprintf(`
+%s
+
+resource "betterado_workitemtrackingprocess_group" "test" {
+  process_id                    = betterado_workitemtrackingprocess_process.test.id
+  work_item_type_reference_name = betterado_workitemtrackingprocess_workitemtype.test.reference_name
+  page_id                       = betterado_workitemtrackingprocess_workitemtype.test.pages[0].id
+  section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
+  label                         = "%s"
+  visible                       = %t
+%s
+}
+`, workItemType, label, visible, controls)
+}
+
+func witGroupContributionConfig(workItemTypeName, processName, contributionID string, height int) string {
+	workItemType := basicWorkItemType(workItemTypeName, processName)
+	return fmt.Sprintf(`
+%s
+
+resource "betterado_workitemtrackingprocess_group" "test" {
+  process_id                    = betterado_workitemtrackingprocess_process.test.id
+  work_item_type_reference_name = betterado_workitemtrackingprocess_workitemtype.test.reference_name
+  page_id                       = betterado_workitemtrackingprocess_workitemtype.test.pages[0].id
+  section_id                    = betterado_workitemtrackingprocess_workitemtype.test.pages[0].sections[0].id
+  label                         = "Contribution Group"
+  is_contribution               = true
+  height                        = %d
+  contribution = [
+    {
+      contribution_id = "%s"
+      height          = %d
+    },
+  ]
+}
+`, workItemType, height, contributionID, height)
 }
