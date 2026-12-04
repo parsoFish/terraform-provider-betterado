@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -214,10 +215,50 @@ func (r *BuildDefinitionTemplateResource) save(ctx context.Context, plan buildDe
 	if saved.Id == nil {
 		saved.Id = converter.String(id)
 	}
+	project := plan.ProjectID.ValueString()
+	if err := buildDefinitionTemplateAwait(ctx, saved, func() (*build.BuildDefinitionTemplate, error) {
+		return r.client.BuildClient.GetTemplate(ctx, build.GetTemplateArgs{
+			Project:    converter.String(project),
+			TemplateId: converter.String(id),
+		})
+	}); err != nil {
+		diags.AddError("Error reading build definition template after saving it", err.Error())
+		return plan, diags
+	}
 	if err := buildDefinitionTemplateFlatten(saved, &plan); err != nil {
 		diags.AddError("Error reading build definition template", err.Error())
 	}
 	return plan, diags
+}
+
+// The service acknowledges a template write before every replica serves it. buildDefinitionTemplateAwait
+// polls until a read shows the template the write returned.
+var (
+	buildDefinitionTemplatePollInterval = 2 * time.Second
+	buildDefinitionTemplatePollTimeout  = 60 * time.Second
+)
+
+// buildDefinitionTemplateAwait polls read until the template shows the name and description of the one
+// the write returned. A missing template while polling is the write not being served yet.
+func buildDefinitionTemplateAwait(ctx context.Context, written *build.BuildDefinitionTemplate, read func() (*build.BuildDefinitionTemplate, error)) error {
+	deadline := time.Now().Add(buildDefinitionTemplatePollTimeout)
+	for {
+		got, err := read()
+		switch {
+		case err == nil && got != nil && derefOr(got.Name) == derefOr(written.Name) && derefOr(got.Description) == derefOr(written.Description):
+			return nil
+		case err != nil && !buildDefinitionTemplateMissing(err):
+			return err
+		}
+		if !time.Now().Add(buildDefinitionTemplatePollInterval).Before(deadline) {
+			return fmt.Errorf("the template did not show the saved values within %s", buildDefinitionTemplatePollTimeout)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(buildDefinitionTemplatePollInterval):
+		}
+	}
 }
 
 func (r *BuildDefinitionTemplateResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {

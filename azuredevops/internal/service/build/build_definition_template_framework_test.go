@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -153,6 +154,7 @@ func TestBuildDefinitionTemplateResource_CreateSavesUnderTheChosenIDAndKeepsTheC
 				return build03ServedTemplate("my-template", "My template"), nil
 			},
 		),
+		env.mock.EXPECT().GetTemplate(gomock.Any(), gomock.Any()).Return(build03ServedTemplate("my-template", "My template"), nil),
 	)
 
 	resp, got := build03TemplateCreate(t, env, build03TemplatePlan("my-template", "My template"))
@@ -175,6 +177,7 @@ func TestBuildDefinitionTemplateResource_CreateGeneratesAnIDWhenNoneIsGiven(t *t
 			return build03ServedTemplate(saved, "n"), nil
 		},
 	)
+	env.mock.EXPECT().GetTemplate(gomock.Any(), gomock.Any()).Return(build03ServedTemplate("any", "n"), nil)
 
 	resp, got := build03TemplateCreate(t, env, plan)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -231,6 +234,7 @@ func TestBuildDefinitionTemplateResource_UpdateSavesTheNewNameUnderTheSameID(t *
 			return build03ServedTemplate("t1", "renamed"), nil
 		},
 	)
+	env.mock.EXPECT().GetTemplate(gomock.Any(), gomock.Any()).Return(build03ServedTemplate("t1", "renamed"), nil)
 
 	resp := &resource.UpdateResponse{State: build03EmptyState(s)}
 	r.Update(context.Background(), resource.UpdateRequest{Plan: build03Plan(t, s, &plan), State: build03State(t, s, &state)}, resp)
@@ -322,4 +326,46 @@ func TestBuildDefinitionTemplateDataSource_UnknownIDIsAnError(t *testing.T) {
 	resp, _ := build03TemplateDSRead(t, env, build03TemplateDSConfig(types.StringValue("nope"), types.StringNull()))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Equal(t, "Build definition template not found", resp.Diagnostics.Errors()[0].Summary())
+}
+
+func TestBuildDefinitionTemplateResource_UpdateWaitsUntilTheRenameIsServed(t *testing.T) {
+	interval, timeout := buildDefinitionTemplatePollInterval, buildDefinitionTemplatePollTimeout
+	buildDefinitionTemplatePollInterval, buildDefinitionTemplatePollTimeout = time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { buildDefinitionTemplatePollInterval, buildDefinitionTemplatePollTimeout = interval, timeout })
+
+	env := build03NewEnv(t)
+	r := &BuildDefinitionTemplateResource{client: env.client}
+	s := build03ResourceSchema(t, r)
+	state := build03TemplatePlan("t1", "old")
+	plan := build03TemplatePlan("t1", "renamed")
+	env.mock.EXPECT().SaveTemplate(gomock.Any(), gomock.Any()).Return(build03ServedTemplate("t1", "renamed"), nil)
+	// The reads that follow the write: not served at all, then the old name, then the new one.
+	gomock.InOrder(
+		env.mock.EXPECT().GetTemplate(gomock.Any(), gomock.Any()).Return(nil, build03TemplateMissing()),
+		env.mock.EXPECT().GetTemplate(gomock.Any(), gomock.Any()).Return(build03ServedTemplate("t1", "old"), nil),
+		env.mock.EXPECT().GetTemplate(gomock.Any(), gomock.Any()).Return(build03ServedTemplate("t1", "renamed"), nil),
+	)
+
+	resp := &resource.UpdateResponse{State: build03EmptyState(s)}
+	r.Update(context.Background(), resource.UpdateRequest{Plan: build03Plan(t, s, &plan), State: build03State(t, s, &state)}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+}
+
+func TestBuildDefinitionTemplateResource_UpdateTimesOutWhenTheRenameIsNeverServed(t *testing.T) {
+	interval, timeout := buildDefinitionTemplatePollInterval, buildDefinitionTemplatePollTimeout
+	buildDefinitionTemplatePollInterval, buildDefinitionTemplatePollTimeout = time.Millisecond, 30*time.Millisecond
+	t.Cleanup(func() { buildDefinitionTemplatePollInterval, buildDefinitionTemplatePollTimeout = interval, timeout })
+
+	env := build03NewEnv(t)
+	r := &BuildDefinitionTemplateResource{client: env.client}
+	s := build03ResourceSchema(t, r)
+	state := build03TemplatePlan("t1", "old")
+	plan := build03TemplatePlan("t1", "renamed")
+	env.mock.EXPECT().SaveTemplate(gomock.Any(), gomock.Any()).Return(build03ServedTemplate("t1", "renamed"), nil)
+	env.mock.EXPECT().GetTemplate(gomock.Any(), gomock.Any()).Return(build03ServedTemplate("t1", "old"), nil).AnyTimes()
+
+	resp := &resource.UpdateResponse{State: build03EmptyState(s)}
+	r.Update(context.Background(), resource.UpdateRequest{Plan: build03Plan(t, s, &plan), State: build03State(t, s, &state)}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "did not show the saved values")
 }
