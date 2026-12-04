@@ -454,7 +454,7 @@ func hclTestSuiteRequirement(name string) string {
 	return hclTestSuiteHeader(name) + fmt.Sprintf(`
 resource "betterado_workitem" "requirement" {
   project_id = data.betterado_project.test.id
-  type       = "Issue"
+  type       = "User Story"
   title      = "%[1]s-requirement"
 }
 
