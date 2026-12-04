@@ -219,7 +219,7 @@ func TestAccServiceEndpointNpm_authenticationValidation(t *testing.T) {
 		auth  string
 		match string
 	}{
-		"none":                 {auth: "", match: `(?s)Invalid\s+Attribute\s+Combination`},
+		"none":                 {auth: "", match: `(?s)Missing\s+Attribute\s+Configuration`},
 		"token and username":   {auth: "access_token = \"t\"\n  username = \"u\"\n  password = \"p\"", match: `(?s)Invalid\s+Attribute\s+Combination`},
 		"username no password": {auth: "username = \"u\"", match: `(?s)Invalid\s+Attribute\s+Combination`},
 	}
