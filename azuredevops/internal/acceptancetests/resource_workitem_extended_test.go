@@ -122,6 +122,33 @@ func workItemExtRemember(tfNode, attr string, into *string) resource.TestCheckFu
 	}
 }
 
+// workItemExtCheckBoardFields asserts the computed board attributes equal what the service holds.
+func workItemExtCheckBoardFields(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		wi, err := workItemExtGet(s, tfNode)
+		if err != nil {
+			return err
+		}
+		attrs := s.RootModule().Resources[tfNode].Primary.Attributes
+		for attr, field := range map[string]string{
+			"board_column": "System.BoardColumn", "board_lane": "System.BoardLane", "board_column_done": "System.BoardColumnDone",
+		} {
+			held, present := (*wi.Fields)[field]
+			got, set := attrs[attr]
+			if !present {
+				if set {
+					return fmt.Errorf("%s is %q but the service holds no %s", attr, got, field)
+				}
+				continue
+			}
+			if want := fmt.Sprintf("%v", held); got != want {
+				return fmt.Errorf("%s is %q, the service holds %q", attr, got, want)
+			}
+		}
+		return nil
+	}
+}
+
 // workItemExtChanged asserts the attribute differs from a remembered value.
 func workItemExtChanged(tfNode, attr string, before *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
@@ -197,6 +224,7 @@ func TestAccWorkItem_computedFields(t *testing.T) {
 		resource.TestCheckResourceAttrPair(tfNode, "team_project", "data.betterado_project.test", "name"),
 		resource.TestCheckResourceAttr(tfNode, "destroy_on_delete", "false"),
 		resource.TestMatchResourceAttr(tfNode, "relations.#", regexp.MustCompile(`^\d+$`)),
+		workItemExtCheckBoardFields(tfNode),
 		captureWorkItemEvidence(tfNode),
 	}
 	for _, a := range computed {
@@ -384,6 +412,7 @@ func TestAccWorkItem_stateTransitions(t *testing.T) {
 				resource.TestCheckResourceAttr(tfNode, "state", state),
 				resource.TestCheckResourceAttr(tfNode, "fields.System.State", state),
 				resource.TestCheckResourceAttrSet(tfNode, "reason"),
+				workItemExtCheckBoardFields(tfNode),
 			}, check...)...),
 		}
 	}
@@ -750,58 +779,6 @@ func TestAccWorkItem_bypassRules(t *testing.T) {
 			{
 				Config: strings.Replace(workItemExtFlagsConfig(title, createdDate), `title                  = "`+title+`"`, `title                  = "`+title+` renamed"`, 1),
 				Check:  resource.TestCheckResourceAttr(tfNode, "title", title+" renamed"),
-			},
-		},
-	})
-}
-
-func workItemExtBoardConfig(title, state, column, lane string, done bool) string {
-	return workItemExtConfig(fmt.Sprintf(`
-resource "betterado_workitem" "test" {
-  title             = %[1]q
-  project_id        = data.betterado_project.test.id
-  type              = "User Story"
-  state             = %[2]q
-  board_column      = %[3]q
-  board_lane        = %[4]q
-  board_column_done = %[5]t
-  bypass_rules      = true
-}
-`, title, state, column, lane, done))
-}
-
-// TestAccWorkItem_board places the work item on a board column and lane.
-func TestAccWorkItem_board(t *testing.T) {
-	title := testutils.GenerateResourceName()
-	tfNode := "betterado_workitem.test"
-
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkWorkItemDestroyed,
-		Steps: []resource.TestStep{
-			{
-				Config: workItemExtBoardConfig(title, "Active", "Active", "Default", false),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(tfNode, "board_column", "Active"),
-					resource.TestCheckResourceAttr(tfNode, "board_lane", "Default"),
-					resource.TestCheckResourceAttr(tfNode, "board_column_done", "false"),
-				),
-			},
-			{
-				Config:             workItemExtBoardConfig(title, "Active", "Active", "Default", false),
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
-			},
-			{
-				Config: workItemExtBoardConfig(title, "Active", "Active", "Default", true),
-				Check:  resource.TestCheckResourceAttr(tfNode, "board_column_done", "true"),
-			},
-			{
-				ResourceName:      tfNode,
-				ImportState:       true,
-				ImportStateVerify: true,
-				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(tfNode),
 			},
 		},
 	})

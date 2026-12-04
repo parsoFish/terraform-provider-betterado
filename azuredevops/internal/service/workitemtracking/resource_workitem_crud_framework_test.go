@@ -356,7 +356,7 @@ func TestWorkItemDataSource_notFoundIsAnError(t *testing.T) {
 
 func TestWorkItemSchema_shape(t *testing.T) {
 	s := workItemTestResourceSchema(t).Schema
-	for _, n := range []string{"assigned_to", "board_column", "board_lane", "board_column_done", "destroy_on_delete"} {
+	for _, n := range []string{"assigned_to", "destroy_on_delete"} {
 		assert.True(t, s.Attributes[n].IsOptional(), n)
 		assert.True(t, s.Attributes[n].IsComputed(), n)
 	}

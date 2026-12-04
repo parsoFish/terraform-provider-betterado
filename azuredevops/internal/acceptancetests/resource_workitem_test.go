@@ -43,17 +43,23 @@ func checkWorkItemDestroyed(s *terraform.State) error {
 			return fmt.Errorf("invalid work item ID %q: %v", res.Primary.ID, err)
 		}
 		projectID := res.Primary.Attributes["project_id"]
-		_, err = clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{
-			Project: &projectID,
-			Id:      &id,
+		// The service can still return a deleted work item for a few seconds.
+		err = testutils.EventuallyGone(func() error {
+			_, err := clients.WorkItemTrackingClient.GetWorkItem(clients.Ctx, workitemtracking.GetWorkItemArgs{
+				Project: &projectID,
+				Id:      &id,
+			})
+			if err != nil {
+				if utils.ResponseWasNotFound(err) {
+					return nil // expected: resource gone
+				}
+				return fmt.Errorf("error reading work item %d after destroy: %v", id, err)
+			}
+			return fmt.Errorf("work item %d still exists after destroy", id)
 		})
 		if err != nil {
-			if utils.ResponseWasNotFound(err) {
-				continue // expected: resource gone
-			}
-			return fmt.Errorf("error reading work item %d after destroy: %v", id, err)
+			return err
 		}
-		return fmt.Errorf("work item %d still exists after destroy", id)
 	}
 	return nil
 }

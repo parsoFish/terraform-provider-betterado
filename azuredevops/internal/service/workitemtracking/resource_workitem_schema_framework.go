@@ -135,21 +135,9 @@ func workItemSchema() schema.Schema {
 				Computed:    true,
 				Description: "The identity the work item is assigned to: a unique name (usually the e-mail address) or \"Display Name <unique name>\". Set it to an empty string to unassign.",
 			},
-			"board_column": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The board column of the work item (System.BoardColumn).",
-			},
-			"board_lane": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The board swimlane of the work item (System.BoardLane).",
-			},
-			"board_column_done": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Whether the work item is in the done sub-column of its board column (System.BoardColumnDone).",
-			},
+			"board_column":      workItemVolatileString("The board column of the work item (System.BoardColumn). Read-only: the service derives it from the state."),
+			"board_lane":        workItemVolatileString("The board swimlane of the work item (System.BoardLane). Read-only."),
+			"board_column_done": schema.BoolAttribute{Computed: true, Description: "Whether the work item is in the done sub-column of its board column (System.BoardColumnDone). Read-only."},
 			"relation": schema.SetNestedAttribute{
 				Optional: true,
 				Description: "Links to manage, other than the parent link (parent_id) and attachments (attachment). " +

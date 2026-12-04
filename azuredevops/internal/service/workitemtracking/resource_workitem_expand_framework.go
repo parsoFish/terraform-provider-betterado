@@ -71,31 +71,11 @@ func fwExpandSystemFields(plan workItemModel, ops []webapi.JsonPatchOperation, p
 		ops = workItemAddField(ops, "System.Description", plan.Description.ValueString())
 	}
 
-	// Optional+Computed fields are written only when configured and changed.
-	for _, f := range []struct {
-		field        string
-		plan, before types.String
-	}{
-		{"System.AssignedTo", plan.AssignedTo, priorString(prior, func(m *workItemModel) types.String { return m.AssignedTo })},
-		{"System.BoardColumn", plan.BoardColumn, priorString(prior, func(m *workItemModel) types.String { return m.BoardColumn })},
-		{"System.BoardLane", plan.BoardLane, priorString(prior, func(m *workItemModel) types.String { return m.BoardLane })},
-	} {
-		if v, ok := workItemKnownString(f.plan); ok && (prior == nil || !f.plan.Equal(f.before)) {
-			ops = workItemAddField(ops, f.field, v)
-		}
-	}
-	if !plan.BoardColumnDone.IsNull() && !plan.BoardColumnDone.IsUnknown() &&
-		(prior == nil || !plan.BoardColumnDone.Equal(prior.BoardColumnDone)) {
-		ops = workItemAddField(ops, "System.BoardColumnDone", plan.BoardColumnDone.ValueBool())
+	// assigned_to is Optional+Computed: written only when configured and changed.
+	if v, ok := workItemKnownString(plan.AssignedTo); ok && (prior == nil || !plan.AssignedTo.Equal(prior.AssignedTo)) {
+		ops = workItemAddField(ops, "System.AssignedTo", v)
 	}
 	return ops
-}
-
-func priorString(prior *workItemModel, get func(*workItemModel) types.String) types.String {
-	if prior == nil {
-		return types.StringNull()
-	}
-	return get(prior)
 }
 
 // fwExpandCustomFields builds the operations for the deprecated custom_fields map.

@@ -45,9 +45,6 @@ func workItemUnknownPlan() workItemModel {
 	m.IterationPath = types.StringUnknown()
 	m.Description = types.StringUnknown()
 	m.AssignedTo = types.StringUnknown()
-	m.BoardColumn = types.StringUnknown()
-	m.BoardLane = types.StringUnknown()
-	m.BoardColumnDone = types.BoolUnknown()
 	return m
 }
 
@@ -71,12 +68,9 @@ func TestWorkItemOrgURL(t *testing.T) {
 	assert.Equal(t, "https://acme.visualstudio.com/_apis/wit/workItems/7", workItemAPIURL("https://acme.visualstudio.com/", "7"))
 }
 
-func TestWorkItemExpandSystemFields_createWritesConfiguredOptionalFields(t *testing.T) {
+func TestWorkItemExpandSystemFields_createWritesConfiguredAssignee(t *testing.T) {
 	plan := workItemUnknownPlan()
 	plan.AssignedTo = types.StringValue("someone@example.com")
-	plan.BoardColumn = types.StringValue("Active")
-	plan.BoardLane = types.StringValue("Expedite")
-	plan.BoardColumnDone = types.BoolValue(true)
 
 	got := workItemOpSummary(fwExpandSystemFields(plan, nil, nil))
 	assert.Equal(t, []string{
@@ -84,9 +78,6 @@ func TestWorkItemExpandSystemFields_createWritesConfiguredOptionalFields(t *test
 		"add /fields/System.Title=t",
 		"add /fields/System.Description=",
 		"add /fields/System.AssignedTo=someone@example.com",
-		"add /fields/System.BoardColumn=Active",
-		"add /fields/System.BoardLane=Expedite",
-		"add /fields/System.BoardColumnDone=true",
 	}, got)
 }
 
@@ -94,7 +85,7 @@ func TestWorkItemExpandSystemFields_unknownOptionalFieldsAreNotWritten(t *testin
 	got := workItemOpSummary(fwExpandSystemFields(workItemUnknownPlan(), nil, nil))
 	for _, op := range got {
 		assert.NotContains(t, op, "AssignedTo")
-		assert.NotContains(t, op, "Board")
+		assert.NotContains(t, op, "Board", "the board fields are read-only")
 	}
 }
 
