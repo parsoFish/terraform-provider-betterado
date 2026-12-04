@@ -42,6 +42,7 @@ type testResultAccFixture struct {
 	runID           int
 	resultID        int
 	title           string
+	automatedName   string
 	bugID           string
 	configurationID string
 	ownerID         string
@@ -73,6 +74,9 @@ func newTestResultAccFixture(t *testing.T, buildID int) *testResultAccFixture {
 	f := &testResultAccFixture{clients: clients, project: SharedFixtureProjectName, buildID: buildID}
 	name := testutils.GenerateResourceName()
 	f.title = name + "-case"
+	// The service keeps one title per automated test (name and storage): a second
+	// result naming the same test is reported under the first one's title.
+	f.automatedName = name + ".Login"
 
 	f.createBug(t, name)
 	f.discoverConfiguration(t)
@@ -210,7 +214,7 @@ func (f *testResultAccFixture) addResult(t *testing.T) {
 	completed := azuredevops.Time{Time: time.Now().UTC()}
 	result := test.TestCaseResult{
 		TestCaseTitle:        &f.title,
-		AutomatedTestName:    converter.String("betterado.acc.Login"),
+		AutomatedTestName:    &f.automatedName,
 		AutomatedTestStorage: converter.String("betterado-acc.dll"),
 		AutomatedTestType:    converter.String("UnitTest"),
 		Outcome:              converter.String("Failed"),
@@ -240,44 +244,6 @@ func (f *testResultAccFixture) addResult(t *testing.T) {
 		t.Fatalf("adding the test result to run %d: %v", f.runID, err)
 	}
 	f.resultID = *(*results)[0].Id
-	f.waitUntilReadable(t)
-}
-
-// testResultAccReadableTimeout bounds how long the fixture waits for the service to
-// serve the result it has just accepted.
-const (
-	testResultAccReadableTimeout  = 90 * time.Second
-	testResultAccReadableInterval = 2 * time.Second
-)
-
-// waitUntilReadable polls until the service answers a read of the new result with that
-// result: the service is eventually consistent after a write, and a read straight after
-// the write was seen to return the result of an earlier, deleted run that had the same
-// result id.
-func (f *testResultAccFixture) waitUntilReadable(t *testing.T) {
-	t.Helper()
-	c := f.clients
-	deadline := time.Now().Add(testResultAccReadableTimeout)
-	for {
-		got, err := c.TestClient.GetTestResultById(c.Ctx, test.GetTestResultByIdArgs{
-			Project: &f.project, RunId: &f.runID, TestCaseResultId: &f.resultID,
-		})
-		var problem error
-		switch {
-		case err != nil:
-			problem = err
-		case got == nil || got.TestCaseTitle == nil || *got.TestCaseTitle != f.title:
-			problem = fmt.Errorf("the service returned another result for id %d of run %d", f.resultID, f.runID)
-		case got.TestRun == nil || got.TestRun.Id == nil || *got.TestRun.Id != strconv.Itoa(f.runID):
-			problem = fmt.Errorf("the service returned a result of another run for id %d of run %d", f.resultID, f.runID)
-		default:
-			return
-		}
-		if !time.Now().Before(deadline) {
-			t.Fatalf("test result %d of run %d is not readable after %s: %v", f.resultID, f.runID, testResultAccReadableTimeout, problem)
-		}
-		time.Sleep(testResultAccReadableInterval)
-	}
 }
 
 // TestAccTestResultDataSource reads a test result created through the service and
@@ -293,7 +259,7 @@ func TestAccTestResultDataSource(t *testing.T) {
 		resource.TestCheckResourceAttr(tf, "test_case_title", fixture.title),
 		resource.TestCheckResourceAttr(tf, "outcome", "Failed"),
 		resource.TestCheckResourceAttr(tf, "error_message", "assertion failed"),
-		resource.TestCheckResourceAttr(tf, "automated_test_name", "betterado.acc.Login"),
+		resource.TestCheckResourceAttr(tf, "automated_test_name", fixture.automatedName),
 		resource.TestCheckResourceAttr(tf, "automated_test_storage", "betterado-acc.dll"),
 		resource.TestCheckResourceAttr(tf, "automated_test_type", "UnitTest"),
 		resource.TestCheckResourceAttr(tf, "comment", "created by the acceptance test"),
