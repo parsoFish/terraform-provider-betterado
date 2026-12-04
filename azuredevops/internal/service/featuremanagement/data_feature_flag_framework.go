@@ -4,18 +4,21 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	featuremanagementapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
 	_ datasource.DataSource              = (*FeatureFlagDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*FeatureFlagDataSource)(nil)
+
+	_ datasource.DataSourceWithValidateConfig = (*FeatureFlagDataSource)(nil)
 )
 
 // FeatureFlagDataSource is the terraform-plugin-framework data source for
@@ -51,19 +54,22 @@ func (d *FeatureFlagDataSource) Metadata(_ context.Context, _ datasource.Metadat
 
 func (d *FeatureFlagDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Use this data source to read the current state of an Azure DevOps Feature Management feature flag at a given scope.",
+		MarkdownDescription: "Use this data source to read the current state of an Azure DevOps Feature Management feature flag for a project, or for the whole organization when scope_name and scope_value are omitted.",
 		Attributes: map[string]schema.Attribute{
 			"feature_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The full contribution id of the feature (e.g. \"ms.vss-work.agile\").",
 			},
 			"scope_name": schema.StringAttribute{
-				Required:    true,
-				Description: "The setting scope name (e.g. \"project\", \"host\").",
+				Optional:    true,
+				Description: "The setting scope name. The only named scope is \"project\". Omit together with scope_value to read the organization-wide state.",
+				Validators: []validator.String{
+					stringvalidator.OneOf(featureFlagScopeProject),
+				},
 			},
 			"scope_value": schema.StringAttribute{
-				Required:    true,
-				Description: "The scope value (project ID for project-scope; empty string for host-scope).",
+				Optional:    true,
+				Description: "The scope value: the project id (UUID) when scope_name is \"project\". Omit together with scope_name to read the organization-wide state.",
 			},
 			"state": schema.StringAttribute{
 				Computed:    true,
@@ -75,11 +81,21 @@ func (d *FeatureFlagDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			},
 			"reason": schema.StringAttribute{
 				Computed:    true,
-				Optional:    true,
-				Description: "Reason for the feature state.",
+				Description: "Reason the service reports for the feature state (output only).",
 			},
 		},
 	}
+}
+
+// ValidateConfig checks the scope_name / scope_value pair at plan time.
+func (d *FeatureFlagDataSource) ValidateConfig(ctx context.Context, req datasource.ValidateConfigRequest, resp *datasource.ValidateConfigResponse) {
+	var name, value types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("scope_name"), &name)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("scope_value"), &value)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(featureFlagValidateScope(name, value)...)
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -114,19 +130,13 @@ func (d *FeatureFlagDataSource) Read(ctx context.Context, req datasource.ReadReq
 	}
 
 	featureID := model.FeatureID.ValueString()
-	scopeName := model.ScopeName.ValueString()
-	scopeValue := model.ScopeValue.ValueString()
+	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
 
-	state, err := d.client.FeatureManagementClient.GetFeatureStateForScope(ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
-		FeatureId:  converter.String(featureID),
-		UserScope:  converter.String("host"),
-		ScopeName:  converter.String(scopeName),
-		ScopeValue: converter.String(scopeValue),
-	})
+	state, err := featureFlagGet(ctx, d.client.FeatureManagementClient, featureID, scope)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading feature flag",
-			fmt.Sprintf("GetFeatureStateForScope failed for feature %q scope %q/%q: %s", featureID, scopeName, scopeValue, err),
+			fmt.Sprintf("reading feature %q at scope %s failed: %s", featureID, scope, err),
 		)
 		return
 	}
@@ -134,7 +144,7 @@ func (d *FeatureFlagDataSource) Read(ctx context.Context, req datasource.ReadReq
 	if state == nil || state.State == nil {
 		resp.Diagnostics.AddError(
 			"Feature flag not found",
-			fmt.Sprintf("GetFeatureStateForScope returned nil for feature %q scope %q/%q", featureID, scopeName, scopeValue),
+			fmt.Sprintf("the service returned no state for feature %q at scope %s", featureID, scope),
 		)
 		return
 	}
