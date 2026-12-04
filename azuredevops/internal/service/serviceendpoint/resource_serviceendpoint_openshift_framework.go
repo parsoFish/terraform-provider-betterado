@@ -315,7 +315,10 @@ func (r *ServiceEndpointOpenshiftResource) Read(ctx context.Context, req resourc
 	if ep.Url != nil {
 		state.ServerURL = types.StringValue(*ep.Url)
 	}
-	seOpenshiftApplyAuthParameters(&state, ep)
+	if err := seOpenshiftApplyAuthParameters(&state, ep); err != nil {
+		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
+		return
+	}
 
 	scheme := ""
 	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
@@ -337,16 +340,23 @@ func (r *ServiceEndpointOpenshiftResource) ImportState(ctx context.Context, req 
 
 // seOpenshiftApplyAuthParameters copies the non-secret authorization parameters of the endpoint into
 // the state. accept_untrusted_certs falls back to its schema default when the API does not return it
-// and no value is known yet (after an import).
-func seOpenshiftApplyAuthParameters(state *serviceEndpointOpenshiftModel, ep *serviceendpoint.ServiceEndpoint) {
+// and no value is known yet (after an import). An acceptUntrustedCerts value the API returns but that
+// is not a boolean is an error: the state is left untouched.
+func seOpenshiftApplyAuthParameters(state *serviceEndpointOpenshiftModel, ep *serviceendpoint.ServiceEndpoint) error {
 	params := map[string]string{}
 	if ep.Authorization != nil && ep.Authorization.Parameters != nil {
 		params = *ep.Authorization.Parameters
 	}
 	if v, ok := params["acceptUntrustedCerts"]; ok {
-		if b, err := strconv.ParseBool(v); err == nil {
-			state.AcceptUntrustedCerts = types.BoolValue(b)
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			id := "unknown"
+			if ep.Id != nil {
+				id = ep.Id.String()
+			}
+			return fmt.Errorf("service endpoint %s returned the unexpected acceptUntrustedCerts value %q: %w", id, v, err)
 		}
+		state.AcceptUntrustedCerts = types.BoolValue(b)
 	}
 	if state.AcceptUntrustedCerts.IsNull() || state.AcceptUntrustedCerts.IsUnknown() {
 		state.AcceptUntrustedCerts = types.BoolValue(false)
@@ -354,6 +364,7 @@ func seOpenshiftApplyAuthParameters(state *serviceEndpointOpenshiftModel, ep *se
 	if v := params["certificateAuthorityFile"]; v != "" {
 		state.CertificateAuthorityFile = types.StringValue(v)
 	}
+	return nil
 }
 
 func (r *ServiceEndpointOpenshiftResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

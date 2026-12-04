@@ -504,3 +504,33 @@ func TestSeOpenshiftDataSource_RejectsUnparsableAcceptUntrustedCerts(t *testing.
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "maybe")
 }
+
+// An unparsable acceptUntrustedCerts value in Read is a diagnostic naming the
+// endpoint and the raw value, and the prior state is not replaced.
+func TestSeOpenshift_ReadRejectsUnparsableAcceptUntrustedCerts(t *testing.T) {
+	c := newSeOpenshiftRunPipelineClients(t)
+	good := seOpenshiftRunPipelineCases()[0].endpoint()
+	good.Authorization.Parameters = &map[string]string{"acceptUntrustedCerts": "true"}
+	bad := seOpenshiftRunPipelineCases()[0].endpoint()
+	bad.Authorization.Parameters = &map[string]string{"acceptUntrustedCerts": "maybe"}
+	gomock.InOrder(
+		c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(good, nil),
+		c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(bad, nil),
+	)
+	r := NewServiceEndpointOpenshiftResource()
+	r.(*ServiceEndpointOpenshiftResource).client = c.agg
+
+	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
+	first := runReadFrom(t, r, imp.State)
+	require.False(t, first.Diagnostics.HasError(), "%v", first.Diagnostics)
+
+	read := runReadFrom(t, r, first.State)
+	require.True(t, read.Diagnostics.HasError())
+	detail := read.Diagnostics.Errors()[0].Detail()
+	assert.Contains(t, detail, "maybe")
+	assert.Contains(t, detail, importTestEndpointID.String())
+	assert.False(t, read.State.Raw.IsNull(), "an unparsable value must not remove the resource")
+	var got types.Bool
+	require.False(t, read.State.GetAttribute(context.Background(), path.Root("accept_untrusted_certs"), &got).HasError())
+	assert.True(t, got.ValueBool(), "the prior state value is untouched, the failure is reported")
+}
