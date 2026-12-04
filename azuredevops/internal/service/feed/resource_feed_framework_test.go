@@ -601,6 +601,21 @@ func TestFeedResource_Read(t *testing.T) {
 	})
 }
 
+func TestFeedFlatten_UpstreamSourceDeletedDate(t *testing.T) {
+	api := feedTestAPIFeed("old-name")
+	public := feedapi.UpstreamSourceTypeValues.Public
+	api.UpstreamSources = &[]feedapi.UpstreamSource{{
+		Name: converter.String("gone"), Protocol: converter.String("npm"), Location: converter.String("https://registry.npmjs.org/"),
+		UpstreamSourceType: &public, DeletedDate: &azuredevops.Time{Time: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)},
+	}}
+	got, diags := feedFlatten(context.Background(), feedTestState(), api)
+	require.False(t, diags.HasError(), "%v", diags)
+	var elems []feedUpstreamSourceModel
+	require.False(t, got.UpstreamSource.ElementsAs(context.Background(), &elems, false).HasError())
+	require.Len(t, elems, 1)
+	assert.Equal(t, "2026-05-06T07:08:09Z", elems[0].DeletedDate.ValueString())
+}
+
 // ── delete / import ───────────────────────────────────────────────────────────
 
 func TestFeedResource_Delete_AddressesTheFeedByID(t *testing.T) {
