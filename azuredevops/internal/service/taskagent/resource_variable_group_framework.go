@@ -204,7 +204,8 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 			// Elements are returned sorted by name to give a stable canonical ordering.
 			"variable": schema.ListNestedBlock{
 				Description: "One or more variable blocks as documented below.",
-				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+				// A block that is not written at all is null and skips SizeAtLeast, so IsRequired stands in for Required.
+				Validators: []validator.List{listvalidator.IsRequired(), listvalidator.SizeAtLeast(1)},
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"name": schema.StringAttribute{

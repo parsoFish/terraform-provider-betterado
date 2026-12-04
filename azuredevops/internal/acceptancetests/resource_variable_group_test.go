@@ -533,7 +533,7 @@ resource "betterado_variable_group" "test" {
 	}{
 		{"invalid project_id", cfg("not-a-uuid", "g", plainVariable), `must be a valid UUID`},
 		{"blank name", cfg(zeroUUID, "   ", plainVariable), `must not be empty or blank`},
-		{"no variable", cfg(zeroUUID, "g", ``), `at least 1`},
+		{"no variable", cfg(zeroUUID, "g", ``), `must have a configuration value`},
 		{"two key_vault blocks", cfg(zeroUUID, "g", plainVariable+`
   key_vault = [
     { name = "v1", service_endpoint_id = "00000000-0000-0000-0000-000000000000" },

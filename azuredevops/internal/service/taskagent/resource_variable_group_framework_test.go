@@ -231,6 +231,13 @@ func TestVariableGroupResource_Schema_validators(t *testing.T) {
 	require.True(t, ok, "variable is a block")
 	assert.True(t, runListValidators(t, variable.Validators, 0).HasError(), "variable needs at least one element")
 	assert.False(t, runListValidators(t, variable.Validators, 1).HasError())
+	var noBlock diag.Diagnostics
+	for _, v := range variable.Validators {
+		resp := validator.ListResponse{}
+		v.ValidateList(context.Background(), validator.ListRequest{ConfigValue: types.ListNull(types.StringType)}, &resp)
+		noBlock.Append(resp.Diagnostics...)
+	}
+	assert.True(t, noBlock.HasError(), "a group without any variable block is rejected")
 
 	keyVault, ok := sch.Attributes["key_vault"].(schema.ListNestedAttribute)
 	require.True(t, ok)
