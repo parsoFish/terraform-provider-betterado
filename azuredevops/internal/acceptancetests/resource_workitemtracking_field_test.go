@@ -74,6 +74,9 @@ func TestAccWorkItemTrackingField_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "read_only", "false"),
 					resource.TestCheckResourceAttr(tfNode, "is_picklist_suggested", "false"),
 					resource.TestCheckResourceAttr(tfNode, "is_locked", "false"),
+					// The server's deleted state is surfaced; a live field is not deleted
+					resource.TestCheckResourceAttr(tfNode, "is_deleted", "false"),
+					resource.TestCheckNoResourceAttr(tfNode, "project_id"),
 					// Computed attributes that must be populated
 					resource.TestCheckResourceAttrSet(tfNode, "can_sort_by"),
 					resource.TestCheckResourceAttrSet(tfNode, "is_queryable"),
@@ -82,6 +85,11 @@ func TestAccWorkItemTrackingField_Basic(t *testing.T) {
 					// Live evidence capture
 					captureFieldEvidence(tfNode),
 				),
+			},
+			{
+				Config:             fieldBasic(fieldName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -628,7 +636,8 @@ func checkFieldAndListDestroyed(s *terraform.State) error {
 }
 
 // checkFieldDestroyed verifies that all fields referenced in the state are destroyed. This will be invoked
-// *after* terraform destroys the resource but *before* the state is wiped clean.
+// *after* terraform destroys the resource but *before* the state is wiped clean. The service can still
+// serve a deleted field for a few seconds, so the lookup is retried until it reports not found.
 func checkFieldDestroyed(s *terraform.State) error {
 	// ProtoV6ProviderFactories does not expose Meta(), so we build a direct client.
 	clients, err := getFieldDirectClient()
@@ -643,13 +652,18 @@ func checkFieldDestroyed(s *terraform.State) error {
 
 		referenceName := res.Primary.ID
 
-		_, err := clients.WorkItemTrackingClient.GetWorkItemField(clients.Ctx, workitemtracking.GetWorkItemFieldArgs{
-			FieldNameOrRefName: &referenceName,
+		err := testutils.EventuallyGone(func() error {
+			_, getErr := clients.WorkItemTrackingClient.GetWorkItemField(clients.Ctx, workitemtracking.GetWorkItemFieldArgs{
+				FieldNameOrRefName: &referenceName,
+			})
+			if utils.ResponseWasNotFound(getErr) {
+				return nil
+			}
+			if getErr != nil {
+				return getErr
+			}
+			return fmt.Errorf("work item field %s still exists", referenceName)
 		})
-		if utils.ResponseWasNotFound(err) {
-			continue
-		}
-
 		if err != nil {
 			return err
 		}

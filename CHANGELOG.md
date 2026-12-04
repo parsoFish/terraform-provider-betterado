@@ -108,6 +108,65 @@ FEATURES:
 * **New Data Source:** `betterado_git_repository_refs`
 * **New Data Source:** `betterado_git_repository_tree`
 * **New Data Source:** `betterado_git_templates`
+* New resource `betterado_feed_package_version_promotion` promotes an npm, NuGet, Maven, PyPI or Universal package version into an Artifacts feed view; the service cannot remove a version from a view, so destroying the resource leaves the version in the view.
+* New data source `betterado_feed_retention_policy` reads the retention policy of an Artifacts feed.
+* **New Resource:** `betterado_feed_view`
+* **New Data Source:** `betterado_feed_view`
+* **New Data Source:** `betterado_deleted_feeds`
+* **New Resource:** `betterado_feed_global_permission`
+* **New Data Source:** `betterado_feed_global_permissions`
+* **New Resource:** `betterado_feed_package_upstreaming_behavior` (npm, NuGet, Maven, PyPI, Cargo)
+* **New Data Source:** `betterado_feed_package_upstreaming_behavior`
+* **New Resource:** `betterado_feed_cargo_package_version_yank`
+* New data source `betterado_feed_ids` listing the id, name and project of every Artifacts feed in the organisation or a project.
+* New data source `betterado_feed_package` reading one feed package by id, or by name and protocol, with its versions and view membership.
+* New data sources `betterado_feed_npm_package_version`, `betterado_feed_nuget_package_version` and `betterado_feed_maven_package_version` reading protocol-specific package version state (deprecation, listing, deletion dates, upstream source chain).
+* New resource `betterado_feed_npm_package_dist_tag` managing an npm dist-tag of a package version in a feed.
+* **New Resource:** `betterado_feed_package_version_deprecation` (set, change and remove the deprecation message of an npm package version in an Artifacts feed)
+* **New Resource:** `betterado_feed_package_version_listing` (list or unlist a NuGet package version in an Artifacts feed)
+* **New Data Source:** `betterado_feed_packages` (list the packages of an Artifacts feed)
+* **New Data Source:** `betterado_feed_package_versions` (list the versions of a package in an Artifacts feed)
+* **New Data Source:** `betterado_feed_package_version` (read one package version by id or version string)
+* **New Data Source:** `betterado_feed_package_version_provenance` (read where a package version came from)
+* New data source `betterado_feed_permissions` lists the permissions set on an Artifacts feed.
+* New data source `betterado_feed_pypi_package_version` reads the PyPI-specific state of a package version (deletion dates, source chain).
+* New data sources `betterado_feed_recycle_bin_package`, `betterado_feed_recycle_bin_package_version` and `betterado_feed_recycle_bin_package_versions` read deleted packages and versions from a feed's recycle bin, including their scheduled permanent deletion date.
+* **New Data Source:** `betterado_feeds` lists the Azure Artifacts feeds of a project or of the organisation, optionally filtered by the caller's role
+* **New Data Source:** `betterado_feed_views` lists the views of a feed, including the Local, Prerelease and Release views
+* **New Data Source:** `betterado_feed_recycle_bin_packages` lists the packages in a feed's recycle bin
+* **New Data Source:** `betterado_feed_universal_package_metadata` reads the manifest id, super-root id and size of a Universal Package version
+* **New Data Source:** `betterado_feed_universal_package_version` reads a Universal Package version with its deletion dates
+* data source betterado_workitem reads an existing work item by id.
+* betterado_workitem gains assigned_to, a relation set (related, child, successor, hyperlink and artifact links), an attachment set (file uploads), destroy_on_delete, bypass_rules and suppress_notifications.
+* **New Data Source**: `betterado_workitemquery` reads a work item query by id or path.
+* New data source `betterado_workitemquery_folder` reads a work item query folder by id or path, including its children.
+* **New Resource:** `betterado_area` manages an area (classification node): create, rename and move in place, delete (work items are reclassified to the root area), import by `<project_id>/<area path>`.
+* **New Resource:** `betterado_iteration` manages an iteration (sprint path) with optional `start_date` and `finish_date`; rename and move keep the same node; import by `<project_id>/<path>`.
+* New data source `betterado_workitemtracking_field` reads a work item field (built-in or custom) by reference name.
+* **New Resource:** `betterado_workitem_tag` renames and deletes a work item tag definition (create adopts the tag a work item produced)
+* **New Data Source:** `betterado_workitem_tag` reads a work item tag definition by name or ID
+* **New Resource:** `betterado_workitem_template` manages a team work item template (name, description, work item type, field defaults)
+* **New Data Source:** `betterado_workitem_template` reads a team work item template by ID
+* **New Data Source:** `betterado_classification_nodes` reads a project's root classification nodes or nodes by integer ID
+* **New Data Source:** `betterado_workitem_artifact_link_types` reads the outbound artifact link types of work item tracking
+* **New Data Source:** `betterado_boards_github_connections` lists the Azure Boards GitHub connections of a project
+* **New Data Source:** `betterado_boards_github_connection_repos` lists the repositories attached to an Azure Boards GitHub connection
+* **New Resource:** `betterado_boards_github_connection_repos` attaches GitHub repositories to an Azure Boards GitHub connection
+* **New Data Source:** `betterado_workitem_icons`
+* **New Data Source:** `betterado_workitem_recyclebin`
+* **New Data Source:** `betterado_workitem_relation_types`
+* **New Data Source:** `betterado_workitem_tags`
+* **New Data Source:** `betterado_workitem_templates`
+* **New Data Source:** `betterado_workitem_type`
+* New data source `betterado_workitem_types` lists the work item types of a project.
+* New data sources `betterado_workitem_type_categories` and `betterado_workitem_type_category` read the work item type categories of a project.
+* New data source `betterado_workitem_type_states` reads the states, colours and categories of a work item type.
+* New data source `betterado_workitem_type_fields` reads the fields of a work item type with required flag, help text, default value, allowed values and dependent fields.
+* New data source `betterado_workitem_type_colors_icons` reads the colours, icons and state colours of every work item type of a project.
+* **New Data Source:** `betterado_workitemqueries` lists the work item query hierarchy of a project, searches queries by name, or reads queries by id
+* **New Data Source:** `betterado_workitems` reads work items by id, by WIQL or by a saved query
+* **New Data Source:** `betterado_workitemtracking_fields` lists the work item fields of the organization or a project
+* **New Data Source:** `betterado_workitemtracking_field_allowed_values` reads the allowed values of a field for a work item type
 
 ENHANCEMENTS:
 
@@ -205,6 +264,32 @@ ENHANCEMENTS:
 * `betterado_git_repository_file`: `file` and `branch` are validated at plan time (`branch` must be a full `refs/heads/...` ref); the data source validates exactly one of `branch`, `tag`, `commit_id` at plan time.
 * `betterado_git_repository_branch` rejects at plan time conflicting `ref_branch`/`ref_tag`/`ref_commit_id`, a `ref_commit_id` that is not a 40 character SHA-1, and a `name` with the `refs/heads/` prefix; create and update now wait until the service serves the written branch and lock.
 * data source betterado_git_repositories lists is_fork, parent_repository_id, is_in_maintenance, valid_remote_urls and project_name for each repository, and takes include_all_urls to have the service return every clone URL.
+* `betterado_feed` gains `description`, `badges_enabled`, `hide_deleted_package_versions`, `upstream_enabled`, `is_enabled`, `default_view_id`, `allow_upstream_name_conflict` and an `upstream_source` list (replaces the whole list; `[]` removes every source).
+* `betterado_feed` exports the computed `capabilities`, `deleted_date`, `fully_qualified_id`, `fully_qualified_name`, `is_read_only`, `permanent_deleted_date`, `project_name`, `project_visibility`, `scheduled_permanent_delete_date`, `upstream_enabled_changed_date`, `view`, `view_id` and `view_name`.
+* `betterado_feed` validates the feed name at plan time (at most 64 characters, no whitespace, no leading underscore or period, no trailing period, none of the characters the service rejects).
+* `betterado_feed` `upstream_source` elements gain `id`, `display_location`, `status`, `status_details` (computed) and the optional `internal_upstream_collection_id`, `internal_upstream_feed_id`, `internal_upstream_project_id`, `internal_upstream_view_id`, `service_endpoint_id` and `service_endpoint_project_id`.
+* `data.betterado_feed` exports `description`, `badges_enabled`, `hide_deleted_package_versions`, `is_enabled`, `is_read_only`, `capabilities`, `default_view_id`, `fully_qualified_id`, `fully_qualified_name`, `deleted_date` and `permanent_deleted_date`.
+* data source betterado_feed exposes project_name, project_visibility, upstream_enabled, upstream_enabled_changed_date, scheduled_permanent_delete_date and the upstream_source list (id, name, protocol, location, display_location, upstream_source_type, the internal_upstream_* and service_endpoint_* references, status, status_details, deleted_date).
+* data source betterado_feed read through a view (name = "<feed>@<view>") fills view, view_id and view_name.
+* `betterado_feed_permission` exposes the computed attribute `is_inherited_role`.
+* `betterado_feed_retention_policy` builds state from the write response (polling a bounded, stale-tolerant read when needed), tolerates an already-deleted policy on destroy, and validates import IDs as `<feedId>` or `<projectId>/<feedId>` UUIDs.
+* betterado_workitem exposes the server-computed reason, created_by, created_date, changed_by, changed_date, comment_count, rev, comment_version_ref, state_change_date, revised_date, authorized_as, authorized_date, watermark, team_project, area_id, iteration_id, the read-only board_column, board_lane and board_column_done, and a fields map of the whole server field bag; relations gains the link attributes.
+* betterado_workitem builds state from the create and update response instead of a follow-up read.
+* betterado_workitem validates additional_fields_json as a JSON object and each tag (no semicolon, trimmed, case-insensitively unique).
+* `betterado_workitemquery`: import by `<project_id>/<query_id>`; `wiql`, `parent_id` and `area` are now read back, so imported queries and queries edited or moved in the portal are detected.
+* `betterado_workitemquery`: new read-only attributes `columns`, `sort_columns`, `query_type`, `query_recursion_option`, `filter_options`, `clauses`, `link_clauses`, `source_clauses`, `target_clauses`, `is_invalid_syntax`, `created_by`, `created_date`, `last_modified_by`, `last_modified_date`, `last_executed_by`, `last_executed_date`.
+* `betterado_workitemquery`: `wiql` is validated against the service at plan time.
+* `betterado_workitemquery`: new `is_deleted` argument (only `false`) restores a query that was deleted outside Terraform.
+* `betterado_workitemquery`: changing `parent_id` or `area` moves the query in place instead of replacing it.
+* `betterado_workitemquery_folder` renames (`name`) and moves (`parent_id`, `area`) a folder in place, keeping its id and the queries inside it, instead of destroying and recreating it.
+* `betterado_workitemquery_folder` can be imported with `<project_id>/<folder_id>`, and `parent_id`/`area` are refreshed from the server path so a folder moved in the portal is detected.
+* `betterado_workitemquery_folder` exposes `path`, `is_public`, `has_children`, `children`, `created_by`, `created_date`, `last_modified_by`, `last_modified_date` and `is_deleted`; a folder soft-deleted outside Terraform is restored (with its descendants) on the next apply.
+* data source `betterado_area` exposes `node_id`, `structure_type` and `attributes`, and each child exposes `node_id` and `attributes`.
+* data source `betterado_area` accepts `depth` to read the whole tree below an area; `children` lists every descendant depth first.
+* data source `betterado_iteration` exposes `attributes` (start and finish dates), `node_id` and `structure_type`, and each child carries `node_id` and `attributes`.
+* data source `betterado_iteration` gains `depth` to fetch descendants to any level; `children` then lists every descendant depth first.
+* `betterado_workitemtracking_field` gains `is_deleted` (computed; a field found soft-deleted is restored on the next apply) and an optional `project_id` that the create request is sent under.
+* `betterado_workitemtracking_field` is built from the create and update responses instead of a read straight after the write, and import accepts `<project_id>/<reference_name>`.
 
 BUG FIXES:
 
@@ -307,6 +392,20 @@ BUG FIXES:
 * `betterado_git_repository_file`: destroy succeeds when the repository, branch or file was already removed outside Terraform; author, committer and message are read from the commit that last changed the file, not the branch head.
 * `betterado_git_repository_branch` no longer fails with 'Update not supported' when a `ref_branch`, `ref_tag` or `ref_commit_id` is configured on a branch that was imported (the ref is recorded in state).
 * data source betterado_git_repositories with a name filter and no project no longer returns every repository when none matches the name; it returns an empty list.
+* `betterado_feed` now renames in place instead of destroying and recreating the feed (and soft-deleting its packages), and `update` sends the changed fields instead of an empty request.
+* `data.betterado_feed` now fails with "Feed not found" when the feed does not exist instead of returning an empty data source.
+* `betterado_feed_permission` id is now derived (`<feed_id>/<identity_descriptor>`, with the project id prefixed for project feeds) instead of a random value, so an imported resource has an id; legacy ids are migrated on the next refresh.
+* `betterado_feed_permission` no longer reads an inherited role back as the directly set role, no longer treats an inherited role as an existing permission on create, and waits for the written role to be visible before saving state.
+* `betterado_feed_retention_policy` no longer drops itself from state on a transient or authorisation error during refresh; it is removed only when the feed or its policy no longer exists.
+* betterado_workitem changes the work item type in place instead of destroying and recreating the work item.
+* betterado_workitem no longer panics or builds a wrong parent link for organization URLs other than https://dev.azure.com/<org>, and no longer ignores invalid additional_fields_json on create.
+* betterado_workitem detects a parent link, description, assignee, tags or additional field removed outside Terraform.
+* betterado_workitem removes several links in one update without shifting indexes, and an explicitly empty description reads back as empty.
+* `betterado_workitemquery`: destroying a query that is already gone no longer fails; create and update wait for the service to reflect the write; a configured `is_public` the service does not honour (it is derived from the area) is reported with a clear error.
+* `betterado_workitemquery_folder` no longer fails on destroy when the folder is already gone.
+* data source `betterado_iteration` accepts a `path` with a leading slash, and "/" for the root iteration.
+* `betterado_workitemtracking_field` `is_picklist_suggested` now forces a new field when changed, is rejected at plan without `picklist_id`, and a value the service ignores is reported clearly instead of as an inconsistent result after apply.
+* `betterado_workitemtracking_field` delete no longer treats VS402806/VS402805 (a work item type still referencing the field) as 'already gone', which left the field behind after a successful destroy; it retries and then reports the error.
 
 ## 2.0.1 (2026-07-11)
 
