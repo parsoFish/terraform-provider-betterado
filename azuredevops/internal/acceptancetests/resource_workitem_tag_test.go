@@ -161,6 +161,9 @@ func TestAccWorkItemTag_basic(t *testing.T) {
 				ResourceName:      node,
 				ImportState:       true,
 				ImportStateVerify: true,
+				// The service's replicas report last_updated a few milliseconds apart
+				// for the same tag, so the timestamp cannot be compared across reads.
+				ImportStateVerifyIgnore: []string{"last_updated"},
 				ImportStateIdFunc: func(s *terraform.State) (string, error) {
 					rs, ok := s.RootModule().Resources[node]
 					if !ok {
@@ -174,6 +177,9 @@ func TestAccWorkItemTag_basic(t *testing.T) {
 				ResourceName:      node,
 				ImportState:       true,
 				ImportStateVerify: true,
+				// The service's replicas report last_updated a few milliseconds apart
+				// for the same tag, so the timestamp cannot be compared across reads.
+				ImportStateVerifyIgnore: []string{"last_updated"},
 				ImportStateIdFunc: func(s *terraform.State) (string, error) {
 					rs, ok := s.RootModule().Resources[node]
 					if !ok {
