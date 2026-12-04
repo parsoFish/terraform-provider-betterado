@@ -48,6 +48,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testlookups"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testplanrecyclebin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
 )
@@ -92,6 +94,8 @@ type AggregatedClient struct {
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
 	TestPlanClient                testplan.Client
+	TestLookupsClient             testlookups.Client
+	TestPlanRecycleBinClient      testplanrecyclebin.Client
 	MemberEntitleManagementClient memberentitlementmanagement.Client
 	NotificationClient            notification.Client
 	FeatureManagementClient       featuremanagement.Client
@@ -323,6 +327,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	securityRolesClient := securityroles.NewClient(ctx, connection)
 
+	testLookupsClient := testlookups.NewClient(ctx, connection)
+	testPlanRecycleBinClient := testplanrecyclebin.NewClient(ctx, connection)
+
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
@@ -357,6 +364,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
 		TestPlanClient:                testplanClient,
+		TestLookupsClient:             testLookupsClient,
+		TestPlanRecycleBinClient:      testPlanRecycleBinClient,
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
 		NotificationClient:            notificationClient,
 		FeatureManagementClient:       featuremanagementClient,
