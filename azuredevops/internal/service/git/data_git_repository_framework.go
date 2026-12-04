@@ -225,7 +225,7 @@ func (d *gitRepositoryDataSource) lookupRepository(ctx context.Context, config g
 		}
 		name = repoID
 	} else {
-		repos, err = getGitRepositoriesByNameAndProject(d.client, name, projectID, true)
+		repos, err = getGitRepositoriesByNameAndProject(d.client, name, projectID, true, false)
 	}
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
