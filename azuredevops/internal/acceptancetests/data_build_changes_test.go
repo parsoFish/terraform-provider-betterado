@@ -49,8 +49,8 @@ data "betterado_build_changes" "test" {
 
 // TestAccBuildChangesDataSource_basic creates a repository, a pipeline on it that runs when
 // created, and waits for the completed run. It reads that run's changes (checked against the API's
-// own answer) and limited by top. A second commit to the repository triggers a second run of the
-// pipeline, and the changes from the first run to the second are read as a range and checked
+// own answer) and limited by top. A second commit and a second pipeline on the repository give a
+// second run, and the changes from the first run to the second are read as a range and checked
 // against the API's own answer for the range.
 func TestAccBuildChangesDataSource_basic(t *testing.T) {
 	build03AccFixtureEnabled(t)
@@ -91,7 +91,7 @@ func TestAccBuildChangesDataSource_basic(t *testing.T) {
 			},
 			{
 				Config: build03AccRepoRunHCL(repo, pipeline, buildChangesRunVar, true),
-				Check:  build03AccAwaitSecondRun(t, buildChangesRunVar, &first, &second),
+				Check:  build03AccAwaitSecondRun(t, buildChangesRunVar, &second),
 			},
 			{
 				Config: hclBuildChangesDataSourceRange(repo, pipeline),
