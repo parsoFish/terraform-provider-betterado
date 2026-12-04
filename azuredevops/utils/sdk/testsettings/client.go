@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -120,9 +121,9 @@ func (client *ClientImpl) DeleteTestSettings(ctx context.Context, project string
 	if err != nil {
 		return err
 	}
-	if resp != nil && resp.Body != nil {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		return resp.Body.Close()
+	if resp == nil || resp.Body == nil {
+		return nil
 	}
-	return nil
+	_, copyErr := io.Copy(io.Discard, resp.Body)
+	return errors.Join(copyErr, resp.Body.Close())
 }
