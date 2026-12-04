@@ -452,6 +452,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		graph.NewGroupResource,
 		graph.NewGroupMembershipResource,
 		graph.NewServicePrincipalResource,
+		graph.NewUserResource,
 		workitemtracking.NewWorkItemResource,
 		workitemtracking.NewAreaResource,
 		workitemtracking.NewFieldResource,
