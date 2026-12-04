@@ -198,22 +198,51 @@ func TestWorkItemDelete_destroyOnDelete(t *testing.T) {
 		mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
 		mock.EXPECT().DeleteWorkItem(gomock.Any(), gomock.Any()).DoAndReturn(
 			func(_ context.Context, args workitemtracking.DeleteWorkItemArgs) (*workitemtracking.WorkItemDelete, error) {
-				if destroy {
-					require.NotNil(t, args.Destroy)
-					assert.True(t, *args.Destroy)
-				} else {
-					assert.Nil(t, args.Destroy)
-				}
 				assert.Equal(t, 7, *args.Id)
+				assert.Nil(t, args.Destroy, "the destroy flag makes the service answer with an unparsable empty body")
 				return &workitemtracking.WorkItemDelete{}, nil
 			},
 		)
+		if destroy {
+			mock.EXPECT().DestroyWorkItem(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, args workitemtracking.DestroyWorkItemArgs) error {
+					assert.Equal(t, 7, *args.Id)
+					assert.Equal(t, workItemTestProject, *args.Project)
+					return nil
+				},
+			)
+		}
 		m := workItemTestExistingModel("t")
 		m.DestroyOnDelete = types.BoolValue(destroy)
 		resp := &resource.DeleteResponse{}
 		workItemTestResource(mock).Delete(context.Background(), resource.DeleteRequest{State: workItemTestState(t, m)}, resp)
 		assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	}
+}
+
+func TestWorkItemDelete_destroyStillRunsWhenTheSoftDeleteFindsItGone(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
+	status := http.StatusNotFound
+	mock.EXPECT().DeleteWorkItem(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &status})
+	mock.EXPECT().DestroyWorkItem(gomock.Any(), gomock.Any()).Return(nil)
+	m := workItemTestExistingModel("t")
+	m.DestroyOnDelete = types.BoolValue(true)
+	resp := &resource.DeleteResponse{}
+	workItemTestResource(mock).Delete(context.Background(), resource.DeleteRequest{State: workItemTestState(t, m)}, resp)
+	assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+}
+
+func TestWorkItemDelete_destroyFailureIsReported(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
+	mock.EXPECT().DeleteWorkItem(gomock.Any(), gomock.Any()).Return(&workitemtracking.WorkItemDelete{}, nil)
+	mock.EXPECT().DestroyWorkItem(gomock.Any(), gomock.Any()).Return(errors.New("no permission"))
+	m := workItemTestExistingModel("t")
+	m.DestroyOnDelete = types.BoolValue(true)
+	resp := &resource.DeleteResponse{}
+	workItemTestResource(mock).Delete(context.Background(), resource.DeleteRequest{State: workItemTestState(t, m)}, resp)
+	assert.True(t, resp.Diagnostics.HasError())
 }
 
 func TestWorkItemDelete_alreadyGoneIsFine(t *testing.T) {

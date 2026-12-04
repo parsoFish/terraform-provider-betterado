@@ -343,18 +343,29 @@ func (r *WorkItemResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	args := workitemtracking.DeleteWorkItemArgs{
+	project := state.ProjectID.ValueString()
+	destroy := !state.DestroyOnDelete.IsNull() && !state.DestroyOnDelete.IsUnknown() && state.DestroyOnDelete.ValueBool()
+
+	// The service answers a delete with destroy=true with an empty body the client cannot
+	// parse, so a permanent delete is the soft delete followed by destroying the recycle
+	// bin entry.
+	_, err = r.client.WorkItemTrackingClient.DeleteWorkItem(r.client.Ctx, workitemtracking.DeleteWorkItemArgs{
 		Id:      &id,
-		Project: converter.String(state.ProjectID.ValueString()),
-	}
-	if !state.DestroyOnDelete.IsNull() && !state.DestroyOnDelete.IsUnknown() && state.DestroyOnDelete.ValueBool() {
-		args.Destroy = converter.Bool(true)
-	}
-	if _, err = r.client.WorkItemTrackingClient.DeleteWorkItem(r.client.Ctx, args); err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return
-		}
+		Project: converter.String(project),
+	})
+	if err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Error deleting work item", err.Error())
+		return
+	}
+	if !destroy {
+		return
+	}
+	err = r.client.WorkItemTrackingClient.DestroyWorkItem(r.client.Ctx, workitemtracking.DestroyWorkItemArgs{
+		Id:      &id,
+		Project: converter.String(project),
+	})
+	if err != nil && !utils.ResponseWasNotFound(err) {
+		resp.Diagnostics.AddError("Error permanently deleting work item", err.Error())
 	}
 }
 

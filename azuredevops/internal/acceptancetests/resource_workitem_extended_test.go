@@ -466,7 +466,7 @@ func TestAccWorkItem_areaAndIterationPath(t *testing.T) {
 	})
 }
 
-func workItemExtLinksConfig(title string, withHyperlink bool, relatedComment string, withChild bool) string {
+func workItemExtLinksConfig(title string, withHyperlink bool, relatedComment string, withSuccessor bool) string {
 	hyperlink := ""
 	if withHyperlink {
 		hyperlink = `
@@ -475,12 +475,12 @@ func workItemExtLinksConfig(title string, withHyperlink bool, relatedComment str
       target = "https://example.com/test-acc"
     },`
 	}
-	child := ""
-	if withChild {
-		child = `
+	successor := ""
+	if withSuccessor {
+		successor = `
     {
-      rel    = "System.LinkTypes.Hierarchy-Forward"
-      target = betterado_workitem.child.id
+      rel    = "System.LinkTypes.Dependency-Forward"
+      target = betterado_workitem.successor.id
     },`
 	}
 	return workItemExtConfig(fmt.Sprintf(`
@@ -490,8 +490,8 @@ resource "betterado_workitem" "target" {
   type       = "Task"
 }
 
-resource "betterado_workitem" "child" {
-  title      = "%[1]s child"
+resource "betterado_workitem" "successor" {
+  title      = "%[1]s successor"
   project_id = data.betterado_project.test.id
   type       = "Task"
 }
@@ -508,10 +508,10 @@ resource "betterado_workitem" "test" {
     },%[3]s%[4]s
   ]
 }
-`, title, relatedComment, hyperlink, child))
+`, title, relatedComment, hyperlink, successor))
 }
 
-// TestAccWorkItem_relations manages related, hyperlink and child links: adds, edits a
+// TestAccWorkItem_relations manages related, hyperlink and successor links: adds, edits a
 // comment, removes, and leaves the links it does not manage alone.
 func TestAccWorkItem_relations(t *testing.T) {
 	title := testutils.GenerateResourceName()
@@ -544,7 +544,7 @@ func TestAccWorkItem_relations(t *testing.T) {
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				// Edit the comment, drop the hyperlink, add a child.
+				// Edit the comment, drop the hyperlink, add a successor.
 				Config: workItemExtLinksConfig(title, false, "second", true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "relation.#", "2"),
@@ -556,8 +556,8 @@ func TestAccWorkItem_relations(t *testing.T) {
 						if n := workItemExtCountRel(rels, "Hyperlink", ""); n != 0 {
 							return fmt.Errorf("the hyperlink should be gone, found %d", n)
 						}
-						if n := workItemExtCountRel(rels, "System.LinkTypes.Hierarchy-Forward", ""); n != 1 {
-							return fmt.Errorf("expected one child link, found %d", n)
+						if n := workItemExtCountRel(rels, "System.LinkTypes.Dependency-Forward", ""); n != 1 {
+							return fmt.Errorf("expected one successor link, found %d", n)
 						}
 						return nil
 					}),
@@ -727,7 +727,7 @@ resource "betterado_workitem" "test" {
 func TestAccWorkItem_bypassRules(t *testing.T) {
 	title := testutils.GenerateResourceName()
 	tfNode := "betterado_workitem.test"
-	const createdDate = "2021-03-04T05:06:07.000Z"
+	const createdDate = "2021-03-04T05:06:07Z"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -765,6 +765,7 @@ resource "betterado_workitem" "test" {
   board_column      = %[3]q
   board_lane        = %[4]q
   board_column_done = %[5]t
+  bypass_rules      = true
 }
 `, title, state, column, lane, done))
 }
