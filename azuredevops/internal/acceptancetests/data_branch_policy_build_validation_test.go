@@ -36,7 +36,7 @@ func TestAccBranchPolicyBuildValidationDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(node, "settings.0.build_definition_id", res, "settings.0.build_definition_id"),
 					resource.TestCheckResourceAttr(node, "settings.0.manual_queue_only", "true"),
 					resource.TestCheckResourceAttr(node, "settings.0.queue_on_source_update_only", "false"),
-					resource.TestCheckResourceAttr(node, "settings.0.valid_duration", "360"),
+					resource.TestCheckResourceAttr(node, "settings.0.valid_duration", "0"),
 					resource.TestCheckResourceAttr(node, "settings.0.filename_patterns.#", "2"),
 					resource.TestCheckResourceAttr(node, "settings.0.scope.0.match_type", "Exact"),
 					resource.TestCheckResourceAttrPair(node, "settings.0.scope.0.repository_id", "betterado_git_repository.test", "id"),
@@ -85,7 +85,7 @@ resource "betterado_branch_policy_build_validation" "test" {
     build_definition_id         = betterado_build_definition.test.id
     manual_queue_only           = true
     queue_on_source_update_only = false
-    valid_duration              = 360
+    valid_duration              = 0
     filename_patterns           = ["/src/*", "*.go"]
     scope {
       repository_id  = betterado_git_repository.test.id
