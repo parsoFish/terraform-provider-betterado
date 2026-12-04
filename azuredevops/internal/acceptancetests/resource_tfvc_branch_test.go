@@ -43,17 +43,23 @@ func tfvcBranchClient() (*client.AggregatedClient, error) {
 }
 
 func hclTfvcBranch(project, source, branchPath, comment string) string {
-	commentLine := ""
-	if comment != "" {
-		commentLine = fmt.Sprintf("  comment     = %q\n", comment)
+	if comment == "" {
+		return fmt.Sprintf(`
+resource "betterado_tfvc_branch" "test" {
+  project_id  = %q
+  path        = %q
+  source_path = %q
+}
+`, project, branchPath, source)
 	}
 	return fmt.Sprintf(`
 resource "betterado_tfvc_branch" "test" {
   project_id  = %q
   path        = %q
   source_path = %q
-%s}
-`, project, branchPath, source, commentLine)
+  comment     = %q
+}
+`, project, branchPath, source, comment)
 }
 
 func checkTfvcBranchLive(node, branchPath string) resource.TestCheckFunc {

@@ -223,33 +223,43 @@ func TestAccReportingChartConfiguration_basic(t *testing.T) {
 }
 
 func TestAccReportingChartConfiguration_validation(t *testing.T) {
-	cfg := func(body string) string {
-		return `resource "betterado_reporting_chart_configuration" "test" {
-  project_id = "p"
-  scope      = "s"
-  group_key  = "g"
-  title      = "t"
-  chart_type = "pieChart"
-` + body + `
-}
-`
-	}
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config: cfg(`
+				Config: `
+resource "betterado_reporting_chart_configuration" "test" {
+  project_id = "p"
+  scope      = "s"
+  group_key  = "g"
+  title      = "t"
+  chart_type = "pieChart"
   transform_options = {
-    filter   = "q"
-    order_by = { direction = "sideways", property_name = "System.State" }
-    measure  = { aggregation = "count" }
-  }`),
+    filter = "q"
+    order_by = {
+      direction     = "sideways"
+      property_name = "System.State"
+    }
+    measure = {
+      aggregation = "count"
+    }
+  }
+}
+`,
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`ascending`),
 			},
 			{
-				Config:      cfg(""),
+				Config: `
+resource "betterado_reporting_chart_configuration" "test" {
+  project_id = "p"
+  scope      = "s"
+  group_key  = "g"
+  title      = "t"
+  chart_type = "pieChart"
+}
+`,
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`transform_options`),
 			},
