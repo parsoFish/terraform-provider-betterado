@@ -47,14 +47,7 @@ data "betterado_feed_universal_package_metadata" "test" {
 // and AZDO_TEST_UPACK_PROJECT_ID for a project feed.
 func TestAccFeedUniversalPackageMetadataDataSource_published(t *testing.T) {
 	env := feedListSupportRequireEnv(t, "AZDO_TEST_UPACK_FEED_ID", "AZDO_TEST_UPACK_PACKAGE", "AZDO_TEST_UPACK_VERSION")
-	projectID := feedUniversalSupportProjectLine()
-	cfg := fmt.Sprintf(`
-data "betterado_feed_universal_package_metadata" "test" {
-  feed_id         = %q
-  package_name    = %q
-  package_version = %q
-%s}
-`, env[0], env[1], env[2], projectID)
+	cfg := feedUniversalSupportConfig("betterado_feed_universal_package_metadata", env[0], env[1], env[2])
 	const node = "data.betterado_feed_universal_package_metadata.test"
 
 	resource.ParallelTest(t, resource.TestCase{

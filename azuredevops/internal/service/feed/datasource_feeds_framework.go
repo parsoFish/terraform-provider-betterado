@@ -63,7 +63,7 @@ func (d *feedsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 			},
 			"project_id": schema.StringAttribute{
 				Optional:    true,
-				Description: "The ID (UUID) of the project whose feeds to list. Omit to list the organisation-scoped feeds.",
+				Description: "The ID (UUID) of the project whose feeds to list. Omit to list every feed of the organisation: its own and those of its projects.",
 				Validators:  []validator.String{stringIsUUID()},
 			},
 			"feed_role": schema.StringAttribute{

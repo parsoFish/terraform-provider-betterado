@@ -14,8 +14,8 @@ import (
 )
 
 // TestAccFeedsDataSource_lists lists the feeds of the shared fixture project and
-// of the organisation, with and without a role filter, and finds the feed this
-// test created in the right list only.
+// of the organisation, with and without a role filter, and finds the feeds this
+// test created in the lists they belong to.
 func TestAccFeedsDataSource_lists(t *testing.T) {
 	projectFeed := testutils.GenerateResourceName()
 	orgFeed := testutils.GenerateResourceName()
@@ -81,10 +81,15 @@ data "betterado_feeds" "org" {
 						if _, err := feedListSupportIndexOf(s, byAdmin, "feeds", "name", projectFeed); err != nil {
 							return fmt.Errorf("administrator filter: %w", err)
 						}
-						// A project's feed is not an organisation feed and the other way round.
-						if _, err := feedListSupportIndexOf(s, byOrg, "feeds", "name", projectFeed); err == nil {
-							return fmt.Errorf("the organisation list holds the project feed %q", projectFeed)
+						// Without a project the list is the organisation's: its own feeds and those of its projects.
+						k, err := feedListSupportIndexOf(s, byOrg, "feeds", "name", projectFeed)
+						if err != nil {
+							return fmt.Errorf("the organisation list: %w", err)
 						}
+						if got, _ := feedListSupportAttr(s, byOrg, fmt.Sprintf("feeds.%d.project_id", k)); got != wantProject {
+							return fmt.Errorf("the project feed has project_id %q in the organisation list, want %q", got, wantProject)
+						}
+						// A project's list holds the project's feeds only.
 						if _, err := feedListSupportIndexOf(s, byProject, "feeds", "name", orgFeed); err == nil {
 							return fmt.Errorf("the project list holds the organisation feed %q", orgFeed)
 						}

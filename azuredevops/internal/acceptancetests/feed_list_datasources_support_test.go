@@ -121,14 +121,19 @@ func feedListSupportRequireEnv(t *testing.T, names ...string) []string {
 	return values
 }
 
-// feedUniversalSupportProjectLine is the project_id line of a data source
-// config for a project feed, or nothing for an organisation feed, from
-// AZDO_TEST_UPACK_PROJECT_ID.
-func feedUniversalSupportProjectLine() string {
-	if id := os.Getenv("AZDO_TEST_UPACK_PROJECT_ID"); id != "" {
-		return fmt.Sprintf("  project_id      = %q\n", id)
+// feedUniversalSupportConfig is the config of a Universal Package data source
+// of the given type for a package that already exists, in the project of
+// AZDO_TEST_UPACK_PROJECT_ID or, without it, in an organisation feed.
+func feedUniversalSupportConfig(dataSource, feedID, name, version string) string {
+	attrs := []string{
+		fmt.Sprintf("  feed_id         = %q", feedID),
+		fmt.Sprintf("  package_name    = %q", name),
+		fmt.Sprintf("  package_version = %q", version),
 	}
-	return ""
+	if id := os.Getenv("AZDO_TEST_UPACK_PROJECT_ID"); id != "" {
+		attrs = append(attrs, fmt.Sprintf("  project_id      = %q", id))
+	}
+	return "\ndata \"" + dataSource + "\" \"test\" {\n" + strings.Join(attrs, "\n") + "\n}\n"
 }
 
 // feedListSupportNilIfEmpty is nil for "", so an organisation feed is asked for
