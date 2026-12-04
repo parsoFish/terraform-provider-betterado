@@ -374,6 +374,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		serviceendpoint.NewServiceEndpointMavenResource,
 		serviceendpoint.NewServiceEndpointNexusResource,
 		serviceendpoint.NewServiceEndpointNuGetResource,
+		serviceendpoint.NewServiceEndpointNpmResource,
 		serviceendpoint.NewServiceEndpointOctopusDeployResource,
 		serviceendpoint.NewServiceEndpointOpenshiftResource,
 		serviceendpoint.NewServiceEndpointRunPipelineResource,
