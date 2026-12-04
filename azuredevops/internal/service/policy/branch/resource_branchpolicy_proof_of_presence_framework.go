@@ -1,0 +1,26 @@
+package branch
+
+import (
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+)
+
+// proofOfPresenceKind describes the "Proof Of Presence" branch policy: it
+// requires a successful proof of presence for a pull request against a branch
+// in scope. The service accepts it only in an organization connected to an
+// Entra tenant ("Proof of presence no tenants configured" otherwise).
+var proofOfPresenceKind = scopeOnlyBranchPolicyKind{
+	resourceSuffix: "_branch_policy_proof_of_presence",
+	typeID:         ProofOfPresence,
+	label:          "Proof Of Presence",
+}
+
+// NewProofOfPresenceResource returns the betterado_branch_policy_proof_of_presence resource.
+func NewProofOfPresenceResource() resource.Resource {
+	return &scopeOnlyBranchPolicyResource{kind: proofOfPresenceKind}
+}
+
+// NewProofOfPresenceDataSource returns the betterado_branch_policy_proof_of_presence data source.
+func NewProofOfPresenceDataSource() datasource.DataSource {
+	return &scopeOnlyBranchPolicyDataSource{kind: proofOfPresenceKind}
+}
