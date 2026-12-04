@@ -68,6 +68,19 @@ func notifSubTestPlannedModel() notificationSubscriptionModel {
 		Description:             types.StringUnknown(),
 		AdminSettings:           types.ObjectUnknown(notifSubAdminSettingsAttrTypes()),
 		Diagnostics:             types.ObjectUnknown(notifSubDiagnosticsAttrTypes()),
+
+		StatusMessage:                   types.StringUnknown(),
+		Flags:                           types.StringUnknown(),
+		Permissions:                     types.StringUnknown(),
+		ModifiedDate:                    types.StringUnknown(),
+		ScopeName:                       types.StringUnknown(),
+		ExtendedProperties:              types.MapUnknown(types.StringType),
+		SubscriberDescriptor:            types.StringUnknown(),
+		SubscriberDisplayName:           types.StringUnknown(),
+		LastModifiedByID:                types.StringUnknown(),
+		LastModifiedByDisplayName:       types.StringUnknown(),
+		LastModifiedByDescriptor:        types.StringUnknown(),
+		LastModifiedByIsDeletedInOrigin: types.BoolUnknown(),
 	}
 }
 

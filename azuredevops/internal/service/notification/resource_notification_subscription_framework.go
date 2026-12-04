@@ -109,6 +109,19 @@ type notificationSubscriptionModel struct {
 	ChannelUseCustomAddress types.Bool   `tfsdk:"channel_use_custom_address"`
 	AdminSettings           types.Object `tfsdk:"admin_settings"`
 	Diagnostics             types.Object `tfsdk:"diagnostics"`
+
+	StatusMessage                   types.String `tfsdk:"status_message"`
+	Flags                           types.String `tfsdk:"flags"`
+	Permissions                     types.String `tfsdk:"permissions"`
+	ModifiedDate                    types.String `tfsdk:"modified_date"`
+	ScopeName                       types.String `tfsdk:"scope_name"`
+	ExtendedProperties              types.Map    `tfsdk:"extended_properties"`
+	SubscriberDescriptor            types.String `tfsdk:"subscriber_descriptor"`
+	SubscriberDisplayName           types.String `tfsdk:"subscriber_display_name"`
+	LastModifiedByID                types.String `tfsdk:"last_modified_by_id"`
+	LastModifiedByDisplayName       types.String `tfsdk:"last_modified_by_display_name"`
+	LastModifiedByDescriptor        types.String `tfsdk:"last_modified_by_descriptor"`
+	LastModifiedByIsDeletedInOrigin types.Bool   `tfsdk:"last_modified_by_is_deleted_in_origin"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -131,13 +144,14 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 				},
 			},
 			"project_id": schema.StringAttribute{
-				Required:    true,
-				Description: "The ID (UUID) of the Azure DevOps project that scopes this subscription.",
+				Optional: true,
+				Description: "The ID (UUID) of the Azure DevOps project that scopes this subscription. Omit it for a " +
+					"subscription scoped to the whole organization. Changing it forces a new subscription.",
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(notifSubUUIDPattern, "must be a valid UUID"),
 				},
 				PlanModifiers: []planmodifier.String{
-					notifRequiresReplace(),
+					notifSubScopeRequiresReplace(),
 				},
 			},
 			"subscription_type": schema.StringAttribute{
@@ -189,9 +203,11 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 			"admin_settings": notifSubAdminSettingsSchema(),
 			"diagnostics":    notifSubDiagnosticsSchema(),
 			"filter_type": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "Filter type identifier. Defaults to `Expression`.",
+				Optional: true,
+				Computed: true,
+				Description: "Filter type identifier. Only `Expression` can be created: the service rejects every other " +
+					"filter type without the role or artifact details this resource does not model. Defaults to `Expression`.",
+				Validators: []validator.String{stringvalidator.OneOf(notifSubCreatableFilterTypes...)},
 				PlanModifiers: []planmodifier.String{
 					notifUseStateForUnknown(),
 				},
@@ -208,13 +224,28 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 				},
 			},
 			"status": schema.StringAttribute{
-				Computed:    true,
-				Description: "Subscription status returned by the API.",
+				Optional: true,
+				Computed: true,
+				Description: "Subscription status: `enabled` or `disabled`. The service can also report a status of its own " +
+					"(for example `disabledByAdmin` or `jailedByNotificationsVolume`), which is read back as is.",
+				Validators: []validator.String{stringvalidator.OneOf(notifSubSettableStatuses...)},
+				PlanModifiers: []planmodifier.String{
+					notifUseStateForUnknown(),
+				},
+			},
+			"status_message": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "Message that explains the status. Removing it from the configuration keeps the current value; " +
+					"set it to an empty string to clear it.",
 				PlanModifiers: []planmodifier.String{
 					notifUseStateForUnknown(),
 				},
 			},
 		},
+	}
+	for name, attribute := range notifSubReadOnlySchemaAttributes() {
+		resp.Schema.Attributes[name] = attribute
 	}
 }
 
@@ -239,6 +270,13 @@ func (r *notificationSubscriptionResource) Configure(_ context.Context, req reso
 // subscription. Every other wire discriminator is refused with
 // NotificationSubscriptionChannelNotAllowedException (verified against the live service).
 var notifSubCreatableChannelTypes = []string{"EmailHtml", "EmailPlaintext", "Group", "User"}
+
+// notifSubCreatableFilterTypes are the filter types the service accepts on a subscription this
+// resource can describe. Actor and Artifact filters need role inclusions or artifact details
+// ("Subscriptions with a default filter must have at least one inclusion role", "Artifact
+// information is required"); Role, Block, Unsupported and unknown types are answered with
+// "Unable to find FilterMatcher" (verified against the live service).
+var notifSubCreatableFilterTypes = []string{"Expression"}
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
@@ -280,19 +318,18 @@ func (r *notificationSubscriptionResource) Create(ctx context.Context, req resou
 		return
 	}
 
-	// The create call carries no admin settings; apply them with a follow-up update when asked.
-	if hasDesiredBlock && notifSubAdminDiffers(created, desiredBlock) {
+	// The create call carries no admin settings, status or status message; apply them with a
+	// follow-up update when asked.
+	if followUp := notifSubCreateFollowUp(created, &model); followUp != nil {
 		updated, updErr := r.client.NotificationClient.UpdateSubscription(r.client.Ctx, notificationapi.UpdateSubscriptionArgs{
-			UpdateParameters: &notificationapi.NotificationSubscriptionUpdateParameters{
-				AdminSettings: &notificationapi.SubscriptionAdminSettings{BlockUserOptOut: &desiredBlock},
-			},
-			SubscriptionId: created.Id,
+			UpdateParameters: followUp,
+			SubscriptionId:   created.Id,
 		})
 		if updErr != nil {
 			// The subscription exists; keep it in state so a retry updates it instead of duplicating it.
 			flattenNotificationSubscription(created, &model)
 			resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-			resp.Diagnostics.AddError("Error applying admin_settings to the new notification subscription", updErr.Error())
+			resp.Diagnostics.AddError("Error applying admin_settings, status or status_message to the new notification subscription", updErr.Error())
 			return
 		}
 		if updated != nil {
@@ -432,7 +469,12 @@ func notifSubCheckAdminHonoured(sub *notificationapi.NotificationSubscription, c
 
 // ── project id ────────────────────────────────────────────────────────────────
 
+// notifSubCheckProjectID validates a configured project_id; an omitted one scopes the subscription
+// to the organization.
 func notifSubCheckProjectID(model *notificationSubscriptionModel) error {
+	if model.ProjectID.IsNull() || model.ProjectID.IsUnknown() {
+		return nil
+	}
 	if _, err := uuid.Parse(model.ProjectID.ValueString()); err != nil {
 		return fmt.Errorf("project_id %q is not a valid UUID: %w", model.ProjectID.ValueString(), err)
 	}
@@ -487,10 +529,16 @@ func notifSubKnownString(v types.String) *string {
 	return &s
 }
 
-// notifSubExpandScope builds the project scope. An unparseable project_id leaves the scope id unset
-// rather than substituting the nil UUID (Create validates project_id before expanding).
+// notifSubExpandScope builds the scope: the project when project_id is set, the organization
+// otherwise. The service reports the type as "none" either way and tells the two apart by id. An
+// unparseable project_id leaves the scope id unset rather than substituting the nil UUID (Create
+// validates project_id before expanding).
 func notifSubExpandScope(model *notificationSubscriptionModel) *notificationapi.SubscriptionScope {
-	scopeType := "project"
+	if model.ProjectID.IsNull() || model.ProjectID.IsUnknown() {
+		scopeType := notifSubScopeTypeCollection
+		return &notificationapi.SubscriptionScope{Type: &scopeType}
+	}
+	scopeType := notifSubScopeTypeProject
 	scope := &notificationapi.SubscriptionScope{Type: &scopeType}
 	if projectID, err := uuid.Parse(model.ProjectID.ValueString()); err == nil {
 		scope.Id = &projectID
@@ -530,6 +578,8 @@ func expandNotificationSubscriptionUpdate(model *notificationSubscriptionModel) 
 	if block, ok := notifSubAdminDesired(model.AdminSettings); ok {
 		params.AdminSettings = &notificationapi.SubscriptionAdminSettings{BlockUserOptOut: &block}
 	}
+	params.Status = notifSubSettableStatus(model.Status)
+	params.StatusMessage = notifSubKnownString(model.StatusMessage)
 	return params
 }
 
@@ -617,9 +667,7 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 	}
 
 	// Scope → project_id
-	if sub.Scope != nil && sub.Scope.Id != nil {
-		model.ProjectID = types.StringValue(sub.Scope.Id.String())
-	}
+	notifSubFlattenProjectID(sub.Scope, model)
 
 	// Status
 	if sub.Status != nil {
@@ -631,4 +679,5 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 	model.Description = types.StringPointerValue(sub.Description)
 	model.AdminSettings = notifSubAdminSettingsFlatten(sub.AdminSettings)
 	model.Diagnostics = notifSubDiagnosticsFlatten(sub.Diagnostics)
+	notifSubFlattenReadOnly(sub, model)
 }
