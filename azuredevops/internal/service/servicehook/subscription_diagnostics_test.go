@@ -140,8 +140,8 @@ func TestSubscriptionDiagnostics_SchemaAndMetadata(t *testing.T) {
 	assert.True(t, schemaResp.Schema.Attributes["subscription_id"].IsRequired())
 	assert.Empty(t, schemaResp.Schema.ValidateImplementation(context.Background()))
 
-	// delivery_results is read-only (the service rejects writes); the tracing settings are writable.
-	assert.False(t, schemaResp.Schema.Attributes["delivery_results"].IsOptional())
+	// every setting is writable and server-defaulted.
+	assert.True(t, schemaResp.Schema.Attributes["delivery_results"].IsOptional())
 	assert.True(t, schemaResp.Schema.Attributes["delivery_results"].IsComputed())
 	assert.True(t, schemaResp.Schema.Attributes["delivery_tracing"].IsOptional())
 	assert.True(t, schemaResp.Schema.Attributes["evaluation_tracing"].IsOptional())
@@ -184,11 +184,24 @@ func TestSubscriptionDiagnostics_Expand(t *testing.T) {
 		require.NotNil(t, params.EvaluationTracing)
 		assert.False(t, *params.EvaluationTracing.Enabled)
 	})
-	t.Run("delivery_results is never sent", func(t *testing.T) {
+	t.Run("delivery_results is sent when configured", func(t *testing.T) {
 		params, diags := expandDiagnosticsParameters(ctx, plannedModel(t, boolPtr(true), nil, nil))
 		require.False(t, diags.HasError())
-		assert.Nil(t, params.DeliveryResults)
-		assert.True(t, diagnosticsParametersEmpty(params))
+		require.NotNil(t, params.DeliveryResults)
+		assert.True(t, *params.DeliveryResults.Enabled)
+		assert.Nil(t, params.DeliveryTracing)
+		assert.False(t, diagnosticsParametersEmpty(params))
+	})
+	t.Run("delivery_results false is sent, not dropped", func(t *testing.T) {
+		params, diags := expandDiagnosticsParameters(ctx, plannedModel(t, boolPtr(false), nil, nil))
+		require.False(t, diags.HasError())
+		require.NotNil(t, params.DeliveryResults)
+		assert.False(t, *params.DeliveryResults.Enabled)
+	})
+	t.Run("delivery_results left out is never sent", func(t *testing.T) {
+		params, diags := expandDiagnosticsParameters(ctx, plannedModel(t, nil, boolPtr(true), boolPtr(false)))
+		require.False(t, diags.HasError())
+		assert.Nil(t, params.DeliveryResults, "webhook subscriptions reject a delivery results write")
 	})
 	t.Run("object without enabled sends nothing", func(t *testing.T) {
 		m := plannedModel(t, nil, nil, nil)
@@ -324,7 +337,7 @@ func TestSubscriptionDiagnostics_Create(t *testing.T) {
 			require.NotNil(t, args.UpdateParameters.DeliveryTracing)
 			assert.True(t, *args.UpdateParameters.DeliveryTracing.Enabled)
 			assert.Nil(t, args.UpdateParameters.EvaluationTracing, "unset settings are not sent")
-			assert.Nil(t, args.UpdateParameters.DeliveryResults, "delivery results are never written")
+			assert.Nil(t, args.UpdateParameters.DeliveryResults, "an unconfigured delivery_results is not written")
 			return serverDiagnostics(true, false), nil
 		},
 	)
@@ -524,4 +537,52 @@ func TestSubscriptionDiagnosticsDataSource_Read(t *testing.T) {
 	var tr tracingModel
 	require.False(t, got.EvaluationTracing.As(context.Background(), &tr, basetypes.ObjectAsOptions{}).HasError())
 	assert.True(t, tr.Enabled.ValueBool())
+}
+
+func TestSubscriptionDiagnostics_CreateWritesConfiguredDeliveryResults(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	r, mock, schemaResp := configuredResource(t, ctrl)
+
+	// A consumer that supports it (storage queue): delivery results can be switched off.
+	stored := serverDiagnostics(false, false)
+	stored.DeliveryResults = nil // an off setting is omitted
+	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, args servicehooks.UpdateSubscriptionDiagnosticsArgs) (*notification.SubscriptionDiagnostics, error) {
+			require.NotNil(t, args.UpdateParameters.DeliveryResults)
+			assert.False(t, *args.UpdateParameters.DeliveryResults.Enabled)
+			assert.Nil(t, args.UpdateParameters.DeliveryTracing)
+			return stored, nil
+		},
+	)
+	mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(stored, nil)
+
+	resp := resource.CreateResponse{State: stateFor(t, schemaResp, nil)}
+	r.Create(context.Background(), resource.CreateRequest{Plan: planFor(t, schemaResp, plannedModel(t, boolPtr(false), nil, nil))}, &resp)
+	require.False(t, resp.Diagnostics.HasError(), "%s", resp.Diagnostics)
+
+	var got subscriptionDiagnosticsModel
+	require.False(t, resp.State.Get(context.Background(), &got).HasError())
+	var dr tracingModel
+	require.False(t, got.DeliveryResults.As(context.Background(), &dr, basetypes.ObjectAsOptions{}).HasError())
+	assert.False(t, dr.Enabled.ValueBool())
+}
+
+func TestPutDiagnostics_DeliveryResultsStaleReadIsPolled(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockServicehooksClient(ctrl)
+	prev := diagnosticsSettleWait
+	diagnosticsSettleWait.timeout, diagnosticsSettleWait.interval = time.Second, time.Millisecond
+	t.Cleanup(func() { diagnosticsSettleWait = prev })
+
+	off := serverDiagnostics(false, false)
+	off.DeliveryResults = nil
+	want := &notification.UpdateSubscripitonDiagnosticsParameters{DeliveryResults: &notification.UpdateSubscripitonTracingParameters{Enabled: boolPtr(false)}}
+	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(serverDiagnostics(false, false), nil)
+	gomock.InOrder(
+		mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(serverDiagnostics(false, false), nil),
+		mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(off, nil),
+	)
+	got, err := putDiagnostics(context.Background(), mock, testSubscriptionID, want)
+	require.NoError(t, err)
+	assert.Nil(t, got.DeliveryResults, "the stale response still showing delivery results on must not be trusted")
 }

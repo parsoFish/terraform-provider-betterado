@@ -5,11 +5,14 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
@@ -173,4 +176,139 @@ func checkServicehookDiagnosticsDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
+}
+
+// TestAccServicehookSubscriptionDiagnostics_deliveryResults covers the settings a
+// webhook subscription cannot take: a storage queue subscription accepts a write
+// to delivery_results. Every attribute in state (dates and entry counts
+// included) is compared with what the service reports, whether it reports a
+// value for it or not.
+func TestAccServicehookSubscriptionDiagnostics_deliveryResults(t *testing.T) {
+	fixture := SharedReleaseFixture(t) // reuses betterado-standing-demo, no new project
+
+	off := hclServicehookDiagnosticsStorageQueue(fixture.ProjectID, false)
+	on := hclServicehookDiagnosticsStorageQueue(fixture.ProjectID, true)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkServicehookDiagnosticsDestroyed,
+		Steps: []resource.TestStep{
+			// Step 1: a non-default value for delivery_results (the service defaults it on).
+			{
+				Config: off,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(diagnosticsNode, "delivery_results.enabled", "false"),
+					resource.TestCheckResourceAttr(diagnosticsNode, "delivery_tracing.enabled", "true"),
+					checkServicehookDiagnosticsLive(diagnosticsNode, map[string]bool{"deliveryTracing": true}),
+					checkServicehookDiagnosticsStateMatchesAPI(diagnosticsNode),
+				),
+			},
+			// Step 2: idempotency.
+			{Config: off, PlanOnly: true, ExpectNonEmptyPlan: false},
+			// Step 3: update switches it back on.
+			{
+				Config: on,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(diagnosticsNode, "delivery_results.enabled", "true"),
+					checkServicehookDiagnosticsLive(diagnosticsNode, map[string]bool{"deliveryResults": true, "deliveryTracing": true}),
+					checkServicehookDiagnosticsStateMatchesAPI(diagnosticsNode),
+				),
+			},
+			{Config: on, PlanOnly: true, ExpectNonEmptyPlan: false},
+			// Step 4: import by subscription id.
+			{
+				ResourceName:      diagnosticsNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func hclServicehookDiagnosticsStorageQueue(projectID string, deliveryResults bool) string {
+	return fmt.Sprintf(`
+resource "betterado_servicehook_storage_queue_pipelines" "test" {
+  project_id   = %[1]q
+  account_name = "teststorageacc"
+  account_key  = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  queue_name   = "acctest-queue"
+
+  stage_state_changed_event {
+    stage_state_filter  = "Completed"
+    stage_result_filter = "Succeeded"
+  }
+}
+
+resource "betterado_servicehook_subscription_diagnostics" "test" {
+  subscription_id = betterado_servicehook_storage_queue_pipelines.test.id
+  delivery_results = {
+    enabled = %[2]t
+  }
+  delivery_tracing = {
+    enabled = true
+  }
+}
+`, projectID, deliveryResults)
+}
+
+// checkServicehookDiagnosticsStateMatchesAPI asserts that every attribute of the
+// three settings in state equals what the API reports: the value when the
+// service reports one, unset when it does not.
+func checkServicehookDiagnosticsStateMatchesAPI(node string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[node]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", node)
+		}
+		id := res.Primary.ID
+		clients, err := getDirectClient()
+		if err != nil {
+			return err
+		}
+		d, err := clients.ServiceHooksClient.GetSubscriptionDiagnostics(clients.Ctx, servicehooks.GetSubscriptionDiagnosticsArgs{SubscriptionId: &id})
+		if err != nil {
+			return fmt.Errorf("reading diagnostics of subscription %s: %w", id, err)
+		}
+		attrs := res.Primary.Attributes
+		check := func(setting string, api *notification.SubscriptionTracing) error {
+			if api == nil {
+				api = &notification.SubscriptionTracing{}
+			}
+			want := map[string]string{}
+			if api.StartDate != nil && !api.StartDate.Time.IsZero() {
+				want["start_date"] = api.StartDate.Time.UTC().Format(time.RFC3339Nano)
+			}
+			if api.EndDate != nil && !api.EndDate.Time.IsZero() {
+				want["end_date"] = api.EndDate.Time.UTC().Format(time.RFC3339Nano)
+			}
+			if api.MaxTracedEntries != nil {
+				want["max_traced_entries"] = strconv.Itoa(*api.MaxTracedEntries)
+			}
+			if api.TracedEntries != nil {
+				want["traced_entries"] = strconv.Itoa(*api.TracedEntries)
+			}
+			for _, name := range []string{"start_date", "end_date", "max_traced_entries", "traced_entries"} {
+				got, set := attrs[setting+"."+name]
+				if w, reported := want[name]; reported {
+					if !set || got != w {
+						return fmt.Errorf("%s.%s is %q in state, the API reports %q", setting, name, got, w)
+					}
+				} else if set {
+					return fmt.Errorf("%s.%s is %q in state, the API reports none", setting, name, got)
+				}
+			}
+			return nil
+		}
+		for setting, api := range map[string]*notification.SubscriptionTracing{
+			"delivery_results":   d.DeliveryResults,
+			"delivery_tracing":   d.DeliveryTracing,
+			"evaluation_tracing": d.EvaluationTracing,
+		} {
+			if err := check(setting, api); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 }
