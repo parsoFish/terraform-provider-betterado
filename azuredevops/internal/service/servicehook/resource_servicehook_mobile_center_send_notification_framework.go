@@ -23,10 +23,10 @@ func NewServicehookMobileCenterSendNotificationResource() resource.Resource {
 				Description: "The App Center URL that the notification POST will be sent to.",
 				Required:    true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(httpURLRegexp, "must be an absolute http or https URL"),
+					stringvalidator.RegexMatches(consumerActionHTTPURLRegexp, "must be an absolute http or https URL"),
 				},
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

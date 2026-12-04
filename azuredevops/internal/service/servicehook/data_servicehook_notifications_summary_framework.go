@@ -406,7 +406,7 @@ func notificationsQueryID(q servicehooks.NotificationsQuery) string {
 		sort.Strings(ids)
 		fmt.Fprintf(h, "ids=%q", ids)
 	}
-	fmt.Fprintf(h, ";publisher=%q", deref(q.PublisherId))
+	fmt.Fprintf(h, ";publisher=%q", consumerActionDeref(q.PublisherId))
 	if q.Status != nil {
 		fmt.Fprintf(h, ";status=%q", string(*q.Status))
 	}

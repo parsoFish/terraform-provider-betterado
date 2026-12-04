@@ -87,7 +87,7 @@ func TestUnitMobileCenterMyget_EventTypesFollowTheAction(t *testing.T) {
 func validatesMMString(t *testing.T, typeName, attribute, value string) bool {
 	t.Helper()
 	r := mmResources[typeName]().(*consumerActionResource)
-	attrSchema, ok := caSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
+	attrSchema, ok := consumerActionTestSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
 	require.True(t, ok, "%s.%s is not a string attribute", typeName, attribute)
 	require.NotEmpty(t, attrSchema.Validators, "%s.%s has no validators", typeName, attribute)
 	for _, v := range attrSchema.Validators {
@@ -144,7 +144,7 @@ func mmPlan(t *testing.T, r *consumerActionResource, eventType string, values ma
 	t.Helper()
 	all := map[string]attr.Value{
 		"id": types.StringUnknown(), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue(eventType),
-		"publisher_inputs":  caMap(t, map[string]string{"projectId": subscriptionTestProj}),
+		"publisher_inputs":  consumerActionTestMap(t, map[string]string{"projectId": subscriptionTestProj}),
 		"status":            types.StringUnknown(),
 		"resource_version":  types.StringUnknown(),
 		"event_description": types.StringUnknown(), "action_description": types.StringUnknown(),
@@ -152,7 +152,7 @@ func mmPlan(t *testing.T, r *consumerActionResource, eventType string, values ma
 	for k, v := range values {
 		all[k] = v
 	}
-	return caPlan(t, r, all)
+	return consumerActionTestPlan(t, r, all)
 }
 
 func TestUnitMobileCenterMyget_Create_SendsTheServiceInputNamesAndBuildsStateFromTheResponse(t *testing.T) {
@@ -196,7 +196,7 @@ func TestUnitMobileCenterMyget_Create_SendsTheServiceInputNamesAndBuildsStateFro
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newCAFixture(t, tc.newRes)
+			f := newConsumerActionTestFixture(t, tc.newRes)
 			// No GetSubscription is expected: state comes from the write response.
 			f.org.EXPECT().CreateSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 				func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
@@ -209,7 +209,7 @@ func TestUnitMobileCenterMyget_Create_SendsTheServiceInputNamesAndBuildsStateFro
 					for k, v := range tc.wantSent {
 						returned[k] = v
 					}
-					return caAPISubscription(tc.consumer, tc.action, "tfs", tc.eventType, returned), nil
+					return consumerActionTestAPISubscription(tc.consumer, tc.action, "tfs", tc.eventType, returned), nil
 				},
 			)
 
@@ -218,36 +218,36 @@ func TestUnitMobileCenterMyget_Create_SendsTheServiceInputNamesAndBuildsStateFro
 			f.r.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
 
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-			assert.Equal(t, caSubscriptionID, caStr(t, resp.State, "id").ValueString())
+			assert.Equal(t, consumerActionTestSubscriptionID, consumerActionTestStr(t, resp.State, "id").ValueString())
 			for attrName, want := range tc.wantAttrs {
-				assert.Equal(t, want, caStr(t, resp.State, attrName).ValueString(), attrName)
+				assert.Equal(t, want, consumerActionTestStr(t, resp.State, attrName).ValueString(), attrName)
 			}
 			if _, set := tc.wantAttrs["business_justification"]; !set {
-				assert.True(t, caStr(t, resp.State, "business_justification").IsNull(), "an input the configuration never set stays null")
+				assert.True(t, consumerActionTestStr(t, resp.State, "business_justification").IsNull(), "an input the configuration never set stays null")
 			}
 		})
 	}
 }
 
 func TestUnitMobileCenterMyget_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
-	f := newCAFixture(t, NewServicehookMygetTriggerBuildResource)
+	f := newConsumerActionTestFixture(t, NewServicehookMygetTriggerBuildResource)
 	const other = "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
 
-	prior := caState(t, f.r, map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
+	prior := consumerActionTestState(t, f.r, map[string]attr.Value{
+		"id": types.StringValue(consumerActionTestSubscriptionID), "publisher_id": types.StringValue("tfs"), "event_type": types.StringValue("git.push"),
 		"status": types.StringValue("enabled"), "resource_version": types.StringValue("1.0"),
 		"event_description": types.StringValue("d"), "action_description": types.StringValue("a"),
 		"feed_id": types.StringValue(mygetTestFeed), "build_source_id": types.StringValue(mygetTestSourceGUID),
 	})
 	plan := mmPlan(t, f.r, "git.push", map[string]attr.Value{
-		"id": types.StringValue(caSubscriptionID), "status": types.StringValue("disabledByUser"), "resource_version": types.StringValue("1.0"),
+		"id": types.StringValue(consumerActionTestSubscriptionID), "status": types.StringValue("disabledByUser"), "resource_version": types.StringValue("1.0"),
 		"feed_id": types.StringValue("feed-two"), "build_source_id": types.StringValue(other),
 		"business_justification": types.StringValue("moved"),
 	})
 	f.org.EXPECT().ReplaceSubscription(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args servicehooks.ReplaceSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, map[string]string{"feedId": "feed-two", "buildSourceId": other, "businessJustification": "moved"}, *args.Subscription.ConsumerInputs)
-			updated := caAPISubscription("myGet", "triggerBuild", "tfs", "git.push",
+			updated := consumerActionTestAPISubscription("myGet", "triggerBuild", "tfs", "git.push",
 				map[string]string{"feedId": "feed-two", "buildSourceId": other, "businessJustification": "moved"})
 			disabled := servicehooks.SubscriptionStatusValues.DisabledByUser
 			updated.Status = &disabled
@@ -258,44 +258,44 @@ func TestUnitMobileCenterMyget_Update_BuildsStateFromTheWriteResponse(t *testing
 	resp := resource.UpdateResponse{State: prior}
 	f.r.Update(context.Background(), resource.UpdateRequest{Plan: plan, State: prior}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "feed-two", caStr(t, resp.State, "feed_id").ValueString())
-	assert.Equal(t, other, caStr(t, resp.State, "build_source_id").ValueString())
-	assert.Equal(t, "moved", caStr(t, resp.State, "business_justification").ValueString())
-	assert.Equal(t, "disabledByUser", caStr(t, resp.State, "status").ValueString())
+	assert.Equal(t, "feed-two", consumerActionTestStr(t, resp.State, "feed_id").ValueString())
+	assert.Equal(t, other, consumerActionTestStr(t, resp.State, "build_source_id").ValueString())
+	assert.Equal(t, "moved", consumerActionTestStr(t, resp.State, "business_justification").ValueString())
+	assert.Equal(t, "disabledByUser", consumerActionTestStr(t, resp.State, "status").ValueString())
 }
 
 func TestUnitMobileCenterMyget_Read_AnImportTakesEveryInputAndRefusesAnotherConsumer(t *testing.T) {
-	imported := map[string]attr.Value{"id": types.StringValue(caSubscriptionID)}
+	imported := map[string]attr.Value{"id": types.StringValue(consumerActionTestSubscriptionID)}
 
 	t.Run("an import reads the inputs", func(t *testing.T) {
-		f := newCAFixture(t, NewServicehookMobileCenterSendNotificationResource)
+		f := newConsumerActionTestFixture(t, NewServicehookMobileCenterSendNotificationResource)
 		f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
-			caAPISubscription("mobileCenter", "sendNotification", "tfs", "workitem.updated", map[string]string{"url": mobileCenterTestURL, "businessJustification": ""}), nil,
+			consumerActionTestAPISubscription("mobileCenter", "sendNotification", "tfs", "workitem.updated", map[string]string{"url": mobileCenterTestURL, "businessJustification": ""}), nil,
 		)
-		resp := resource.ReadResponse{State: caState(t, f.r, imported)}
-		f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, imported)}, &resp)
+		resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, imported)}
+		f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, imported)}, &resp)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-		assert.Equal(t, mobileCenterTestURL, caStr(t, resp.State, "url").ValueString())
-		assert.True(t, caStr(t, resp.State, "business_justification").IsNull())
+		assert.Equal(t, mobileCenterTestURL, consumerActionTestStr(t, resp.State, "url").ValueString())
+		assert.True(t, consumerActionTestStr(t, resp.State, "business_justification").IsNull())
 	})
 
 	t.Run("a myGet subscription is not a mobile center one", func(t *testing.T) {
-		f := newCAFixture(t, NewServicehookMobileCenterSendNotificationResource)
+		f := newConsumerActionTestFixture(t, NewServicehookMobileCenterSendNotificationResource)
 		f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
-			caAPISubscription("myGet", "triggerBuild", "tfs", "git.push", map[string]string{"feedId": mygetTestFeed}), nil,
+			consumerActionTestAPISubscription("myGet", "triggerBuild", "tfs", "git.push", map[string]string{"feedId": mygetTestFeed}), nil,
 		)
-		resp := resource.ReadResponse{State: caState(t, f.r, imported)}
-		f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, imported)}, &resp)
+		resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, imported)}
+		f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, imported)}, &resp)
 		require.True(t, resp.Diagnostics.HasError())
 	})
 
 	t.Run("the two myGet actions are told apart", func(t *testing.T) {
-		f := newCAFixture(t, NewServicehookMygetPublishPackageResource)
+		f := newConsumerActionTestFixture(t, NewServicehookMygetPublishPackageResource)
 		f.org.EXPECT().GetSubscription(gomock.Any(), gomock.Any()).Return(
-			caAPISubscription("myGet", "triggerBuild", "tfs", "git.push", map[string]string{"feedId": mygetTestFeed, "buildSourceId": mygetTestSourceGUID}), nil,
+			consumerActionTestAPISubscription("myGet", "triggerBuild", "tfs", "git.push", map[string]string{"feedId": mygetTestFeed, "buildSourceId": mygetTestSourceGUID}), nil,
 		)
-		resp := resource.ReadResponse{State: caState(t, f.r, imported)}
-		f.r.Read(context.Background(), resource.ReadRequest{State: caState(t, f.r, imported)}, &resp)
+		resp := resource.ReadResponse{State: consumerActionTestState(t, f.r, imported)}
+		f.r.Read(context.Background(), resource.ReadRequest{State: consumerActionTestState(t, f.r, imported)}, &resp)
 		require.True(t, resp.Diagnostics.HasError())
 	})
 }

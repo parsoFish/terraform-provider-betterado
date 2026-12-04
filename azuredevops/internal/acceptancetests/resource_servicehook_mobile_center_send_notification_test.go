@@ -44,7 +44,7 @@ func TestAccServicehookMobileCenterSendNotification_basic(t *testing.T) {
 	urlA := "https://appcenter.example.com/hooks/" + name
 	urlB := "https://appcenter.example.com/hooks/" + name + "-b"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: mobileCenterSendNotificationType,
 		node:         node,
 		consumer:     "mobileCenter",

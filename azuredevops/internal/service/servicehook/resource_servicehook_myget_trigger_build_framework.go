@@ -15,7 +15,7 @@ func NewServicehookMygetTriggerBuildResource() resource.Resource {
 		Inputs: []consumerActionInput{
 			mygetFeedInput("The MyGet private or public feed where to trigger a build."),
 			mygetSourceInput("build_source_id", "buildSourceId", "The MyGet build source identifier (a GUID) which defines the sources to build."),
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

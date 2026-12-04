@@ -15,7 +15,7 @@ func NewServicehookMygetPublishPackageResource() resource.Resource {
 		Inputs: []consumerActionInput{
 			mygetFeedInput("The MyGet private or public feed where to publish the packages."),
 			mygetSourceInput("package_source_id", "packageSourceId", "The MyGet package source identifier (a GUID) which defines the packages to publish."),
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

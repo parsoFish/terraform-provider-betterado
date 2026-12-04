@@ -46,7 +46,7 @@ func TestAccServicehookMygetTriggerBuild_basic(t *testing.T) {
 	feedA, feedB := strings.ToLower(name), strings.ToLower(name)+"-b"
 	sourceA, sourceB := uuid.NewString(), uuid.NewString()
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: mygetTriggerBuildType,
 		node:         node,
 		consumer:     "myGet",
