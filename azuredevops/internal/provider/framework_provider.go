@@ -53,6 +53,10 @@ type BetteradoFrameworkProvider struct {
 	version string
 }
 
+// providerTypeName is the provider's type name, the prefix of every resource
+// and data source type.
+const providerTypeName = "betterado"
+
 // NewFrameworkProvider returns a provider.Provider backed entirely by
 // terraform-plugin-framework.
 func NewFrameworkProvider(version string) provider.Provider {
@@ -60,7 +64,7 @@ func NewFrameworkProvider(version string) provider.Provider {
 }
 
 func (p *BetteradoFrameworkProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
-	resp.TypeName = "betterado"
+	resp.TypeName = providerTypeName
 	resp.Version = p.version
 }
 
@@ -312,6 +316,11 @@ func (p *BetteradoFrameworkProvider) Configure(ctx context.Context, req provider
 // No changes to main.go are needed to add new resources or data sources here.
 
 func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resource.Resource {
+	// Every service endpoint resource carries the shared envelope attributes.
+	return serviceendpoint.WithEnvelopeResources(providerTypeName, p.resources())
+}
+
+func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 	return []func() resource.Resource{
 		dashboard.NewDashboardResource,
 		extension.NewExtensionResource,
@@ -346,13 +355,18 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		wiki.NewWikiAttachmentResource,
 		serviceendpoint.NewServiceEndpointArgoCDResource,
 		serviceendpoint.NewServiceEndpointArtifactoryResource,
+		serviceendpoint.NewServiceEndpointAppCenterResource,
 		serviceendpoint.NewServiceEndpointAwsResource,
+		serviceendpoint.NewServiceEndpointAwsTerraformResource,
 		serviceendpoint.NewServiceEndpointAzureServiceBusResource,
+		serviceendpoint.NewServiceEndpointAzureClassicResource,
 		serviceendpoint.NewServiceEndpointAzureCRResource,
 		serviceendpoint.NewServiceEndpointAzureDevOpsResource,
+		serviceendpoint.NewServiceEndpointAzureDevOpsWorkloadIdentityResource,
 		serviceendpoint.NewServiceEndpointAzureRMResource,
 		serviceendpoint.NewServiceEndpointBitBucketResource,
 		serviceendpoint.NewServiceEndpointBlackDuckResource,
+		serviceendpoint.NewServiceEndpointCargoResource,
 		serviceendpoint.NewServiceEndpointCheckMarxOneResource,
 		serviceendpoint.NewServiceEndpointCheckMarxSASTResource,
 		serviceendpoint.NewServiceEndpointCheckMarxSCAResource,
@@ -373,16 +387,27 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		serviceendpoint.NewServiceEndpointJFrogPlatformV2Resource,
 		serviceendpoint.NewServiceEndpointJFrogXRayV2Resource,
 		serviceendpoint.NewServiceEndpointKubernetesResource,
+		serviceendpoint.NewServiceEndpointChefResource,
+		serviceendpoint.NewServiceEndpointDockerhostResource,
+		serviceendpoint.NewServiceEndpointGitHubEnterpriseCloudResource,
 		serviceendpoint.NewServiceEndpointMavenResource,
 		serviceendpoint.NewServiceEndpointNexusResource,
 		serviceendpoint.NewServiceEndpointNuGetResource,
+		serviceendpoint.NewServiceEndpointNpmResource,
 		serviceendpoint.NewServiceEndpointOctopusDeployResource,
+		serviceendpoint.NewServiceEndpointOAuthConfigurationResource,
 		serviceendpoint.NewServiceEndpointOpenshiftResource,
+		serviceendpoint.NewServiceEndpointOCITerraformResource,
+		serviceendpoint.NewServiceEndpointPythonDownloadResource,
+		serviceendpoint.NewServiceEndpointPythonUploadResource,
 		serviceendpoint.NewServiceEndpointRunPipelineResource,
 		serviceendpoint.NewServiceEndpointServiceFabricResource,
+		serviceendpoint.NewServiceEndpointShareResource,
 		serviceendpoint.NewServiceEndpointSnykResource,
+		serviceendpoint.NewServiceEndpointSonarCloudResource,
 		serviceendpoint.NewServiceEndpointSonarQubeResource,
 		serviceendpoint.NewServiceEndpointSSHResource,
+		serviceendpoint.NewServiceEndpointSubversionResource,
 		serviceendpoint.NewServiceEndpointVisualStudioMarketplaceResource,
 		feed.NewFeedCargoPackageVersionYankResource,
 		feed.NewFeedPackageUpstreamingBehaviorResource,
@@ -498,6 +523,11 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 }
 
 func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() datasource.DataSource {
+	// Every service endpoint data source carries the shared envelope attributes.
+	return serviceendpoint.WithEnvelopeDataSources(providerTypeName, p.dataSources())
+}
+
+func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		branch.NewMinReviewersDataSource,
 		repository.NewFilePathPatternsDataSource,
@@ -522,19 +552,64 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		servicehook.NewServicehookSubscriptionDiagnosticsDataSource,
 		wiki.NewWikisDataSource,
 		wiki.NewWikiPagesDataSource,
+		serviceendpoint.NewServiceEndpointArgoCDDataSource,
+		serviceendpoint.NewServiceEndpointAwsDataSource,
 		featuremanagement.NewFeaturesDataSource,
 		featuremanagement.NewFeatureAvailabilityFlagsDataSource,
 		serviceendpoint.NewServiceEndpointAzureCRDataSource,
+		serviceendpoint.NewServiceEndpointAzureServiceBusDataSource,
+		serviceendpoint.NewServiceEndpointArtifactoryDataSource,
+		serviceendpoint.NewServiceEndpointAzureDevOpsDataSource,
 		serviceendpoint.NewServiceEndpointAzureRMDataSource,
 		serviceendpoint.NewServiceEndpointBitBucketDataSource,
+		serviceendpoint.NewServiceEndpointBlackDuckDataSource,
+		serviceendpoint.NewServiceEndpointAppCenterDataSource,
+		serviceendpoint.NewServiceEndpointAwsTerraformDataSource,
+		serviceendpoint.NewServiceEndpointAzureClassicDataSource,
+		serviceendpoint.NewServiceEndpointAzureDevOpsWorkloadIdentityDataSource,
+		serviceendpoint.NewServiceEndpointCargoDataSource,
 		serviceendpoint.NewServiceEndpointDockerRegistryDataSource,
+		serviceendpoint.NewServiceEndpointCheckMarxOneDataSource,
+		serviceendpoint.NewServiceEndpointCheckMarxSASTDataSource,
 		serviceendpoint.NewServiceEndpointCheckMarxSCADataSource,
 		serviceendpoint.NewServiceEndpointDynamicsLifecycleServicesDataSource,
+		serviceendpoint.NewServiceEndpointExternalTFSDataSource,
+		serviceendpoint.NewServiceEndpointGcpTerraformDataSource,
 		serviceendpoint.NewServiceEndpointGenericDataSource,
+		serviceendpoint.NewServiceEndpointGenericGitDataSource,
 		serviceendpoint.NewServiceEndpointGenericV2DataSource,
+		serviceendpoint.NewServiceEndpointOpenshiftDataSource,
+		serviceendpoint.NewServiceEndpointRunPipelineDataSource,
 		serviceendpoint.NewServiceEndpointGitHubDataSource,
+		serviceendpoint.NewServiceEndpointKubernetesDataSource,
+		serviceendpoint.NewServiceEndpointGitHubEnterpriseDataSource,
+		serviceendpoint.NewServiceEndpointMavenDataSource,
+		serviceendpoint.NewServiceEndpointJFrogArtifactoryV2DataSource,
+		serviceendpoint.NewServiceEndpointJFrogDistributionV2DataSource,
+		serviceendpoint.NewServiceEndpointGitLabDataSource,
+		serviceendpoint.NewServiceEndpointIncomingWebhookDataSource,
+		serviceendpoint.NewServiceEndpointJenkinsDataSource,
 		serviceendpoint.NewServiceEndpointNpmDataSource,
+		serviceendpoint.NewServiceEndpointServiceFabricDataSource,
+		serviceendpoint.NewServiceEndpointNuGetDataSource,
+		serviceendpoint.NewServiceEndpointJFrogPlatformV2DataSource,
+		serviceendpoint.NewServiceEndpointJFrogXRayV2DataSource,
+		serviceendpoint.NewServiceEndpointSnykDataSource,
 		serviceendpoint.NewServiceEndpointSonarCloudDataSource,
+		serviceendpoint.NewServiceEndpointSonarQubeDataSource,
+		serviceendpoint.NewServiceEndpointSSHDataSource,
+		serviceendpoint.NewServiceEndpointVisualStudioMarketplaceDataSource,
+		serviceendpoint.NewServiceEndpointChefDataSource,
+		serviceendpoint.NewServiceEndpointDockerhostDataSource,
+		serviceendpoint.NewServiceEndpointGitHubEnterpriseCloudDataSource,
+		serviceendpoint.NewServiceEndpointOAuthConfigurationDataSource,
+		serviceendpoint.NewServiceEndpointOCITerraformDataSource,
+		serviceendpoint.NewServiceEndpointOAuthConfigurationsDataSource,
+		serviceendpoint.NewServiceEndpointPythonDownloadDataSource,
+		serviceendpoint.NewServiceEndpointPythonUploadDataSource,
+		serviceendpoint.NewServiceEndpointSubversionDataSource,
+		serviceendpoint.NewServiceEndpointTypesDataSource,
+		serviceendpoint.NewServiceEndpointsDataSource,
 		git.NewGitRepositoryDataSource,
 		git.NewGitRepositoriesDataSource,
 		git.NewGitRepositoryFileDataSource,

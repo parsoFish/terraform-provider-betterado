@@ -34,6 +34,8 @@ type serviceEndpointBitBucketDataModel struct {
 	ProjectID           types.String `tfsdk:"project_id"`
 	ServiceEndpointID   types.String `tfsdk:"service_endpoint_id"`
 	ServiceEndpointName types.String `tfsdk:"service_endpoint_name"`
+	Description         types.String `tfsdk:"description"`
+	Username            types.String `tfsdk:"username"`
 }
 
 func (d *ServiceEndpointBitBucketDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -57,6 +59,14 @@ func (d *ServiceEndpointBitBucketDataSource) Schema(_ context.Context, _ datasou
 				Optional:    true,
 				Computed:    true,
 				Description: "The service endpoint name.",
+			},
+			"description": schema.StringAttribute{
+				Computed:    true,
+				Description: "The service endpoint description.",
+			},
+			"username": schema.StringAttribute{
+				Computed:    true,
+				Description: "The Bitbucket username of a connection using the legacy username and password scheme; empty for the Token and OAuth2 schemes.",
 			},
 		},
 	}
@@ -132,6 +142,16 @@ func (d *ServiceEndpointBitBucketDataSource) Read(ctx context.Context, req datas
 	config.ServiceEndpointID = types.StringValue(ep.Id.String())
 	if ep.Name != nil {
 		config.ServiceEndpointName = types.StringValue(*ep.Name)
+	}
+	config.Description = types.StringValue("")
+	if ep.Description != nil {
+		config.Description = types.StringValue(*ep.Description)
+	}
+	config.Username = types.StringValue("")
+	if ep.Authorization != nil && ep.Authorization.Parameters != nil {
+		if u, ok := (*ep.Authorization.Parameters)[seBitBucketParamUsername]; ok {
+			config.Username = types.StringValue(u)
+		}
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)

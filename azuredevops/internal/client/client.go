@@ -51,6 +51,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
@@ -90,6 +92,7 @@ type AggregatedClient struct {
 	PipelinesClient               pipelines.Client
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
+	OAuthConfigurationListClient  oauthconfigurationlist.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
 	ProjectPropertiesClient       projectproperties.Client
@@ -138,6 +141,7 @@ type AggregatedClient struct {
 	TaggingClient                 tagging.Client
 	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
+	OAuthConfigurationClient      oauthconfiguration.Client
 	CargoClient                   cargo.Client
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
@@ -372,6 +376,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	serviceHooksClient := servicehooks.NewClient(ctx, connection)
 
+	oauthConfigurationListClient := oauthconfigurationlist.NewClient(ctx, connection)
 	serviceHooksReleaseClient, err := newServiceHooksReleaseClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): newServiceHooksReleaseClient failed.")
@@ -391,6 +396,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
+	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
@@ -415,6 +421,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ExtensionMgmtReadsClient:      extensionMgmtReadsClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
+		OAuthConfigurationListClient:  oauthConfigurationListClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
@@ -452,6 +459,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GitExtrasClient:               gitExtrasClient,
 		GitTemplatesClient:            gitTemplatesClient,
 		PoolMetadataClient:            poolMetadataClient,
+		OAuthConfigurationClient:      oauthConfigurationClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,

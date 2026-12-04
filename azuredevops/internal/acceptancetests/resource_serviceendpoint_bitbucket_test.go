@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -54,7 +55,20 @@ func TestAccServiceEndpointBitBucket_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSvcEpNode, "username", "username"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "description", description),
+					resource.TestCheckResourceAttr(tfSvcEpNode, "authorization.scheme", "UsernamePassword"),
 				),
+			},
+			{
+				Config:             hclSvcEndpointBitBucketResourceComplete(projectName, serviceEndpointName, description),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:            tfSvcEpNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(tfSvcEpNode),
+				ImportStateVerifyIgnore: []string{"password"},
 			},
 		},
 	})
@@ -115,7 +129,7 @@ func TestAccServiceEndpointBitBucket_RequiresImportErrorStep(t *testing.T) {
 			},
 			{
 				Config:      hclSvcEndpointBitBucketResourceRequiresImport(projectName, serviceEndpointName),
-				ExpectError: testutils.RequiresImportError(serviceEndpointName),
+				ExpectError: svcEpBitBucketAlreadyExists(serviceEndpointName),
 			},
 		},
 	})
@@ -174,4 +188,12 @@ resource "betterado_serviceendpoint_bitbucket" "import" {
   password              = "password"
 }
 `, template)
+}
+
+// svcEpBitBucketAlreadyExists matches the service's "name already exists" rejection of the
+// duplicate create. The shared testutils.RequiresImportError expects a message prefix the
+// provider has not produced since the framework port, and the CLI wraps long diagnostics, so
+// the match is on the words and tolerates any whitespace between them.
+func svcEpBitBucketAlreadyExists(serviceEndpointName string) *regexp.Regexp {
+	return regexp.MustCompile(`(?s)Service\s+connection\s+with\s+name\s+` + regexp.QuoteMeta(serviceEndpointName) + `\s+already\s+exists`)
 }
