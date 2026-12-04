@@ -284,7 +284,8 @@ data "betterado_serviceendpoint_generic_v2" "test" {
   depends_on = [betterado_serviceendpoint_generic_v2.test]
 }`, SharedFixtureProjectName, name, extra)
 		},
-		firstExtra:  `  owner = "library"`,
+		// generic_v2 declares owner itself, read-only: the first step sets no owner.
+		firstExtra:  "",
 		updateExtra: "  is_disabled = true",
 	}.run(t)
 }
