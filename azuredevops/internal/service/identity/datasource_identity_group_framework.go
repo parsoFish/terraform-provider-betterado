@@ -100,7 +100,7 @@ func (d *identityGroupDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			},
 			"include_deleted": schema.BoolAttribute{
 				Optional:    true,
-				Description: "Also consider deleted groups when listing the groups of the project (the `deleted` parameter of the group listing).",
+				Description: "Also look for the group among the deleted groups of the project when no live group has that name.",
 			},
 			"recurse": schema.BoolAttribute{
 				Optional:    true,
@@ -213,20 +213,29 @@ func (d *identityGroupDataSource) Read(ctx context.Context, req datasource.ReadR
 	}
 	propertyFilter := identityGroupPropertyFilter(propertyNames)
 
-	// Get groups in the specified project.
-	projectGroups, err := identityGroupList(d.client, projectID, identityGroupListArgs{
+	// Get groups in the specified project and select the group by name. The
+	// service answers deleted=true with the deleted groups only, so
+	// include_deleted searches the live groups first and the deleted ones next.
+	listArgs := identityGroupListArgs{
 		Recurse:    identityGroupBoolPtr(model.Recurse),
-		Deleted:    identityGroupBoolPtr(model.IncludeDeleted),
 		Properties: propertyFilter,
-	})
+	}
+	targetGroup, err := identityGroupFind(d.client, projectID, groupName, listArgs)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error",
 			fmt.Sprintf("Failed to get groups for project with ID: %s. Error: %v", projectID, err))
 		return
 	}
-
-	// Select specific group by name.
-	targetGroup := selectIdentityGroup(&projectGroups, groupName)
+	if targetGroup == nil && model.IncludeDeleted.ValueBool() {
+		deleted := true
+		listArgs.Deleted = &deleted
+		targetGroup, err = identityGroupFind(d.client, projectID, groupName, listArgs)
+		if err != nil {
+			resp.Diagnostics.AddError("Read error",
+				fmt.Sprintf("Failed to get deleted groups for project with ID: %s. Error: %v", projectID, err))
+			return
+		}
+	}
 	if targetGroup == nil {
 		resp.Diagnostics.AddError("Not found",
 			fmt.Sprintf("Cannot find group with name %s in project with ID %s", groupName, projectID))
@@ -263,7 +272,11 @@ func (d *identityGroupDataSource) Read(ctx context.Context, req datasource.ReadR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// The listing is authoritative for the group's id and descriptor.
+	// The listing is authoritative for the group's id and descriptor, and
+	// carries the master id the single-identity read leaves out.
+	if identityGroup.MasterId == nil {
+		model.MasterID = identityGroupUUID(targetGroup.MasterId)
+	}
 	model.ID = types.StringValue(groupID)
 	model.Descriptor = types.StringValue("")
 	if targetGroup.Descriptor != nil {

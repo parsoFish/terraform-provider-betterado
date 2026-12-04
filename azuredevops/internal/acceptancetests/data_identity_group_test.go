@@ -142,7 +142,7 @@ data "betterado_identity_group" "test" {
 // extra attribute lines for the lookup. A second lookup of the project's
 // Project Valid Users group shares the extra lines so the membership shows.
 func hclIdentityGroupAccConfig(groupName string, extra string) string {
-	return fmt.Sprintf(`
+	config := fmt.Sprintf(`
 data "betterado_project" "shared" {
   name = %[1]q
 }
@@ -150,15 +150,16 @@ data "betterado_project" "shared" {
 data "betterado_identity_group" "test" {
   project_id = data.betterado_project.shared.id
   name       = %[2]q
-%[3]s
+  # extra
 }
 
 data "betterado_identity_group" "valid_users" {
   project_id = data.betterado_project.shared.id
-  name       = "[%[1]s]\\Project Valid Users"
-%[3]s
+  name       = "[${data.betterado_project.shared.name}]\\Project Valid Users"
+  # extra
 }
-`, SharedFixtureProjectName, groupName, extra)
+`, SharedFixtureProjectName, groupName)
+	return strings.ReplaceAll(config, "  # extra", extra)
 }
 
 // identityGroupAccEvidence persists a live GET of the group as forge demo

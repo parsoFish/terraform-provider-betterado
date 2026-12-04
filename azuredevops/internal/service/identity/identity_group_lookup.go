@@ -59,6 +59,16 @@ func identityGroupList(clients *client.AggregatedClient, projectID string, opts 
 	return *response, nil
 }
 
+// identityGroupFind lists the groups of the project with the filters and
+// returns the one named groupName, or nil when there is none.
+func identityGroupFind(clients *client.AggregatedClient, projectID string, groupName string, opts identityGroupListArgs) (*identity.Identity, error) {
+	groups, err := identityGroupList(clients, projectID, opts)
+	if err != nil {
+		return nil, err
+	}
+	return selectIdentityGroup(&groups, groupName), nil
+}
+
 // identityGroupFlatten copies the identity into the model's computed
 // attributes. The caller has checked that group.Id is set.
 func identityGroupFlatten(ctx context.Context, model *identityGroupDataSourceModel, group *identity.Identity) diag.Diagnostics {

@@ -183,7 +183,7 @@ func TestIdentityGroupDataSource_ReadPopulatesEveryAttribute(t *testing.T) {
 		func(_ context.Context, args identity.ListGroupsArgs) (*[]identity.Identity, error) {
 			assert.Equal(t, identityGroupDSProjectID, *args.ScopeIds)
 			assert.True(t, *args.Recurse)
-			assert.True(t, *args.Deleted)
+			assert.Nil(t, args.Deleted, "live groups are searched first")
 			assert.Equal(t, "Description,ScopeType", *args.Properties)
 			return &[]identity.Identity{listed}, nil
 		},
@@ -235,6 +235,53 @@ func TestIdentityGroupDataSource_ReadPopulatesEveryAttribute(t *testing.T) {
 	assert.Equal(t, map[string]string{
 		"Description": "Project contributors", "ScopeType": "TeamProject", "Counter": "3", "Nothing": "",
 	}, props)
+}
+
+func TestIdentityGroupDataSource_IncludeDeletedFallsBackToDeletedGroups(t *testing.T) {
+	mock := newIdentityGroupDSMock(t)
+	id := uuid.New()
+	master := uuid.New()
+	calls := 0
+	mock.EXPECT().ListGroups(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, args identity.ListGroupsArgs) (*[]identity.Identity, error) {
+			calls++
+			if calls == 1 {
+				assert.Nil(t, args.Deleted)
+				return &[]identity.Identity{}, nil
+			}
+			require.NotNil(t, args.Deleted)
+			assert.True(t, *args.Deleted)
+			return &[]identity.Identity{{Id: &id, MasterId: &master, ProviderDisplayName: converter.String("[Fabrikam]\\Old")}}, nil
+		},
+	).Times(2)
+	mock.EXPECT().ReadIdentity(gomock.Any(), gomock.Any()).Return(&identity.Identity{Id: &id}, nil)
+	cfg := identityGroupDSConfigFor("[Fabrikam]\\Old")
+	cfg.IncludeDeleted = types.BoolValue(true)
+	resp, got := runIdentityGroupDS(t, mock, cfg)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, id.String(), got.ID.ValueString())
+	assert.Equal(t, master.String(), got.MasterID.ValueString(), "master id falls back to the listing")
+}
+
+func TestIdentityGroupDataSource_DeletedGroupsAreNotSearchedUnlessAsked(t *testing.T) {
+	mock := newIdentityGroupDSMock(t)
+	mock.EXPECT().ListGroups(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil).Times(1)
+	resp, _ := runIdentityGroupDS(t, mock, identityGroupDSConfigFor("[Fabrikam]\\Old"))
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Equal(t, "Not found", resp.Diagnostics.Errors()[0].Summary())
+}
+
+func TestIdentityGroupDataSource_IncludeDeletedStopsAtALiveMatch(t *testing.T) {
+	mock := newIdentityGroupDSMock(t)
+	id := uuid.New()
+	mock.EXPECT().ListGroups(gomock.Any(), gomock.Any()).Return(
+		&[]identity.Identity{{Id: &id, ProviderDisplayName: converter.String("[Fabrikam]\\Readers")}}, nil,
+	).Times(1)
+	mock.EXPECT().ReadIdentity(gomock.Any(), gomock.Any()).Return(&identity.Identity{Id: &id}, nil)
+	cfg := identityGroupDSConfigFor("[Fabrikam]\\Readers")
+	cfg.IncludeDeleted = types.BoolValue(true)
+	resp, _ := runIdentityGroupDS(t, mock, cfg)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
 func TestIdentityGroupDataSource_ReadWithoutOptionsSendsNoFilters(t *testing.T) {
