@@ -1,0 +1,2 @@
+# Import by process_id/work_item_type_id/behavior_ref_name.
+terraform import betterado_workitemtrackingprocess_workitemtype_behavior.example 00000000-0000-0000-0000-000000000000/Custom.ExampleWorkItem/System.RequirementBacklogBehavior

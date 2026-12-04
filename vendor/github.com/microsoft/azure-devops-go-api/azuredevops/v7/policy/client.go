@@ -250,6 +250,12 @@ func (client *ClientImpl) GetPolicyConfigurations(ctx context.Context, args GetP
 	if args.PolicyType != nil {
 		queryParams.Add("policyType", (*args.PolicyType).String())
 	}
+	if args.Top != nil {
+		queryParams.Add("$top", strconv.Itoa(*args.Top))
+	}
+	if args.ContinuationToken != nil {
+		queryParams.Add("continuationToken", *args.ContinuationToken)
+	}
 	locationId, _ := uuid.Parse("dad91cbe-d183-45f8-9c6e-9c1164472121")
 	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.1", routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
@@ -270,6 +276,10 @@ type GetPolicyConfigurationsArgs struct {
 	Scope *string
 	// (optional) Filter returned policies to only this type
 	PolicyType *uuid.UUID
+	// (optional) Maximum number of policies to return in one page.
+	Top *int
+	// (optional) Continuation token from the previous page (the x-ms-continuationtoken response header).
+	ContinuationToken *string
 }
 
 // Return type for the GetPolicyConfigurations function

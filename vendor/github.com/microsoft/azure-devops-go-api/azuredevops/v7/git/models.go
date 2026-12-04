@@ -2367,8 +2367,8 @@ type Change struct {
 	Url *string `json:"url,omitempty"`
 }
 
-type ChangeCountDictionary struct {
-}
+// ChangeCountDictionary maps a change type (Add, Edit, Delete, ...) to the number of changes of that type.
+type ChangeCountDictionary map[string]int
 
 type ChangeList struct {
 	AllChangesIncluded *bool                             `json:"allChangesIncluded,omitempty"`

@@ -1,8 +1,11 @@
+//go:build (all || resource_repository_policy_max_file_size) && !exclude_resource_repository_policy_max_file_size
+
 package acceptancetests
 
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"testing"
 
@@ -35,6 +38,7 @@ func testAccRepoPolicyFileSizeBasic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxFileSizeDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyFileSizeBasic(projectID, repoName),
@@ -107,6 +111,7 @@ func testAccRepoPolicyFileSizeUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxFileSizeDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyFileSizeBasic(projectID, repoName),
@@ -137,6 +142,7 @@ func testAccProjectPolicyFileSizeBasic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxFileSizeDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectPolicyFileSizeBasic(projectID, repoName),
@@ -162,6 +168,7 @@ func testAccProjectPolicyFileSizeUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxFileSizeDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectPolicyFileSizeBasic(projectID, repoName),
@@ -250,4 +257,87 @@ resource "betterado_repository_policy_max_file_size" "test" {
   max_file_size = 2
   depends_on    = [betterado_git_repository.test]
 }`, repoBlock, projectID)
+}
+
+// TestAccRepositoryPolicyMaxFileSize_attributes sets every added attribute to a non-default
+// value, then changes them: a size that is not one of the portal's seven (25 MiB) and one that is
+// not a whole number of MiB (1.5), the uncompressed flag, and the enterprise flag.
+func TestAccRepositoryPolicyMaxFileSize_attributes(t *testing.T) {
+	projectID := SharedFixtureProjectID(t)
+	repoName := testutils.GenerateResourceName()
+	node := "betterado_repository_policy_max_file_size.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyMaxFileSizeDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclRepoPolicyMaxFileSize(projectID, repoName, "25", true, false),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "max_file_size", "25"),
+					resource.TestCheckResourceAttr(node, "use_uncompressed_size", "true"),
+					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "false"),
+					resource.TestCheckResourceAttr(node, "revision", "1"),
+					resource.TestCheckResourceAttrSet(node, "created_by"),
+					resource.TestCheckResourceAttrSet(node, "created_date"),
+					checkRepoPolicyMaxFileSizeAgainstAPI(node, 26214400, true, false),
+					captureRepoPolicyFileSizeEvidence(node),
+				),
+			},
+			{
+				Config:             hclRepoPolicyMaxFileSize(projectID, repoName, "25", true, false),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclRepoPolicyMaxFileSize(projectID, repoName, "1.5", false, true),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "max_file_size", "1.5"),
+					resource.TestCheckResourceAttr(node, "use_uncompressed_size", "false"),
+					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "true"),
+					resource.TestCheckResourceAttr(node, "revision", "2"),
+					resource.TestCheckResourceAttrSet(node, "created_by"),
+					resource.TestCheckResourceAttrSet(node, "created_date"),
+					checkRepoPolicyMaxFileSizeAgainstAPI(node, 1572864, false, true),
+				),
+			},
+			{
+				Config:             hclRepoPolicyMaxFileSize(projectID, repoName, "1.5", false, true),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				// The enterprise flag is put back so the policy is an ordinary one when it is destroyed.
+				Config: hclRepoPolicyMaxFileSize(projectID, repoName, "1.5", false, false),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "is_enterprise_managed", "false"),
+					checkRepoPolicyMaxFileSizeAgainstAPI(node, 1572864, false, false),
+				),
+			},
+			{
+				ResourceName:      node,
+				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(node),
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// TestAccRepositoryPolicyMaxFileSize_rejectsNonPositive shows the validator speaks for the service:
+// zero is refused before any request is sent.
+func TestAccRepositoryPolicyMaxFileSize_rejectsNonPositive(t *testing.T) {
+	projectID := SharedFixtureProjectID(t)
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      hclRepoPolicyMaxFileSize(projectID, testutils.GenerateResourceName(), "0", false, false),
+				ExpectError: regexp.MustCompile(`(?s)Invalid max_file_size.*greater than 0`),
+				PlanOnly:    true,
+			},
+		},
+	})
 }

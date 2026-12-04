@@ -38,7 +38,9 @@ type gitRepositoriesDataModel struct {
 	ProjectID     types.String `tfsdk:"project_id"`
 	Name          types.String `tfsdk:"name"`
 	IncludeHidden types.Bool   `tfsdk:"include_hidden"`
-	Repositories  types.List   `tfsdk:"repositories"`
+	// IncludeAllURLs asks the list route to fill valid_remote_urls.
+	IncludeAllURLs types.Bool `tfsdk:"include_all_urls"`
+	Repositories   types.List `tfsdk:"repositories"`
 }
 
 // repositoryAttrTypes returns the attr.Type map for a single repository object.
@@ -54,6 +56,12 @@ func repositoryAttrTypes() map[string]attr.Type {
 		"size":           types.Int64Type,
 		"default_branch": types.StringType,
 		"disabled":       types.BoolType,
+
+		"is_fork":              types.BoolType,
+		"parent_repository_id": types.StringType,
+		"is_in_maintenance":    types.BoolType,
+		"valid_remote_urls":    types.ListType{ElemType: types.StringType},
+		"project_name":         types.StringType,
 	}
 }
 
@@ -84,6 +92,10 @@ func (d *gitRepositoriesDataSource) Schema(_ context.Context, _ datasource.Schem
 			"include_hidden": schema.BoolAttribute{
 				Optional:    true,
 				Description: "Include hidden repositories in the result. Defaults to false.",
+			},
+			"include_all_urls": schema.BoolAttribute{
+				Optional:    true,
+				Description: "Ask the service to include every clone URL, which fills `valid_remote_urls`. Defaults to false. The service may still return none for a repository.",
 			},
 			"repositories": schema.ListNestedAttribute{
 				Computed:    true,
@@ -130,6 +142,27 @@ func (d *gitRepositoriesDataSource) Schema(_ context.Context, _ datasource.Schem
 							Computed:    true,
 							Description: "Whether the repository is disabled.",
 						},
+						"is_fork": schema.BoolAttribute{
+							Computed:    true,
+							Description: "Whether the repository was created as a fork.",
+						},
+						"parent_repository_id": schema.StringAttribute{
+							Computed:    true,
+							Description: "The ID of the repository this one was forked from. Null when it is not a fork or the service does not report the parent.",
+						},
+						"is_in_maintenance": schema.BoolAttribute{
+							Computed:    true,
+							Description: "Whether the repository is in maintenance.",
+						},
+						"valid_remote_urls": schema.ListAttribute{
+							Computed:    true,
+							ElementType: types.StringType,
+							Description: "The clone URLs the service accepts for the repository. Empty unless `include_all_urls` is set, and the service may return none even then.",
+						},
+						"project_name": schema.StringAttribute{
+							Computed:    true,
+							Description: "The name of the project the repository belongs to.",
+						},
 					},
 				},
 			},
@@ -175,16 +208,19 @@ func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.Rea
 		includeHidden = config.IncludeHidden.ValueBool()
 	}
 
-	projectRepos, err := getGitRepositoriesByNameAndProject(d.client, name, projectID, includeHidden)
+	includeAllURLs := config.IncludeAllURLs.ValueBool()
+
+	projectRepos, err := getGitRepositoriesByNameAndProject(d.client, name, projectID, includeHidden, includeAllURLs)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			// Return empty list on not-found; the data source is a list query.
 			state := gitRepositoriesDataModel{
-				ID:            types.StringValue("gitRepos#empty"),
-				ProjectID:     config.ProjectID,
-				Name:          config.Name,
-				IncludeHidden: config.IncludeHidden,
-				Repositories:  types.ListValueMust(types.ObjectType{AttrTypes: repositoryAttrTypes()}, []attr.Value{}),
+				ID:             types.StringValue("gitRepos#empty"),
+				ProjectID:      config.ProjectID,
+				Name:           config.Name,
+				IncludeHidden:  config.IncludeHidden,
+				IncludeAllURLs: config.IncludeAllURLs,
+				Repositories:   types.ListValueMust(types.ObjectType{AttrTypes: repositoryAttrTypes()}, []attr.Value{}),
 			}
 			resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 			return
@@ -212,6 +248,11 @@ func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.Rea
 				projIDStr = repo.Project.Id.String()
 			}
 
+			parentID := types.StringNull()
+			if repo.ParentRepository != nil && repo.ParentRepository.Id != nil {
+				parentID = types.StringValue(repo.ParentRepository.Id.String())
+			}
+
 			sizeVal := int64(0)
 			if repo.Size != nil {
 				sizeVal = int64(*repo.Size)
@@ -228,6 +269,12 @@ func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.Rea
 				"size":           types.Int64Value(sizeVal),
 				"default_branch": types.StringValue(converter.ToString(repo.DefaultBranch, "")),
 				"disabled":       types.BoolValue(converter.ToBool(repo.IsDisabled, false)),
+
+				"is_fork":              types.BoolValue(converter.ToBool(repo.IsFork, false)),
+				"parent_repository_id": parentID,
+				"is_in_maintenance":    types.BoolValue(converter.ToBool(repo.IsInMaintenance, false)),
+				"valid_remote_urls":    flattenValidRemoteURLs(repo.ValidRemoteUrls),
+				"project_name":         repositoryProjectName(&repo),
 			})
 			resp.Diagnostics.Append(diags...)
 			if resp.Diagnostics.HasError() {
@@ -247,11 +294,12 @@ func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.Rea
 	}
 
 	state := gitRepositoriesDataModel{
-		ID:            types.StringValue(id),
-		ProjectID:     config.ProjectID,
-		Name:          config.Name,
-		IncludeHidden: config.IncludeHidden,
-		Repositories:  reposList,
+		ID:             types.StringValue(id),
+		ProjectID:      config.ProjectID,
+		Name:           config.Name,
+		IncludeHidden:  config.IncludeHidden,
+		IncludeAllURLs: config.IncludeAllURLs,
+		Repositories:   reposList,
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)

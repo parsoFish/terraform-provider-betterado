@@ -19,6 +19,17 @@ resource "betterado_build_definition" "upstream" {
   }
 }
 
+resource "betterado_variable_group" "example" {
+  project_id   = data.betterado_project.example.id
+  name         = "My Pipeline Variables"
+  allow_access = true
+
+  variable = [{
+    name  = "environment"
+    value = "production"
+  }]
+}
+
 resource "betterado_build_definition" "example" {
   project_id = data.betterado_project.example.id
   name       = "My Pipeline"
@@ -30,6 +41,8 @@ resource "betterado_build_definition" "example" {
   job_cancel_timeout_in_minutes = 10
   comment                       = "Managed by Terraform"
   demands                       = ["npm"]
+  tags                          = ["nightly", "release"]
+  variable_groups               = [betterado_variable_group.example.id]
 
   repository {
     repo_type   = "TfsGit"
@@ -63,6 +76,17 @@ resource "betterado_build_definition" "example" {
   build_completion_trigger {
     definition_id             = betterado_build_definition.upstream.id
     requires_successful_build = true
+    branch_filter {
+      include = ["refs/heads/main"]
+    }
+  }
+
+  # Build every weekday at 02:30 in the given time zone.
+  schedules {
+    days_to_build = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    start_hours   = 2
+    start_minutes = 30
+    time_zone_id  = "GMT Standard Time"
     branch_filter {
       include = ["refs/heads/main"]
     }
