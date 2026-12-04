@@ -34,6 +34,8 @@ type serviceEndpointSonarCloudDataModel struct {
 	ProjectID           types.String `tfsdk:"project_id"`
 	ServiceEndpointID   types.String `tfsdk:"service_endpoint_id"`
 	ServiceEndpointName types.String `tfsdk:"service_endpoint_name"`
+	Description         types.String `tfsdk:"description"`
+	URL                 types.String `tfsdk:"url"`
 }
 
 func (d *ServiceEndpointSonarCloudDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -57,6 +59,14 @@ func (d *ServiceEndpointSonarCloudDataSource) Schema(_ context.Context, _ dataso
 				Optional:    true,
 				Computed:    true,
 				Description: "The service endpoint name.",
+			},
+			"description": schema.StringAttribute{
+				Computed:    true,
+				Description: "The Service Endpoint description.",
+			},
+			"url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The URL of the SonarCloud service connection.",
 			},
 		},
 	}
@@ -134,6 +144,8 @@ func (d *ServiceEndpointSonarCloudDataSource) Read(ctx context.Context, req data
 	if ep.Name != nil {
 		config.ServiceEndpointName = types.StringValue(*ep.Name)
 	}
+	config.Description = endpointString(ep.Description)
+	config.URL = endpointString(ep.Url)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }
