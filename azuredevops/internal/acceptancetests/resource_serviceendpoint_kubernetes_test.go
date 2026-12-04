@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"testing"
 
@@ -282,6 +283,136 @@ func TestAccServiceEndpointKubernetes_authorizationTypeValidation(t *testing.T) 
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`(?s)must be one of`),
 			},
+		},
+	})
+}
+
+// svcEpKubernetesAKSEnv names the variables of a real AKS cluster the service
+// can reach, with a service principal that may manage it. The namespace flags
+// and the names the server records when it provisions a service account only
+// take effect against such a cluster, so the tests that need one skip without
+// them.
+var svcEpKubernetesAKSEnv = []string{
+	"AZDO_TEST_AKS_SUBSCRIPTION_ID", "AZDO_TEST_AKS_SUBSCRIPTION_NAME", "AZDO_TEST_AKS_TENANT_ID",
+	"AZDO_TEST_AKS_RESOURCE_GROUP", "AZDO_TEST_AKS_CLUSTER_NAME", "AZDO_TEST_AKS_API_URL",
+	"AZDO_TEST_AKS_SPN_ID", "AZDO_TEST_AKS_SPN_KEY",
+}
+
+// requireSvcEpKubernetesAKS skips the test unless every AKS variable is set.
+func requireSvcEpKubernetesAKS(t *testing.T) map[string]string {
+	t.Helper()
+	values := make(map[string]string, len(svcEpKubernetesAKSEnv))
+	for _, name := range svcEpKubernetesAKSEnv {
+		v := os.Getenv(name)
+		if v == "" {
+			t.Skipf("a reachable AKS cluster and its service principal are needed: %s not set", name)
+		}
+		values[name] = v
+	}
+	return values
+}
+
+// TestAccServiceEndpointKubernetes_createNamespace needs a real AKS cluster:
+// the service creates the namespace and a service account in it when the
+// endpoint is saved, and records the names it gave them.
+func TestAccServiceEndpointKubernetes_createNamespace(t *testing.T) {
+	aks := requireSvcEpKubernetesAKS(t)
+	name := testutils.GenerateResourceName()
+	config := hclSvcEpKubernetesProject() + fmt.Sprintf(`
+resource "betterado_serviceendpoint_kubernetes" "test" {
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[1]q
+  apiserver_url         = %[2]q
+  authorization_type    = "AzureSubscription"
+
+  azure_subscription {
+    subscription_id           = %[3]q
+    subscription_name         = %[4]q
+    tenant_id                 = %[5]q
+    resourcegroup_id          = %[6]q
+    cluster_name              = %[7]q
+    namespace                 = %[8]q
+    spn_id                    = %[9]q
+    spn_key                   = %[10]q
+    spn_creation_method       = "Manual"
+    create_or_reuse_namespace = true
+    operation_type            = "createNamespace"
+  }
+}
+`, name, aks["AZDO_TEST_AKS_API_URL"], aks["AZDO_TEST_AKS_SUBSCRIPTION_ID"], aks["AZDO_TEST_AKS_SUBSCRIPTION_NAME"],
+		aks["AZDO_TEST_AKS_TENANT_ID"], aks["AZDO_TEST_AKS_RESOURCE_GROUP"], aks["AZDO_TEST_AKS_CLUSTER_NAME"],
+		"tfacc"+name[len(name)-6:], aks["AZDO_TEST_AKS_SPN_ID"], aks["AZDO_TEST_AKS_SPN_KEY"])
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpKubernetesType),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.create_or_reuse_namespace", "true"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.operation_type", "createNamespace"),
+					resource.TestCheckResourceAttrSet(svcEpKubernetesNode, "service_account_name"),
+					resource.TestCheckResourceAttrSet(svcEpKubernetesNode, "secret_name"),
+					resource.TestCheckResourceAttrSet(svcEpKubernetesNode, "role_binding_name"),
+				),
+			},
+			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:            svcEpKubernetesNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(svcEpKubernetesNode),
+				ImportStateVerifyIgnore: []string{"azure_subscription.0.spn_key"},
+			},
+		},
+	})
+}
+
+// TestAccServiceEndpointKubernetes_azureAccessToken needs an Entra tenant: the
+// on-behalf-of access token flow stores an access token fetched for a signed-in
+// user, so the token and how it is fetched come from the operator.
+func TestAccServiceEndpointKubernetes_azureAccessToken(t *testing.T) {
+	aks := requireSvcEpKubernetesAKS(t)
+	token := os.Getenv("AZDO_TEST_AKS_ACCESS_TOKEN")
+	if token == "" {
+		t.Skip("an Entra access token is needed: AZDO_TEST_AKS_ACCESS_TOKEN not set")
+	}
+	name := testutils.GenerateResourceName()
+	config := hclSvcEpKubernetesProject() + fmt.Sprintf(`
+resource "betterado_serviceendpoint_kubernetes" "test" {
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[1]q
+  apiserver_url         = %[2]q
+  authorization_type    = "AzureSubscription"
+
+  azure_subscription {
+    subscription_id                    = %[3]q
+    subscription_name                  = %[4]q
+    tenant_id                          = %[5]q
+    resourcegroup_id                   = %[6]q
+    cluster_name                       = %[7]q
+    azure_access_token                 = %[8]q
+    azure_access_token_fetching_method = "OnBehalfOf"
+  }
+}
+`, name, aks["AZDO_TEST_AKS_API_URL"], aks["AZDO_TEST_AKS_SUBSCRIPTION_ID"], aks["AZDO_TEST_AKS_SUBSCRIPTION_NAME"],
+		aks["AZDO_TEST_AKS_TENANT_ID"], aks["AZDO_TEST_AKS_RESOURCE_GROUP"], aks["AZDO_TEST_AKS_CLUSTER_NAME"], token)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(svcEpKubernetesType),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.azure_access_token_fetching_method", "OnBehalfOf"),
+					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{"param:accessTokenFetchingMethod": "OnBehalfOf"}),
+				),
+			},
+			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
 		},
 	})
 }

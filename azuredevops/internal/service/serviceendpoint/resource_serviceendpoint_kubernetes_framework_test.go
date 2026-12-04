@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -505,5 +506,73 @@ func TestKubernetes_DataSourceRequiresExactlyOneOfIDAndName(t *testing.T) {
 		resp := &datasource.ValidateConfigResponse{}
 		validators[0].ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: dataSourceConfig(t, ds, wantErr)}, resp)
 		assert.Equal(t, cfg != "id", resp.Diagnostics.HasError(), cfg)
+	}
+}
+
+func TestKubernetes_UpdateOmitsAnAzureSecretTheServiceAlreadyHolds(t *testing.T) {
+	block := func(key, token string) []seKubernetesAzureSubModel {
+		return []seKubernetesAzureSubModel{{
+			AzureEnvironment: types.StringValue("AzureCloud"), ClusterName: types.StringValue("c"),
+			SubscriptionID: types.StringValue("s"), SubscriptionName: types.StringValue("n"),
+			TenantID: types.StringValue("t"), ResourceGroupID: types.StringValue("rg"),
+			Namespace: types.StringValue("default"), ClusterAdmin: types.BoolValue(false),
+			SPNKey: types.StringValue(key), AzureAccessToken: types.StringValue(token),
+		}}
+	}
+	prior := kubeBaseModel("AzureSubscription")
+	prior.AzureSubscription = block("key-1", "token-1")
+
+	unchanged := kubeBaseModel("AzureSubscription")
+	unchanged.AzureSubscription = block("key-1", "token-1")
+	ep, err := seKubernetesBuildEndpointFrom(unchanged, &prior)
+	require.NoError(t, err)
+	assert.NotContains(t, *ep.Authorization.Parameters, "spnKey", "an unchanged secret is not sent")
+	assert.NotContains(t, *ep.Authorization.Parameters, "azureAccessToken")
+
+	changed := kubeBaseModel("AzureSubscription")
+	changed.AzureSubscription = block("key-2", "token-1")
+	ep, err = seKubernetesBuildEndpointFrom(changed, &prior)
+	require.NoError(t, err)
+	assert.Equal(t, "key-2", (*ep.Authorization.Parameters)["spnKey"], "a changed secret is sent")
+	assert.NotContains(t, *ep.Authorization.Parameters, "azureAccessToken")
+
+	ep, err = seKubernetesBuildEndpoint(unchanged)
+	require.NoError(t, err)
+	assert.Equal(t, "key-1", (*ep.Authorization.Parameters)["spnKey"], "a create always sends the secret")
+	assert.Equal(t, "token-1", (*ep.Authorization.Parameters)["azureAccessToken"])
+}
+
+// The service cannot update the authorization data or the data of an Azure
+// subscription endpoint: every attribute of the block but the two secrets
+// replaces the endpoint when it changes.
+func TestKubernetes_AzureSubscriptionChangesReplaceTheEndpoint(t *testing.T) {
+	sResp, _ := resourceSchemaAndType(t, kubeResource(nil))
+	block, ok := sResp.Schema.Blocks["azure_subscription"].(rschema.ListNestedBlock)
+	require.True(t, ok, "azure_subscription is a list block: defaults inside a set block are overwritten when planning")
+
+	for name, a := range block.NestedObject.Attributes {
+		var replaces bool
+		switch attr := a.(type) {
+		case rschema.StringAttribute:
+			for _, m := range attr.PlanModifiers {
+				resp := &planmodifier.StringResponse{}
+				m.PlanModifyString(context.Background(), planmodifier.StringRequest{
+					State: tfsdk.State{Raw: tftypes.NewValue(tftypes.String, "x")}, Plan: tfsdk.Plan{Raw: tftypes.NewValue(tftypes.String, "y")},
+					StateValue: types.StringValue("old"), PlanValue: types.StringValue("new"), ConfigValue: types.StringValue("new"),
+				}, resp)
+				replaces = replaces || resp.RequiresReplace
+			}
+		case rschema.BoolAttribute:
+			for _, m := range attr.PlanModifiers {
+				resp := &planmodifier.BoolResponse{}
+				m.PlanModifyBool(context.Background(), planmodifier.BoolRequest{
+					State: tfsdk.State{Raw: tftypes.NewValue(tftypes.String, "x")}, Plan: tfsdk.Plan{Raw: tftypes.NewValue(tftypes.String, "y")},
+					StateValue: types.BoolValue(false), PlanValue: types.BoolValue(true), ConfigValue: types.BoolValue(true),
+				}, resp)
+				replaces = replaces || resp.RequiresReplace
+			}
+		}
+		wantReplace := name != "spn_key" && name != "azure_access_token"
+		assert.Equal(t, wantReplace, replaces, "azure_subscription.%s", name)
 	}
 }
