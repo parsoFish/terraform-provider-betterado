@@ -1,3 +1,5 @@
+//go:build all || resource_serviceendpoint_snyk || resource_serviceendpoint_sonarcloud
+
 package acceptancetests
 
 import (
