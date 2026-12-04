@@ -589,6 +589,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		taskagent.NewAgentPoolsDataSource,
 		taskagent.NewAgentQueueDataSource,
 		taskagent.NewEnvironmentDataSource,
+		taskagent.NewEnvironmentResourceKubernetesDataSource,
 		taskagent.NewVariableGroupDataSource,
 		repository.NewMaxFileSizeDataSource,
 		repository.NewEnforceConsistentCaseDataSource,

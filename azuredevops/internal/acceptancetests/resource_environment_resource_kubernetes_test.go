@@ -1,8 +1,11 @@
+//go:build (all || resource_environment_resource_kubernetes) && !exclude_resource_environment_resource_kubernetes
+
 package acceptancetests
 
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // TestAccEnvironmentResourceKubernetes_createUpdate verifies the full lifecycle
@@ -38,12 +42,30 @@ func TestAccEnvironmentResourceKubernetes_createUpdate(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "service_endpoint_id"),
 					resource.TestCheckResourceAttr(tfNode, "namespace", "test"),
 					resource.TestCheckResourceAttr(tfNode, "cluster_name", "k8scluster"),
+					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
+					resource.TestCheckResourceAttr(tfNode, "type", "kubernetes"),
+					resource.TestCheckResourceAttrSet(tfNode, "created_by"),
+					resource.TestCheckResourceAttrSet(tfNode, "created_on"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_modified_by"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_modified_on"),
+					resource.TestCheckResourceAttrPair(tfNode, "created_by", "data.betterado_environment_resource_kubernetes.by_name", "created_by"),
+					resource.TestCheckResourceAttrPair(tfNode, "id", "data.betterado_environment_resource_kubernetes.by_name", "resource_id"),
+					resource.TestCheckResourceAttrPair(tfNode, "id", "data.betterado_environment_resource_kubernetes.by_id", "id"),
+					resource.TestCheckResourceAttrPair(tfNode, "service_endpoint_id", "data.betterado_environment_resource_kubernetes.by_id", "service_endpoint_id"),
+					resource.TestCheckResourceAttrPair(tfNode, "namespace", "data.betterado_environment_resource_kubernetes.by_id", "namespace"),
+					resource.TestCheckResourceAttr("data.betterado_environment_resource_kubernetes.by_id", "tags.#", "2"),
 					checkEnvironmentKubernetesExists(tfNode, resourceNameFirst),
 					captureEnvironmentKubernetesEvidence(tfNode),
 				),
+			},
+			{
+				// idempotency: the same configuration plans empty
+				Config:             hclEnvironmentKubernetes(environmentName, serviceEndpointName, resourceNameFirst),
+				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
+				// every attribute forces replacement: the rename recreates the resource
 				Config: hclEnvironmentKubernetes(environmentName, serviceEndpointName, resourceNameSecond),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", resourceNameSecond),
@@ -52,12 +74,57 @@ func TestAccEnvironmentResourceKubernetes_createUpdate(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "service_endpoint_id"),
 					resource.TestCheckResourceAttr(tfNode, "namespace", "test"),
 					resource.TestCheckResourceAttr(tfNode, "cluster_name", "k8scluster"),
+					resource.TestCheckResourceAttr(tfNode, "type", "kubernetes"),
+					resource.TestCheckResourceAttrSet(tfNode, "created_on"),
 					checkEnvironmentKubernetesExists(tfNode, resourceNameSecond),
 				),
-				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: environmentKubernetesImportID(tfNode),
 			},
 		},
 	})
+}
+
+// TestAccEnvironmentResourceKubernetes_invalidArguments verifies the schema validators reject
+// a project_id or service_endpoint_id that is not a UUID and an empty tag.
+func TestAccEnvironmentResourceKubernetes_invalidArguments(t *testing.T) {
+	const validID = "00000000-0000-0000-0000-000000000001"
+	hcl := func(projectID, endpointID, tags string) string {
+		return fmt.Sprintf(`
+resource "betterado_environment_resource_kubernetes" "test" {
+  project_id          = %q
+  environment_id      = 1
+  service_endpoint_id = %q
+  name                = "k8s"
+  namespace           = "test"
+  tags                = %s
+}
+`, projectID, endpointID, tags)
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{Config: hcl("not-a-uuid", validID, `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`project_id must be a UUID`)},
+			{Config: hcl(validID, "not-a-uuid", `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`service_endpoint_id must be a UUID`)},
+			{Config: hcl(validID, validID, `["a", ""]`), PlanOnly: true, ExpectError: regexp.MustCompile(`(?s)string length must be at least 1`)},
+		},
+	})
+}
+
+// environmentKubernetesImportID builds "<project_id>/<environment_id>/<resource_id>".
+func environmentKubernetesImportID(tfNode string) resource.ImportStateIdFunc {
+	return func(s *terraform.State) (string, error) {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return "", fmt.Errorf("did not find %s in the Terraform state", tfNode)
+		}
+		return fmt.Sprintf("%s/%s/%s", res.Primary.Attributes["project_id"], res.Primary.Attributes["environment_id"], res.Primary.ID), nil
+	}
 }
 
 // checkEnvironmentKubernetesExists verifies that the resource:
@@ -121,9 +188,18 @@ func checkEnvironmentKubernetesDestroyed(s *terraform.State) error {
 			return fmt.Errorf("Parse environment_id error, ID:  %v !. Error= %v", environmentIdStr, err)
 		}
 
-		// indicates the environment still exists - this should fail the test
-		if _, err := readEnvironmentKubernetes(clients, projectId, environmentId, id); err == nil {
-			return fmt.Errorf("Resource ID %d should not exist", id)
+		// The service can still return a deleted resource for a few seconds.
+		if err := testutils.EventuallyGone(func() error {
+			_, err := readEnvironmentKubernetes(clients, projectId, environmentId, id)
+			if err == nil {
+				return fmt.Errorf("Resource ID %d should not exist", id)
+			}
+			if !utils.ResponseWasNotFound(err) {
+				return fmt.Errorf("looking up Resource ID %d: %v", id, err)
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -216,6 +292,18 @@ resource "betterado_environment_resource_kubernetes" "test" {
   namespace           = "test"
   cluster_name        = "k8scluster"
   tags                = ["tag1", "tag2"]
+}
+
+data "betterado_environment_resource_kubernetes" "by_name" {
+  project_id     = data.betterado_project.fixture.id
+  environment_id = betterado_environment.test.id
+  name           = betterado_environment_resource_kubernetes.test.name
+}
+
+data "betterado_environment_resource_kubernetes" "by_id" {
+  project_id     = data.betterado_project.fixture.id
+  environment_id = betterado_environment.test.id
+  resource_id    = betterado_environment_resource_kubernetes.test.id
 }
 `, environmentName, serviceEndpointName, k8sName, SharedFixtureProjectName)
 }
