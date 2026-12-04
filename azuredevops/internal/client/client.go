@@ -412,10 +412,10 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 	witColorIconClient := witcoloricon.NewClient(ctx, connection)
 	locationClient := location.NewClient(ctx, connection)
+	reportingChartClient := reportingchart.NewClient(ctx, connection)
 	// tfvc.NewClient would look the resource area up while the provider is
 	// configured; TFVC is a legacy source control type most organisations do not
 	// use, so the lookup is left to the first call.
-	reportingChartClient := reportingchart.NewClient(ctx, connection)
 	tfvcClient := &tfvc.ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 
 	aggregatedClient := &AggregatedClient{
