@@ -137,15 +137,17 @@ resource "betterado_branch_policy_comment_resolution" "test" {
 }
 
 // TestAccBranchPolicyCommentResolution_enterpriseManaged sets is_enterprise_managed
-// to a non-default value and reads it back; the policy is removed by the test.
+// to a non-default value, reads it back, then updates it and reads that back;
+// the policy is removed by the test.
 func TestAccBranchPolicyCommentResolution_enterpriseManaged(t *testing.T) {
 	projectID := SharedFixtureProjectID(t)
 	name := testutils.GenerateResourceName()
 	resourceNode := "betterado_branch_policy_comment_resolution.test"
-	config := hclCommentResolutionTemplate(projectID, name) + fmt.Sprintf(`
+	hcl := func(managed bool) string {
+		return hclCommentResolutionTemplate(projectID, name) + fmt.Sprintf(`
 resource "betterado_branch_policy_comment_resolution" "test" {
   project_id            = %q
-  is_enterprise_managed = true
+  is_enterprise_managed = %t
   settings {
     scope {
       repository_id  = betterado_git_repository.test.id
@@ -153,7 +155,10 @@ resource "betterado_branch_policy_comment_resolution" "test" {
       match_type     = "Exact"
     }
   }
-}`, projectID)
+}`, projectID, managed)
+	}
+	config := hcl(true)
+	updated := hcl(false)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -165,6 +170,17 @@ resource "betterado_branch_policy_comment_resolution" "test" {
 				Check:  resource.TestCheckResourceAttr(resourceNode, "is_enterprise_managed", "true"),
 			}, {
 				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			}, {
+				// Update: the changed value is sent and read back.
+				Config: updated,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(resourceNode, "is_enterprise_managed", "false"),
+					resource.TestCheckResourceAttr(resourceNode, "revision", "2"),
+				),
+			}, {
+				Config:             updated,
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			}, {

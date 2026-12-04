@@ -308,6 +308,44 @@ func TestUnitCommentResolution_Update_StateComesFromTheWriteResponse(t *testing.
 	assert.Equal(t, "406", got.ID.ValueString())
 }
 
+func TestUnitCommentResolution_Update_SendsAChangedIsEnterpriseManaged(t *testing.T) {
+	h := newCommentResolutionHarness(t)
+	written := commentResolutionAPIConfig(408, 2)
+	written.IsEnterpriseManaged = converter.Bool(false)
+
+	var sent *policy.PolicyConfiguration
+	h.mock.EXPECT().UpdatePolicyConfiguration(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, a policy.UpdatePolicyConfigurationArgs) (*policy.PolicyConfiguration, error) {
+			sent = a.Configuration
+			return written, nil
+		},
+	)
+
+	prior := commentResolutionPlanModel(t)
+	prior.ID = types.StringValue("408")
+	prior.Revision = types.Int64Value(1)
+	prior.CreatedBy = types.StringValue("Test Creator")
+	prior.CreatedDate = types.StringValue("2026-12-04T09:26:02.3743149Z")
+	prior.IsEnterpriseManaged = types.BoolValue(true)
+
+	plan := prior
+	plan.ID = types.StringUnknown()
+	plan.Revision = types.Int64Unknown()
+	plan.IsEnterpriseManaged = types.BoolValue(false)
+
+	resp := &resource.UpdateResponse{State: tfsdk.State{Schema: h.schema.Schema}}
+	h.r.Update(context.Background(), resource.UpdateRequest{Plan: h.plan(t, plan), State: h.state(t, prior)}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	require.NotNil(t, sent.IsEnterpriseManaged, "a changed is_enterprise_managed is sent")
+	assert.False(t, *sent.IsEnterpriseManaged)
+
+	var got commentResolutionModel
+	require.False(t, resp.State.Get(context.Background(), &got).HasError())
+	assert.False(t, got.IsEnterpriseManaged.ValueBool())
+	assert.Equal(t, int64(2), got.Revision.ValueInt64())
+}
+
 func TestUnitCommentResolution_Update_RejectsAnUnparsableID(t *testing.T) {
 	h := newCommentResolutionHarness(t)
 	prior := commentResolutionPlanModel(t)
