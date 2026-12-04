@@ -9,9 +9,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
@@ -170,51 +172,60 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 			},
 		},
 		Blocks: map[string]schema.Block{
-			"azure_subscription": schema.SetNestedBlock{
-				Description: "AzureSubscription-type of configuration.",
+			"azure_subscription": schema.ListNestedBlock{
+				Description: "AzureSubscription-type of configuration. The service cannot update any of these values on an existing endpoint, so changing one replaces the service connection.",
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"azure_environment": schema.StringAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     stringdefault.StaticString("AzureCloud"),
-							Description: "Type of azure cloud.",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Optional:      true,
+							Computed:      true,
+							Default:       stringdefault.StaticString("AzureCloud"),
+							Description:   "Type of azure cloud.",
 						},
 						"cluster_name": schema.StringAttribute{
-							Required:    true,
-							Description: "Name of AKS resource.",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Required:      true,
+							Description:   "Name of AKS resource.",
 						},
 						"subscription_id": schema.StringAttribute{
-							Required:    true,
-							Description: "ID of azure subscription.",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Required:      true,
+							Description:   "ID of azure subscription.",
 						},
 						"subscription_name": schema.StringAttribute{
-							Required:    true,
-							Description: "Name of azure subscription.",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Required:      true,
+							Description:   "Name of azure subscription.",
 						},
 						"tenant_id": schema.StringAttribute{
-							Required:    true,
-							Description: "ID of AAD tenant.",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Required:      true,
+							Description:   "ID of AAD tenant.",
 						},
 						"resourcegroup_id": schema.StringAttribute{
-							Required:    true,
-							Description: "ID of resource group.",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Required:      true,
+							Description:   "ID of resource group.",
 						},
 						"namespace": schema.StringAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     stringdefault.StaticString("default"),
-							Description: "Accessed namespace.",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Optional:      true,
+							Computed:      true,
+							Default:       stringdefault.StaticString("default"),
+							Description:   "Accessed namespace.",
 						},
 						"cluster_admin": schema.BoolAttribute{
-							Optional:    true,
-							Computed:    true,
-							Default:     booldefault.StaticBool(false),
-							Description: "Enable Cluster Admin.",
+							PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+							Optional:      true,
+							Computed:      true,
+							Default:       booldefault.StaticBool(false),
+							Description:   "Enable Cluster Admin.",
 						},
 						"spn_id": schema.StringAttribute{
-							Optional:    true,
-							Description: "Client ID of the service principal the endpoint uses to reach the cluster.",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Optional:      true,
+							Description:   "Client ID of the service principal the endpoint uses to reach the cluster.",
 						},
 						"spn_key": schema.StringAttribute{
 							Optional:    true,
@@ -222,8 +233,9 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 							Description: "Secret of the service principal. Never returned by the API.",
 						},
 						"spn_creation_method": schema.StringAttribute{
-							Optional:    true,
-							Description: "How the service principal was created (the catalogue's spnCreationMethod, for example Manual).",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Optional:      true,
+							Description:   "How the service principal was created (the catalogue's spnCreationMethod, for example Manual).",
 						},
 						"azure_access_token": schema.StringAttribute{
 							Optional:    true,
@@ -231,20 +243,24 @@ func (r *ServiceEndpointKubernetesResource) Schema(_ context.Context, _ resource
 							Description: "Azure access token used by the on-behalf-of flow. Never returned by the API.",
 						},
 						"azure_access_token_fetching_method": schema.StringAttribute{
-							Optional:    true,
-							Description: "How the Azure access token is fetched (the catalogue's accessTokenFetchingMethod).",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Optional:      true,
+							Description:   "How the Azure access token is fetched (the catalogue's accessTokenFetchingMethod).",
 						},
 						"create_namespace": schema.BoolAttribute{
-							Optional:    true,
-							Description: "Ask the server to create the namespace on save (the catalogue's operation.createNamespace).",
+							PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+							Optional:      true,
+							Description:   "Ask the server to create the namespace on save (the catalogue's operation.createNamespace).",
 						},
 						"create_or_reuse_namespace": schema.BoolAttribute{
-							Optional:    true,
-							Description: "Ask the server to create the namespace on save when it does not exist (the catalogue's operation.createOrReuseNamespace).",
+							PlanModifiers: []planmodifier.Bool{boolplanmodifier.RequiresReplace()},
+							Optional:      true,
+							Description:   "Ask the server to create the namespace on save when it does not exist (the catalogue's operation.createOrReuseNamespace).",
 						},
 						"operation_type": schema.StringAttribute{
-							Optional:    true,
-							Description: "The operation the server performs in the endpoint job (the catalogue's operation.type).",
+							PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+							Optional:      true,
+							Description:   "The operation the server performs in the endpoint job (the catalogue's operation.type).",
 						},
 					},
 				},

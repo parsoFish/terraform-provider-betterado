@@ -41,7 +41,7 @@ func (seKubernetesAuthBlockValidator) ValidateResource(ctx context.Context, req 
 		count    func(context.Context, resource.ValidateConfigRequest) (int, bool, error)
 	}{
 		{seKubernetesAuthAzureSubscription, "azure_subscription", func(ctx context.Context, r resource.ValidateConfigRequest) (int, bool, error) {
-			var v types.Set
+			var v types.List
 			if d := r.Config.GetAttribute(ctx, path.Root("azure_subscription"), &v); d.HasError() {
 				return 0, false, fmt.Errorf("%v", d)
 			}

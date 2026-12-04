@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -23,14 +24,16 @@ const (
 
 // TestAccServiceEndpointKubernetes_azureSubscription needs no cluster: the
 // service stores an endpoint with a manual service principal without calling
-// Azure. It covers the service principal and namespace flags, an update, the
-// data source and import.
+// Azure. It covers the service principal and namespace values, an in-place
+// update of the name and description, a replacement when a value the service
+// cannot update changes, the data source and import.
 func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	updatedName := name + "-upd"
 
 	first := hclSvcEpKubernetesAzure(name, "first description", "test-ns", true, "00000000-0000-0000-0000-00000000000a")
-	second := hclSvcEpKubernetesAzure(updatedName, "second description", "test-ns", true, "00000000-0000-0000-0000-00000000000b") + hclSvcEpKubernetesDataSources()
+	second := hclSvcEpKubernetesAzure(updatedName, "second description", "test-ns", true, "00000000-0000-0000-0000-00000000000a") + hclSvcEpKubernetesDataSources()
+	third := hclSvcEpKubernetesAzure(updatedName, "second description", "other-ns", false, "00000000-0000-0000-0000-00000000000b") + hclSvcEpKubernetesDataSources()
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
@@ -67,23 +70,43 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 			{Config: first, PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
 				Config: second,
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(svcEpKubernetesNode, plancheck.ResourceActionUpdate),
+				}},
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", updatedName),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "description", "second description"),
-					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000b"),
 					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
-						"param:spnId": "00000000-0000-0000-0000-00000000000b",
+						"param:spnId": "00000000-0000-0000-0000-00000000000a",
 					}),
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByID, "service_endpoint_id", svcEpKubernetesNode, "id"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization_type", "AzureSubscription"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "apiserver_url", "https://aks.example.com"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.namespace", "test-ns"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.cluster_name", "example-cluster"),
-					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000b"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000a"),
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByNm, "service_endpoint_id", svcEpKubernetesNode, "id"),
 				),
 			},
 			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: third,
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(svcEpKubernetesNode, plancheck.ResourceActionDestroyBeforeCreate),
+				}},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.namespace", "other-ns"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.cluster_admin", "false"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000b"),
+					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
+						"data:namespace":    "other-ns",
+						"data:clusterAdmin": "false",
+						"param:spnId":       "00000000-0000-0000-0000-00000000000b",
+					}),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.namespace", "other-ns"),
+				),
+			},
+			{Config: third, PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
 				ResourceName:            svcEpKubernetesNode,
 				ImportState:             true,
