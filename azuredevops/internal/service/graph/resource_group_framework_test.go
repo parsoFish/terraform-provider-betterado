@@ -106,7 +106,15 @@ const testProjectUUID = "22222222-2222-2222-2222-222222222222"
 
 // expectRead stubs every call readGroupIntoModel makes.
 func expectRead(mock *azdosdkmocks.MockGraphClient, grp *graph.GraphGroup, members, parents []string) {
-	mock.EXPECT().GetGroup(gomock.Any(), graph.GetGroupArgs{GroupDescriptor: converter.String(testGroupDescriptor)}).Return(grp, nil).AnyTimes()
+	expectReadFunc(mock, func() *graph.GraphGroup { return grp }, members, parents)
+}
+
+// expectReadFunc is expectRead with the group chosen per call, so a test can
+// serve a stale read and then a fresh one.
+func expectReadFunc(mock *azdosdkmocks.MockGraphClient, grp func() *graph.GraphGroup, members, parents []string) {
+	mock.EXPECT().GetGroup(gomock.Any(), graph.GetGroupArgs{GroupDescriptor: converter.String(testGroupDescriptor)}).DoAndReturn(
+		func(context.Context, graph.GetGroupArgs) (*graph.GraphGroup, error) { return grp(), nil },
+	).AnyTimes()
 	mock.EXPECT().GetStorageKey(gomock.Any(), gomock.Any()).Return(&graph.GraphStorageKeyResult{Value: &testStorageKey}, nil).AnyTimes()
 	mock.EXPECT().ListMemberships(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args graph.ListMembershipsArgs) (*[]graph.GraphMembership, error) {

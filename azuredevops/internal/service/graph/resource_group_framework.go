@@ -350,9 +350,14 @@ func (r *GroupResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 
 	// Read back the group and set state.
-	newState, stateDiags := r.readConverged(*grp.Descriptor, plan, false)
+	newState, stateDiags := r.readConverged(ctx, *grp.Descriptor, plan, false)
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
+		// The group exists: keep it in state (tainted) so a failed convergence does
+		// not orphan it. A failed read returns an empty model and sets nothing.
+		if !newState.Descriptor.IsNull() {
+			resp.Diagnostics.Append(resp.State.Set(ctx, newState)...)
+		}
 		return
 	}
 
@@ -458,7 +463,7 @@ func (r *GroupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 
 	// Read back and set state.
-	newState, stateDiags := r.readConverged(descriptor, plan, plan.Description.IsNull() && !state.Description.IsNull())
+	newState, stateDiags := r.readConverged(ctx, descriptor, plan, plan.Description.IsNull() && !state.Description.IsNull())
 	resp.Diagnostics.Append(stateDiags...)
 	if resp.Diagnostics.HasError() {
 		return
