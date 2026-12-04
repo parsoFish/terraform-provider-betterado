@@ -85,7 +85,7 @@ type filePathPatternTestHarness struct {
 	schema schema.Schema
 }
 
-func newAuthorEmailTestHarness(t *testing.T) filePathPatternTestHarness {
+func newFilePathPatternTestHarness(t *testing.T) filePathPatternTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return filePathPatternTestHarness{
@@ -103,7 +103,7 @@ func (h filePathPatternTestHarness) state(t *testing.T, m filePathPatternsModel)
 }
 
 func TestUnitFilePathPatterns_Create_BuildsStateFromTheWriteResponse(t *testing.T) {
-	h := newAuthorEmailTestHarness(t)
+	h := newFilePathPatternTestHarness(t)
 	var sent *policy.PolicyConfiguration
 	h.mock.EXPECT().CreatePolicyConfiguration(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, a policy.CreatePolicyConfigurationArgs) (*policy.PolicyConfiguration, error) {
@@ -134,7 +134,7 @@ func TestUnitFilePathPatterns_Create_BuildsStateFromTheWriteResponse(t *testing.
 }
 
 func TestUnitFilePathPatterns_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
-	h := newAuthorEmailTestHarness(t)
+	h := newFilePathPatternTestHarness(t)
 	written := filePathPatternTestAPI(41, 2, "/secrets/*")
 	// The service stamps createdDate with the time of the write, not of creation.
 	written.CreatedDate = &azuredevops.Time{Time: time.Date(2026, 12, 4, 9, 45, 0, 0, time.UTC)}
@@ -173,7 +173,7 @@ func TestUnitFilePathPatterns_Read_NotFoundRemovesAndOtherErrorsSurface(t *testi
 	prior := filePathPatternTestModel("*.exe")
 	prior.ID = types.StringValue("41")
 	t.Run("404 removes the resource", func(t *testing.T) {
-		h := newAuthorEmailTestHarness(t)
+		h := newFilePathPatternTestHarness(t)
 		code := 404
 		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
 		resp := &resource.ReadResponse{State: h.state(t, prior)}
@@ -182,7 +182,7 @@ func TestUnitFilePathPatterns_Read_NotFoundRemovesAndOtherErrorsSurface(t *testi
 		assert.True(t, resp.State.Raw.IsNull())
 	})
 	t.Run("a 500 is a diagnostic and keeps the state", func(t *testing.T) {
-		h := newAuthorEmailTestHarness(t)
+		h := newFilePathPatternTestHarness(t)
 		code := 500
 		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &code})
 		resp := &resource.ReadResponse{State: h.state(t, prior)}
