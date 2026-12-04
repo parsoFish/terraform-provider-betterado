@@ -17,8 +17,10 @@ import (
 
 // notifDiagAccConfig renders a subscription (the standing fixture project, the
 // user resolved by resolveNotificationSubscriberDirect) and the diagnostics
-// resource on it. The three flags are the values set on the diagnostics.
-func notifDiagAccConfig(email, subscriberID string, results, delivery, evaluation bool) string {
+// resource on it. The two flags are the values set on the diagnostics. Delivery
+// results are left unset: the service rejects that switch on a subscription that
+// is not a Service Hooks subscription, even when it is false.
+func notifDiagAccConfig(email, subscriberID string, delivery, evaluation bool) string {
 	return fmt.Sprintf(`
 data "betterado_project" "test" {
   name = %[1]q
@@ -34,16 +36,15 @@ resource "betterado_notification_subscription" "test" {
 
 resource "betterado_notification_subscription_diagnostics" "test" {
   subscription_id            = betterado_notification_subscription.test.id
-  delivery_results_enabled   = %[4]t
-  delivery_tracing_enabled   = %[5]t
-  evaluation_tracing_enabled = %[6]t
+  delivery_tracing_enabled   = %[4]t
+  evaluation_tracing_enabled = %[5]t
 }
-`, SharedFixtureProjectName, subscriberID, email, results, delivery, evaluation)
+`, SharedFixtureProjectName, subscriberID, email, delivery, evaluation)
 }
 
 // checkNotifDiagLive reads the diagnostics straight from the API and asserts the
 // three switches, and (once per run) captures the response as live evidence.
-func checkNotifDiagLive(tfNode string, results, delivery, evaluation bool) resource.TestCheckFunc {
+func checkNotifDiagLive(tfNode string, delivery, evaluation bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
 		if !ok {
@@ -58,8 +59,8 @@ func checkNotifDiagLive(tfNode string, results, delivery, evaluation bool) resou
 		if err != nil {
 			return fmt.Errorf("reading diagnostics of subscription %s: %w", subID, err)
 		}
-		want := map[string]bool{"delivery_results": results, "delivery_tracing": delivery, "evaluation_tracing": evaluation}
-		got := map[string]*notificationapi.SubscriptionTracing{"delivery_results": d.DeliveryResults, "delivery_tracing": d.DeliveryTracing, "evaluation_tracing": d.EvaluationTracing}
+		want := map[string]bool{"delivery_tracing": delivery, "evaluation_tracing": evaluation}
+		got := map[string]*notificationapi.SubscriptionTracing{"delivery_tracing": d.DeliveryTracing, "evaluation_tracing": d.EvaluationTracing}
 		for k, w := range want {
 			if got[k] == nil || got[k].Enabled == nil || *got[k].Enabled != w {
 				return fmt.Errorf("API %s.enabled: want %t, got %+v", k, w, got[k])
@@ -106,8 +107,8 @@ func checkNotifDiagDestroyed(s *terraform.State) error {
 }
 
 // TestAccNotificationSubscriptionDiagnostics_basic sets non-default tracing
-// switches, asserts them by API read-back, checks idempotency, updates two of
-// them, and imports the settings by subscription id.
+// switches, asserts them by API read-back, checks idempotency, flips the
+// evaluation switch off, and imports the settings by subscription id.
 func TestAccNotificationSubscriptionDiagnostics_basic(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live acceptance test")
@@ -121,32 +122,29 @@ func TestAccNotificationSubscriptionDiagnostics_basic(t *testing.T) {
 		CheckDestroy:             checkNotifDiagDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: notifDiagAccConfig(email, subscriberID, true, true, true),
+				Config: notifDiagAccConfig(email, subscriberID, true, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(tfNode, "id", "betterado_notification_subscription.test", "id"),
 					resource.TestCheckResourceAttrPair(tfNode, "subscription_id", "betterado_notification_subscription.test", "id"),
-					resource.TestCheckResourceAttr(tfNode, "delivery_results_enabled", "true"),
 					resource.TestCheckResourceAttr(tfNode, "delivery_tracing_enabled", "true"),
 					resource.TestCheckResourceAttr(tfNode, "evaluation_tracing_enabled", "true"),
-					resource.TestCheckResourceAttrSet(tfNode, "delivery_results_max_traced_entries"),
 					resource.TestCheckResourceAttrSet(tfNode, "delivery_tracing_max_traced_entries"),
 					resource.TestCheckResourceAttrSet(tfNode, "evaluation_tracing_max_traced_entries"),
 					resource.TestCheckResourceAttrSet(tfNode, "delivery_tracing_traced_entries"),
-					checkNotifDiagLive(tfNode, true, true, true),
+					checkNotifDiagLive(tfNode, true, true),
 				),
 			},
 			{
-				Config:             notifDiagAccConfig(email, subscriberID, true, true, true),
+				Config:             notifDiagAccConfig(email, subscriberID, true, true),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: notifDiagAccConfig(email, subscriberID, false, true, false),
+				Config: notifDiagAccConfig(email, subscriberID, true, false),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(tfNode, "delivery_results_enabled", "false"),
 					resource.TestCheckResourceAttr(tfNode, "delivery_tracing_enabled", "true"),
 					resource.TestCheckResourceAttr(tfNode, "evaluation_tracing_enabled", "false"),
-					checkNotifDiagLive(tfNode, false, true, false),
+					checkNotifDiagLive(tfNode, true, false),
 				),
 			},
 			{

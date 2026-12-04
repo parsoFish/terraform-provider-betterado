@@ -122,17 +122,49 @@ func TestNotificationSubscriptionDiagnostics_SchemaValid(t *testing.T) {
 
 func TestNotificationSubscriptionDiagnostics_ExpandOnlyConfiguredSwitches(t *testing.T) {
 	m := notifDiagTestUnsetModel()
-	assert.Nil(t, notifDiagExpandUpdate(&m), "no switch configured: nothing to send")
+	assert.Nil(t, notifDiagExpandUpdate(&m, nil), "no switch configured: nothing to send")
 
 	m.DeliveryTracingEnabled = types.BoolValue(true)
 	m.EvaluationTracingEnabled = types.BoolValue(false)
-	p := notifDiagExpandUpdate(&m)
+	p := notifDiagExpandUpdate(&m, nil)
 	require.NotNil(t, p)
 	assert.Nil(t, p.DeliveryResults, "an unset switch is not sent")
 	require.NotNil(t, p.DeliveryTracing)
 	assert.True(t, *p.DeliveryTracing.Enabled)
 	require.NotNil(t, p.EvaluationTracing)
 	assert.False(t, *p.EvaluationTracing.Enabled, "an explicit false is sent")
+}
+
+// The service rejects a switch the subscription does not support even when it is
+// false, so an update re-sends only what changed.
+func TestNotificationSubscriptionDiagnostics_ExpandOmitsUnchangedSwitches(t *testing.T) {
+	prior := notifDiagTestUnsetModel()
+	notifDiagFlatten(notifDiagTestSubID, nil, &prior) // all three known and false
+
+	plan := prior
+	plan.DeliveryTracingEnabled = types.BoolValue(true)
+	p := notifDiagExpandUpdate(&plan, &prior)
+	require.NotNil(t, p)
+	assert.Nil(t, p.DeliveryResults, "unchanged false must not be re-sent")
+	assert.Nil(t, p.EvaluationTracing)
+	require.NotNil(t, p.DeliveryTracing)
+	assert.True(t, *p.DeliveryTracing.Enabled)
+
+	assert.Nil(t, notifDiagExpandUpdate(&prior, &prior), "nothing changed: nothing to send")
+}
+
+func TestNotificationSubscriptionDiagnostics_DisableEnabledSendsOnlyActiveBlocks(t *testing.T) {
+	m := notifDiagTestUnsetModel()
+	notifDiagFlatten(notifDiagTestSubID, nil, &m)
+	assert.Nil(t, notifDiagDisableEnabled(&m), "everything off: nothing to send")
+
+	m.EvaluationTracingEnabled = types.BoolValue(true)
+	p := notifDiagDisableEnabled(&m)
+	require.NotNil(t, p)
+	assert.Nil(t, p.DeliveryResults)
+	assert.Nil(t, p.DeliveryTracing)
+	require.NotNil(t, p.EvaluationTracing)
+	assert.False(t, *p.EvaluationTracing.Enabled)
 }
 
 func TestNotificationSubscriptionDiagnostics_FlattenAllFields(t *testing.T) {
@@ -292,19 +324,24 @@ func TestNotificationSubscriptionDiagnostics_ReadOtherErrorIsReturned(t *testing
 	assert.False(t, resp.State.Raw.IsNull(), "a server error must not drop the resource from state")
 }
 
-func TestNotificationSubscriptionDiagnostics_DeleteSwitchesEverythingOff(t *testing.T) {
-	r, mock := notifDiagTestResource(t)
+func notifDiagTestEnabledState() notifDiagModel {
 	m := notifDiagTestUnsetModel()
 	notifDiagFlatten(notifDiagTestSubID, nil, &m)
-	st := notifDiagTestState(t, r, m)
+	m.DeliveryTracingEnabled = types.BoolValue(true)
+	return m
+}
+
+func TestNotificationSubscriptionDiagnostics_DeleteSwitchesActiveBlocksOff(t *testing.T) {
+	r, mock := notifDiagTestResource(t)
+	st := notifDiagTestState(t, r, notifDiagTestEnabledState())
 
 	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, a notificationapi.UpdateSubscriptionDiagnosticsArgs) (*notificationapi.SubscriptionDiagnostics, error) {
 			assert.Equal(t, notifDiagTestSubID, *a.SubscriptionId)
-			for _, p := range []*notificationapi.UpdateSubscripitonTracingParameters{a.UpdateParameters.DeliveryResults, a.UpdateParameters.DeliveryTracing, a.UpdateParameters.EvaluationTracing} {
-				require.NotNil(t, p)
-				assert.False(t, *p.Enabled)
-			}
+			assert.Nil(t, a.UpdateParameters.DeliveryResults)
+			assert.Nil(t, a.UpdateParameters.EvaluationTracing)
+			require.NotNil(t, a.UpdateParameters.DeliveryTracing)
+			assert.False(t, *a.UpdateParameters.DeliveryTracing.Enabled)
 			return &notificationapi.SubscriptionDiagnostics{}, nil
 		},
 	)
@@ -313,19 +350,26 @@ func TestNotificationSubscriptionDiagnostics_DeleteSwitchesEverythingOff(t *test
 	assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
-func TestNotificationSubscriptionDiagnostics_DeleteToleratesGoneSubscriptionButNotOtherErrors(t *testing.T) {
+func TestNotificationSubscriptionDiagnostics_DeleteWithNothingActiveCallsNothing(t *testing.T) {
+	r, _ := notifDiagTestResource(t) // the mock has no expectations: any call fails the test
 	m := notifDiagTestUnsetModel()
 	notifDiagFlatten(notifDiagTestSubID, nil, &m)
-
-	r, mock := notifDiagTestResource(t)
 	st := notifDiagTestState(t, r, m)
+	resp := resource.DeleteResponse{State: st}
+	r.Delete(context.Background(), resource.DeleteRequest{State: st}, &resp)
+	assert.False(t, resp.Diagnostics.HasError())
+}
+
+func TestNotificationSubscriptionDiagnostics_DeleteToleratesGoneSubscriptionButNotOtherErrors(t *testing.T) {
+	r, mock := notifDiagTestResource(t)
+	st := notifDiagTestState(t, r, notifDiagTestEnabledState())
 	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: notifDiagTestIntPtr(http.StatusNotFound)})
 	resp := resource.DeleteResponse{State: st}
 	r.Delete(context.Background(), resource.DeleteRequest{State: st}, &resp)
 	assert.False(t, resp.Diagnostics.HasError())
 
 	r2, mock2 := notifDiagTestResource(t)
-	st2 := notifDiagTestState(t, r2, m)
+	st2 := notifDiagTestState(t, r2, notifDiagTestEnabledState())
 	mock2.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(nil, errors.New("denied"))
 	resp2 := resource.DeleteResponse{State: st2}
 	r2.Delete(context.Background(), resource.DeleteRequest{State: st2}, &resp2)

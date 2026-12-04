@@ -96,7 +96,7 @@ func (r *notificationSubscriptionDiagnosticsResource) Schema(_ context.Context, 
 	resp.Schema = schema.Schema{
 		Description: "Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. " +
 			"The settings exist for as long as the subscription does: creating this resource adopts them, " +
-			"and destroying it switches all three tracing blocks off.",
+			"and destroying it switches off the tracing blocks that are on. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave `delivery_results_enabled` unset there.",
 		Attributes: attrs,
 	}
 }
@@ -115,11 +115,12 @@ func (r *notificationSubscriptionDiagnosticsResource) Configure(_ context.Contex
 
 // apply writes the planned switches and returns the service's own answer to the
 // write, so state is never built from a read issued straight after it (the
-// service is eventually consistent). With no switch configured nothing is
-// written and the current settings are read instead.
-func (r *notificationSubscriptionDiagnosticsResource) apply(ctx context.Context, m *notifDiagModel) error {
+// service is eventually consistent). prior is the state before an update (nil on
+// create); a switch equal to it is not re-sent. With nothing to write, the
+// current settings are read instead.
+func (r *notificationSubscriptionDiagnosticsResource) apply(ctx context.Context, m, prior *notifDiagModel) error {
 	id := m.SubscriptionID.ValueString()
-	params := notifDiagExpandUpdate(m)
+	params := notifDiagExpandUpdate(m, prior)
 	var (
 		diag *notificationapi.SubscriptionDiagnostics
 		err  error
@@ -145,7 +146,7 @@ func (r *notificationSubscriptionDiagnosticsResource) Create(ctx context.Context
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.apply(ctx, &m); err != nil {
+	if err := r.apply(ctx, &m, nil); err != nil {
 		resp.Diagnostics.AddError("Error creating notification subscription diagnostics", err.Error())
 		return
 	}
@@ -178,25 +179,34 @@ func (r *notificationSubscriptionDiagnosticsResource) Update(ctx context.Context
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.apply(ctx, &m); err != nil {
+	var prior notifDiagModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.apply(ctx, &m, &prior); err != nil {
 		resp.Diagnostics.AddError("Error updating notification subscription diagnostics", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
-// Delete switches every tracing block off. A subscription that is already gone
-// is not an error.
+// Delete switches off the tracing blocks that are on. A subscription that is
+// already gone is not an error.
 func (r *notificationSubscriptionDiagnosticsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var m notifDiagModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &m)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	params := notifDiagDisableEnabled(&m)
+	if params == nil {
+		return
+	}
 	id := m.SubscriptionID.ValueString()
 	_, err := r.client.NotificationClient.UpdateSubscriptionDiagnostics(ctx, notificationapi.UpdateSubscriptionDiagnosticsArgs{
 		SubscriptionId:   &id,
-		UpdateParameters: notifDiagDisableAll(),
+		UpdateParameters: params,
 	})
 	if err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Error disabling notification subscription diagnostics", err.Error())

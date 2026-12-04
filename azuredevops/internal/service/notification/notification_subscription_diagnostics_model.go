@@ -103,22 +103,33 @@ func notifDiagFlatten(subscriptionID string, d *notificationapi.SubscriptionDiag
 }
 
 // notifDiagTracingParams builds the update parameters for one switch, or nil
-// when the plan leaves it unset (null or unknown): an unset switch is not sent.
-func notifDiagTracingParams(enabled types.Bool) *notificationapi.UpdateSubscripitonTracingParameters {
-	if enabled.IsNull() || enabled.IsUnknown() {
+// when it has nothing to send: the plan leaves it unset (null or unknown), or
+// it equals the prior value. Not re-sending an unchanged switch matters because
+// the service rejects a switch the subscription does not support (delivery
+// results exist only for Service Hooks subscriptions), even when it is false.
+func notifDiagTracingParams(plan, prior types.Bool) *notificationapi.UpdateSubscripitonTracingParameters {
+	if plan.IsNull() || plan.IsUnknown() {
 		return nil
 	}
-	v := enabled.ValueBool()
+	if !prior.IsNull() && !prior.IsUnknown() && prior.ValueBool() == plan.ValueBool() {
+		return nil
+	}
+	v := plan.ValueBool()
 	return &notificationapi.UpdateSubscripitonTracingParameters{Enabled: &v}
 }
 
-// notifDiagExpandUpdate converts the planned switches to API update parameters.
-// It returns nil when no switch is set.
-func notifDiagExpandUpdate(m *notifDiagModel) *notificationapi.UpdateSubscripitonDiagnosticsParameters {
+// notifDiagExpandUpdate converts the planned switches to API update parameters,
+// leaving out the ones that equal prior (pass nil on create). It returns nil
+// when there is nothing to send.
+func notifDiagExpandUpdate(plan, prior *notifDiagModel) *notificationapi.UpdateSubscripitonDiagnosticsParameters {
+	var pr, pd, pe types.Bool = types.BoolNull(), types.BoolNull(), types.BoolNull()
+	if prior != nil {
+		pr, pd, pe = prior.DeliveryResultsEnabled, prior.DeliveryTracingEnabled, prior.EvaluationTracingEnabled
+	}
 	p := &notificationapi.UpdateSubscripitonDiagnosticsParameters{
-		DeliveryResults:   notifDiagTracingParams(m.DeliveryResultsEnabled),
-		DeliveryTracing:   notifDiagTracingParams(m.DeliveryTracingEnabled),
-		EvaluationTracing: notifDiagTracingParams(m.EvaluationTracingEnabled),
+		DeliveryResults:   notifDiagTracingParams(plan.DeliveryResultsEnabled, pr),
+		DeliveryTracing:   notifDiagTracingParams(plan.DeliveryTracingEnabled, pd),
+		EvaluationTracing: notifDiagTracingParams(plan.EvaluationTracingEnabled, pe),
 	}
 	if p.DeliveryResults == nil && p.DeliveryTracing == nil && p.EvaluationTracing == nil {
 		return nil
@@ -126,14 +137,27 @@ func notifDiagExpandUpdate(m *notifDiagModel) *notificationapi.UpdateSubscripito
 	return p
 }
 
-// notifDiagDisableAll is the update parameter set that switches every tracing
-// block off. It is what destroy sends: the diagnostics object lives and dies
-// with its subscription, so removing the resource restores the off default.
-func notifDiagDisableAll() *notificationapi.UpdateSubscripitonDiagnosticsParameters {
-	off := false
-	return &notificationapi.UpdateSubscripitonDiagnosticsParameters{
-		DeliveryResults:   &notificationapi.UpdateSubscripitonTracingParameters{Enabled: &off},
-		DeliveryTracing:   &notificationapi.UpdateSubscripitonTracingParameters{Enabled: &off},
-		EvaluationTracing: &notificationapi.UpdateSubscripitonTracingParameters{Enabled: &off},
+// notifDiagDisableEnabled is the update parameter set that switches off every
+// tracing block the state holds as enabled. It is what destroy sends: the
+// diagnostics live and die with their subscription, so removing the resource
+// restores the off default. Blocks already off are not sent (the service
+// rejects a block the subscription does not support). It returns nil when
+// nothing is enabled.
+func notifDiagDisableEnabled(m *notifDiagModel) *notificationapi.UpdateSubscripitonDiagnosticsParameters {
+	off := func(enabled types.Bool) *notificationapi.UpdateSubscripitonTracingParameters {
+		if !enabled.ValueBool() {
+			return nil
+		}
+		v := false
+		return &notificationapi.UpdateSubscripitonTracingParameters{Enabled: &v}
 	}
+	p := &notificationapi.UpdateSubscripitonDiagnosticsParameters{
+		DeliveryResults:   off(m.DeliveryResultsEnabled),
+		DeliveryTracing:   off(m.DeliveryTracingEnabled),
+		EvaluationTracing: off(m.EvaluationTracingEnabled),
+	}
+	if p.DeliveryResults == nil && p.DeliveryTracing == nil && p.EvaluationTracing == nil {
+		return nil
+	}
+	return p
 }

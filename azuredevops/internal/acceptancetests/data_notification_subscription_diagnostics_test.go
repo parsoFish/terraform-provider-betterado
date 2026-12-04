@@ -18,7 +18,7 @@ func TestAccNotificationSubscriptionDiagnostics_dataSource(t *testing.T) {
 		t.Skip("TF_ACC not set; skipping live acceptance test")
 	}
 	email, subscriberID := resolveNotificationSubscriberDirect(t)
-	cfg := notifDiagAccConfig(email, subscriberID, false, true, true) + `
+	cfg := notifDiagAccConfig(email, subscriberID, true, true) + `
 data "betterado_notification_subscription_diagnostics" "test" {
   subscription_id = betterado_notification_subscription_diagnostics.test.subscription_id
 }
@@ -35,7 +35,6 @@ data "betterado_notification_subscription_diagnostics" "test" {
 				Config: cfg,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(ds, "id", res, "id"),
-					resource.TestCheckResourceAttr(ds, "delivery_results_enabled", "false"),
 					resource.TestCheckResourceAttr(ds, "delivery_tracing_enabled", "true"),
 					resource.TestCheckResourceAttr(ds, "evaluation_tracing_enabled", "true"),
 					resource.TestCheckResourceAttrSet(ds, "delivery_tracing_max_traced_entries"),
