@@ -39,10 +39,12 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
@@ -111,6 +113,8 @@ type AggregatedClient struct {
 	TaggingClient                 tagging.Client
 	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
+	CargoClient                   cargo.Client
+	PackageUpstreamingClient      packageupstreaming.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -324,6 +328,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	serviceHooksClient := servicehooks.NewClient(ctx, connection)
 
 	securityRolesClient := securityroles.NewClient(ctx, connection)
+	cargoClient := cargo.NewClient(connection)
+	packageUpstreamingClient := packageupstreaming.NewClient(connection, cargoClient)
 
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
@@ -379,6 +385,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TaggingClient:                 taggingClient,
 		PackagePromotionClient:        packagePromotionClient,
 		WitProcessFieldClient:         witProcessFieldClient,
+		CargoClient:                   cargoClient,
+		PackageUpstreamingClient:      packageUpstreamingClient,
 		Ctx:                           ctx,
 	}
 
