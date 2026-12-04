@@ -291,7 +291,7 @@ func poolProjectResourceFrom(t *testing.T, p interface {
 	return project, len(factories)
 }
 
-func TestAcceptanceProvider_wrapperOnlyWhenPooled(t *testing.T) {
+func TestPoolProvider_wrapperOnlyWhenPooled(t *testing.T) {
 	plain := newAcceptanceProvider(false)
 	if _, wrapped := plain.(*poolProvider); wrapped {
 		t.Fatal("the provider is wrapped although the pool is off")
@@ -336,7 +336,7 @@ func TestSdkPoolAPI_listDeletedFollowsTheContinuationToken(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	coreClient := azdosdkmocks.NewMockCoreClient(ctrl)
 	idA, idB, idC := uuid.New(), uuid.New(), uuid.New()
-	nameA, nameB, nameC := "test-acc-aaaaaaaaaa", "Ohana", "test-acc-cccccccccc"
+	nameA, nameB, nameC := "test-acc-aaaaaaaaaa", "Fabrikam", "test-acc-cccccccccc"
 
 	first := coreClient.EXPECT().GetProjects(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args core.GetProjectsArgs) (*core.GetProjectsResponseValue, error) {

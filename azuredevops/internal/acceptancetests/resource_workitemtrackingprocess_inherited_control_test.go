@@ -1,9 +1,12 @@
+//go:build (all || resource_workitemtrackingprocess_inherited_control) && !exclude_resource_workitemtrackingprocess_inherited_control
+
 package acceptancetests
 
 import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -34,7 +37,7 @@ func captureInheritedControlEvidence(tfNode string) resource.TestCheckFunc {
 			return nil
 		}
 		processId := res.Primary.Attributes["process_id"]
-		witRefName := res.Primary.Attributes["work_item_type_reference_name"]
+		witRefName := res.Primary.Attributes["work_item_type_id"]
 
 		clients, err := getInheritedControlDirectClient()
 		if err != nil {
@@ -52,10 +55,17 @@ func captureInheritedControlEvidence(tfNode string) resource.TestCheckFunc {
 			return nil //nolint:nilerr // best-effort
 		}
 
-		url := fmt.Sprintf("https://dev.azure.com/davidgparsonson/_apis/work/processdefinitions/%s/workItemTypes/%s/layout?api-version=7.1", processId, witRefName)
+		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
+		url := fmt.Sprintf("%s/_apis/work/processdefinitions/%s/workItemTypes/%s/layout?api-version=7.1", orgURL, processId, witRefName)
 		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-inherited-control", url, workItemType.Layout)
 		return nil
 	}
+}
+
+// inheritedControlCheckDestroy asks the API whether the process is gone, allowing
+// for the service still returning a deleted object for a few seconds.
+func inheritedControlCheckDestroy(s *terraform.State) error {
+	return testutils.EventuallyGone(func() error { return testutils.CheckProcessDestroyed(s) })
 }
 
 func TestAccWorkitemtrackingprocessInheritedControl_Basic(t *testing.T) {
@@ -66,14 +76,25 @@ func TestAccWorkitemtrackingprocessInheritedControl_Basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             inheritedControlCheckDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: basicInheritedControl(workItemTypeName, processName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					resource.TestCheckResourceAttr(tfNode, "visible", "false"),
+					resource.TestCheckResourceAttrSet(tfNode, "control_type"),
+					resource.TestCheckResourceAttr(tfNode, "inherited", "true"),
+					resource.TestCheckResourceAttr(tfNode, "overridden", "true"),
+					resource.TestCheckResourceAttr(tfNode, "is_contribution", "false"),
+					resource.TestCheckResourceAttr(tfNode, "contribution.#", "0"),
 					captureInheritedControlEvidence(tfNode),
 				),
+			},
+			{
+				Config:             basicInheritedControl(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -93,12 +114,13 @@ func TestAccWorkitemtrackingprocessInheritedControl_Update(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             inheritedControlCheckDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: basicInheritedControl(workItemTypeName, processName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					resource.TestCheckResourceAttr(tfNode, "visible", "false"),
 				),
 			},
 			{
@@ -111,7 +133,15 @@ func TestAccWorkitemtrackingprocessInheritedControl_Update(t *testing.T) {
 				Config: updatedInheritedControl(workItemTypeName, processName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					resource.TestCheckResourceAttr(tfNode, "visible", "true"),
+					resource.TestCheckResourceAttr(tfNode, "label", "Custom Label"),
+					resource.TestCheckResourceAttr(tfNode, "overridden", "true"),
 				),
+			},
+			{
+				Config:             updatedInheritedControl(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -133,7 +163,7 @@ func TestAccWorkitemtrackingprocessInheritedControl_Revert(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             inheritedControlCheckDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: basicInheritedControl(workItemTypeName, processName),

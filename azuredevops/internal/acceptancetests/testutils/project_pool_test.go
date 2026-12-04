@@ -23,9 +23,9 @@ func TestPoolFixtureNameFilter(t *testing.T) {
 		{"test-acc-p185r-dh4xbioqzj", true},
 		{"test-acc-12345678-abcdefghij", true},
 		// real-looking names and the real projects must never match
-		{"Ohana", false},
-		{"DPLife", false},
-		{"PublicProjects", false},
+		{"Fabrikam", false},
+		{"Contoso Web", false},
+		{"AdventureWorks", false},
 		{"betterado-standing-demo", false},
 		{"my-test-acc-abcdefghij", false},
 		{"Test-Acc-abcdefghij", false},
@@ -270,7 +270,7 @@ func TestPoolCandidates_keepsOnlyFixtureNames(t *testing.T) {
 	fixtureA, fixtureB := poolTestProject("test-acc-abcdefghij"), poolTestProject("test-acc-pool-0123456789")
 	excluded := poolTestProject("test-acc-zzzzzzzzzz")
 	deleted := []poolProject{
-		poolTestProject("Ohana"), fixtureA, poolTestProject("DPLife"), poolTestProject("test-acc-"),
+		poolTestProject("Fabrikam"), fixtureA, poolTestProject("Contoso Web"), poolTestProject("test-acc-"),
 		fixtureB, poolTestProject("betterado-standing-demo"), excluded, poolTestProject("prod-test-acc-abcdefghij"),
 	}
 	got := poolCandidates(deleted, map[uuid.UUID]struct{}{excluded.ID: {}})
@@ -302,7 +302,7 @@ func TestPoolPick(t *testing.T) {
 
 func TestPoolAcquire_restoresOnlyAFixtureProject(t *testing.T) {
 	fixture := poolTestProject("test-acc-abcdefghij")
-	api := newPoolFakeAPI(poolTestProject("Ohana"), poolTestProject("DPLife"), poolTestProject("PublicProjects"), fixture, poolTestProject("test-acc-shortname"))
+	api := newPoolFakeAPI(poolTestProject("Fabrikam"), poolTestProject("Contoso Web"), poolTestProject("AdventureWorks"), fixture, poolTestProject("test-acc-shortname"))
 
 	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
 	if err != nil {
@@ -317,7 +317,7 @@ func TestPoolAcquire_restoresOnlyAFixtureProject(t *testing.T) {
 }
 
 func TestPoolAcquire_neverRestoresWhenNothingMatches(t *testing.T) {
-	api := newPoolFakeAPI(poolTestProject("Ohana"), poolTestProject("test-acc-"), poolTestProject("real-project"))
+	api := newPoolFakeAPI(poolTestProject("Fabrikam"), poolTestProject("test-acc-"), poolTestProject("real-project"))
 	_, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
 	if err == nil || !strings.Contains(err.Error(), "no soft-deleted project matches the fixture pattern") {
 		t.Fatalf("error = %v, want the no-candidate message", err)

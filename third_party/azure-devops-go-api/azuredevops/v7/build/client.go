@@ -321,6 +321,9 @@ func (client *ClientImpl) AddDefinitionTag(ctx context.Context, args AddDefiniti
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.DefinitionId"}
 	}
 	routeValues["definitionId"] = strconv.Itoa(*args.DefinitionId)
+	// The service's route template for definition tags names the parameter DefinitionId, and
+	// route values are matched case-sensitively.
+	routeValues["DefinitionId"] = strconv.Itoa(*args.DefinitionId)
 	if args.Tag == nil || *args.Tag == "" {
 		return nil, &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "args.Tag"}
 	}
@@ -361,6 +364,9 @@ func (client *ClientImpl) AddDefinitionTags(ctx context.Context, args AddDefinit
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.DefinitionId"}
 	}
 	routeValues["definitionId"] = strconv.Itoa(*args.DefinitionId)
+	// The service's route template for definition tags names the parameter DefinitionId, and
+	// route values are matched case-sensitively.
+	routeValues["DefinitionId"] = strconv.Itoa(*args.DefinitionId)
 
 	body, marshalErr := json.Marshal(*args.Tags)
 	if marshalErr != nil {
@@ -727,6 +733,9 @@ func (client *ClientImpl) DeleteDefinitionTag(ctx context.Context, args DeleteDe
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.DefinitionId"}
 	}
 	routeValues["definitionId"] = strconv.Itoa(*args.DefinitionId)
+	// The service's route template for definition tags names the parameter DefinitionId, and
+	// route values are matched case-sensitively.
+	routeValues["DefinitionId"] = strconv.Itoa(*args.DefinitionId)
 	if args.Tag == nil || *args.Tag == "" {
 		return nil, &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "args.Tag"}
 	}
@@ -2309,6 +2318,9 @@ func (client *ClientImpl) GetDefinitionTags(ctx context.Context, args GetDefinit
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.DefinitionId"}
 	}
 	routeValues["definitionId"] = strconv.Itoa(*args.DefinitionId)
+	// The service's route template for definition tags names the parameter DefinitionId, and
+	// route values are matched case-sensitively.
+	routeValues["DefinitionId"] = strconv.Itoa(*args.DefinitionId)
 
 	queryParams := url.Values{}
 	if args.Revision != nil {
@@ -3889,6 +3901,9 @@ func (client *ClientImpl) UpdateDefinitionTags(ctx context.Context, args UpdateD
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.DefinitionId"}
 	}
 	routeValues["definitionId"] = strconv.Itoa(*args.DefinitionId)
+	// The service's route template for definition tags names the parameter DefinitionId, and
+	// route values are matched case-sensitively.
+	routeValues["DefinitionId"] = strconv.Itoa(*args.DefinitionId)
 
 	body, marshalErr := json.Marshal(*args.UpdateParameters)
 	if marshalErr != nil {
