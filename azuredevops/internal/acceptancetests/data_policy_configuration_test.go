@@ -219,13 +219,6 @@ func TestAccPolicyConfigurationDataSources_notFound(t *testing.T) {
 }`,
 			expect: `(?s)Policy configuration revision not found`,
 		},
-		"revisions": {
-			config: `data "betterado_policy_configuration_revisions" "test" {
-  project_id       = %q
-  configuration_id = 2147483000
-}`,
-			expect: `(?s)Policy configuration not found`,
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resource.Test(t, resource.TestCase{
@@ -244,4 +237,26 @@ func TestAccPolicyConfigurationDataSources_notFound(t *testing.T) {
 
 func policyConfigurationAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+}
+
+// The service answers the revision list of a configuration that does not exist with an empty list, not a 404.
+func TestAccPolicyConfigurationDataSources_revisionsOfUnknownConfigurationIsEmpty(t *testing.T) {
+	projectID := SharedFixtureProjectID(t)
+	const node = "data.betterado_policy_configuration_revisions.test"
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+data "betterado_policy_configuration_revisions" "test" {
+  project_id       = %q
+  configuration_id = 2147483000
+}
+`, projectID),
+				Check: resource.TestCheckResourceAttr(node, "revisions.#", "0"),
+			},
+		},
+	})
 }
