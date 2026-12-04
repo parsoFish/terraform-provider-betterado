@@ -13,7 +13,7 @@ import (
 )
 
 // TestFrameworkProvider_RegistersServicehook06 asserts that the consumer data
-// sources are registered.
+// sources and the two consumer-specific subscription resources are registered.
 func TestFrameworkProvider_RegistersServicehook06(t *testing.T) {
 	p := frameworkprovider.NewFrameworkProvider("test")
 	prov, ok := p.(interface {
@@ -33,6 +33,13 @@ func TestFrameworkProvider_RegistersServicehook06(t *testing.T) {
 		var meta datasource.MetadataResponse
 		factory().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
 		dataSources[meta.TypeName] = true
+	}
+
+	for _, name := range []string{
+		"betterado_servicehook_azure_service_bus_service_bus_topic_send",
+		"betterado_servicehook_bamboo_queue_build",
+	} {
+		require.True(t, resources[name], "framework provider must register the %s resource", name)
 	}
 
 	for _, name := range []string{

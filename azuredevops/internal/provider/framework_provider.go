@@ -328,6 +328,8 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		git.NewGitRepositoryResource,
 		git.NewGitRepositoryBranchResource,
 		git.NewGitRepositoryFileResource,
+		servicehook.NewServicehookAzureServiceBusServiceBusTopicSendResource,
+		servicehook.NewServicehookBambooQueueBuildResource,
 		servicehook.NewServicehookStorageQueuePipelinesResource,
 		servicehook.NewServicehookSubscriptionResource,
 		servicehook.NewServicehookWebhookTfsResource,
