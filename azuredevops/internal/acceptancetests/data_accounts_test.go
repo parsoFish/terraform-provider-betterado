@@ -40,6 +40,17 @@ func TestAccDataAccounts(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
+				// First, so the destroy at the end runs against a valid config: a malformed
+				// member_id is refused at plan time, before any API call.
+				Config:      `data "betterado_accounts" "bad" { member_id = "not-a-guid" }`,
+				ExpectError: regexp.MustCompile(`(?s)Invalid\s+member_id`),
+			},
+			{
+				// A graph subject descriptor is not an identity ID.
+				Config:      `data "betterado_accounts" "bad" { member_id = "aad.OTk5OTk5OTktMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAw" }`,
+				ExpectError: regexp.MustCompile(`(?s)Invalid\s+member_id`),
+			},
+			{
 				Config: accountsAccDefaultConfig,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr("data.betterado_accounts.test", "id", "accounts"),
@@ -67,16 +78,6 @@ func TestAccDataAccounts(t *testing.T) {
 				Config:             filteredConfig,
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
-			},
-			{
-				// A malformed member_id is refused at plan time, before any API call.
-				Config:      `data "betterado_accounts" "bad" { member_id = "not-a-guid" }`,
-				ExpectError: regexp.MustCompile(`(?s)Invalid\s+member_id`),
-			},
-			{
-				// A graph subject descriptor is not an identity ID.
-				Config:      `data "betterado_accounts" "bad" { member_id = "aad.OTk5OTk5OTktMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAw" }`,
-				ExpectError: regexp.MustCompile(`(?s)Invalid\s+member_id`),
 			},
 		},
 	})
