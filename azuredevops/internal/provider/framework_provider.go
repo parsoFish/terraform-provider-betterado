@@ -749,6 +749,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		notification.NewNotificationEventTypesDataSource,
 		pipelines.NewPipelineDataSource,
 		pipelines.NewPipelineRunDataSource,
+		permissions.NewBuildDefinitionPermissionsDataSource,
 		security.NewSecurityNamespaceDataSource,
 		security.NewSecurityNamespaceTokenDataSource,
 		security.NewSecurityNamespacesDataSource,
