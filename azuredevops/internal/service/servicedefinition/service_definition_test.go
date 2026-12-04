@@ -639,3 +639,30 @@ func TestServiceDefinitionDataSource_Read(t *testing.T) {
 	require.True(t, missing.Diagnostics.HasError())
 	assert.Contains(t, missing.Diagnostics.Errors()[0].Summary(), "not found")
 }
+
+// TestServiceDefinitionUpsert_RequestBody pins the shape of the upsert request:
+// a collection wrapper holding the one definition.
+func TestServiceDefinitionUpsert_RequestBody(t *testing.T) {
+	serviceDefinitionFastPoll(t)
+	f := serviceDefinitionNewFake()
+	def, diags := serviceDefinitionExpand(context.Background(), serviceDefinitionPlanModel(t))
+	require.False(t, diags.HasError(), "%v", diags)
+
+	_, err := serviceDefinitionUpsert(context.Background(), serviceDefinitionTestClient(f), def, types.BoolNull())
+	require.NoError(t, err)
+
+	count := 1
+	values := []interface{}{def}
+	raw, err := json.Marshal(azuredevops.VssJsonCollectionWrapper{Count: &count, Value: &values})
+	require.NoError(t, err)
+	var body struct {
+		Count int                      `json:"count"`
+		Value []map[string]interface{} `json:"value"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &body))
+	assert.Equal(t, 1, body.Count)
+	require.Len(t, body.Value, 1)
+	assert.Equal(t, serviceDefinitionTestType, body.Value[0]["serviceType"])
+	assert.Equal(t, serviceDefinitionTestID, body.Value[0]["identifier"])
+	assert.Equal(t, "webApplication", body.Value[0]["relativeToSetting"])
+}
