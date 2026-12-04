@@ -5,8 +5,12 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -42,6 +46,16 @@ type notificationSubscriptionDataModel struct {
 	FilterCriteria   types.String `tfsdk:"filter_criteria"`
 	Status           types.String `tfsdk:"status"`
 
+	QueryFlags          types.Set    `tfsdk:"query_flags"`
+	FilterClause        types.List   `tfsdk:"filter_clause"`
+	FilterGroup         types.List   `tfsdk:"filter_group"`
+	FilterMaxGroupLevel types.Int64  `tfsdk:"filter_max_group_level"`
+	FilterInclusions    types.Set    `tfsdk:"filter_inclusions"`
+	FilterExclusions    types.Set    `tfsdk:"filter_exclusions"`
+	FilterArtifactID    types.String `tfsdk:"filter_artifact_id"`
+	FilterArtifactType  types.String `tfsdk:"filter_artifact_type"`
+	FilterArtifactURI   types.String `tfsdk:"filter_artifact_uri"`
+
 	StatusMessage                   types.String `tfsdk:"status_message"`
 	Flags                           types.String `tfsdk:"flags"`
 	Permissions                     types.String `tfsdk:"permissions"`
@@ -54,6 +68,8 @@ type notificationSubscriptionDataModel struct {
 	LastModifiedByDisplayName       types.String `tfsdk:"last_modified_by_display_name"`
 	LastModifiedByDescriptor        types.String `tfsdk:"last_modified_by_descriptor"`
 	LastModifiedByIsDeletedInOrigin types.Bool   `tfsdk:"last_modified_by_is_deleted_in_origin"`
+	SubscriberIsDeletedInOrigin     types.Bool   `tfsdk:"subscriber_is_deleted_in_origin"`
+	UserSettings                    types.Object `tfsdk:"user_settings"`
 }
 
 // Metadata sets the data source type name.
@@ -69,6 +85,15 @@ func (d *notificationSubscriptionDataSource) Schema(_ context.Context, _ datasou
 			"id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the notification subscription to look up.",
+			},
+			"query_flags": schema.SetAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Description: "Query flags that refine what the service returns for the subscription: " +
+					"`includeFilterDetails` (the full filter), `alwaysReturnBasicInformation` (basic information about a " +
+					"subscription the caller cannot view), `includeInvalidSubscriptions`, `includeDeletedSubscriptions` " +
+					"or `includeSystemSubscriptions`. Unset sends none.",
+				Validators: []validator.Set{setvalidator.ValueStringsAre(stringvalidator.OneOf(notifSubQueryFlagNames...))},
 			},
 			"project_id": schema.StringAttribute{
 				Computed:    true,
@@ -153,6 +178,24 @@ func (d *notificationSubscriptionDataSource) Schema(_ context.Context, _ datasou
 			},
 		},
 	}
+	for name, attribute := range notifSubFilterDataSourceAttributes() {
+		resp.Schema.Attributes[name] = attribute
+	}
+	resp.Schema.Attributes["subscriber_is_deleted_in_origin"] = schema.BoolAttribute{
+		Computed:    true,
+		Description: "Whether the subscriber identity was deleted in its origin directory.",
+	}
+	resp.Schema.Attributes["user_settings"] = schema.SingleNestedAttribute{
+		Computed: true,
+		Description: "Settings of the calling identity for a group subscription; null for a subscription " +
+			"that is not shared with a group or team.",
+		Attributes: map[string]schema.Attribute{
+			notifSubUserOptedOut: schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the calling identity opted out of receiving the group subscription.",
+			},
+		},
+	}
 }
 
 // Configure injects the provider client.
@@ -174,7 +217,7 @@ func (d *notificationSubscriptionDataSource) Configure(_ context.Context, req da
 // Read fetches the subscription by ID from the ADO Notification API.
 func (d *notificationSubscriptionDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	if d.client == nil {
-		resp.Diagnostics.AddWarning("Provider not configured", "NotificationClient is nil; skipping read.")
+		resp.Diagnostics.AddError(notifSubNilClientSummary, notifSubNilClientDetail("read"))
 		return
 	}
 
@@ -187,14 +230,20 @@ func (d *notificationSubscriptionDataSource) Read(ctx context.Context, req datas
 	id := model.ID.ValueString()
 	sub, err := d.client.NotificationClient.GetSubscription(d.client.Ctx, notificationapi.GetSubscriptionArgs{
 		SubscriptionId: &id,
+		QueryFlags:     notifSubQueryFlags(model.QueryFlags),
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
-			// Subscription is gone — remove from state gracefully.
-			resp.State.RemoveResource(ctx)
+			// A data source that finds nothing is an error, not an empty result.
+			resp.Diagnostics.AddAttributeError(path.Root("id"), "Notification subscription not found",
+				fmt.Sprintf("No notification subscription with id %q exists: %s", id, err))
 			return
 		}
 		resp.Diagnostics.AddError("Error reading notification subscription", err.Error())
+		return
+	}
+	if sub == nil {
+		resp.Diagnostics.AddError("Error reading notification subscription", "the service returned no subscription")
 		return
 	}
 
@@ -257,12 +306,28 @@ func flattenNotificationSubscriptionData(sub *notificationapi.NotificationSubscr
 	model.LastModifiedByIsDeletedInOrigin = v.LastModifiedByIsDeletedInOrigin
 	model.StatusMessage = types.StringPointerValue(sub.StatusMessage)
 
-	// channel_address and filter_criteria: the ADO API does not return these on
-	// ISubscriptionChannel/ISubscriptionFilter directly; they default to empty.
-	if model.ChannelAddress.IsNull() || model.ChannelAddress.IsUnknown() {
-		model.ChannelAddress = types.StringValue("")
+	model.SubscriberIsDeletedInOrigin = v.SubscriberIsDeletedInOrigin
+	model.UserSettings = v.UserSettings
+
+	// channel_address and filter_criteria come from the service's channel and filter; both are null
+	// when the service reports none.
+	model.ChannelAddress = types.StringNull()
+	if sub.Channel != nil {
+		model.ChannelAddress = types.StringPointerValue(sub.Channel.Address)
 	}
-	if model.FilterCriteria.IsNull() || model.FilterCriteria.IsUnknown() {
-		model.FilterCriteria = types.StringValue("")
+	model.FilterCriteria = types.StringNull()
+	if sub.Filter != nil && sub.Filter.Criteria != nil {
+		if canonical, err := notifSubCriteriaCanonicalJSON(sub.Filter.Criteria); err == nil {
+			model.FilterCriteria = types.StringValue(canonical)
+		}
 	}
+	d := notifSubFilterDetailsOf(sub.Filter)
+	model.FilterClause = d.Clause
+	model.FilterGroup = d.Group
+	model.FilterMaxGroupLevel = d.MaxGroupLevel
+	model.FilterInclusions = d.Inclusions
+	model.FilterExclusions = d.Exclusions
+	model.FilterArtifactID = d.ArtifactID
+	model.FilterArtifactType = d.ArtifactType
+	model.FilterArtifactURI = d.ArtifactURI
 }

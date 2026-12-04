@@ -81,6 +81,17 @@ func notifSubTestPlannedModel() notificationSubscriptionModel {
 		LastModifiedByDisplayName:       types.StringUnknown(),
 		LastModifiedByDescriptor:        types.StringUnknown(),
 		LastModifiedByIsDeletedInOrigin: types.BoolUnknown(),
+		SubscriberIsDeletedInOrigin:     types.BoolUnknown(),
+		UserSettings:                    types.ObjectUnknown(notifSubUserSettingsAttrTypes()),
+
+		FilterClause:        types.ListNull(types.ObjectType{AttrTypes: notifSubClauseAttrTypes()}),
+		FilterGroup:         types.ListNull(types.ObjectType{AttrTypes: notifSubGroupAttrTypes()}),
+		FilterMaxGroupLevel: types.Int64Unknown(),
+		FilterInclusions:    types.SetUnknown(types.StringType),
+		FilterExclusions:    types.SetUnknown(types.StringType),
+		FilterArtifactID:    types.StringUnknown(),
+		FilterArtifactType:  types.StringUnknown(),
+		FilterArtifactURI:   types.StringUnknown(),
 	}
 }
 
@@ -400,6 +411,7 @@ func TestNotifSubFields_ValidateConfigRejectsAddressWithoutCustomFlag(t *testing
 	validate := func(address types.String, custom types.Bool) bool {
 		model := notifSubTestPlannedModel()
 		model.ChannelAddress, model.ChannelUseCustomAddress = address, custom
+		notifSubTestNullFilterConfig(&model)
 		resp := &resource.ValidateConfigResponse{}
 		r.ValidateConfig(ctx, resource.ValidateConfigRequest{Config: tfsdk.Config{Schema: notifSubTestSchema(t), Raw: notifSubTestRaw(t, model)}}, resp)
 		return !resp.Diagnostics.HasError()
@@ -629,4 +641,19 @@ func TestNotifSubFields_DiagnosticsSchemaMatchesFlatten(t *testing.T) {
 	assert.True(t, diagnostics.Computed)
 	assert.False(t, diagnostics.Optional, "diagnostics are read-only here")
 	assert.Equal(t, diagnostics.GetType().(types.ObjectType).AttrTypes, notifSubDiagnosticsAttrTypes())
+}
+
+// notifSubTestNullFilterConfig clears the filter attributes of a planned model, which is how a
+// configuration that does not set them presents them to ValidateConfig.
+func notifSubTestNullFilterConfig(model *notificationSubscriptionModel) {
+	model.FilterType = types.StringNull()
+	model.FilterCriteria = types.StringNull()
+	model.FilterClause = types.ListNull(types.ObjectType{AttrTypes: notifSubClauseAttrTypes()})
+	model.FilterGroup = types.ListNull(types.ObjectType{AttrTypes: notifSubGroupAttrTypes()})
+	model.FilterMaxGroupLevel = types.Int64Null()
+	model.FilterInclusions = types.SetNull(types.StringType)
+	model.FilterExclusions = types.SetNull(types.StringType)
+	model.FilterArtifactID = types.StringNull()
+	model.FilterArtifactType = types.StringNull()
+	model.FilterArtifactURI = types.StringNull()
 }

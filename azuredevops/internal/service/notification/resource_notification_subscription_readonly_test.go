@@ -53,10 +53,13 @@ func TestNotifSubReadOnly_ImportStatePassesTheIDThrough(t *testing.T) {
 // ── notification-005: filter_type ─────────────────────────────────────────────
 
 func TestNotifSubReadOnly_FilterTypeValidator(t *testing.T) {
-	assert.True(t, notifSubTestValidates(t, "filter_type", "Expression"))
-	// The service answers Actor and Artifact with a missing-details error and every other type with
-	// "Unable to find FilterMatcher"; a lower-case spelling is accepted but read back as Expression.
-	for _, bad := range []string{"Actor", "Artifact", "Role", "RoleBased", "Block", "Unsupported", "expression", "Bogus", ""} {
+	// Actor (with inclusion roles) and Artifact (with an artifact) are accepted by the live service;
+	// every other type is answered with "Unable to find FilterMatcher", and a lower-case spelling is
+	// accepted but read back as Expression.
+	for _, good := range []string{"Expression", "Actor", "Artifact"} {
+		assert.True(t, notifSubTestValidates(t, "filter_type", good), "filter_type %q must be accepted", good)
+	}
+	for _, bad := range []string{"Role", "RoleBased", "Block", "Unsupported", "expression", "Bogus", ""} {
 		assert.False(t, notifSubTestValidates(t, "filter_type", bad), "filter_type %q must be rejected", bad)
 	}
 }

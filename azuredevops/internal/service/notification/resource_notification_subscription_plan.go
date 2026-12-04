@@ -17,6 +17,12 @@ func (r *notificationSubscriptionResource) ValidateConfig(ctx context.Context, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	var config notificationSubscriptionModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(notifSubValidateFilterConfig(&config)...)
 	if !address.IsNull() && !address.IsUnknown() && !useCustom.IsNull() && !useCustom.IsUnknown() && !useCustom.ValueBool() {
 		resp.Diagnostics.AddAttributeError(path.Root("channel_address"), "Conflicting channel settings",
 			"channel_address is set but channel_use_custom_address is false; the service discards the address "+
@@ -52,6 +58,8 @@ func (r *notificationSubscriptionResource) ModifyPlan(ctx context.Context, req r
 
 	address := notifSubPlanAddress(&config, plan.ChannelAddress, custom, state)
 	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("channel_address"), address)...)
+
+	notifSubModifyFilterPlan(ctx, &config, &plan, resp)
 }
 
 func notifSubPlanUseCustomAddress(config *notificationSubscriptionModel, planned types.Bool, state *notificationSubscriptionModel) types.Bool {

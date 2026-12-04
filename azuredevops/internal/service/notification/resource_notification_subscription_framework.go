@@ -105,6 +105,15 @@ type notificationSubscriptionModel struct {
 	FilterCriteria   types.String `tfsdk:"filter_criteria"`
 	Status           types.String `tfsdk:"status"`
 
+	FilterClause        types.List   `tfsdk:"filter_clause"`
+	FilterGroup         types.List   `tfsdk:"filter_group"`
+	FilterMaxGroupLevel types.Int64  `tfsdk:"filter_max_group_level"`
+	FilterInclusions    types.Set    `tfsdk:"filter_inclusions"`
+	FilterExclusions    types.Set    `tfsdk:"filter_exclusions"`
+	FilterArtifactID    types.String `tfsdk:"filter_artifact_id"`
+	FilterArtifactType  types.String `tfsdk:"filter_artifact_type"`
+	FilterArtifactURI   types.String `tfsdk:"filter_artifact_uri"`
+
 	Description             types.String `tfsdk:"description"`
 	ChannelUseCustomAddress types.Bool   `tfsdk:"channel_use_custom_address"`
 	AdminSettings           types.Object `tfsdk:"admin_settings"`
@@ -122,6 +131,8 @@ type notificationSubscriptionModel struct {
 	LastModifiedByDisplayName       types.String `tfsdk:"last_modified_by_display_name"`
 	LastModifiedByDescriptor        types.String `tfsdk:"last_modified_by_descriptor"`
 	LastModifiedByIsDeletedInOrigin types.Bool   `tfsdk:"last_modified_by_is_deleted_in_origin"`
+	SubscriberIsDeletedInOrigin     types.Bool   `tfsdk:"subscriber_is_deleted_in_origin"`
+	UserSettings                    types.Object `tfsdk:"user_settings"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -155,16 +166,20 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 				},
 			},
 			"subscription_type": schema.StringAttribute{
-				Required:    true,
-				Description: "The event type ID (e.g. `ms.vss-work.workitem-changed-event`). Changing it forces a new subscription.",
+				Required: true,
+				Description: "The event type ID (e.g. `ms.vss-work.workitem-changed-event`); an empty string for a subscription of " +
+					"`filter_type` `Artifact`, which follows an artifact and has no event type. Changing it forces a new subscription.",
 				PlanModifiers: []planmodifier.String{
 					notifRequiresReplace(),
 				},
 			},
 			"subscriber_id": schema.StringAttribute{
 				Required: true,
-				Description: "The identity ID of the user, group or team that receives the notifications. " +
+				Description: "The identity ID (UUID, not the descriptor) of the user, group or team that receives the notifications. " +
 					"The service cannot change the subscriber of a subscription, so changing it forces a new subscription.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(notifSubUUIDPattern, "must be a valid UUID"),
+				},
 				PlanModifiers: []planmodifier.String{
 					notifRequiresReplace(),
 				},
@@ -205,11 +220,14 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 			"filter_type": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
-				Description: "Filter type identifier. Only `Expression` can be created: the service rejects every other " +
-					"filter type without the role or artifact details this resource does not model. Defaults to `Expression`.",
-				Validators: []validator.String{stringvalidator.OneOf(notifSubCreatableFilterTypes...)},
+				Description: "Filter type: `Expression` (the default; conditions in `filter_criteria` or `filter_clause`), " +
+					"`Actor` (roles in `filter_inclusions` and `filter_exclusions`) or `Artifact` (follow the artifact in " +
+					"`filter_artifact_id` and `filter_artifact_type`, or `filter_artifact_uri`). The service rejects every " +
+					"other filter type. Changing to or from `Artifact` forces a new subscription.",
+				Validators: []validator.String{notifSubFilterTypeValidator()},
 				PlanModifiers: []planmodifier.String{
 					notifUseStateForUnknown(),
+					notifSubFilterTypeRequiresReplace(),
 				},
 			},
 			"filter_criteria": schema.StringAttribute{
@@ -247,6 +265,9 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 	for name, attribute := range notifSubReadOnlySchemaAttributes() {
 		resp.Schema.Attributes[name] = attribute
 	}
+	for name, attribute := range notifSubFilterSchemaAttributes() {
+		resp.Schema.Attributes[name] = attribute
+	}
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -270,13 +291,6 @@ func (r *notificationSubscriptionResource) Configure(_ context.Context, req reso
 // subscription. Every other wire discriminator is refused with
 // NotificationSubscriptionChannelNotAllowedException (verified against the live service).
 var notifSubCreatableChannelTypes = []string{"EmailHtml", "EmailPlaintext", "Group", "User"}
-
-// notifSubCreatableFilterTypes are the filter types the service accepts on a subscription this
-// resource can describe. Actor and Artifact filters need role inclusions or artifact details
-// ("Subscriptions with a default filter must have at least one inclusion role", "Artifact
-// information is required"); Role, Block, Unsupported and unknown types are answered with
-// "Unable to find FilterMatcher" (verified against the live service).
-var notifSubCreatableFilterTypes = []string{"Expression"}
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
@@ -496,6 +510,9 @@ func notifSubExpandFilter(model *notificationSubscriptionModel) *notificationapi
 		EventType: &eventType,
 		Type:      &filterType,
 	}
+	if eventType == "" {
+		filter.EventType = nil // an Artifact (follow) subscription has no event type
+	}
 	if !model.FilterCriteria.IsNull() && !model.FilterCriteria.IsUnknown() && model.FilterCriteria.ValueString() != "" {
 		// The attribute validator rejects invalid JSON at plan time; a value that still fails to
 		// parse here is left unsent rather than sent half-formed.
@@ -503,7 +520,18 @@ func notifSubExpandFilter(model *notificationSubscriptionModel) *notificationapi
 			filter.Criteria = notifSubCriteriaToWire(criteria)
 		}
 	}
+	notifSubExpandFilterDetails(filter, model)
 	return filter
+}
+
+// notifSubExpandUpdateFilter builds the filter of an update call. The service refuses an update that
+// carries the filter of a follow (Artifact) subscription ("Field 'Filter' ... cannot be updated"), so
+// none is sent for one; the artifact attributes force a new subscription instead.
+func notifSubExpandUpdateFilter(model *notificationSubscriptionModel) *notificationapi.ISubscriptionFilter {
+	if !model.FilterType.IsNull() && !model.FilterType.IsUnknown() && model.FilterType.ValueString() == notifSubFilterTypeArtifact {
+		return nil
+	}
+	return notifSubExpandFilter(model)
 }
 
 // notifSubExpandChannel builds the wire channel. The address travels only together with
@@ -569,7 +597,7 @@ func expandNotificationSubscription(model *notificationSubscriptionModel) *notif
 func expandNotificationSubscriptionUpdate(model *notificationSubscriptionModel) *notificationapi.NotificationSubscriptionUpdateParameters {
 	params := &notificationapi.NotificationSubscriptionUpdateParameters{
 		Description: notifSubKnownString(model.Description),
-		Filter:      notifSubExpandFilter(model),
+		Filter:      notifSubExpandUpdateFilter(model),
 		Channel:     notifSubExpandChannel(model),
 		// The service answers an update that carries filter criteria without a scope with a
 		// NullReferenceException (TF400898); the scope is the subscription's own project.
@@ -660,6 +688,7 @@ func flattenNotificationSubscription(sub *notificationapi.NotificationSubscripti
 		model.FilterType = types.StringNull()
 	}
 	notifSubFlattenCriteria(sub.Filter, model)
+	notifSubFlattenFilterDetails(sub.Filter, model)
 
 	// Subscriber
 	if sub.Subscriber != nil && sub.Subscriber.Id != nil {
