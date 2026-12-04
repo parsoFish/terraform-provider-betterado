@@ -1,3 +1,5 @@
+//go:build (all || resource_repository_policy_file_path_pattern || data_repository_policy_file_path_pattern) && !exclude_resource_repository_policy_file_path_pattern && !exclude_data_repository_policy_file_path_pattern
+
 package acceptancetests
 
 import (
@@ -29,6 +31,7 @@ func testAccRepositoryPolicyFilePathPatternsRepoPolicyBasic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyFilePathPatternsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyFilePathPatternsResourceRepoPolicyBasic(projectID, repoName),
@@ -54,6 +57,7 @@ func testAccRepositoryPolicyFilePathPatternsRepoPolicyUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyFilePathPatternsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyFilePathPatternsResourceRepoPolicyBasic(projectID, repoName),
@@ -85,6 +89,7 @@ func testAccRepositoryPolicyFilePathPatternsProjectPolicyBasic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyFilePathPatternsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyFilePathPatternsResourceProjectPolicyBasic(projectID, repoName),
@@ -110,6 +115,7 @@ func testAccRepositoryPolicyFilePathPatternsProjectPolicyUpdate(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkRepoPolicyFilePathPatternsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclRepoPolicyFilePathPatternsResourceProjectPolicyBasic(projectID, repoName),

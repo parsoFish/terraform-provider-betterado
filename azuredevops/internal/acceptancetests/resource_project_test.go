@@ -67,13 +67,15 @@ func projectCheckDestroyed(s *terraform.State) error {
 // TestAccProject_basic creates a project, asserts every attribute by read-back
 // against the API and against the data source, checks idempotency and imports it.
 func TestAccProject_basic(t *testing.T) {
+	// This test proves real project creation: it never uses the project pool.
+	testutils.SkipIfProjectPoolEnabled(t)
 	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_project.test"
 	dataNode := "data.betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
 		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -143,7 +145,7 @@ func TestAccProject_importByName(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
 		// No CheckDestroy: the standing-demo project must never be deleted.
 		Steps: []resource.TestStep{
 			// Step 1 — import by name; assert read-back + capture live evidence.
@@ -280,13 +282,15 @@ func checkProjectImportByName(expectedName string) resource.ImportStateCheckFunc
 // TestAccProject_update renames the project, changes then clears its description and sets
 // an abbreviation, and asserts each change by read-back from the API.
 func TestAccProject_update(t *testing.T) {
+	// This test proves real project creation: it never uses the project pool.
+	testutils.SkipIfProjectPoolEnabled(t)
 	projectNameFirst := testutils.GenerateResourceName()
 	projectNameSecond := testutils.GenerateResourceName()
 	tfNode := "betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
 		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -351,12 +355,14 @@ func TestAccProject_update(t *testing.T) {
 // nor visibility (they default to empty and private) inside a timeouts block, and
 // rejects a malformed timeout at plan time.
 func TestAccProject_defaultsAndTimeouts(t *testing.T) {
+	// This test proves real project creation: it never uses the project pool.
+	testutils.SkipIfProjectPoolEnabled(t)
 	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
 		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -396,7 +402,7 @@ func TestAccProject_defaultsAndTimeouts(t *testing.T) {
 func TestAccProject_featuresAttributeRemoved(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
 		Steps: []resource.TestStep{
 			{
 				Config: `
@@ -411,12 +417,14 @@ resource "betterado_project" "test" {
 }
 
 func TestAccProject_requireImportError(t *testing.T) {
+	// This test proves real project creation: it never uses the project pool.
+	testutils.SkipIfProjectPoolEnabled(t)
 	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_project.test"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactoriesNoPool(),
 		CheckDestroy:             projectCheckDestroyed,
 		Steps: []resource.TestStep{
 			{

@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -26,16 +27,23 @@ func TestAccWorkitemtrackingprocessRule_Basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             ruleCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: multipleConditionsRule(workItemTypeName, processName),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("id"), knownvalue.NotNull()),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("customization_type"), knownvalue.StringExact("custom")),
 				},
 				Check: resource.ComposeTestCheckFunc(
+					checkRuleCustomizationTypeFromAPI(tfNode, "custom"),
 					captureRuleEvidence(tfNode),
 				),
+			},
+			{
+				Config:             multipleConditionsRule(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -55,7 +63,7 @@ func TestAccWorkitemtrackingprocessRule_Update(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             ruleCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: multipleConditionsRule(workItemTypeName, processName),
@@ -73,7 +81,13 @@ func TestAccWorkitemtrackingprocessRule_Update(t *testing.T) {
 				Config: updatedRule(workItemTypeName, processName),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("id"), knownvalue.NotNull()),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("customization_type"), knownvalue.StringExact("custom")),
 				},
+			},
+			{
+				Config:             updatedRule(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -107,7 +121,7 @@ func TestAccWorkitemtrackingprocessRule_ConditionTypes(t *testing.T) {
 			resource.ParallelTest(t, resource.TestCase{
 				PreCheck:                 func() { testutils.PreCheck(t, nil) },
 				ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-				CheckDestroy:             testutils.CheckProcessDestroyed,
+				CheckDestroy:             ruleCheckDestroyed,
 				Steps: []resource.TestStep{
 					{
 						Config: ruleWithConditionType(workItemTypeName, processName, tc.conditionType, tc.field, tc.value),
@@ -143,7 +157,7 @@ func TestAccWorkitemtrackingprocessRule_ConditionGroupMembership(t *testing.T) {
 			resource.ParallelTest(t, resource.TestCase{
 				PreCheck:                 func() { testutils.PreCheck(t, nil) },
 				ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-				CheckDestroy:             testutils.CheckProcessDestroyed,
+				CheckDestroy:             ruleCheckDestroyed,
 				Steps: []resource.TestStep{
 					{
 						Config: ruleWithGroupMembershipCondition(workItemTypeName, processName, "", groupName, conditionType),
@@ -192,7 +206,7 @@ func TestAccWorkitemtrackingprocessRule_ActionTypes(t *testing.T) {
 			resource.ParallelTest(t, resource.TestCase{
 				PreCheck:                 func() { testutils.PreCheck(t, nil) },
 				ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-				CheckDestroy:             testutils.CheckProcessDestroyed,
+				CheckDestroy:             ruleCheckDestroyed,
 				Steps: []resource.TestStep{
 					{
 						Config: ruleWithActionType(workItemTypeName, processName, tc.actionType, tc.targetField, tc.value),
@@ -222,7 +236,7 @@ func TestAccWorkitemtrackingprocessRule_HideTargetField(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             ruleCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: ruleWithHideTargetField(workItemTypeName, processName, "", groupName, fieldName),
@@ -248,7 +262,7 @@ func TestAccWorkitemtrackingprocessRule_DisallowValue(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             ruleCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: ruleWithDisallowValue(workItemTypeName, processName),
@@ -336,7 +350,12 @@ func ruleWithGroupMembershipCondition(workItemTypeName, processName, _, groupNam
 	return fmt.Sprintf(`
 %s
 
-resource "betterado_group_entitlement" "test" {
+data "betterado_project" "project" {
+  name = "betterado-standing-demo"
+}
+
+resource "betterado_group" "test" {
+  scope        = data.betterado_project.project.id
   display_name = "%s"
 }
 
@@ -347,7 +366,7 @@ resource "betterado_workitemtrackingprocess_rule" "test" {
 
   condition {
     condition_type = "%s"
-    value          = betterado_group_entitlement.test.id
+    value          = betterado_group.test.group_id
   }
 
   action {
@@ -397,7 +416,12 @@ func ruleWithHideTargetField(workItemTypeName, processName, _, groupName, fieldN
 	return fmt.Sprintf(`
 %s
 
-resource "betterado_group_entitlement" "test" {
+data "betterado_project" "project" {
+  name = "betterado-standing-demo"
+}
+
+resource "betterado_group" "test" {
+  scope        = data.betterado_project.project.id
   display_name = "%s"
 }
 
@@ -420,7 +444,7 @@ resource "betterado_workitemtrackingprocess_rule" "test" {
 
   condition {
     condition_type = "whenCurrentUserIsNotMemberOfGroup"
-    value          = betterado_group_entitlement.test.id
+    value          = betterado_group.test.group_id
   }
 
   action {
@@ -527,6 +551,74 @@ func captureRuleEvidence(tfNode string) resource.TestCheckFunc {
 
 		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-rule", ruleURL, rule)
 		return nil
+	}
+}
+
+// ruleCheckDestroyed verifies against the API that no rule of the test is
+// left: a rule of a deleted process (or a deleted rule) answers 404.
+func ruleCheckDestroyed(s *terraform.State) error {
+	return testutils.EventuallyGone(func() error {
+		if err := testutils.CheckProcessDestroyed(s); err != nil {
+			return err
+		}
+		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		if err != nil {
+			return fmt.Errorf("building client: %w", err)
+		}
+		for _, res := range s.RootModule().Resources {
+			if res.Type != "betterado_workitemtrackingprocess_rule" {
+				continue
+			}
+			ruleID, err := uuid.Parse(res.Primary.ID)
+			if err != nil {
+				return err
+			}
+			witRefName := res.Primary.Attributes["work_item_type_id"]
+			_, err = clients.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
+				ProcessId:  converter.UUID(res.Primary.Attributes["process_id"]),
+				WitRefName: &witRefName,
+				RuleId:     &ruleID,
+			})
+			if err == nil {
+				return fmt.Errorf("rule %s still exists", ruleID)
+			}
+			if !utils.ResponseWasNotFound(err) {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// checkRuleCustomizationTypeFromAPI asserts the service reports the same
+// customizationType the state holds.
+func checkRuleCustomizationTypeFromAPI(tfNode, want string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		ruleID, err := uuid.Parse(res.Primary.ID)
+		if err != nil {
+			return err
+		}
+		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+		if err != nil {
+			return err
+		}
+		witRefName := res.Primary.Attributes["work_item_type_id"]
+		rule, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemTypeRule(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
+			ProcessId:  converter.UUID(res.Primary.Attributes["process_id"]),
+			WitRefName: &witRefName,
+			RuleId:     &ruleID,
+		})
+		if err != nil {
+			return err
+		}
+		if rule.CustomizationType == nil || string(*rule.CustomizationType) != want {
+			return fmt.Errorf("API customizationType = %v, want %q", rule.CustomizationType, want)
+		}
+		return resource.TestCheckResourceAttr(tfNode, "customization_type", want)(s)
 	}
 }
 

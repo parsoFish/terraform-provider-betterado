@@ -119,7 +119,7 @@ func TestNotificationSubscriptionResource_Create(t *testing.T) {
 
 // TestNotificationSubscriptionResource_Read verifies that flattenNotificationSubscription
 // correctly maps the API response to state, exercising all fields including
-// channel_address and filter_criteria round-trips.
+// the channel_address and filter_criteria read-back.
 func TestNotificationSubscriptionResource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
@@ -129,20 +129,25 @@ func TestNotificationSubscriptionResource_Read(t *testing.T) {
 	channelType := "EmailHtml"
 	channelAddress := "team@example.com"
 	filterType := "Expression"
-	filterCriteria := `{"clauses":[]}`
+	filterCriteria := `{"clauses":[],"groups":[],"maxGroupLevel":0}`
 	eventType := "ms.vss-work.workitem-changed-event"
 	subscriberID := "group-descriptor-xyz"
 	status := notificationapi.SubscriptionStatus("enabled")
 	scopeType := "project"
 
+	useCustomAddress := true
+	clauses := []notificationapi.ExpressionFilterClause{}
 	apiSub := &notificationapi.NotificationSubscription{
 		Id: &subID,
 		Channel: &notificationapi.ISubscriptionChannel{
-			Type: &channelType,
+			Type:             &channelType,
+			Address:          &channelAddress,
+			UseCustomAddress: &useCustomAddress,
 		},
 		Filter: &notificationapi.ISubscriptionFilter{
 			EventType: &eventType,
 			Type:      &filterType,
+			Criteria:  &notificationapi.ExpressionFilterModel{Clauses: &clauses},
 		},
 		Subscriber: &webapi.IdentityRef{
 			Id: &subscriberID,
@@ -169,10 +174,10 @@ func TestNotificationSubscriptionResource_Read(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, got)
 
-	// Flatten result into model; pre-seed state-only fields to verify round-trip
+	// Flatten result into a model that carries stale prior values: the service's reading wins.
 	var model notificationSubscriptionModel
-	model.ChannelAddress = types.StringValue(channelAddress)
-	model.FilterCriteria = types.StringValue(filterCriteria)
+	model.ChannelAddress = types.StringValue("stale@example.com")
+	model.FilterCriteria = types.StringValue(`{"clauses":[{"fieldName":"stale","operator":"=","value":"x"}]}`)
 
 	flattenNotificationSubscription(got, &model)
 
@@ -198,10 +203,11 @@ func TestNotificationSubscriptionResource_Read(t *testing.T) {
 	assert.Equal(t, "enabled", model.Status.ValueString(),
 		"status must be flattened from subscription.Status")
 
-	// channel_address and filter_criteria are not in ISubscriptionChannel/ISubscriptionFilter,
-	// so they remain as pre-seeded in state (round-trip preservation).
+	// channel_address and filter_criteria are read back from the service, never echoed from state.
 	assert.Equal(t, channelAddress, model.ChannelAddress.ValueString(),
-		"channel_address round-trip must be preserved from prior state")
+		"channel_address must be flattened from channel.Address")
+	assert.True(t, model.ChannelUseCustomAddress.ValueBool(),
+		"channel_use_custom_address must be flattened from channel.UseCustomAddress")
 	assert.Equal(t, filterCriteria, model.FilterCriteria.ValueString(),
-		"filter_criteria round-trip must be preserved from prior state")
+		"filter_criteria must be flattened from filter.Criteria")
 }

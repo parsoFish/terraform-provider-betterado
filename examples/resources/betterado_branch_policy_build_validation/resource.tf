@@ -31,3 +31,7 @@ resource "betterado_branch_policy_build_validation" "example" {
     }
   }
 }
+
+output "build_validation_revision" {
+  value = betterado_branch_policy_build_validation.example.revision
+}
