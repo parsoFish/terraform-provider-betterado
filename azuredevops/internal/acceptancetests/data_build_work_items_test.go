@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"regexp"
 	"testing"
 
@@ -116,4 +117,61 @@ func build04AccRunPair(runs []build.Build) (from, to int) {
 		return *runs[0].Id, *runs[0].Id
 	}
 	return from, to
+}
+
+func hclBuildWorkItemsLinked(repoName, pipelineName, title string) string {
+	return build04AccRunHCLCommit(repoName, pipelineName, `"fix #${betterado_workitem.linked.id}"`) + fmt.Sprintf(`
+resource "betterado_workitem" "linked" {
+  project_id = data.betterado_project.fixture.id
+  title      = %q
+  type       = "Issue"
+}
+
+data "betterado_build" "latest" {
+  project_id = data.betterado_project.fixture.id
+  definition = betterado_build_definition.run.id
+}
+
+data "betterado_build_work_items" "linked" {
+  project_id = data.betterado_project.fixture.id
+  build_id   = data.betterado_build.latest.build_id
+}
+`, title)
+}
+
+// TestAccBuildWorkItemsDataSource_linked creates a work item, a repository whose first commit
+// mentions it, and a pipeline on that repository that runs when created. The completed run links the
+// work item, and the data source returns it.
+func TestAccBuildWorkItemsDataSource_linked(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("TF_ACC not set")
+	}
+	repo, pipeline, title := testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()
+	var run build04AccRun
+	ds := "data.betterado_build_work_items.linked"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkBuild04AccRunFixtureDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclBuildWorkItemsLinked(repo, pipeline, title),
+				Check:  build04AccAwaitRun(&run),
+			},
+			{
+				Config: hclBuildWorkItemsLinked(repo, pipeline, title),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(ds, "work_items.#", "1"),
+					resource.TestCheckResourceAttrPair(ds, "work_items.0.id", "betterado_workitem.linked", "id"),
+					resource.TestCheckResourceAttrSet(ds, "work_items.0.url"),
+				),
+			},
+			{
+				Config:             hclBuildWorkItemsLinked(repo, pipeline, title),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
 }

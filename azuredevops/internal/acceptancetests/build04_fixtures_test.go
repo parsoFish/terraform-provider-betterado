@@ -123,6 +123,12 @@ const build04AccRunTimeout = 10 * time.Minute
 // build04AccRunHCL declares the shared fixture project, a repository of the test's own that holds
 // build04AccPipelineYAML, and a pipeline on it that queues a run when it is created.
 func build04AccRunHCL(repoName, pipelineName string) string {
+	return build04AccRunHCLCommit(repoName, pipelineName, "null")
+}
+
+// build04AccRunHCLCommit is build04AccRunHCL with the commit message of the pipeline file: commitExpr
+// is an HCL expression, `null` for the service's default message.
+func build04AccRunHCLCommit(repoName, pipelineName, commitExpr string) string {
 	return build04AccProjectHCL() + fmt.Sprintf(`
 resource "betterado_git_repository" "run" {
   project_id = data.betterado_project.fixture.id
@@ -133,10 +139,11 @@ resource "betterado_git_repository" "run" {
 }
 
 resource "betterado_git_repository_file" "pipeline" {
-  repository_id = betterado_git_repository.run.id
-  branch        = "refs/heads/master"
-  file          = "azure-pipelines.yml"
-  content       = %[3]q
+  repository_id  = betterado_git_repository.run.id
+  branch         = "refs/heads/master"
+  file           = "azure-pipelines.yml"
+  content        = %[3]q
+  commit_message = %[4]s
 }
 
 resource "betterado_build_definition" "run" {
@@ -153,7 +160,7 @@ resource "betterado_build_definition" "run" {
 
   depends_on = [betterado_git_repository_file.pipeline]
 }
-`, repoName, pipelineName, build04AccPipelineYAML)
+`, repoName, pipelineName, build04AccPipelineYAML, commitExpr)
 }
 
 // build04AccRun is a completed run of the pipeline a test created.
