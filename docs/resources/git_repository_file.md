@@ -26,13 +26,34 @@ resource "betterado_git_repository" "example" {
   }
 }
 
+# A text file.
 resource "betterado_git_repository_file" "example" {
-  repository_id    = betterado_git_repository.example.id
-  file             = "README.md"
-  content          = "# Hello World"
-  branch           = "refs/heads/main"
-  commit_message   = "Initial commit"
+  repository_id       = betterado_git_repository.example.id
+  file                = "README.md"
+  content             = "# Hello World"
+  branch              = "refs/heads/main"
+  commit_message      = "Initial commit"
   overwrite_on_create = true
+}
+
+# A binary file: pass the bytes as standard base64.
+resource "betterado_git_repository_file" "logo" {
+  repository_id  = betterado_git_repository.example.id
+  file           = "assets/logo.png"
+  content_base64 = filebase64("${path.module}/logo.png")
+  branch         = "refs/heads/main"
+}
+
+# A file created from a server-side template.
+resource "betterado_git_repository_file" "gitignore" {
+  repository_id = betterado_git_repository.example.id
+  file          = ".gitignore"
+  branch        = "refs/heads/main"
+
+  content_template = {
+    name = "Terraform.gitignore"
+    type = "gitignore"
+  }
 }
 ```
 
@@ -41,7 +62,6 @@ resource "betterado_git_repository_file" "example" {
 
 ### Required
 
-- `content` (String) The file's content.
 - `file` (String) The file path to manage.
 - `repository_id` (String) The repository ID.
 
@@ -49,12 +69,48 @@ resource "betterado_git_repository_file" "example" {
 
 - `author_email` (String) The author email.
 - `author_name` (String) The author name.
-- `branch` (String) The branch name, defaults to "refs/heads/master".
+- `branch` (String) The branch name as a full ref, defaults to "refs/heads/master".
 - `commit_message` (String) The commit message when creating or updating the file.
 - `committer_email` (String) The committer email.
 - `committer_name` (String) The committer name.
+- `content` (String) The file's text content. Exactly one of `content`, `content_base64` and `content_template` must be set.
+- `content_base64` (String) The file's content as standard base64, for binary files. Exactly one of `content`, `content_base64` and `content_template` must be set.
+- `content_template` (Attributes) Creates the file from a server-side template (for example a `gitignore` or the `readme`) instead of inline content. Changing it replaces the file. Exactly one of `content`, `content_base64` and `content_template` must be set. (see [below for nested schema](#nestedatt--content_template))
 - `overwrite_on_create` (Boolean) Enable overwriting existing files, defaults to "false".
 
 ### Read-Only
 
+- `author_date` (String) The author timestamp of the commit that last changed the file, RFC 3339.
+- `author_image_url` (String) The avatar URL of the author of the commit that last changed the file.
+- `commit_id` (String) The SHA of the commit the file was read at.
+- `committer_date` (String) The committer timestamp of the commit that last changed the file, RFC 3339.
+- `committer_image_url` (String) The avatar URL of the committer of the commit that last changed the file.
+- `content_metadata` (Attributes) Content type, encoding and binary flags the service reports for the file. (see [below for nested schema](#nestedatt--content_metadata))
+- `git_object_type` (String) The Git object type of the item, for example `blob`.
 - `id` (String) The ID of this resource.
+- `is_folder` (Boolean) Whether the item is a folder.
+- `is_symlink` (Boolean) Whether the item is a symbolic link.
+- `last_change_commit_id` (String) The SHA of the commit that last changed the file.
+- `object_id` (String) The SHA of the file's blob.
+- `original_object_id` (String) The SHA of the file's blob before the change, when the service reports one.
+
+<a id="nestedatt--content_template"></a>
+### Nested Schema for `content_template`
+
+Required:
+
+- `name` (String) The template name, for example `Terraform.gitignore` or `README.md`.
+- `type` (String) The template type, `gitignore` or `readme`.
+
+
+<a id="nestedatt--content_metadata"></a>
+### Nested Schema for `content_metadata`
+
+Read-Only:
+
+- `content_type` (String) The MIME content type.
+- `encoding` (Number) The text encoding code page.
+- `extension` (String) The file extension.
+- `file_name` (String) The file name.
+- `is_binary` (Boolean) Whether the service treats the file as binary.
+- `is_image` (Boolean) Whether the service treats the file as an image.

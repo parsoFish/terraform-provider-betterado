@@ -31,8 +31,15 @@ func TestAccWorkitemtrackingprocessState_Basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "url"),
 					resource.TestCheckResourceAttrSet(tfNode, "order"),
+					resource.TestCheckResourceAttr(tfNode, "customization_type", "custom"),
+					resource.TestCheckResourceAttr(tfNode, "hidden", "false"),
 					captureStateEvidence(tfNode),
 				),
+			},
+			{
+				Config:             basicState(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -73,6 +80,8 @@ func TestAccWorkitemtrackingprocessState_Update(t *testing.T) {
 				Config: updatedState(workItemTypeName, processName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPtr(tfNode, "id", &stateId),
+					resource.TestCheckResourceAttr(tfNode, "customization_type", "custom"),
+					resource.TestCheckResourceAttr(tfNode, "hidden", "false"),
 				),
 			},
 			{

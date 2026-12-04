@@ -5,9 +5,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// inputDescriptorModel is one input descriptor of a publisher or of one of its
+// publishersInputDescriptorModel is one input descriptor of a publisher or of one of its
 // event types: the name, mode and validation of an input a subscription can set.
-type inputDescriptorModel struct {
+type publishersInputDescriptorModel struct {
 	ID                         types.String `tfsdk:"id"`
 	Name                       types.String `tfsdk:"name"`
 	Description                types.String `tfsdk:"description"`
@@ -31,34 +31,34 @@ type inputDescriptorModel struct {
 	PossibleValues             types.List   `tfsdk:"possible_values"`
 }
 
-// eventTypeModel is one event type a publisher supports.
-type eventTypeModel struct {
-	ID                        types.String           `tfsdk:"id"`
-	Name                      types.String           `tfsdk:"name"`
-	Description               types.String           `tfsdk:"description"`
-	SupportedResourceVersions types.List             `tfsdk:"supported_resource_versions"`
-	InputDescriptors          []inputDescriptorModel `tfsdk:"input_descriptors"`
+// publishersEventTypeModel is one event type a publisher supports.
+type publishersEventTypeModel struct {
+	ID                        types.String                     `tfsdk:"id"`
+	Name                      types.String                     `tfsdk:"name"`
+	Description               types.String                     `tfsdk:"description"`
+	SupportedResourceVersions types.List                       `tfsdk:"supported_resource_versions"`
+	InputDescriptors          []publishersInputDescriptorModel `tfsdk:"input_descriptors"`
 }
 
-// publisherModel is one publisher.
-type publisherModel struct {
-	ID                  types.String           `tfsdk:"id"`
-	Name                types.String           `tfsdk:"name"`
-	Description         types.String           `tfsdk:"description"`
-	ServiceInstanceType types.String           `tfsdk:"service_instance_type"`
-	InputDescriptors    []inputDescriptorModel `tfsdk:"input_descriptors"`
-	SupportedEvents     []eventTypeModel       `tfsdk:"supported_events"`
+// publishersItemModel is one publisher.
+type publishersItemModel struct {
+	ID                  types.String                     `tfsdk:"id"`
+	Name                types.String                     `tfsdk:"name"`
+	Description         types.String                     `tfsdk:"description"`
+	ServiceInstanceType types.String                     `tfsdk:"service_instance_type"`
+	InputDescriptors    []publishersInputDescriptorModel `tfsdk:"input_descriptors"`
+	SupportedEvents     []publishersEventTypeModel       `tfsdk:"supported_events"`
 }
 
 // publishersDataModel is the tfsdk model of betterado_servicehook_publishers.
 type publishersDataModel struct {
-	ID              types.String     `tfsdk:"id"`
-	PublisherIDs    types.Set        `tfsdk:"publisher_ids"`
-	PublisherInputs types.Map        `tfsdk:"publisher_inputs"`
-	Publishers      []publisherModel `tfsdk:"publishers"`
+	ID              types.String          `tfsdk:"id"`
+	PublisherIDs    types.Set             `tfsdk:"publisher_ids"`
+	PublisherInputs types.Map             `tfsdk:"publisher_inputs"`
+	Publishers      []publishersItemModel `tfsdk:"publishers"`
 }
 
-func inputDescriptorAttributes() map[string]schema.Attribute {
+func publishersInputDescriptorAttributes() map[string]schema.Attribute {
 	str := func(d string) schema.Attribute { return schema.StringAttribute{Computed: true, Description: d} }
 	flag := func(d string) schema.Attribute { return schema.BoolAttribute{Computed: true, Description: d} }
 	return map[string]schema.Attribute{
@@ -102,7 +102,7 @@ func publishersAttributes() map[string]schema.Attribute {
 		"input_descriptors": schema.ListNestedAttribute{
 			Computed:     true,
 			Description:  "The inputs of the publisher, such as `projectId`.",
-			NestedObject: schema.NestedAttributeObject{Attributes: inputDescriptorAttributes()},
+			NestedObject: schema.NestedAttributeObject{Attributes: publishersInputDescriptorAttributes()},
 		},
 		"supported_events": schema.ListNestedAttribute{
 			Computed:    true,
@@ -118,7 +118,7 @@ func publishersAttributes() map[string]schema.Attribute {
 				"input_descriptors": schema.ListNestedAttribute{
 					Computed:     true,
 					Description:  "The inputs of the event type, such as `branch`.",
-					NestedObject: schema.NestedAttributeObject{Attributes: inputDescriptorAttributes()},
+					NestedObject: schema.NestedAttributeObject{Attributes: publishersInputDescriptorAttributes()},
 				},
 			}},
 		},

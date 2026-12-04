@@ -67,7 +67,7 @@ func publishersConfig(t *testing.T, d *servicehookPublishersDataSource, values m
 	return tfsdk.Config{Schema: s, Raw: tftypes.NewValue(objType, raw)}
 }
 
-func readPublishers(t *testing.T, f publishersFixture, values map[string]attr.Value) (publishersDataModel, datasource.ReadResponse) {
+func publishersTestRead(t *testing.T, f publishersFixture, values map[string]attr.Value) (publishersDataModel, datasource.ReadResponse) {
 	t.Helper()
 	cfg := publishersConfig(t, f.d, values)
 	resp := datasource.ReadResponse{State: tfsdk.State{Schema: cfg.Schema, Raw: tftypes.NewValue(cfg.Raw.Type(), nil)}}
@@ -79,7 +79,7 @@ func readPublishers(t *testing.T, f publishersFixture, values map[string]attr.Va
 	return model, resp
 }
 
-func publisher(id string) servicehooks.Publisher {
+func publishersTestPublisher(id string) servicehooks.Publisher {
 	return servicehooks.Publisher{Id: converter.String(id), Name: converter.String("Name of " + id)}
 }
 
@@ -91,12 +91,12 @@ func TestUnitServicehookPublishers_Metadata(t *testing.T) {
 
 func TestUnitServicehookPublishers_ListMergesBothHostsOrderedByID(t *testing.T) {
 	f := newPublishersFixture(t, true)
-	f.org.EXPECT().ListPublishers(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Publisher{publisher("tfs"), publisher("github")}, nil)
+	f.org.EXPECT().ListPublishers(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Publisher{publishersTestPublisher("tfs"), publishersTestPublisher("github")}, nil)
 	f.release.EXPECT().ListPublishers(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Publisher{
-		publisher("rm"), publisher("tfs"), publisher("dockerhub"),
+		publishersTestPublisher("rm"), publishersTestPublisher("tfs"), publishersTestPublisher("dockerhub"),
 	}, nil)
 
-	model, resp := readPublishers(t, f, nil)
+	model, resp := publishersTestRead(t, f, nil)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var ids []string
@@ -110,8 +110,8 @@ func TestUnitServicehookPublishers_ListMergesBothHostsOrderedByID(t *testing.T) 
 
 func TestUnitServicehookPublishers_WithoutAReleaseClientOnlyTheOrganisationHostIsAsked(t *testing.T) {
 	f := newPublishersFixture(t, false)
-	f.org.EXPECT().ListPublishers(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Publisher{publisher("tfs")}, nil)
-	model, resp := readPublishers(t, f, nil)
+	f.org.EXPECT().ListPublishers(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Publisher{publishersTestPublisher("tfs")}, nil)
+	model, resp := publishersTestRead(t, f, nil)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Len(t, model.Publishers, 1)
 }
@@ -122,7 +122,7 @@ func TestUnitServicehookPublishers_FiltersRunTheQuery(t *testing.T) {
 	check := func(_ context.Context, args servicehooks.QueryPublishersArgs) (*servicehooks.PublishersQuery, error) {
 		assert.Equal(t, []string{"rm", "tfs"}, *args.Query.PublisherIds)
 		assert.Equal(t, wantInputs, *args.Query.PublisherInputs)
-		return &servicehooks.PublishersQuery{Results: &[]servicehooks.Publisher{publisher("tfs")}}, nil
+		return &servicehooks.PublishersQuery{Results: &[]servicehooks.Publisher{publishersTestPublisher("tfs")}}, nil
 	}
 	f.org.EXPECT().QueryPublishers(gomock.Any(), gomock.Any()).DoAndReturn(check)
 	f.release.EXPECT().QueryPublishers(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -131,15 +131,15 @@ func TestUnitServicehookPublishers_FiltersRunTheQuery(t *testing.T) {
 			if _, err := check(ctx, args); err != nil {
 				return nil, err
 			}
-			return &servicehooks.PublishersQuery{Results: &[]servicehooks.Publisher{publisher("rm")}}, nil
+			return &servicehooks.PublishersQuery{Results: &[]servicehooks.Publisher{publishersTestPublisher("rm")}}, nil
 		},
 	)
 
 	ids, diags := types.SetValueFrom(context.Background(), types.StringType, []string{"tfs", "rm"})
 	require.False(t, diags.HasError())
-	model, resp := readPublishers(t, f, map[string]attr.Value{
+	model, resp := publishersTestRead(t, f, map[string]attr.Value{
 		"publisher_ids":    ids,
-		"publisher_inputs": caMap(t, wantInputs),
+		"publisher_inputs": consumerActionTestMap(t, wantInputs),
 	})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Len(t, model.Publishers, 2)
@@ -156,7 +156,7 @@ func TestUnitServicehookPublishers_OnlyInputsFilterOmitsTheIDs(t *testing.T) {
 			return &servicehooks.PublishersQuery{}, nil
 		},
 	)
-	model, resp := readPublishers(t, f, map[string]attr.Value{"publisher_inputs": caMap(t, map[string]string{"projectId": "x"})})
+	model, resp := publishersTestRead(t, f, map[string]attr.Value{"publisher_inputs": consumerActionTestMap(t, map[string]string{"projectId": "x"})})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Empty(t, model.Publishers)
 }
@@ -165,15 +165,15 @@ func TestUnitServicehookPublishers_ErrorsAreReturnedNotSwallowed(t *testing.T) {
 	t.Run("organisation host", func(t *testing.T) {
 		f := newPublishersFixture(t, true)
 		f.org.EXPECT().ListPublishers(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-		_, resp := readPublishers(t, f, nil)
+		_, resp := publishersTestRead(t, f, nil)
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "organisation host")
 	})
 	t.Run("release host", func(t *testing.T) {
 		f := newPublishersFixture(t, true)
-		f.org.EXPECT().ListPublishers(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Publisher{publisher("tfs")}, nil)
+		f.org.EXPECT().ListPublishers(gomock.Any(), gomock.Any()).Return(&[]servicehooks.Publisher{publishersTestPublisher("tfs")}, nil)
 		f.release.EXPECT().ListPublishers(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-		_, resp := readPublishers(t, f, nil)
+		_, resp := publishersTestRead(t, f, nil)
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "release host")
 	})
@@ -212,7 +212,7 @@ func TestUnitServicehookPublishers_FlattensEventsAndInputDescriptors(t *testing.
 		}},
 	}, {Id: converter.String("audit")}}, nil)
 
-	model, resp := readPublishers(t, f, nil)
+	model, resp := publishersTestRead(t, f, nil)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Len(t, model.Publishers, 2)
 
