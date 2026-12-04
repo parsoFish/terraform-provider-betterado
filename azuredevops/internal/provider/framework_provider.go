@@ -473,6 +473,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		serviceendpoint.NewServiceEndpointDockerRegistryDataSource,
 		serviceendpoint.NewServiceEndpointCheckMarxSCADataSource,
 		serviceendpoint.NewServiceEndpointDynamicsLifecycleServicesDataSource,
+		serviceendpoint.NewServiceEndpointExternalTFSDataSource,
 		serviceendpoint.NewServiceEndpointGenericDataSource,
 		serviceendpoint.NewServiceEndpointGenericV2DataSource,
 		serviceendpoint.NewServiceEndpointGitHubDataSource,
