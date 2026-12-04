@@ -5,22 +5,32 @@ import (
 	"fmt"
 	"log"
 	"regexp"
-	"strings"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-var _ resource.Resource = &gitPermissionsFrameworkResource{}
+var (
+	_ resource.Resource                = &gitPermissionsFrameworkResource{}
+	_ resource.ResourceWithImportState = &gitPermissionsFrameworkResource{}
+)
+
+// gitPermissionsDefaultTimeout bounds how long Create and Update wait for the
+// service to report the permissions that were written.
+const gitPermissionsDefaultTimeout = 10 * time.Minute
 
 type gitPermissionsFrameworkResource struct {
 	client *client.AggregatedClient
@@ -32,20 +42,29 @@ func NewGitPermissionsResource() resource.Resource {
 }
 
 type gitPermissionsModel struct {
-	ID           types.String `tfsdk:"id"`
-	ProjectID    types.String `tfsdk:"project_id"`
-	RepositoryID types.String `tfsdk:"repository_id"`
-	BranchName   types.String `tfsdk:"branch_name"`
-	Principal    types.String `tfsdk:"principal"`
-	Permissions  types.Map    `tfsdk:"permissions"`
-	Replace      types.Bool   `tfsdk:"replace"`
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	RepositoryID         types.String   `tfsdk:"repository_id"`
+	BranchName           types.String   `tfsdk:"branch_name"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
+
+var (
+	gitPermissionsUUIDRegex     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	gitPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
+)
 
 func (r *gitPermissionsFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_permissions"
 }
 
-func (r *gitPermissionsFrameworkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *gitPermissionsFrameworkResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages Git repository ACL permissions in Azure DevOps.",
 		Attributes: map[string]schema.Attribute{
@@ -61,10 +80,7 @@ func (r *gitPermissionsFrameworkResource) Schema(_ context.Context, _ resource.S
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					stringvalidator.RegexMatches(gitPermissionsUUIDRegex, "must be a valid UUID"),
 				},
 			},
 			"repository_id": schema.StringAttribute{
@@ -73,22 +89,30 @@ func (r *gitPermissionsFrameworkResource) Schema(_ context.Context, _ resource.S
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					stringvalidator.RegexMatches(gitPermissionsUUIDRegex, "must be a valid UUID"),
 				},
 			},
 			"branch_name": schema.StringAttribute{
-				Optional: true,
+				Optional:    true,
+				Description: "The branch the permissions apply to, with or without the `refs/heads/` prefix. Requires `repository_id`.",
 				PlanModifiers: []planmodifier.String{
-					ppRequiresReplaceString(),
+					// "main" and "refs/heads/main" are one ACL token: an imported branch is
+					// read back without the prefix and must not force a replacement.
+					stringplanmodifier.RequiresReplaceIf(
+						func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+							resp.RequiresReplace = gitPermissionsNormalizeBranch(req.StateValue.ValueString()) !=
+								gitPermissionsNormalizeBranch(req.PlanValue.ValueString())
+						},
+						"Replaces the resource when the branch changes.",
+						"Replaces the resource when the branch changes.",
+					),
 				},
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(
 						regexp.MustCompile(`^$|\S`),
 						"must not consist entirely of whitespace",
 					),
+					stringvalidator.AlsoRequires(path.MatchRoot("repository_id")),
 				},
 			},
 			"principal": schema.StringAttribute{
@@ -97,21 +121,47 @@ func (r *gitPermissionsFrameworkResource) Schema(_ context.Context, _ resource.S
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`\S`),
-						"must not be empty or consist entirely of whitespace",
-					),
+					stringvalidator.RegexMatches(gitPermissionsNotBlankRegex, "must not be empty or consist entirely of whitespace"),
 				},
 			},
 			"permissions": schema.MapAttribute{
 				Required:    true,
 				ElementType: types.StringType,
+				Description: "Permission name to `allow`, `deny` or `notset` (any letter case).",
+				Validators: []validator.Map{
+					mapvalidator.ValueStringsAre(
+						stringvalidator.OneOfCaseInsensitive(
+							string(securityhelper.PermissionTypeValues.Allow),
+							string(securityhelper.PermissionTypeValues.Deny),
+							string(securityhelper.PermissionTypeValues.NotSet),
+						),
+					),
+				},
 			},
 			"replace": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  ppStaticBool(true),
+				Optional:    true,
+				Computed:    true,
+				Default:     ppStaticBool(true),
+				Description: "When true (the default) permissions the principal holds on this token that `permissions` does not name are cleared; when false they are kept and only the named ones change.",
 			},
+			"inherit_permissions": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the ACL of this token inherits permissions from its parent token. It is a property of the token, not of the principal; manage it with `betterado_security_acl`.",
+			},
+			"effective_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The permissions the principal ends up with on this token (explicit and inherited, combined): every permission of the namespace mapped to `allow`, `deny` or `notset`.",
+			},
+			"inherited_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The permissions the principal inherits from parent tokens: every permission of the namespace mapped to `allow`, `deny` or `notset`.",
+			},
+			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
+				Create: true,
+				Update: true,
+			}),
 		},
 	}
 }
@@ -134,7 +184,12 @@ func (r *gitPermissionsFrameworkResource) Create(ctx context.Context, req resour
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Create(ctx, gitPermissionsDefaultTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.applyPermissions(ctx, &model, timeout); err != nil {
 		resp.Diagnostics.AddError("Create error", err.Error())
 		return
 	}
@@ -152,13 +207,17 @@ func (r *gitPermissionsFrameworkResource) Read(ctx context.Context, req resource
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
-	principal := model.Principal.ValueString()
-	principalPermissions, err := sn.GetPrincipalPermissions(&[]string{principal})
+	details, err := sn.GetPrincipalACEDetails(model.Principal.ValueString())
+	if utils.ResponseWasNotFound(err) {
+		log.Printf("[INFO] betterado_git_permissions: ACL token %q not found; removing from state", sn.GetToken())
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
 		return
 	}
-	if principalPermissions == nil {
+	if !details.ACLExists {
 		log.Printf("[INFO] betterado_git_permissions: ACL token %q not found; removing from state", sn.GetToken())
 		resp.State.RemoveResource(ctx)
 		return
@@ -168,20 +227,10 @@ func (r *gitPermissionsFrameworkResource) Read(ctx context.Context, req resource
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	filtered := map[string]string{}
-	for _, pp := range *principalPermissions {
-		for action, perm := range pp.Permissions {
-			if _, ok := configPerms[string(action)]; ok {
-				filtered[string(action)] = string(perm)
-			}
-		}
-	}
-	permMap, diags := types.MapValueFrom(ctx, types.StringType, filtered)
-	resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(gitPermissionsSetManaged(ctx, &model, details, configPerms)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	model.Permissions = permMap
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -191,7 +240,12 @@ func (r *gitPermissionsFrameworkResource) Update(ctx context.Context, req resour
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Update(ctx, gitPermissionsDefaultTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.applyPermissions(ctx, &model, timeout); err != nil {
 		resp.Diagnostics.AddError("Update error", err.Error())
 		return
 	}
@@ -231,108 +285,67 @@ func (r *gitPermissionsFrameworkResource) Delete(ctx context.Context, req resour
 	}
 }
 
-func (r *gitPermissionsFrameworkResource) newSecurityNamespace(model *gitPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-	projectID := model.ProjectID.ValueString()
-	repositoryID := ""
-	if !model.RepositoryID.IsNull() && !model.RepositoryID.IsUnknown() {
-		repositoryID = model.RepositoryID.ValueString()
-	}
-	branchName := ""
-	if !model.BranchName.IsNull() && !model.BranchName.IsUnknown() {
-		branchName = model.BranchName.ValueString()
-	}
-	return securityhelper.NewSecurityNamespace(
-		nil,
-		r.client,
-		securityhelper.SecurityNamespaceIDValues.GitRepositories,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
-			return buildGitToken(projectID, repositoryID, branchName)
-		},
-	)
-}
-
-// buildGitToken mirrors the SDKv2 createGitToken logic without ResourceData.
-//
-//	repoV2/#ProjectID#
-//	repoV2/#ProjectID#/#RepositoryID#
-//	repoV2/#ProjectID#/#RepositoryID#/refs/heads
-//	repoV2/#ProjectID#/#RepositoryID#/refs/heads/#BranchID#
-func buildGitToken(projectID, repositoryID, branchName string) (string, error) {
-	aclToken := "repoV2/" + projectID
-	if repositoryID != "" {
-		aclToken += "/" + repositoryID
-	}
-	if branchName != "" {
-		if repositoryID == "" {
-			return "", fmt.Errorf("unable to create ACL token for branch %q: no repository_id specified", branchName)
-		}
-		re := regexp.MustCompile(`(/?refs/heads/)?(.*)+`)
-		branchPath := re.FindStringSubmatch(branchName)
-		paths := strings.Split(branchPath[len(branchPath)-1], "/")
-		encodedPaths := make([]string, len(paths))
-		for i, subBranchPath := range paths {
-			encoded, err := converter.EncodeUtf16HexString(subBranchPath)
-			if err != nil {
-				return "", err
-			}
-			encodedPaths[i] = encoded
-		}
-		aclToken += "/refs/heads/" + strings.Join(encodedPaths, "/")
-	}
-	return aclToken, nil
-}
-
-func (r *gitPermissionsFrameworkResource) applyPermissions(ctx context.Context, model *gitPermissionsModel) error {
-	sn, err := r.newSecurityNamespace(model)
+// ImportState adopts an existing ACE. The ID is "<acl token>/<principal descriptor>"
+// (the token holds slashes, so it is split at the last one). Read only returns the
+// permissions that state names, so the import itself names every permission the ACE
+// sets (allow or deny).
+func (r *gitPermissionsFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	token, principal, err := parseGitPermissionsID(req.ID)
 	if err != nil {
-		return fmt.Errorf("creating security namespace: %w", err)
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+		return
 	}
-	principal := model.Principal.ValueString()
-	configPerms := map[string]string{}
-	if diags := model.Permissions.ElementsAs(ctx, &configPerms, false); diags.HasError() {
-		return fmt.Errorf("reading permissions from plan")
+	projectID, repositoryID, branchName, err := parseGitToken(token)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+		return
 	}
-	replace := model.Replace.ValueBool()
-	permMap := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(configPerms))
-	for k, v := range configPerms {
-		permMap[securityhelper.ActionName(k)] = securityhelper.PermissionType(strings.ToLower(v))
+	model := gitPermissionsModel{
+		ID:           types.StringValue(req.ID),
+		ProjectID:    types.StringValue(projectID),
+		RepositoryID: gitPermissionsOptionalString(repositoryID),
+		BranchName:   gitPermissionsOptionalString(branchName),
+		Principal:    types.StringValue(principal),
+		Replace:      types.BoolValue(true),
+		Timeouts:     gitPermissionsNullTimeouts(),
 	}
-	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace: replace,
-		PrincipalPermission: securityhelper.PrincipalPermission{
-			SubjectDescriptor: principal,
-			Permissions:       permMap,
-		},
-	}}
-	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
-		return fmt.Errorf("setting principal permissions: %w", err)
+	sn, err := r.newSecurityNamespace(&model)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", err.Error())
+		return
 	}
-	deadline := time.Now().Add(60 * time.Minute)
-	for time.Now().Before(deadline) {
-		currentPerms, err := sn.GetPrincipalPermissions(&[]string{principal})
-		if err != nil {
-			return fmt.Errorf("polling permissions: %w", err)
-		}
-		if currentPerms != nil && len(*currentPerms) == 1 {
-			synced := true
-			for key, want := range permMap {
-				got, ok := (*currentPerms)[0].Permissions[key]
-				if !ok || !strings.EqualFold(string(want), string(got)) {
-					synced = false
-					break
-				}
-			}
-			if synced {
-				break
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(5 * time.Second):
+	details, err := sn.GetPrincipalACEDetails(principal)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("getting principal permissions: %s", err))
+		return
+	}
+	if !details.ACLExists {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("ACL token %q has no access control list", token))
+		return
+	}
+	set := map[string]string{}
+	for action, perm := range details.Explicit {
+		if perm != securityhelper.PermissionTypeValues.NotSet {
+			set[string(action)] = string(perm)
 		}
 	}
-	token := sn.GetToken()
-	model.ID = types.StringValue(fmt.Sprintf("%s/%s", token, principal))
-	return nil
+	resp.Diagnostics.Append(gitPermissionsSetManaged(ctx, &model, details, set)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+func gitPermissionsNullTimeouts() timeouts.Value {
+	return timeouts.Value{Object: types.ObjectNull(map[string]attr.Type{
+		"create": types.StringType,
+		"update": types.StringType,
+	})}
+}
+
+func gitPermissionsOptionalString(v string) types.String {
+	if v == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(v)
 }
