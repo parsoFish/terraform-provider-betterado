@@ -104,15 +104,23 @@ func projectFeaturesStateFeatures(t *testing.T, state tfsdk.State) map[string]st
 
 // ── Create / Update: state comes from the write, not from a read after it ─────
 
-func TestProjectFeaturesResource_Create_StateFromWriteResponseNotStaleRead(t *testing.T) {
+func TestProjectFeaturesResource_Create_StateFromWriteAndWaitsForTheReadToCatchUp(t *testing.T) {
+	projectFeaturesFastPolling(t, time.Second)
 	agg, fm := projectFeaturesTestMocks(t)
 	r, state, plan := projectFeaturesResourceSchema(t)
 	r.client = agg
 
-	// The service answers every write with the new state. QueryFeatureStates has no
-	// expectation: a read after the write would fail the test (and would be stale).
+	// The service answers every write with the new state but still serves the old
+	// one for a moment: the first reads are stale. Create must not return before a
+	// read agrees, or the refresh straight after the apply plans a change.
 	fm.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).
 		Return(projectFeaturesSetResult("disabled"), nil).Times(2)
+	stale := projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "enabled", "artifacts": "enabled"})
+	fresh := projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "disabled", "artifacts": "disabled"})
+	gomock.InOrder(
+		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).Return(stale, nil).Times(2),
+		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).Return(fresh, nil),
+	)
 
 	m := projectFeaturesModelOf(t, "", map[string]string{"boards": "disabled", "artifacts": "disabled"})
 	resp := &resource.CreateResponse{State: state}
@@ -122,19 +130,15 @@ func TestProjectFeaturesResource_Create_StateFromWriteResponseNotStaleRead(t *te
 	assert.Equal(t, map[string]string{"boards": "disabled", "artifacts": "disabled"}, projectFeaturesStateFeatures(t, resp.State))
 }
 
-func TestProjectFeaturesResource_Create_PollsWhenTheWriteReturnsNoState(t *testing.T) {
+func TestProjectFeaturesResource_Create_WriteReturningNoStateIsConfirmedByTheRead(t *testing.T) {
 	projectFeaturesFastPolling(t, time.Second)
 	agg, fm := projectFeaturesTestMocks(t)
 	r, state, plan := projectFeaturesResourceSchema(t)
 	r.client = agg
 
 	fm.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(&featuremanagement.ContributedFeatureState{}, nil)
-	gomock.InOrder(
-		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
-			Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "enabled"}), nil),
-		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
-			Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "disabled"}), nil),
-	)
+	fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
+		Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "disabled"}), nil)
 
 	m := projectFeaturesModelOf(t, "", map[string]string{"boards": "disabled"})
 	resp := &resource.CreateResponse{State: state}
@@ -177,12 +181,19 @@ func TestProjectFeaturesResource_Create_IgnoredWriteIsAnError(t *testing.T) {
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "requested state")
 }
 
-func TestProjectFeaturesResource_Update_StateFromWriteResponse(t *testing.T) {
+func TestProjectFeaturesResource_Update_WaitsForTheReadToCatchUp(t *testing.T) {
+	projectFeaturesFastPolling(t, time.Second)
 	agg, fm := projectFeaturesTestMocks(t)
 	r, state, plan := projectFeaturesResourceSchema(t)
 	r.client = agg
 
 	fm.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(projectFeaturesSetResult("enabled"), nil)
+	gomock.InOrder(
+		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
+			Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"artifacts": "disabled"}), nil),
+		fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
+			Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"artifacts": "enabled"}), nil),
+	)
 
 	prior := projectFeaturesModelOf(t, projectFeaturesTestProjectID, map[string]string{"artifacts": "disabled"})
 	want := projectFeaturesModelOf(t, projectFeaturesTestProjectID, map[string]string{"artifacts": "enabled"})

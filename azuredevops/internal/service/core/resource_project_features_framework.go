@@ -337,7 +337,7 @@ func GetProjectFeatureStatesForEvidence(clients *client.AggregatedClient, projec
 }
 
 // projectFeaturesPollTimeout and projectFeaturesPollInterval bound the wait for
-// a read to reflect a write whose own response carried no state.
+// a read to reflect a write.
 var (
 	projectFeaturesPollTimeout  = 60 * time.Second
 	projectFeaturesPollInterval = 2 * time.Second
@@ -349,11 +349,12 @@ var (
 // SetFeatureStateForScope matches the intended state — if the API accepts the
 // request but silently ignores it (e.g. license restrictions on TestPlans), a
 // clear error is returned rather than letting Terraform emit a misleading
-// "inconsistent result after apply" panic. When a write response carries no
-// state, the read is polled (bounded) until it reflects what was written.
+// "inconsistent result after apply" panic. The service is eventually consistent,
+// so once every write is done the read is polled (bounded) until it reflects what
+// was written: the refresh Terraform runs straight after an apply must not see
+// the old states.
 func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projectID string, features map[string]string) (map[string]string, error) {
 	confirmed := make(map[string]string, len(features))
-	unconfirmed := make(map[string]string)
 	for k, v := range features {
 		enabledValue := featuremanagement.ContributedFeatureEnabledValue(v)
 		featureAPIID, ok := projectFeatureNameMapReverse[ProjectFeatureType(k)]
@@ -378,7 +379,8 @@ func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projec
 			return nil, fmt.Errorf("failed to update feature %s: %w", k, err)
 		}
 		if result == nil || result.State == nil {
-			unconfirmed[k] = v
+			// The write returned no state; the poll below confirms it.
+			confirmed[k] = v
 			continue
 		}
 		// Verify the API actually applied the requested state. Some features
@@ -397,13 +399,8 @@ func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projec
 		confirmed[k] = string(*result.State)
 	}
 
-	if len(unconfirmed) > 0 {
-		if err := r.awaitFeatureStates(ctx, projectID, unconfirmed); err != nil {
-			return nil, err
-		}
-		for k, v := range unconfirmed {
-			confirmed[k] = v
-		}
+	if err := r.awaitFeatureStates(ctx, projectID, confirmed); err != nil {
+		return nil, err
 	}
 	return confirmed, nil
 }
