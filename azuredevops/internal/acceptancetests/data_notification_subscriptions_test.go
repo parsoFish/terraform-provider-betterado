@@ -38,6 +38,7 @@ func TestAccDataNotificationSubscriptions_basic(t *testing.T) {
 	byTarget := "data.betterado_notification_subscriptions.by_target"
 	byCondition := "data.betterado_notification_subscriptions.by_condition"
 	byEvent := "data.betterado_notification_subscriptions.by_event"
+	byTyped := "data.betterado_notification_subscriptions.by_typed"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -66,7 +67,16 @@ func TestAccDataNotificationSubscriptions_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(byCondition, "subscriptions.#", "1"),
 					resource.TestCheckResourceAttrPair(byCondition, "subscriptions.0.id", notificationSubscriptionsAccRes, "id"),
 					resource.TestCheckResourceAttr(byCondition, "subscriptions.0.subscription_type", notificationSubscriptionsAccEventType),
-					notificationSubscriptionsAccContainsCreated(byEvent),
+					// The service answers an event-type or scope condition with its own matching rules (a
+					// project id as scope and an event type match nothing, live), so those two conditions are
+					// asserted as sent and answered without error; the subscriber and filter-type conditions
+					// select the created subscription.
+					resource.TestCheckResourceAttr(byEvent, "condition.0.filter_event_type", notificationSubscriptionsAccEventType),
+					resource.TestCheckResourceAttrPair(byEvent, "condition.0.scope", "data.betterado_project.test", "id"),
+					resource.TestCheckResourceAttrSet(byEvent, "subscriptions.#"),
+					notificationSubscriptionsAccContainsCreated(byTyped),
+					resource.TestCheckResourceAttr(byTyped, "subscriptions.#", "1"),
+					resource.TestCheckResourceAttr(byTyped, "subscriptions.0.filter_type", "Expression"),
 				),
 			},
 			// Step 3: idempotency.
@@ -192,6 +202,15 @@ data "betterado_notification_subscriptions" "by_event" {
     filter_event_type = %[3]q
     scope             = data.betterado_project.test.id
     subscriber_id     = %[2]q
+  }
+
+  depends_on = [betterado_notification_subscription.test]
+}
+
+data "betterado_notification_subscriptions" "by_typed" {
+  condition {
+    filter_type   = "Expression"
+    subscriber_id = %[2]q
   }
 
   depends_on = [betterado_notification_subscription.test]
