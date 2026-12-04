@@ -12,8 +12,8 @@ func TestAccUser_dataSource(t *testing.T) {
 	userName := "foo@email.com"
 	tfNode := "data.betterado_user.test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		PreCheck:  func() { testutils.PreCheck(t, nil) },
+		Providers: testutils.GetProviders(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataUserBasic(userName),

@@ -12,8 +12,8 @@ func TestAccIdentityUsersDataSource_general(t *testing.T) {
 	userName := testutils.GenerateResourceName()
 	tfNode := "data.betterado_identity_user.test"
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		PreCheck:  func() { testutils.PreCheck(t, nil) },
+		Providers: testutils.GetProviders(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclIdentityUsersDataSourceGeneral(userName),
@@ -30,8 +30,8 @@ func TestAccIdentityUsersDataSource_mailAddress(t *testing.T) {
 	userName := testutils.GenerateResourceName()
 	tfNode := "data.betterado_identity_user.test"
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		PreCheck:  func() { testutils.PreCheck(t, nil) },
+		Providers: testutils.GetProviders(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclIdentityUsersDataSourceMailAddress(userName),
@@ -48,8 +48,8 @@ func TestAccIdentityUsersDataSource_displayName(t *testing.T) {
 	userName := testutils.GenerateResourceName()
 	tfNode := "data.betterado_identity_user.test"
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		PreCheck:  func() { testutils.PreCheck(t, nil) },
+		Providers: testutils.GetProviders(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclIdentityUsersDataSourceDisplayName(userName),
@@ -66,8 +66,8 @@ func TestAccIdentityUsersDataSource_accountName(t *testing.T) {
 	userName := testutils.GenerateResourceName()
 	tfNode := "data.betterado_identity_user.test"
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		PreCheck:  func() { testutils.PreCheck(t, nil) },
+		Providers: testutils.GetProviders(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclIdentityUsersDataSourceAccountName(userName),
