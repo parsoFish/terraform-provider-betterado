@@ -300,12 +300,13 @@ func (b *witBuilder) states(states *[]workitemtrackingprocess.WorkItemStateResul
 				customization = types.StringValue(string(*s.CustomizationType))
 			}
 			elems = append(elems, b.object(witStateType, map[string]attr.Value{
-				"id":                 id,
-				"name":               witOptString(s.Name),
-				"color":              witOptString(s.Color),
-				"state_category":     witOptString(s.StateCategory),
-				"order":              witOptInt(s.Order),
-				"hidden":             witOptBool(s.Hidden),
+				"id":             id,
+				"name":           witOptString(s.Name),
+				"color":          witOptString(s.Color),
+				"state_category": witOptString(s.StateCategory),
+				"order":          witOptInt(s.Order),
+				// The service omits hidden for a visible state.
+				"hidden":             types.BoolValue(s.Hidden != nil && *s.Hidden),
 				"customization_type": customization,
 				"url":                witOptString(s.Url),
 			}))

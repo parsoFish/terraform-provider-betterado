@@ -7,8 +7,11 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -54,6 +57,17 @@ func (r *BuildDefinitionResource) Schema(_ context.Context, _ resource.SchemaReq
 }
 
 func bdFwTopLevelAttributes() map[string]schema.Attribute {
+	attrs := bdFwCoreAttributes()
+	for name, a := range bdFwComputedAttributes() {
+		attrs[name] = a
+	}
+	for name, a := range bdFwReferenceAttributes() {
+		attrs[name] = a
+	}
+	return attrs
+}
+
+func bdFwCoreAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"id": schema.StringAttribute{
 			Computed:      true,
@@ -170,6 +184,20 @@ func bdFwTopLevelAttributes() map[string]schema.Attribute {
 			Description: "The drop location of the definition. Azure DevOps Services does not echo this value for YAML " +
 				"pipelines, so the configured value is kept in state.",
 		},
+		"process_type": schema.Int64Attribute{
+			Optional: true,
+			Computed: true,
+			Description: "The process type of the definition: `1` for a classic designer pipeline (needs `jobs`) or `2` for a YAML " +
+				"pipeline (no `jobs`). Derived from `jobs` when unset. Docker (3) and just-in-time (4) processes cannot be authored here.",
+			Validators: []validator.Int64{int64validator.OneOf(designerProcessType, yamlProcessType)},
+		},
+		"properties": schema.MapAttribute{
+			Optional:      true,
+			Computed:      true,
+			ElementType:   types.StringType,
+			Description:   "The definition's property bag: free-form string keys and values stored with the definition.",
+			PlanModifiers: []planmodifier.Map{mapplanmodifier.UseStateForUnknown()},
+		},
 		"agent_pool_id": schema.Int64Attribute{
 			Computed:    true,
 			Description: "The ID of the agent pool the definition resolved to.",
@@ -199,6 +227,12 @@ func bdFwTopLevelAttributes() map[string]schema.Attribute {
 				"name": schema.StringAttribute{Computed: true, Description: "The referenced definition name."},
 			},
 		},
+		"latest_build": schema.SingleNestedAttribute{
+			Computed: true,
+			Description: "The most recent build of the definition (any state), null until the definition has been run. " +
+				"Refreshed on every read; it is not a setting.",
+			Attributes: bdFwLatestBuildAttributes(),
+		},
 		"drafts": schema.ListNestedAttribute{
 			Computed:    true,
 			Description: "The drafts of this definition, if it is not itself a draft.",
@@ -220,6 +254,11 @@ func bdFwBlocks() map[string]schema.Block {
 		"pull_request_trigger":     bdFwPRTriggerBlock(),
 		"build_completion_trigger": bdFwCompletionTriggerBlock(),
 		"gated_check_in_trigger":   bdFwGatedTriggerBlock(),
+		"schedules":                bdFwSchedulesBlock(),
+		"jobs":                     bdFwJobsBlock(),
+		"option":                   bdFwOptionBlock(),
+		"retention_rule":           bdFwRetentionRuleBlock(),
+		"process_parameters":       bdFwProcessParametersBlock(),
 	}
 }
 
@@ -318,6 +357,35 @@ func bdFwRepositoryBlock() schema.Block {
 						"for GitHub the `owner/repo` full name). It is derived from `repo_id` and cannot be set.",
 					PlanModifiers: []planmodifier.String{bdFwKeepWhileRepoUnchanged()},
 				},
+				"checkout_submodules": schema.BoolAttribute{
+					Optional:      true,
+					Computed:      true,
+					Description:   "Whether to check out submodules. The service defaults to `false`.",
+					PlanModifiers: []planmodifier.Bool{bdFwKeepStateForUnknownBool()},
+				},
+				"clean": schema.StringAttribute{
+					Optional:      true,
+					Computed:      true,
+					Description:   "Whether to clean the target folder before getting the code: `true` or `false`. Unset by default.",
+					Validators:    []validator.String{bdFwStringOneOf{values: []string{"true", "false"}}},
+					PlanModifiers: []planmodifier.String{bdFwKeepStateForUnknown()},
+				},
+				"root_folder": schema.StringAttribute{
+					Optional:      true,
+					Computed:      true,
+					Description:   "The root folder of the repository (the server path for Team Foundation Version Control).",
+					PlanModifiers: []planmodifier.String{bdFwKeepStateForUnknown()},
+				},
+				"properties": schema.MapAttribute{
+					Optional:    true,
+					Computed:    true,
+					ElementType: types.StringType,
+					Description: "Further repository properties the service stores with the definition, for example `fetchDepth`, " +
+						"`gitLfsSupport`, `labelSources` or `checkoutNestedSubmodules`. `connectedServiceId` and `reportBuildStatus` " +
+						"have their own attributes. Only the keys you set are tracked once you set any.",
+					Validators:    []validator.Map{mapvalidator.KeysAre(stringvalidator.NoneOf("connectedServiceId", "reportBuildStatus"))},
+					PlanModifiers: []planmodifier.Map{mapplanmodifier.UseStateForUnknown()},
+				},
 			},
 		},
 	}
@@ -396,9 +464,9 @@ func bdFwPRTriggerBlock() schema.Block {
 				"comment_required": schema.StringAttribute{
 					Optional:    true,
 					Computed:    true,
-					Description: "Whether a comment is required to trigger the PR build. Valid values: ``, `All`, `NonTeamMembers`.",
+					Description: "Whether a comment is required to trigger the PR build. Valid values: ``, `All`, `NonTeamMembers`, `NonTeamMembersAndNonContributors`.",
 					Default:     bdFwStaticString(""),
-					Validators:  []validator.String{bdFwStringOneOf{values: []string{"", "All", "NonTeamMembers"}}},
+					Validators:  []validator.String{bdFwStringOneOf{values: bdFwCommentRequiredValues}},
 				},
 			},
 			Blocks: map[string]schema.Block{
@@ -432,6 +500,12 @@ func bdFwPRTriggerBlock() schema.Block {
 							"share_secrets": schema.BoolAttribute{
 								Required:    true,
 								Description: "Whether secrets are shared with fork builds.",
+							},
+							"allow_full_access_token": schema.BoolAttribute{
+								Optional:    true,
+								Computed:    true,
+								Description: "Whether fork builds get a full-access token instead of a scoped-down one. Defaults to `false`.",
+								Default:     bdFwStaticBool(false),
 							},
 						},
 					},

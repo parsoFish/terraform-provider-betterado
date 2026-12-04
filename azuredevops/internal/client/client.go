@@ -38,11 +38,26 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackagestate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witcoloricon"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
 )
@@ -64,6 +79,7 @@ type AggregatedClient struct {
 	BasicAuth                     string
 	AccountsClient                accounts.Client
 	CoreClient                    core.Client
+	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
 	DashboardClient               dashboard.Client
 	DashboardClientExtra          dashboardextras.Client
@@ -72,6 +88,7 @@ type AggregatedClient struct {
 	GraphClient                   graph.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
+	ProjectPropertiesClient       projectproperties.Client
 	PipelinesChecksClient         pipelineschecks.Client
 	PipelinePermissionsClient     pipelinepermissions.Client
 	PipelinesChecksClientExtras   pipelineschecksextras.Client
@@ -89,16 +106,29 @@ type AggregatedClient struct {
 	NotificationClient            notification.Client
 	FeatureManagementClient       featuremanagement.Client
 	FeedClient                    feed.Client
+	FeedPackageStateClient        feedpackagestate.Client
+	FeedPyPiClient                feedpypi.Client
 	SecurityClient                security.Client
 	IdentityClient                identity.Client
 	WikiClient                    wiki.Client
 	WorkItemTrackingClient        workitemtracking.Client
 	WorkItemTrackingProcessClient workitemtrackingprocess.Client
+	WitProcessTemplateClient      workitemtrackingprocesstemplate.Client
 	ServiceHooksClient            servicehooks.Client
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
+	FeedPackagesClient            feedpackages.Client
+	UniversalPackagesClient       universalpackages.Client
+	GitExtrasClient               gitextras.Client
+	GitTemplatesClient            gittemplates.Client
 	PoolMetadataClient            poolmetadata.Client
+	ProjectHistoryClient          projecthistory.Client
+	TaggingClient                 tagging.Client
+	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
+	CargoClient                   cargo.Client
+	PackageUpstreamingClient      packageupstreaming.Client
+	WitColorIconClient            witcoloricon.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -165,6 +195,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	operationsClient := operations.NewClient(ctx, connection)
 
 	organizationClient := organization.NewClient(ctx, connection)
+
+	projectPropertiesClient := projectproperties.NewClient(ctx, connection)
 
 	elasticClient := elastic.NewClient(ctx, connection)
 
@@ -275,6 +307,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	witProcessTemplateClient, err := workitemtrackingprocesstemplate.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): workitemtrackingprocesstemplate.NewClient failed.")
+		return nil, err
+	}
+
 	pipelines := pipelines.NewClient(ctx, connection)
 
 	pipelinesChecksClient, err := pipelineschecks.NewClient(ctx, connection)
@@ -303,10 +341,28 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	serviceHooksClient := servicehooks.NewClient(ctx, connection)
 
-	securityRolesClient := securityroles.NewClient(ctx, connection)
+	feedPackageStateClient := feedpackagestate.NewClient(connection)
 
+	securityRolesClient := securityroles.NewClient(ctx, connection)
+	cargoClient := cargo.NewClient(connection)
+	packageUpstreamingClient := packageupstreaming.NewClient(connection, cargoClient)
+
+	feedPackagesClient := feedpackages.NewClient(connection)
+
+	universalPackagesClient := universalpackages.NewClient(connection)
+
+	gitExtrasClient := gitextras.NewClient(ctx, connection)
+
+	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
+	coreExtrasClient := coreextras.NewClient(ctx, connection)
+
+	projectHistoryClient := projecthistory.NewClient(ctx, connection)
+	taggingClient := tagging.NewClient(ctx, connection)
+	packagePromotionClient := packagepromotion.NewClient(connection)
+
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
+	witColorIconClient := witcoloricon.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
@@ -322,6 +378,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GraphClient:                   graphClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
+		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
 		PipelinesChecksClient:         pipelinesChecksClient,
 		PipelinePermissionsClient:     pipelinepermissionsClient,
@@ -338,15 +395,29 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		NotificationClient:            notificationClient,
 		FeatureManagementClient:       featuremanagementClient,
 		FeedClient:                    feedClient,
+		FeedPyPiClient:                feedpypi.NewClient(connection),
 		SecurityClient:                securityClient,
 		IdentityClient:                identityClient,
 		WikiClient:                    wikiClient,
 		WorkItemTrackingClient:        workitemtrackingClient,
 		WorkItemTrackingProcessClient: workitemtrackingprocessClient,
+		WitProcessTemplateClient:      witProcessTemplateClient,
 		ServiceHooksClient:            serviceHooksClient,
+		FeedPackageStateClient:        feedPackageStateClient,
 		SecurityRolesClient:           securityRolesClient,
+		FeedPackagesClient:            feedPackagesClient,
+		UniversalPackagesClient:       universalPackagesClient,
+		GitExtrasClient:               gitExtrasClient,
+		GitTemplatesClient:            gitTemplatesClient,
 		PoolMetadataClient:            poolMetadataClient,
+		CoreExtrasClient:              coreExtrasClient,
+		ProjectHistoryClient:          projectHistoryClient,
+		TaggingClient:                 taggingClient,
+		PackagePromotionClient:        packagePromotionClient,
 		WitProcessFieldClient:         witProcessFieldClient,
+		CargoClient:                   cargoClient,
+		PackageUpstreamingClient:      packageUpstreamingClient,
+		WitColorIconClient:            witColorIconClient,
 		Ctx:                           ctx,
 	}
 

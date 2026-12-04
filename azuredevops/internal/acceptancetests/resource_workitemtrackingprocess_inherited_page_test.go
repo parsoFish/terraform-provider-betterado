@@ -1,7 +1,11 @@
+//go:build (all || resource_workitemtrackingprocess_inherited_page) && !exclude_resource_workitemtrackingprocess_inherited_page
+
 package acceptancetests
 
 import (
 	"fmt"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -22,13 +26,30 @@ func TestAccWorkitemtrackingprocessInheritedPage_Basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             checkInheritedPageDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: basicInheritedPage(workItemTypeName, processName),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("id"), knownvalue.NotNull()),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("label"), knownvalue.StringExact("Custom label")),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("page_type"), knownvalue.StringExact("custom")),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("inherited"), knownvalue.Bool(true)),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("overridden"), knownvalue.Bool(true)),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("locked"), knownvalue.NotNull()),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("is_contribution"), knownvalue.NotNull()),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("sections"), knownvalue.NotNull()),
 				},
+				Check: resource.ComposeTestCheckFunc(
+					checkInheritedPageLive(tfNode, "Custom label"),
+					captureInheritedPageEvidence(tfNode),
+				),
+			},
+			{
+				// Idempotency: the same configuration plans no change.
+				Config:             basicInheritedPage(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -48,7 +69,7 @@ func TestAccWorkitemtrackingprocessInheritedPage_Update(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             checkInheritedPageDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: basicInheritedPage(workItemTypeName, processName),
@@ -66,7 +87,15 @@ func TestAccWorkitemtrackingprocessInheritedPage_Update(t *testing.T) {
 				Config: updatedInheritedPage(workItemTypeName, processName),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("id"), knownvalue.NotNull()),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("label"), knownvalue.StringExact("Updated label")),
+					statecheck.ExpectKnownValue(tfNode, tfjsonpath.New("overridden"), knownvalue.Bool(true)),
 				},
+				Check: checkInheritedPageLive(tfNode, "Updated label"),
+			},
+			{
+				Config:             updatedInheritedPage(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -90,7 +119,7 @@ func TestAccWorkitemtrackingprocessInheritedPage_Revert(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             checkInheritedPageDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: basicInheritedPage(workItemTypeName, processName),
@@ -234,5 +263,86 @@ func inheritedPageImportStateIdFunc(resourceName string) resource.ImportStateIdF
 		witRefName := rs.Primary.Attributes["work_item_type_id"]
 		pageId := rs.Primary.ID
 		return fmt.Sprintf("%s/%s/%s", processId, witRefName, pageId), nil
+	}
+}
+
+// checkInheritedPageLive reads the page straight from the API and compares the label and the
+// computed flags the resource exports.
+func checkInheritedPageLive(tfNode, label string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return fmt.Errorf("building client: %w", err)
+		}
+		processID, err := uuid.Parse(res.Primary.Attributes["process_id"])
+		if err != nil {
+			return fmt.Errorf("invalid process_id: %w", err)
+		}
+		witRefName := res.Primary.Attributes["work_item_type_id"]
+		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+			ProcessId:  &processID,
+			WitRefName: &witRefName,
+			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
+		})
+		if err != nil {
+			return fmt.Errorf("getting work item type: %w", err)
+		}
+		if wit == nil || wit.Layout == nil || wit.Layout.Pages == nil {
+			return fmt.Errorf("work item type has no layout pages")
+		}
+		for _, p := range *wit.Layout.Pages {
+			if p.Id == nil || *p.Id != res.Primary.ID {
+				continue
+			}
+			if p.Label == nil || *p.Label != label {
+				return fmt.Errorf("page label = %v, want %q", p.Label, label)
+			}
+			if p.PageType == nil || string(*p.PageType) != res.Primary.Attributes["page_type"] {
+				return fmt.Errorf("page type = %v, state has %q", p.PageType, res.Primary.Attributes["page_type"])
+			}
+			if p.Overridden == nil || !*p.Overridden {
+				return fmt.Errorf("page overridden = %v, want true after the customisation", p.Overridden)
+			}
+			return nil
+		}
+		return fmt.Errorf("page %s not found in the layout", res.Primary.ID)
+	}
+}
+
+func checkInheritedPageDestroyed(s *terraform.State) error {
+	return testutils.EventuallyGone(func() error { return testutils.CheckProcessDestroyed(s) })
+}
+
+func captureInheritedPageEvidence(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return nil
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return nil
+		}
+		processID, err := uuid.Parse(res.Primary.Attributes["process_id"])
+		if err != nil {
+			return nil
+		}
+		witRefName := res.Primary.Attributes["work_item_type_id"]
+		wit, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+			ProcessId:  &processID,
+			WitRefName: &witRefName,
+			Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
+		})
+		if err != nil || wit == nil {
+			return nil
+		}
+		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
+		url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s?$expand=layout&api-version=7.1-preview.2", orgURL, processID, witRefName)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-inherited-page", url, wit)
+		return nil
 	}
 }

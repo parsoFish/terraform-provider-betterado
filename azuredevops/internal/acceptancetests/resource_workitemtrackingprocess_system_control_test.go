@@ -1,9 +1,13 @@
+//go:build (all || resource_workitemtrackingprocess_system_control) && !exclude_resource_workitemtrackingprocess_system_control
+
 package acceptancetests
 
 import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -24,38 +28,84 @@ func getSystemControlDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
 }
 
-// captureSystemControlEvidence performs a real live API GET of the system control's
-// work item type layout and persists it as forge demo live-evidence.
-// Best-effort: a capture failure never fails the test.
-func captureSystemControlEvidence(tfNode string) resource.TestCheckFunc {
+// systemControlLookup returns the customised system control the service holds for the
+// resource at tfNode, or nil when the control is not in the edited list.
+func systemControlLookup(res *terraform.ResourceState) (*workitemtrackingprocess.Control, string, error) {
+	clients, err := getSystemControlDirectClient()
+	if err != nil {
+		return nil, "", fmt.Errorf("building client: %w", err)
+	}
+	processId := res.Primary.Attributes["process_id"]
+	witRefName := res.Primary.Attributes["work_item_type_id"]
+	controlId := res.Primary.Attributes["control_id"]
+
+	controls, err := clients.WorkItemTrackingProcessClient.GetSystemControls(context.Background(),
+		workitemtrackingprocess.GetSystemControlsArgs{
+			ProcessId:  converter.UUID(processId),
+			WitRefName: &witRefName,
+		})
+	if err != nil {
+		return nil, "", fmt.Errorf("getting system controls: %w", err)
+	}
+	url := fmt.Sprintf("%s/_apis/work/processes/%s/workItemTypes/%s/layout/systemcontrols?api-version=7.1-preview.1",
+		strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), processId, witRefName)
+	if controls != nil {
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-system-control", url, *controls)
+		for _, c := range *controls {
+			if c.Id != nil && *c.Id == controlId {
+				cc := c
+				return &cc, url, nil
+			}
+		}
+	}
+	return nil, url, nil
+}
+
+// testCheckSystemControlReadBack asserts the service holds the control and that
+// label, metadata, watermark and is_contribution in state equal what it returns.
+func testCheckSystemControlReadBack(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
-			return nil
+			return fmt.Errorf("resource %s not found in state", tfNode)
 		}
-		processId := res.Primary.Attributes["process_id"]
-		witRefName := res.Primary.Attributes["work_item_type_reference_name"]
-
-		clients, err := getSystemControlDirectClient()
+		c, _, err := systemControlLookup(res)
 		if err != nil {
-			return nil //nolint:nilerr // best-effort
+			return err
 		}
-
-		expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout
-		workItemType, err := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(context.Background(),
-			workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-				ProcessId:  converter.UUID(processId),
-				WitRefName: &witRefName,
-				Expand:     &expand,
-			})
-		if err != nil || workItemType == nil {
-			return nil //nolint:nilerr // best-effort
+		if c == nil {
+			return fmt.Errorf("system control %s is not customised in the service", res.Primary.Attributes["control_id"])
 		}
-
-		url := fmt.Sprintf("https://dev.azure.com/davidgparsonson/_apis/work/processdefinitions/%s/workItemTypes/%s/layout?api-version=7.1", processId, witRefName)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-system-control", url, workItemType.Layout)
+		for attr, svc := range map[string]*string{"label": c.Label, "metadata": c.Metadata, "watermark": c.Watermark} {
+			want := ""
+			if svc != nil {
+				want = *svc
+			}
+			if got := res.Primary.Attributes[attr]; got != want {
+				return fmt.Errorf("state %s = %q, service has %q", attr, got, want)
+			}
+		}
+		if c.IsContribution == nil {
+			return fmt.Errorf("service did not return isContribution: %+v", *c)
+		}
+		if got := res.Primary.Attributes["is_contribution"]; got != strconv.FormatBool(*c.IsContribution) {
+			return fmt.Errorf("state is_contribution = %q, service has %t", got, *c.IsContribution)
+		}
 		return nil
 	}
+}
+
+// systemControlCheckDestroy waits for the process (and with it the customisation) to be gone.
+func systemControlCheckDestroy(s *terraform.State) error {
+	return testutils.EventuallyGone(func() error { return testutils.CheckProcessDestroyed(s) })
+}
+
+func systemControlComputedAttrsSet(tfNode string) resource.TestCheckFunc {
+	return resource.ComposeTestCheckFunc(
+		resource.TestCheckResourceAttrSet(tfNode, "id"),
+		resource.TestCheckResourceAttrSet(tfNode, "control_type"),
+		resource.TestCheckResourceAttr(tfNode, "is_contribution", "false"),
+	)
 }
 
 func TestAccWorkitemtrackingprocessSystemControl_Basic(t *testing.T) {
@@ -66,14 +116,20 @@ func TestAccWorkitemtrackingprocessSystemControl_Basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             systemControlCheckDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: basicSystemControl(workItemTypeName, processName),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tfNode, "id"),
-					captureSystemControlEvidence(tfNode),
+					resource.TestCheckResourceAttr(tfNode, "visible", "false"),
+					systemControlComputedAttrsSet(tfNode),
+					testCheckSystemControlReadBack(tfNode),
 				),
+			},
+			{
+				Config:             basicSystemControl(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -93,12 +149,13 @@ func TestAccWorkitemtrackingprocessSystemControl_Update(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             systemControlCheckDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: basicSystemControl(workItemTypeName, processName),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					resource.TestCheckResourceAttr(tfNode, "visible", "false"),
+					systemControlComputedAttrsSet(tfNode),
 				),
 			},
 			{
@@ -110,8 +167,18 @@ func TestAccWorkitemtrackingprocessSystemControl_Update(t *testing.T) {
 			{
 				Config: updatedSystemControl(workItemTypeName, processName),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					resource.TestCheckResourceAttr(tfNode, "visible", "true"),
+					resource.TestCheckResourceAttr(tfNode, "label", "Custom Area"),
+					resource.TestCheckResourceAttr(tfNode, "metadata", "Custom area metadata"),
+					resource.TestCheckResourceAttr(tfNode, "watermark", "Custom area watermark"),
+					systemControlComputedAttrsSet(tfNode),
+					testCheckSystemControlReadBack(tfNode),
 				),
+			},
+			{
+				Config:             updatedSystemControl(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				ResourceName:      tfNode,
@@ -133,7 +200,7 @@ func TestAccWorkitemtrackingprocessSystemControl_Revert(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProcessDestroyed,
+		CheckDestroy:             systemControlCheckDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: basicSystemControl(workItemTypeName, processName),
@@ -235,6 +302,8 @@ resource "betterado_workitemtrackingprocess_system_control" "test" {
   control_id        = "System.AreaPath"
   visible           = true
   label             = "Custom Area"
+  metadata          = "Custom area metadata"
+  watermark         = "Custom area watermark"
 }
 `, processName, agileSystemProcessTypeId, workItemTypeName)
 }

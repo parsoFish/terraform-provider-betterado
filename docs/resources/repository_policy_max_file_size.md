@@ -28,6 +28,9 @@ resource "betterado_repository_policy_max_file_size" "example" {
   blocking       = true
   repository_ids = [data.betterado_git_repository.example.id]
   max_file_size  = 10
+
+  # Optional: size the uncompressed content of a file, not its stored size.
+  use_uncompressed_size = false
 }
 ```
 
@@ -36,15 +39,20 @@ resource "betterado_repository_policy_max_file_size" "example" {
 
 ### Required
 
-- `max_file_size` (Number)
+- `max_file_size` (Number) The largest file size, in MiB (1 MiB = 1048576 bytes), a push may add. It may be fractional as long as it is a whole number of bytes.
 - `project_id` (String)
 
 ### Optional
 
 - `blocking` (Boolean)
 - `enabled` (Boolean)
+- `is_enterprise_managed` (Boolean) Whether the policy requires the Manage Enterprise Policies permission to create, edit or delete. Unset keeps the service's value.
 - `repository_ids` (List of String)
+- `use_uncompressed_size` (Boolean) Whether the size check uses the uncompressed size of a file. Defaults to false.
 
 ### Read-Only
 
+- `created_by` (String) The display name of the identity that created the current revision of the policy.
+- `created_date` (String) The time the current revision of the policy was created (RFC 3339, UTC).
 - `id` (String) The ID of this resource.
+- `revision` (Number) The revision number of the policy configuration; the service increments it on every update.

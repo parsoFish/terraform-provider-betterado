@@ -5,19 +5,20 @@ package workitemtrackingprocess
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -104,13 +105,12 @@ type pageResourceModel struct {
 	Order          types.Int64  `tfsdk:"order"`
 	Visible        types.Bool   `tfsdk:"visible"`
 	Sections       types.List   `tfsdk:"sections"`
-}
-
-// sectionObjectType is the object type for the sections list elements.
-var sectionObjectType = types.ObjectType{
-	AttrTypes: map[string]attr.Type{
-		"id": types.StringType,
-	},
+	PageType       types.String `tfsdk:"page_type"`
+	Locked         types.Bool   `tfsdk:"locked"`
+	Inherited      types.Bool   `tfsdk:"inherited"`
+	Overridden     types.Bool   `tfsdk:"overridden"`
+	IsContribution types.Bool   `tfsdk:"is_contribution"`
+	Contribution   types.List   `tfsdk:"contribution"`
 }
 
 // ── Metadata ───────────────────────────────────────────────────────────────────
@@ -170,6 +170,84 @@ func (r *pageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 							Computed:    true,
 							Description: "The ID of the section.",
 						},
+						"overridden": schema.BoolAttribute{
+							Computed:    true,
+							Description: "Whether the section has been overridden by a child layout.",
+						},
+						"groups": schema.ListNestedAttribute{
+							Computed:    true,
+							Description: "The groups in the section, in the order the service returns them.",
+							NestedObject: schema.NestedAttributeObject{
+								Attributes: map[string]schema.Attribute{
+									"id":              schema.StringAttribute{Computed: true, Description: "The ID of the group."},
+									"label":           schema.StringAttribute{Computed: true, Description: "The label of the group."},
+									"order":           schema.Int64Attribute{Computed: true, Description: "The order of the group in the section."},
+									"visible":         schema.BoolAttribute{Computed: true, Description: "Whether the group is visible."},
+									"height":          schema.Int64Attribute{Computed: true, Description: "The height of the group when it is a contribution."},
+									"inherited":       schema.BoolAttribute{Computed: true, Description: "Whether the group was inherited from a parent layout."},
+									"overridden":      schema.BoolAttribute{Computed: true, Description: "Whether the group has been overridden by a child layout."},
+									"is_contribution": schema.BoolAttribute{Computed: true, Description: "Whether the group is an extension contribution."},
+								},
+							},
+						},
+					},
+				},
+			},
+			"page_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The type of the page as the service reports it (`custom`, `history`, `links` or `attachments`). Pages created by this resource are always `custom`.",
+				PlanModifiers: []planmodifier.String{
+					pageUseStateForUnknownString{},
+				},
+			},
+			"locked": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether user operations on the page and its contents are not permitted.",
+			},
+			"inherited": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the page has been inherited from a parent layout.",
+			},
+			"overridden": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the page has been overridden by a child layout.",
+			},
+			"is_contribution": schema.BoolAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     pageStaticBoolDefault{value: false},
+				Description: "Whether the page is an extension contribution. Set it together with `contribution`.",
+			},
+			"contribution": schema.ListNestedAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The extension contribution that renders the page. At most one block.",
+				Validators: []validator.List{
+					listvalidator.SizeAtMost(1),
+				},
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"contribution_id": schema.StringAttribute{
+							Required:    true,
+							Description: "The id of the contribution.",
+						},
+						"height": schema.Int64Attribute{
+							Optional:    true,
+							Computed:    true,
+							Description: "The height of the contribution.",
+						},
+						"inputs": schema.MapAttribute{
+							Optional:    true,
+							Computed:    true,
+							ElementType: types.StringType,
+							Description: "Key value pairs for the contribution inputs.",
+						},
+						"show_on_deleted_work_item": schema.BoolAttribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     pageStaticBoolDefault{value: false},
+							Description: "Whether the contribution is shown on deleted work items.",
+						},
 					},
 				},
 			},
@@ -205,15 +283,10 @@ func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 
-	page := workitemtrackingprocess.Page{
-		Label:    converter.String(model.Label.ValueString()),
-		Visible:  converter.Bool(model.Visible.ValueBool()),
-		PageType: &workitemtrackingprocess.PageTypeValues.Custom,
-	}
-
-	if !model.Order.IsNull() && !model.Order.IsUnknown() {
-		order := int(model.Order.ValueInt64())
-		page.Order = &order
+	page, diags := pageFromModel(ctx, model, true)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	processID := converter.UUID(model.ProcessID.ValueString())
@@ -228,20 +301,22 @@ func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, r
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("creating page: %s", err))
 		return
 	}
-	if createdPage.Id == nil {
+	if createdPage == nil || createdPage.Id == nil {
 		resp.Diagnostics.AddError("Create error", "created page has no ID")
 		return
 	}
 
 	model.ID = types.StringValue(*createdPage.Id)
 
-	// Read back for authoritative state (sections etc.).
-	if err := r.readPageIntoModel(ctx, &model); err != nil {
+	// State comes from the write's own response; the service can serve a stale
+	// layout straight after a write, so a read-back is only a polled fallback.
+	state, err := r.pageStateAfterWrite(ctx, model, createdPage)
+	if err != nil {
 		resp.Diagnostics.AddError("Create error (read-back)", err.Error())
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 // ── Read ───────────────────────────────────────────────────────────────────────
@@ -258,13 +333,18 @@ func (r *pageResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		return
 	}
 
-	if err := r.readPageIntoModel(ctx, &model); err != nil {
-		// If the resource is gone treat it as destroyed.
-		resp.State.RemoveResource(ctx)
+	state, err := r.readPage(ctx, model)
+	if err != nil {
+		if errors.Is(err, errPageNotFound) {
+			// The page is gone: deleted outside Terraform.
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 // ── Update ─────────────────────────────────────────────────────────────────────
@@ -285,36 +365,33 @@ func (r *pageResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	plan.ID = currentState.ID
 	pageID := plan.ID.ValueString()
 
-	updatePage := &workitemtrackingprocess.Page{
-		Id:      &pageID,
-		Label:   converter.String(plan.Label.ValueString()),
-		Visible: converter.Bool(plan.Visible.ValueBool()),
+	updatePage, diags := pageFromModel(ctx, plan, false)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
-
-	if !plan.Order.IsNull() && !plan.Order.IsUnknown() {
-		order := int(plan.Order.ValueInt64())
-		updatePage.Order = &order
-	}
+	updatePage.Id = &pageID
 
 	processID := converter.UUID(plan.ProcessID.ValueString())
 	witRefName := plan.WorkItemTypeID.ValueString()
 
-	_, err := r.client.WorkItemTrackingProcessClient.UpdatePage(ctx, workitemtrackingprocess.UpdatePageArgs{
+	updated, err := r.client.WorkItemTrackingProcessClient.UpdatePage(ctx, workitemtrackingprocess.UpdatePageArgs{
 		ProcessId:  processID,
 		WitRefName: &witRefName,
-		Page:       updatePage,
+		Page:       &updatePage,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating page: %s", err))
 		return
 	}
 
-	if err := r.readPageIntoModel(ctx, &plan); err != nil {
+	state, err := r.pageStateAfterWrite(ctx, plan, updated)
+	if err != nil {
 		resp.Diagnostics.AddError("Update error (read-back)", err.Error())
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 // ── Delete ─────────────────────────────────────────────────────────────────────
@@ -365,81 +442,13 @@ func (r *pageResource) ImportState(ctx context.Context, req resource.ImportState
 		ID:             types.StringValue(parts[2]),
 	}
 
-	if err := r.readPageIntoModel(ctx, &model); err != nil {
+	state, err := r.readPage(ctx, model)
+	if err != nil {
 		resp.Diagnostics.AddError("Import error", err.Error())
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-// readPageIntoModel fetches the work item type layout and updates the model with the page data.
-// Returns an error if the page is not found (caller should treat this as destroyed).
-func (r *pageResource) readPageIntoModel(ctx context.Context, model *pageResourceModel) error {
-	processID := converter.UUID(model.ProcessID.ValueString())
-	witRefName := model.WorkItemTypeID.ValueString()
-	pageID := model.ID.ValueString()
-
-	workItemType, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  processID,
-		WitRefName: &witRefName,
-		Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return fmt.Errorf("not found")
-		}
-		return fmt.Errorf("getting work item type %q: %w", witRefName, err)
-	}
-
-	page := findPageByIDFramework(workItemType.Layout, pageID)
-	if page == nil {
-		return fmt.Errorf("not found")
-	}
-
-	if page.Label != nil {
-		model.Label = types.StringValue(*page.Label)
-	}
-	if page.Order != nil {
-		model.Order = types.Int64Value(int64(*page.Order))
-	}
-	if page.Visible != nil {
-		model.Visible = types.BoolValue(*page.Visible)
-	} else {
-		model.Visible = types.BoolValue(true)
-	}
-
-	// Flatten sections.
-	if page.Sections != nil {
-		sectionElems := make([]attr.Value, len(*page.Sections))
-		for i, s := range *page.Sections {
-			sectionID := ""
-			if s.Id != nil {
-				sectionID = *s.Id
-			}
-			obj, diags := types.ObjectValue(
-				sectionObjectType.AttrTypes,
-				map[string]attr.Value{
-					"id": types.StringValue(sectionID),
-				},
-			)
-			if diags.HasError() {
-				return fmt.Errorf("building sections object: %s", diags)
-			}
-			sectionElems[i] = obj
-		}
-		listVal, diags := types.ListValue(sectionObjectType, sectionElems)
-		if diags.HasError() {
-			return fmt.Errorf("building sections list: %s", diags)
-		}
-		model.Sections = listVal
-	} else {
-		model.Sections = types.ListValueMust(sectionObjectType, []attr.Value{})
-	}
-
-	return nil
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
 // findPageByIDFramework walks the layout pages and returns the one matching pageID.
