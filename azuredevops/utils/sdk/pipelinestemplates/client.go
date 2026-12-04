@@ -8,6 +8,7 @@ package pipelinestemplates
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -21,6 +22,12 @@ var recommendedTemplatesLocationID = uuid.MustParse("63ea8f13-b563-4be7-bc31-3a9
 
 // recommendedTemplatesAPIVersion is the API version the route is released at.
 const recommendedTemplatesAPIVersion = "7.1-preview.1"
+
+// ErrNotServed is wrapped by the error GetRecommendedTemplates returns when the service answers with a
+// page that is not JSON (an HTML "404 - Page not found" is what some organisations answer for this
+// route although the resource-location document lists it), so a caller can tell "this organisation does
+// not serve the route" from a failed request.
+var ErrNotServed = errors.New("the service answered with a page that is not JSON; the route is probably not served for this organisation")
 
 // Client reads the recommended templates of a repository.
 type Client interface {
@@ -83,6 +90,11 @@ func (c *ClientImpl) GetRecommendedTemplates(ctx context.Context, args GetRecomm
 
 	resp, err := c.Client.Send(ctx, http.MethodGet, recommendedTemplatesLocationID, recommendedTemplatesAPIVersion, routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
+		// The SDK reads an HTML error page as JSON, which fails with a syntax error.
+		var syntaxErr *json.SyntaxError
+		if errors.As(err, &syntaxErr) {
+			return nil, fmt.Errorf("%w: %v", ErrNotServed, err)
+		}
 		return nil, err
 	}
 

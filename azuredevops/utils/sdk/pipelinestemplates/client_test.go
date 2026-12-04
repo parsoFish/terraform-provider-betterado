@@ -100,6 +100,15 @@ func TestGetRecommendedTemplates_ServiceErrorIsReturned(t *testing.T) {
 	assert.Nil(t, got)
 }
 
+// An organisation that does not serve the route answers an HTML 404 page; the error says so.
+func TestGetRecommendedTemplates_HTMLPageIsErrNotServed(t *testing.T) {
+	var query string
+	c := pipelineTemplatesTestClient(t, http.StatusNotFound, "\ufeff<!DOCTYPE html >\n<html><title>404 - Page not found</title></html>", &query)
+	got, err := c.GetRecommendedTemplates(context.Background(), GetRecommendedTemplatesArgs{Project: pipelineTemplatesString("Contoso Web")})
+	assert.ErrorIs(t, err, ErrNotServed)
+	assert.Nil(t, got)
+}
+
 func TestGetRecommendedTemplates_ElementThatIsNotAnObjectIsAnError(t *testing.T) {
 	var query string
 	c := pipelineTemplatesTestClient(t, http.StatusOK, `{"count":1,"value":["text"]}`, &query)
