@@ -1,0 +1,15 @@
+# Requires the JFrog marketplace extension (endpoint type jfrogArtifactoryService) to be
+# installed in the organisation.
+resource "betterado_project" "example" {
+  name = "Example Project"
+}
+
+resource "betterado_serviceendpoint_jfrog_artifactory_v2" "example" {
+  project_id            = betterado_project.example.id
+  service_endpoint_name = "Example JFrog Artifactory"
+  url                   = "https://example.jfrog.io"
+
+  authentication_token {
+    token = "not-a-real-token"
+  }
+}

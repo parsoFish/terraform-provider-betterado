@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointJFrogArtifactoryV2Resource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointJFrogArtifactoryV2Resource)(nil)
+	_ resource.Resource                = (*ServiceEndpointJFrogArtifactoryV2Resource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointJFrogArtifactoryV2Resource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointJFrogArtifactoryV2Resource)(nil)
 )
 
 // ── local plan modifier + default helpers ───────────────��─────────────────────
@@ -287,6 +289,10 @@ func (r *ServiceEndpointJFrogArtifactoryV2Resource) Read(ctx context.Context, re
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -312,6 +318,13 @@ func (r *ServiceEndpointJFrogArtifactoryV2Resource) Read(ctx context.Context, re
 	state.Authorization = seJFrogArtifactoryV2BuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may
+// be given by name). The token and the password are never returned by the API, so the
+// authentication blocks stay empty until the next apply writes them from configuration.
+func (r *ServiceEndpointJFrogArtifactoryV2Resource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 // ── Update ─────────────────────────────────────────────────────��──────────────
