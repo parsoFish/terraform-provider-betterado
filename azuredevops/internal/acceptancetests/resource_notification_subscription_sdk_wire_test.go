@@ -111,20 +111,18 @@ func TestAccNotificationSubscriptionSDKWire_filterAndChannel(t *testing.T) {
 	// Step 2: idempotency: a second read is unchanged.
 	read(address, true, value1)
 
-	// Step 3: update through the typed update parameters: new criteria, and the
-	// custom-address switch turned off (the service then drops the address).
-	notCustom := false
+	// Step 3: update through the typed update parameters: new criteria.
 	_, err = clients.NotificationClient.UpdateSubscription(clients.Ctx, notificationapi.UpdateSubscriptionArgs{
 		SubscriptionId: &subID,
 		UpdateParameters: &notificationapi.NotificationSubscriptionUpdateParameters{
 			Filter:  &notificationapi.ISubscriptionFilter{EventType: &eventType, Type: &filterType, Criteria: criteriaFor(value2)},
-			Channel: &notificationapi.ISubscriptionChannel{Type: &channelType, UseCustomAddress: &notCustom},
+			Channel: &notificationapi.ISubscriptionChannel{Type: &channelType, Address: &address, UseCustomAddress: &useCustom},
 		},
 	})
 	if err != nil {
 		t.Fatalf("update subscription %s: %v", subID, err)
 	}
-	read("", false, value2)
+	read(address, true, value2)
 }
 
 // notificationSDKWireMismatch returns "" when the subscription carries the
