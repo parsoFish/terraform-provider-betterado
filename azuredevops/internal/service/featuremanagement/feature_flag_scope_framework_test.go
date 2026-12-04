@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -426,4 +427,16 @@ func TestFeatureFlagScopeChangeRequiresReplace(t *testing.T) {
 	assert.True(t, run(nonNullState, types.StringValue("project"), types.StringNull()), "losing a scope replaces")
 	assert.False(t, run(nonNullState, types.StringNull(), types.StringNull()), "no change, no replace")
 	assert.False(t, run(nullState, types.StringNull(), types.StringValue("project")), "create never replaces")
+}
+
+// setFeatureFlag writes the model's planned state once, without waiting for it
+// to settle, so a test can assert on the request alone.
+func setFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
+	var d diag.Diagnostics
+	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
+	want := featuremanagementapi.ContributedFeatureEnabledValue(model.State.ValueString())
+	if err := featureFlagSet(ctx, fc, model.FeatureID.ValueString(), scope, want, model.ChangeReason, model.ChangeReasonCode); err != nil {
+		d.AddError("Error setting feature flag", err.Error())
+	}
+	return d
 }

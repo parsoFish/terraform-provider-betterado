@@ -277,25 +277,6 @@ func applyFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model
 	return d
 }
 
-// setFeatureFlag writes the planned state without waiting for it to settle:
-// SetFeatureState for the organization scope, SetFeatureStateForScope for a
-// named scope.
-func setFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
-	var d diag.Diagnostics
-
-	featureID := model.FeatureID.ValueString()
-	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
-	enabledValue := featuremanagementapi.ContributedFeatureEnabledValue(model.State.ValueString())
-
-	if err := featureFlagSet(ctx, fc, featureID, scope, enabledValue, model.ChangeReason, model.ChangeReasonCode); err != nil {
-		d.AddError(
-			"Error setting feature flag",
-			fmt.Sprintf("setting feature %q at scope %s failed: %s", featureID, scope, err),
-		)
-	}
-	return d
-}
-
 // featureFlagApplyRead copies the server-reported fields onto the model.
 func featureFlagApplyRead(model *featureFlagModel, state *featuremanagementapi.ContributedFeatureState) {
 	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)

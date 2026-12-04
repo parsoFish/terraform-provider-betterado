@@ -206,7 +206,7 @@ func featureFlagSettledWrite(ctx context.Context, fc featuremanagementapi.Client
 	ctx, cancel := context.WithTimeout(ctx, featureFlagSettleTimeout)
 	defer cancel()
 
-	last := "no state returned"
+	var last string
 	for {
 		if err := featureFlagSet(ctx, fc, featureID, scope, want, reason, reasonCode); err != nil {
 			return nil, featureFlagWriteError{err: err}
