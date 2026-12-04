@@ -12,7 +12,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -149,6 +151,10 @@ type stateResourceModel struct {
 	StateCategory types.String `tfsdk:"state_category"`
 	Order         types.Int64  `tfsdk:"order"`
 	URL           types.String `tfsdk:"url"`
+	// CustomizationType and Hidden are server-assigned: a state this resource manages is always
+	// custom and visible; both are exposed so a configuration can assert it.
+	CustomizationType types.String `tfsdk:"customization_type"`
+	Hidden            types.Bool   `tfsdk:"hidden"`
 }
 
 // ── Metadata ───────────────────────────────────────────────────────────────────
@@ -218,6 +224,20 @@ func (r *stateResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Description: "URL of the state.",
 				PlanModifiers: []planmodifier.String{
 					stateUseStateForUnknownString{},
+				},
+			},
+			"customization_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The customization type the service assigned to the state: `system`, `inherited` or `custom`.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"hidden": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the state is hidden. The service omits the property for a visible state, which reads as `false`.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
 				},
 			},
 		},
@@ -449,4 +469,13 @@ func (r *stateResource) flattenState(model *stateResourceModel, s *workitemtrack
 	if s.Url != nil {
 		model.URL = types.StringValue(*s.Url)
 	}
+	switch {
+	case s.CustomizationType != nil:
+		model.CustomizationType = types.StringValue(string(*s.CustomizationType))
+	case model.CustomizationType.IsUnknown():
+		// A write response that omits the property: known-null, never left unknown after apply.
+		model.CustomizationType = types.StringNull()
+	}
+	// The service omits hidden for a visible state.
+	model.Hidden = types.BoolValue(s.Hidden != nil && *s.Hidden)
 }
