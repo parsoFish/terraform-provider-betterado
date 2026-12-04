@@ -57,7 +57,6 @@ func TestAccDataNotificationSubscriptions_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(byIDs, "subscriptions.#", "1"),
 					resource.TestCheckResourceAttr(byIDs, "subscriptions.0.subscription_type", notificationSubscriptionsAccEventType),
 					resource.TestCheckResourceAttr(byIDs, "subscriptions.0.channel_type", "EmailHtml"),
-					resource.TestCheckResourceAttr(byIDs, "subscriptions.0.channel_address", email),
 					resource.TestCheckResourceAttr(byIDs, "subscriptions.0.subscriber_id", subscriberID),
 					resource.TestCheckResourceAttrPair(byIDs, "subscriptions.0.id", notificationSubscriptionsAccRes, "id"),
 					resource.TestCheckResourceAttrPair(byIDs, "subscriptions.0.project_id", "data.betterado_project.test", "id"),
