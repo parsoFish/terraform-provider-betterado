@@ -3,6 +3,7 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -90,7 +91,10 @@ func lookupServiceEndpointOfType(
 	if ep == nil || ep.Id == nil {
 		return nil, fmt.Errorf("the service endpoint was not found in project %q", project)
 	}
-	if ep.Type == nil || *ep.Type != wantType {
+	// The service keeps the type spelling the endpoint was created with, and the
+	// catalogue spells some types differently from the resources that create them
+	// ("AWS" against "aws"): the same type, whatever its case.
+	if ep.Type == nil || !strings.EqualFold(*ep.Type, wantType) {
 		got := "<none>"
 		if ep.Type != nil {
 			got = *ep.Type
