@@ -37,19 +37,32 @@ func TestAccProjectPipelineSettings_Enabled(t *testing.T) {
 
 	tfNode := "betterado_project_pipeline_settings.test"
 
+	// The value of publish_pipeline_metadata before Terraform manages the project:
+	// the test sets the opposite, and destroying the resource must put it back.
+	before, err := projectPipelineSettingsFixtureFromAPI(projectID)
+	if err != nil {
+		t.Fatalf("reading the fixture project's pipeline settings: %v", err)
+	}
+	if before.PublishPipelineMetadata == nil {
+		t.Fatalf("the service does not report publishPipelineMetadata for the fixture project")
+	}
+	originalPublish := before.PublishPipelineMetadata
+	publish := !*originalPublish
+
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkProjectPipelineSettingsPublishRestored(projectID, originalPublish),
 		Steps: []resource.TestStep{
 			{
-				// Step 1: disable publish_pipeline_metadata (org-policy-locked settings
+				// Step 1: flip publish_pipeline_metadata (org-policy-locked settings
 				// are left at their enforced true values).
-				Config: hclProjectPipelineSettingsFixture(projectID, true, true, true, false, true, true),
+				Config: hclProjectPipelineSettingsFixture(projectID, true, true, true, publish, true, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "enforce_job_scope", "true"),
 					resource.TestCheckResourceAttr(tfNode, "enforce_referenced_repo_scoped_token", "true"),
 					resource.TestCheckResourceAttr(tfNode, "enforce_settable_var", "true"),
-					resource.TestCheckResourceAttr(tfNode, "publish_pipeline_metadata", "false"),
+					resource.TestCheckResourceAttr(tfNode, "publish_pipeline_metadata", fmt.Sprintf("%t", publish)),
 					resource.TestCheckResourceAttr(tfNode, "status_badges_are_private", "true"),
 					resource.TestCheckResourceAttr(tfNode, "enforce_job_scope_for_release", "true"),
 					// The settings the resource reports but this configuration leaves open are
@@ -68,7 +81,7 @@ func TestAccProjectPipelineSettings_Enabled(t *testing.T) {
 			},
 			// Idempotency: the same configuration plans no change.
 			{
-				Config:             hclProjectPipelineSettingsFixture(projectID, true, true, true, false, true, true),
+				Config:             hclProjectPipelineSettingsFixture(projectID, true, true, true, publish, true, true),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -185,6 +198,37 @@ func TestAccProjectPipelineSettings_allSettings(t *testing.T) {
 // provider's Meta is not reachable from a ProtoV6 test.
 func projectPipelineSettingsDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
+}
+
+// projectPipelineSettingsFixtureFromAPI reads a project's general settings from the service.
+func projectPipelineSettingsFixtureFromAPI(projectID string) (*build.PipelineGeneralSettings, error) {
+	c, err := projectPipelineSettingsDirectClient()
+	if err != nil {
+		return nil, err
+	}
+	return c.BuildClient.GetBuildGeneralSettings(c.Ctx, build.GetBuildGeneralSettingsArgs{Project: converter.String(projectID)})
+}
+
+// checkProjectPipelineSettingsPublishRestored is the CheckDestroy of the fixture-project
+// test: the resource is gone, so the service must report publishPipelineMetadata at the
+// value recorded before the test (the service settles asynchronously, hence EventuallyGone).
+func checkProjectPipelineSettingsPublishRestored(projectID string, original *bool) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		want := *original
+		return testutils.EventuallyGone(func() error {
+			settings, err := projectPipelineSettingsFixtureFromAPI(projectID)
+			if err != nil {
+				return err
+			}
+			if settings.PublishPipelineMetadata == nil {
+				return fmt.Errorf("the service does not report publishPipelineMetadata after destroy")
+			}
+			if *settings.PublishPipelineMetadata != want {
+				return fmt.Errorf("publishPipelineMetadata was not restored to %t after destroy: the service reports %t", want, *settings.PublishPipelineMetadata)
+			}
+			return nil
+		})
+	}
 }
 
 // projectPipelineSettingsFromAPI reads the throwaway project's general settings from the
