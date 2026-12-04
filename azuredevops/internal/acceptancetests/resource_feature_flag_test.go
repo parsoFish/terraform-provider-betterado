@@ -298,8 +298,8 @@ func checkFeatureFlagDestroyed(s *terraform.State) error {
 		return fmt.Errorf("checkFeatureFlagDestroyed: failed to build ADO client: %v", err)
 	}
 
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_feature_flag" {
+	for addr, res := range s.RootModule().Resources {
+		if res.Type != "betterado_feature_flag" || strings.HasPrefix(addr, "data.") {
 			continue
 		}
 		attrs := res.Primary.Attributes
@@ -325,8 +325,8 @@ func checkFeatureFlagOrganizationDestroyed(s *terraform.State) error {
 		return fmt.Errorf("checkFeatureFlagOrganizationDestroyed: failed to build ADO client: %v", err)
 	}
 
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_feature_flag" {
+	for addr, res := range s.RootModule().Resources {
+		if res.Type != "betterado_feature_flag" || strings.HasPrefix(addr, "data.") {
 			continue
 		}
 		featureID := res.Primary.Attributes["feature_id"]
