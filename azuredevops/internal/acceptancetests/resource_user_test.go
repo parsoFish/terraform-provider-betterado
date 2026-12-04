@@ -113,6 +113,69 @@ func TestAccUserResource_invalidConfig(t *testing.T) {
 	})
 }
 
+// TestAccUserResource_importExisting imports a user that already belongs to the
+// organisation (a Microsoft account, so no Entra tenant is needed) and checks
+// what Read puts in state. The import is not persisted, so nothing is applied
+// and the user is never destroyed.
+func TestAccUserResource_importExisting(t *testing.T) {
+	var descriptor string
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck: func() {
+			testutils.PreCheck(t, nil)
+			descriptor = userResourceExistingDescriptor(t)
+		},
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				// The configuration is not applied by an import; it only has to be valid.
+				Config:            "resource \"betterado_user\" \"test\" {\n  mail_address = \"imported@example.invalid\"\n}\n",
+				ResourceName:      "betterado_user.test",
+				ImportState:       true,
+				ImportStateIdFunc: func(*terraform.State) (string, error) { return descriptor, nil },
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if len(states) != 1 {
+						return fmt.Errorf("expected one imported state, got %d", len(states))
+					}
+					attrs := states[0].Attributes
+					for _, name := range []string{"id", "descriptor", "user_id", "origin", "origin_id", "principal_name", "mail_address", "subject_kind"} {
+						if attrs[name] == "" {
+							return fmt.Errorf("%s is not set after import: %v", name, attrs)
+						}
+					}
+					if attrs["descriptor"] != descriptor || attrs["id"] != descriptor {
+						return fmt.Errorf("id and descriptor are %q and %q, expected %q", attrs["id"], attrs["descriptor"], descriptor)
+					}
+					if attrs["origin"] != "msa" {
+						return fmt.Errorf("origin is %q, expected msa", attrs["origin"])
+					}
+					if _, set := attrs["member_of.#"]; set {
+						return fmt.Errorf("a user is not imported with a member_of: %v", attrs)
+					}
+					return nil
+				},
+			},
+		},
+	})
+}
+
+// userResourceExistingDescriptor returns the descriptor of a Microsoft-account
+// user of the organisation, or fails the test.
+func userResourceExistingDescriptor(t *testing.T) string {
+	t.Helper()
+	clients, err := testutils.GetDirectClient()
+	if err != nil {
+		t.Fatalf("building the client: %v", err)
+	}
+	page, err := clients.GraphClient.ListUsers(clients.Ctx, graph.ListUsersArgs{SubjectTypes: &[]string{"msa"}})
+	if err != nil {
+		t.Fatalf("listing users: %v", err)
+	}
+	if page.GraphUsers == nil || len(*page.GraphUsers) == 0 || (*page.GraphUsers)[0].Descriptor == nil {
+		t.Skip("Skip test: the organisation has no Microsoft-account user to import")
+	}
+	return *(*page.GraphUsers)[0].Descriptor
+}
+
 // userResourceSkipIfExists skips the test when the identity is already a user
 // of the organisation: the test would adopt it and destroy it.
 func userResourceSkipIfExists(t *testing.T, email string) {
