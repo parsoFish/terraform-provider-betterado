@@ -46,7 +46,6 @@ type buildDefinitionsModel struct {
 	RepositoryType     types.String                    `tfsdk:"repository_type"`
 	QueryOrder         types.String                    `tfsdk:"query_order"`
 	Top                types.Int64                     `tfsdk:"top"`
-	Tags               types.Set                       `tfsdk:"tags"`
 	ProcessType        types.Int64                     `tfsdk:"process_type"`
 	TaskID             types.String                    `tfsdk:"task_id"`
 	YamlFilename       types.String                    `tfsdk:"yaml_filename"`
@@ -135,11 +134,6 @@ func (d *BuildDefinitionsDataSource) Schema(_ context.Context, _ datasource.Sche
 				Optional:    true,
 				Description: "The maximum number of definitions to return. Without it every matching definition is returned.",
 				Validators:  []validator.Int64{int64validator.AtLeast(1)},
-			},
-			"tags": schema.SetAttribute{
-				Optional:    true,
-				ElementType: types.StringType,
-				Description: "Only definitions that carry all of these tags.",
 			},
 			"process_type": schema.Int64Attribute{
 				Optional:    true,
@@ -251,13 +245,6 @@ func buildDefinitionsArgs(ctx context.Context, model buildDefinitionsModel) (bui
 	}
 	if !model.Top.IsNull() && !model.Top.IsUnknown() {
 		args.Top = converter.Int(int(model.Top.ValueInt64()))
-	}
-	if !model.Tags.IsNull() && !model.Tags.IsUnknown() {
-		var tags []string
-		diags.Append(model.Tags.ElementsAs(ctx, &tags, false)...)
-		if len(tags) > 0 {
-			args.TagFilters = &tags
-		}
 	}
 	if !model.ProcessType.IsNull() && !model.ProcessType.IsUnknown() {
 		args.ProcessType = converter.Int(int(model.ProcessType.ValueInt64()))

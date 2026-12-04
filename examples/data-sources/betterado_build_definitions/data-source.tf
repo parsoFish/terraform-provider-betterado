@@ -14,9 +14,9 @@ output "pipeline_names" {
   value = [for d in data.betterado_build_definitions.yaml.definitions : d.name]
 }
 
-# Pipelines that carry a tag, with their latest build.
+# Pipelines whose name starts with "release", with their latest build.
 data "betterado_build_definitions" "release" {
   project_id            = data.betterado_project.example.id
-  tags                  = ["release"]
+  name                  = "release*"
   include_latest_builds = true
 }

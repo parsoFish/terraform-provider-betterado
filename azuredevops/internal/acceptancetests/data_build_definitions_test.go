@@ -17,8 +17,8 @@ import (
 )
 
 // hclBuildDefinitionsList creates two YAML pipelines in the shared fixture project (on its
-// repository), the first carrying tag, and reads them back through five filtered lists.
-func hclBuildDefinitionsList(prefix, tag string) string {
+// repository) and reads them back through four filtered lists. alpha is the suffix of the first one's name.
+func hclBuildDefinitionsList(prefix, alpha string) string {
 	return build05AccProjectHCL + fmt.Sprintf(`
 data "betterado_git_repository" "fixture" {
   project_id = data.betterado_project.fixture.id
@@ -27,8 +27,7 @@ data "betterado_git_repository" "fixture" {
 
 resource "betterado_build_definition" "alpha" {
   project_id = data.betterado_project.fixture.id
-  name       = "%[2]s-alpha"
-  tags       = [%[3]q]
+  name       = "%[2]s-%[3]s"
 
   repository {
     repo_type   = "TfsGit"
@@ -57,13 +56,6 @@ data "betterado_build_definitions" "all" {
   depends_on  = [betterado_build_definition.alpha, betterado_build_definition.beta]
 }
 
-data "betterado_build_definitions" "tagged" {
-  project_id = data.betterado_project.fixture.id
-  name       = "%[2]s*"
-  tags       = [%[3]q]
-  depends_on = [betterado_build_definition.alpha, betterado_build_definition.beta]
-}
-
 data "betterado_build_definitions" "top" {
   project_id  = data.betterado_project.fixture.id
   name        = "%[2]s*"
@@ -89,19 +81,17 @@ data "betterado_build_definitions" "repo" {
   path            = "\\"
   depends_on      = [betterado_build_definition.alpha, betterado_build_definition.beta]
 }
-`, SharedFixtureProjectName, prefix, tag)
+`, SharedFixtureProjectName, prefix, alpha)
 }
 
 // TestAccBuildDefinitionsDataSource_basic creates two pipelines and lists them through filters:
-// the name pattern and order, a tag, top, the process type with the latest builds, and the
-// repository. Every row of the unfiltered-by-tag list is compared with the API's own list, and an
-// update step moves the tag to the other pipeline.
+// the name pattern and order, top, the process type with the latest builds, and the
+// repository. Every row of the name-pattern list is compared with the API's own list, and an
+// update step renames one pipeline.
 func TestAccBuildDefinitionsDataSource_basic(t *testing.T) {
 	build05AccEnabled(t)
 	prefix := testutils.GenerateResourceName()
-	tag := "b05-" + testutils.GenerateResourceName()
-	all, tagged, top, yaml, repo := "data.betterado_build_definitions.all", "data.betterado_build_definitions.tagged",
-		"data.betterado_build_definitions.top", "data.betterado_build_definitions.yaml", "data.betterado_build_definitions.repo"
+	all, top, yaml, repo := "data.betterado_build_definitions.all", "data.betterado_build_definitions.top", "data.betterado_build_definitions.yaml", "data.betterado_build_definitions.repo"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -109,7 +99,7 @@ func TestAccBuildDefinitionsDataSource_basic(t *testing.T) {
 		CheckDestroy:             checkBuildDefinitionsListDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclBuildDefinitionsList(prefix, tag),
+				Config: hclBuildDefinitionsList(prefix, "alpha"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(all, "id"),
 					resource.TestCheckResourceAttr(all, "definitions.#", "2"),
@@ -123,8 +113,6 @@ func TestAccBuildDefinitionsDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(all, "definitions.0.created_date"),
 					resource.TestCheckResourceAttrSet(all, "definitions.0.revision"),
 					checkBuildDefinitionsMatchAPI(all, prefix+"*"),
-					resource.TestCheckResourceAttr(tagged, "definitions.#", "1"),
-					resource.TestCheckResourceAttr(tagged, "definitions.0.name", prefix+"-alpha"),
 					resource.TestCheckResourceAttr(top, "definitions.#", "1"),
 					resource.TestCheckResourceAttr(top, "definitions.0.name", prefix+"-beta"),
 					resource.TestCheckResourceAttr(yaml, "definitions.#", "2"),
@@ -133,16 +121,18 @@ func TestAccBuildDefinitionsDataSource_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclBuildDefinitionsList(prefix, tag),
+				Config:             hclBuildDefinitionsList(prefix, "alpha"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				// The tag filter follows an update: no pipeline carries the old tag any more.
-				Config: hclBuildDefinitionsList(prefix, tag+"-moved"),
+				// The lists follow an update: the first pipeline is renamed and keeps its place.
+				Config: hclBuildDefinitionsList(prefix, "alpha2"),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(tagged, "definitions.#", "1"),
 					resource.TestCheckResourceAttr(all, "definitions.#", "2"),
+					resource.TestCheckResourceAttr(all, "definitions.0.name", prefix+"-alpha2"),
+					resource.TestCheckResourceAttrPair(all, "definitions.0.id", "betterado_build_definition.alpha", "id"),
+					checkBuildDefinitionsMatchAPI(all, prefix+"*"),
 				),
 			},
 		},

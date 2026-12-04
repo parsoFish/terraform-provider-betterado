@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -23,7 +22,7 @@ func build05DefinitionsConfig() *buildDefinitionsModel {
 	return &buildDefinitionsModel{
 		ID: types.StringNull(), ProjectID: types.StringValue("proj"), Name: types.StringNull(), Path: types.StringNull(),
 		RepositoryID: types.StringNull(), RepositoryType: types.StringNull(), QueryOrder: types.StringNull(), Top: types.Int64Null(),
-		Tags: types.SetNull(types.StringType), ProcessType: types.Int64Null(), TaskID: types.StringNull(),
+		ProcessType: types.Int64Null(), TaskID: types.StringNull(),
 		YamlFilename: types.StringNull(), IncludeLatestBuild: types.BoolNull(),
 	}
 }
@@ -32,7 +31,7 @@ func TestBuildDefinitions_SchemaAndMetadata(t *testing.T) {
 	t.Parallel()
 	s := build05Schema(t, NewBuildDefinitionsDataSource())
 	assert.True(t, s.Attributes["project_id"].IsRequired())
-	for _, name := range []string{"name", "path", "repository_id", "repository_type", "query_order", "top", "tags", "process_type", "task_id", "yaml_filename", "include_latest_builds"} {
+	for _, name := range []string{"name", "path", "repository_id", "repository_type", "query_order", "top", "process_type", "task_id", "yaml_filename", "include_latest_builds"} {
 		assert.True(t, s.Attributes[name].IsOptional(), name)
 	}
 	assert.True(t, s.Attributes["definitions"].IsComputed())
@@ -59,7 +58,6 @@ func TestBuildDefinitions_ArgsMapEveryFilter(t *testing.T) {
 	cfg.RepositoryType = types.StringValue("TfsGit")
 	cfg.QueryOrder = types.StringValue("definitionNameDescending")
 	cfg.Top = types.Int64Value(5)
-	cfg.Tags = types.SetValueMust(types.StringType, []attr.Value{types.StringValue("b"), types.StringValue("a")})
 	cfg.ProcessType = types.Int64Value(2)
 	cfg.TaskID = types.StringValue("5d58cc01-7c75-450c-be18-a388ddb129ec")
 	cfg.YamlFilename = types.StringValue("azure-pipelines.yml")
@@ -74,7 +72,6 @@ func TestBuildDefinitions_ArgsMapEveryFilter(t *testing.T) {
 	assert.Equal(t, "TfsGit", *args.RepositoryType)
 	assert.Equal(t, build.DefinitionQueryOrderValues.DefinitionNameDescending, *args.QueryOrder)
 	assert.Equal(t, 5, *args.Top)
-	assert.ElementsMatch(t, []string{"a", "b"}, *args.TagFilters)
 	assert.Equal(t, 2, *args.ProcessType)
 	assert.Equal(t, uuid.MustParse("5d58cc01-7c75-450c-be18-a388ddb129ec"), *args.TaskIdFilter)
 	assert.Equal(t, "azure-pipelines.yml", *args.YamlFilename)
