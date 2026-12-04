@@ -384,6 +384,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		workitemtracking.NewFieldResource,
 		workitemtracking.NewWorkItemQueryResource,
 		workitemtracking.NewWorkItemQueryFolderResource,
+		workitemtracking.NewIterationResource,
 		notification.NewNotificationSubscriptionResource,
 		pipelines.NewPipelineResource,
 		branch.NewAutoReviewersResource,
