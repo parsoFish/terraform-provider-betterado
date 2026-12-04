@@ -20,6 +20,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
@@ -84,6 +85,7 @@ type AggregatedClient struct {
 	// which may return 401 when the PAT is scoped to a single org.
 	BasicAuth                     string
 	AccountsClient                accounts.Client
+	LocationClient                location.Client // service definitions of the location service
 	CoreClient                    core.Client
 	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
@@ -321,6 +323,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	locationClient := location.NewClient(ctx, connection)
 	featureavailabilityClient := featureavailability.NewClient(ctx, connection)
 	featuremanagementClient := featuremanagement.NewClient(ctx, connection)
 
@@ -440,6 +443,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
 		NotificationClient:            notificationClient,
 		FeatureAvailabilityClient:     featureavailabilityClient,
+		LocationClient:                locationClient,
 		FeatureManagementClient:       featuremanagementClient,
 		FeatureManagementHostClient:   newFeatureManagementHostClientFactory(authProvider, organizationURL),
 		FeedClient:                    feedClient,

@@ -37,6 +37,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/release"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/securityroles"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicedefinition"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicehook"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
@@ -382,6 +383,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		wiki.NewWikiResource,
 		wiki.NewWikiPageResource,
 		wiki.NewWikiAttachmentResource,
+		servicedefinition.NewServiceDefinitionResource,
 		serviceendpoint.NewServiceEndpointArgoCDResource,
 		serviceendpoint.NewServiceEndpointArtifactoryResource,
 		serviceendpoint.NewServiceEndpointAppCenterResource,
@@ -588,6 +590,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		servicehook.NewServicehookSubscriptionsDataSource,
 		servicehook.NewServicehookSubscriptionDiagnosticsDataSource,
 		wiki.NewWikisDataSource,
+		servicedefinition.NewServiceDefinitionDataSource,
 		wiki.NewWikiPagesDataSource,
 		serviceendpoint.NewServiceEndpointArgoCDDataSource,
 		serviceendpoint.NewServiceEndpointAwsDataSource,
