@@ -35,6 +35,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testresults"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -109,6 +110,7 @@ type AggregatedClient struct {
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
 	WitProcessFieldClient         witprocessfield.Client
+	TestResultsClient             testresults.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -330,6 +332,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	taggingClient := tagging.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 
+	testResultsClient, err := testresults.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): testresults.NewClient failed.")
+		return nil, err
+	}
+
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
@@ -374,6 +382,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
 		WitProcessFieldClient:         witProcessFieldClient,
+		TestResultsClient:             testResultsClient,
 		Ctx:                           ctx,
 	}
 
