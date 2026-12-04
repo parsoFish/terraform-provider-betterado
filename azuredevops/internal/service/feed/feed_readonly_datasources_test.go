@@ -398,7 +398,7 @@ func TestUnitFeedRecycleBinPackageDataSource_ReadsThePackage(t *testing.T) {
 		Id:             &pkgID,
 		Name:           converter.String("demo"),
 		NormalizedName: converter.String("demo"),
-		ProtocolType:   converter.String("PyPi"),
+		ProtocolType:   converter.String("PyPI"),
 		Versions: &[]feedapi.MinimalPackageVersion{{
 			Id: feedReadOnlyUUIDPtr(feedReadOnlyTestVersionID), Version: converter.String("1.2.3"), NormalizedVersion: converter.String("1.2.3"),
 			PackageDescription: converter.String("d"), IsLatest: converter.Bool(true), IsDeleted: converter.Bool(true),
@@ -415,7 +415,7 @@ func TestUnitFeedRecycleBinPackageDataSource_ReadsThePackage(t *testing.T) {
 	require.False(t, resp.State.Get(context.Background(), &model).HasError())
 	assert.Equal(t, feedReadOnlyTestProjectID+"/my-feed/"+feedReadOnlyTestPackageID, model.ID.ValueString())
 	assert.Equal(t, "demo", model.Name.ValueString())
-	assert.Equal(t, "PyPi", model.ProtocolType.ValueString())
+	assert.Equal(t, "PyPI", model.ProtocolType.ValueString())
 	var versions []feedRecycleBinPackageVersionEntry
 	require.False(t, model.Versions.ElementsAs(context.Background(), &versions, false).HasError())
 	require.Len(t, versions, 1)

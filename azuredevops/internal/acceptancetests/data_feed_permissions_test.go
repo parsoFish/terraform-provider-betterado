@@ -35,12 +35,12 @@ func TestAccFeedPermissionsDataSource_listsAndFilters(t *testing.T) {
 				Config: hclFeedPermissionsDataSource(feedName, groupName),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(all, "id"),
-					feedPermissionsHasEntry(all, "betterado_group.test", "contributor"),
+					feedPermissionsHasEntry(all, "betterado_feed_permission.test", "contributor"),
 					resource.TestCheckResourceAttr(one, "permissions.#", "1"),
-					resource.TestCheckResourceAttrPair(one, "permissions.0.identity_descriptor", "betterado_group.test", "descriptor"),
+					resource.TestCheckResourceAttrPair(one, "permissions.0.identity_id", "betterado_feed_permission.test", "identity_id"),
+					resource.TestCheckResourceAttrSet(one, "permissions.0.identity_descriptor"),
 					resource.TestCheckResourceAttr(one, "permissions.0.role", "contributor"),
 					resource.TestCheckResourceAttr(one, "permissions.0.is_inherited_role", "false"),
-					resource.TestCheckResourceAttrSet(one, "permissions.0.identity_id"),
 					resource.TestCheckResourceAttrSet(one, "permissions.0.display_name"),
 					feedPermissionsAllDirect(direct),
 					captureFeedPermissionsEvidence("betterado_feed.test"),
@@ -57,28 +57,30 @@ func TestAccFeedPermissionsDataSource_listsAndFilters(t *testing.T) {
 }
 
 // feedPermissionsHasEntry checks that the permissions list of dataNode holds an
-// entry for the descriptor of groupNode with the given role.
-func feedPermissionsHasEntry(dataNode, groupNode, role string) resource.TestCheckFunc {
+// entry for the identity of permissionNode with the given role. The feed lists
+// identities by their identity descriptor, which is not the subject descriptor
+// of the group, so the entry is matched by identity id.
+func feedPermissionsHasEntry(dataNode, permissionNode, role string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[dataNode]
 		if !ok {
 			return fmt.Errorf("%s not found in state", dataNode)
 		}
-		group, ok := s.RootModule().Resources[groupNode]
+		permission, ok := s.RootModule().Resources[permissionNode]
 		if !ok {
-			return fmt.Errorf("%s not found in state", groupNode)
+			return fmt.Errorf("%s not found in state", permissionNode)
 		}
-		descriptor := group.Primary.Attributes["descriptor"]
+		identityID := permission.Primary.Attributes["identity_id"]
 		for key, value := range ds.Primary.Attributes {
-			if strings.HasSuffix(key, ".identity_descriptor") && value == descriptor {
-				prefix := strings.TrimSuffix(key, ".identity_descriptor")
+			if strings.HasSuffix(key, ".identity_id") && value == identityID {
+				prefix := strings.TrimSuffix(key, ".identity_id")
 				if got := ds.Primary.Attributes[prefix+".role"]; got != role {
-					return fmt.Errorf("%s has role %q, want %q", descriptor, got, role)
+					return fmt.Errorf("identity %s has role %q, want %q", identityID, got, role)
 				}
 				return nil
 			}
 		}
-		return fmt.Errorf("%s lists no permission for %s", dataNode, descriptor)
+		return fmt.Errorf("%s lists no permission for identity %s", dataNode, identityID)
 	}
 }
 
@@ -152,17 +154,19 @@ resource "betterado_feed_permission" "test" {
 }
 
 data "betterado_feed_permissions" "all" {
-  feed_id    = betterado_feed.test.id
-  project_id = betterado_feed.test.project_id
-  depends_on = [betterado_feed_permission.test]
+  feed_id     = betterado_feed.test.id
+  project_id  = betterado_feed.test.project_id
+  include_ids = true
+  depends_on  = [betterado_feed_permission.test]
 }
 
+# The feed lists an identity by its identity descriptor: find the group's in
+# the full list, then filter by it.
 data "betterado_feed_permissions" "one" {
   feed_id             = betterado_feed.test.id
   project_id          = betterado_feed.test.project_id
-  identity_descriptor = betterado_group.test.descriptor
+  identity_descriptor = [for p in data.betterado_feed_permissions.all.permissions : p.identity_descriptor if p.identity_id == betterado_feed_permission.test.identity_id][0]
   include_ids         = true
-  depends_on          = [betterado_feed_permission.test]
 }
 
 data "betterado_feed_permissions" "direct" {

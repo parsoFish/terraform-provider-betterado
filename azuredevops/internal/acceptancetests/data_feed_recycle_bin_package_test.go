@@ -48,7 +48,7 @@ func TestAccFeedRecycleBinPackageDataSource_readsADeletedPackage(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "id"),
 					resource.TestCheckResourceAttrSet(node, "package_id"),
 					resource.TestCheckResourceAttr(node, "name", pkgName),
-					resource.TestCheckResourceAttr(node, "protocol_type", "PyPi"),
+					resource.TestCheckResourceAttr(node, "protocol_type", "PyPI"),
 					resource.TestCheckResourceAttrSet(node, "normalized_name"),
 					resource.TestCheckResourceAttr(node, "versions.#", "1"),
 					resource.TestCheckResourceAttr(node, "versions.0.version", version),

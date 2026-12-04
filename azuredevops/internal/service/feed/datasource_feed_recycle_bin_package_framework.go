@@ -88,7 +88,7 @@ func (d *feedRecycleBinPackageDataSource) Schema(_ context.Context, _ datasource
 			},
 			"name":            schema.StringAttribute{Computed: true, Description: "The display name of the package."},
 			"normalized_name": schema.StringAttribute{Computed: true, Description: "The normalized name of the package within its package type."},
-			"protocol_type":   schema.StringAttribute{Computed: true, Description: "The package type, such as NuGet, Npm, Maven, PyPi, Cargo or UPack."},
+			"protocol_type":   schema.StringAttribute{Computed: true, Description: "The package type, such as NuGet, Npm, Maven, PyPI, Cargo or UPack."},
 			"versions": schema.ListNestedAttribute{
 				Computed:    true,
 				Description: "The versions of the package the service lists.",

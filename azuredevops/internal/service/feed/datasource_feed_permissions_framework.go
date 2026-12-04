@@ -70,7 +70,7 @@ func (d *feedPermissionsDataSource) Schema(_ context.Context, _ datasource.Schem
 				Optional: true, Description: "Return only the permissions set explicitly on the feed.",
 			},
 			"identity_descriptor": schema.StringAttribute{
-				Optional: true, Description: "Return only the permissions of this identity descriptor.",
+				Optional: true, Description: "Return only the permissions of this identity, given by the identity descriptor the feed lists it by (not the subject descriptor of a graph group).",
 				Validators: []validator.String{stringNotWhiteSpace()},
 			},
 			"include_deleted_feeds": schema.BoolAttribute{
