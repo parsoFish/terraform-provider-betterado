@@ -33,6 +33,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -339,8 +340,8 @@ func poolRenameDefaultTeam(ctx context.Context, api poolAPI, project poolProject
 			}
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("project pool: the default team of %s (was %q) could not be found and renamed to %q within %s (last error: %v)",
-				project.ID, oldName, want, opts.TeamWait, lastErr)
+			return fmt.Errorf("project pool: the default team of %s (was %q, project reports team id %q) could not be found and renamed to %q within %s (last error: %v; teams seen: %s)",
+				project.ID, oldName, info.DefaultTeamID, want, opts.TeamWait, lastErr, poolDescribeTeams(ctx, api, project.ID))
 		}
 		if err := poolSleep(ctx, opts.PollInterval); err != nil {
 			return fmt.Errorf("project pool: %w", err)
@@ -379,4 +380,17 @@ func poolRelease(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOption
 			return fmt.Errorf("project pool: soft-deleting %s: %w", id, err)
 		}
 	}
+}
+
+// poolDescribeTeams lists the team ids and names of a project for an error message.
+func poolDescribeTeams(ctx context.Context, api poolAPI, id uuid.UUID) string {
+	teams, err := api.ListTeams(ctx, id)
+	if err != nil {
+		return fmt.Sprintf("listing failed: %v", err)
+	}
+	parts := make([]string, 0, len(teams))
+	for _, team := range teams {
+		parts = append(parts, fmt.Sprintf("%s=%q", team.ID, team.Name))
+	}
+	return fmt.Sprintf("%d [%s]", len(teams), strings.Join(parts, ", "))
 }
