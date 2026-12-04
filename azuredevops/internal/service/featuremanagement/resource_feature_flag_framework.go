@@ -2,6 +2,7 @@ package featuremanagement
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -253,18 +254,22 @@ func (r *FeatureFlagResource) Delete(ctx context.Context, req resource.DeleteReq
 // ── Internal helpers (called by CRUD + unit tests) ────────────────────────────
 
 // applyFeatureFlag is the write path of Create and Update: it sets the planned
-// state, then waits until the service serves that state (reads lag a write by a
-// few seconds) and fills the computed attributes from that read.
+// state, waits until the service serves that state consistently (reads lag a
+// write) and fills the computed attributes from that read.
 func applyFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
-	d := setFeatureFlag(ctx, fc, model)
-	if d.HasError() {
-		return d
-	}
+	var d diag.Diagnostics
 
 	featureID := model.FeatureID.ValueString()
 	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
-	state, err := featureFlagAwaitState(ctx, fc, featureID, scope, model.State.ValueString())
+	want := featuremanagementapi.ContributedFeatureEnabledValue(model.State.ValueString())
+
+	state, err := featureFlagSettledWrite(ctx, fc, featureID, scope, want, model.ChangeReason, model.ChangeReasonCode)
 	if err != nil {
+		var writeErr featureFlagWriteError
+		if errors.As(err, &writeErr) {
+			d.AddError("Error setting feature flag", fmt.Sprintf("setting feature %q at scope %s failed: %s", featureID, scope, err))
+			return d
+		}
 		d.AddError("Feature flag state not visible after write", err.Error())
 		return d
 	}
@@ -272,8 +277,9 @@ func applyFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model
 	return d
 }
 
-// setFeatureFlag writes the planned state: SetFeatureState for the
-// organization scope, SetFeatureStateForScope for a named scope.
+// setFeatureFlag writes the planned state without waiting for it to settle:
+// SetFeatureState for the organization scope, SetFeatureStateForScope for a
+// named scope.
 func setFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
 	var d diag.Diagnostics
 
@@ -340,14 +346,16 @@ func readFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model 
 	return d
 }
 
-// deleteFeatureFlag sets the feature state to "undefined" (removes management).
+// deleteFeatureFlag resets the feature state to "undefined" (removes
+// management) and waits until the service serves that consistently, so a stale
+// node cannot bring the old state back after the resource is gone.
 func deleteFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
 	var d diag.Diagnostics
 
 	featureID := model.FeatureID.ValueString()
 	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
 
-	err := featureFlagSet(ctx, fc, featureID, scope, featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined, types.StringNull(), types.StringNull())
+	_, err := featureFlagSettledWrite(ctx, fc, featureID, scope, featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined, types.StringNull(), types.StringNull())
 	if err != nil {
 		d.AddError(
 			"Error deleting feature flag",

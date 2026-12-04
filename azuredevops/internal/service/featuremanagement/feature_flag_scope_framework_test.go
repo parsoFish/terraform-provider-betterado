@@ -41,9 +41,11 @@ func featureFlagState(v featuremanagementapi.ContributedFeatureEnabledValue) *fe
 
 func featureFlagFastSettle(t *testing.T) {
 	t.Helper()
-	oldTimeout, oldInterval := featureFlagSettleTimeout, featureFlagSettleInterval
-	featureFlagSettleTimeout, featureFlagSettleInterval = 200*time.Millisecond, time.Millisecond
-	t.Cleanup(func() { featureFlagSettleTimeout, featureFlagSettleInterval = oldTimeout, oldInterval })
+	oldTimeout, oldInterval, oldRewrite, oldStable := featureFlagSettleTimeout, featureFlagSettleInterval, featureFlagRewriteAfter, featureFlagStableReads
+	featureFlagSettleTimeout, featureFlagSettleInterval, featureFlagRewriteAfter, featureFlagStableReads = 300*time.Millisecond, time.Millisecond, 60*time.Millisecond, 2
+	t.Cleanup(func() {
+		featureFlagSettleTimeout, featureFlagSettleInterval, featureFlagRewriteAfter, featureFlagStableReads = oldTimeout, oldInterval, oldRewrite, oldStable
+	})
 }
 
 func TestFeatureFlagValidateScope(t *testing.T) {
@@ -126,7 +128,7 @@ func TestFeatureFlagSetOrganizationScopeUsesHostRoute(t *testing.T) {
 	model.ChangeReason = types.StringValue("why")
 	model.ChangeReasonCode = types.StringValue("code")
 
-	mockFC.EXPECT().SetFeatureState(ctx, gomock.Any()).DoAndReturn(
+	mockFC.EXPECT().SetFeatureState(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args featuremanagementapi.SetFeatureStateArgs) (*featuremanagementapi.ContributedFeatureState, error) {
 			assert.Equal(t, "ms.vss-web.additional-preview-themes-feature", *args.FeatureId)
 			assert.Equal(t, "host", *args.UserScope)
@@ -152,7 +154,7 @@ func TestFeatureFlagSetProjectScopePassesReason(t *testing.T) {
 	model.ChangeReason = types.StringValue("why")
 	model.ChangeReasonCode = types.StringValue("code")
 
-	mockFC.EXPECT().SetFeatureStateForScope(ctx, gomock.Any()).DoAndReturn(
+	mockFC.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args featuremanagementapi.SetFeatureStateForScopeArgs) (*featuremanagementapi.ContributedFeatureState, error) {
 			assert.Equal(t, "why", *args.Reason)
 			assert.Equal(t, "code", *args.ReasonCode)
@@ -171,7 +173,7 @@ func TestFeatureFlagSetOmitsUnsetReason(t *testing.T) {
 	ctx := context.Background()
 	model := testFeatureFlagModel()
 
-	mockFC.EXPECT().SetFeatureStateForScope(ctx, gomock.Any()).DoAndReturn(
+	mockFC.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args featuremanagementapi.SetFeatureStateForScopeArgs) (*featuremanagementapi.ContributedFeatureState, error) {
 			assert.Nil(t, args.Reason)
 			assert.Nil(t, args.ReasonCode)
@@ -189,7 +191,7 @@ func TestFeatureFlagReadOrganizationScopeUsesHostRoute(t *testing.T) {
 	ctx := context.Background()
 	model := featureFlagOrgModel()
 
-	mockFC.EXPECT().GetFeatureState(ctx, gomock.Any()).DoAndReturn(
+	mockFC.EXPECT().GetFeatureState(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args featuremanagementapi.GetFeatureStateArgs) (*featuremanagementapi.ContributedFeatureState, error) {
 			assert.Equal(t, "ms.vss-web.additional-preview-themes-feature", *args.FeatureId)
 			assert.Equal(t, "host", *args.UserScope)
@@ -209,33 +211,35 @@ func TestFeatureFlagReadSetsCompositeID(t *testing.T) {
 	ctx := context.Background()
 	model := testFeatureFlagModel()
 
-	mockFC.EXPECT().GetFeatureStateForScope(ctx, gomock.Any()).Return(featureFlagState("enabled"), nil)
+	mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("enabled"), nil)
 
 	require.False(t, readFeatureFlag(ctx, mockFC, &model).HasError())
 	assert.Equal(t, featureFlagTestFeature+"/project/"+featureFlagTestProject, model.ID.ValueString())
 }
 
 func TestFeatureFlagDeleteOrganizationScopeResetsToUndefined(t *testing.T) {
+	featureFlagFastSettle(t)
 	ctrl := gomock.NewController(t)
 	mockFC := NewMockClient(ctrl)
 	ctx := context.Background()
 	model := featureFlagOrgModel()
 
-	mockFC.EXPECT().SetFeatureState(ctx, gomock.Any()).DoAndReturn(
+	mockFC.EXPECT().SetFeatureState(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args featuremanagementapi.SetFeatureStateArgs) (*featuremanagementapi.ContributedFeatureState, error) {
 			assert.Equal(t, featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined, *args.Feature.State)
 			assert.Nil(t, args.Reason, "a delete never sends the configured change reason")
 			return featureFlagState("undefined"), nil
 		},
 	)
+	mockFC.EXPECT().GetFeatureState(gomock.Any(), gomock.Any()).Return(featureFlagState("undefined"), nil).MinTimes(2)
 
 	require.False(t, deleteFeatureFlag(ctx, mockFC, &model).HasError())
 }
 
 // The service answers a read with the previous state for a few seconds after a
-// write: the write path must wait for the new state instead of failing or
-// storing the stale one.
-func TestFeatureFlagApplyWaitsForStaleRead(t *testing.T) {
+// write, and different nodes disagree: the write path must wait until the new
+// state is served consistently instead of failing or storing a stale read.
+func TestFeatureFlagApplyWaitsForStableState(t *testing.T) {
 	featureFlagFastSettle(t)
 	ctrl := gomock.NewController(t)
 	mockFC := NewMockClient(ctrl)
@@ -243,11 +247,15 @@ func TestFeatureFlagApplyWaitsForStaleRead(t *testing.T) {
 	model := testFeatureFlagModel()
 	model.State = types.StringValue("disabled")
 
-	mockFC.EXPECT().SetFeatureStateForScope(ctx, gomock.Any()).Return(featureFlagState("disabled"), nil)
+	mockFC.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("disabled"), nil)
 	gomock.InOrder(
 		mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("undefined"), nil),
 		mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(nil, make404Err()),
 		mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("enabled"), nil),
+		// one matching read, then a stale node answers: the count starts again
+		mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("disabled"), nil),
+		mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("enabled"), nil),
+		mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("disabled"), nil),
 		mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("disabled"), nil),
 	)
 
@@ -259,6 +267,36 @@ func TestFeatureFlagApplyWaitsForStaleRead(t *testing.T) {
 	assert.False(t, model.ID.IsNull())
 }
 
+// A write that raced a stale node can be dropped: when the state does not
+// settle, the write is issued again.
+func TestFeatureFlagApplyReissuesDroppedWrite(t *testing.T) {
+	featureFlagFastSettle(t)
+	ctrl := gomock.NewController(t)
+	mockFC := NewMockClient(ctrl)
+	ctx := context.Background()
+	model := testFeatureFlagModel()
+
+	writes := 0
+	mockFC.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, featuremanagementapi.SetFeatureStateForScopeArgs) (*featuremanagementapi.ContributedFeatureState, error) {
+			writes++
+			return featureFlagState("enabled"), nil
+		},
+	).Times(2)
+	mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, featuremanagementapi.GetFeatureStateForScopeArgs) (*featuremanagementapi.ContributedFeatureState, error) {
+			if writes < 2 {
+				return featureFlagState("undefined"), nil
+			}
+			return featureFlagState("enabled"), nil
+		},
+	).AnyTimes()
+
+	diags := applyFeatureFlag(ctx, mockFC, &model)
+	require.False(t, diags.HasError(), "%v", diags)
+	assert.Equal(t, 2, writes)
+}
+
 func TestFeatureFlagApplyTimesOutWithClearError(t *testing.T) {
 	featureFlagFastSettle(t)
 	ctrl := gomock.NewController(t)
@@ -266,7 +304,7 @@ func TestFeatureFlagApplyTimesOutWithClearError(t *testing.T) {
 	ctx := context.Background()
 	model := testFeatureFlagModel()
 
-	mockFC.EXPECT().SetFeatureStateForScope(ctx, gomock.Any()).Return(featureFlagState("enabled"), nil)
+	mockFC.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("enabled"), nil).MinTimes(1)
 	mockFC.EXPECT().GetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(featureFlagState("undefined"), nil).AnyTimes()
 
 	diags := applyFeatureFlag(ctx, mockFC, &model)
@@ -281,7 +319,7 @@ func TestFeatureFlagApplySurfacesWriteError(t *testing.T) {
 	ctx := context.Background()
 	model := testFeatureFlagModel()
 
-	mockFC.EXPECT().SetFeatureStateForScope(ctx, gomock.Any()).Return(nil, errors.New("boom"))
+	mockFC.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	diags := applyFeatureFlag(ctx, mockFC, &model)
 	require.True(t, diags.HasError())
@@ -289,6 +327,7 @@ func TestFeatureFlagApplySurfacesWriteError(t *testing.T) {
 }
 
 func TestFeatureFlagApplyStopsOnContextCancel(t *testing.T) {
+	featureFlagFastSettle(t)
 	ctrl := gomock.NewController(t)
 	mockFC := NewMockClient(ctrl)
 	ctx, cancel := context.WithCancel(context.Background())

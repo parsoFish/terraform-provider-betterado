@@ -29,12 +29,15 @@ const (
 
 var featureFlagUUIDRegexp = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// featureFlagSettleTimeout and featureFlagSettleInterval bound how long Create
-// and Update wait for the service to serve the state that was just written.
+// featureFlagSettleTimeout, featureFlagRewriteAfter, featureFlagSettleInterval
+// and featureFlagStableReads bound how long Create, Update and Delete wait for
+// the service to serve the state that was just written.
 // They are variables so a unit test can shorten them.
 var (
-	featureFlagSettleTimeout  = 90 * time.Second
-	featureFlagSettleInterval = 2 * time.Second
+	featureFlagSettleTimeout  = 120 * time.Second
+	featureFlagSettleInterval = time.Second
+	featureFlagRewriteAfter   = 20 * time.Second
+	featureFlagStableReads    = 5
 )
 
 // featureFlagScope is where a feature state applies. The zero value is the
@@ -184,32 +187,77 @@ func featureFlagGet(ctx context.Context, fc featuremanagementapi.Client, feature
 	})
 }
 
-// featureFlagAwaitState polls the read path until it serves the state that was
-// written, because the service answers reads with the previous state for a few
-// seconds after a write. It returns the last read that matched, or a clear
-// error when the timeout passes or the context ends.
-func featureFlagAwaitState(ctx context.Context, fc featuremanagementapi.Client, featureID string, scope featureFlagScope, want string) (*featuremanagementapi.ContributedFeatureState, error) {
+// featureFlagWriteError marks an error returned by the write itself, as opposed
+// to the wait for the service to serve what was written.
+type featureFlagWriteError struct{ err error }
+
+func (e featureFlagWriteError) Error() string { return e.err.Error() }
+func (e featureFlagWriteError) Unwrap() error { return e.err }
+
+// featureFlagSettledWrite writes a feature state and waits until the service
+// serves it consistently. Azure DevOps answers feature-state reads from several
+// nodes whose caches go stale at different times: right after a write a read
+// can return the previous state, and one matching read does not mean the next
+// one will match. The wait therefore needs featureFlagStableReads matching
+// reads in a row, and the write is re-issued when the state does not settle
+// within featureFlagRewriteAfter (a write that raced a stale node can be
+// dropped). It returns the last matching read.
+func featureFlagSettledWrite(ctx context.Context, fc featuremanagementapi.Client, featureID string, scope featureFlagScope, want featuremanagementapi.ContributedFeatureEnabledValue, reason, reasonCode types.String) (*featuremanagementapi.ContributedFeatureState, error) {
 	ctx, cancel := context.WithTimeout(ctx, featureFlagSettleTimeout)
 	defer cancel()
 
 	last := "no state returned"
 	for {
+		if err := featureFlagSet(ctx, fc, featureID, scope, want, reason, reasonCode); err != nil {
+			return nil, featureFlagWriteError{err: err}
+		}
+
+		attemptCtx, attemptCancel := context.WithTimeout(ctx, featureFlagRewriteAfter)
+		state, attemptLast := featureFlagAwaitStable(attemptCtx, fc, featureID, scope, string(want))
+		attemptCancel()
+		if state != nil {
+			return state, nil
+		}
+		last = attemptLast
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("feature %q at scope %s did not reach state %q within %s: %s",
+				featureID, scope, want, featureFlagSettleTimeout, last)
+		}
+	}
+}
+
+// featureFlagAwaitStable polls the read path until featureFlagStableReads
+// consecutive reads serve the wanted state. It returns the last read on
+// success and nil, with a description of what the service kept saying, when
+// the context ends first.
+func featureFlagAwaitStable(ctx context.Context, fc featuremanagementapi.Client, featureID string, scope featureFlagScope, want string) (*featuremanagementapi.ContributedFeatureState, string) {
+	last := "no state returned"
+	matches := 0
+	for {
 		state, err := featureFlagGet(ctx, fc, featureID, scope)
 		switch {
-		case err != nil && ctx.Err() == nil:
-			last = err.Error()
-		case err == nil && state != nil && state.State != nil && string(*state.State) == want:
-			return state, nil
-		case err == nil && state != nil && state.State != nil:
+		case err != nil:
+			matches = 0
+			if ctx.Err() == nil {
+				last = err.Error()
+			}
+		case state != nil && state.State != nil && string(*state.State) == want:
+			matches++
+			if matches >= featureFlagStableReads {
+				return state, last
+			}
+		case state != nil && state.State != nil:
+			matches = 0
 			last = fmt.Sprintf("service still reports state %q", string(*state.State))
+		default:
+			matches = 0
 		}
 
 		timer := time.NewTimer(featureFlagSettleInterval)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return nil, fmt.Errorf("feature %q at scope %s did not reach state %q within %s: %s",
-				featureID, scope, want, featureFlagSettleTimeout, last)
+			return nil, last
 		case <-timer.C:
 		}
 	}
