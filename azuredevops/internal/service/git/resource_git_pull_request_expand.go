@@ -162,6 +162,9 @@ func gitPullRequestReflects(got, want *git.GitPullRequest) bool {
 			return false
 		}
 	}
+	if want.TargetRefName != nil && (got.TargetRefName == nil || !gitPullRequestSameBranch(*got.TargetRefName, *want.TargetRefName)) {
+		return false
+	}
 	if want.IsDraft != nil && (got.IsDraft != nil && *got.IsDraft) != *want.IsDraft {
 		return false
 	}

@@ -26,6 +26,16 @@ resource "betterado_git_pull_request" "example" {
   description   = "What this change does."
   labels        = ["automation"]
 
+  # Work items to link, and key/value properties kept on the pull request.
+  work_item_ids = [1234]
+  properties = {
+    "example.ticket" = "OPS-42"
+  }
+
+  merge_options = {
+    disable_renames = true
+  }
+
   completion_options = {
     merge_strategy       = "squash"
     merge_commit_message = "My change"

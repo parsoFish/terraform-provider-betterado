@@ -54,6 +54,18 @@ type gitPullRequestModel struct {
 	CommitIDs             types.List   `tfsdk:"commit_ids"`
 	HasMultipleMergeBases types.Bool   `tfsdk:"has_multiple_merge_bases"`
 	LastMergeCommitID     types.String `tfsdk:"last_merge_commit_id"`
+
+	SourceRepositoryID      types.String `tfsdk:"source_repository_id"`
+	MergeOptions            types.Object `tfsdk:"merge_options"`
+	Properties              types.Map    `tfsdk:"properties"`
+	WorkItemIDs             types.Set    `tfsdk:"work_item_ids"`
+	Reviewers               types.List   `tfsdk:"reviewers"`
+	LastMergeSourceCommitID types.String `tfsdk:"last_merge_source_commit_id"`
+	LastMergeTargetCommitID types.String `tfsdk:"last_merge_target_commit_id"`
+	MergeFailureMessage     types.String `tfsdk:"merge_failure_message"`
+	MergeFailureType        types.String `tfsdk:"merge_failure_type"`
+	MergeStatus             types.String `tfsdk:"merge_status"`
+	SupportsIterations      types.Bool   `tfsdk:"supports_iterations"`
 }
 
 // gitPullRequestIdentityAttrTypes is the shape of the identity objects (created_by, closed_by,
@@ -105,7 +117,7 @@ func (r *gitPullRequestResource) Schema(_ context.Context, _ resource.SchemaRequ
 	resp.Schema = schema.Schema{
 		Description: "Manages a pull request of an Azure DevOps Git repository. A pull request cannot be deleted: " +
 			"destroying the resource abandons it.",
-		Attributes: map[string]schema.Attribute{
+		Attributes: gitPullRequestMergeAttributes(map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
 				Description:   "The resource ID, `<repository_id>/<pull_request_id>`.",
@@ -133,10 +145,9 @@ func (r *gitPullRequestResource) Schema(_ context.Context, _ resource.SchemaRequ
 				PlanModifiers: []planmodifier.String{gitPullRequestBranchRequiresReplace()},
 			},
 			"target_branch": schema.StringAttribute{
-				Required:      true,
-				Description:   "The branch to merge into, short name or `refs/heads/<name>`.",
-				Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
-				PlanModifiers: []planmodifier.String{gitPullRequestBranchRequiresReplace()},
+				Required:    true,
+				Description: "The branch to merge into, short name or `refs/heads/<name>`. Changing it retargets the pull request.",
+				Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"title": schema.StringAttribute{
 				Required:    true,
@@ -249,6 +260,6 @@ func (r *gitPullRequestResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Computed:    true,
 				Description: "The ID of the commit of the most recent merge; null while the merge is queued or when it failed.",
 			},
-		},
+		}),
 	}
 }

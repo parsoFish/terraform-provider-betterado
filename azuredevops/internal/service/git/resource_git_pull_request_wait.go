@@ -130,3 +130,16 @@ func (r *gitPullRequestResource) getPullRequestLabels(ctx context.Context, ref g
 	}
 	return labels, nil
 }
+
+// attachPullRequestParts reads what a pull request holds behind routes of its own and sets the
+// labels and the work item references on pr. It returns the properties, which pr has no field for.
+func (r *gitPullRequestResource) attachPullRequestParts(ctx context.Context, ref gitPullRequestRef, pr *git.GitPullRequest) (map[string]string, error) {
+	var err error
+	if pr.Labels, err = r.getPullRequestLabels(ctx, ref); err != nil {
+		return nil, err
+	}
+	if pr.WorkItemRefs, err = r.getPullRequestWorkItemRefs(ctx, ref); err != nil {
+		return nil, err
+	}
+	return r.getPullRequestProperties(ctx, ref)
+}
