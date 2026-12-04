@@ -51,37 +51,37 @@ func getGroupsForDescriptor(clients *client.AggregatedClient, projectDescriptor 
 			return nil, err
 		}
 
-		if newGroups != nil && len(*newGroups) > 0 {
-			var filteredGroups []graph.GraphGroup
-
-			if projectDescriptor == "" {
-				// filter on collection groups
-				for _, grp := range *newGroups {
-					if grp.Domain == nil {
-						continue
-					}
-
-					domain := strings.ToLower(*grp.Domain)
-					if strings.HasPrefix(domain, "vstfs:///framework/identitydomain") ||
-						strings.HasPrefix(domain, "vstfs:///framework/generic") {
-						filteredGroups = append(filteredGroups, grp)
-					}
+		if newGroups != nil {
+			for _, grp := range *newGroups {
+				if groupInScope(grp, projectDescriptor) {
+					groups = append(groups, grp)
 				}
-				groups = append(groups, filteredGroups...)
-			} else {
-				for _, grp := range *newGroups {
-					domain := strings.ToLower(*grp.Domain)
-					if grp.Domain != nil && strings.HasPrefix(domain, "vstfs:///classification/teamproject/") {
-						filteredGroups = append(filteredGroups, grp)
-					}
-				}
-				groups = append(groups, filteredGroups...)
 			}
 		}
 		hasMore = currentToken != ""
 	}
 
 	return &groups, nil
+}
+
+// teamProjectDomainPrefix is the (lower-case) domain prefix of every group that
+// belongs to a project.
+const teamProjectDomainPrefix = "vstfs:///classification/teamproject/"
+
+// groupInScope reports whether grp belongs to the scope being listed. With a
+// project descriptor only project groups qualify. With none (organisation
+// scope) every group that is not a project group qualifies, whatever its
+// origin: the domain of an AAD group is the tenant id and the domain of an AD
+// group is the AD domain, so they cannot be recognised by a vstfs prefix.
+func groupInScope(grp graph.GraphGroup, projectDescriptor string) bool {
+	if grp.Domain == nil {
+		return false
+	}
+	isProjectGroup := strings.HasPrefix(strings.ToLower(*grp.Domain), teamProjectDomainPrefix)
+	if projectDescriptor == "" {
+		return !isProjectGroup
+	}
+	return isProjectGroup
 }
 
 // getGroupsWithContinuationToken fetches one page of groups from the API.
@@ -113,9 +113,13 @@ func getGroupsWithContinuationToken(clients *client.AggregatedClient, projectDes
 
 // selectGroup finds the first group whose display name case-insensitively matches groupName.
 func selectGroup(groups *[]graph.GraphGroup, groupName string) *graph.GraphGroup {
-	for _, group := range *groups {
-		if strings.EqualFold(*group.DisplayName, groupName) {
-			return &group
+	if groups == nil {
+		return nil
+	}
+	for i := range *groups {
+		group := &(*groups)[i]
+		if group.DisplayName != nil && strings.EqualFold(*group.DisplayName, groupName) {
+			return group
 		}
 	}
 	return nil
@@ -213,6 +217,29 @@ func groupReadMembers(groupDescriptor string, clients *client.AggregatedClient) 
 	}
 
 	return &members, nil
+}
+
+// groupReadParents returns the descriptors of the groups the given group is a
+// direct member of.
+func groupReadParents(groupDescriptor string, clients *client.AggregatedClient) ([]string, error) {
+	memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+		SubjectDescriptor: &groupDescriptor,
+		Direction:         &graph.GraphTraversalDirectionValues.Up,
+		Depth:             converter.Int(1),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("Reading parent group memberships: %+v", err)
+	}
+	parents := []string{}
+	if memberships == nil {
+		return parents, nil
+	}
+	for _, membership := range *memberships {
+		if membership.ContainerDescriptor != nil {
+			parents = append(parents, *membership.ContainerDescriptor)
+		}
+	}
+	return parents, nil
 }
 
 // domain2ProjectID extracts the project UUID from an AzDO domain string.
