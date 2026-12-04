@@ -123,6 +123,8 @@ func TestAccDashboard_project_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "modified_date"),
 					resource.TestCheckResourceAttrSet(tfNode, "position"),
 					resource.TestCheckResourceAttr(tfNode, "widget_ids.#", "0"),
+					// A dashboard without global parameters reads back null.
+					resource.TestCheckNoResourceAttr(tfNode, "global_parameters_config"),
 					// Capture live evidence before destroy.
 					captureDashboardEvidence(tfNode),
 				),

@@ -3,7 +3,9 @@
 package acceptancetests
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -424,5 +426,55 @@ resource "betterado_dashboard" "test" {
 		PreCheck:                 func() { preCheckDashboard(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps:                    steps,
+	})
+}
+
+// dashboardParityGlobalParametersEnv names a project-scoped dashboard, in the
+// shared fixture project, that carries global parameters. The service only
+// reports them for a dashboard configured in the portal, so the test cannot
+// create one and skips without it.
+const dashboardParityGlobalParametersEnv = "AZDO_TEST_DASHBOARD_GLOBAL_PARAMETERS_ID"
+
+// TestAccDashboard_globalParametersConfig reads a dashboard that has global
+// parameters and asserts global_parameters_config surfaces them as JSON.
+// Requires: AZDO_TEST_DASHBOARD_GLOBAL_PARAMETERS_ID, the ID of such a dashboard
+// in the shared fixture project; the test skips when it is not set.
+func TestAccDashboard_globalParametersConfig(t *testing.T) {
+	dashboardID := os.Getenv(dashboardParityGlobalParametersEnv)
+	if dashboardID == "" {
+		t.Skip("Skip test due to " + dashboardParityGlobalParametersEnv + " not set")
+	}
+	const tfNode = "data.betterado_dashboard.test"
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckDashboard(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[1]q
+}
+
+data "betterado_dashboard" "test" {
+  project_id   = data.betterado_project.test.id
+  dashboard_id = %[2]q
+}
+`, SharedFixtureProjectName, dashboardID),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(tfNode, "global_parameters_config"),
+					func(s *terraform.State) error {
+						raw := s.RootModule().Resources[tfNode].Primary.Attributes["global_parameters_config"]
+						var parsed map[string]interface{}
+						if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+							return fmt.Errorf("global_parameters_config %q is not a JSON object: %w", raw, err)
+						}
+						if len(parsed) == 0 {
+							return fmt.Errorf("global_parameters_config is an empty object")
+						}
+						return nil
+					},
+				),
+			},
+		},
 	})
 }
