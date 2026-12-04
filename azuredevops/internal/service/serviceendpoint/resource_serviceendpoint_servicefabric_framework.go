@@ -6,21 +6,26 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointServiceFabricResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointServiceFabricResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointServiceFabricResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointServiceFabricResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointServiceFabricResource)(nil)
 )
 
 type seServiceFabricRequiresReplaceModifier struct{}
@@ -145,11 +150,15 @@ func (r *ServiceEndpointServiceFabricResource) Schema(_ context.Context, _ resou
 		Blocks: map[string]schema.Block{
 			"certificate": schema.ListNestedBlock{
 				Description: "Certificate authentication block.",
+				Validators:  []validator.List{listvalidator.SizeAtMost(1)},
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"server_certificate_lookup": schema.StringAttribute{
 							Required:    true,
 							Description: "Server certificate lookup method (Thumbprint or CommonName).",
+							Validators: []validator.String{
+								stringvalidator.OneOf(seServiceFabricLookupThumbprint, seServiceFabricLookupCommonName),
+							},
 						},
 						"server_certificate_thumbprint": schema.StringAttribute{
 							Optional:    true,
@@ -174,11 +183,15 @@ func (r *ServiceEndpointServiceFabricResource) Schema(_ context.Context, _ resou
 			},
 			"azure_active_directory": schema.ListNestedBlock{
 				Description: "Azure Active Directory authentication block.",
+				Validators:  []validator.List{listvalidator.SizeAtMost(1)},
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"server_certificate_lookup": schema.StringAttribute{
 							Required:    true,
 							Description: "Server certificate lookup method (Thumbprint or CommonName).",
+							Validators: []validator.String{
+								stringvalidator.OneOf(seServiceFabricLookupThumbprint, seServiceFabricLookupCommonName),
+							},
 						},
 						"server_certificate_thumbprint": schema.StringAttribute{
 							Optional:    true,
@@ -202,6 +215,7 @@ func (r *ServiceEndpointServiceFabricResource) Schema(_ context.Context, _ resou
 			},
 			"none": schema.ListNestedBlock{
 				Description: "No-authentication block.",
+				Validators:  []validator.List{listvalidator.SizeAtMost(1)},
 				NestedObject: schema.NestedBlockObject{
 					Attributes: map[string]schema.Attribute{
 						"unsecured": schema.BoolAttribute{
@@ -331,6 +345,10 @@ func (r *ServiceEndpointServiceFabricResource) Read(ctx context.Context, req res
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -354,8 +372,16 @@ func (r *ServiceEndpointServiceFabricResource) Read(ctx context.Context, req res
 		scheme = *ep.Authorization.Scheme
 	}
 	state.Authorization = seServiceFabricBuildAuthMap(ctx, scheme)
+	seServiceFabricApplyReadAuth(&state, ep, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may
+// be given by name). Secrets are never returned by the API: the first plan after import shows
+// them as changes unless they match the configuration.
+func (r *ServiceEndpointServiceFabricResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 func (r *ServiceEndpointServiceFabricResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
