@@ -119,14 +119,18 @@ func build04AccRunPair(runs []build.Build) (from, to int) {
 	return from, to
 }
 
-func hclBuildWorkItemsLinked(repoName, pipelineName, title string) string {
+func hclBuildWorkItemsLinkedFixture(repoName, pipelineName, title string) string {
 	return build04AccRunHCLCommit(repoName, pipelineName, `"fix #${betterado_workitem.linked.id}"`) + fmt.Sprintf(`
 resource "betterado_workitem" "linked" {
   project_id = data.betterado_project.fixture.id
   title      = %q
   type       = "Issue"
 }
+`, title)
+}
 
+func hclBuildWorkItemsLinked(repoName, pipelineName, title string) string {
+	return hclBuildWorkItemsLinkedFixture(repoName, pipelineName, title) + `
 data "betterado_build" "latest" {
   project_id = data.betterado_project.fixture.id
   definition = betterado_build_definition.run.id
@@ -136,7 +140,7 @@ data "betterado_build_work_items" "linked" {
   project_id = data.betterado_project.fixture.id
   build_id   = data.betterado_build.latest.build_id
 }
-`, title)
+`
 }
 
 // TestAccBuildWorkItemsDataSource_linked creates a work item, a repository whose first commit
@@ -156,7 +160,7 @@ func TestAccBuildWorkItemsDataSource_linked(t *testing.T) {
 		CheckDestroy:             checkBuild04AccRunFixtureDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclBuildWorkItemsLinked(repo, pipeline, title),
+				Config: hclBuildWorkItemsLinkedFixture(repo, pipeline, title),
 				Check:  build04AccAwaitRun(&run),
 			},
 			{
