@@ -41,6 +41,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
@@ -71,6 +72,7 @@ type AggregatedClient struct {
 	GraphClient                   graph.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
+	ProjectPropertiesClient       projectproperties.Client
 	PipelinesChecksClient         pipelineschecks.Client
 	PipelinePermissionsClient     pipelinepermissions.Client
 	PipelinesChecksClientExtras   pipelineschecksextras.Client
@@ -163,6 +165,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	operationsClient := operations.NewClient(ctx, connection)
 
 	organizationClient := organization.NewClient(ctx, connection)
+
+	projectPropertiesClient := projectproperties.NewClient(ctx, connection)
 
 	elasticClient := elastic.NewClient(ctx, connection)
 
@@ -319,6 +323,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GraphClient:                   graphClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
+		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
 		PipelinesChecksClient:         pipelinesChecksClient,
 		PipelinePermissionsClient:     pipelinepermissionsClient,
