@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -42,6 +43,15 @@ func checkGitCommitRepositoryGone(s *terraform.State) error {
 		}); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// gitCommitIDHasRepositoryPrefix accepts the data source id shape `<repository id>/<commit id>`.
+func gitCommitIDHasRepositoryPrefix(value string) error {
+	repositoryID, commitID, found := strings.Cut(value, "/")
+	if !found || repositoryID == "" || commitID == "" {
+		return fmt.Errorf("id %q is not <repository id>/<commit id>", value)
 	}
 	return nil
 }

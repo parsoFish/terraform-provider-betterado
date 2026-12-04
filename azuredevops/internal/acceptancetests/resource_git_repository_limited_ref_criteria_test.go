@@ -218,7 +218,7 @@ func TestAccGitRepositoryLimitedRefCriteria_namespaceWithoutTrailingSlash(t *tes
 		Steps: []resource.TestStep{
 			{
 				Config:      hclGitLimitedRefCriteria(testutils.GenerateResourceName(), "", `ref_namespaces = ["refs/heads/feature"]`),
-				ExpectError: regexp.MustCompile(`must end with`),
+				ExpectError: regexp.MustCompile(`must\s+end\s+with`),
 			},
 		},
 	})

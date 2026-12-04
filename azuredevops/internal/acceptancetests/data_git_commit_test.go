@@ -103,7 +103,8 @@ func TestAccGitCommitDataSource_basic(t *testing.T) {
 				Config: hclGitCommitDataSource(repoName, filePath, message),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(tf, "commit_id", branch, "last_commit_id"),
-					resource.TestCheckResourceAttrPair(tf, "id", "betterado_git_repository.test", "id"),
+					resource.TestCheckResourceAttrPair(tf, "repository_id", "betterado_git_repository.test", "id"),
+					resource.TestCheckResourceAttrWith(tf, "id", gitCommitIDHasRepositoryPrefix),
 					resource.TestCheckResourceAttr(tf, "comment", message),
 					resource.TestCheckResourceAttr(tf, "comment_truncated", "false"),
 					resource.TestCheckResourceAttr(tf, "parents.#", "1"),

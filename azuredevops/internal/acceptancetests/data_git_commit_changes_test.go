@@ -95,7 +95,8 @@ func TestAccGitCommitChangesDataSource_basic(t *testing.T) {
 			{
 				Config: hclGitCommitChangesDataSource(repoName, filePath, message),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrPair(tf, "id", "betterado_git_repository.test", "id"),
+					resource.TestCheckResourceAttrPair(tf, "repository_id", "betterado_git_repository.test", "id"),
+					resource.TestCheckResourceAttrWith(tf, "id", gitCommitIDHasRepositoryPrefix),
 					resource.TestCheckResourceAttrSet(tf, "change_counts.Add"),
 					// The commit adds the file and its folder.
 					resource.TestCheckResourceAttr(tf, "changes.#", "2"),

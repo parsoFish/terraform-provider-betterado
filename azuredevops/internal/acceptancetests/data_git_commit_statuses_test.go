@@ -168,7 +168,8 @@ func TestAccGitCommitStatusesDataSource_basic(t *testing.T) {
 			{
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrPair(tf, "id", "betterado_git_repository.test", "id"),
+					resource.TestCheckResourceAttrPair(tf, "repository_id", "betterado_git_repository.test", "id"),
+					resource.TestCheckResourceAttrWith(tf, "id", gitCommitIDHasRepositoryPrefix),
 					resource.TestCheckResourceAttr(tf, "statuses.#", "0"),
 					resource.TestCheckResourceAttr(commit, "statuses.#", "0"),
 					postGitCommitStatuses(tf, contextName),
