@@ -153,6 +153,49 @@ func TestAccDeploymentTargetsDataSource_emptyGroupWithFilters(t *testing.T) {
 	})
 }
 
+// deploymentTargetsAbsentGroupID is a deployment group ID no project holds: the
+// service answers a target query for it with an empty list, not an error, so the
+// data source's request and response handling run live without a group (creating
+// one needs classic deployment pipelines, which a project or the organisation may
+// disallow).
+const deploymentTargetsAbsentGroupID = 2147000000
+
+// TestAccDeploymentTargetsDataSource_absentGroup runs the data source with every
+// filter set against a group ID the service holds no targets for.
+func TestAccDeploymentTargetsDataSource_absentGroup(t *testing.T) {
+	dataNode := "data.betterado_deployment_targets.test"
+	config := hclDeploymentTargetsAbsentGroup()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(dataNode, "deployment_group_id", strconv.Itoa(deploymentTargetsAbsentGroupID)),
+					resource.TestCheckResourceAttrSet(dataNode, "id"),
+					resource.TestCheckResourceAttr(dataNode, "targets.#", "0"),
+					resource.TestCheckResourceAttr(dataNode, "name", "web-*"),
+					resource.TestCheckResourceAttr(dataNode, "partial_name_match", "true"),
+					resource.TestCheckResourceAttr(dataNode, "agent_status", "online"),
+					resource.TestCheckResourceAttr(dataNode, "agent_job_result", "neverDeployed"),
+					resource.TestCheckResourceAttr(dataNode, "enabled", "true"),
+					resource.TestCheckResourceAttr(dataNode, "expand", "capabilities"),
+					resource.TestCheckResourceAttr(dataNode, "tags.#", "2"),
+					resource.TestCheckResourceAttr(dataNode, "property_filters.#", "1"),
+					checkDeploymentTargetsAbsentGroupEvidence(),
+				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 // TestAccDeploymentTargetsDataSource_registeredTarget reads a group that holds a
 // registered target. Registering one needs agent software on a host, so the
 // test runs only when AZDO_TEST_DEPLOYMENT_TARGET_GROUP_ID names such a group.
@@ -222,4 +265,47 @@ data "betterado_deployment_targets" "test" {
   deployment_group_id = %[1]s
 }
 `, groupID, SharedFixtureProjectName)
+}
+
+func hclDeploymentTargetsAbsentGroup() string {
+	return fmt.Sprintf(`
+data "betterado_project" "fixture" {
+  name = %[2]q
+}
+
+data "betterado_deployment_targets" "test" {
+  project_id          = data.betterado_project.fixture.id
+  deployment_group_id = %[1]d
+  name                = "web-*"
+  partial_name_match  = true
+  agent_status        = "online"
+  agent_job_result    = "neverDeployed"
+  enabled             = true
+  expand              = "capabilities"
+  tags                = ["web", "prod"]
+  property_filters    = ["Role"]
+}
+`, deploymentTargetsAbsentGroupID, SharedFixtureProjectName)
+}
+
+// checkDeploymentTargetsAbsentGroupEvidence records the live GET behind the data source.
+func checkDeploymentTargetsAbsentGroupEvidence() resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return nil //nolint:nilerr // best-effort: evidence capture never fails a test
+		}
+		project := SharedFixtureProjectName
+		group := deploymentTargetsAbsentGroupID
+		targets, err := clients.TaskAgentClient.GetDeploymentTargets(clients.Ctx, taskagent.GetDeploymentTargetsArgs{
+			Project: &project, DeploymentGroupId: &group,
+		})
+		if err != nil || targets == nil {
+			return nil //nolint:nilerr // best-effort
+		}
+		url := fmt.Sprintf("%s/%s/_apis/distributedtask/deploymentgroups/%d/targets?api-version=7.1-preview.1",
+			os.Getenv("AZDO_ORG_SERVICE_URL"), project, group)
+		_ = testutils.CaptureLiveEvidence("acceptance-data-deployment-targets", url, targets)
+		return nil
+	}
 }
