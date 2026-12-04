@@ -169,7 +169,7 @@ func gitPullRequestReflects(got, want *git.GitPullRequest) bool {
 		if got.Status == nil || *got.Status != *want.Status {
 			return false
 		}
-		if *want.Status != git.PullRequestStatusValues.Active && (got.ClosedDate == nil || got.ClosedBy == nil) {
+		if *want.Status != git.PullRequestStatusValues.Active && got.ClosedDate == nil {
 			return false
 		}
 	}

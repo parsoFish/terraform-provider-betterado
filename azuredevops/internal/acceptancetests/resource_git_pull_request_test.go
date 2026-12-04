@@ -112,6 +112,7 @@ func TestAccGitPullRequest_basic(t *testing.T) {
   status = "abandoned"
 `),
 				Check: resource.ComposeTestCheckFunc(
+					captureGitPullRequestEvidence(),
 					resource.TestCheckResourceAttr(gitPullRequestNode, "status", "abandoned"),
 					resource.TestCheckResourceAttrSet(gitPullRequestNode, "closed_by.id"),
 					resource.TestCheckResourceAttrSet(gitPullRequestNode, "closed_by.unique_name"),
