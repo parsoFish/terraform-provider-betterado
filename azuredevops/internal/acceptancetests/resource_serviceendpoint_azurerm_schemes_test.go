@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -259,22 +260,49 @@ resource "betterado_serviceendpoint_azurerm" "test" {
 `, SharedFixtureProjectName, name, tenant, subscription, servicePrincipalID, azureRMFakeCertificate)
 }
 
+// azureRMPublishProfileEnv names what the PublishProfile scheme needs from a real Azure
+// subscription: the service validates the profile against the web app it belongs to when
+// the connection is saved, so the lifecycle test needs a real one. The tenant and the
+// subscription name are the variables the Automatic scheme test already uses; the
+// subscription id is the one inside the web app's resource id.
+var azureRMPublishProfileEnv = []string{
+	"AZDO_TEST_AZURERM_TENANT_ID", "AZDO_TEST_AZURERM_SUBSCRIPTION_NAME",
+	"AZDO_TEST_AZURERM_PUBLISH_PROFILE", "AZDO_TEST_AZURERM_WEBAPP_RESOURCE_ID",
+}
+
+// TestAccServiceEndpointAzureRm_PublishProfile runs the full lifecycle of the PublishProfile
+// scheme. The service checks a publish profile against Azure when the connection is saved,
+// so it needs a real profile, its tenant and subscription and the web app's resource id;
+// without them it skips. The failure path is covered live by
+// TestAccServiceEndpointAzureRm_PublishProfile_failedOperationIsAnError.
 func TestAccServiceEndpointAzureRm_PublishProfile(t *testing.T) {
+	var missing []string
+	env := map[string]string{}
+	for _, name := range azureRMPublishProfileEnv {
+		v := os.Getenv(name)
+		if v == "" {
+			missing = append(missing, name)
+		}
+		env[name] = v
+	}
+	if len(missing) > 0 {
+		t.Skipf("a publish profile is validated against a real web app: %v not set", missing)
+	}
 	nameFirst, nameSecond := testutils.GenerateResourceName(), testutils.GenerateResourceName()
-	tenant := uuid.New().String()
-	subscription := uuid.New().String()
+	tenant, subscriptionName := env["AZDO_TEST_AZURERM_TENANT_ID"], env["AZDO_TEST_AZURERM_SUBSCRIPTION_NAME"]
+	profile, resourceID := env["AZDO_TEST_AZURERM_PUBLISH_PROFILE"], env["AZDO_TEST_AZURERM_WEBAPP_RESOURCE_ID"]
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkServiceEndpointAzureRMDestroyed(azureRMResourceType),
 		Steps: azureRMLifecycleSteps(
-			hclAzureRMPublishProfile(nameFirst, tenant, subscription),
-			hclAzureRMPublishProfile(nameSecond, tenant, subscription),
+			hclAzureRMPublishProfile(nameFirst, tenant, subscriptionName, resourceID, profile),
+			hclAzureRMPublishProfile(nameSecond, tenant, subscriptionName, resourceID, profile),
 			append(
 				azureRMScheme(nameFirst, "PublishProfile"),
 				resource.TestCheckResourceAttrSet(azureRMTestNode, "publish_profile"),
-				resource.TestCheckResourceAttrSet(azureRMTestNode, "resource_id"),
+				resource.TestCheckResourceAttr(azureRMTestNode, "resource_id", resourceID),
 			),
 			append(
 				azureRMScheme(nameSecond, "PublishProfile"),
@@ -285,7 +313,37 @@ func TestAccServiceEndpointAzureRm_PublishProfile(t *testing.T) {
 	})
 }
 
-func hclAzureRMPublishProfile(name, tenant, subscription string) string {
+// TestAccServiceEndpointAzureRm_PublishProfile_failedOperationIsAnError sends a publish
+// profile and a tenant the service cannot validate. The service stores the connection and
+// then reports a failed operation status; the provider must fail the apply with the
+// service's message (the connection is tainted, not orphaned), a second apply must replace
+// the tainted connection, and when the test ends nothing may be left in the project.
+func TestAccServiceEndpointAzureRm_PublishProfile_failedOperationIsAnError(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	subscription := uuid.New().String()
+	config := hclAzureRMPublishProfile(name, uuid.New().String(), "Subscription",
+		"/subscriptions/"+subscription+"/resourceGroups/rg/providers/Microsoft.Web/sites/"+name, azureRMFakePublish)
+	failed := svcEpFailedOperationRegexp("HandleMsalServiceExceptionFromRefreshTokenUse: Failed to obtain an access token")
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpNamedGoneEventually(name),
+		Steps: []resource.TestStep{
+			{Config: config, ExpectError: failed},
+			{
+				// the first apply stored the connection: it is tainted, so the plan replaces it
+				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(azureRMTestNode, plancheck.ResourceActionDestroyBeforeCreate),
+				}},
+				ExpectError: failed,
+			},
+		},
+	})
+}
+
+func hclAzureRMPublishProfile(name, tenant, subscriptionName, resourceID, publishProfile string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "test" {
   name = %[1]q
@@ -296,11 +354,11 @@ resource "betterado_serviceendpoint_azurerm" "test" {
   service_endpoint_name                  = %[2]q
   service_endpoint_authentication_scheme = "PublishProfile"
   azurerm_spn_tenantid                   = %[3]q
-  azurerm_subscription_name              = "Subscription"
-  resource_id                            = %[4]q
-  publish_profile                        = %[5]q
+  azurerm_subscription_name              = %[4]q
+  resource_id                            = %[5]q
+  publish_profile                        = %[6]q
 }
-`, SharedFixtureProjectName, name, tenant, "/subscriptions/"+subscription+"/resourceGroups/rg/providers/Microsoft.Web/sites/"+name, azureRMFakePublish)
+`, SharedFixtureProjectName, name, tenant, subscriptionName, resourceID, publishProfile)
 }
 
 func TestAccServiceEndpointAzureRm_MLWorkspace(t *testing.T) {

@@ -23,22 +23,65 @@ const (
 	svcEpKubernetesByNm = "data." + svcEpKubernetesType + ".by_name"
 )
 
-// TestAccServiceEndpointKubernetes_azureSubscription needs no cluster: the
-// service stores an endpoint with a manual service principal without calling
-// Azure. It covers the service principal and namespace values, an in-place
-// update of the name and description, a replacement when a value the service
-// cannot update changes, the data source and import.
+// TestAccServiceEndpointKubernetes_azureSubscription_failedOperationIsAnError
+// sends a service principal the service cannot validate. The service stores the
+// endpoint and then reports a failed operation status; the provider must fail
+// the apply with the service's message (the endpoint is tainted, not
+// orphaned), a second apply must replace the tainted endpoint, and when the
+// test ends nothing may be left in the project.
+func TestAccServiceEndpointKubernetes_azureSubscription_failedOperationIsAnError(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	fake := svcEpKubernetesAzureConfig{
+		apiURL:           "https://aks.example.com",
+		subscriptionID:   "00000000-0000-0000-0000-0000000000b1",
+		subscriptionName: "example subscription",
+		tenantID:         "00000000-0000-0000-0000-0000000000c1",
+		resourceGroup:    "example-rg",
+		clusterName:      "example-cluster",
+		spnID:            "00000000-0000-0000-0000-00000000000a",
+		spnKey:           "not-a-real-key",
+	}
+	config := hclSvcEpKubernetesAzure(fake, name, "failed operation", "test-ns", true)
+	failed := svcEpFailedOperationRegexp("Unable to extract Azure Service Principal Key.")
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpNamedGoneEventually(name),
+		Steps: []resource.TestStep{
+			{Config: config, ExpectError: failed},
+			{
+				// the first apply stored the endpoint: it is tainted, so the plan replaces it
+				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(svcEpKubernetesNode, plancheck.ResourceActionDestroyBeforeCreate),
+				}},
+				ExpectError: failed,
+			},
+		},
+	})
+}
+
+// TestAccServiceEndpointKubernetes_azureSubscription is the lifecycle of the
+// AzureSubscription authorization with a manual service principal: the service
+// principal and namespace values, an in-place update of the name and
+// description, a replacement when a value the service cannot update changes,
+// the data source and import. The service validates the service principal
+// against Azure when the endpoint is saved, so it needs the real AKS cluster
+// and service principal of requireSvcEpKubernetesAKS and skips without them.
+// The failure path is covered live by
+// TestAccServiceEndpointKubernetes_azureSubscription_failedOperationIsAnError.
 func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
+	azure := svcEpKubernetesAzureFromEnv(requireSvcEpKubernetesAKS(t))
 	name := testutils.GenerateResourceName()
 	updatedName := name + "-upd"
 
-	first := hclSvcEpKubernetesAzure(name, "first description", "test-ns", true, "00000000-0000-0000-0000-00000000000a")
-	second := hclSvcEpKubernetesAzure(updatedName, "second description", "test-ns", true, "00000000-0000-0000-0000-00000000000a")
-	// Only the by-ID data source here: while the service tries to reach the
-	// (non-existent) cluster the endpoint is not ready, and a lookup by name
-	// does not list it. The other tests cover the lookup by name.
+	first := hclSvcEpKubernetesAzure(azure, name, "first description", "test-ns", true)
+	second := hclSvcEpKubernetesAzure(azure, updatedName, "second description", "test-ns", true)
 	secondWithData := second + hclSvcEpKubernetesDataSourceByID()
-	third := hclSvcEpKubernetesAzure(updatedName, "second description", "other-ns", false, "00000000-0000-0000-0000-00000000000b")
+	third := hclSvcEpKubernetesAzure(azure, updatedName, "second description", "other-ns", false)
+	clusterID := "/subscriptions/" + azure.subscriptionID + "/resourcegroups/" + azure.resourceGroup +
+		"/providers/Microsoft.ContainerService/managedClusters/" + azure.clusterName
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
@@ -50,23 +93,23 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", name),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "authorization_type", "AzureSubscription"),
-					resource.TestCheckResourceAttr(svcEpKubernetesNode, "apiserver_url", "https://aks.example.com"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "apiserver_url", azure.apiURL),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "authorization.scheme", "Kubernetes"),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.#", "1"),
-					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.cluster_name", "example-cluster"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.cluster_name", azure.clusterName),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.namespace", "test-ns"),
-					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000a"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", azure.spnID),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_creation_method", "Manual"),
 					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
 						"data:authorizationType":     "AzureSubscription",
 						"data:namespace":             "test-ns",
 						"data:clusterAdmin":          "true",
-						"data:azureSubscriptionId":   "00000000-0000-0000-0000-0000000000b1",
-						"param:spnId":                "00000000-0000-0000-0000-00000000000a",
+						"data:azureSubscriptionId":   azure.subscriptionID,
+						"param:spnId":                azure.spnID,
 						"param:spnCreationMethod":    "Manual",
-						"param:azureTenantId":        "00000000-0000-0000-0000-0000000000c1",
-						"data:clusterId":             "/subscriptions/00000000-0000-0000-0000-0000000000b1/resourcegroups/example-rg/providers/Microsoft.ContainerService/managedClusters/example-cluster",
-						"data:azureSubscriptionName": "example subscription",
+						"param:azureTenantId":        azure.tenantID,
+						"data:clusterId":             clusterID,
+						"data:azureSubscriptionName": azure.subscriptionName,
 						"param:azureEnvironment":     "AzureCloud",
 					}),
 					captureSvcEpEvidence("acceptance-resource-serviceendpoint-kubernetes", svcEpKubernetesNode),
@@ -82,7 +125,7 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "service_endpoint_name", updatedName),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "description", "second description"),
 					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
-						"param:spnId": "00000000-0000-0000-0000-00000000000a",
+						"param:spnId": azure.spnID,
 					}),
 				),
 			},
@@ -92,10 +135,10 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByID, "service_endpoint_id", svcEpKubernetesNode, "id"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization_type", "AzureSubscription"),
-					resource.TestCheckResourceAttr(svcEpKubernetesByID, "apiserver_url", "https://aks.example.com"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "apiserver_url", azure.apiURL),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.namespace", "test-ns"),
-					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.cluster_name", "example-cluster"),
-					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000a"),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.cluster_name", azure.clusterName),
+					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.spn_id", azure.spnID),
 				),
 			},
 			{Config: secondWithData, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -107,11 +150,11 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.namespace", "other-ns"),
 					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.cluster_admin", "false"),
-					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", "00000000-0000-0000-0000-00000000000b"),
+					resource.TestCheckResourceAttr(svcEpKubernetesNode, "azure_subscription.0.spn_id", azure.spnID),
 					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
 						"data:namespace":    "other-ns",
 						"data:clusterAdmin": "false",
-						"param:spnId":       "00000000-0000-0000-0000-00000000000b",
+						"param:spnId":       azure.spnID,
 					}),
 				),
 			},
@@ -474,29 +517,51 @@ data "betterado_project" "test" {
 `, SharedFixtureProjectName)
 }
 
-func hclSvcEpKubernetesAzure(name, description, namespace string, clusterAdmin bool, spnID string) string {
+// svcEpKubernetesAzureConfig are the cluster and service principal values of an
+// AzureSubscription endpoint.
+type svcEpKubernetesAzureConfig struct {
+	apiURL, subscriptionID, subscriptionName, tenantID, resourceGroup, clusterName, spnID, spnKey string
+}
+
+// svcEpKubernetesAzureFromEnv takes the values from the AKS variables of
+// requireSvcEpKubernetesAKS.
+func svcEpKubernetesAzureFromEnv(aks map[string]string) svcEpKubernetesAzureConfig {
+	return svcEpKubernetesAzureConfig{
+		apiURL:           aks["AZDO_TEST_AKS_API_URL"],
+		subscriptionID:   aks["AZDO_TEST_AKS_SUBSCRIPTION_ID"],
+		subscriptionName: aks["AZDO_TEST_AKS_SUBSCRIPTION_NAME"],
+		tenantID:         aks["AZDO_TEST_AKS_TENANT_ID"],
+		resourceGroup:    aks["AZDO_TEST_AKS_RESOURCE_GROUP"],
+		clusterName:      aks["AZDO_TEST_AKS_CLUSTER_NAME"],
+		spnID:            aks["AZDO_TEST_AKS_SPN_ID"],
+		spnKey:           aks["AZDO_TEST_AKS_SPN_KEY"],
+	}
+}
+
+func hclSvcEpKubernetesAzure(c svcEpKubernetesAzureConfig, name, description, namespace string, clusterAdmin bool) string {
 	return hclSvcEpKubernetesProject() + fmt.Sprintf(`
 resource "betterado_serviceendpoint_kubernetes" "test" {
   project_id            = data.betterado_project.test.id
   service_endpoint_name = %[1]q
   description           = %[5]q
-  apiserver_url         = "https://aks.example.com"
+  apiserver_url         = %[6]q
   authorization_type    = "AzureSubscription"
 
   azure_subscription {
-    subscription_id     = "00000000-0000-0000-0000-0000000000b1"
-    subscription_name   = "example subscription"
-    tenant_id           = "00000000-0000-0000-0000-0000000000c1"
-    resourcegroup_id    = "example-rg"
-    cluster_name        = "example-cluster"
+    subscription_id     = %[7]q
+    subscription_name   = %[8]q
+    tenant_id           = %[9]q
+    resourcegroup_id    = %[10]q
+    cluster_name        = %[11]q
     namespace           = %[2]q
     cluster_admin       = %[3]t
     spn_id              = %[4]q
-    spn_key             = "not-a-real-key"
+    spn_key             = %[12]q
     spn_creation_method = "Manual"
   }
 }
-`, name, namespace, clusterAdmin, spnID, description)
+`, name, namespace, clusterAdmin, c.spnID, description, c.apiURL, c.subscriptionID, c.subscriptionName,
+		c.tenantID, c.resourceGroup, c.clusterName, c.spnKey)
 }
 
 func hclSvcEpKubernetesServiceAccount(name, prefix string, acceptUntrusted, fromSecretYaml bool) string {
