@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -13,10 +14,36 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
+// Environment variables naming a registered deployment target the data source
+// test may read. They are deliberately separate from the pair the resource test
+// uses: that test's destroy removes its target's registration, so the two tests
+// (both parallel) must never share one. The target here is only ever read.
+const (
+	deploymentTargetDataAccGroupEnv  = "AZDO_TEST_DEPLOYMENT_READ_GROUP_ID"
+	deploymentTargetDataAccTargetEnv = "AZDO_TEST_DEPLOYMENT_READ_TARGET_ID"
+)
+
+// deploymentTargetDataAccIDs returns the group and target ids of the read-only
+// fixture target, skipping the test when either is not supplied.
+func deploymentTargetDataAccIDs(t *testing.T) (int, int) {
+	t.Helper()
+	groupRaw, targetRaw := os.Getenv(deploymentTargetDataAccGroupEnv), os.Getenv(deploymentTargetDataAccTargetEnv)
+	if groupRaw == "" || targetRaw == "" {
+		t.Skipf("%s / %s not set: a registered deployment target, distinct from the resource test's, is required", deploymentTargetDataAccGroupEnv, deploymentTargetDataAccTargetEnv)
+	}
+	groupID, groupErr := strconv.Atoi(groupRaw)
+	targetID, targetErr := strconv.Atoi(targetRaw)
+	if groupErr != nil || targetErr != nil {
+		t.Fatalf("%s and %s must be integers", deploymentTargetDataAccGroupEnv, deploymentTargetDataAccTargetEnv)
+	}
+	return groupID, targetID
+}
+
 // TestAccDeploymentTargetDataSource_basic reads a registered deployment target
-// by id and by name. It only reads: the target is left as it is.
+// by id and by name. It only reads: the target is left as it is, and it is a
+// different target from the one TestAccDeploymentTarget_basic destroys.
 func TestAccDeploymentTargetDataSource_basic(t *testing.T) {
-	groupID, targetID := deploymentTargetAccIDs(t)
+	groupID, targetID := deploymentTargetDataAccIDs(t)
 	byID, byName := "data.betterado_deployment_target.by_id", "data.betterado_deployment_target.by_name"
 
 	resource.ParallelTest(t, resource.TestCase{
