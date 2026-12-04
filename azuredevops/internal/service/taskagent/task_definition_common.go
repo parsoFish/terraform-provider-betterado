@@ -147,11 +147,11 @@ func taskDefinitionCoreFromAPI(ctx context.Context, taskID uuid.UUID, def *taska
 		IconURL:             orgExtrasString(def.IconUrl),
 		MinimumAgentVersion: orgExtrasString(def.MinimumAgentVersion),
 		InstanceNameFormat:  orgExtrasString(def.InstanceNameFormat),
-		ServerOwned:         orgExtrasBool(def.ServerOwned),
-		ContentsUploaded:    orgExtrasBool(def.ContentsUploaded),
-		Preview:             orgExtrasBool(def.Preview),
-		Deprecated:          orgExtrasBool(def.Deprecated),
-		Disabled:            orgExtrasBool(def.Disabled),
+		ServerOwned:         orgExtrasFlag(def.ServerOwned),
+		ContentsUploaded:    orgExtrasFlag(def.ContentsUploaded),
+		Preview:             orgExtrasFlag(def.Preview),
+		Deprecated:          orgExtrasFlag(def.Deprecated),
+		Disabled:            orgExtrasFlag(def.Disabled),
 		RunsOn:              runsOn,
 		Visibility:          visibility,
 	}, diags
@@ -196,3 +196,8 @@ const taskDefinitionUUIDPattern = `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}
 
 // taskDefinitionVersionPattern accepts "major.minor.patch".
 const taskDefinitionVersionPattern = `^[0-9]+\.[0-9]+\.[0-9]+$`
+
+// orgExtrasFlag reads a flag the service leaves out when it is false.
+func orgExtrasFlag(p *bool) types.Bool {
+	return types.BoolValue(p != nil && *p)
+}

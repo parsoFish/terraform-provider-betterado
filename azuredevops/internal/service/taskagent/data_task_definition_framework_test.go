@@ -153,3 +153,18 @@ func TestUnitTaskDefinitionVersionOrdering(t *testing.T) {
 	assert.True(t, taskDefinitionVersionLess(nil, v(0, 0, 1)))
 	assert.Equal(t, "0.0.0", taskDefinitionVersionString(&taskagent.TaskVersion{}))
 }
+
+// The service leaves a flag out when it is false: an uploaded task reads as false, not as unset.
+func TestUnitTaskDefinitionCoreFromAPI_AbsentFlagsAreFalse(t *testing.T) {
+	def := taskDefinitionTestAPI("Greeter", 1, 0, 0)
+	def.ServerOwned, def.ContentsUploaded, def.Preview, def.Deprecated, def.Disabled = nil, nil, nil, nil, nil
+	core, diags := taskDefinitionCoreFromAPI(context.Background(), taskDefinitionTestID, def)
+	require.False(t, diags.HasError())
+	for name, flag := range map[string]types.Bool{
+		"server_owned": core.ServerOwned, "contents_uploaded": core.ContentsUploaded, "preview": core.Preview,
+		"deprecated": core.Deprecated, "disabled": core.Disabled,
+	} {
+		assert.False(t, flag.IsNull(), name)
+		assert.False(t, flag.ValueBool(), name)
+	}
+}
