@@ -1,0 +1,215 @@
+//go:build all || resource_servicehook_appveyor_trigger_build || resource_servicehook_azuqua_post_event_to_flo || resource_servicehook_azure_app_service_deploy_web_app || resource_servicehook_azure_service_bus_service_bus_notification_hub_send || resource_servicehook_azure_service_bus_service_bus_queue_send
+
+package acceptancetests
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+)
+
+const (
+	// serviceBusConnectionEnv optionally names the SAS connection string of a real
+	// Azure Service Bus namespace. The service stores a subscription without
+	// connecting to the namespace, so the tests run against a placeholder
+	// connection string when it is unset; set it to see the subscription deliver.
+	serviceBusConnectionEnv = "AZDO_TEST_SERVICEBUS_CONNECTION_STRING"
+	// serviceBusNotificationHubEnv optionally names a notification hub that exists
+	// in the namespace of that connection string.
+	serviceBusNotificationHubEnv = "AZDO_TEST_SERVICEBUS_NOTIFICATION_HUB"
+)
+
+// serviceBusTestConnection returns the connection string the Service Bus tests
+// use: the operator's, or a placeholder shaped like a SAS connection string
+// that points at no namespace.
+func serviceBusTestConnection(name string) string {
+	if v := os.Getenv(serviceBusConnectionEnv); v != "" {
+		return v
+	}
+	return "Endpoint=sb://" + name + ".servicebus.windows.net/;SharedAccessKeyName=placeholder;SharedAccessKey=placeholder"
+}
+
+// consumerActionSubscription reads a subscription from the service, through the host that serves its publisher.
+func consumerActionSubscription(id, publisher string) (*servicehooks.Subscription, error) {
+	clients, err := getDirectClient()
+	if err != nil {
+		return nil, fmt.Errorf("build client: %w", err)
+	}
+	subID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, fmt.Errorf("invalid subscription ID %q: %w", id, err)
+	}
+	hooks := clients.ServiceHooksClient
+	switch publisher {
+	case "rm", "azurecontainerregistry", "dockerhub":
+		hooks = clients.ServiceHooksReleaseClient
+	}
+	return hooks.GetSubscription(clients.Ctx, servicehooks.GetSubscriptionArgs{SubscriptionId: &subID})
+}
+
+// checkConsumerActionDestroyed asserts, against the service, that every
+// subscription of the given resource type is gone. The service can keep
+// returning a deleted subscription for a few seconds, so each lookup is retried.
+func checkConsumerActionDestroyed(resourceType string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		for _, res := range s.RootModule().Resources {
+			if res.Type != resourceType {
+				continue
+			}
+			id, publisher := res.Primary.ID, res.Primary.Attributes["publisher_id"]
+			if err := testutils.EventuallyGone(func() error {
+				if _, err := consumerActionSubscription(id, publisher); err == nil {
+					return fmt.Errorf("%s %s still exists after destroy", resourceType, id)
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+// checkConsumerActionOnService reads the subscription back from the service and
+// compares it with what the test configured, so the check does not rest on state alone.
+func checkConsumerActionOnService(tfNode, consumer, action, eventType string, status servicehooks.SubscriptionStatus, wantInputs map[string]string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		sub, err := consumerActionSubscription(res.Primary.ID, res.Primary.Attributes["publisher_id"])
+		if err != nil {
+			return fmt.Errorf("reading subscription %s from the service: %w", res.Primary.ID, err)
+		}
+		if got := consumerActionValue(sub.ConsumerId) + "/" + consumerActionValue(sub.ConsumerActionId); got != consumer+"/"+action {
+			return fmt.Errorf("service has consumer %s, want %s/%s", got, consumer, action)
+		}
+		if got := consumerActionValue(sub.EventType); got != eventType {
+			return fmt.Errorf("service has event type %q, want %q", got, eventType)
+		}
+		if sub.Status == nil || *sub.Status != status {
+			return fmt.Errorf("service has status %v, want %s", sub.Status, status)
+		}
+		for k, want := range wantInputs {
+			if sub.ConsumerInputs == nil || (*sub.ConsumerInputs)[k] != want {
+				return fmt.Errorf("service has consumer input %s=%v, want %s", k, sub.ConsumerInputs, want)
+			}
+		}
+		return nil
+	}
+}
+
+// captureConsumerActionEvidence stores the service's own view of the
+// subscription as live evidence. Best effort: a capture failure never fails the test.
+func captureConsumerActionEvidence(label, tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return nil
+		}
+		sub, err := consumerActionSubscription(res.Primary.ID, res.Primary.Attributes["publisher_id"])
+		if err == nil && sub != nil {
+			orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
+			apiURL := fmt.Sprintf("%s/_apis/hooks/subscriptions/%s?api-version=7.1", orgURL, res.Primary.ID)
+			_ = testutils.CaptureLiveEvidence(label, apiURL, sub)
+		}
+		return nil
+	}
+}
+
+// consumerActionImportStep imports the resource and checks that the service's
+// inputs come back. The secrets are never returned, and publisher_inputs holds
+// every input the service returns, defaults included, so neither is compared
+// with the state.
+func consumerActionImportStep(tfNode string, wantKeys []string, ignore ...string) resource.TestStep {
+	return resource.TestStep{
+		ResourceName:            tfNode,
+		ImportState:             true,
+		ImportStateVerify:       true,
+		ImportStateVerifyIgnore: append([]string{"publisher_inputs"}, ignore...),
+		ImportStateCheck: func(states []*terraform.InstanceState) error {
+			if len(states) != 1 {
+				return fmt.Errorf("imported %d resources, want 1", len(states))
+			}
+			attrs := states[0].Attributes
+			if attrs["publisher_id"] == "" || attrs["publisher_inputs.projectId"] == "" {
+				return fmt.Errorf("import did not read the publisher and its inputs: %v", attrs)
+			}
+			for _, k := range wantKeys {
+				if attrs[k] == "" {
+					return fmt.Errorf("import did not read %s: %v", k, attrs)
+				}
+			}
+			return nil
+		},
+	}
+}
+
+// consumerActionTest is the shared body of the lifecycle test of one consumer
+// action: create, read back from the service, idempotency, update, idempotency,
+// import, destroy. configA and configB differ in every attribute they set.
+type consumerActionTest struct {
+	resourceType string
+	node         string
+	consumer     string
+	action       string
+	eventType    string
+	evidence     string
+	configA      string
+	configB      string
+	checksA      []resource.TestCheckFunc
+	checksB      []resource.TestCheckFunc
+	serviceA     map[string]string // consumer inputs the service must hold after step A
+	serviceB     map[string]string
+	importKeys   []string
+	importIgnore []string
+}
+
+func (c consumerActionTest) run(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkConsumerActionDestroyed(c.resourceType),
+		Steps: []resource.TestStep{
+			{
+				Config: c.configA,
+				Check: resource.ComposeTestCheckFunc(append(
+					c.checksA,
+					resource.TestCheckResourceAttrSet(c.node, "id"),
+					resource.TestCheckResourceAttr(c.node, "event_type", c.eventType),
+					resource.TestCheckResourceAttr(c.node, "status", "enabled"),
+					resource.TestCheckResourceAttrSet(c.node, "event_description"),
+					resource.TestCheckResourceAttrSet(c.node, "action_description"),
+					checkConsumerActionOnService(c.node, c.consumer, c.action, c.eventType, servicehooks.SubscriptionStatusValues.Enabled, c.serviceA),
+					captureConsumerActionEvidence(c.evidence, c.node),
+				)...),
+			},
+			{Config: c.configA, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: c.configB,
+				Check: resource.ComposeTestCheckFunc(append(
+					c.checksB,
+					resource.TestCheckResourceAttr(c.node, "status", "disabledByUser"),
+					checkConsumerActionOnService(c.node, c.consumer, c.action, c.eventType, servicehooks.SubscriptionStatusValues.DisabledByUser, c.serviceB),
+				)...),
+			},
+			{Config: c.configB, PlanOnly: true, ExpectNonEmptyPlan: false},
+			consumerActionImportStep(c.node, c.importKeys, c.importIgnore...),
+		},
+	})
+}
+
+func consumerActionValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
