@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -13,12 +14,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 var (
-	_ resource.Resource              = (*ServiceEndpointAwsResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointAwsResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointAwsResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointAwsResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointAwsResource)(nil)
 )
 
 // ── plan modifier / default helpers ──────────────────────────────────────────
@@ -323,6 +326,10 @@ func (r *ServiceEndpointAwsResource) Read(ctx context.Context, req resource.Read
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -332,6 +339,25 @@ func (r *ServiceEndpointAwsResource) Read(ctx context.Context, req resource.Read
 	}
 	r.flattenEndpoint(ctx, ep, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The secret access key and session token are never returned by the API; every
+// string attribute starts at its schema default and use_oidc at false, so the first plan after
+// import shows no spurious diff beyond the write-only secrets. Read fills in what the API returns.
+func (r *ServiceEndpointAwsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, map[string]string{
+		"access_key_id":     "",
+		"secret_access_key": "",
+		"session_token":     "",
+		"role_to_assume":    "",
+		"role_session_name": "",
+		"external_id":       "",
+	})
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("use_oidc"), false)...)
 }
 
 func (r *ServiceEndpointAwsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -361,7 +387,9 @@ func (r *ServiceEndpointAwsResource) Update(ctx context.Context, req resource.Up
 		return
 	}
 	plan.ID = state.ID
-	r.flattenEndpoint(ctx, updated, &plan)
+	if updated != nil {
+		r.flattenEndpoint(ctx, updated, &plan)
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
