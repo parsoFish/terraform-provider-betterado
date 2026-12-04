@@ -356,7 +356,7 @@ func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name str
 	if err := api.RenameProject(ctx, pick.ID, name); err != nil {
 		return poolProject{}, poolPutBack(api, pick.ID, opts, fmt.Errorf("renaming the project: %w", err))
 	}
-	if _, err := poolWaitWellFormed(ctx, api, pick.ID, name, opts); err != nil {
+	if _, err := poolWaitWellFormedAs(ctx, api, pick.ID, name, pick.Name, opts); err != nil {
 		if errors.Is(err, errPoolTaken) {
 			return poolProject{}, err
 		}
@@ -404,6 +404,13 @@ func poolWaitDefaultTeam(ctx context.Context, api poolAPI, id uuid.UUID, opts po
 // poolWaitWellFormed polls until the project is wellFormed under name. A project
 // that is wellFormed under another name was taken by another process.
 func poolWaitWellFormed(ctx context.Context, api poolAPI, id uuid.UUID, name string, opts poolOptions) (*poolProjectInfo, error) {
+	return poolWaitWellFormedAs(ctx, api, id, name, "", opts)
+}
+
+// poolWaitWellFormedAs is poolWaitWellFormed for a project this process has just
+// renamed: it is eventually consistent, so the project still answering under the name
+// it had (stale) is the rename's lag and is polled on, not taken by another process.
+func poolWaitWellFormedAs(ctx context.Context, api poolAPI, id uuid.UUID, name, stale string, opts poolOptions) (*poolProjectInfo, error) {
 	deadline := time.Now().Add(opts.RestoreWait)
 	var lastErr error
 	for {
@@ -413,6 +420,8 @@ func poolWaitWellFormed(ctx context.Context, api poolAPI, id uuid.UUID, name str
 			lastErr = err
 		case info != nil && info.State == poolWellFormedState && info.Name == name:
 			return info, nil
+		case info != nil && info.State == poolWellFormedState && stale != "" && info.Name == stale:
+			// the rename is not visible yet
 		case info != nil && info.State == poolWellFormedState:
 			return nil, fmt.Errorf("%w (it is now %q)", errPoolTaken, info.Name)
 		}

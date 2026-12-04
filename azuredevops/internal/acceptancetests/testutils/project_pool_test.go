@@ -98,8 +98,13 @@ type poolFakeAPI struct {
 	softDeleted []uuid.UUID
 	// defaultDelay is the number of Get calls a restored project answers without its
 	// default team before it reports it; hideDefault never reports it.
-	defaultDelay     int
-	hideDefaultFor   map[uuid.UUID]bool // projects that never report their default team
+	defaultDelay   int
+	hideDefaultFor map[uuid.UUID]bool // projects that never report their default team
+	// renameLag is the number of Get calls after RenameProject that still answer with
+	// the old name (the service is eventually consistent).
+	renameLag        int
+	lagOldName       map[uuid.UUID]string
+	lagLeft          map[uuid.UUID]int
 	getCalls         map[uuid.UUID]int
 	projectRenameErr map[uuid.UUID]error
 	calls            []string // every mutating call, in order
@@ -114,6 +119,8 @@ func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
 		teams:      map[uuid.UUID][]poolTeam{},
 
 		hideDefaultFor:   map[uuid.UUID]bool{},
+		lagOldName:       map[uuid.UUID]string{},
+		lagLeft:          map[uuid.UUID]int{},
 		getCalls:         map[uuid.UUID]int{},
 		projectRenameErr: map[uuid.UUID]error{},
 	}
@@ -160,6 +167,7 @@ func (f *poolFakeAPI) RenameProject(_ context.Context, id uuid.UUID, name string
 		return err
 	}
 	if info, ok := f.live[id]; ok {
+		f.lagOldName[id], f.lagLeft[id] = info.Name, f.renameLag
 		info.Name = name
 	}
 	return nil
@@ -196,6 +204,10 @@ func (f *poolFakeAPI) Get(_ context.Context, id uuid.UUID) (*poolProjectInfo, er
 	if info, ok := f.live[id]; ok {
 		f.getCalls[id]++
 		copied := *info
+		if f.lagLeft[id] > 0 {
+			f.lagLeft[id]--
+			copied.Name = f.lagOldName[id]
+		}
 		if f.getCalls[id] <= f.defaultDelay || f.hideDefaultFor[id] {
 			copied.DefaultTeamID, copied.DefaultTeamName = "", ""
 		}
@@ -467,6 +479,37 @@ func TestPoolAcquire_putsBackAProjectThatCannotBeRenamed(t *testing.T) {
 	}
 	if len(api.softDeleted) != 1 || api.softDeleted[0] != stuck.ID {
 		t.Fatalf("soft deletes = %v, want the project that could not be renamed put back", api.softDeleted)
+	}
+}
+
+// A rename is not visible at once: a project still wellFormed under the name it was
+// restored with is the rename's lag, not a project another process took.
+func TestPoolAcquire_waitsForTheRenameToShow(t *testing.T) {
+	fixture := poolTestProject("test-acc-aaaaaaaaaa")
+	api := newPoolFakeAPI(fixture)
+	api.renameLag = 5
+	opts := poolTestOptions()
+	opts.RestoreWait = time.Second
+
+	got, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, opts)
+	if err != nil || got.ID != fixture.ID {
+		t.Fatalf("acquire = %+v, %v; want the project once its new name showed", got, err)
+	}
+	if len(api.softDeleted) != 0 {
+		t.Fatalf("soft deletes = %v, want none", api.softDeleted)
+	}
+}
+
+func TestPoolAcquire_putsBackAProjectWhoseRenameNeverShows(t *testing.T) {
+	fixture := poolTestProject("test-acc-aaaaaaaaaa")
+	api := newPoolFakeAPI(fixture)
+	api.renameLag = 1_000_000
+	_, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
+	if err == nil || errors.Is(err, errPoolTaken) {
+		t.Fatalf("error = %v, want a timeout that is not \"taken by another process\"", err)
+	}
+	if len(api.softDeleted) != 1 || api.softDeleted[0] != fixture.ID {
+		t.Fatalf("soft deletes = %v, want the project put back: its rename may still land", api.softDeleted)
 	}
 }
 

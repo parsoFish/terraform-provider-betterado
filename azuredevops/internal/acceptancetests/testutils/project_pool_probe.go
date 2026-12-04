@@ -216,14 +216,14 @@ func poolProbeTrial(ctx context.Context, api poolAPI, cfg poolProbeConfig, strat
 			err = poolProbeWaitDefaultTeam(ctx, api, cfg, &out, pick.ID)
 		}
 		if err == nil && strategy == poolProbeStrategyB {
-			err = poolProbeRenameProject(ctx, api, cfg, pick.ID, newName)
+			err = poolProbeRenameProject(ctx, api, cfg, pick.ID, pick.Name, newName)
 			if err == nil {
 				poolProbeRenameTeam(ctx, api, cfg, &out, pick, newName, cfg.Now())
 			}
 		}
 		if err == nil && strategy == poolProbeStrategyC {
 			poolProbeRenameTeam(ctx, api, cfg, &out, pick, newName, cfg.Now())
-			if renameErr := poolProbeRenameProject(ctx, api, cfg, pick.ID, newName); renameErr != nil {
+			if renameErr := poolProbeRenameProject(ctx, api, cfg, pick.ID, pick.Name, newName); renameErr != nil {
 				out.ProjectRenameErr = renameErr.Error()
 			}
 		}
@@ -249,11 +249,11 @@ func poolProbeRestore(ctx context.Context, api poolAPI, id uuid.UUID, call func(
 
 // poolProbeRenameProject renames the project and waits until it is wellFormed under
 // the new name.
-func poolProbeRenameProject(ctx context.Context, api poolAPI, cfg poolProbeConfig, id uuid.UUID, name string) error {
+func poolProbeRenameProject(ctx context.Context, api poolAPI, cfg poolProbeConfig, id uuid.UUID, oldName, name string) error {
 	if err := api.RenameProject(ctx, id, name); err != nil {
 		return fmt.Errorf("renaming the project: %w", err)
 	}
-	if _, err := poolWaitWellFormed(ctx, api, id, name, cfg.Opts); err != nil {
+	if _, err := poolWaitWellFormedAs(ctx, api, id, name, oldName, cfg.Opts); err != nil {
 		return fmt.Errorf("after renaming the project: %w", err)
 	}
 	return nil
