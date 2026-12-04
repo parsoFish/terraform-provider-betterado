@@ -76,7 +76,7 @@ data "betterado_security_namespace" "both" {
 data "betterado_security_namespace" "neither" {
 }
 `,
-				ExpectError: regexp.MustCompile(`(?s)Invalid Attribute Combination.*(id|name)`),
+				ExpectError: regexp.MustCompile(`(?s)Missing Attribute Configuration.*(id|name)`),
 			},
 		},
 	})
