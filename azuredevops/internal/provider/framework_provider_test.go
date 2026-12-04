@@ -521,3 +521,32 @@ func TestFrameworkConfigure_NoCredential(t *testing.T) {
 	require.Contains(t, errs[0], "credential",
 		"error summary must reference available auth methods (got: %q)", errs[0])
 }
+
+func TestFrameworkProvider_HasWikiAttachmentAndListings(t *testing.T) {
+	p := frameworkprovider.NewFrameworkProvider("test")
+	provWithResources, ok := p.(interface {
+		Resources(context.Context) []func() resource.Resource
+	})
+	require.True(t, ok, "framework provider must implement Resources()")
+	provWithDataSources, ok := p.(interface {
+		DataSources(context.Context) []func() datasource.DataSource
+	})
+	require.True(t, ok, "framework provider must implement DataSources()")
+
+	resourceTypes := map[string]bool{}
+	for _, factory := range provWithResources.Resources(context.Background()) {
+		var metaResp resource.MetadataResponse
+		factory().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
+		resourceTypes[metaResp.TypeName] = true
+	}
+	dataSourceTypes := map[string]bool{}
+	for _, factory := range provWithDataSources.DataSources(context.Background()) {
+		var metaResp datasource.MetadataResponse
+		factory().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
+		dataSourceTypes[metaResp.TypeName] = true
+	}
+
+	require.True(t, resourceTypes["betterado_wiki_attachment"], "betterado_wiki_attachment must be registered in Resources()")
+	require.True(t, dataSourceTypes["betterado_wikis"], "betterado_wikis must be registered in DataSources()")
+	require.True(t, dataSourceTypes["betterado_wiki_pages"], "betterado_wiki_pages must be registered in DataSources()")
+}
