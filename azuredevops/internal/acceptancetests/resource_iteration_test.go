@@ -387,16 +387,17 @@ resource "betterado_iteration" "bad" {
 func hclIterationDates(name, start, finish string) string {
 	dates := ""
 	if start != "" {
-		dates += fmt.Sprintf("  start_date  = %q\n", start)
+		dates += fmt.Sprintf("start_date  = %q\n  ", start)
 	}
 	if finish != "" {
-		dates += fmt.Sprintf("  finish_date = %q\n", finish)
+		dates += fmt.Sprintf("finish_date = %q", finish)
 	}
 	return iterationSharedProjectHCL() + fmt.Sprintf(`
 resource "betterado_iteration" "sprint" {
   project_id = data.betterado_project.shared.id
   name       = %[1]q
-%[2]s}
+  %[2]s
+}
 `, name, dates)
 }
 
