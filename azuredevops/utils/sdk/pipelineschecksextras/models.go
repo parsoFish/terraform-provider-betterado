@@ -129,6 +129,8 @@ type Resource struct {
 	Id *string `json:"id,omitempty"`
 	// Type of the resource.
 	Type *string `json:"type,omitempty"`
+	// Display name of the resource, as returned by the service.
+	Name *string `json:"name,omitempty"`
 }
 
 type CheckConfigurationExpandParameter string
