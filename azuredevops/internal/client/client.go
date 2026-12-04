@@ -44,6 +44,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackagestate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
@@ -102,6 +103,7 @@ type AggregatedClient struct {
 	FeatureManagementClient       featuremanagement.Client
 	FeedClient                    feed.Client
 	FeedPackageStateClient        feedpackagestate.Client
+	FeedPyPiClient                feedpypi.Client
 	SecurityClient                security.Client
 	IdentityClient                identity.Client
 	WikiClient                    wiki.Client
@@ -379,6 +381,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		NotificationClient:            notificationClient,
 		FeatureManagementClient:       featuremanagementClient,
 		FeedClient:                    feedClient,
+		FeedPyPiClient:                feedpypi.NewClient(connection),
 		SecurityClient:                securityClient,
 		IdentityClient:                identityClient,
 		WikiClient:                    wikiClient,
