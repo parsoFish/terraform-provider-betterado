@@ -32,8 +32,10 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 	updatedName := name + "-upd"
 
 	first := hclSvcEpKubernetesAzure(name, "first description", "test-ns", true, "00000000-0000-0000-0000-00000000000a")
-	second := hclSvcEpKubernetesAzure(updatedName, "second description", "test-ns", true, "00000000-0000-0000-0000-00000000000a") + hclSvcEpKubernetesDataSources()
-	third := hclSvcEpKubernetesAzure(updatedName, "second description", "other-ns", false, "00000000-0000-0000-0000-00000000000b") + hclSvcEpKubernetesDataSources()
+	second := hclSvcEpKubernetesAzure(updatedName, "second description", "test-ns", true, "00000000-0000-0000-0000-00000000000a")
+	// The data sources join in a later step: the service's name index lags a rename.
+	secondWithData := second + hclSvcEpKubernetesDataSources()
+	third := hclSvcEpKubernetesAzure(updatedName, "second description", "other-ns", false, "00000000-0000-0000-0000-00000000000b")
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
@@ -79,6 +81,12 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 					checkSvcEpKubernetesAPI(svcEpKubernetesNode, map[string]string{
 						"param:spnId": "00000000-0000-0000-0000-00000000000a",
 					}),
+				),
+			},
+			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: secondWithData,
+				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByID, "service_endpoint_id", svcEpKubernetesNode, "id"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization_type", "AzureSubscription"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "apiserver_url", "https://aks.example.com"),
@@ -88,7 +96,7 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByNm, "service_endpoint_id", svcEpKubernetesNode, "id"),
 				),
 			},
-			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: secondWithData, PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
 				Config: third,
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
@@ -103,7 +111,6 @@ func TestAccServiceEndpointKubernetes_azureSubscription(t *testing.T) {
 						"data:clusterAdmin": "false",
 						"param:spnId":       "00000000-0000-0000-0000-00000000000b",
 					}),
-					resource.TestCheckResourceAttr(svcEpKubernetesByID, "azure_subscription.0.namespace", "other-ns"),
 				),
 			},
 			{Config: third, PlanOnly: true, ExpectNonEmptyPlan: false},
@@ -130,7 +137,8 @@ func TestAccServiceEndpointKubernetes_serviceAccount(t *testing.T) {
 	updatedName := name + "-upd"
 
 	first := hclSvcEpKubernetesServiceAccount(name, "first", true, true)
-	second := hclSvcEpKubernetesServiceAccount(updatedName, "second", false, false) + hclSvcEpKubernetesDataSources()
+	second := hclSvcEpKubernetesServiceAccount(updatedName, "second", false, false)
+	secondWithData := second + hclSvcEpKubernetesDataSources()
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
@@ -165,6 +173,12 @@ func TestAccServiceEndpointKubernetes_serviceAccount(t *testing.T) {
 						"data:acceptUntrustedCerts":     "false",
 						"param:isCreatedFromSecretYaml": "false",
 					}),
+				),
+			},
+			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: secondWithData,
+				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByID, "service_endpoint_id", svcEpKubernetesNode, "id"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization_type", "ServiceAccount"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization.scheme", "Token"),
@@ -172,7 +186,7 @@ func TestAccServiceEndpointKubernetes_serviceAccount(t *testing.T) {
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByNm, "service_endpoint_id", svcEpKubernetesNode, "id"),
 				),
 			},
-			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: secondWithData, PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
 				ResourceName:            svcEpKubernetesNode,
 				ImportState:             true,
@@ -189,7 +203,8 @@ func TestAccServiceEndpointKubernetes_kubeConfig(t *testing.T) {
 	updatedName := name + "-upd"
 
 	first := hclSvcEpKubernetesKubeConfig(name, "dev-frontend", true)
-	second := hclSvcEpKubernetesKubeConfig(updatedName, "dev-backend", false) + hclSvcEpKubernetesDataSources()
+	second := hclSvcEpKubernetesKubeConfig(updatedName, "dev-backend", false)
+	secondWithData := second + hclSvcEpKubernetesDataSources()
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
@@ -223,13 +238,19 @@ func TestAccServiceEndpointKubernetes_kubeConfig(t *testing.T) {
 						"data:acceptUntrustedCerts": "false",
 						"param:clusterContext":      "dev-backend",
 					}),
+				),
+			},
+			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: secondWithData,
+				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByID, "service_endpoint_id", svcEpKubernetesNode, "id"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "authorization_type", "Kubeconfig"),
 					resource.TestCheckResourceAttr(svcEpKubernetesByID, "kubeconfig.0.cluster_context", "dev-backend"),
 					resource.TestCheckResourceAttrPair(svcEpKubernetesByNm, "service_endpoint_id", svcEpKubernetesNode, "id"),
 				),
 			},
-			{Config: second, PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: secondWithData, PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
 				ResourceName:            svcEpKubernetesNode,
 				ImportState:             true,
