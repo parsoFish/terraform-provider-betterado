@@ -4,15 +4,13 @@ package acceptancetests
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
-	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
+
+const svcEpGenericEvidenceLabel = "acceptance-resource-generic"
 
 // TestAccServiceEndpointGeneric_basic verifies the framework-migrated
 // betterado_serviceendpoint_generic resource end-to-end:
@@ -35,7 +33,7 @@ func TestAccServiceEndpointGeneric_basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkServiceEndpointGenericDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -43,7 +41,7 @@ func TestAccServiceEndpointGeneric_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfSvcEpNode, "project_id"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "server_url", "https://some-server.example.com"),
 					resource.TestCheckResourceAttr(tfSvcEpNode, "service_endpoint_name", serviceEndpointName),
-					captureServiceEndpointGenericEvidence(tfSvcEpNode),
+					captureSvcEpEvidence(svcEpGenericEvidenceLabel, tfSvcEpNode),
 				),
 			},
 			{
@@ -51,6 +49,87 @@ func TestAccServiceEndpointGeneric_basic(t *testing.T) {
 				Config:             config,
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+// TestAccServiceEndpointGeneric_importAndDataSource covers import and the
+// betterado_serviceendpoint_generic data source: apply with non-default values,
+// idempotency, an update, the data source by ID and by name, then import by
+// project ID and by project name (the password is write-only, so it is ignored
+// when comparing the imported state).
+func TestAccServiceEndpointGeneric_importAndDataSource(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	updatedName := name + "-upd"
+
+	resourceType := "betterado_serviceendpoint_generic"
+	node := resourceType + ".test"
+	dsByID := "data." + resourceType + ".by_id"
+	dsByName := "data." + resourceType + ".by_name"
+
+	first := hclSvcEndpointGenericComplete(name, "https://first.example.com", "first-user", "first description")
+	updated := hclSvcEndpointGenericComplete(updatedName, "https://second.example.com", "second-user", "second description") +
+		hclSvcEndpointGenericDataSources(resourceType)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
+		Steps: []resource.TestStep{
+			{
+				Config: first,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "service_endpoint_name", name),
+					resource.TestCheckResourceAttr(node, "server_url", "https://first.example.com"),
+					resource.TestCheckResourceAttr(node, "username", "first-user"),
+					resource.TestCheckResourceAttr(node, "description", "first description"),
+					resource.TestCheckResourceAttr(node, "authorization.scheme", "UsernamePassword"),
+					captureSvcEpEvidence(svcEpGenericEvidenceLabel, node),
+				),
+			},
+			{
+				Config:             first,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: updated,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "service_endpoint_name", updatedName),
+					resource.TestCheckResourceAttr(node, "server_url", "https://second.example.com"),
+					resource.TestCheckResourceAttr(node, "username", "second-user"),
+					resource.TestCheckResourceAttr(node, "description", "second description"),
+					resource.TestCheckResourceAttrPair(dsByID, "service_endpoint_id", node, "id"),
+					resource.TestCheckResourceAttr(dsByID, "service_endpoint_name", updatedName),
+					resource.TestCheckResourceAttr(dsByID, "server_url", "https://second.example.com"),
+					resource.TestCheckResourceAttr(dsByID, "username", "second-user"),
+					resource.TestCheckResourceAttr(dsByID, "description", "second description"),
+					resource.TestCheckResourceAttr(dsByID, "authorization.scheme", "UsernamePassword"),
+					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
+					resource.TestCheckResourceAttr(dsByName, "server_url", "https://second.example.com"),
+					resource.TestCheckResourceAttr(dsByName, "username", "second-user"),
+					resource.TestCheckResourceAttr(dsByName, "description", "second description"),
+				),
+			},
+			{
+				Config:             updated,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportID(node),
+				ImportStateVerifyIgnore: []string{"password"},
+			},
+			{
+				ResourceName:            node,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateIdFunc:       svcEpImportIDByProjectName(node),
+				ImportStateVerifyIgnore: []string{"password"},
 			},
 		},
 	})
@@ -72,67 +151,37 @@ resource "betterado_serviceendpoint_generic" "test" {
 `, serviceEndpointName, SharedFixtureProjectName)
 }
 
-// checkServiceEndpointGenericDestroyed verifies all generic service endpoints in
-// the state have been deleted. Uses getDirectClient (not testutils.GetProvider().Meta())
-// because ProtoV6ProviderFactories does not wire the SDKv2 provider singleton's Meta.
-func checkServiceEndpointGenericDestroyed(resourceType string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("checkServiceEndpointGenericDestroyed: build client: %w", err)
-		}
-		for _, res := range s.RootModule().Resources {
-			if res.Type != resourceType {
-				continue
-			}
-			id, err := uuid.Parse(res.Primary.ID)
-			if err != nil {
-				return fmt.Errorf("invalid service endpoint ID %q: %w", res.Primary.ID, err)
-			}
-			projectID := res.Primary.Attributes["project_id"]
-			ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
-				serviceendpoint.GetServiceEndpointDetailsArgs{
-					EndpointId: &id,
-					Project:    &projectID,
-				})
-			if err == nil && ep != nil && ep.Id != nil {
-				return fmt.Errorf("service endpoint %s still exists after destroy", id)
-			}
-		}
-		return nil
-	}
+// hclSvcEndpointGenericComplete returns HCL for a Generic service endpoint with
+// every optional attribute set to a non-default value.
+func hclSvcEndpointGenericComplete(serviceEndpointName, serverURL, username, description string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[5]q
 }
 
-// captureServiceEndpointGenericEvidence performs a real live API GET of the
-// created service endpoint and persists the response as forge demo live-evidence
-// (before destroy). Label "acceptance-resource-generic" matches the forge
-// unifier checkpoint. Best-effort: a capture failure never fails the test.
-func captureServiceEndpointGenericEvidence(tfNode string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		projectID := res.Primary.Attributes["project_id"]
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil
-		}
-		ep, err := clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx,
-			serviceendpoint.GetServiceEndpointDetailsArgs{
-				EndpointId: &id,
-				Project:    &projectID,
-			})
-		if err != nil || ep == nil {
-			return nil
-		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-		endpointURL := fmt.Sprintf("%s/_apis/serviceendpoint/endpoints/%s?api-version=7.1", orgURL, id)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-generic", endpointURL, ep)
-		return nil
-	}
+resource "betterado_serviceendpoint_generic" "test" {
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[1]q
+  server_url            = %[2]q
+  username              = %[3]q
+  password              = "not-a-real-password"
+  description           = %[4]q
+}
+`, serviceEndpointName, serverURL, username, description, SharedFixtureProjectName)
+}
+
+// hclSvcEndpointGenericDataSources returns data sources reading the "test"
+// endpoint by ID and by name.
+func hclSvcEndpointGenericDataSources(resourceType string) string {
+	return fmt.Sprintf(`
+data %[1]q "by_id" {
+  project_id          = %[2]s.test.project_id
+  service_endpoint_id = %[2]s.test.id
+}
+
+data %[1]q "by_name" {
+  project_id            = data.betterado_project.test.name
+  service_endpoint_name = %[2]s.test.service_endpoint_name
+}
+`, resourceType, resourceType)
 }
