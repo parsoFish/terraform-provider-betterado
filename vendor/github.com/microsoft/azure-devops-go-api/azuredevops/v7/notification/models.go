@@ -339,10 +339,26 @@ type INotificationDiagnosticLog struct {
 type ISubscriptionFilter struct {
 	EventType *string `json:"eventType,omitempty"`
 	Type      *string `json:"type,omitempty"`
+	// Expression filter criteria; present on the wire when Type is "Expression".
+	Criteria *ExpressionFilterModel `json:"criteria,omitempty"`
+	// Roles included by an "Actor" or "RoleBased" filter.
+	Inclusions *[]string `json:"inclusions,omitempty"`
+	// Roles excluded by an "Actor" or "RoleBased" filter.
+	Exclusions *[]string `json:"exclusions,omitempty"`
+	// Identity of the artifact an "Artifact" (follow) filter watches.
+	ArtifactId *string `json:"artifactId,omitempty"`
+	// Type of the artifact an "Artifact" (follow) filter watches.
+	ArtifactType *string `json:"artifactType,omitempty"`
+	// URI of the artifact an "Artifact" (follow) filter watches.
+	ArtifactUri *string `json:"artifactUri,omitempty"`
 }
 
 type ISubscriptionChannel struct {
 	Type *string `json:"type,omitempty"`
+	// Delivery address of the channel (e-mail address for the e-mail channels).
+	Address *string `json:"address,omitempty"`
+	// Whether Address overrides the subscriber's default address.
+	UseCustomAddress *bool `json:"useCustomAddress,omitempty"`
 }
 
 type MatcherResult struct {

@@ -36,6 +36,21 @@ func (m *MockExtensionmanagementClient) EXPECT() *MockExtensionmanagementClientM
 	return m.recorder
 }
 
+// GetExtensionStates mocks base method.
+func (m *MockExtensionmanagementClient) GetExtensionStates(arg0 context.Context, arg1 extensionmanagement.GetExtensionStatesArgs) (*[]extensionmanagement.ExtensionState, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetExtensionStates", arg0, arg1)
+	ret0, _ := ret[0].(*[]extensionmanagement.ExtensionState)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetExtensionStates indicates an expected call of GetExtensionStates.
+func (mr *MockExtensionmanagementClientMockRecorder) GetExtensionStates(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetExtensionStates", reflect.TypeOf((*MockExtensionmanagementClient)(nil).GetExtensionStates), arg0, arg1)
+}
+
 // GetInstalledExtensionByName mocks base method.
 func (m *MockExtensionmanagementClient) GetInstalledExtensionByName(arg0 context.Context, arg1 extensionmanagement.GetInstalledExtensionByNameArgs) (*extensionmanagement.InstalledExtension, error) {
 	m.ctrl.T.Helper()
