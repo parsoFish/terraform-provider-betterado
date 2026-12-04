@@ -100,6 +100,7 @@ type poolFakeAPI struct {
 	takenBy     map[uuid.UUID]string // a project another process renamed first
 	live        map[uuid.UUID]*poolProjectInfo
 	teams       map[uuid.UUID][]poolTeam
+	renameFails int  // RenameTeam answers "does not exist" this many times first
 	hideDefault bool // Get does not report the default team of a restored project
 	restoreLog  []uuid.UUID
 	renames     []string
@@ -167,6 +168,10 @@ func (f *poolFakeAPI) ListTeams(_ context.Context, id uuid.UUID) ([]poolTeam, er
 func (f *poolFakeAPI) RenameTeam(_ context.Context, id uuid.UUID, teamID, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.renameFails > 0 {
+		f.renameFails--
+		return errors.New("the team does not exist, or you do not have permission to access it")
+	}
 	f.renames = append(f.renames, name)
 	for i := range f.teams[id] {
 		if f.teams[id][i].ID == teamID {
@@ -384,6 +389,36 @@ func TestPoolRenameDefaultTeam(t *testing.T) {
 	err := poolRenameDefaultTeam(context.Background(), api, missing, &poolProjectInfo{}, poolTestOptions())
 	if err == nil || !strings.Contains(err.Error(), "could not be found and renamed") || len(api.renames) != 0 {
 		t.Fatalf("error = %v, renames = %v; want the not-found error and no rename", err, api.renames)
+	}
+}
+
+func TestPoolRenameDefaultTeam_retriesWhileTheTeamIsNotYetUpdatable(t *testing.T) {
+	api := newPoolFakeAPI(poolTestProject("test-acc-aaaaaaaaaa"))
+	api.renameFails = 3
+	restored, err := poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
+	if err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	info, _ := api.Get(context.Background(), restored.ID) //nolint:errcheck // the fake never fails
+	opts := poolTestOptions()
+	opts.TeamWait = 500 * time.Millisecond
+	if err := poolRenameDefaultTeam(context.Background(), api, restored, info, opts); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if len(api.renames) != 1 {
+		t.Fatalf("renames = %v, want the one that finally succeeded", api.renames)
+	}
+
+	api = newPoolFakeAPI(poolTestProject("test-acc-bbbbbbbbbb"))
+	api.renameFails = 1000
+	restored, err = poolAcquire(context.Background(), api, "test-acc-new0123456", nil, poolTestOptions())
+	if err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	info, _ = api.Get(context.Background(), restored.ID) //nolint:errcheck // the fake never fails
+	err = poolRenameDefaultTeam(context.Background(), api, restored, info, poolTestOptions())
+	if err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("error = %v, want the last rename error after the bounded wait", err)
 	}
 }
 

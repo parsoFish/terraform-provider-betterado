@@ -325,10 +325,14 @@ func poolRenameDefaultTeam(ctx context.Context, api poolAPI, project poolProject
 			if !renamed {
 				for _, team := range teams {
 					if (teamID != "" && team.ID == teamID) || (teamID == "" && team.Name == oldName) {
+						// The team is listed before it can be updated: "does not exist" for
+						// a moment is retried until the deadline like any lag.
+						teamID = team.ID
 						if err := api.RenameTeam(ctx, project.ID, team.ID, want); err != nil {
-							return fmt.Errorf("project pool: renaming the default team to %q: %w", want, err)
+							lastErr = fmt.Errorf("renaming: %w", err)
+						} else {
+							renamed = true
 						}
-						teamID, renamed = team.ID, true
 						break
 					}
 				}
