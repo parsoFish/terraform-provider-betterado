@@ -65,16 +65,15 @@ func TestAccGitPullRequestReviewer_basic(t *testing.T) {
 			},
 			{
 				Config: hclGitPullRequestReviewer(repoName, `
-  is_required  = false
-  is_flagged   = false
-  has_declined = true
+  is_required = false
+  is_flagged  = false
 `),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "is_required", "false"),
 					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "is_flagged", "false"),
-					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "has_declined", "true"),
+					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "has_declined", "false"),
 					checkGitPullRequestReviewerLive(func(rv *git.IdentityRefWithVote) error {
-						if *rv.IsRequired || *rv.IsFlagged || !*rv.HasDeclined {
+						if *rv.IsRequired || *rv.IsFlagged || *rv.HasDeclined {
 							return fmt.Errorf("live reviewer: required=%v flagged=%v declined=%v", *rv.IsRequired, *rv.IsFlagged, *rv.HasDeclined)
 						}
 						return nil
@@ -83,9 +82,8 @@ func TestAccGitPullRequestReviewer_basic(t *testing.T) {
 			},
 			{
 				Config: hclGitPullRequestReviewer(repoName, `
-  is_required  = false
-  is_flagged   = false
-  has_declined = true
+  is_required = false
+  is_flagged  = false
 `),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
@@ -94,6 +92,70 @@ func TestAccGitPullRequestReviewer_basic(t *testing.T) {
 				ResourceName:      gitPullRequestReviewerNode,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// gitPullRequestReviewerDeclineEnv names an open pull request that someone other than the identity
+// running the test created: "<project_id>/<repository_id>/<pull_request_id>/<reviewer_id>", the
+// reviewer being the identity running the test. The service lets only the reviewer decline, and
+// refuses it to the creator of the pull request, so this cannot run on a pull request the test creates.
+const gitPullRequestReviewerDeclineEnv = "AZDO_TEST_DECLINE_PULL_REQUEST"
+
+// TestAccGitPullRequestReviewer_declined adds the identity running the test as a reviewer of a pull
+// request somebody else created, declines it, undoes that and removes the reviewer again. The pull
+// request must not have the identity as a reviewer already: destroying removes it.
+func TestAccGitPullRequestReviewer_declined(t *testing.T) {
+	target := os.Getenv(gitPullRequestReviewerDeclineEnv)
+	if target == "" {
+		t.Skip(gitPullRequestReviewerDeclineEnv + " not set")
+	}
+	parts := strings.Split(target, "/")
+	if len(parts) != 4 {
+		t.Fatalf("%s must be <project_id>/<repository_id>/<pull_request_id>/<reviewer_id>", gitPullRequestReviewerDeclineEnv)
+	}
+	config := func(declined bool) string {
+		return fmt.Sprintf(`
+resource "betterado_git_pull_request_reviewer" "test" {
+  project_id      = %q
+  repository_id   = %q
+  pull_request_id = %s
+  reviewer_id     = %q
+  has_declined    = %t
+}
+`, parts[0], parts[1], parts[2], parts[3], declined)
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitPullRequestReviewerGone,
+		Steps: []resource.TestStep{
+			{
+				Config: config(true),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "has_declined", "true"),
+					checkGitPullRequestReviewerLive(func(rv *git.IdentityRefWithVote) error {
+						if !*rv.HasDeclined {
+							return fmt.Errorf("live reviewer has not declined")
+						}
+						return nil
+					}),
+				),
+			},
+			{Config: config(true), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: config(false),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(gitPullRequestReviewerNode, "has_declined", "false"),
+					checkGitPullRequestReviewerLive(func(rv *git.IdentityRefWithVote) error {
+						if *rv.HasDeclined {
+							return fmt.Errorf("live reviewer still has declined")
+						}
+						return nil
+					}),
+				),
 			},
 		},
 	})
