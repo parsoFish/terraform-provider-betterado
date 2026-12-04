@@ -100,7 +100,7 @@ func TestAccDataTestCaseSuites_inSuite(t *testing.T) {
 
 func hclDataTestCaseSuitesNone() string {
 	return fmt.Sprintf(`
-variable %[1]q {
+variable "%[1]s" {
   type = number
 }
 
@@ -112,7 +112,7 @@ data "betterado_test_case_suites" "test" {
 
 func hclDataTestCaseSuitesFixture(name string, withData bool) string {
 	cfg := fmt.Sprintf(`
-variable %[3]q {
+variable "%[3]s" {
   type = number
 }
 
