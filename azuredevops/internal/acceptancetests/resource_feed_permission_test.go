@@ -37,7 +37,8 @@ func TestAccFeedPermission_projectFeed(t *testing.T) {
 					resource.TestCheckResourceAttrPair(feedPermissionAccNode, "project_id", "data.betterado_project.test", "id"),
 					resource.TestCheckResourceAttrPair(feedPermissionAccNode, "identity_descriptor", "betterado_group.test", "descriptor"),
 					resource.TestCheckResourceAttrSet(feedPermissionAccNode, "identity_id"),
-					resource.TestCheckResourceAttrSet(feedPermissionAccNode, "display_name"),
+					// The service returns no display name for a group, so the value is "".
+					resource.TestCheckResourceAttr(feedPermissionAccNode, "display_name", ""),
 					resource.TestCheckResourceAttr(feedPermissionAccNode, "is_inherited_role", "false"),
 					feedPermissionAccCheckID(feedPermissionAccNode),
 					feedPermissionAccCheckRole(feedPermissionAccNode, feedapi.FeedRoleValues.Reader),
