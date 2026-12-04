@@ -101,17 +101,8 @@ func TestFeedGlobalPermissionResource_Schema(t *testing.T) {
 
 func TestFeedGlobalPermissionResource_RoleValidator(t *testing.T) {
 	for role, ok := range map[string]bool{"feedCreator": true, "administrator": true, "none": false, "custom": false, "Reader": false} {
-		assert.Equal(t, ok, containsString(feedGlobalPermissionRoles, role), role)
+		assert.Equal(t, ok, containsFeedString(feedGlobalPermissionRoles, role), role)
 	}
-}
-
-func containsString(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 // The write's reply shows the role: no read follows it, beyond the pre-create check.
