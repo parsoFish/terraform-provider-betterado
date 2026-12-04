@@ -3,7 +3,6 @@ package feed
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,14 +16,6 @@ import (
 type feedFeaturesModel struct {
 	PermanentDelete types.Bool `tfsdk:"permanent_delete"`
 	Restore         types.Bool `tfsdk:"restore"`
-}
-
-type feedUpstreamSourceModel struct {
-	Name               types.String `tfsdk:"name"`
-	Protocol           types.String `tfsdk:"protocol"`
-	Location           types.String `tfsdk:"location"`
-	UpstreamSourceType types.String `tfsdk:"upstream_source_type"`
-	DeletedDate        types.String `tfsdk:"deleted_date"`
 }
 
 type feedModel struct {
@@ -209,88 +200,7 @@ func feedViewValue(ctx context.Context, v *feedapi.FeedView) (types.Object, diag
 	})
 }
 
-func feedUpstreamKey(protocol, location string) string {
-	return strings.ToLower(protocol) + "|" + strings.ToLower(location)
-}
-
-// feedUpstreamSourcesValue maps the API list onto the attribute. Entries that
-// match a prior element (same protocol and location) keep the prior order and
-// the prior spelling of the protocol, since the service canonicalises it
-// ("Maven"); the rest follow in API order.
-func feedUpstreamSourcesValue(ctx context.Context, prior types.List, api *[]feedapi.UpstreamSource) (types.List, diag.Diagnostics) {
-	elemType := types.ObjectType{AttrTypes: feedUpstreamSourceAttrTypes}
-	if api == nil {
-		return types.ListValueMust(elemType, []attr.Value{}), nil
-	}
-	var priorElems []feedUpstreamSourceModel
-	if !prior.IsNull() && !prior.IsUnknown() {
-		if d := prior.ElementsAs(ctx, &priorElems, false); d.HasError() {
-			return types.ListNull(elemType), d
-		}
-	}
-	converted := make([]feedUpstreamSourceModel, len(*api))
-	for i, u := range *api {
-		src := feedUpstreamSourceModel{
-			Name:               feedStringValue(u.Name),
-			Protocol:           feedStringValue(u.Protocol),
-			Location:           feedStringValue(u.Location),
-			UpstreamSourceType: types.StringNull(),
-			DeletedDate:        feedTimeValue(u.DeletedDate),
-		}
-		if u.UpstreamSourceType != nil {
-			src.UpstreamSourceType = types.StringValue(string(*u.UpstreamSourceType))
-		}
-		converted[i] = src
-	}
-
-	used := make([]bool, len(converted))
-	ordered := make([]feedUpstreamSourceModel, 0, len(converted))
-	for _, p := range priorElems {
-		key := feedUpstreamKey(p.Protocol.ValueString(), p.Location.ValueString())
-		for i, c := range converted {
-			if used[i] || feedUpstreamKey(c.Protocol.ValueString(), c.Location.ValueString()) != key {
-				continue
-			}
-			used[i] = true
-			c.Protocol = p.Protocol
-			ordered = append(ordered, c)
-			break
-		}
-	}
-	for i, c := range converted {
-		if !used[i] {
-			ordered = append(ordered, c)
-		}
-	}
-	return types.ListValueFrom(ctx, elemType, ordered)
-}
-
 // ── expand ────────────────────────────────────────────────────────────────────
-
-func feedUpstreamSourcesFromPlan(ctx context.Context, list types.List) (*[]feedapi.UpstreamSource, diag.Diagnostics) {
-	if list.IsNull() || list.IsUnknown() {
-		return nil, nil
-	}
-	var elems []feedUpstreamSourceModel
-	if d := list.ElementsAs(ctx, &elems, false); d.HasError() {
-		return nil, d
-	}
-	out := make([]feedapi.UpstreamSource, 0, len(elems))
-	for _, e := range elems {
-		name, protocol, location := e.Name.ValueString(), e.Protocol.ValueString(), e.Location.ValueString()
-		kind := feedapi.UpstreamSourceTypeValues.Public
-		if feedKnownString(e.UpstreamSourceType) {
-			kind = feedapi.UpstreamSourceType(e.UpstreamSourceType.ValueString())
-		}
-		out = append(out, feedapi.UpstreamSource{
-			Name:               &name,
-			Protocol:           &protocol,
-			Location:           &location,
-			UpstreamSourceType: &kind,
-		})
-	}
-	return &out, nil
-}
 
 // feedCreateBody is the POST body: only fields the practitioner configured.
 func feedCreateBody(ctx context.Context, plan feedModel) (*feedapi.Feed, diag.Diagnostics) {
@@ -305,7 +215,7 @@ func feedCreateBody(ctx context.Context, plan feedModel) (*feedapi.Feed, diag.Di
 		d := plan.Description.ValueString()
 		body.Description = &d
 	}
-	sources, diags := feedUpstreamSourcesFromPlan(ctx, plan.UpstreamSource)
+	sources, diags := feedUpstreamSourcesFromPlan(ctx, plan.UpstreamSource, types.ListNull(types.ObjectType{AttrTypes: feedUpstreamSourceAttrTypes}))
 	body.UpstreamSources = sources
 	return body, diags
 }
@@ -331,35 +241,6 @@ func feedUpdateOnlyBody(plan feedModel) (*feedapi.FeedUpdate, error) {
 		return nil, nil
 	}
 	return body, nil
-}
-
-// feedUpstreamSourcesEqual compares two upstream_source lists on what the
-// practitioner controls (name, protocol, location and, when known, type);
-// computed fields such as deleted_date differ between plan and state without
-// meaning a change.
-func feedUpstreamSourcesEqual(ctx context.Context, a, b types.List) bool {
-	if a.IsNull() != b.IsNull() || a.IsUnknown() != b.IsUnknown() {
-		return false
-	}
-	var ea, eb []feedUpstreamSourceModel
-	if a.ElementsAs(ctx, &ea, false).HasError() || b.ElementsAs(ctx, &eb, false).HasError() {
-		return false
-	}
-	if len(ea) != len(eb) {
-		return false
-	}
-	for i := range ea {
-		x, y := ea[i], eb[i]
-		if !x.Name.Equal(y.Name) || !x.Location.Equal(y.Location) ||
-			!strings.EqualFold(x.Protocol.ValueString(), y.Protocol.ValueString()) {
-			return false
-		}
-		if feedKnownString(x.UpstreamSourceType) && feedKnownString(y.UpstreamSourceType) &&
-			!x.UpstreamSourceType.Equal(y.UpstreamSourceType) {
-			return false
-		}
-	}
-	return true
 }
 
 // feedUpdateBody is the PATCH body for the changes between state and plan,
@@ -409,7 +290,7 @@ func feedUpdateBody(ctx context.Context, plan, state feedModel) (*feedapi.FeedUp
 		changed = true
 	}
 	if !plan.UpstreamSource.IsUnknown() && !plan.UpstreamSource.IsNull() && !feedUpstreamSourcesEqual(ctx, plan.UpstreamSource, state.UpstreamSource) {
-		sources, d := feedUpstreamSourcesFromPlan(ctx, plan.UpstreamSource)
+		sources, d := feedUpstreamSourcesFromPlan(ctx, plan.UpstreamSource, state.UpstreamSource)
 		diags.Append(d...)
 		body.UpstreamSources = sources
 		changed = true

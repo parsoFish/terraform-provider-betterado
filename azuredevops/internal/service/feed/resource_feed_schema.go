@@ -19,27 +19,12 @@ import (
 // feedDescriptionMaxLength is the longest description the Artifacts service accepts.
 const feedDescriptionMaxLength = 255
 
-// feedUpstreamSourceProtocols are the package types an upstream source can serve.
-var feedUpstreamSourceProtocols = []string{"npm", "nuget", "maven", "pypi", "upack", "cargo"}
-
-// feedUpstreamSourceTypes are the upstream source kinds the service knows.
-var feedUpstreamSourceTypes = []string{"public", "internal"}
-
 // feedViewAttrTypes is the object type of the computed `view` attribute.
 var feedViewAttrTypes = map[string]attr.Type{
 	"id":         types.StringType,
 	"name":       types.StringType,
 	"type":       types.StringType,
 	"visibility": types.StringType,
-}
-
-// feedUpstreamSourceAttrTypes is the object type of one upstream_source element.
-var feedUpstreamSourceAttrTypes = map[string]attr.Type{
-	"name":                 types.StringType,
-	"protocol":             types.StringType,
-	"location":             types.StringType,
-	"upstream_source_type": types.StringType,
-	"deleted_date":         types.StringType,
 }
 
 func feedComputedString(description string, stable bool) schema.StringAttribute {
@@ -121,39 +106,7 @@ func (r *feedFrameworkResource) Schema(_ context.Context, _ resource.SchemaReque
 				PlanModifiers: []planmodifier.List{
 					listplanmodifier.UseStateForUnknown(),
 				},
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"name": schema.StringAttribute{
-							Required:    true,
-							Description: "The display name of the upstream source.",
-							Validators:  []validator.String{stringNotWhiteSpace()},
-						},
-						"protocol": schema.StringAttribute{
-							Required:    true,
-							Description: "The package type of the upstream source: one of npm, nuget, maven, pypi, upack, cargo (case-insensitive).",
-							Validators: []validator.String{
-								stringvalidator.OneOfCaseInsensitive(feedUpstreamSourceProtocols...),
-							},
-						},
-						"location": schema.StringAttribute{
-							Required:    true,
-							Description: "The locator of the upstream source, for example the URL of a public registry.",
-							Validators:  []validator.String{stringNotWhiteSpace()},
-						},
-						"upstream_source_type": schema.StringAttribute{
-							Optional:    true,
-							Computed:    true,
-							Description: "The kind of upstream source: `public` (the default) or `internal`.",
-							Validators: []validator.String{
-								stringvalidator.OneOf(feedUpstreamSourceTypes...),
-							},
-						},
-						"deleted_date": schema.StringAttribute{
-							Computed:    true,
-							Description: "When the upstream source was deleted (RFC 3339), if it was.",
-						},
-					},
-				},
+				NestedObject: feedUpstreamSourceNestedObject(),
 			},
 			"capabilities":                    feedComputedString("The capabilities of the feed: none, upstreamV2, underMaintenance or defaultCapabilities.", true),
 			"deleted_date":                    feedComputedString("When the feed was soft-deleted (RFC 3339); null while it exists.", true),

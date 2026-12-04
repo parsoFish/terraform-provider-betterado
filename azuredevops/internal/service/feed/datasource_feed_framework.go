@@ -35,10 +35,21 @@ func NewFeedDataSource() datasource.DataSource {
 // ── Model ─────────────────────────────────────────────────────────────────────
 
 type feedDataSourceModel struct {
-	ID        types.String `tfsdk:"id"`
-	Name      types.String `tfsdk:"name"`
-	FeedID    types.String `tfsdk:"feed_id"`
-	ProjectID types.String `tfsdk:"project_id"`
+	ID                         types.String `tfsdk:"id"`
+	Name                       types.String `tfsdk:"name"`
+	FeedID                     types.String `tfsdk:"feed_id"`
+	ProjectID                  types.String `tfsdk:"project_id"`
+	Description                types.String `tfsdk:"description"`
+	BadgesEnabled              types.Bool   `tfsdk:"badges_enabled"`
+	Capabilities               types.String `tfsdk:"capabilities"`
+	DefaultViewID              types.String `tfsdk:"default_view_id"`
+	DeletedDate                types.String `tfsdk:"deleted_date"`
+	FullyQualifiedID           types.String `tfsdk:"fully_qualified_id"`
+	FullyQualifiedName         types.String `tfsdk:"fully_qualified_name"`
+	HideDeletedPackageVersions types.Bool   `tfsdk:"hide_deleted_package_versions"`
+	IsEnabled                  types.Bool   `tfsdk:"is_enabled"`
+	IsReadOnly                 types.Bool   `tfsdk:"is_read_only"`
+	PermanentDeletedDate       types.String `tfsdk:"permanent_deleted_date"`
 }
 
 // ── Metadata / Schema ─────────────────────────────────────────────────────────
@@ -78,6 +89,50 @@ func (d *feedDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Validators: []validator.String{
 					stringIsUUID(),
 				},
+			},
+			"description": schema.StringAttribute{
+				Computed:    true,
+				Description: "The description of the feed; null when it has none.",
+			},
+			"badges_enabled": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the feed supports generation of package badges.",
+			},
+			"capabilities": schema.StringAttribute{
+				Computed:    true,
+				Description: "The capabilities of the feed: none, upstreamV2, underMaintenance or defaultCapabilities.",
+			},
+			"default_view_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The ID of the view that is the default experience for readers of the feed.",
+			},
+			"deleted_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the feed was soft-deleted (RFC 3339); null while it exists.",
+			},
+			"fully_qualified_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The feed GUID, or the feed and view GUIDs when addressed through a view.",
+			},
+			"fully_qualified_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The feed name, or feed@view when addressed through a view.",
+			},
+			"hide_deleted_package_versions": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the feed hides deleted and unpublished package versions.",
+			},
+			"is_enabled": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the feed is enabled.",
+			},
+			"is_read_only": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether every package in the feed is immutable (always true for a view).",
+			},
+			"permanent_deleted_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the feed was permanently deleted (RFC 3339); null while it exists.",
 			},
 		},
 	}
@@ -154,26 +209,51 @@ func (d *feedDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
-			// Data sources don't remove state on 404 — just return empty.
+			resp.Diagnostics.AddError("Feed not found", fmt.Sprintf("feed %q was not found: %+v", identifier, err))
 			return
 		}
 		resp.Diagnostics.AddError("Error reading feed", fmt.Sprintf("reading feed %q: %+v", identifier, err))
 		return
 	}
-
-	if getFeed == nil {
+	if getFeed == nil || getFeed.Id == nil || getFeed.Name == nil {
+		resp.Diagnostics.AddError("Feed not found", fmt.Sprintf("the service returned no feed for %q", identifier))
 		return
 	}
 
-	state.ID = types.StringValue(getFeed.Id.String())
-	state.Name = types.StringValue(*getFeed.Name)
-	state.FeedID = types.StringValue(getFeed.Id.String())
-	if getFeed.Project != nil {
-		state.ProjectID = types.StringValue(getFeed.Project.Id.String())
-	} else if projectID == "" {
-		// Org-scoped feed — no project; set computed field to null.
-		state.ProjectID = types.StringNull()
-	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, feedDataSourceFlatten(state, getFeed))...)
+}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+// feedDataSourceFlatten builds the data source model from an API feed. The
+// input model is not modified; `config` supplies the project the practitioner
+// asked about when the response omits it.
+func feedDataSourceFlatten(config feedDataSourceModel, f *feedapi.Feed) *feedDataSourceModel {
+	m := config
+	m.ID = feedUUIDValue(f.Id)
+	m.FeedID = feedUUIDValue(f.Id)
+	m.Name = feedStringValue(f.Name)
+	switch {
+	case f.Project != nil && f.Project.Id != nil:
+		m.ProjectID = types.StringValue(f.Project.Id.String())
+	case config.ProjectID.IsNull() || config.ProjectID.IsUnknown() || config.ProjectID.ValueString() == "":
+		// Org-scoped feed: no project; set the computed field to null.
+		m.ProjectID = types.StringNull()
+	}
+	m.Description = feedStringValue(f.Description)
+	if f.Description != nil && *f.Description == "" {
+		m.Description = types.StringNull()
+	}
+	m.BadgesEnabled = feedBoolValue(f.BadgesEnabled)
+	m.HideDeletedPackageVersions = feedBoolValue(f.HideDeletedPackageVersions)
+	m.IsEnabled = feedBoolValue(f.IsEnabled)
+	m.IsReadOnly = feedBoolValue(f.IsReadOnly)
+	m.DefaultViewID = feedUUIDValue(f.DefaultViewId)
+	m.Capabilities = types.StringNull()
+	if f.Capabilities != nil {
+		m.Capabilities = types.StringValue(string(*f.Capabilities))
+	}
+	m.DeletedDate = feedTimeValue(f.DeletedDate)
+	m.PermanentDeletedDate = feedTimeValue(f.PermanentDeletedDate)
+	m.FullyQualifiedID = feedStringValue(f.FullyQualifiedId)
+	m.FullyQualifiedName = feedStringValue(f.FullyQualifiedName)
+	return &m
 }
