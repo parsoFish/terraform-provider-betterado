@@ -391,6 +391,8 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		branch.NewMinReviewersResource,
 		branch.NewStatusCheckResource,
 		branch.NewWorkItemLinkingResource,
+		branch.NewCopilotCodeReviewResource,
+		branch.NewProofOfPresenceResource,
 		repository.NewAuthorEmailPatternsResource,
 		repository.NewFilePathPatternsResource,
 		repository.NewEnforceConsistentCaseResource,
@@ -531,5 +533,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		taskagent.NewAgentQueueDataSource,
 		taskagent.NewEnvironmentDataSource,
 		taskagent.NewVariableGroupDataSource,
+		branch.NewCopilotCodeReviewDataSource,
+		branch.NewProofOfPresenceDataSource,
 	}
 }
