@@ -100,8 +100,9 @@ type poolFakeAPI struct {
 	takenBy     map[uuid.UUID]string // a project another process renamed first
 	live        map[uuid.UUID]*poolProjectInfo
 	teams       map[uuid.UUID][]poolTeam
-	renameFails int  // RenameTeam answers "does not exist" this many times first
-	hideDefault bool // Get does not report the default team of a restored project
+	brokenTeam  map[uuid.UUID]bool // RenameTeam always answers "does not exist" for these
+	renameFails int                // RenameTeam answers "does not exist" this many times first
+	hideDefault bool               // Get does not report the default team of a restored project
 	restoreLog  []uuid.UUID
 	renames     []string
 	softDeleted []uuid.UUID
@@ -168,6 +169,9 @@ func (f *poolFakeAPI) ListTeams(_ context.Context, id uuid.UUID) ([]poolTeam, er
 func (f *poolFakeAPI) RenameTeam(_ context.Context, id uuid.UUID, teamID, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.brokenTeam[id] {
+		return errors.New("the team does not exist, or you do not have permission to access it")
+	}
 	if f.renameFails > 0 {
 		f.renameFails--
 		return errors.New("the team does not exist, or you do not have permission to access it")
@@ -387,7 +391,7 @@ func TestPoolRenameDefaultTeam(t *testing.T) {
 	api := newPoolFakeAPI()
 	missing := poolProject{ID: uuid.New(), Name: newName, Was: "test-acc-gone000000"}
 	err := poolRenameDefaultTeam(context.Background(), api, missing, &poolProjectInfo{}, poolTestOptions())
-	if err == nil || !strings.Contains(err.Error(), "could not be found and renamed") || len(api.renames) != 0 {
+	if err == nil || !strings.Contains(err.Error(), "could not be renamed") || len(api.renames) != 0 {
 		t.Fatalf("error = %v, renames = %v; want the not-found error and no rename", err, api.renames)
 	}
 }
@@ -589,6 +593,30 @@ func TestPoolWrapper_softDeletesTheRestoredProjectWhenReadOrUpdateFail(t *testin
 	}
 	if len(api.live) != 0 {
 		t.Fatalf("a restored project is still live: %v", api.live)
+	}
+}
+
+func TestPoolWrapper_putsBackAProjectWhoseDefaultTeamCannotBeRenamed(t *testing.T) {
+	broken, good := poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb")
+	api := newPoolFakeAPI(broken, good)
+	api.brokenTeam = map[uuid.UUID]bool{broken.ID: true}
+	wrapper := poolTestWrapper(api)
+	wrapper.bring = func(_ context.Context, req resource.CreateRequest, _ uuid.UUID) (tfsdk.State, diag.Diagnostics) {
+		return tfsdk.State{Schema: req.Plan.Schema, Raw: poolFreshState(t, "Git", "Agile")}, nil
+	}
+
+	plan := poolTestPlan(t, map[string]string{"name": "test-acc-new0123456"})
+	resp := poolTestCreateResponse(plan)
+	wrapper.Create(context.Background(), resource.CreateRequest{Plan: plan}, resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("diagnostics: %v", resp.Diagnostics)
+	}
+	if len(api.softDeleted) != 1 || api.softDeleted[0] != broken.ID {
+		t.Fatalf("soft deletes = %v, want the project with the broken team put back", api.softDeleted)
+	}
+	if _, live := api.live[good.ID]; !live {
+		t.Fatal("the project with a working team must be the one served")
 	}
 }
 

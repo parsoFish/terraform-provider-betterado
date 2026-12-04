@@ -2,6 +2,7 @@ package testutils
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 
@@ -148,6 +149,7 @@ func (r *poolProjectResource) Create(ctx context.Context, req resource.CreateReq
 
 	api := r.newAPI(r.client)
 	exclude := map[uuid.UUID]struct{}{}
+	lastMismatch := ""
 	for attempt := 0; attempt < poolMaxServeAttempts; attempt++ {
 		id, state, mismatch, ok := r.poolServeOnce(ctx, api, req, resp, name, exclude)
 		if !ok {
@@ -157,16 +159,18 @@ func (r *poolProjectResource) Create(ctx context.Context, req resource.CreateReq
 			resp.State = state
 			return
 		}
-		// The restored project is not what a fresh one would be (an older fixture
-		// made from another template): put it back and try another.
+		// The restored project is not what a fresh one would be (a fixture made from
+		// another template, or one whose default team cannot be renamed): put it
+		// back and try another.
 		exclude[id] = struct{}{}
+		lastMismatch = mismatch
 		log.Printf("[pool] %s rejected: %s", id, mismatch)
 		if err := r.poolReleaseFresh(api, id); err != nil {
 			resp.Diagnostics.AddError("project pool", err.Error())
 			return
 		}
 	}
-	r.poolFallThrough(ctx, req, resp, fmt.Sprintf("no restored project had %s and %s", poolDefaultVersionControl, poolDefaultWorkItemTemplate))
+	r.poolFallThrough(ctx, req, resp, fmt.Sprintf("no restored project could be used in %d attempts (last: %s)", poolMaxServeAttempts, lastMismatch))
 }
 
 // poolFallThrough runs the real Create and adds a warning that the pool could not
@@ -208,6 +212,9 @@ func (r *poolProjectResource) poolServeOnce(ctx context.Context, api poolAPI, re
 		return fail("project pool", fmt.Sprintf("reading the restored project %s: %v", picked.ID, err))
 	}
 	if err := poolRenameDefaultTeam(ctx, api, picked, info, r.opts); err != nil {
+		if errors.Is(err, errPoolTeamUnusable) {
+			return picked.ID, tfsdk.State{}, err.Error(), true
+		}
 		return fail("project pool", err.Error())
 	}
 

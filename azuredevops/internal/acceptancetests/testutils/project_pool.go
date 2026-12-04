@@ -52,9 +52,9 @@ const (
 	poolDefaultTeamSuffix  = " Team"
 	poolWellFormedState    = "wellFormed"
 	poolMaxRestoreAttempts = 6
-	poolMaxServeAttempts   = 3
+	poolMaxServeAttempts   = 8
 	poolRestoreWait        = 90 * time.Second
-	poolTeamRenameWait     = 60 * time.Second
+	poolTeamRenameWait     = 20 * time.Second
 	poolSoftDeleteWait     = 90 * time.Second
 	poolPollInterval       = 2 * time.Second
 )
@@ -146,6 +146,12 @@ func defaultPoolOptions() poolOptions {
 		Intn:         rand.IntN, //nolint:gosec // a fixture choice, not a security decision
 	}
 }
+
+// errPoolTeamUnusable says a restored project's default team could not be found or
+// renamed: some soft-deleted fixtures come back with a default team the service
+// lists but will not update ("does not exist"), and waiting does not change that. The
+// project is put back and another one is tried.
+var errPoolTeamUnusable = errors.New("the default team of the restored project cannot be renamed")
 
 // errPoolTaken says another process restored the candidate first and now holds it
 // under another name.
@@ -340,8 +346,8 @@ func poolRenameDefaultTeam(ctx context.Context, api poolAPI, project poolProject
 			}
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Errorf("project pool: the default team of %s (was %q, project reports team id %q) could not be found and renamed to %q within %s (last error: %v; teams seen: %s)",
-				project.ID, oldName, info.DefaultTeamID, want, opts.TeamWait, lastErr, poolDescribeTeams(ctx, api, project.ID))
+			return fmt.Errorf("%w: project %s (was %q, project reports team id %q) could not be renamed to %q within %s (last error: %v; teams seen: %s)",
+				errPoolTeamUnusable, project.ID, oldName, info.DefaultTeamID, want, opts.TeamWait, lastErr, poolDescribeTeams(ctx, api, project.ID))
 		}
 		if err := poolSleep(ctx, opts.PollInterval); err != nil {
 			return fmt.Errorf("project pool: %w", err)
