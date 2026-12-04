@@ -39,6 +39,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphmembers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -99,6 +100,7 @@ type AggregatedClient struct {
 	SecurityRolesClient           securityroles.Client
 	PoolMetadataClient            poolmetadata.Client
 	WitProcessFieldClient         witprocessfield.Client
+	GraphMembersClient            graphmembers.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -308,6 +310,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 
+	graphMembersClient, err := graphmembers.NewAreaClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): graphmembers.NewAreaClient failed.")
+		return nil, err
+	}
+
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
@@ -347,6 +355,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		SecurityRolesClient:           securityRolesClient,
 		PoolMetadataClient:            poolMetadataClient,
 		WitProcessFieldClient:         witProcessFieldClient,
+		GraphMembersClient:            graphMembersClient,
 		Ctx:                           ctx,
 	}
 
