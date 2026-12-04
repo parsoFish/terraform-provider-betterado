@@ -440,6 +440,16 @@ func (r *ServiceEndpointKubernetesResource) Create(ctx context.Context, req reso
 	plan.ID = types.StringValue(created.Id.String())
 	seKubernetesApplyResult(ctx, &plan, endpoint, created, serviceEndpointKubernetesModel{})
 
+	// The endpoint exists from here on, so none of what follows fails the
+	// apply: it is reported as a warning.
+	opState, opMessage, opErr := seKubernetesAwaitOperation(ctx, r.client.ServiceEndpointClient, *created.Id, plan.ProjectID.ValueString(), created.OperationStatus)
+	switch {
+	case opErr != nil:
+		resp.Diagnostics.AddWarning("Service endpoint verification not confirmed", opErr.Error())
+	case opState == seKubernetesOperationFailed:
+		resp.Diagnostics.AddWarning("Service endpoint verification failed", opMessage)
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
