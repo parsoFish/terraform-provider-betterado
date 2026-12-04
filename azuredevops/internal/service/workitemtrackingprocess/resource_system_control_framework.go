@@ -5,6 +5,7 @@ package workitemtrackingprocess
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -106,6 +108,14 @@ type systemControlResourceModel struct {
 	Visible        types.Bool   `tfsdk:"visible"`
 	ControlType    types.String `tfsdk:"control_type"`
 	ReadOnly       types.Bool   `tfsdk:"read_only"`
+	Metadata       types.String `tfsdk:"metadata"`
+	Watermark      types.String `tfsdk:"watermark"`
+	Order          types.Int64  `tfsdk:"order"`
+	Height         types.Int64  `tfsdk:"height"`
+	Inherited      types.Bool   `tfsdk:"inherited"`
+	Overridden     types.Bool   `tfsdk:"overridden"`
+	IsContribution types.Bool   `tfsdk:"is_contribution"`
+	Contribution   types.List   `tfsdk:"contribution"`
 }
 
 // ── Metadata ───────────────────────────────────────────────────────────────────
@@ -173,6 +183,67 @@ func (r *systemControlResource) Schema(_ context.Context, _ resource.SchemaReque
 				Computed:    true,
 				Description: "Whether the control is read-only.",
 			},
+			"metadata": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "Inner text of the control.",
+				PlanModifiers: []planmodifier.String{
+					systemControlUseStateForUnknownString{},
+				},
+			},
+			"watermark": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "Watermark text for the textbox.",
+				PlanModifiers: []planmodifier.String{
+					systemControlUseStateForUnknownString{},
+				},
+			},
+			"order": schema.Int64Attribute{
+				Computed:    true,
+				Description: "Order in which the control appears in its group.",
+			},
+			"height": schema.Int64Attribute{
+				Computed:    true,
+				Description: "Height of the control, for html controls.",
+			},
+			"inherited": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether this layout node has been inherited from a parent layout.",
+			},
+			"overridden": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether this layout node has been overridden by a child layout.",
+			},
+			"is_contribution": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the layout node is a contribution.",
+			},
+			"contribution": schema.ListNestedAttribute{
+				Computed:    true,
+				Description: "Contribution for the control, when it is one.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"contribution_id": schema.StringAttribute{
+							Computed:    true,
+							Description: "The id for the contribution.",
+						},
+						"height": schema.Int64Attribute{
+							Computed:    true,
+							Description: "The height for the contribution.",
+						},
+						"inputs": schema.MapAttribute{
+							Computed:    true,
+							ElementType: types.StringType,
+							Description: "Key value pairs for contribution inputs.",
+						},
+						"show_on_deleted_work_item": schema.BoolAttribute{
+							Computed:    true,
+							Description: "Whether the contribution shows on deleted work items.",
+						},
+					},
+				},
+			},
 		},
 	}
 }
@@ -207,18 +278,11 @@ func (r *systemControlResource) Create(ctx context.Context, req resource.CreateR
 
 	controlID := model.ControlID.ValueString()
 
-	control := workitemtrackingprocess.Control{
-		Visible: converter.Bool(model.Visible.ValueBool()),
-	}
-	if !model.Label.IsNull() && !model.Label.IsUnknown() {
-		control.Label = converter.String(model.Label.ValueString())
-	}
-
 	updatedControl, err := r.client.WorkItemTrackingProcessClient.UpdateSystemControl(ctx, workitemtrackingprocess.UpdateSystemControlArgs{
 		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
 		WitRefName: converter.String(model.WorkItemTypeID.ValueString()),
 		ControlId:  &controlID,
-		Control:    &control,
+		Control:    systemControlExpand(&model),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Create error", fmt.Sprintf("creating system control customization: %s", err))
@@ -229,10 +293,11 @@ func (r *systemControlResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
+	// State comes from the write's own response: a read straight after the PATCH
+	// can still return the pre-write control.
 	model.ID = types.StringValue(controlID)
-
-	if err := r.readIntoModel(ctx, &model); err != nil {
-		resp.Diagnostics.AddError("Create error (read-back)", err.Error())
+	if err := systemControlFlattenInto(&model, updatedControl); err != nil {
+		resp.Diagnostics.AddError("Create error (response)", err.Error())
 		return
 	}
 
@@ -254,7 +319,11 @@ func (r *systemControlResource) Read(ctx context.Context, req resource.ReadReque
 	}
 
 	if err := r.readIntoModel(ctx, &model); err != nil {
-		resp.State.RemoveResource(ctx)
+		if errors.Is(err, errSystemControlNotCustomised) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 
@@ -279,26 +348,23 @@ func (r *systemControlResource) Update(ctx context.Context, req resource.UpdateR
 	plan.ID = currentState.ID
 	controlID := plan.ID.ValueString()
 
-	control := workitemtrackingprocess.Control{
-		Visible: converter.Bool(plan.Visible.ValueBool()),
-	}
-	if !plan.Label.IsNull() && !plan.Label.IsUnknown() {
-		control.Label = converter.String(plan.Label.ValueString())
-	}
-
-	_, err := r.client.WorkItemTrackingProcessClient.UpdateSystemControl(ctx, workitemtrackingprocess.UpdateSystemControlArgs{
+	updatedControl, err := r.client.WorkItemTrackingProcessClient.UpdateSystemControl(ctx, workitemtrackingprocess.UpdateSystemControlArgs{
 		ProcessId:  converter.UUID(plan.ProcessID.ValueString()),
 		WitRefName: converter.String(plan.WorkItemTypeID.ValueString()),
 		ControlId:  &controlID,
-		Control:    &control,
+		Control:    systemControlExpand(&plan),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating system control: %s", err))
 		return
 	}
+	if updatedControl == nil {
+		resp.Diagnostics.AddError("Update error", "updated system control is nil")
+		return
+	}
 
-	if err := r.readIntoModel(ctx, &plan); err != nil {
-		resp.Diagnostics.AddError("Update error (read-back)", err.Error())
+	if err := systemControlFlattenInto(&plan, updatedControl); err != nil {
+		resp.Diagnostics.AddError("Update error (response)", err.Error())
 		return
 	}
 
@@ -362,6 +428,10 @@ func (r *systemControlResource) ImportState(ctx context.Context, req resource.Im
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+// errSystemControlNotCustomised means the control is absent from the work item
+// type's edited list (reverted to its default) or its process / work item type is gone.
+var errSystemControlNotCustomised = errors.New("system control is not customised")
+
 func (r *systemControlResource) readIntoModel(ctx context.Context, model *systemControlResourceModel) error {
 	controlID := model.ID.ValueString()
 	processID := converter.UUID(model.ProcessID.ValueString())
@@ -372,37 +442,21 @@ func (r *systemControlResource) readIntoModel(ctx context.Context, model *system
 		WitRefName: &witRefName,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			return fmt.Errorf("getting system controls: %w", errSystemControlNotCustomised)
+		}
 		return fmt.Errorf("getting system controls: %w", err)
 	}
 
-	var foundControl *workitemtrackingprocess.Control
 	if controls != nil {
 		for _, c := range *controls {
 			if c.Id != nil && *c.Id == controlID {
 				cc := c
-				foundControl = &cc
-				break
+				return systemControlFlattenInto(model, &cc)
 			}
 		}
 	}
 
-	if foundControl == nil {
-		// Not in the edited list — reverted to default
-		return fmt.Errorf("not found")
-	}
-
-	if foundControl.Label != nil {
-		model.Label = types.StringValue(*foundControl.Label)
-	}
-	if foundControl.Visible != nil {
-		model.Visible = types.BoolValue(*foundControl.Visible)
-	}
-	if foundControl.ControlType != nil {
-		model.ControlType = types.StringValue(*foundControl.ControlType)
-	}
-	if foundControl.ReadOnly != nil {
-		model.ReadOnly = types.BoolValue(*foundControl.ReadOnly)
-	}
-
-	return nil
+	// Not in the edited list: reverted to default.
+	return errSystemControlNotCustomised
 }
