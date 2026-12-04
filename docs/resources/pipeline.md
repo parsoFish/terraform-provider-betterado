@@ -42,7 +42,7 @@ resource "betterado_pipeline" "example" {
 
 ### Optional
 
-- `configuration_type` (String) The configuration type. One of: `yaml`, `designerJson`, `justInTime`, `designerHyphenJson`, `unknown`. Defaults to `yaml`.
+- `configuration_type` (String) The configuration type. Allowed values: `yaml`, `designerJson`, `justInTime`. Defaults to `yaml`. Changing this forces a new resource.
 - `folder` (String) The folder path of the pipeline. Defaults to `\` (root folder).
 - `repo_id` (String) The ID (GUID) of the Azure Repos Git repository that contains the YAML pipeline file. Required when `configuration_type` is `yaml`.
 - `yaml_path` (String) The path of the YAML pipeline definition file within the repository (e.g. `/azure-pipelines.yml`). Required when `configuration_type` is `yaml`.

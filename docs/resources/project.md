@@ -21,24 +21,31 @@ description: |-
 
 ### Optional
 
-- `description` (String)
-- `features` (Map of String)
-- `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
+- `abbreviation` (String) The project abbreviation.
+- `description` (String) The project description. Removing it from the configuration clears the description.
+- `timeouts` (Block, Optional) Configurable timeouts for the long-running project operations. (see [below for nested schema](#nestedblock--timeouts))
 - `version_control` (String)
-- `visibility` (String)
+- `visibility` (String) The project visibility, `private` or `public`. Defaults to `private`.
 - `work_item_template` (String)
 
 ### Read-Only
 
+- `default_team_id` (String) The id of the project's default team.
+- `default_team_image_url` (String) The URL of the default team's image.
+- `default_team_name` (String) The name of the project's default team.
 - `id` (String) The ID of this resource.
+- `last_update_time` (String) When the project was last updated, as an RFC 3339 timestamp.
 - `process_template_id` (String)
+- `revision` (Number) The project revision counter.
+- `state` (String) The lifecycle state of the project, for example `wellFormed`.
+- `web_url` (String) The URL of the project in the Azure DevOps portal.
 
 <a id="nestedblock--timeouts"></a>
 ### Nested Schema for `timeouts`
 
 Optional:
 
-- `create` (String)
-- `delete` (String)
-- `read` (String)
-- `update` (String)
+- `create` (String) How long to wait for the create operation, as a duration such as "30m" or "1h".
+- `delete` (String) How long to wait for the delete operation, as a duration such as "30m" or "1h".
+- `read` (String) How long to wait for the read operation, as a duration such as "30m" or "1h".
+- `update` (String) How long to wait for the update operation, as a duration such as "30m" or "1h".
