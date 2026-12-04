@@ -3,10 +3,12 @@ package feed
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -50,6 +52,15 @@ type feedDataSourceModel struct {
 	IsEnabled                  types.Bool   `tfsdk:"is_enabled"`
 	IsReadOnly                 types.Bool   `tfsdk:"is_read_only"`
 	PermanentDeletedDate       types.String `tfsdk:"permanent_deleted_date"`
+	ProjectName                types.String `tfsdk:"project_name"`
+	ProjectVisibility          types.String `tfsdk:"project_visibility"`
+	ScheduledPermanentDelete   types.String `tfsdk:"scheduled_permanent_delete_date"`
+	UpstreamEnabled            types.Bool   `tfsdk:"upstream_enabled"`
+	UpstreamEnabledChangedDate types.String `tfsdk:"upstream_enabled_changed_date"`
+	UpstreamSource             types.List   `tfsdk:"upstream_source"`
+	View                       types.Object `tfsdk:"view"`
+	ViewID                     types.String `tfsdk:"view_id"`
+	ViewName                   types.String `tfsdk:"view_name"`
 }
 
 // ── Metadata / Schema ─────────────────────────────────────────────────────────
@@ -69,7 +80,7 @@ func (d *feedDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 			"name": schema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
-				Description: "The name of the feed. Exactly one of name or feed_id must be set.",
+				Description: "The name of the feed. Exactly one of name or feed_id must be set. Give `<feed>@<view>` to read the feed through one of its views, which fills the view attributes.",
 				Validators: []validator.String{
 					stringNotWhiteSpace(),
 				},
@@ -134,6 +145,22 @@ func (d *feedDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Computed:    true,
 				Description: "When the feed was permanently deleted (RFC 3339); null while it exists.",
 			},
+			"project_name":                    feedDataSourceComputedString("The name of the project the feed belongs to; null for an org-scoped feed."),
+			"project_visibility":              feedDataSourceComputedString("The visibility of the project the feed belongs to; null for an org-scoped feed."),
+			"scheduled_permanent_delete_date": feedDataSourceComputedString("When the feed is scheduled to be permanently deleted (RFC 3339); null while it exists."),
+			"upstream_enabled": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the feed can fetch packages from its upstream sources.",
+			},
+			"upstream_enabled_changed_date": feedDataSourceComputedString("When `upstream_enabled` last changed (RFC 3339); null if it never did."),
+			"upstream_source": schema.ListNestedAttribute{
+				Computed:     true,
+				Description:  "The upstream sources the feed fetches packages from; empty when it has none.",
+				NestedObject: feedDataSourceUpstreamSourceNestedObject(),
+			},
+			"view":      feedDataSourceViewAttribute(),
+			"view_id":   feedDataSourceComputedString("The ID of the view the feed was addressed through; null when read by feed name or ID alone."),
+			"view_name": feedDataSourceComputedString("The name of the view the feed was addressed through; null when read by feed name or ID alone."),
 		},
 	}
 }
@@ -220,17 +247,33 @@ func (d *feedDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, feedDataSourceFlatten(state, getFeed))...)
+	model, diags := feedDataSourceFlatten(ctx, state, getFeed)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
 }
 
 // feedDataSourceFlatten builds the data source model from an API feed. The
 // input model is not modified; `config` supplies the project the practitioner
 // asked about when the response omits it.
-func feedDataSourceFlatten(config feedDataSourceModel, f *feedapi.Feed) *feedDataSourceModel {
+func feedDataSourceFlatten(ctx context.Context, config feedDataSourceModel, f *feedapi.Feed) (*feedDataSourceModel, diag.Diagnostics) {
+	var diags diag.Diagnostics
 	m := config
 	m.ID = feedUUIDValue(f.Id)
 	m.FeedID = feedUUIDValue(f.Id)
 	m.Name = feedStringValue(f.Name)
+	if feedDataSourceViewAddressed(config.Name, f) {
+		// The practitioner asked for `<feed>@<view>`; the name they gave is the
+		// value Terraform expects back.
+		m.Name = config.Name
+	}
+	m.ProjectName, m.ProjectVisibility = types.StringNull(), types.StringNull()
+	if f.Project != nil {
+		m.ProjectName = feedStringValue(f.Project.Name)
+		m.ProjectVisibility = feedStringValue(f.Project.Visibility)
+	}
 	switch {
 	case f.Project != nil && f.Project.Id != nil:
 		m.ProjectID = types.StringValue(f.Project.Id.String())
@@ -255,5 +298,25 @@ func feedDataSourceFlatten(config feedDataSourceModel, f *feedapi.Feed) *feedDat
 	m.PermanentDeletedDate = feedTimeValue(f.PermanentDeletedDate)
 	m.FullyQualifiedID = feedStringValue(f.FullyQualifiedId)
 	m.FullyQualifiedName = feedStringValue(f.FullyQualifiedName)
-	return &m
+	m.ScheduledPermanentDelete = feedTimeValue(f.ScheduledPermanentDeleteDate)
+	m.UpstreamEnabled = feedBoolValue(f.UpstreamEnabled)
+	m.UpstreamEnabledChangedDate = feedTimeValue(f.UpstreamEnabledChangedDate)
+	m.ViewID = feedUUIDValue(f.ViewId)
+	m.ViewName = feedStringValue(f.ViewName)
+
+	view, d := feedViewValue(ctx, f.View)
+	diags.Append(d...)
+	m.View = view
+
+	sources, d := feedUpstreamSourcesValue(ctx, types.ListNull(types.ObjectType{AttrTypes: feedUpstreamSourceAttrTypes}), f.UpstreamSources)
+	diags.Append(d...)
+	m.UpstreamSource = sources
+	return &m, diags
+}
+
+// feedDataSourceViewAddressed reports whether the configured name is the
+// `<feed>@<view>` form the service resolved to this feed.
+func feedDataSourceViewAddressed(name types.String, f *feedapi.Feed) bool {
+	return feedKnownString(name) && strings.Contains(name.ValueString(), "@") &&
+		f.FullyQualifiedName != nil && strings.EqualFold(*f.FullyQualifiedName, name.ValueString())
 }
