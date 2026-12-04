@@ -126,6 +126,8 @@ func TestAccBuildDefinition_Framework_complete(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "authored_by.display_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "created_date"),
 					resource.TestCheckResourceAttr(tfNode, "drafts.#", "0"),
+					// build-098: latest_build is computed; a definition that was never run has none.
+					resource.TestCheckNoResourceAttr(tfNode, "latest_build.id"),
 					checkBuildDefinitionAPI(tfNode, func(def *build.BuildDefinition) error {
 						if def.Description == nil || *def.Description != "acceptance description" {
 							return fmt.Errorf("service description = %v", def.Description)
