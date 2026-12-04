@@ -4,11 +4,9 @@ package workitemtrackingprocess
 // betterado_workitemtrackingprocess_group.
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"fmt"
-	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -155,6 +153,11 @@ type groupResourceModel struct {
 	Label          types.String `tfsdk:"label"`
 	Order          types.Int64  `tfsdk:"order"`
 	Visible        types.Bool   `tfsdk:"visible"`
+	Height         types.Int64  `tfsdk:"height"`
+	IsContribution types.Bool   `tfsdk:"is_contribution"`
+	Inherited      types.Bool   `tfsdk:"inherited"`
+	Overridden     types.Bool   `tfsdk:"overridden"`
+	Contribution   types.List   `tfsdk:"contribution"`
 	Controls       types.List   `tfsdk:"control"`
 }
 
@@ -197,33 +200,35 @@ func (r *groupResource) Metadata(_ context.Context, req resource.MetadataRequest
 // ── Schema ─────────────────────────────────────────────────────────────────────
 
 func (r *groupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	contributionSchema := schema.ListNestedAttribute{
-		Optional:    true,
-		Description: "Contribution for the control.",
-		NestedObject: schema.NestedAttributeObject{
-			Attributes: map[string]schema.Attribute{
-				"contribution_id": schema.StringAttribute{
-					Required:    true,
-					Description: "The id for the contribution.",
-				},
-				"height": schema.Int64Attribute{
-					Optional:    true,
-					Computed:    true,
-					Description: "The height for the contribution.",
-				},
-				"inputs": schema.MapAttribute{
-					Optional:    true,
-					ElementType: types.StringType,
-					Description: "A dictionary holding key value pairs for contribution inputs.",
-				},
-				"show_on_deleted_work_item": schema.BoolAttribute{
-					Optional:    true,
-					Computed:    true,
-					Default:     groupStaticBoolDefault{value: false},
-					Description: "A value indicating if the contribution should be shown on deleted work item.",
+	contributionSchema := func(description string) schema.ListNestedAttribute {
+		return schema.ListNestedAttribute{
+			Optional:    true,
+			Description: description,
+			NestedObject: schema.NestedAttributeObject{
+				Attributes: map[string]schema.Attribute{
+					"contribution_id": schema.StringAttribute{
+						Required:    true,
+						Description: "The id for the contribution.",
+					},
+					"height": schema.Int64Attribute{
+						Optional:    true,
+						Computed:    true,
+						Description: "The height for the contribution.",
+					},
+					"inputs": schema.MapAttribute{
+						Optional:    true,
+						ElementType: types.StringType,
+						Description: "A dictionary holding key value pairs for contribution inputs.",
+					},
+					"show_on_deleted_work_item": schema.BoolAttribute{
+						Optional:    true,
+						Computed:    true,
+						Default:     groupStaticBoolDefault{value: false},
+						Description: "A value indicating if the contribution should be shown on deleted work item.",
+					},
 				},
 			},
-		},
+		}
 	}
 
 	resp.Schema = schema.Schema{
@@ -285,10 +290,33 @@ func (r *groupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				Default:     groupStaticBoolDefault{value: true},
 				Description: "A value indicating if the group should be hidden or not.",
 			},
+			"height": schema.Int64Attribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The height for the contribution group. Only meaningful for a contribution group.",
+			},
+			"is_contribution": schema.BoolAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     groupStaticBoolDefault{value: false},
+				Description: "Whether the group is a contribution (an extension group).",
+			},
+			"inherited": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the group is inherited from a parent layout.",
+			},
+			"overridden": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the group is overridden by a child layout.",
+			},
+			"contribution": contributionSchema("Contribution for the group (an extension group)."),
 			"control": schema.ListNestedAttribute{
 				Optional:    true,
 				Computed:    true,
-				Description: "Controls to be created with the group. Required for HTML controls which cannot be added to existing groups.",
+				Description: "Controls to be created with the group. Required for HTML controls which cannot be added to existing groups. The group update API cannot change controls: changing this list replaces the group.",
+				PlanModifiers: []planmodifier.List{
+					groupControlsRequireReplace{},
+				},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
@@ -344,7 +372,7 @@ func (r *groupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 							Default:     groupStaticBoolDefault{value: false},
 							Description: "Whether the control is a contribution.",
 						},
-						"contribution": contributionSchema,
+						"contribution": contributionSchema("Contribution for the control."),
 					},
 				},
 			},
@@ -368,6 +396,18 @@ func (r *groupResource) Configure(_ context.Context, req resource.ConfigureReque
 
 // ── Create ─────────────────────────────────────────────────────────────────────
 
+// The service is eventually consistent after a write: Create and Update poll
+// the layout until it reflects what was written. Variables so tests can poll fast.
+var (
+	groupPollTimeout  = 10 * time.Minute
+	groupPollInterval = 1 * time.Second
+)
+
+const (
+	groupSettledReads         = 2 // consecutive matching reads after a write
+	groupSettledReadsControls = 4 // controls settle more slowly across nodes
+)
+
 func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_workitemtrackingprocess_group Create: provider client not configured")
@@ -380,56 +420,17 @@ func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	group := workitemtrackingprocess.Group{
-		Label:   converter.String(model.Label.ValueString()),
-		Visible: converter.Bool(model.Visible.ValueBool()),
+	group, diags := expandGroupWrite(ctx, model)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
-	if !model.Order.IsNull() && !model.Order.IsUnknown() {
-		order := int(model.Order.ValueInt64())
-		group.Order = &order
+	controls, diags := expandGroupControls(ctx, model.Controls)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
-
-	// Expand inline controls if provided
-	if !model.Controls.IsNull() && !model.Controls.IsUnknown() {
-		var controlModels []groupControlModel
-		resp.Diagnostics.Append(model.Controls.ElementsAs(ctx, &controlModels, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-		if len(controlModels) > 0 {
-			controls := make([]workitemtrackingprocess.Control, len(controlModels))
-			for i, cm := range controlModels {
-				c := workitemtrackingprocess.Control{
-					Id:       converter.String(cm.ID.ValueString()),
-					Visible:  converter.Bool(cm.Visible.ValueBool()),
-					ReadOnly: converter.Bool(cm.ReadOnly.ValueBool()),
-					Order:    converter.Int(i),
-				}
-				if !cm.Label.IsNull() && !cm.Label.IsUnknown() {
-					c.Label = converter.String(cm.Label.ValueString())
-				}
-				if !cm.Metadata.IsNull() && !cm.Metadata.IsUnknown() {
-					c.Metadata = converter.String(cm.Metadata.ValueString())
-				}
-				if !cm.Watermark.IsNull() && !cm.Watermark.IsUnknown() {
-					c.Watermark = converter.String(cm.Watermark.ValueString())
-				}
-				c.IsContribution = converter.Bool(cm.IsContribution.ValueBool())
-				if !cm.Contribution.IsNull() && !cm.Contribution.IsUnknown() {
-					var contribModels []groupContributionModel
-					resp.Diagnostics.Append(cm.Contribution.ElementsAs(ctx, &contribModels, false)...)
-					if resp.Diagnostics.HasError() {
-						return
-					}
-					if len(contribModels) > 0 {
-						c.Contribution = expandGroupContribution(contribModels[0])
-					}
-				}
-				controls[i] = c
-			}
-			group.Controls = &controls
-		}
-	}
+	group.Controls = controls
 
 	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
@@ -454,39 +455,70 @@ func (r *groupResource) Create(ctx context.Context, req resource.CreateRequest, 
 
 	model.ID = types.StringValue(*createdGroup.Id)
 
-	// If controls were specified, poll until they are all present (eventual consistency).
-	expectedControlCount := 0
-	if group.Controls != nil {
-		expectedControlCount = len(*group.Controls)
+	expectedControls, settled := 0, groupSettledReads
+	if controls != nil {
+		expectedControls, settled = len(*controls), groupSettledReadsControls
+	}
+	settledModel, err := r.groupReadUntilWritten(ctx, model, expectedControls, settled)
+	if err != nil {
+		resp.Diagnostics.AddError("Create error (read-back)", err.Error())
+		return
 	}
 
-	if expectedControlCount > 0 {
-		_, err := pollUntilConsistent(ctx, 10*time.Minute, 1*time.Second, 4, func() (interface{}, string, error) {
-			if err := r.readGroupIntoModel(ctx, &model); err != nil {
-				return nil, "", err
-			}
-			var currentControls []groupControlModel
-			if !model.Controls.IsNull() && !model.Controls.IsUnknown() {
-				_ = model.Controls.ElementsAs(ctx, &currentControls, false)
-			}
-			if len(currentControls) < expectedControlCount {
+	resp.Diagnostics.Append(resp.State.Set(ctx, &settledModel)...)
+}
+
+// groupReadUntilWritten reads the group until the layout reflects want (what was
+// just written) and returns the settled model. The wait is bounded by
+// groupPollTimeout and the context; a group that is not visible yet counts as
+// not settled, any other read error aborts.
+func (r *groupResource) groupReadUntilWritten(ctx context.Context, want groupResourceModel, expectedControls, settledReads int) (groupResourceModel, error) {
+	result, err := pollUntilConsistent(ctx, groupPollTimeout, groupPollInterval, settledReads, func() (interface{}, string, error) {
+		current := want
+		if err := r.readGroupIntoModel(ctx, &current); err != nil {
+			if errors.Is(err, errGroupNotFound) {
 				return nil, "inconsistent", nil
 			}
-			return model, "consistent", nil
-		})
-		if err != nil {
-			resp.Diagnostics.AddError("Create error (waiting for controls)", err.Error())
-			return
+			return nil, "", err
 		}
-	} else {
-		if err := r.readGroupIntoModel(ctx, &model); err != nil {
-			resp.Diagnostics.AddError("Create error (read-back)", err.Error())
-			return
+		if !groupReflectsWrite(want, current, expectedControls) {
+			return nil, "inconsistent", nil
 		}
+		return current, "consistent", nil
+	})
+	if err != nil {
+		return want, fmt.Errorf("waiting for group %q to reflect the write: %w", want.ID.ValueString(), err)
 	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	settled, ok := result.(groupResourceModel)
+	if !ok {
+		return want, fmt.Errorf("waiting for group %q: unexpected poll result %T", want.ID.ValueString(), result)
+	}
+	return settled, nil
 }
+
+// groupReflectsWrite reports whether got (a read of the layout) shows every
+// value that was written (want). Values the plan left unknown are not checked.
+func groupReflectsWrite(want, got groupResourceModel, expectedControls int) bool {
+	if want.Label.ValueString() != got.Label.ValueString() {
+		return false
+	}
+	if groupKnown(want.Visible) && want.Visible.ValueBool() != got.Visible.ValueBool() {
+		return false
+	}
+	if groupKnown(want.Order) && want.Order.ValueInt64() != got.Order.ValueInt64() {
+		return false
+	}
+	if groupKnown(want.IsContribution) && want.IsContribution.ValueBool() != got.IsContribution.ValueBool() {
+		return false
+	}
+	if groupKnown(want.Height) && want.Height.ValueInt64() != 0 && want.Height.ValueInt64() != got.Height.ValueInt64() {
+		return false
+	}
+	return len(got.Controls.Elements()) >= expectedControls
+}
+
+// groupKnown reports whether a plan value carries a concrete value.
+func groupKnown(v attr.Value) bool { return !v.IsNull() && !v.IsUnknown() }
 
 // ── Read ───────────────────────────────────────────────────────────────────────
 
@@ -503,7 +535,11 @@ func (r *groupResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	}
 
 	if err := r.readGroupIntoModel(ctx, &model); err != nil {
-		resp.State.RemoveResource(ctx)
+		if errors.Is(err, errGroupNotFound) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading group %q: %s", model.ID.ValueString(), err))
 		return
 	}
 
@@ -532,13 +568,10 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	pageID := plan.PageID.ValueString()
 	sectionID := plan.SectionID.ValueString()
 
-	updateGroup := &workitemtrackingprocess.Group{
-		Label:   converter.String(plan.Label.ValueString()),
-		Visible: converter.Bool(plan.Visible.ValueBool()),
-	}
-	if !plan.Order.IsNull() && !plan.Order.IsUnknown() {
-		order := int(plan.Order.ValueInt64())
-		updateGroup.Order = &order
+	updateGroup, diags := expandGroupWrite(ctx, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	// If page_id or section_id changed, we need to move the group
@@ -552,7 +585,7 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 			PageId:              &pageID,
 			SectionId:           &sectionID,
 			GroupId:             &groupID,
-			Group:               updateGroup,
+			Group:               &updateGroup,
 			RemoveFromPageId:    &oldPageID,
 			RemoveFromSectionId: &oldSectionID,
 		})
@@ -567,7 +600,7 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 			PageId:     &pageID,
 			SectionId:  &sectionID,
 			GroupId:    &groupID,
-			Group:      updateGroup,
+			Group:      &updateGroup,
 		})
 		if err != nil {
 			resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating group: %s", err))
@@ -575,12 +608,13 @@ func (r *groupResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		}
 	}
 
-	if err := r.readGroupIntoModel(ctx, &plan); err != nil {
+	settledModel, err := r.groupReadUntilWritten(ctx, plan, 0, groupSettledReads)
+	if err != nil {
 		resp.Diagnostics.AddError("Update error (read-back)", err.Error())
 		return
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &settledModel)...)
 }
 
 // ── Delete ─────────────────────────────────────────────────────────────────────
@@ -644,147 +678,4 @@ func (r *groupResource) ImportState(ctx context.Context, req resource.ImportStat
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
-func (r *groupResource) readGroupIntoModel(ctx context.Context, model *groupResourceModel) error {
-	processID := converter.UUID(model.ProcessID.ValueString())
-	witRefName := model.WorkItemTypeID.ValueString()
-	groupID := model.ID.ValueString()
-
-	workItemType, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  processID,
-		WitRefName: &witRefName,
-		Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
-	})
-	if err != nil {
-		return fmt.Errorf("getting work item type %q: %w", witRefName, err)
-	}
-
-	foundGroup := findGroupById(workItemType.Layout, groupID)
-	if foundGroup == nil {
-		return fmt.Errorf("not found")
-	}
-
-	if foundGroup.Label != nil {
-		model.Label = types.StringValue(*foundGroup.Label)
-	}
-	if foundGroup.Visible != nil {
-		model.Visible = types.BoolValue(*foundGroup.Visible)
-	}
-	if foundGroup.Order != nil {
-		model.Order = types.Int64Value(int64(*foundGroup.Order))
-	}
-
-	// Flatten controls
-	if foundGroup.Controls != nil && len(*foundGroup.Controls) > 0 {
-		groupControls := *foundGroup.Controls
-		slices.SortStableFunc(groupControls, func(a, b workitemtrackingprocess.Control) int {
-			return cmp.Compare(converter.ToInt(a.Order, math.MaxInt), converter.ToInt(b.Order, math.MaxInt))
-		})
-
-		controlObjs := make([]attr.Value, len(groupControls))
-		for i, c := range groupControls {
-			controlObj, err2 := flattenGroupControl(c)
-			if err2 != nil {
-				return fmt.Errorf("flattening control: %w", err2)
-			}
-			controlObjs[i] = controlObj
-		}
-
-		controlsList, diags := types.ListValue(groupControlObjectType, controlObjs)
-		if diags.HasError() {
-			return fmt.Errorf("building controls list: %v", diags)
-		}
-		model.Controls = controlsList
-	} else {
-		model.Controls = types.ListValueMust(groupControlObjectType, []attr.Value{})
-	}
-
-	return nil
-}
-
-func flattenGroupControl(c workitemtrackingprocess.Control) (attr.Value, error) {
-	// Flatten contribution
-	var contribList types.List
-	if c.Contribution != nil {
-		contrib := c.Contribution
-		inputsMap := types.MapValueMust(types.StringType, map[string]attr.Value{})
-		if contrib.Inputs != nil {
-			inputAttrs := map[string]attr.Value{}
-			for k, v := range *contrib.Inputs {
-				if sv, ok := v.(string); ok {
-					inputAttrs[k] = types.StringValue(sv)
-				}
-			}
-			m, d := types.MapValue(types.StringType, inputAttrs)
-			if !d.HasError() {
-				inputsMap = m
-			}
-		}
-
-		contribAttrs := map[string]attr.Value{
-			"contribution_id":           types.StringValue(converter.ToString(contrib.ContributionId, "")),
-			"height":                    types.Int64Value(int64(converter.ToInt(contrib.Height, 0))),
-			"inputs":                    inputsMap,
-			"show_on_deleted_work_item": types.BoolValue(converter.ToBool(contrib.ShowOnDeletedWorkItem, false)),
-		}
-		contribObj, diags := types.ObjectValue(groupContributionAttrTypes, contribAttrs)
-		if diags.HasError() {
-			return nil, fmt.Errorf("building contribution object")
-		}
-		contribList = types.ListValueMust(groupContributionObjectType, []attr.Value{contribObj})
-	} else {
-		contribList = types.ListValueMust(groupContributionObjectType, []attr.Value{})
-	}
-
-	controlAttrs := map[string]attr.Value{
-		"id":              types.StringValue(converter.ToString(c.Id, "")),
-		"label":           types.StringValue(converter.ToString(c.Label, "")),
-		"control_type":    types.StringValue(converter.ToString(c.ControlType, "")),
-		"visible":         types.BoolValue(converter.ToBool(c.Visible, true)),
-		"read_only":       types.BoolValue(converter.ToBool(c.ReadOnly, false)),
-		"order":           types.Int64Value(int64(converter.ToInt(c.Order, 0))),
-		"metadata":        types.StringValue(converter.ToString(c.Metadata, "")),
-		"watermark":       types.StringValue(converter.ToString(c.Watermark, "")),
-		"inherited":       types.BoolValue(converter.ToBool(c.Inherited, false)),
-		"overridden":      types.BoolValue(converter.ToBool(c.Overridden, false)),
-		"is_contribution": types.BoolValue(converter.ToBool(c.IsContribution, false)),
-		"contribution":    contribList,
-	}
-
-	obj, diags := types.ObjectValue(groupControlAttrTypes, controlAttrs)
-	if diags.HasError() {
-		return nil, fmt.Errorf("building control object")
-	}
-	return obj, nil
-}
-
-func expandGroupContribution(m groupContributionModel) *workitemtrackingprocess.WitContribution {
-	contrib := &workitemtrackingprocess.WitContribution{}
-
-	if !m.ContributionID.IsNull() && !m.ContributionID.IsUnknown() {
-		contrib.ContributionId = converter.String(m.ContributionID.ValueString())
-	}
-	if !m.Height.IsNull() && !m.Height.IsUnknown() && m.Height.ValueInt64() != 0 {
-		h := int(m.Height.ValueInt64())
-		contrib.Height = &h
-	}
-	if !m.ShowOnDeletedWorkItem.IsNull() && !m.ShowOnDeletedWorkItem.IsUnknown() {
-		contrib.ShowOnDeletedWorkItem = converter.Bool(m.ShowOnDeletedWorkItem.ValueBool())
-	}
-	if !m.Inputs.IsNull() && !m.Inputs.IsUnknown() {
-		inputMap := map[string]interface{}{}
-		for k, v := range m.Inputs.Elements() {
-			if sv, ok := v.(types.String); ok {
-				inputMap[k] = sv.ValueString()
-			}
-		}
-		if len(inputMap) > 0 {
-			contrib.Inputs = &inputMap
-		}
-	}
-
-	return contrib
 }
