@@ -445,7 +445,7 @@ func serviceBusPlan(t *testing.T, publisher, eventType string) serviceBusTopicSe
 		typedSubscriptionFields: typedPlanFields(t, publisher, eventType, map[string]string{"projectId": "p-1"}),
 		ConnectionString:        types.StringValue("Endpoint=sb://example.servicebus.windows.net/;SharedAccessKeyName=k;SharedAccessKey=abc="),
 		TopicName:               types.StringValue("build-events"),
-		BypassSerializer:        types.BoolNull(),
+		BypassSerializer:        types.BoolValue(false),
 		ResourceDetailsToSend:   types.StringNull(),
 		MessagesToSend:          types.StringNull(),
 		DetailedMessagesToSend:  types.StringNull(),
@@ -480,9 +480,10 @@ func TestUnitServicehookServiceBusTopicSend_Schema(t *testing.T) {
 		assert.True(t, s.Attributes[name].IsRequired(), "%s is required", name)
 	}
 	assert.True(t, s.Attributes["connection_string"].IsSensitive())
-	for _, name := range []string{"bypass_serializer", "resource_details_to_send", "messages_to_send", "detailed_messages_to_send", "business_justification", "publisher_inputs"} {
+	for _, name := range []string{"resource_details_to_send", "messages_to_send", "detailed_messages_to_send", "business_justification", "publisher_inputs"} {
 		assert.True(t, s.Attributes[name].IsOptional() && !s.Attributes[name].IsComputed(), "%s is optional", name)
 	}
+	assert.True(t, s.Attributes["bypass_serializer"].IsOptional() && s.Attributes["bypass_serializer"].IsComputed(), "bypass_serializer defaults to false")
 	for name, a := range s.Attributes {
 		assert.NotEmpty(t, a.GetDescription(), "attribute %q needs a description", name)
 	}
@@ -548,7 +549,7 @@ func TestUnitServicehookServiceBusTopicSend_OptionsUnsetAreNotSent(t *testing.T)
 		func(_ context.Context, args servicehooks.CreateSubscriptionArgs) (*servicehooks.Subscription, error) {
 			assert.Equal(t, map[string]string{
 				"connectionString": "Endpoint=sb://example.servicebus.windows.net/;SharedAccessKeyName=k;SharedAccessKey=abc=",
-				"topicName":        "build-events",
+				"topicName":        "build-events", "bypassSerializer": "false",
 			}, *args.Subscription.ConsumerInputs)
 			assert.Nil(t, args.Subscription.ResourceVersion)
 			// The service reports an option it holds no value for as empty, or not at all.
@@ -562,7 +563,8 @@ func TestUnitServicehookServiceBusTopicSend_OptionsUnsetAreNotSent(t *testing.T)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var got serviceBusTopicSendModel
 	require.False(t, state.Get(context.Background(), &got).HasError())
-	assert.True(t, got.BypassSerializer.IsNull(), "an unset flag the service reports as false stays null")
+	assert.False(t, got.BypassSerializer.IsNull())
+	assert.False(t, got.BypassSerializer.ValueBool(), "a flag the service reports as false is false")
 	assert.True(t, got.MessagesToSend.IsNull())
 	assert.True(t, got.ResourceDetailsToSend.IsNull())
 	assert.True(t, got.DetailedMessagesToSend.IsNull())
@@ -641,7 +643,7 @@ func TestUnitServicehookServiceBusTopicSend_Read(t *testing.T) {
 		var got serviceBusTopicSendModel
 		require.False(t, resp.State.Get(context.Background(), &got).HasError())
 		assert.Equal(t, "elsewhere", got.TopicName.ValueString())
-		assert.True(t, got.BypassSerializer.IsNull())
+		assert.False(t, got.BypassSerializer.ValueBool(), "a flag cleared outside Terraform is read as off")
 		assert.Equal(t, stored.ConnectionString.ValueString(), got.ConnectionString.ValueString())
 	})
 
@@ -680,26 +682,11 @@ func TestUnitServicehookServiceBusTopicSend_Read(t *testing.T) {
 }
 
 func TestUnitServicehookServiceBusTopicSend_ReadFlag(t *testing.T) {
-	yes, no, unset := types.BoolValue(true), types.BoolValue(false), types.BoolNull()
-	cases := []struct {
-		name     string
-		returned string
-		prior    types.Bool
-		want     types.Bool
-	}{
-		{"on stays on", "true", yes, yes},
-		{"on from nothing", "true", unset, yes},
-		{"explicit false stays false", "false", no, no},
-		{"unset stays unset when the service says false", "false", unset, unset},
-		{"cleared outside Terraform is read as off", "false", yes, no},
-		{"missing and unset", "", unset, unset},
-		{"missing and explicit false", "", no, no},
-		{"missing though it was on", "", yes, unset},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, readFlag(tc.returned, tc.prior))
-		})
+	for returned, want := range map[string]bool{"true": true, "false": false, "": false, "garbage": false} {
+		m := serviceBusPlan(t, "tfs", "git.push")
+		m.BypassSerializer = types.BoolUnknown()
+		m.applyService(map[string]string{"bypassSerializer": returned, "topicName": "t"}, &servicehooks.Subscription{})
+		assert.Equal(t, types.BoolValue(want), m.BypassSerializer, "service returned %q", returned)
 	}
 }
 

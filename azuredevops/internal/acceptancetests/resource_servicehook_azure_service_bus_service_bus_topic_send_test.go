@@ -132,7 +132,7 @@ resource %[1]q "test" {
 			{
 				Config: unset,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckNoResourceAttr(node, "bypass_serializer"),
+					resource.TestCheckResourceAttr(node, "bypass_serializer", "false"),
 					resource.TestCheckNoResourceAttr(node, "resource_details_to_send"),
 					resource.TestCheckNoResourceAttr(node, "messages_to_send"),
 					resource.TestCheckNoResourceAttr(node, "detailed_messages_to_send"),

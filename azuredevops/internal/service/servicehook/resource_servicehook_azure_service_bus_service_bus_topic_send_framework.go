@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -92,26 +93,10 @@ func (m *serviceBusTopicSendModel) applyService(returned map[string]string, sub 
 	m.MessagesToSend = typedOptionalString(returned, "messagesToSend")
 	m.DetailedMessagesToSend = typedOptionalString(returned, "detailedMessagesToSend")
 
-	m.BypassSerializer = readFlag(returned["bypassSerializer"], m.BypassSerializer)
-}
-
-// readFlag reads a checkbox input. A flag that is off is false, so an unset flag
-// and an explicit false can read back alike: the prior null stays null and the
-// prior false stays false. A flag that was true and is no longer is read as it is.
-func readFlag(returned string, prior types.Bool) types.Bool {
-	v, err := strconv.ParseBool(returned)
-	switch {
-	case err == nil && v:
-		return types.BoolValue(true)
-	case err == nil:
-		if prior.IsNull() || prior.IsUnknown() {
-			return types.BoolNull()
-		}
-		return types.BoolValue(false)
-	case prior.IsNull() || prior.IsUnknown() || prior.ValueBool():
-		return types.BoolNull()
-	default:
-		return prior
+	// The service reports a checkbox that is off as "false", or not at all.
+	m.BypassSerializer = types.BoolValue(false)
+	if v, err := strconv.ParseBool(returned["bypassSerializer"]); err == nil {
+		m.BypassSerializer = types.BoolValue(v)
 	}
 }
 
@@ -150,8 +135,10 @@ func serviceBusTopicSendAttributes() map[string]schema.Attribute {
 		},
 		"bypass_serializer": schema.BoolAttribute{
 			Optional: true,
+			Computed: true,
+			Default:  booldefault.StaticBool(false),
 			Description: "Send messages as non-serialized strings instead of as .NET serialized strings. Set it when the receiver is a non-.NET client. " +
-				"Unset, the service sends serialized strings.",
+				"Defaults to false: the service sends serialized strings.",
 		},
 		"resource_details_to_send": schema.StringAttribute{
 			Optional:    true,
