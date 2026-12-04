@@ -179,7 +179,7 @@ func TestAccBuildDefinition_Framework_classicJobs(t *testing.T) {
 func hclBuildDefinitionClassicJobs(name string, f buildDefinitionFixture, updated bool) string {
 	jobTimeout, cancelTimeout, condition, flavour, allowScripts := 30, 5, "succeeded()", "release", "true"
 	stepName, stepEnabled, script := "Say hello", "true", "echo hello"
-	extra := "\n"
+	extra, gateVariables, gateTarget := "\n", "\n", "\n"
 	if updated {
 		jobTimeout, cancelTimeout, condition, flavour, allowScripts = 60, 10, "succeededOrFailed()", "debug", "false"
 		stepName, stepEnabled, script = "Say goodbye", "false", "echo goodbye"
@@ -188,6 +188,18 @@ func hclBuildDefinitionClassicJobs(name string, f buildDefinitionFixture, update
         type            = "Multi-Configuration"
         multipliers     = "Flavour"
         max_concurrency = 2
+      }`
+		gateVariables = `
+    variables = {
+      Matrix = { value = "a" }
+    }
+`
+		gateTarget = `
+      server_execution_options_type = "Multi-Configuration"
+
+      execution_options {
+        type        = "Multi-Configuration"
+        multipliers = "Matrix"
       }`
 	}
 	return fmt.Sprintf(`
@@ -244,13 +256,14 @@ resource "betterado_build_definition" "classic" {
     dependencies {
       scope = "Job_1"
     }
-
+%[14]s
     target {
       type = "AgentlessJob"
+%[15]s
     }
   }
 }
-`, f.ProjectID, name, f.RepoID, jobTimeout, cancelTimeout, condition, flavour, allowScripts, stepName, stepEnabled, cmdLineTaskID, script, extra)
+`, f.ProjectID, name, f.RepoID, jobTimeout, cancelTimeout, condition, flavour, allowScripts, stepName, stepEnabled, cmdLineTaskID, script, extra, gateVariables, gateTarget)
 }
 
 // TestAccBuildDefinition_Framework_classicJobsValidation checks, at plan time, the rules the
