@@ -336,13 +336,30 @@ type INotificationDiagnosticLog struct {
 	StartTime *azuredevops.Time `json:"startTime,omitempty"`
 }
 
+// ISubscriptionFilter is the polymorphic subscription filter. The service
+// discriminates on Type ("Expression", "Actor", "Role", "Artifact", "Block");
+// each variant populates its own subset of the fields below.
 type ISubscriptionFilter struct {
-	EventType *string `json:"eventType,omitempty"`
-	Type      *string `json:"type,omitempty"`
+	// Users/groups excluded from an Actor or Role based filter.
+	Exclusions *[]string `json:"exclusions,omitempty"`
+	// Users/groups included by an Actor or Role based filter.
+	Inclusions *[]string `json:"inclusions,omitempty"`
+	// Artifact of an Artifact ("follow") filter.
+	ArtifactId   *string `json:"artifactId,omitempty"`
+	ArtifactType *string `json:"artifactType,omitempty"`
+	ArtifactUri  *string `json:"artifactUri,omitempty"`
+	EventType    *string `json:"eventType,omitempty"`
+	Type         *string `json:"type,omitempty"`
+	// Expression filter criteria; present on the wire when Type is "Expression".
+	Criteria *ExpressionFilterModel `json:"criteria,omitempty"`
 }
 
 type ISubscriptionChannel struct {
 	Type *string `json:"type,omitempty"`
+	// Delivery address of the channel (e-mail address for the e-mail channels).
+	Address *string `json:"address,omitempty"`
+	// Whether Address overrides the subscriber's default address.
+	UseCustomAddress *bool `json:"useCustomAddress,omitempty"`
 }
 
 type MatcherResult struct {
