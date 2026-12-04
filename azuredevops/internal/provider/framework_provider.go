@@ -581,5 +581,9 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		repository.NewAuthorEmailPatternsDataSource,
 		repository.NewMaxPathLengthDataSource,
 		repository.NewReservedNamesDataSource,
+		testplan.NewTestConfigurationsDataSource,
+		testplan.NewTestCaseSuitesDataSource,
+		testplan.NewTestCasesDataSource,
+		testplan.NewTestSuitesRecycleBinDataSource,
 	}
 }

@@ -39,7 +39,12 @@ func TestFrameworkProvider_RegistersTestPackage08(t *testing.T) {
 	for _, name := range []string{"betterado_test_failure_type"} {
 		require.True(t, resources[name], "framework provider must register the %s resource", name)
 	}
-	for _, name := range []string{} {
+	for _, name := range []string{
+		"betterado_test_configurations",
+		"betterado_test_case_suites",
+		"betterado_test_cases",
+		"betterado_test_suites_recycle_bin",
+	} {
 		require.True(t, dataSources[name], "framework provider must register the %s data source", name)
 	}
 }
