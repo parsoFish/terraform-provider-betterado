@@ -1,3 +1,5 @@
+//go:build all || data_identity_group_members || data_identity_member_of || data_identity_scope_identities
+
 package acceptancetests
 
 import (
