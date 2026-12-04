@@ -148,6 +148,27 @@ func TestServiceEndpointsDataSource_ValidatorsRejectBadInput(t *testing.T) {
 	assert.True(t, runSet("auth_schemes", ""))
 }
 
+func TestServiceEndpointsDataSource_TypeAndOwnerConflict(t *testing.T) {
+	ds := NewServiceEndpointsDataSource()
+	withValidators, ok := ds.(datasource.DataSourceWithConfigValidators)
+	require.True(t, ok)
+
+	validate := func(strs map[string]string) bool {
+		cfg := serviceEndpointsTestConfig(t, ds, strs, nil, nil)
+		failed := false
+		for _, v := range withValidators.ConfigValidators(context.Background()) {
+			var r datasource.ValidateConfigResponse
+			v.ValidateDataSource(context.Background(), datasource.ValidateConfigRequest{Config: cfg}, &r)
+			failed = failed || r.Diagnostics.HasError()
+		}
+		return failed
+	}
+	assert.False(t, validate(map[string]string{"project_id": "p", "type": "generic"}))
+	assert.False(t, validate(map[string]string{"project_id": "p", "owner": "library"}))
+	assert.True(t, validate(map[string]string{"project_id": "p", "type": "generic", "owner": "library"}),
+		"the service refuses a request that sets both")
+}
+
 func TestServiceEndpointsDataSource_ReadNoFilters(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpoints(gomock.Any(), serviceendpoint.GetServiceEndpointsArgs{
@@ -191,8 +212,7 @@ func TestServiceEndpointsDataSource_ReadPassesEveryFilter(t *testing.T) {
 			assert.Equal(t, "p", *args.Project)
 			require.NotNil(t, args.Type)
 			assert.Equal(t, "generic", *args.Type)
-			require.NotNil(t, args.Owner)
-			assert.Equal(t, "library", *args.Owner)
+			assert.Nil(t, args.Owner)
 			require.NotNil(t, args.AuthSchemes)
 			assert.Equal(t, []string{"Token", "UsernamePassword"}, *args.AuthSchemes, "sorted, so the request is stable")
 			require.NotNil(t, args.EndpointIds)
@@ -207,7 +227,7 @@ func TestServiceEndpointsDataSource_ReadPassesEveryFilter(t *testing.T) {
 
 	ds := serviceEndpointsTestDS(agg)
 	cfg := serviceEndpointsTestConfig(t, ds,
-		map[string]string{"project_id": "p", "type": "generic", "owner": "library", "action_filter": "use"},
+		map[string]string{"project_id": "p", "type": "generic", "action_filter": "use"},
 		map[string][]string{
 			"auth_schemes": {"UsernamePassword", "Token"},
 			"endpoint_ids": {serviceEndpointsTestIDB.String(), serviceEndpointsTestIDA.String()},

@@ -7,11 +7,13 @@ import (
 	"sort"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
@@ -22,6 +24,8 @@ import (
 var (
 	_ datasource.DataSource              = (*ServiceEndpointsDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*ServiceEndpointsDataSource)(nil)
+
+	_ datasource.DataSourceWithConfigValidators = (*ServiceEndpointsDataSource)(nil)
 )
 
 var serviceEndpointsUUIDRegexp = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -93,13 +97,14 @@ func (d *ServiceEndpointsDataSource) Schema(_ context.Context, _ datasource.Sche
 			},
 			"type": schema.StringAttribute{
 				Optional:    true,
-				Description: "Only list service endpoints of this type, for example `generic` or `azurerm`.",
+				Description: "Only list service endpoints of this type, for example `generic` or `azurerm`. Cannot be combined with `owner`.",
 				Validators:  nonEmpty,
 			},
 			"owner": schema.StringAttribute{
-				Optional:    true,
-				Description: "Only list service endpoints with this owner, for example `library` or `agentcloud`.",
-				Validators:  nonEmpty,
+				Optional: true,
+				Description: "Only list service endpoints with this owner, for example `library` or `agentcloud`. " +
+					"Cannot be combined with `type`: the service refuses that request.",
+				Validators: nonEmpty,
 			},
 			"auth_schemes": schema.SetAttribute{
 				Optional:    true,
@@ -148,6 +153,15 @@ func (d *ServiceEndpointsDataSource) Schema(_ context.Context, _ datasource.Sche
 				},
 			},
 		},
+	}
+}
+
+// ConfigValidators rejects what the service rejects: a list request that sets
+// both type and owner is refused with "The calling identity does not have
+// access to this API. Only certain 1P service identities have access".
+func (d *ServiceEndpointsDataSource) ConfigValidators(_ context.Context) []datasource.ConfigValidator {
+	return []datasource.ConfigValidator{
+		datasourcevalidator.Conflicting(path.MatchRoot("type"), path.MatchRoot("owner")),
 	}
 }
 

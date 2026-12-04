@@ -58,6 +58,7 @@ func TestAccServiceEndpoints_dataSource(t *testing.T) {
 
 					// filters that match
 					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.by_owner", "endpoints.#", "2"),
+					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.by_type", "endpoints.#", "2"),
 					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.by_scheme", "endpoints.#", "2"),
 					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.by_action", "endpoints.#", "2"),
 					resource.TestCheckResourceAttr("data.betterado_serviceendpoints.with_failed", "endpoints.#", "2"),
@@ -90,9 +91,14 @@ func TestAccServiceEndpoints_dataSource(t *testing.T) {
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config:      hclServiceEndpointsListBadFilter(),
+				Config:      hclServiceEndpointsListBadFilter(`action_filter = "admin"`),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`(?s)action_filter.*must be one of`),
+			},
+			{
+				Config:      hclServiceEndpointsListBadFilter("type = \"generic\"\n  owner = \"library\""),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)type.*owner|owner.*type`),
 			},
 		},
 	})
@@ -158,7 +164,6 @@ data "betterado_serviceendpoints" "one" {
 
 data "betterado_serviceendpoints" "by_owner" {
   project_id   = data.betterado_project.test.id
-  type         = "generic"
   owner        = "library"
   endpoint_ids = [betterado_serviceendpoint_generic.a.id, betterado_serviceendpoint_generic.b.id]
 }
@@ -181,6 +186,12 @@ data "betterado_serviceendpoints" "with_failed" {
   endpoint_ids   = [betterado_serviceendpoint_generic.a.id, betterado_serviceendpoint_generic.b.id]
 }
 
+data "betterado_serviceendpoints" "by_type" {
+  project_id   = data.betterado_project.test.id
+  type         = "generic"
+  endpoint_ids = [betterado_serviceendpoint_generic.a.id, betterado_serviceendpoint_generic.b.id]
+}
+
 data "betterado_serviceendpoints" "other_type" {
   project_id   = data.betterado_project.test.id
   type         = "azurerm"
@@ -201,15 +212,15 @@ data "betterado_serviceendpoints" "other_owner" {
 `, nameA, nameB, descA, descB, SharedFixtureProjectName)
 }
 
-func hclServiceEndpointsListBadFilter() string {
+func hclServiceEndpointsListBadFilter(filter string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "test" {
   name = %[1]q
 }
 
 data "betterado_serviceendpoints" "bad" {
-  project_id    = data.betterado_project.test.id
-  action_filter = "admin"
+  project_id = data.betterado_project.test.id
+  %[2]s
 }
-`, SharedFixtureProjectName)
+`, SharedFixtureProjectName, filter)
 }
