@@ -13,4 +13,7 @@ resource "betterado_repository_policy_max_path_length" "example" {
   blocking        = true
   repository_ids  = [data.betterado_git_repository.example.id]
   max_path_length = 260
+
+  # Optional: require the Manage Enterprise Policies permission to edit the policy.
+  is_enterprise_managed = false
 }

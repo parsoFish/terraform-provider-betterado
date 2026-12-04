@@ -1,8 +1,11 @@
+//go:build (all || resource_project_tags) && !exclude_resource_project_tags
+
 package acceptancetests
 
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -33,9 +36,10 @@ func TestAccProjectTags_basic(t *testing.T) {
 	projectID := ResolveFixtureProjectID(t)
 
 	tfNode := "betterado_project_tags.test"
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkProjectTagsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: hclProjectTagsFixture(projectID, []string{"tag1", "tag2"}),
@@ -46,6 +50,18 @@ func TestAccProjectTags_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "tags.1", "tag2"),
 					captureProjectTagsEvidence(tfNode),
 				),
+			},
+			// Idempotency: re-plan must produce no diff.
+			{
+				Config:             hclProjectTagsFixture(projectID, []string{"tag1", "tag2"}),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// Import by project id.
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
 			},
 			{
 				// Clean up: remove tags from the fixture project.
@@ -63,32 +79,49 @@ func captureProjectTagsEvidence(tfNode string) resource.TestCheckFunc {
 		if !ok {
 			return nil
 		}
-		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
+		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		if orgURL == "" {
 			return nil
 		}
-		projectID := rs.Primary.Attributes["project_id"]
-		apiURL := fmt.Sprintf("%s/_apis/projects/%s/properties?api-version=7.1", orgURL, projectID)
-		attrs := map[string]string{
-			"project_id": projectID,
-			"tags_count": rs.Primary.Attributes["tags.#"],
+		projectID, err := uuid.Parse(rs.Primary.Attributes["project_id"])
+		if err != nil {
+			return nil
 		}
-		_ = testutils.CaptureLiveEvidence("project-tags", apiURL, attrs)
+		clients, err := buildTestClient()
+		if err != nil {
+			return nil
+		}
+		props, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
+			ProjectId: &projectID,
+			Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
+		})
+		if err != nil || props == nil {
+			return nil
+		}
+		apiURL := fmt.Sprintf("%s/_apis/projects/%s/properties?keys=Microsoft.TeamFoundation.Project.Tag.*&api-version=7.1-preview.1", orgURL, projectID)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-betterado_project_tags", apiURL, props)
 		return nil
 	}
 }
 
+// TestAccProjectTags_update runs on the fixture project, like every project tags
+// test: a project of its own would count against the organisation's project cap.
+// The tests share the fixture's tag set, so they run serially.
 func TestAccProjectTags_update(t *testing.T) {
-	name := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 
 	tfNode := "betterado_project_tags.test"
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkProjectTagsDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectTagsBasic(name),
+				Config: hclProjectTagsBasic(projectID),
 				Check: resource.ComposeTestCheckFunc(
 					CheckProjectTagsExist(),
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
@@ -96,8 +129,14 @@ func TestAccProjectTags_update(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "tags.1", "tag2"),
 				),
 			},
+			// Idempotency: re-plan must produce no diff.
 			{
-				Config: hclProjectTagsUpdate(name),
+				Config:             hclProjectTagsBasic(projectID),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclProjectTagsUpdate(projectID),
 				Check: resource.ComposeTestCheckFunc(
 					CheckProjectTagsExist(),
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
@@ -105,28 +144,38 @@ func TestAccProjectTags_update(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "tags.1", "tag3"),
 				),
 			},
+			// Import by project id.
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
 		},
 	})
 }
 
 func TestAccProjectTags_requiresImportError(t *testing.T) {
-	name := testutils.GenerateResourceName()
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
 
 	tfNode := "betterado_project_tags.test"
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkProjectTagsDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclProjectTagsBasic(name),
+				Config: hclProjectTagsBasic(projectID),
 				Check: resource.ComposeTestCheckFunc(
 					CheckProjectTagsExist(),
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
 				),
 			},
 			{
-				Config: hclProjectTagsImport(name),
+				Config: hclProjectTagsImport(projectID),
 				Check: resource.ComposeTestCheckFunc(
 					CheckProjectTagsExist(),
 					resource.TestCheckResourceAttr(tfNode, "tags.#", "2"),
@@ -153,19 +202,24 @@ func checkProjectTagsDestroyed(s *terraform.State) error {
 			return err
 		}
 
-		tags, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
-			ProjectId: &projectID,
-			Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
+		err = testutils.EventuallyGone(func() error {
+			tags, err := clients.CoreClient.GetProjectProperties(clients.Ctx, core.GetProjectPropertiesArgs{
+				ProjectId: &projectID,
+				Keys:      &[]string{"Microsoft.TeamFoundation.Project.Tag.*"},
+			})
+			if err != nil {
+				if utils.ResponseWasNotFound(err) {
+					return nil
+				}
+				return fmt.Errorf("Get project Tags (Project ID: %s). Error: %+v", id, err)
+			}
+			if tags != nil && len(*tags) != 0 {
+				return fmt.Errorf("Project Tags (Project ID: %s) should not exist", id)
+			}
+			return nil
 		})
 		if err != nil {
-			if utils.ResponseWasNotFound(err) {
-				return nil
-			}
-			return fmt.Errorf("Get project Tags (Project ID: %s). Error: %+v", id, err)
-		}
-
-		if tags != nil && len(*tags) != 0 {
-			return fmt.Errorf("Project Tags (Project ID: %s) should not exist", id)
+			return err
 		}
 	}
 	return nil
@@ -199,36 +253,16 @@ func CheckProjectTagsExist() resource.TestCheckFunc {
 	}
 }
 
-func hclProjectTagsTemplate(name string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%[1]s"
-}`, name)
+func hclProjectTagsBasic(projectID string) string {
+	return hclProjectTagsFixture(projectID, []string{"tag1", "tag2"})
 }
 
-func hclProjectTagsBasic(name string) string {
-	return fmt.Sprintf(`
-%s
-
-resource "betterado_project_tags" "test" {
-  project_id = betterado_project.test.id
-  tags       = ["tag1", "tag2"]
-}
-`, hclProjectTagsTemplate(name))
+func hclProjectTagsUpdate(projectID string) string {
+	return hclProjectTagsFixture(projectID, []string{"tag1", "tag3"})
 }
 
-func hclProjectTagsUpdate(name string) string {
-	return fmt.Sprintf(`
-%s
-
-resource "betterado_project_tags" "test" {
-  project_id = betterado_project.test.id
-  tags       = ["tag1", "tag3"]
-}
-`, hclProjectTagsTemplate(name))
-}
-
-func hclProjectTagsImport(name string) string {
+// hclProjectTagsImport adds a second resource over the same project's tags.
+func hclProjectTagsImport(projectID string) string {
 	return fmt.Sprintf(`
 %s
 
@@ -236,7 +270,7 @@ resource "betterado_project_tags" "import" {
   project_id = betterado_project_tags.test.project_id
   tags       = betterado_project_tags.test.tags
 }
-`, hclProjectTagsBasic(name))
+`, hclProjectTagsBasic(projectID))
 }
 
 // hclProjectTagsFixture sets tags on the betterado-standing-demo fixture project

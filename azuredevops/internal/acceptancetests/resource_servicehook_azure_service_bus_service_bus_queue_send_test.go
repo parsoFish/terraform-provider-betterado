@@ -45,10 +45,10 @@ resource "betterado_servicehook_azure_service_bus_service_bus_queue_send" "test"
 func TestAccServicehookAzureServiceBusServiceBusQueueSend_basic(t *testing.T) {
 	projectID := SharedFixtureProjectID(t)
 	name := testutils.GenerateResourceName()
-	connection := serviceBusTestConnection(name)
+	connection := servicehookConsumerActionServiceBusConnection(name)
 	node := azureServiceBusQueueSendType + ".test"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: azureServiceBusQueueSendType,
 		node:         node,
 		consumer:     "azureServiceBus",

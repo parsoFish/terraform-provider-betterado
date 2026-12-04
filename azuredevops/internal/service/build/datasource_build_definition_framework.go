@@ -15,17 +15,18 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
@@ -62,6 +63,41 @@ type buildDefinitionDataSourceModel struct {
 	JobAuthorizationScope types.String `tfsdk:"job_authorization_scope"`
 	QueueStatus           types.String `tfsdk:"queue_status"`
 	Schedules             types.List   `tfsdk:"schedules"`
+	GatedCheckInTrigger   types.List   `tfsdk:"gated_check_in_trigger"`
+	Jobs                  types.List   `tfsdk:"jobs"`
+
+	DefinitionID           types.Int64  `tfsdk:"definition_id"`
+	AgentPoolID            types.Int64  `tfsdk:"agent_pool_id"`
+	AgentPoolIsHosted      types.Bool   `tfsdk:"agent_pool_is_hosted"`
+	AuthoredBy             types.Object `tfsdk:"authored_by"`
+	BadgeEnabled           types.Bool   `tfsdk:"badge_enabled"`
+	BuildCompletionTrigger types.List   `tfsdk:"build_completion_trigger"`
+	BuildNumberFormat      types.String `tfsdk:"build_number_format"`
+	Comment                types.String `tfsdk:"comment"`
+	CreatedDate            types.String `tfsdk:"created_date"`
+	Demands                types.List   `tfsdk:"demands"`
+	Description            types.String `tfsdk:"description"`
+	DraftOf                types.Object `tfsdk:"draft_of"`
+	Drafts                 types.List   `tfsdk:"drafts"`
+	DropLocation           types.String `tfsdk:"drop_location"`
+	JobCancelTimeoutMins   types.Int64  `tfsdk:"job_cancel_timeout_in_minutes"`
+	JobTimeoutMins         types.Int64  `tfsdk:"job_timeout_in_minutes"`
+
+	Option            types.List   `tfsdk:"option"`
+	ProcessParameters types.List   `tfsdk:"process_parameters"`
+	ProcessResources  types.Object `tfsdk:"process_resources"`
+	ProcessType       types.Int64  `tfsdk:"process_type"`
+
+	Properties     types.Map    `tfsdk:"properties"`
+	RetentionRule  types.List   `tfsdk:"retention_rule"`
+	Tags           types.Set    `tfsdk:"tags"`
+	VariableGroups types.Set    `tfsdk:"variable_groups"`
+	URI            types.String `tfsdk:"uri"`
+	Type           types.String `tfsdk:"type"`
+	WebURL         types.String `tfsdk:"web_url"`
+	Quality        types.String `tfsdk:"quality"`
+	QueueID        types.Int64  `tfsdk:"queue_id"`
+	YamlErrors     types.List   `tfsdk:"yaml_errors"`
 }
 
 // ── Metadata / Schema ────────────────────────────────────────────────────────
@@ -72,7 +108,7 @@ func (d *BuildDefinitionDataSource) Metadata(_ context.Context, req datasource.M
 
 func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Reads a build (pipeline) definition from an Azure DevOps project.",
+		Description: "Reads a build (pipeline) definition from an Azure DevOps project, by name or by definition ID.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -83,8 +119,10 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 				Description: "The ID of the project the build definition belongs to.",
 			},
 			"name": schema.StringAttribute{
-				Required:    true,
-				Description: "The name of the build definition to look up.",
+				Optional:    true,
+				Computed:    true,
+				Description: "The name of the build definition to look up. Set exactly one of `name` and `definition_id`.",
+				Validators:  []validator.String{stringvalidator.ExactlyOneOf(path.MatchRoot("definition_id"))},
 			},
 			"path": schema.StringAttribute{
 				Optional:    true,
@@ -132,41 +170,31 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 							Computed:    true,
 							Description: "Whether build status is reported to the repository host.",
 						},
-					},
-				},
-			},
-			"ci_trigger": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The continuous integration trigger configuration.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"use_yaml": schema.BoolAttribute{
+						"checkout_submodules": schema.BoolAttribute{
 							Computed:    true,
-							Description: "Whether the YAML-defined trigger is used.",
+							Description: "Whether submodules are checked out.",
+						},
+						"clean": schema.StringAttribute{
+							Computed:    true,
+							Description: "Whether the target folder is cleaned before getting the code (`true` or `false`); null when the service holds none.",
+						},
+						"root_folder": schema.StringAttribute{
+							Computed:    true,
+							Description: "The root folder of the repository (the server path for Team Foundation Version Control).",
+						},
+						"properties": schema.MapAttribute{
+							Computed:    true,
+							ElementType: types.StringType,
+							Description: "Further repository properties the service stores with the definition, for example `fetchDepth`, `gitLfsSupport` or `labelSources`. `connectedServiceId` and `reportBuildStatus` have their own attributes.",
 						},
 					},
 				},
 			},
-			"pull_request_trigger": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The pull request trigger configuration.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"use_yaml": schema.BoolAttribute{
-							Computed:    true,
-							Description: "Whether the YAML-defined PR trigger is used.",
-						},
-						"initial_branch": schema.StringAttribute{
-							Computed:    true,
-							Description: "The initial branch used for PR triggers.",
-						},
-						"comment_required": schema.StringAttribute{
-							Computed:    true,
-							Description: "Whether a comment is required to trigger the PR build.",
-						},
-					},
-				},
-			},
+			"ci_trigger":               bddsDsCITriggerAttribute(),
+			"pull_request_trigger":     bddsDsPRTriggerAttribute(),
+			"gated_check_in_trigger":   bddsDsGatedTriggerAttribute(),
+			"jobs":                     bddsDsJobsAttribute(),
+			"build_completion_trigger": bddsDsCompletionTriggerAttribute(),
 			"variable": schema.SetNestedAttribute{
 				Computed:    true,
 				Description: "The variables set on the build definition.",
@@ -212,53 +240,17 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 				Computed:    true,
 				Description: "The queue status of the build definition.",
 			},
-			"schedules": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The schedule triggers configured on the build definition.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"days_to_build": schema.StringAttribute{
-							Computed:    true,
-							Description: "The days on which the schedule triggers (bitmask string).",
-						},
-						"schedule_only_with_changes": schema.BoolAttribute{
-							Computed:    true,
-							Description: "Whether to only trigger the schedule when there are changes.",
-						},
-						"start_hours": schema.Int64Attribute{
-							Computed:    true,
-							Description: "The hour of day the schedule starts (0-23).",
-						},
-						"start_minutes": schema.Int64Attribute{
-							Computed:    true,
-							Description: "The minute of the hour the schedule starts (0-59).",
-						},
-						"time_zone_id": schema.StringAttribute{
-							Computed:    true,
-							Description: "The time zone identifier for the schedule.",
-						},
-						"branch_filter": schema.SetNestedAttribute{
-							Computed:    true,
-							Description: "Branch filters for the schedule.",
-							NestedObject: schema.NestedAttributeObject{
-								Attributes: map[string]schema.Attribute{
-									"include": schema.SetAttribute{
-										Computed:    true,
-										ElementType: types.StringType,
-										Description: "Branch patterns to include.",
-									},
-									"exclude": schema.SetAttribute{
-										Computed:    true,
-										ElementType: types.StringType,
-										Description: "Branch patterns to exclude.",
-									},
-								},
-							},
-						},
-					},
-				},
-			},
+			"schedules": bddsDsSchedulesAttribute(),
 		},
+	}
+	for name, a := range bddsDsFieldAttributes() {
+		resp.Schema.Attributes[name] = a
+	}
+	for name, a := range bddsDsProcessAttributes() {
+		resp.Schema.Attributes[name] = a
+	}
+	for name, a := range bddsDsReferenceAttributes() {
+		resp.Schema.Attributes[name] = a
 	}
 }
 
@@ -294,32 +286,11 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 	}
 
 	projectID := model.ProjectID.ValueString()
-	name := model.Name.ValueString()
-	path := model.Path.ValueString()
-	if path == "" {
-		path = `\`
-	}
-
-	// Look up build definitions by name (and optionally path) using the shared helper.
-	defs, apiErr := getBuildDefinitionsByNameAndProject(d.client, name, path, projectID)
-	if apiErr != nil {
-		if utils.ResponseWasNotFound(apiErr) {
-			resp.Diagnostics.AddError("Not found", fmt.Sprintf("build definition name=%q, path=%q not found in project %q", name, path, projectID))
-			return
-		}
-		resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing build definitions (name=%q, path=%q): %s", name, path, apiErr))
+	def, findDiags := d.bddsDsFindDefinition(model)
+	resp.Diagnostics.Append(findDiags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	if defs == nil || len(*defs) == 0 {
-		resp.Diagnostics.AddError("Not found", fmt.Sprintf("no build definition found with name=%q, path=%q in project %q", name, path, projectID))
-		return
-	}
-	if len(*defs) > 1 {
-		resp.Diagnostics.AddError("Ambiguous result", fmt.Sprintf("multiple build definitions with name=%q found in project %q", name, projectID))
-		return
-	}
-
-	def := &(*defs)[0]
 
 	// Populate model.
 	model.ID = types.StringValue(strconv.Itoa(*def.Id))
@@ -346,8 +317,11 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		model.AgentPoolName = types.StringValue("")
 	}
 
-	// Agent specification.
+	// Agent specification: the service echoes it for classic designer pipelines only.
 	model.AgentSpecification = types.StringValue("")
+	if spec := bdFwAgentSpecFromProcess(def.Process, types.StringNull()); !spec.IsNull() {
+		model.AgentSpecification = spec
+	}
 
 	// Job authorization scope.
 	if def.JobAuthorizationScope != nil {
@@ -366,7 +340,7 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 	// Repository.
 	repoObjType := bddsDsRepoObjectType()
 	if def.Repository != nil {
-		repoObj, rDiags := bddsDsRepoToObject(def.Repository)
+		repoObj, rDiags := bddsDsRepoToObject(def.Repository, def.Process)
 		resp.Diagnostics.Append(rDiags...)
 		if resp.Diagnostics.HasError() {
 			return
@@ -378,13 +352,41 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 		model.Repository = types.ListValueMust(repoObjType, []attr.Value{})
 	}
 
-	// CI trigger.
-	ciObjType := bddsDsCITriggerObjectType()
-	model.CITrigger = types.ListValueMust(ciObjType, []attr.Value{})
+	// Triggers.
+	var triggers []interface{}
+	if def.Triggers != nil {
+		triggers = *def.Triggers
+	}
+	trig, trigErr := bddsDsFlattenTriggers(ctx, triggers)
+	if trigErr != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("parsing the triggers of build definition %d: %s", *def.Id, trigErr))
+		return
+	}
+	model.CITrigger, model.PullRequestTrigger, model.GatedCheckInTrigger = trig.ci, trig.pr, trig.gated
+	model.BuildCompletionTrigger, model.Schedules = trig.completion, trig.schedules
 
-	// Pull request trigger.
-	prObjType := bddsDsPRTriggerObjectType()
-	model.PullRequestTrigger = types.ListValueMust(prObjType, []attr.Value{})
+	if err := bddsDsFlattenFields(ctx, def, &model); err != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("mapping build definition %d: %s", *def.Id, err))
+		return
+	}
+
+	// Designer jobs.
+	jobs, jobsErr := bddsDsFlattenJobs(ctx, def.Process)
+	if jobsErr != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("parsing the process of build definition %d: %s", *def.Id, jobsErr))
+		return
+	}
+	model.Jobs = jobs
+
+	if err := bddsDsFlattenProcess(ctx, def, len(jobs.Elements()) > 0, &model); err != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("mapping the process of build definition %d: %s", *def.Id, err))
+		return
+	}
+
+	if err := bddsDsFlattenReferences(ctx, def, &model); err != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("mapping the references of build definition %d: %s", *def.Id, err))
+		return
+	}
 
 	// Variables.
 	varObjType := bddsDsVariableObjectType()
@@ -419,10 +421,6 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 	resp.Diagnostics.Append(vsDiags...)
 	model.Variable = varSet
 
-	// Schedules — empty list.
-	schedObjType := bddsDsScheduleObjectType()
-	model.Schedules = types.ListValueMust(schedObjType, []attr.Value{})
-
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -438,20 +436,10 @@ func bddsDsRepoObjectType() types.ObjectType {
 		"github_enterprise_url": types.StringType,
 		"url":                   types.StringType,
 		"report_build_status":   types.BoolType,
-	}}
-}
-
-func bddsDsCITriggerObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: map[string]attr.Type{
-		"use_yaml": types.BoolType,
-	}}
-}
-
-func bddsDsPRTriggerObjectType() types.ObjectType {
-	return types.ObjectType{AttrTypes: map[string]attr.Type{
-		"use_yaml":         types.BoolType,
-		"initial_branch":   types.StringType,
-		"comment_required": types.StringType,
+		"checkout_submodules":   types.BoolType,
+		"clean":                 types.StringType,
+		"root_folder":           types.StringType,
+		"properties":            types.MapType{ElemType: types.StringType},
 	}}
 }
 
@@ -465,24 +453,8 @@ func bddsDsVariableObjectType() types.ObjectType {
 	}}
 }
 
-func bddsDsScheduleObjectType() types.ObjectType {
-	branchFilterObjType := types.ObjectType{AttrTypes: map[string]attr.Type{
-		"include": types.SetType{ElemType: types.StringType},
-		"exclude": types.SetType{ElemType: types.StringType},
-	}}
-	return types.ObjectType{AttrTypes: map[string]attr.Type{
-		"days_to_build":              types.StringType,
-		"schedule_only_with_changes": types.BoolType,
-		"start_hours":                types.Int64Type,
-		"start_minutes":              types.Int64Type,
-		"time_zone_id":               types.StringType,
-		"branch_filter":              types.SetType{ElemType: branchFilterObjType},
-	}}
-}
-
-// bddsDsRepoToObject converts a *build.BuildRepository to an ObjectValue.
-func bddsDsRepoToObject(repo *build.BuildRepository) (types.Object, diag.Diagnostics) {
-	ymlPath := ""
+// bddsDsRepoToObject converts a *build.BuildRepository and the definition process to an ObjectValue.
+func bddsDsRepoToObject(repo *build.BuildRepository, process interface{}) (types.Object, diag.Diagnostics) {
 	repoID := ""
 	repoType := ""
 	branchName := ""
@@ -504,7 +476,13 @@ func bddsDsRepoToObject(repo *build.BuildRepository) (types.Object, diag.Diagnos
 		url = *repo.Url
 	}
 
+	extraProps := map[string]string{}
 	if repo.Properties != nil {
+		for k, v := range *repo.Properties {
+			if k != "connectedServiceId" && k != "reportBuildStatus" {
+				extraProps[k] = v
+			}
+		}
 		if v, ok := (*repo.Properties)["reportBuildStatus"]; ok {
 			reportStatus = v != "false" && v != "False"
 		}
@@ -514,11 +492,9 @@ func bddsDsRepoToObject(repo *build.BuildRepository) (types.Object, diag.Diagnos
 		if v, ok := (*repo.Properties)["githubEnterpriseUrl"]; ok {
 			gheURL = v
 		}
-		if v, ok := (*repo.Properties)["tfvcMapping"]; ok {
-			ymlPath = v
-		}
 	}
-	_ = converter.String // import converter to satisfy compiler
+	// The YAML file is part of the process, not of the repository.
+	ymlPath := bdFwYamlFilename(process)
 
 	return types.ObjectValue(bddsDsRepoObjectType().AttrTypes, map[string]attr.Value{
 		"yml_path":              types.StringValue(ymlPath),
@@ -529,5 +505,9 @@ func bddsDsRepoToObject(repo *build.BuildRepository) (types.Object, diag.Diagnos
 		"github_enterprise_url": types.StringValue(gheURL),
 		"url":                   types.StringValue(url),
 		"report_build_status":   types.BoolValue(reportStatus),
+		"checkout_submodules":   types.BoolValue(repo.CheckoutSubmodules != nil && *repo.CheckoutSubmodules),
+		"clean":                 bdFwStringOrNull(repo.Clean),
+		"root_folder":           bdFwStringOrNull(repo.RootFolder),
+		"properties":            bdFwMapValue(extraProps),
 	})
 }

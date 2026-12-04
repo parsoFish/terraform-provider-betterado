@@ -42,6 +42,13 @@ func TestAccFeedFramework_basic(t *testing.T) {
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
+			// Import by feed ID.
+			{
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"features"},
+			},
 		},
 	})
 }
@@ -76,6 +83,14 @@ func TestAccFeedFramework_withProject(t *testing.T) {
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
+			// Import by <project id>/<feed id>.
+			{
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"features"},
+				ImportStateIdFunc:       feedFrameworkProjectImportID(tfNode),
+			},
 		},
 	})
 }
@@ -90,6 +105,10 @@ func TestAccFeedFramework_withProject(t *testing.T) {
 // back to GetFeed (by GUID) checking for 404. Either condition means destroy
 // succeeded.
 func checkFeedFrameworkDestroyed(s *terraform.State) error {
+	return testutils.EventuallyGone(func() error { return checkFeedFrameworkDestroyedOnce(s) })
+}
+
+func checkFeedFrameworkDestroyedOnce(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {
 		return fmt.Errorf("getting direct client: %v", err)
@@ -175,7 +194,7 @@ func captureFeedFrameworkEvidence(tfNode string) resource.TestCheckFunc {
 			url = fmt.Sprintf("%s/_apis/packaging/feeds/%s?api-version=7.1", orgURL, feedID)
 		}
 
-		_ = testutils.CaptureLiveEvidence("acceptance-resource", url, feedDetail)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-feed", url, feedDetail)
 		return nil
 	}
 }

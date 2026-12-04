@@ -45,14 +45,14 @@ resource "betterado_servicehook_azure_service_bus_service_bus_notification_hub_s
 func TestAccServicehookAzureServiceBusServiceBusNotificationHubSend_basic(t *testing.T) {
 	projectID := SharedFixtureProjectID(t)
 	name := testutils.GenerateResourceName()
-	connection := serviceBusTestConnection(name)
-	hub := os.Getenv(serviceBusNotificationHubEnv)
+	connection := servicehookConsumerActionServiceBusConnection(name)
+	hub := os.Getenv(servicehookServiceBusNotificationHubEnv)
 	if hub == "" {
 		hub = "hub-" + name
 	}
 	node := azureServiceBusNotificationHubSendType + ".test"
 
-	consumerActionTest{
+	servicehookConsumerActionTest{
 		resourceType: azureServiceBusNotificationHubSendType,
 		node:         node,
 		consumer:     "azureServiceBus",

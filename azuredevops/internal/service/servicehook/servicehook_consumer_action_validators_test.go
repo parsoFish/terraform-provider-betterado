@@ -15,12 +15,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// validatesString runs the validators of one attribute of a consumer action
+// consumerActionValidatesString runs the validators of one attribute of a consumer action
 // resource against a value and reports whether they accept it.
-func validatesString(t *testing.T, typeName, attribute, value string) bool {
+func consumerActionValidatesString(t *testing.T, typeName, attribute, value string) bool {
 	t.Helper()
-	r := caResources[typeName]().(*consumerActionResource)
-	attrSchema, ok := caSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
+	r := consumerActionTestResources[typeName]().(*consumerActionResource)
+	attrSchema, ok := consumerActionTestSchemaOf(t, r).Schema.Attributes[attribute].(schema.StringAttribute)
 	require.True(t, ok, "%s.%s is not a string attribute", typeName, attribute)
 	require.NotEmpty(t, attrSchema.Validators, "%s.%s has no validators", typeName, attribute)
 
@@ -101,7 +101,7 @@ func TestUnitConsumerAction_Validators(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, validatesString(t, tc.typeName, tc.attribute, tc.value))
+			assert.Equal(t, tc.want, consumerActionValidatesString(t, tc.typeName, tc.attribute, tc.value))
 		})
 	}
 }

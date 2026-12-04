@@ -2,9 +2,12 @@ package featuremanagement
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -13,13 +16,15 @@ import (
 	featuremanagementapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
 	_ resource.Resource              = (*FeatureFlagResource)(nil)
 	_ resource.ResourceWithConfigure = (*FeatureFlagResource)(nil)
+
+	_ resource.ResourceWithImportState    = (*FeatureFlagResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*FeatureFlagResource)(nil)
 )
 
 // FeatureFlagResource is the terraform-plugin-framework implementation of
@@ -35,12 +40,15 @@ func NewFeatureFlagResource() resource.Resource {
 
 // featureFlagModel is the Terraform state model for betterado_feature_flag.
 type featureFlagModel struct {
-	FeatureID  types.String `tfsdk:"feature_id"`
-	ScopeName  types.String `tfsdk:"scope_name"`
-	ScopeValue types.String `tfsdk:"scope_value"`
-	State      types.String `tfsdk:"state"`
-	Overridden types.Bool   `tfsdk:"overridden"`
-	Reason     types.String `tfsdk:"reason"`
+	ID               types.String `tfsdk:"id"`
+	FeatureID        types.String `tfsdk:"feature_id"`
+	ScopeName        types.String `tfsdk:"scope_name"`
+	ScopeValue       types.String `tfsdk:"scope_value"`
+	State            types.String `tfsdk:"state"`
+	ChangeReason     types.String `tfsdk:"change_reason"`
+	ChangeReasonCode types.String `tfsdk:"change_reason_code"`
+	Overridden       types.Bool   `tfsdk:"overridden"`
+	Reason           types.String `tfsdk:"reason"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -53,7 +61,15 @@ func (r *FeatureFlagResource) Metadata(_ context.Context, _ resource.MetadataReq
 
 func (r *FeatureFlagResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
+		MarkdownDescription: "Manages the explicit state of an Azure DevOps feature flag (Feature Management) for a project, or for the whole organization when scope_name and scope_value are omitted. Destroying the resource resets the feature to its default (\"undefined\").",
 		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The resource id: \"<feature_id>/<scope_name>/<scope_value>\" for a project feature, \"<feature_id>\" for the organization-wide state.",
+				PlanModifiers: []planmodifier.String{
+					ffUseStateForUnknownString(),
+				},
+			},
 			"feature_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The full contribution id of the feature (e.g. \"ms.vss-work.agile\").",
@@ -62,15 +78,18 @@ func (r *FeatureFlagResource) Schema(_ context.Context, _ resource.SchemaRequest
 				},
 			},
 			"scope_name": schema.StringAttribute{
-				Required:    true,
-				Description: "The setting scope name (e.g. \"project\", \"host\").",
+				Optional:    true,
+				Description: "The setting scope name. The only named scope is \"project\". Omit together with scope_value to manage the organization-wide state.",
+				Validators: []validator.String{
+					stringvalidator.OneOf(featureFlagScopeProject),
+				},
 				PlanModifiers: []planmodifier.String{
 					ffRequiresReplace(),
 				},
 			},
 			"scope_value": schema.StringAttribute{
-				Required:    true,
-				Description: "The scope value (project ID for project-scope; empty string for host-scope).",
+				Optional:    true,
+				Description: "The scope value: the project id (UUID) when scope_name is \"project\". Omit together with scope_name to manage the organization-wide state.",
 				PlanModifiers: []planmodifier.String{
 					ffRequiresReplace(),
 				},
@@ -82,6 +101,14 @@ func (r *FeatureFlagResource) Schema(_ context.Context, _ resource.SchemaRequest
 					stateOneOfValidator{},
 				},
 			},
+			"change_reason": schema.StringAttribute{
+				Optional:    true,
+				Description: "Free-text reason for the change, recorded by the service when the state is set. Not returned by the API, so it is not read back or imported.",
+			},
+			"change_reason_code": schema.StringAttribute{
+				Optional:    true,
+				Description: "Short reason code for the change, recorded by the service when the state is set. Not returned by the API, so it is not read back or imported.",
+			},
 			"overridden": schema.BoolAttribute{
 				Computed:    true,
 				Description: "Whether the feature state has been set by an override rule.",
@@ -91,13 +118,36 @@ func (r *FeatureFlagResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"reason": schema.StringAttribute{
 				Computed:    true,
-				Optional:    true,
-				Description: "Reason for the feature state.",
-				PlanModifiers: []planmodifier.String{
-					ffUseStateForUnknownString(),
-				},
+				Description: "Reason the service reports for the feature state (output only).",
 			},
 		},
+	}
+}
+
+// ValidateConfig checks the scope_name / scope_value pair at plan time.
+func (r *FeatureFlagResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var name, value types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("scope_name"), &name)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("scope_value"), &value)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(featureFlagValidateScope(name, value)...)
+}
+
+// ImportState imports by "<feature_id>" (organization scope) or
+// "<feature_id>/<scope_name>/<scope_value>".
+func (r *FeatureFlagResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	featureID, scope, err := parseFeatureFlagID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import id", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("feature_id"), featureID)...)
+	if !scope.isOrganization() {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("scope_name"), scope.Name)...)
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("scope_value"), scope.Value)...)
 	}
 }
 
@@ -132,17 +182,7 @@ func (r *FeatureFlagResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	resp.Diagnostics.Append(setFeatureFlag(ctx, r.client.FeatureManagementClient, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	readDiags := readFeatureFlag(ctx, r.client.FeatureManagementClient, &model)
-	if hasNotFoundDiag(readDiags) {
-		resp.Diagnostics.AddError("Feature flag not found after create", "GetFeatureStateForScope returned not-found immediately after create")
-		return
-	}
-	resp.Diagnostics.Append(readDiags...)
+	resp.Diagnostics.Append(applyFeatureFlag(ctx, r.client.FeatureManagementClient, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -188,17 +228,7 @@ func (r *FeatureFlagResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	resp.Diagnostics.Append(setFeatureFlag(ctx, r.client.FeatureManagementClient, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	readDiags := readFeatureFlag(ctx, r.client.FeatureManagementClient, &model)
-	if hasNotFoundDiag(readDiags) {
-		resp.Diagnostics.AddError("Feature flag not found after update", "GetFeatureStateForScope returned not-found immediately after update")
-		return
-	}
-	resp.Diagnostics.Append(readDiags...)
+	resp.Diagnostics.Append(applyFeatureFlag(ctx, r.client.FeatureManagementClient, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -223,73 +253,34 @@ func (r *FeatureFlagResource) Delete(ctx context.Context, req resource.DeleteReq
 
 // ── Internal helpers (called by CRUD + unit tests) ────────────────────────────
 
-// setFeatureFlag calls SetFeatureStateForScope for Create and Update.
-func setFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
+// applyFeatureFlag is the write path of Create and Update: it sets the planned
+// state, waits until the service serves that state consistently (reads lag a
+// write) and fills the computed attributes from that read.
+func applyFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
 	var d diag.Diagnostics
 
 	featureID := model.FeatureID.ValueString()
-	scopeName := model.ScopeName.ValueString()
-	scopeValue := model.ScopeValue.ValueString()
-	stateStr := model.State.ValueString()
+	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
+	want := featuremanagementapi.ContributedFeatureEnabledValue(model.State.ValueString())
 
-	enabledValue := featuremanagementapi.ContributedFeatureEnabledValue(stateStr)
-
-	_, err := fc.SetFeatureStateForScope(ctx, featuremanagementapi.SetFeatureStateForScopeArgs{
-		Feature: &featuremanagementapi.ContributedFeatureState{
-			FeatureId: converter.String(featureID),
-			State:     &enabledValue,
-			Scope: &featuremanagementapi.ContributedFeatureSettingScope{
-				SettingScope: converter.String(scopeName),
-				UserScoped:   converter.Bool(false),
-			},
-		},
-		FeatureId:  converter.String(featureID),
-		UserScope:  converter.String("host"),
-		ScopeName:  converter.String(scopeName),
-		ScopeValue: converter.String(scopeValue),
-	})
+	state, err := featureFlagSettledWrite(ctx, fc, featureID, scope, want, model.ChangeReason, model.ChangeReasonCode)
 	if err != nil {
-		d.AddError(
-			"Error setting feature flag",
-			fmt.Sprintf("SetFeatureStateForScope failed for feature %q scope %q/%q: %s", featureID, scopeName, scopeValue, err),
-		)
+		var writeErr featureFlagWriteError
+		if errors.As(err, &writeErr) {
+			d.AddError("Error setting feature flag", fmt.Sprintf("setting feature %q at scope %s failed: %s", featureID, scope, err))
+			return d
+		}
+		d.AddError("Feature flag state not visible after write", err.Error())
+		return d
 	}
+	featureFlagApplyRead(model, state)
 	return d
 }
 
-// readFeatureFlag calls GetFeatureStateForScope and populates the model.
-// Returns a diagnostic with summary "NotFound" when the API returns 404 or
-// the state is "undefined" (resource no longer managed).
-func readFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
-	var d diag.Diagnostics
-
-	featureID := model.FeatureID.ValueString()
-	scopeName := model.ScopeName.ValueString()
-	scopeValue := model.ScopeValue.ValueString()
-
-	state, err := fc.GetFeatureStateForScope(ctx, featuremanagementapi.GetFeatureStateForScopeArgs{
-		FeatureId:  converter.String(featureID),
-		UserScope:  converter.String("host"),
-		ScopeName:  converter.String(scopeName),
-		ScopeValue: converter.String(scopeValue),
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			d.AddError("NotFound", fmt.Sprintf("feature flag %q at scope %q/%q not found (404)", featureID, scopeName, scopeValue))
-			return d
-		}
-		d.AddError(
-			"Error reading feature flag",
-			fmt.Sprintf("GetFeatureStateForScope failed for feature %q scope %q/%q: %s", featureID, scopeName, scopeValue, err),
-		)
-		return d
-	}
-
-	if state == nil || state.State == nil || *state.State == featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined {
-		d.AddError("NotFound", fmt.Sprintf("feature flag %q at scope %q/%q is undefined (treated as deleted)", featureID, scopeName, scopeValue))
-		return d
-	}
-
+// featureFlagApplyRead copies the server-reported fields onto the model.
+func featureFlagApplyRead(model *featureFlagModel, state *featuremanagementapi.ContributedFeatureState) {
+	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
+	model.ID = types.StringValue(featureFlagID(model.FeatureID.ValueString(), scope))
 	model.State = types.StringValue(string(*state.State))
 
 	if state.Overridden != nil {
@@ -303,38 +294,53 @@ func readFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model 
 	} else {
 		model.Reason = types.StringValue("")
 	}
+}
 
+// readFeatureFlag reads the feature state at the model's scope and populates
+// the model. Returns a diagnostic with summary "NotFound" when the API returns
+// 404 or the state is "undefined" (resource no longer managed).
+func readFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
+	var d diag.Diagnostics
+
+	featureID := model.FeatureID.ValueString()
+	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
+
+	state, err := featureFlagGet(ctx, fc, featureID, scope)
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			d.AddError("NotFound", fmt.Sprintf("feature flag %q at scope %s not found (404)", featureID, scope))
+			return d
+		}
+		d.AddError(
+			"Error reading feature flag",
+			fmt.Sprintf("reading feature %q at scope %s failed: %s", featureID, scope, err),
+		)
+		return d
+	}
+
+	if state == nil || state.State == nil || *state.State == featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined {
+		d.AddError("NotFound", fmt.Sprintf("feature flag %q at scope %s is undefined (treated as deleted)", featureID, scope))
+		return d
+	}
+
+	featureFlagApplyRead(model, state)
 	return d
 }
 
-// deleteFeatureFlag sets the feature state to "undefined" (removes management).
+// deleteFeatureFlag resets the feature state to "undefined" (removes
+// management) and waits until the service serves that consistently, so a stale
+// node cannot bring the old state back after the resource is gone.
 func deleteFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
 	var d diag.Diagnostics
 
 	featureID := model.FeatureID.ValueString()
-	scopeName := model.ScopeName.ValueString()
-	scopeValue := model.ScopeValue.ValueString()
+	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
 
-	undefinedState := featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined
-
-	_, err := fc.SetFeatureStateForScope(ctx, featuremanagementapi.SetFeatureStateForScopeArgs{
-		Feature: &featuremanagementapi.ContributedFeatureState{
-			FeatureId: converter.String(featureID),
-			State:     &undefinedState,
-			Scope: &featuremanagementapi.ContributedFeatureSettingScope{
-				SettingScope: converter.String(scopeName),
-				UserScoped:   converter.Bool(false),
-			},
-		},
-		FeatureId:  converter.String(featureID),
-		UserScope:  converter.String("host"),
-		ScopeName:  converter.String(scopeName),
-		ScopeValue: converter.String(scopeValue),
-	})
+	_, err := featureFlagSettledWrite(ctx, fc, featureID, scope, featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined, types.StringNull(), types.StringNull())
 	if err != nil {
 		d.AddError(
 			"Error deleting feature flag",
-			fmt.Sprintf("SetFeatureStateForScope(undefined) failed for feature %q scope %q/%q: %s", featureID, scopeName, scopeValue, err),
+			fmt.Sprintf("resetting feature %q at scope %s to undefined failed: %s", featureID, scope, err),
 		)
 	}
 	return d
@@ -397,7 +403,10 @@ func (m ffRequiresReplaceModifier) MarkdownDescription(_ context.Context) string
 }
 
 func (m ffRequiresReplaceModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if req.StateValue.IsNull() {
+	// Creating: there is no prior value to replace. (An optional attribute that
+	// is null in state, such as an organization-scope flag, still replaces when
+	// it gains a value.)
+	if req.State.Raw.IsNull() {
 		return
 	}
 	if req.PlanValue.Equal(req.StateValue) {

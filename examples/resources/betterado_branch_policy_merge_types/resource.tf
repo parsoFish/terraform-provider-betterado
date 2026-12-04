@@ -12,6 +12,9 @@ resource "betterado_branch_policy_merge_types" "example" {
   enabled    = true
   blocking   = true
 
+  # Optional: require the Manage Enterprise Policies permission to edit the policy.
+  # is_enterprise_managed = true
+
   settings {
     allow_squash                  = true
     allow_rebase_and_fast_forward = true

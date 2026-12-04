@@ -17,14 +17,14 @@ func NewServicehookAppveyorTriggerBuildResource() resource.Resource {
 				Key:         "webHookId",
 				Description: "The Webhook ID that uniquely identifies a project in the AppVeyor database.",
 				Required:    true,
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
 			{
 				Attr:        "project_name",
 				Key:         "projectName",
 				Description: "The project name in AppVeyor.",
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }

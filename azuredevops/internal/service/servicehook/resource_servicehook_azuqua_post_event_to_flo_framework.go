@@ -16,7 +16,7 @@ func NewServicehookAzuquaPostEventToFloResource() resource.Resource {
 				Key:         "webhookId",
 				Description: "The Webhook identifier that triggers the Azuqua FLO.",
 				Required:    true,
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
 			{
 				Attr:        "client_token",
@@ -24,9 +24,9 @@ func NewServicehookAzuquaPostEventToFloResource() resource.Resource {
 				Description: "The token that identifies the client.",
 				Required:    true,
 				Sensitive:   true,
-				Validators:  nonEmptyString(),
+				Validators:  consumerActionNonEmptyString(),
 			},
-			businessJustificationInput(),
+			consumerActionBusinessJustificationInput(),
 		},
 	})
 }
