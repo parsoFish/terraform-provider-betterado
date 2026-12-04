@@ -8,6 +8,19 @@ import (
 	"time"
 )
 
+// teamMembersStableReads is how many membership reads in a row must show a
+// write before it is trusted. Membership reads are served by replicas that
+// answer a few seconds apart; three agreeing reads were still followed by a
+// stale one in the acceptance runs.
+const teamMembersStableReads = 6
+
+// defaultTeamMembersConverge is the wait the resource uses after a write.
+var defaultTeamMembersConverge = teamConvergeConfig{
+	timeout:     teamConvergeTimeout,
+	interval:    teamConvergeInterval,
+	stableReads: teamMembersStableReads,
+}
+
 // teamMembersReader returns the subject descriptors the service reports as
 // members of the team right now.
 type teamMembersReader func(ctx context.Context) ([]string, error)
