@@ -99,7 +99,7 @@ resource "betterado_git_repository" "test" {
   }
 }
 
-resource %[3]q "test" {
+resource "%[3]s" "test" {
   project_id     = %[1]q
   repository_ids = [betterado_git_repository.test.id]
   %[4]s
