@@ -166,7 +166,10 @@ func TestUnitStatusCheck_Create_BuildsStateFromTheWriteResponse(t *testing.T) {
 
 func TestUnitStatusCheck_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
 	h := newStatusCheckTestHarness(t)
-	h.mock.EXPECT().UpdatePolicyConfiguration(gomock.Any(), gomock.Any()).Return(statusCheckTestAPI(41, 2, "renamed"), nil)
+	written := statusCheckTestAPI(41, 2, "renamed")
+	// The service stamps createdDate with the time of the write, not of creation.
+	written.CreatedDate = &azuredevops.Time{Time: time.Date(2026, 12, 4, 9, 45, 0, 0, time.UTC)}
+	h.mock.EXPECT().UpdatePolicyConfiguration(gomock.Any(), gomock.Any()).Return(written, nil)
 	h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Times(0)
 
 	prior := statusCheckTestModel(t, "ci")
@@ -189,6 +192,7 @@ func TestUnitStatusCheck_Update_BuildsStateFromTheWriteResponse(t *testing.T) {
 	var got statusCheckModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
 	assert.EqualValues(t, 2, got.Revision.ValueInt64(), "revision comes from the write response")
+	assert.Equal(t, "2026-12-04T09:45:00Z", got.CreatedDate.ValueString(), "created_date follows the write response")
 	var settings []statusCheckSettingsModel
 	require.False(t, got.Settings.ElementsAs(context.Background(), &settings, false).HasError())
 	assert.Equal(t, "renamed", settings[0].Name.ValueString())
@@ -268,6 +272,7 @@ func TestUnitStatusCheck_SettingsBlockAcceptsExactlyOne(t *testing.T) {
 	one := statusCheckTestSettings(t, "a", "Exact")
 	two := types.ListValueMust(elem, append(one.Elements(), one.Elements()...))
 	none := types.ListValueMust(elem, nil)
+	absent := types.ListNull(elem)
 
 	run := func(l types.List) bool {
 		for _, v := range block.Validators {
@@ -281,6 +286,7 @@ func TestUnitStatusCheck_SettingsBlockAcceptsExactlyOne(t *testing.T) {
 	}
 	assert.True(t, run(one))
 	assert.False(t, run(none), "no settings block is rejected at validation")
+	assert.False(t, run(absent), "an absent settings block (null in the config) is rejected at validation")
 	assert.False(t, run(two), "a second settings block is rejected at validation")
 }
 

@@ -97,11 +97,11 @@ func (d *StatusCheckDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			},
 			"created_by": schema.StringAttribute{
 				Computed:    true,
-				Description: "The display name of the identity that created the policy.",
+				Description: "The display name of the identity that created the current revision of the policy.",
 			},
 			"created_date": schema.StringAttribute{
 				Computed:    true,
-				Description: "The RFC 3339 timestamp at which the policy was created.",
+				Description: "The RFC 3339 timestamp of the current revision; the service resets it on every update.",
 			},
 			"settings": schema.ListNestedAttribute{
 				Computed:    true,

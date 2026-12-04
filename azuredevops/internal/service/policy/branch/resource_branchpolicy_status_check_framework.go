@@ -93,22 +93,17 @@ func (r *StatusCheckResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"created_by": schema.StringAttribute{
 				Computed:    true,
-				Description: "The display name of the identity that created the policy.",
-				PlanModifiers: []planmodifier.String{
-					policyUseStateForUnknown(),
-				},
+				Description: "The display name of the identity that created the current revision of the policy.",
 			},
 			"created_date": schema.StringAttribute{
 				Computed:    true,
-				Description: "The RFC 3339 timestamp at which the policy was created.",
-				PlanModifiers: []planmodifier.String{
-					policyUseStateForUnknown(),
-				},
+				Description: "The RFC 3339 timestamp of the current revision; the service resets it on every update.",
 			},
 		},
 		Blocks: map[string]schema.Block{
 			"settings": schema.ListNestedBlock{
 				Validators: []validator.List{
+					listvalidator.IsRequired(),
 					listvalidator.SizeBetween(1, 1),
 				},
 				NestedObject: schema.NestedBlockObject{
