@@ -45,6 +45,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtreads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -117,6 +119,8 @@ type AggregatedClient struct {
 	ServiceHooksReleaseClient     servicehooks.Client // service hooks on the release (vsrm) host
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
+	GitExtrasClient               gitextras.Client
+	GitTemplatesClient            gittemplates.Client
 	PoolMetadataClient            poolmetadata.Client
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
@@ -360,6 +364,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	securityRolesClient := securityroles.NewClient(ctx, connection)
 
+	gitExtrasClient := gitextras.NewClient(ctx, connection)
+
+	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
@@ -412,6 +419,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ServiceHooksClient:            serviceHooksClient,
 		ServiceHooksReleaseClient:     serviceHooksReleaseClient,
 		SecurityRolesClient:           securityRolesClient,
+		GitExtrasClient:               gitExtrasClient,
+		GitTemplatesClient:            gitTemplatesClient,
 		PoolMetadataClient:            poolMetadataClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,

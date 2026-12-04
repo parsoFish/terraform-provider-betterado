@@ -37,19 +37,23 @@ resource "betterado_git_repository" "example" {
 
 ### Optional
 
-- `default_branch` (String) The ref of the default branch.
+- `default_branch` (String) The fully qualified ref of the default branch, for example `refs/heads/main`.
 - `disabled` (Boolean) Whether the repository is disabled.
-- `initialization` (Block List) How the repository is initialized. (see [below for nested schema](#nestedblock--initialization))
-- `parent_repository_id` (String) The ID of a Git repository from which a fork is to be created.
+- `initialization` (Block List) How the repository is initialized. Exactly one block is required. (see [below for nested schema](#nestedblock--initialization))
+- `parent_repository_id` (String) The ID of a Git repository from which a fork is to be created. Changing it forces a new repository. It is refreshed from the service, so an imported fork reports its parent.
 
 ### Read-Only
 
 - `id` (String) The ID of this resource.
 - `is_fork` (Boolean) True if the repository was created as a fork.
+- `is_in_maintenance` (Boolean) True if the repository is in maintenance.
+- `parent_repository` (Attributes) The repository this repository was forked from. Null when the repository is not a fork. (see [below for nested schema](#nestedatt--parent_repository))
+- `project_name` (String) The name of the project the repository belongs to.
 - `remote_url` (String) Git HTTPS clone URL.
 - `size` (Number) Size of the repository in bytes.
 - `ssh_url` (String) Git SSH clone URL.
 - `url` (String) REST API URL for the repository.
+- `valid_remote_urls` (List of String) The clone URLs the service accepts for the repository.
 - `web_url` (String) Web URL for the repository.
 
 <a id="nestedblock--initialization"></a>
@@ -61,8 +65,29 @@ Required:
 
 Optional:
 
-- `password` (String, Sensitive) The password for importing a private repository.
-- `service_connection_id` (String) The ID of a service connection for authentication when importing.
-- `source_type` (String) Type of the source repository. Only `Git` is supported.
-- `source_url` (String) The URL of the source repository.
-- `username` (String) The username for importing a private repository.
+- `delete_service_endpoint_after_import` (Boolean) Whether the service connection used by the import is deleted once the import is done. Defaults to `false` for a supplied `service_connection_id` and to `true` for the connection created from `username` and `password`.
+- `password` (String, Sensitive) The password for importing a private repository. Required with `source_url` and `source_type`. Conflicts with `service_connection_id`. This value is write-only and will not be stored in state.
+- `service_connection_id` (String) The ID of a service connection for authentication when importing. Required with `source_url` and `source_type`. Conflicts with `username` and `password`.
+- `source_overwrite` (Boolean) Sets the overwrite flag of the Git import source, which marks the request as a sync request. Only for `Import` with `source_type` `Git`. Azure DevOps Services refuses `true` when the import creates the repository.
+- `source_ref` (String) Limits a fork to a single source branch (a ref such as `refs/heads/main`). Only for `init_type` `Fork`.
+- `source_type` (String) Type of the source repository. Valid values are `Git` and `Tfvc`.
+- `source_url` (String) The URL of the source repository. Must be a valid HTTP or HTTPS URL.
+- `tfvc_import_history` (Boolean) Whether the TFVC history is imported. Only with `source_type` `Tfvc`.
+- `tfvc_import_history_duration_in_days` (Number) How many days of TFVC history are imported (1 to 180). Only with `source_type` `Tfvc`.
+- `tfvc_path` (String) The TFVC path to import, for example `$/Project/Folder`. Required with `source_type` `Tfvc`.
+- `username` (String) The username for importing a private repository. Required with `source_url` and `source_type`. Conflicts with `service_connection_id`.
+
+
+<a id="nestedatt--parent_repository"></a>
+### Nested Schema for `parent_repository`
+
+Read-Only:
+
+- `id` (String) The ID of the parent repository.
+- `is_fork` (Boolean) True if the parent repository is itself a fork.
+- `name` (String) The name of the parent repository.
+- `project_id` (String) The ID of the project that holds the parent repository.
+- `project_name` (String) The name of the project that holds the parent repository.
+- `remote_url` (String) Git HTTPS clone URL of the parent repository.
+- `ssh_url` (String) Git SSH clone URL of the parent repository.
+- `url` (String) REST API URL of the parent repository.
