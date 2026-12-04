@@ -35,6 +35,8 @@ resource "betterado_workitem" "two" {
   project_id = data.betterado_project.project.id
   type       = "Issue"
   title      = "%[2]s-two"
+  # Created second, so its ID is the higher one: the data source returns ascending IDs.
+  depends_on = [betterado_workitem.one]
 }
 
 resource "betterado_workitemquery" "saved" {
