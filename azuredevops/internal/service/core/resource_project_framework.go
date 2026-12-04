@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -12,10 +13,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -98,6 +99,17 @@ type projectModel struct {
 	VersionControl    types.String `tfsdk:"version_control"`
 	WorkItemTemplate  types.String `tfsdk:"work_item_template"`
 	ProcessTemplateID types.String `tfsdk:"process_template_id"`
+
+	Abbreviation        types.String `tfsdk:"abbreviation"`
+	State               types.String `tfsdk:"state"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	LastUpdateTime      types.String `tfsdk:"last_update_time"`
+	DefaultTeamID       types.String `tfsdk:"default_team_id"`
+	DefaultTeamName     types.String `tfsdk:"default_team_name"`
+	WebURL              types.String `tfsdk:"web_url"`
+	DefaultTeamImageURL types.String `tfsdk:"default_team_image_url"`
+
+	Timeouts types.Object `tfsdk:"timeouts"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -128,20 +140,18 @@ func (r *ProjectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				},
 			},
 			"description": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					projectStateForUnknown(),
-				},
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Description: "The project description. Removing it from the configuration clears the description.",
 			},
 			"visibility": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(string(core.ProjectVisibilityValues.Private)),
+				Description: "The project visibility, `private` or `public`. Defaults to `private`.",
 				Validators: []validator.String{
 					stringvalidator.OneOf("private", "public"),
-				},
-				PlanModifiers: []planmodifier.String{
-					projectStateForUnknown(),
 				},
 			},
 			"version_control": schema.StringAttribute{
@@ -169,6 +179,51 @@ func (r *ProjectResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					projectStateForUnknown(),
 				},
 			},
+			"abbreviation": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The project abbreviation.",
+				PlanModifiers: []planmodifier.String{
+					projectStateForUnknown(),
+				},
+			},
+			"state": schema.StringAttribute{
+				Computed:    true,
+				Description: "The lifecycle state of the project, for example `wellFormed`.",
+				PlanModifiers: []planmodifier.String{
+					projectStateForUnknown(),
+				},
+			},
+			"revision": schema.Int64Attribute{
+				Computed:    true,
+				Description: "The project revision counter.",
+			},
+			"last_update_time": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the project was last updated, as an RFC 3339 timestamp.",
+			},
+			"default_team_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The id of the project's default team.",
+				PlanModifiers: []planmodifier.String{
+					projectStateForUnknown(),
+				},
+			},
+			"default_team_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the project's default team.",
+			},
+			"web_url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The URL of the project in the Azure DevOps portal.",
+			},
+			"default_team_image_url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The URL of the default team's image.",
+			},
+		},
+		Blocks: map[string]schema.Block{
+			"timeouts": projectTimeoutsBlock(),
 		},
 	}
 }
@@ -195,6 +250,12 @@ func (r *ProjectResource) Configure(_ context.Context, req resource.ConfigureReq
 func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var model projectModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	createTimeout, d := projectTimeout(model.Timeouts, projectTimeoutCreate, defaultProjectCreateTimeout)
+	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -235,7 +296,11 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 		Visibility:   &visibility,
 		Capabilities: &capabilities,
 	}
+	if abbreviation := model.Abbreviation.ValueString(); abbreviation != "" {
+		project.Abbreviation = &abbreviation
+	}
 
+	started := time.Now()
 	operationRef, err := r.client.CoreClient.QueueCreateProject(r.client.Ctx, core.QueueCreateProjectArgs{
 		ProjectToCreate: project,
 	})
@@ -244,18 +309,21 @@ func (r *ProjectResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 
-	diags := r.waitForOperation(operationRef)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
+	if err := waitForProjectOperation(r.client, operationRef, createTimeout); err != nil {
+		resp.Diagnostics.AddError("creating project", err.Error())
 		return
 	}
 
-	created, err := getProject(r.client, "", name, defaultTimeout)
+	created, err := getProject(r.client, "", name, remainingTimeout(createTimeout, started))
 	if err != nil {
 		resp.Diagnostics.AddError("reading project after create", err.Error())
 		return
 	}
 
+	// The service reports the template by id; keep the requested values for the
+	// attributes it cannot resolve back, so none is left unknown after apply.
+	model.VersionControl = types.StringValue(versionControl)
+	model.WorkItemTemplate = types.StringValue(workItemTemplate)
 	r.flattenIntoModel(ctx, created, &model, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
@@ -270,9 +338,17 @@ func (r *ProjectResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 
+	readTimeout, d := projectTimeout(model.Timeouts, projectTimeoutRead, defaultProjectReadTimeout)
+	resp.Diagnostics.Append(d...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	readCtx, cancel := context.WithTimeout(r.client.Ctx, readTimeout)
+	defer cancel()
+
 	identifier := model.ID.ValueString()
 
-	project, err := r.client.CoreClient.GetProject(r.client.Ctx, core.GetProjectArgs{
+	project, err := r.client.CoreClient.GetProject(readCtx, core.GetProjectArgs{
 		ProjectId:           &identifier,
 		IncludeCapabilities: converter.Bool(true),
 		IncludeHistory:      converter.Bool(false),
@@ -289,9 +365,6 @@ func (r *ProjectResource) Read(ctx context.Context, req resource.ReadRequest, re
 		return
 	}
 
-	// Normalize ID to UUID (handles import by name)
-	model.ID = types.StringValue(project.Id.String())
-
 	r.flattenIntoModel(ctx, project, &model, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
@@ -303,6 +376,12 @@ func (r *ProjectResource) Update(ctx context.Context, req resource.UpdateRequest
 	var state, plan projectModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	updateTimeout, d := projectTimeout(plan.Timeouts, projectTimeoutUpdate, defaultProjectUpdateTimeout)
+	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -331,9 +410,14 @@ func (r *ProjectResource) Update(ctx context.Context, req resource.UpdateRequest
 		update.Visibility = &vis
 		needsUpdate = true
 	}
+	if !plan.Abbreviation.IsUnknown() && !plan.Abbreviation.Equal(state.Abbreviation) {
+		abbreviation := plan.Abbreviation.ValueString()
+		update.Abbreviation = &abbreviation
+		needsUpdate = true
+	}
 
 	if needsUpdate {
-		if err := updateProject(r.client, update, defaultTimeout); err != nil {
+		if err := updateProject(r.client, update, updateTimeout); err != nil {
 			resp.Diagnostics.AddError("updating project", err.Error())
 			return
 		}
@@ -366,8 +450,14 @@ func (r *ProjectResource) Delete(ctx context.Context, req resource.DeleteRequest
 		return
 	}
 
+	deleteTimeout, d := projectTimeout(model.Timeouts, projectTimeoutDelete, defaultProjectDeleteTimeout)
+	resp.Diagnostics.Append(d...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	id := model.ID.ValueString()
-	if err := deleteProject(r.client, id, defaultTimeout); err != nil {
+	if err := deleteProject(r.client, id, deleteTimeout); err != nil {
 		resp.Diagnostics.AddError("deleting project", err.Error())
 		return
 	}
@@ -393,8 +483,9 @@ func (r *ProjectResource) ImportState(ctx context.Context, req resource.ImportSt
 		return
 	}
 
-	model := projectModel{}
-	model.ID = types.StringValue(project.Id.String())
+	model := projectModel{
+		Timeouts: types.ObjectNull(projectTimeoutsAttrTypes()),
+	}
 
 	r.flattenIntoModel(ctx, project, &model, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
@@ -405,14 +496,25 @@ func (r *ProjectResource) ImportState(ctx context.Context, req resource.ImportSt
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-// defaultTimeout is used for synchronous project create/delete waits.
-var defaultTimeout = 10 * projectBusyTimeoutDuration
+// remainingTimeout is what is left of total since started, never less than a minute so
+// a follow-up read still gets a fair attempt.
+func remainingTimeout(total time.Duration, started time.Time) time.Duration {
+	if left := total - time.Since(started); left > time.Minute {
+		return left
+	}
+	return time.Minute
+}
 
 // flattenIntoModel populates a projectModel from an ADO TeamProject.
 func (r *ProjectResource) flattenIntoModel(_ context.Context, project *core.TeamProject, model *projectModel, diags *diag.Diagnostics) {
+	if project.Id != nil {
+		model.ID = types.StringValue(project.Id.String())
+	}
 	if project.Name != nil {
 		model.Name = types.StringValue(*project.Name)
 	}
+	// The service omits an empty description.
+	model.Description = types.StringValue("")
 	if project.Description != nil {
 		model.Description = types.StringValue(*project.Description)
 	}
@@ -439,33 +541,18 @@ func (r *ProjectResource) flattenIntoModel(_ context.Context, project *core.Team
 			}
 		}
 	}
-}
 
-// waitForOperation blocks until an ADO long-running operation finishes.
-func (r *ProjectResource) waitForOperation(operationRef *operations.OperationReference) diag.Diagnostics {
-	var diags diag.Diagnostics
-	for {
-		op, err := r.client.OperationsClient.GetOperation(r.client.Ctx, operations.GetOperationArgs{
-			OperationId: operationRef.Id,
-			PluginId:    operationRef.PluginId,
-		})
-		if err != nil {
-			diags.AddError("polling operation", err.Error())
-			return diags
-		}
-		switch *op.Status {
-		case operations.OperationStatusValues.Succeeded:
-			return diags
-		case operations.OperationStatusValues.Failed, operations.OperationStatusValues.Cancelled:
-			diags.AddError("operation failed", fmt.Sprintf("Operation %s: %s", *op.Status, safeStr(op.DetailedMessage)))
-			return diags
-		}
+	info, err := readProjectInfo(r.client, project)
+	if err != nil {
+		diags.AddError("reading project details", err.Error())
+		return
 	}
-}
-
-func safeStr(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
+	model.Abbreviation = info.Abbreviation
+	model.State = info.State
+	model.Revision = info.Revision
+	model.LastUpdateTime = info.LastUpdateTime
+	model.DefaultTeamID = info.DefaultTeamID
+	model.DefaultTeamName = info.DefaultTeamName
+	model.WebURL = info.WebURL
+	model.DefaultTeamImageURL = info.DefaultTeamImageURL
 }
