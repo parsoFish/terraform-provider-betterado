@@ -12,13 +12,13 @@ package build
 //
 // Deliberately deferred subtrees (NOT migrated to this framework schema):
 //   - variable_groups  — complex int-set; documented in docs/build-gap-matrix.md
-//   - build_completion_trigger — complex nested; documented in docs/build-gap-matrix.md
 //   - jobs             — large nested block (OtherGit only); documented in docs/build-gap-matrix.md
 //   - schedules        — complex nested with timezone list; documented in docs/build-gap-matrix.md
 //   - features (top-level list) — skip_first_run is promoted to a top-level bool attribute here
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -27,6 +27,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
 
@@ -63,6 +64,7 @@ type buildDefinitionRepositoryModel struct {
 	GithubEnterpriseURL types.String `tfsdk:"github_enterprise_url"`
 	URL                 types.String `tfsdk:"url"`
 	ReportBuildStatus   types.Bool   `tfsdk:"report_build_status"`
+	Name                types.String `tfsdk:"name"`
 }
 
 type buildDefinitionVariableModel struct {
@@ -126,6 +128,35 @@ type buildDefinitionModel struct {
 	Repository            types.List   `tfsdk:"repository"`
 	CITrigger             types.List   `tfsdk:"ci_trigger"`
 	PullRequestTrigger    types.List   `tfsdk:"pull_request_trigger"`
+
+	Description               types.String `tfsdk:"description"`
+	BuildNumberFormat         types.String `tfsdk:"build_number_format"`
+	BadgeEnabled              types.Bool   `tfsdk:"badge_enabled"`
+	JobTimeoutInMinutes       types.Int64  `tfsdk:"job_timeout_in_minutes"`
+	JobCancelTimeoutInMinutes types.Int64  `tfsdk:"job_cancel_timeout_in_minutes"`
+	Comment                   types.String `tfsdk:"comment"`
+	Demands                   types.List   `tfsdk:"demands"`
+	DropLocation              types.String `tfsdk:"drop_location"`
+	AgentPoolID               types.Int64  `tfsdk:"agent_pool_id"`
+	AgentPoolIsHosted         types.Bool   `tfsdk:"agent_pool_is_hosted"`
+	AuthoredBy                types.Object `tfsdk:"authored_by"`
+	CreatedDate               types.String `tfsdk:"created_date"`
+	DraftOf                   types.Object `tfsdk:"draft_of"`
+	Drafts                    types.List   `tfsdk:"drafts"`
+	BuildCompletionTrigger    types.List   `tfsdk:"build_completion_trigger"`
+	GatedCheckInTrigger       types.List   `tfsdk:"gated_check_in_trigger"`
+}
+
+type buildDefinitionCompletionTriggerModel struct {
+	DefinitionID            types.Int64 `tfsdk:"definition_id"`
+	RequiresSuccessfulBuild types.Bool  `tfsdk:"requires_successful_build"`
+	BranchFilter            types.List  `tfsdk:"branch_filter"`
+}
+
+type buildDefinitionGatedTriggerModel struct {
+	RunContinuousIntegration types.Bool `tfsdk:"run_continuous_integration"`
+	UseWorkspaceMappings     types.Bool `tfsdk:"use_workspace_mappings"`
+	PathFilter               types.List `tfsdk:"path_filter"`
 }
 
 // ── Metadata ─────────────────────────────────────────────────────────────────
@@ -328,30 +359,29 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 		DefinitionId: &defID,
 	})
 	if updateErr != nil {
-		// Handle stale revision: re-read and retry once (matches SDKv2 pattern).
-		if strings.Contains(updateErr.Error(), "400") || strings.Contains(updateErr.Error(), "revision") {
-			reDef, readErr := r.client.BuildClient.GetDefinition(r.client.Ctx, build.GetDefinitionArgs{
-				Project:      &projectID,
-				DefinitionId: &defID,
-			})
-			if readErr != nil {
-				resp.Diagnostics.AddError("Update error (re-read)", fmt.Sprintf("re-reading for stale-revision retry: %s", readErr))
-				return
-			}
-			if reDef.Revision != nil {
-				def.Revision = reDef.Revision
-			}
-			_, retryErr := r.client.BuildClient.UpdateDefinition(r.client.Ctx, build.UpdateDefinitionArgs{
-				Definition:   def,
-				Project:      &projectID,
-				DefinitionId: &defID,
-			})
-			if retryErr != nil {
-				resp.Diagnostics.AddError("Update error (retry)", fmt.Sprintf("updating build definition after revision refresh: %s", retryErr))
-				return
-			}
-		} else {
+		// A stale revision is the one error worth retrying: re-read the current revision and
+		// resubmit once. Every other error (validation, permissions) is returned untouched.
+		if !isStaleDefinitionError(updateErr) {
 			resp.Diagnostics.AddError("Update error", fmt.Sprintf("updating build definition: %s", updateErr))
+			return
+		}
+		reDef, readErr := r.client.BuildClient.GetDefinition(r.client.Ctx, build.GetDefinitionArgs{
+			Project:      &projectID,
+			DefinitionId: &defID,
+		})
+		if readErr != nil {
+			resp.Diagnostics.AddError("Update error (re-read)", fmt.Sprintf("re-reading for stale-revision retry: %s", readErr))
+			return
+		}
+		if reDef.Revision != nil {
+			def.Revision = reDef.Revision
+		}
+		if _, retryErr := r.client.BuildClient.UpdateDefinition(r.client.Ctx, build.UpdateDefinitionArgs{
+			Definition:   def,
+			Project:      &projectID,
+			DefinitionId: &defID,
+		}); retryErr != nil {
+			resp.Diagnostics.AddError("Update error (retry)", fmt.Sprintf("updating build definition after revision refresh: %s", retryErr))
 			return
 		}
 	}
@@ -397,22 +427,44 @@ func (r *BuildDefinitionResource) Delete(ctx context.Context, req resource.Delet
 // ── ImportState ───────────────────────────────────────────────────────────────
 
 // ImportState supports `terraform import betterado_build_definition.x "<project_id>/<definition_id>"`.
+// Only the identifying attributes are set here; the Read that follows populates the rest.
 func (r *BuildDefinitionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	id := req.ID
-	slashIdx := strings.Index(id, "/")
-	if slashIdx < 0 {
-		resp.Diagnostics.AddError(
-			"Invalid import ID",
-			fmt.Sprintf("Expected format '<project_id>/<definition_id>', got %q", id),
-		)
+	projectID, defIDStr, err := parseBuildDefinitionImportID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import ID", err.Error())
 		return
 	}
-	projectID := id[:slashIdx]
-	defIDStr := id[slashIdx+1:]
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), defIDStr)...)
+}
 
-	model := buildDefinitionModel{
-		ID:        types.StringValue(defIDStr),
-		ProjectID: types.StringValue(projectID),
+// parseBuildDefinitionImportID splits "<project_id>/<definition_id>" and validates both parts.
+func parseBuildDefinitionImportID(id string) (projectID, defID string, err error) {
+	parts := strings.Split(id, "/")
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		return "", "", fmt.Errorf("expected format '<project_id>/<definition_id>', got %q", id)
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	if _, convErr := strconv.Atoi(parts[1]); convErr != nil {
+		return "", "", fmt.Errorf("definition id %q in import ID %q is not a number", parts[1], id)
+	}
+	return parts[0], parts[1], nil
+}
+
+// staleDefinitionTypeKey is the TypeKey Azure DevOps returns when an update carries an
+// out-of-date definition revision.
+const staleDefinitionTypeKey = "CannotUpdateStaleDefinitionException"
+
+// isStaleDefinitionError reports whether err is the service's stale-revision rejection.
+// It matches on the structured TypeKey, never on message text or a status code: the
+// service reports this condition as HTTP 500, and genuine 400 validation errors must not retry.
+func isStaleDefinitionError(err error) bool {
+	var wrapped azuredevops.WrappedError
+	if errors.As(err, &wrapped) {
+		return wrapped.TypeKey != nil && *wrapped.TypeKey == staleDefinitionTypeKey
+	}
+	var wrappedPtr *azuredevops.WrappedError
+	if errors.As(err, &wrappedPtr) && wrappedPtr != nil {
+		return wrappedPtr.TypeKey != nil && *wrappedPtr.TypeKey == staleDefinitionTypeKey
+	}
+	return false
 }

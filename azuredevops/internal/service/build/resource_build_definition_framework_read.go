@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -17,7 +17,35 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-// ── Private helpers ──────────────────────────────────────────────────────────
+var (
+	bdFwRepoObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
+		"yml_path":              types.StringType,
+		"repo_id":               types.StringType,
+		"repo_type":             types.StringType,
+		"branch_name":           types.StringType,
+		"service_connection_id": types.StringType,
+		"github_enterprise_url": types.StringType,
+		"url":                   types.StringType,
+		"report_build_status":   types.BoolType,
+		"name":                  types.StringType,
+	}}
+	bdFwVarObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
+		"name":           types.StringType,
+		"value":          types.StringType,
+		"secret_value":   types.StringType,
+		"is_secret":      types.BoolType,
+		"allow_override": types.BoolType,
+	}}
+	bdFwAuthoredByObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
+		"id":           types.StringType,
+		"display_name": types.StringType,
+		"unique_name":  types.StringType,
+	}}
+	bdFwDefRefObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
+		"id":   types.Int64Type,
+		"name": types.StringType,
+	}}
+)
 
 // readIntoModel fetches the build definition from ADO and populates model fields.
 // removeResource is called when the resource no longer exists (404).
@@ -43,481 +71,355 @@ func (r *BuildDefinitionResource) readIntoModel(
 		}
 		return fmt.Errorf("reading build definition (id: %s): %w", defIDStr, apiErr)
 	}
+	return flattenBdFwDefinition(ctx, def, projectID, model)
+}
 
+// flattenBdFwDefinition maps an API definition onto the model.
+func flattenBdFwDefinition(ctx context.Context, def *build.BuildDefinition, projectID string, model *buildDefinitionModel) error {
+	if def.Id == nil {
+		return fmt.Errorf("the service returned a build definition without an id")
+	}
 	model.ID = types.StringValue(strconv.Itoa(*def.Id))
+	model.ProjectID = types.StringValue(projectID)
 	if def.Name != nil {
 		model.Name = types.StringValue(*def.Name)
 	}
-	model.ProjectID = types.StringValue(projectID)
-
 	if def.Path != nil {
 		model.Path = types.StringValue(*def.Path)
 	}
-
 	if def.Revision != nil {
 		model.Revision = types.Int64Value(int64(*def.Revision))
 	}
-
-	if def.Queue != nil && def.Queue.Pool != nil && def.Queue.Pool.Name != nil {
-		model.AgentPoolName = types.StringValue(*def.Queue.Pool.Name)
-	}
-
 	if def.JobAuthorizationScope != nil {
 		model.JobAuthorizationScope = types.StringValue(string(*def.JobAuthorizationScope))
 	}
-
 	if def.QueueStatus != nil {
 		model.QueueStatus = types.StringValue(string(*def.QueueStatus))
 	}
+	// skip_first_run is a create-time switch the service never stores: default it after an import.
+	if model.SkipFirstRun.IsNull() || model.SkipFirstRun.IsUnknown() {
+		model.SkipFirstRun = types.BoolValue(true)
+	}
 
-	// Read repository fields back.
+	flattenBdFwQueue(def, model)
+
 	if def.Repository != nil {
-		repo := def.Repository
-		repoModel := buildDefinitionRepositoryModel{}
-		if repo.Id != nil {
-			repoModel.RepoID = types.StringValue(*repo.Id)
-		} else {
-			repoModel.RepoID = types.StringValue("")
+		repoList, err := flattenBdFwRepository(ctx, def, model.Repository)
+		if err != nil {
+			return err
 		}
-		if repo.Type != nil {
-			repoModel.RepoType = types.StringValue(*repo.Type)
-		} else {
-			repoModel.RepoType = types.StringValue("")
-		}
-		if repo.DefaultBranch != nil {
-			repoModel.BranchName = types.StringValue(*repo.DefaultBranch)
-		} else {
-			repoModel.BranchName = types.StringValue("")
-		}
-		if repo.Url != nil {
-			repoModel.URL = types.StringValue(*repo.Url)
-		} else {
-			repoModel.URL = types.StringValue("")
-		}
-		// Properties: connectedServiceId, reportBuildStatus.
-		if repo.Properties != nil {
-			props := *repo.Properties
-			if sc, ok := props["connectedServiceId"]; ok {
-				repoModel.ServiceConnectionID = types.StringValue(sc)
-			} else {
-				repoModel.ServiceConnectionID = types.StringValue("")
-			}
-			if rbs, ok := props["reportBuildStatus"]; ok {
-				repoModel.ReportBuildStatus = types.BoolValue(rbs == "true")
-			} else {
-				repoModel.ReportBuildStatus = types.BoolValue(true)
-			}
-		} else {
-			repoModel.ServiceConnectionID = types.StringValue("")
-			repoModel.ReportBuildStatus = types.BoolValue(true)
-		}
-		// YmlPath from process.
-		if def.Process != nil {
-			if yamlProc, ok := def.Process.(*build.YamlProcess); ok && yamlProc.YamlFilename != nil {
-				repoModel.YmlPath = types.StringValue(*yamlProc.YamlFilename)
-			} else {
-				repoModel.YmlPath = types.StringValue("")
-			}
-		} else {
-			repoModel.YmlPath = types.StringValue("")
-		}
-		// github_enterprise_url: not returned by API — preserve from state.
-		if !model.Repository.IsNull() && !model.Repository.IsUnknown() {
-			var existingRepos []buildDefinitionRepositoryModel
-			if diags := model.Repository.ElementsAs(ctx, &existingRepos, false); !diags.HasError() && len(existingRepos) > 0 {
-				repoModel.GithubEnterpriseURL = existingRepos[0].GithubEnterpriseURL
-			} else {
-				repoModel.GithubEnterpriseURL = types.StringValue("")
-			}
-		} else {
-			repoModel.GithubEnterpriseURL = types.StringValue("")
-		}
-
-		// Build the list value.
-		repoObjType := types.ObjectType{
-			AttrTypes: map[string]attr.Type{
-				"yml_path":              types.StringType,
-				"repo_id":               types.StringType,
-				"repo_type":             types.StringType,
-				"branch_name":           types.StringType,
-				"service_connection_id": types.StringType,
-				"github_enterprise_url": types.StringType,
-				"url":                   types.StringType,
-				"report_build_status":   types.BoolType,
-			},
-		}
-		repoListVal, diags := types.ListValueFrom(ctx, repoObjType, []buildDefinitionRepositoryModel{repoModel})
-		if diags.HasError() {
-			return fmt.Errorf("converting repository to list value")
-		}
-		model.Repository = repoListVal
+		model.Repository = repoList
 	}
 
-	// Read variable fields back.
-	if def.Variables != nil && len(*def.Variables) > 0 {
-		// Build a map from existing state for secret_value (API never returns secret values).
-		existingSecrets := map[string]string{}
-		if !model.Variable.IsNull() && !model.Variable.IsUnknown() {
-			var existingVars []buildDefinitionVariableModel
-			if diags := model.Variable.ElementsAs(ctx, &existingVars, false); !diags.HasError() {
-				for _, ev := range existingVars {
-					existingSecrets[ev.Name.ValueString()] = ev.SecretValue.ValueString()
-				}
-			}
-		}
-		vars := make([]buildDefinitionVariableModel, 0, len(*def.Variables))
-		for name, v := range *def.Variables {
-			vm := buildDefinitionVariableModel{
-				Name:          types.StringValue(name),
-				IsSecret:      types.BoolValue(v.IsSecret != nil && *v.IsSecret),
-				AllowOverride: types.BoolValue(v.AllowOverride == nil || *v.AllowOverride),
-			}
-			if v.IsSecret != nil && *v.IsSecret {
-				// Secret: API returns empty value; preserve from state.
-				vm.Value = types.StringValue("")
-				if sv, ok := existingSecrets[name]; ok {
-					vm.SecretValue = types.StringValue(sv)
-				} else {
-					vm.SecretValue = types.StringValue("")
-				}
-			} else {
-				if v.Value != nil {
-					vm.Value = types.StringValue(*v.Value)
-				} else {
-					vm.Value = types.StringValue("")
-				}
-				vm.SecretValue = types.StringValue("")
-			}
-			vars = append(vars, vm)
-		}
-		varObjType := types.ObjectType{
-			AttrTypes: map[string]attr.Type{
-				"name":           types.StringType,
-				"value":          types.StringType,
-				"secret_value":   types.StringType,
-				"is_secret":      types.BoolType,
-				"allow_override": types.BoolType,
-			},
-		}
-		varSetVal, diags := types.SetValueFrom(ctx, varObjType, vars)
-		if diags.HasError() {
-			return fmt.Errorf("converting variables to set value")
-		}
-		model.Variable = varSetVal
+	varSet, err := flattenBdFwVariables(ctx, def.Variables, model.Variable)
+	if err != nil {
+		return err
 	}
-	// If API returns no variables but we had some, leave model.Variable as-is from plan
-	// (empty set from defaults will be used).
+	model.Variable = varSet
 
-	// agent_specification and skip_first_run: ADO doesn't reliably echo these back
-	// on read, so we preserve the values already in the model (from plan/state).
+	model.AgentSpecification = bdFwAgentSpecFromProcess(def.Process, model.AgentSpecification)
 
-	// AC1: Parse def.Triggers back into model.CITrigger / model.PullRequestTrigger
-	// so that ADO-side trigger changes surface as drift on terraform plan.
+	if err := flattenBdFwExtras(ctx, def, model); err != nil {
+		return err
+	}
+
+	var triggers []interface{}
 	if def.Triggers != nil {
-		if err := r.flattenTriggersIntoModel(ctx, *def.Triggers, model); err != nil {
-			return fmt.Errorf("parsing triggers from API response: %w", err)
-		}
+		triggers = *def.Triggers
 	}
-
+	if err := (&BuildDefinitionResource{}).flattenTriggersIntoModel(ctx, triggers, model); err != nil {
+		return fmt.Errorf("parsing triggers from API response: %w", err)
+	}
 	return nil
 }
 
-// flattenTriggersIntoModel parses the raw API trigger list ([]interface{} where each
-// element is a map[string]interface{}) back into model.CITrigger and
-// model.PullRequestTrigger, mirroring the SDKv2
-// flattenBuildDefinitionContinuousIntegrationTrigger /
-// flattenBuildDefinitionPullRequestTrigger logic.
-func (r *BuildDefinitionResource) flattenTriggersIntoModel(ctx context.Context, triggers []interface{}, model *buildDefinitionModel) error {
-	// Shared attr type maps.
-	filterObjType := types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"include": types.ListType{ElemType: types.StringType},
-			"exclude": types.ListType{ElemType: types.StringType},
-		},
+func flattenBdFwQueue(def *build.BuildDefinition, model *buildDefinitionModel) {
+	model.AgentPoolID = types.Int64Null()
+	model.AgentPoolIsHosted = types.BoolNull()
+	if def.Queue == nil || def.Queue.Pool == nil {
+		return
 	}
-	filterListType := types.ListType{ElemType: filterObjType}
+	pool := def.Queue.Pool
+	if pool.Name != nil {
+		model.AgentPoolName = types.StringValue(*pool.Name)
+	}
+	if pool.Id != nil {
+		model.AgentPoolID = types.Int64Value(int64(*pool.Id))
+	}
+	if pool.IsHosted != nil {
+		model.AgentPoolIsHosted = types.BoolValue(*pool.IsHosted)
+	}
+}
 
-	ciOverrideObjType := types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"batch":                            types.BoolType,
-			"max_concurrent_builds_per_branch": types.Int64Type,
-			"polling_interval":                 types.Int64Type,
-			"polling_job_id":                   types.StringType,
-			"branch_filter":                    filterListType,
-			"path_filter":                      filterListType,
-		},
-	}
-	ciObjType := types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"use_yaml": types.BoolType,
-			"override": types.ListType{ElemType: ciOverrideObjType},
-		},
-	}
-	prOverrideObjType := types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"auto_cancel":   types.BoolType,
-			"branch_filter": filterListType,
-			"path_filter":   filterListType,
-		},
-	}
-	forksObjType := types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"enabled":       types.BoolType,
-			"share_secrets": types.BoolType,
-		},
-	}
-	prObjType := types.ObjectType{
-		AttrTypes: map[string]attr.Type{
-			"use_yaml":         types.BoolType,
-			"initial_branch":   types.StringType,
-			"comment_required": types.StringType,
-			"override":         types.ListType{ElemType: prOverrideObjType},
-			"forks":            types.ListType{ElemType: forksObjType},
-		},
-	}
-
-	var ciTriggers []buildDefinitionCITriggerModel
-	var prTriggers []buildDefinitionPRTriggerModel
-
-	for _, raw := range triggers {
-		ms, ok := raw.(map[string]interface{})
-		if !ok {
-			continue
+// bdFwYamlFilename extracts process.yamlFilename. The SDK decodes Process as interface{}, so
+// the live response arrives as a map; the typed *build.YamlProcess is accepted too.
+func bdFwYamlFilename(process interface{}) string {
+	switch p := process.(type) {
+	case map[string]interface{}:
+		if name, ok := p["yamlFilename"].(string); ok {
+			return name
 		}
-		triggerType, _ := ms["triggerType"].(string)
-
-		isYaml := false
-		if sst, ok := ms["settingsSourceType"]; ok {
-			switch v := sst.(type) {
-			case float64:
-				isYaml = int(v) == 2
-			case int:
-				isYaml = v == 2
-			}
+	case *build.YamlProcess:
+		if p != nil && p.YamlFilename != nil {
+			return *p.YamlFilename
 		}
-
-		switch {
-		case strings.EqualFold(triggerType, string(build.DefinitionTriggerTypeValues.ContinuousIntegration)):
-			ct := buildDefinitionCITriggerModel{
-				UseYAML: types.BoolValue(isYaml),
-			}
-			if !isYaml {
-				// Build override sub-block.
-				batchVal, _ := ms["batchChanges"].(bool)
-				var maxConc int64
-				if mc, ok := ms["maxConcurrentBuildsPerBranch"]; ok {
-					switch v := mc.(type) {
-					case float64:
-						maxConc = int64(v)
-					case int:
-						maxConc = int64(v)
-					}
-				}
-				var pollingInterval int64
-				var pollingIntervalKnown bool
-				if pi, ok := ms["pollingInterval"]; ok && pi != nil {
-					switch v := pi.(type) {
-					case float64:
-						pollingInterval = int64(v)
-						pollingIntervalKnown = true
-					case int:
-						pollingInterval = int64(v)
-						pollingIntervalKnown = true
-					}
-				}
-				pollingJobID := ""
-				if pj, ok := ms["pollingJobId"]; ok && pj != nil {
-					if s, ok := pj.(string); ok {
-						pollingJobID = s
-					}
-				}
-
-				branchFilterList, err := bdFwFlattenFilters(ctx, ms["branchFilters"], filterObjType, filterListType)
-				if err != nil {
-					return fmt.Errorf("ci_trigger branch_filter: %w", err)
-				}
-				pathFilterList, err := bdFwFlattenFilters(ctx, ms["pathFilters"], filterObjType, filterListType)
-				if err != nil {
-					return fmt.Errorf("ci_trigger path_filter: %w", err)
-				}
-
-				ovModel := buildDefinitionCIOverrideModel{
-					Batch:                        types.BoolValue(batchVal),
-					MaxConcurrentBuildsPerBranch: types.Int64Value(maxConc),
-					BranchFilter:                 branchFilterList,
-					PathFilter:                   pathFilterList,
-					PollingJobID:                 types.StringValue(pollingJobID),
-				}
-				if pollingIntervalKnown {
-					ovModel.PollingInterval = types.Int64Value(pollingInterval)
-				} else {
-					ovModel.PollingInterval = types.Int64Null()
-				}
-
-				overrideListVal, diags := types.ListValueFrom(ctx, ciOverrideObjType, []buildDefinitionCIOverrideModel{ovModel})
-				if diags.HasError() {
-					return fmt.Errorf("ci_trigger override list: diags error")
-				}
-				ct.Override = overrideListVal
-			} else {
-				ct.Override = types.ListValueMust(ciOverrideObjType, []attr.Value{})
-			}
-			ciTriggers = append(ciTriggers, ct)
-
-		case strings.EqualFold(triggerType, string(build.DefinitionTriggerTypeValues.PullRequest)):
-			pt := buildDefinitionPRTriggerModel{}
-			pt.UseYAML = types.BoolValue(isYaml)
-
-			// initial_branch: first branch filter entry (strip leading "+").
-			initialBranch := "Managed by Terraform"
-			if bfs, ok := ms["branchFilters"]; ok {
-				if bfSlice, ok := bfs.([]interface{}); ok && len(bfSlice) > 0 {
-					if s, ok := bfSlice[0].(string); ok {
-						initialBranch = strings.TrimPrefix(s, "+")
-					}
-				}
-			}
-			pt.InitialBranch = types.StringValue(initialBranch)
-
-			// comment_required.
-			commentRequired := ""
-			isCommentReq, _ := ms["isCommentRequiredForPullRequest"].(bool)
-			isCommentReqNonTeam, _ := ms["requireCommentsForNonTeamMembersOnly"].(bool)
-			if isCommentReq {
-				commentRequired = "All"
-			}
-			if isCommentReq && isCommentReqNonTeam {
-				commentRequired = "NonTeamMembers"
-			}
-			// Try requireCommentsStrategy (newer API field).
-			if rcs, ok := ms["requireCommentsStrategy"]; ok && rcs != nil {
-				if s, ok := rcs.(string); ok && s != "" {
-					commentRequired = s
-				}
-			}
-			pt.CommentRequired = types.StringValue(commentRequired)
-
-			// forks.
-			forksEnabled := false
-			shareSecrets := false
-			if forks, ok := ms["forks"]; ok {
-				if forkMap, ok := forks.(map[string]interface{}); ok {
-					forksEnabled, _ = forkMap["enabled"].(bool)
-					shareSecrets, _ = forkMap["allowSecrets"].(bool)
-				}
-			}
-			forksModel := buildDefinitionForksModel{
-				Enabled:      types.BoolValue(forksEnabled),
-				ShareSecrets: types.BoolValue(shareSecrets),
-			}
-			forksListVal, diags := types.ListValueFrom(ctx, forksObjType, []buildDefinitionForksModel{forksModel})
-			if diags.HasError() {
-				return fmt.Errorf("pull_request_trigger forks list: diags error")
-			}
-			pt.Forks = forksListVal
-
-			// override (only when not use_yaml).
-			if !isYaml {
-				autoCancel := true
-				if ac, ok := ms["autoCancel"]; ok {
-					autoCancel, _ = ac.(bool)
-				}
-				branchFilterList, err := bdFwFlattenFilters(ctx, ms["branchFilters"], filterObjType, filterListType)
-				if err != nil {
-					return fmt.Errorf("pull_request_trigger branch_filter: %w", err)
-				}
-				pathFilterList, err := bdFwFlattenFilters(ctx, ms["pathFilters"], filterObjType, filterListType)
-				if err != nil {
-					return fmt.Errorf("pull_request_trigger path_filter: %w", err)
-				}
-				ovModel := buildDefinitionPROverrideModel{
-					AutoCancel:   types.BoolValue(autoCancel),
-					BranchFilter: branchFilterList,
-					PathFilter:   pathFilterList,
-				}
-				overrideListVal, diags := types.ListValueFrom(ctx, prOverrideObjType, []buildDefinitionPROverrideModel{ovModel})
-				if diags.HasError() {
-					return fmt.Errorf("pull_request_trigger override list: diags error")
-				}
-				pt.Override = overrideListVal
-			} else {
-				pt.Override = types.ListValueMust(prOverrideObjType, []attr.Value{})
-			}
-
-			prTriggers = append(prTriggers, pt)
+	case build.YamlProcess:
+		if p.YamlFilename != nil {
+			return *p.YamlFilename
 		}
 	}
+	return ""
+}
 
-	// Write CI trigger back to model if found in API response.
-	if len(ciTriggers) > 0 {
-		ciListVal, diags := types.ListValueFrom(ctx, ciObjType, ciTriggers)
+// bdFwAgentSpecFromProcess reads process.target.agentSpecification.identifier when the
+// service echoes it, otherwise keeps the prior value (the service drops it for YAML pipelines).
+func bdFwAgentSpecFromProcess(process interface{}, prior types.String) types.String {
+	if p, ok := process.(map[string]interface{}); ok {
+		if target, ok := p["target"].(map[string]interface{}); ok {
+			if spec, ok := target["agentSpecification"].(map[string]interface{}); ok {
+				if id, ok := spec["identifier"].(string); ok && id != "" {
+					return types.StringValue(id)
+				}
+			}
+		}
+	}
+	if prior.IsUnknown() {
+		return types.StringNull()
+	}
+	return prior
+}
+
+func flattenBdFwRepository(ctx context.Context, def *build.BuildDefinition, prior types.List) (types.List, error) {
+	repo := def.Repository
+	rm := buildDefinitionRepositoryModel{
+		RepoID:              bdFwStringOrEmpty(repo.Id),
+		RepoType:            bdFwStringOrEmpty(repo.Type),
+		BranchName:          bdFwStringOrEmpty(repo.DefaultBranch),
+		URL:                 bdFwStringOrEmpty(repo.Url),
+		Name:                bdFwStringOrEmpty(repo.Name),
+		ServiceConnectionID: types.StringValue(""),
+		ReportBuildStatus:   types.BoolValue(true),
+		YmlPath:             types.StringValue(bdFwYamlFilename(def.Process)),
+		GithubEnterpriseURL: types.StringValue(""),
+	}
+	if repo.Properties != nil {
+		props := *repo.Properties
+		if sc, ok := props["connectedServiceId"]; ok {
+			rm.ServiceConnectionID = types.StringValue(sc)
+		}
+		if rbs, ok := props["reportBuildStatus"]; ok {
+			rm.ReportBuildStatus = types.BoolValue(rbs == "true")
+		}
+	}
+	// github_enterprise_url is not returned by the API: preserve it from state.
+	if !prior.IsNull() && !prior.IsUnknown() {
+		var existing []buildDefinitionRepositoryModel
+		if diags := prior.ElementsAs(ctx, &existing, false); !diags.HasError() && len(existing) > 0 &&
+			!existing[0].GithubEnterpriseURL.IsNull() && !existing[0].GithubEnterpriseURL.IsUnknown() {
+			rm.GithubEnterpriseURL = existing[0].GithubEnterpriseURL
+		}
+	}
+	list, diags := types.ListValueFrom(ctx, bdFwRepoObjType, []buildDefinitionRepositoryModel{rm})
+	if diags.HasError() {
+		return types.ListNull(bdFwRepoObjType), fmt.Errorf("converting repository to list value: %s", diags)
+	}
+	return list, nil
+}
+
+// flattenBdFwVariables maps the API variable map onto the variable set. The API never returns
+// secret values, so secret_value is preserved from the prior state. Attributes whose API value
+// equals the schema default fold back to null when the prior value was null, so a configuration
+// that omits them stays stable. An API response with no variables yields an empty set, so
+// out-of-band removal of every variable is seen as drift.
+func flattenBdFwVariables(ctx context.Context, apiVars *map[string]build.BuildDefinitionVariable, prior types.Set) (types.Set, error) {
+	if apiVars == nil || len(*apiVars) == 0 {
+		return types.SetValueMust(bdFwVarObjType, []attr.Value{}), nil
+	}
+	priorByName := map[string]buildDefinitionVariableModel{}
+	if !prior.IsNull() && !prior.IsUnknown() {
+		var existing []buildDefinitionVariableModel
+		if diags := prior.ElementsAs(ctx, &existing, false); !diags.HasError() {
+			for _, ev := range existing {
+				priorByName[ev.Name.ValueString()] = ev
+			}
+		}
+	}
+	vars := make([]buildDefinitionVariableModel, 0, len(*apiVars))
+	for name, v := range *apiVars {
+		vars = append(vars, flattenBdFwVariable(name, v, priorByName[name]))
+	}
+	set, diags := types.SetValueFrom(ctx, bdFwVarObjType, vars)
+	if diags.HasError() {
+		return types.SetNull(bdFwVarObjType), fmt.Errorf("converting variables to set value: %s", diags)
+	}
+	return set, nil
+}
+
+// flattenBdFwVariable maps one API variable; prior is the zero value when the variable is new.
+func flattenBdFwVariable(name string, v build.BuildDefinitionVariable, prior buildDefinitionVariableModel) buildDefinitionVariableModel {
+	isSecret := v.IsSecret != nil && *v.IsSecret
+	allowOverride := v.AllowOverride != nil && *v.AllowOverride
+	apiValue := ""
+	if v.Value != nil && !isSecret {
+		apiValue = *v.Value
+	}
+
+	vm := buildDefinitionVariableModel{
+		Name:          types.StringValue(name),
+		IsSecret:      types.BoolValue(isSecret),
+		AllowOverride: types.BoolValue(allowOverride),
+		Value:         types.StringValue(apiValue),
+		SecretValue:   types.StringNull(),
+	}
+	if !isSecret && prior.IsSecret.IsNull() {
+		vm.IsSecret = types.BoolNull()
+	}
+	if allowOverride && prior.AllowOverride.IsNull() {
+		vm.AllowOverride = types.BoolNull()
+	}
+	if apiValue == "" && (prior.Value.IsNull() || prior.Value.ValueString() != "") {
+		vm.Value = types.StringNull()
+	}
+	if !prior.SecretValue.IsNull() && !prior.SecretValue.IsUnknown() {
+		vm.SecretValue = prior.SecretValue
+	}
+	return vm
+}
+
+// flattenBdFwExtras maps the optional and computed top-level attributes.
+func flattenBdFwExtras(ctx context.Context, def *build.BuildDefinition, model *buildDefinitionModel) error {
+	model.Description = bdFwStringFromAPI(def.Description, model.Description)
+	model.Comment = bdFwStringFromAPI(def.Comment, model.Comment)
+	if def.BuildNumberFormat != nil && *def.BuildNumberFormat != "" {
+		model.BuildNumberFormat = types.StringValue(*def.BuildNumberFormat)
+	} else {
+		model.BuildNumberFormat = types.StringNull()
+	}
+	// The service does not echo dropLocation for YAML pipelines: keep the configured value.
+	if def.DropLocation != nil && *def.DropLocation != "" {
+		model.DropLocation = types.StringValue(*def.DropLocation)
+	} else if model.DropLocation.IsUnknown() {
+		model.DropLocation = types.StringNull()
+	}
+	model.BadgeEnabled = types.BoolValue(def.BadgeEnabled != nil && *def.BadgeEnabled)
+	model.JobTimeoutInMinutes = bdFwInt64FromAPI(def.JobTimeoutInMinutes)
+	model.JobCancelTimeoutInMinutes = bdFwInt64FromAPI(def.JobCancelTimeoutInMinutes)
+
+	demands, err := flattenBdFwDemands(ctx, def.Demands, model.Demands)
+	if err != nil {
+		return err
+	}
+	model.Demands = demands
+
+	model.CreatedDate = types.StringNull()
+	if def.CreatedDate != nil {
+		model.CreatedDate = types.StringValue(def.CreatedDate.Time.UTC().Format(time.RFC3339Nano))
+	}
+
+	model.AuthoredBy = types.ObjectNull(bdFwAuthoredByObjType.AttrTypes)
+	if ab := def.AuthoredBy; ab != nil {
+		obj, diags := types.ObjectValue(bdFwAuthoredByObjType.AttrTypes, map[string]attr.Value{
+			"id":           bdFwStringOrNull(ab.Id),
+			"display_name": bdFwStringOrNull(ab.DisplayName),
+			"unique_name":  bdFwStringOrNull(ab.UniqueName),
+		})
 		if diags.HasError() {
-			return fmt.Errorf("ci_trigger list value: diags error")
+			return fmt.Errorf("converting authored_by: %s", diags)
 		}
-		model.CITrigger = ciListVal
-	} else if !model.CITrigger.IsNull() {
-		// API returned no CI trigger — clear model to surface drift.
-		model.CITrigger = types.ListValueMust(ciObjType, []attr.Value{})
+		model.AuthoredBy = obj
 	}
 
-	// Write PR trigger back to model if found in API response.
-	if len(prTriggers) > 0 {
-		prListVal, diags := types.ListValueFrom(ctx, prObjType, prTriggers)
-		if diags.HasError() {
-			return fmt.Errorf("pull_request_trigger list value: diags error")
+	model.DraftOf = types.ObjectNull(bdFwDefRefObjType.AttrTypes)
+	if def.DraftOf != nil {
+		obj, diags := bdFwDefRefObject(def.DraftOf)
+		if diags != "" {
+			return fmt.Errorf("converting draft_of: %s", diags)
 		}
-		model.PullRequestTrigger = prListVal
-	} else if !model.PullRequestTrigger.IsNull() {
-		// API returned no PR trigger — clear model to surface drift.
-		model.PullRequestTrigger = types.ListValueMust(prObjType, []attr.Value{})
+		model.DraftOf = obj
 	}
 
+	drafts := []attr.Value{}
+	if def.Drafts != nil {
+		for i := range *def.Drafts {
+			obj, diags := bdFwDefRefObject(&(*def.Drafts)[i])
+			if diags != "" {
+				return fmt.Errorf("converting drafts: %s", diags)
+			}
+			drafts = append(drafts, obj)
+		}
+	}
+	model.Drafts = types.ListValueMust(bdFwDefRefObjType, drafts)
 	return nil
 }
 
-// bdFwFlattenFilters converts an API branch/path filter slice ([]string with "+"/"-" prefix)
-// into a types.List of filterModel objects.
-func bdFwFlattenFilters(ctx context.Context, raw interface{}, filterObjType types.ObjectType, filterListType types.ListType) (types.List, error) {
-	emptyList := types.ListValueMust(filterObjType, []attr.Value{})
-	if raw == nil {
-		return emptyList, nil
+func bdFwDefRefObject(ref *build.DefinitionReference) (types.Object, string) {
+	id := types.Int64Null()
+	if ref.Id != nil {
+		id = types.Int64Value(int64(*ref.Id))
 	}
-	rawSlice, ok := raw.([]interface{})
-	if !ok || len(rawSlice) == 0 {
-		return emptyList, nil
+	obj, diags := types.ObjectValue(bdFwDefRefObjType.AttrTypes, map[string]attr.Value{
+		"id":   id,
+		"name": bdFwStringOrNull(ref.Name),
+	})
+	if diags.HasError() {
+		return types.ObjectNull(bdFwDefRefObjType.AttrTypes), fmt.Sprint(diags)
 	}
+	return obj, ""
+}
 
-	var include []string
-	var exclude []string
-	for _, v := range rawSlice {
-		s, ok := v.(string)
-		if !ok {
-			continue
+// flattenBdFwDemands maps the API demand strings onto the demands list. No demands stays null
+// unless the prior value was an explicit empty list.
+func flattenBdFwDemands(ctx context.Context, apiDemands *[]interface{}, prior types.List) (types.List, error) {
+	var demands []string
+	if apiDemands != nil {
+		for _, d := range *apiDemands {
+			if s, ok := d.(string); ok {
+				demands = append(demands, s)
+			}
 		}
-		if strings.HasPrefix(s, "-") {
-			exclude = append(exclude, strings.TrimPrefix(s, "-"))
-		} else {
-			include = append(include, strings.TrimPrefix(s, "+"))
+	}
+	if len(demands) == 0 {
+		if !prior.IsNull() && !prior.IsUnknown() && len(prior.Elements()) == 0 {
+			return prior, nil
 		}
+		return types.ListNull(types.StringType), nil
 	}
+	list, diags := types.ListValueFrom(ctx, types.StringType, demands)
+	if diags.HasError() {
+		return types.ListNull(types.StringType), fmt.Errorf("converting demands: %s", diags)
+	}
+	return list, nil
+}
 
-	inclListVal, diags := types.ListValueFrom(ctx, types.StringType, include)
-	if diags.HasError() {
-		return emptyList, fmt.Errorf("include filter list")
+// bdFwStringFromAPI maps an optional API string onto a model value: a present value wins; an
+// absent value keeps an explicit empty string and otherwise becomes null.
+func bdFwStringFromAPI(api *string, prior types.String) types.String {
+	if api != nil && *api != "" {
+		return types.StringValue(*api)
 	}
-	exclListVal, diags := types.ListValueFrom(ctx, types.StringType, exclude)
-	if diags.HasError() {
-		return emptyList, fmt.Errorf("exclude filter list")
+	if !prior.IsNull() && !prior.IsUnknown() && prior.ValueString() == "" {
+		return prior
 	}
+	return types.StringNull()
+}
 
-	fm := buildDefinitionFilterModel{
-		Include: inclListVal,
-		Exclude: exclListVal,
+func bdFwStringOrEmpty(s *string) types.String {
+	if s == nil {
+		return types.StringValue("")
 	}
-	listVal, diags := types.ListValueFrom(ctx, filterObjType, []buildDefinitionFilterModel{fm})
-	if diags.HasError() {
-		return emptyList, fmt.Errorf("filter model list")
+	return types.StringValue(*s)
+}
+
+func bdFwStringOrNull(s *string) types.String {
+	if s == nil {
+		return types.StringNull()
 	}
-	_ = filterListType
-	return listVal, nil
+	return types.StringValue(*s)
+}
+
+func bdFwInt64FromAPI(n *int) types.Int64 {
+	if n == nil {
+		return types.Int64Null()
+	}
+	return types.Int64Value(int64(*n))
 }

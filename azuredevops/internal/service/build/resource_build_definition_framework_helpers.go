@@ -96,6 +96,49 @@ func (bdFwUseStateForUnknownImpl) PlanModifyString(_ context.Context, req planmo
 	resp.PlanValue = req.StateValue
 }
 
+// bdFwKeepStateForUnknownImpl keeps the prior state value, including null, for an unknown plan
+// value once the resource exists. Unlike UseStateForUnknown it does not skip a null state, so an
+// Optional+Computed attribute the service never reports stays null instead of reappearing as
+// "(known after apply)" on every plan.
+type bdFwKeepStateForUnknownImpl struct{}
+
+func bdFwKeepStateForUnknown() planmodifier.String { return bdFwKeepStateForUnknownImpl{} }
+
+func (bdFwKeepStateForUnknownImpl) Description(_ context.Context) string {
+	return "keep the prior state value, including null, when the plan value is unknown"
+}
+
+func (d bdFwKeepStateForUnknownImpl) MarkdownDescription(ctx context.Context) string {
+	return d.Description(ctx)
+}
+
+func (bdFwKeepStateForUnknownImpl) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.State.Raw.IsNull() || !req.PlanValue.IsUnknown() {
+		return
+	}
+	resp.PlanValue = req.StateValue
+}
+
+// bdFwKeepStateForUnknownInt64Impl is the Int64 counterpart of bdFwKeepStateForUnknownImpl.
+type bdFwKeepStateForUnknownInt64Impl struct{}
+
+func bdFwKeepStateForUnknownInt64() planmodifier.Int64 { return bdFwKeepStateForUnknownInt64Impl{} }
+
+func (bdFwKeepStateForUnknownInt64Impl) Description(_ context.Context) string {
+	return "keep the prior state value, including null, when the plan value is unknown"
+}
+
+func (d bdFwKeepStateForUnknownInt64Impl) MarkdownDescription(ctx context.Context) string {
+	return d.Description(ctx)
+}
+
+func (bdFwKeepStateForUnknownInt64Impl) PlanModifyInt64(_ context.Context, req planmodifier.Int64Request, resp *planmodifier.Int64Response) {
+	if req.State.Raw.IsNull() || !req.PlanValue.IsUnknown() {
+		return
+	}
+	resp.PlanValue = req.StateValue
+}
+
 // bdFwRequiresReplaceImpl is equivalent to stringplanmodifier.RequiresReplace().
 type bdFwRequiresReplaceImpl struct{}
 
