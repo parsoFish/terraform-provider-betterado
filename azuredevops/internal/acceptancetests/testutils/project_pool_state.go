@@ -15,8 +15,10 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -32,12 +34,20 @@ const (
 	poolStateFileMode     = 0o600
 	// poolStateIDLength is the length of a canonical UUID: only those lines count.
 	poolStateIDLength = 36
+	// poolStateRejectedTTL is how long a rejected line keeps its id out of the picks:
+	// a failed restore looks like a lag in the service, not a property of the fixture,
+	// so the entry only keeps a just-failed project out of the next few picks.
+	poolStateRejectedTTL = 30 * time.Minute
+	// poolStateClockSkew is how far ahead of this machine's clock a line's time may be.
+	poolStateClockSkew = 5 * time.Minute
 )
 
 // poolState reads and appends the state files of one directory. A nil *poolState is
-// the pool without persistence: every method is then a no-op.
+// the pool without persistence: every method is then a no-op. A line of the rejected
+// file is "<uuid> <unix seconds>"; one of the served file is the bare "<uuid>".
 type poolState struct {
 	dir string
+	now func() time.Time // the clock; tests replace it
 
 	mu      sync.Mutex
 	failure error               // the first I/O error; persistence stops after it
@@ -56,7 +66,7 @@ func newPoolState(dir string) *poolState {
 	if dir == "" {
 		return nil
 	}
-	return &poolState{dir: dir, written: map[string]struct{}{}}
+	return &poolState{dir: dir, now: time.Now, written: map[string]struct{}{}}
 }
 
 // poolStateFromEnv returns the process's state for AZDO_TEST_PROJECT_POOL_STATE, or
@@ -76,17 +86,29 @@ func poolStateFromEnv() *poolState {
 	return state
 }
 
-// rejectedIDs returns the ids in the rejected file (a new map).
-func (s *poolState) rejectedIDs() map[uuid.UUID]struct{} { return s.read(poolStateRejectedFile) }
+// rejectedIDs returns the ids of the rejected lines that are not older than
+// poolStateRejectedTTL (a new map). A line without a time is ignored.
+func (s *poolState) rejectedIDs() map[uuid.UUID]struct{} {
+	return s.read(poolStateRejectedFile, func(line string) (uuid.UUID, bool) {
+		return poolStateParseRejected(line, s.now())
+	})
+}
 
 // servedIDs returns the ids in the served file (a new map).
-func (s *poolState) servedIDs() map[uuid.UUID]struct{} { return s.read(poolStateServedFile) }
+func (s *poolState) servedIDs() map[uuid.UUID]struct{} {
+	return s.read(poolStateServedFile, poolStateParseID)
+}
 
 // recordRejected appends id to the rejected file.
-func (s *poolState) recordRejected(id uuid.UUID) { s.append(poolStateRejectedFile, id) }
+func (s *poolState) recordRejected(id uuid.UUID) {
+	if s == nil {
+		return
+	}
+	s.append(poolStateRejectedFile, id, fmt.Sprintf("%s %d\n", id, s.now().Unix()))
+}
 
 // recordServed appends id to the served file, once per id per process.
-func (s *poolState) recordServed(id uuid.UUID) { s.append(poolStateServedFile, id) }
+func (s *poolState) recordServed(id uuid.UUID) { s.append(poolStateServedFile, id, id.String()+"\n") }
 
 // failedOnce reports whether persistence was given up after an I/O error.
 func (s *poolState) failedOnce() bool {
@@ -98,7 +120,7 @@ func (s *poolState) failedOnce() bool {
 	return s.failure != nil
 }
 
-func (s *poolState) read(file string) map[uuid.UUID]struct{} {
+func (s *poolState) read(file string, parse func(string) (uuid.UUID, bool)) map[uuid.UUID]struct{} {
 	out := map[uuid.UUID]struct{}{}
 	if s == nil || s.failedOnce() {
 		return out
@@ -111,14 +133,14 @@ func (s *poolState) read(file string) map[uuid.UUID]struct{} {
 		return out
 	}
 	for _, line := range strings.Split(string(data), "\n") {
-		if id, ok := poolStateParseID(line); ok {
+		if id, ok := parse(line); ok {
 			out[id] = struct{}{}
 		}
 	}
 	return out
 }
 
-func (s *poolState) append(file string, id uuid.UUID) {
+func (s *poolState) append(file string, id uuid.UUID, line string) {
 	if s == nil || s.failedOnce() {
 		return
 	}
@@ -139,7 +161,7 @@ func (s *poolState) append(file string, id uuid.UUID) {
 		return
 	}
 	// One short write per line: O_APPEND keeps concurrent processes' lines whole.
-	_, writeErr := f.WriteString(id.String() + "\n")
+	_, writeErr := f.WriteString(line)
 	if closeErr := f.Close(); writeErr == nil {
 		writeErr = closeErr
 	}
@@ -174,6 +196,28 @@ func poolStateParseID(line string) (uuid.UUID, bool) {
 	}
 	id, err := uuid.Parse(line)
 	if err != nil || id == uuid.Nil {
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+// poolStateParseRejected reads one line of the rejected file, "<uuid> <unix seconds>",
+// and returns the id when the line is not older than the ttl at now.
+func poolStateParseRejected(line string, now time.Time) (uuid.UUID, bool) {
+	fields := strings.Fields(line)
+	if len(fields) != 2 {
+		return uuid.Nil, false
+	}
+	id, ok := poolStateParseID(fields[0])
+	if !ok {
+		return uuid.Nil, false
+	}
+	seconds, err := strconv.ParseInt(fields[1], 10, 64)
+	if err != nil {
+		return uuid.Nil, false
+	}
+	age := now.Sub(time.Unix(seconds, 0))
+	if age > poolStateRejectedTTL || age < -poolStateClockSkew {
 		return uuid.Nil, false
 	}
 	return id, true

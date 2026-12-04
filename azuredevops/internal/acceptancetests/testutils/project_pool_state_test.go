@@ -2,10 +2,12 @@ package testutils
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -19,7 +21,14 @@ func poolStateTestRead(t *testing.T, path string) []string {
 	if err != nil {
 		t.Fatalf("reading %s: %v", path, err)
 	}
-	return strings.Fields(string(data))
+	// the first field of every line: the id (a rejected line carries a time after it)
+	var ids []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 {
+			ids = append(ids, fields[0])
+		}
+	}
+	return ids
 }
 
 func poolStateTestWrite(t *testing.T, path string, lines ...string) {
@@ -144,16 +153,82 @@ func TestPoolState_servedIDsPersistAndAreWrittenOncePerProcess(t *testing.T) {
 
 func TestPoolState_ignoresLinesThatAreNotUUIDs(t *testing.T) {
 	dir := t.TempDir()
+	now := time.Now()
+	stamp := fmt.Sprint(now.Unix())
 	good := uuid.New()
 	poolStateTestWrite(t, filepath.Join(dir, poolStateRejectedFile),
-		"", "not a uuid", "# comment", "test-acc-abcdefghij", good.String(), "  "+uuid.New().String()+"  extra",
-		good.String()[:35], "Ohana")
-	got := newPoolState(dir).rejectedIDs()
+		"", "not a uuid "+stamp, "# comment", "test-acc-abcdefghij "+stamp, good.String()+" "+stamp,
+		"  "+uuid.New().String()+" "+stamp+"  extra", good.String()[:35]+" "+stamp, "Ohana "+stamp,
+		uuid.New().String()+" soon", uuid.New().String()+" -5", uuid.New().String()+" 1.5")
+	state := newPoolState(dir)
+	state.now = func() time.Time { return now }
+	got := state.rejectedIDs()
 	if len(got) != 1 {
 		t.Fatalf("rejected = %v, want only %v", got, good)
 	}
 	if _, ok := got[good]; !ok {
 		t.Fatalf("rejected = %v, want %v", got, good)
+	}
+
+	servedDir := t.TempDir()
+	poolStateTestWrite(t, filepath.Join(servedDir, poolStateServedFile), "garbage", good.String(), "")
+	if served := newPoolState(servedDir).servedIDs(); len(served) != 1 {
+		t.Fatalf("served = %v, want only %v", served, good)
+	}
+}
+
+func TestPoolState_aRejectedEntryExpiresAndOneWithoutATimeIsIgnored(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	at := func(age time.Duration) string { return fmt.Sprint(now.Add(-age).Unix()) }
+	fresh, edge, stale, untimed, future := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	poolStateTestWrite(
+		t, filepath.Join(dir, poolStateRejectedFile),
+		fresh.String()+" "+at(time.Minute),
+		edge.String()+" "+at(poolStateRejectedTTL),
+		stale.String()+" "+at(poolStateRejectedTTL+time.Second),
+		untimed.String(),
+		future.String()+" "+at(-24*time.Hour),
+	)
+	state := newPoolState(dir)
+	state.now = func() time.Time { return now }
+	got := state.rejectedIDs()
+	if len(got) != 2 {
+		t.Fatalf("rejected = %v, want the fresh entry and the one exactly at the limit", got)
+	}
+	for _, id := range []uuid.UUID{fresh, edge} {
+		if _, ok := got[id]; !ok {
+			t.Errorf("rejected misses %v", id)
+		}
+	}
+	// the same file read later: the fresh one has expired too
+	state.now = func() time.Time { return now.Add(poolStateRejectedTTL) }
+	if got := state.rejectedIDs(); len(got) != 0 {
+		t.Fatalf("rejected %v after the ttl, want none", got)
+	}
+}
+
+func TestPoolState_aRejectedLineCarriesTheTime(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	id := uuid.New()
+	state := newPoolState(dir)
+	state.now = func() time.Time { return now }
+	state.recordRejected(id)
+
+	data, err := os.ReadFile(filepath.Join(dir, poolStateRejectedFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("%s %d\n", id, now.Unix()); string(data) != want {
+		t.Fatalf("rejected file = %q, want %q", data, want)
+	}
+	if _, ok := state.rejectedIDs()[id]; !ok {
+		t.Fatal("a line just written must be read back")
+	}
+	state.recordServed(id)
+	if served, err := os.ReadFile(filepath.Join(dir, poolStateServedFile)); err != nil || string(served) != id.String()+"\n" {
+		t.Fatalf("served file = %q, %v; want the bare id", served, err)
 	}
 }
 
