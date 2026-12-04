@@ -313,6 +313,7 @@ func (p *BetteradoFrameworkProvider) Configure(ctx context.Context, req provider
 func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		dashboard.NewDashboardResource,
+		dashboard.NewDashboardWidgetResource,
 		extension.NewExtensionResource,
 		taskagent.NewTaskGroupResource,
 		release.NewReleaseDefinitionResource,
