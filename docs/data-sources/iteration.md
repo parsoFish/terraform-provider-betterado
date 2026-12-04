@@ -19,10 +19,21 @@ data "betterado_iteration" "root" {
   fetch_children = true
 }
 
-# Look up a specific iteration path.
+# Look up a specific iteration path, and read its dates.
 data "betterado_iteration" "sprint1" {
   project_id = "00000000-0000-0000-0000-000000000000"
-  path       = "Sprint 1"
+  path       = "/Release 1/Sprint 1"
+}
+
+output "sprint1_start" {
+  value = data.betterado_iteration.sprint1.attributes["startDate"]
+}
+
+# Fetch the whole tree: children lists every descendant depth first, each placed
+# by its path.
+data "betterado_iteration" "tree" {
+  project_id = "00000000-0000-0000-0000-000000000000"
+  depth      = 3
 }
 ```
 
@@ -35,23 +46,29 @@ data "betterado_iteration" "sprint1" {
 
 ### Optional
 
-- `fetch_children` (Boolean) Whether to fetch child nodes. Defaults to true.
+- `depth` (Number) How many levels of descendants to fetch: 0 for none, 1 for direct children, 2 and more for the deeper tree. Conflicts with fetch_children, which is the same as depth 1 or 0.
+- `fetch_children` (Boolean) Whether to fetch child nodes (one level). Defaults to true. Conflicts with depth.
 - `path` (String) The path of the iteration node.
 
 ### Read-Only
 
-- `children` (Attributes List) The child classification nodes. (see [below for nested schema](#nestedatt--children))
+- `attributes` (Map of String) The node's attribute dictionary: startDate and finishDate (RFC 3339) when the iteration has dates.
+- `children` (Attributes List) The descendant classification nodes, depth first: the direct children, or with depth above 1 every node down to that depth, each placed in the tree by its path. (see [below for nested schema](#nestedatt--children))
 - `has_children` (Boolean) Whether the iteration node has children.
 - `id` (String) The identifier of the classification node.
 - `name` (String) The name of the iteration node.
+- `node_id` (Number) The integer id of the iteration node, as used by work item reclassification and some REST calls.
+- `structure_type` (String) The structure type of the node: iteration.
 
 <a id="nestedatt--children"></a>
 ### Nested Schema for `children`
 
 Read-Only:
 
+- `attributes` (Map of String) The attribute dictionary of the child classification node (its start and finish dates).
 - `has_children` (Boolean) Whether the child classification node has children.
 - `id` (String) The identifier of the child classification node.
 - `name` (String) The name of the child classification node.
+- `node_id` (Number) The integer id of the child classification node.
 - `path` (String) The path of the child classification node.
 - `project_id` (String) The project ID of the child classification node.

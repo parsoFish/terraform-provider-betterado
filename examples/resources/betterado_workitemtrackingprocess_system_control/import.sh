@@ -1,0 +1,2 @@
+# process_id/work_item_type_id/control_id
+terraform import betterado_workitemtrackingprocess_system_control.example 00000000-0000-0000-0000-000000000000/MyProcess.MyType/System.AreaPath

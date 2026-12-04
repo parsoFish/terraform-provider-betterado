@@ -12,4 +12,7 @@ resource "betterado_repository_policy_reserved_names" "example" {
   enabled        = true
   blocking       = true
   repository_ids = [data.betterado_git_repository.example.id]
+
+  # Optional: require the Manage Enterprise Policies permission to edit the policy.
+  is_enterprise_managed = false
 }

@@ -7,7 +7,11 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 func TestAccWorkitemtrackingprocessWorkItemTypes_DataSource_List(t *testing.T) {
@@ -71,4 +75,76 @@ data "betterado_workitemtrackingprocess_workitemtypes" "test" {
   ]
 }
 `, proc, workItemTypeName1, workItemTypeName2)
+}
+
+// TestAccWorkitemtrackingprocessWorkItemTypes_DataSource_Expanded reads the behaviors, states and
+// layout of every work item type of a process: the inherited system types and a custom one.
+func TestAccWorkitemtrackingprocessWorkItemTypes_DataSource_Expanded(t *testing.T) {
+	workItemTypeName := testutils.GenerateWorkItemTypeName()
+	processName := testutils.GenerateResourceName()
+	tfDataNode := "data.betterado_workitemtrackingprocess_workitemtypes.test"
+	epic := "Microsoft.VSTS.WorkItemTypes.Epic"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             witp13CheckDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: witp13HclWorkItemTypesExpanded(workItemTypeName, processName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckTypeSetElemNestedAttrs(tfDataNode, "work_item_types.*", map[string]string{
+						"reference_name":              epic,
+						"customization":               "system",
+						"behaviors.0.behavior_id":     "Microsoft.VSTS.Agile.EpicBacklogBehavior",
+						"behaviors.0.is_default":      "true",
+						"states.0.customization_type": "system",
+						"states.0.hidden":             "false",
+						"layout.pages.0.inherited":    "true",
+						"layout.system_controls.0.id": "System.Title",
+						"layout.pages.0.label":        "Details",
+					}),
+					resource.TestCheckTypeSetElemNestedAttrs(tfDataNode, "work_item_types.*", map[string]string{
+						"name":                        workItemTypeName,
+						"customization":               "custom",
+						"layout.system_controls.0.id": "System.Title",
+					}),
+					witp13Evidence("acceptance-data-workitemtrackingprocess-workitemtypes",
+						func(c *client.AggregatedClient, s *terraform.State) (string, interface{}, error) {
+							processID, err := witp13ProcessID(s)
+							if err != nil {
+								return "", nil, err
+							}
+							expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.States
+							wits, err := c.WorkItemTrackingProcessClient.GetProcessWorkItemTypes(c.Ctx, workitemtrackingprocess.GetProcessWorkItemTypesArgs{
+								ProcessId: converter.UUID(processID),
+								Expand:    &expand,
+							})
+							return fmt.Sprintf("_apis/work/processes/%s/workItemTypes?$expand=states&api-version=7.1", processID), wits, err
+						}),
+				),
+			},
+			{
+				Config:             witp13HclWorkItemTypesExpanded(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+func witp13HclWorkItemTypesExpanded(workItemTypeName, processName string) string {
+	return fmt.Sprintf(`
+%s
+
+resource "betterado_workitemtrackingprocess_workitemtype" "test" {
+  name       = "%s"
+  process_id = betterado_workitemtrackingprocess_process.test.id
+}
+
+data "betterado_workitemtrackingprocess_workitemtypes" "test" {
+  process_id = betterado_workitemtrackingprocess_process.test.id
+  depends_on = [betterado_workitemtrackingprocess_workitemtype.test]
+}
+`, process(processName), workItemTypeName)
 }

@@ -63,10 +63,12 @@ func TestBuildDefinitionDataSourceFramework_Schema(t *testing.T) {
 		assert.False(t, projectIDAttr.IsComputed(), "project_id must not be Computed")
 	}
 
-	// name must be Required.
+	// name is one of the two lookup keys (build-106): Optional, and Computed so a lookup by
+	// definition_id reports it. The exactly-one-of rule is held by
+	// TestDataSourceSchema_NameOrDefinitionIDIsExactlyOne.
 	if nameAttr, ok := attrs["name"]; ok {
-		assert.False(t, nameAttr.IsOptional(), "name must not be Optional")
-		assert.False(t, nameAttr.IsComputed(), "name must not be Computed")
+		assert.True(t, nameAttr.IsOptional(), "name must be Optional")
+		assert.True(t, nameAttr.IsComputed(), "name must be Computed")
 	}
 
 	// path must be Optional.
