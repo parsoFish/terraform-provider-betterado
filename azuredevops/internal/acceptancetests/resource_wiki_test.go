@@ -39,7 +39,7 @@ func TestAccWikiResource_projectWiki(t *testing.T) {
 	tf := "betterado_wiki.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 func() { lockProjectWiki(t); testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkWikiDestroyedFramework,
 		Steps: []resource.TestStep{

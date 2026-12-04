@@ -7,7 +7,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -58,10 +57,6 @@ func captureWikiPageEvidence(tfNode string) resource.TestCheckFunc {
 		return nil
 	}
 }
-
-// projectWikiMu serialises the tests that create a project wiki in the shared
-// fixture project, which allows only one.
-var projectWikiMu sync.Mutex
 
 // wikiPageImportID builds "<project_id>/<wiki_id>/<page_id>" from the state.
 func wikiPageImportID(tfNode string) resource.ImportStateIdFunc {
@@ -397,13 +392,10 @@ resource "betterado_wiki_page" "child" {
 
 // TestAccWikiPageResource_projectWiki verifies the projectWiki path (no version
 // descriptor) and nested child pages. A project holds only one project wiki, so
-// the test serialises on projectWikiMu against other project wiki tests of this
+// the test serialises (lockProjectWiki) against other project wiki tests of this
 // package run in the same process; it cannot guard against another process
 // creating a project wiki in the shared fixture project at the same time.
 func TestAccWikiPageResource_projectWiki(t *testing.T) {
-	projectWikiMu.Lock()
-	defer projectWikiMu.Unlock()
-
 	wikiName := testutils.GenerateResourceName()
 	parent, child := "betterado_wiki_page.parent", "betterado_wiki_page.child"
 	cfg := func(parentContent, childPath string) string {
@@ -437,7 +429,7 @@ resource "betterado_wiki_page" "child" {
 	}
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 func() { lockProjectWiki(t); testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkWikiPageDestroyedByAttrs,
 		Steps: []resource.TestStep{
