@@ -1,3 +1,5 @@
+//go:build all || resource_feed_retention_policy || data_feed_retention_policy
+
 package acceptancetests
 
 import (
@@ -10,8 +12,8 @@ import (
 )
 
 // Helpers shared by the resource and data source acceptance tests of
-// betterado_feed_retention_policy. This file carries no build tag so either
-// test file compiles on its own.
+// betterado_feed_retention_policy. Its tag is the union of both test files'
+// tags, so either compiles on its own.
 
 // checkFeedRetentionPolicyDestroyed asserts that no betterado_feed_retention_policy
 // is still served by the API after destroy. A 404 (the feed is gone) and an
