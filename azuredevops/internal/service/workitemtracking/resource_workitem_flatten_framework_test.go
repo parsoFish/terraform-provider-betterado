@@ -8,6 +8,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -202,4 +204,47 @@ func TestWorkItemFlatten_additionalFieldsKeepTheirFormattingWhenSemanticallyEqua
 func TestWorkItemSplitTags(t *testing.T) {
 	assert.Equal(t, []string{"a", "b c", "d"}, workItemSplitTags("a; b c;d ;; "))
 	assert.Empty(t, workItemSplitTags(""))
+}
+
+// wit-013
+func TestWorkItemFlattenCommentVersionRef(t *testing.T) {
+	assert.True(t, workItemFlattenCommentVersionRef(nil).IsNull())
+
+	id, version := 4, 2
+	obj := workItemFlattenCommentVersionRef(&workitemtracking.WorkItemCommentVersionRef{
+		CommentId: &id, Version: &version, Url: converter.String("https://x/comments/4"),
+	})
+	require.False(t, obj.IsNull())
+	assert.Equal(t, types.Int64Value(4), obj.Attributes()["comment_id"])
+	assert.Equal(t, types.Int64Value(2), obj.Attributes()["version"])
+	assert.Equal(t, types.StringValue("https://x/comments/4"), obj.Attributes()["url"])
+}
+
+// wit-012, wit-017: the revision and the link attributes are read from the response.
+func TestWorkItemApply_exposesRevisionAndLinkAttributes(t *testing.T) {
+	m := workItemNullModel()
+	rev := 6
+	title := map[string]interface{}{"System.Title": "t"}
+	rels := []workitemtracking.WorkItemRelation{
+		workItemTestRel("Hyperlink", "https://example.com", map[string]interface{}{"comment": "c", "isLocked": false}),
+	}
+	diags := workItemApply(context.Background(), &m, &workitemtracking.WorkItem{Rev: &rev, Fields: &title, Relations: &rels})
+	require.False(t, diags.HasError(), "%v", diags)
+
+	assert.Equal(t, int64(6), m.Rev.ValueInt64())
+	require.Len(t, m.Relations.Elements(), 1)
+	attrs := m.Relations.Elements()[0].(types.Object).Attributes()["attributes"].(types.Map).Elements()
+	assert.Equal(t, types.StringValue("c"), attrs["comment"])
+	assert.Equal(t, types.StringValue("false"), attrs["isLocked"])
+}
+
+// The hierarchy link is ground truth for parent_id.
+func TestWorkItemApply_parentComesFromTheHierarchyLink(t *testing.T) {
+	m := workItemNullModel()
+	fields := map[string]interface{}{"System.Title": "t"}
+	rels := []workitemtracking.WorkItemRelation{
+		workItemTestRel("System.LinkTypes.Hierarchy-Reverse", "https://x/_apis/wit/workItems/9", nil),
+	}
+	require.False(t, workItemApply(context.Background(), &m, &workitemtracking.WorkItem{Fields: &fields, Relations: &rels}).HasError())
+	assert.Equal(t, int64(9), m.ParentID.ValueInt64())
 }

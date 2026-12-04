@@ -556,6 +556,7 @@ func TestAccWorkItem_relations(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "relation.#", "2"),
 					resource.TestCheckResourceAttr(tfNode, "relations.#", "2"),
+					resource.TestMatchResourceAttr(tfNode, "relations.0.attributes.%", regexp.MustCompile(`^[1-9]\d*$`)),
 					workItemExtCheckRelations(tfNode, func(rels []workitemtracking.WorkItemRelation) error {
 						if n := workItemExtCountRel(rels, "System.LinkTypes.Related", "first"); n != 1 {
 							return fmt.Errorf("expected one related link with the comment, found %d", n)
