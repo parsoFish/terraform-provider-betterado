@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -115,14 +116,34 @@ func (client *ClientImpl) GetSecurityRoleAssignment(ctx context.Context, args *G
 		return nil, err
 	}
 
-	var responseValue SecurityRoleAssignment
-	for _, assignment := range *assignments {
-		if *assignment.Identity.ID == args.IdentityId.String() {
-			responseValue = assignment
-		}
+	if args.IdentityId == nil {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.IdentityId"}
 	}
 
-	return &responseValue, err
+	return pickAssignment(*assignments, *args.IdentityId), nil
+}
+
+// pickAssignment returns the assignment of an identity from a list, or nil when
+// the identity has none. Identity ids are compared case-insensitively and rows
+// without an identity are skipped: the API may return either casing and a
+// partial row. An explicit assignment wins over an inherited row for the same
+// identity.
+func pickAssignment(assignments []SecurityRoleAssignment, identityID uuid.UUID) *SecurityRoleAssignment {
+	var inherited *SecurityRoleAssignment
+	for i := range assignments {
+		assignment := assignments[i]
+		if assignment.Identity == nil || assignment.Identity.ID == nil ||
+			!strings.EqualFold(*assignment.Identity.ID, identityID.String()) {
+			continue
+		}
+		if assignment.Access == nil || !strings.EqualFold(*assignment.Access, "inherited") {
+			return &assignment
+		}
+		if inherited == nil {
+			inherited = &assignment
+		}
+	}
+	return inherited
 }
 
 // Arguments for the SetSecurityRoleAssignment function
