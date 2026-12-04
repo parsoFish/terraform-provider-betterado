@@ -21,7 +21,7 @@ func TestAccNotificationSubscriber_dataSource(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkNotificationSubscriberTeamsGone,
+		CheckDestroy:             checkNotificationSubscriberRestored,
 		Steps: []resource.TestStep{
 			{
 				Config: hclNotificationSubscriberData(name),

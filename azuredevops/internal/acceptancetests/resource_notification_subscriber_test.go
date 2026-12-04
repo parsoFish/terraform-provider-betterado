@@ -34,7 +34,7 @@ func TestAccNotificationSubscriber_basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkNotificationSubscriberTeamsGone,
+		CheckDestroy:             checkNotificationSubscriberRestored,
 		Steps: []resource.TestStep{
 			{
 				Config: hclNotificationSubscriber(name, "noDelivery", email1),
@@ -172,9 +172,11 @@ func checkNotificationSubscriberValues(sub *notificationapi.NotificationSubscrib
 	return nil
 }
 
-// checkNotificationSubscriberTeamsGone checks the team behind each subscriber
-// resource is no longer served as a subscriber once the configuration is destroyed.
-func checkNotificationSubscriberTeamsGone(s *terraform.State) error {
+// checkNotificationSubscriberRestored checks that, once the configuration is
+// destroyed, the service no longer serves the settings the test applied: either
+// the team behind the subscriber is gone, or its settings are back to the
+// defaults of a new team (each member, no preferred address).
+func checkNotificationSubscriberRestored(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {
 		return err
@@ -188,14 +190,17 @@ func checkNotificationSubscriberTeamsGone(s *terraform.State) error {
 			return fmt.Errorf("non-GUID subscriber id %q: %w", res.Primary.ID, err)
 		}
 		err = testutils.EventuallyGone(func() error {
-			_, getErr := clients.NotificationClient.GetSubscriber(clients.Ctx, notificationapi.GetSubscriberArgs{SubscriberId: &id})
-			if getErr == nil {
-				return fmt.Errorf("subscriber %s is still served after destroy", id)
+			sub, getErr := clients.NotificationClient.GetSubscriber(clients.Ctx, notificationapi.GetSubscriberArgs{SubscriberId: &id})
+			if getErr != nil {
+				if utils.ResponseWasNotFound(getErr) || utils.ResponseWasTypeKey(getErr, "IdentityNotFoundException") {
+					return nil
+				}
+				return fmt.Errorf("error reading subscriber %s after destroy: %w", id, getErr)
 			}
-			if utils.ResponseWasNotFound(getErr) || utils.ResponseWasTypeKey(getErr, "IdentityNotFoundException") {
-				return nil
+			if valuesErr := checkNotificationSubscriberValues(sub, "eachMember", ""); valuesErr != nil {
+				return fmt.Errorf("subscriber %s was not restored by destroy: %w", id, valuesErr)
 			}
-			return fmt.Errorf("error reading subscriber %s after destroy: %w", id, getErr)
+			return nil
 		})
 		if err != nil {
 			return err

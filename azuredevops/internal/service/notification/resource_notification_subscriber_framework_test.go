@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -39,6 +40,15 @@ func notificationSubscriberTestObject(pref, email, flags string) *notificationap
 		s.PreferredEmailAddress = &email
 	}
 	return s
+}
+
+func notificationSubscriberTestFastSettle(t *testing.T, timeout time.Duration) {
+	t.Helper()
+	oldTimeout, oldInterval := notificationSubscriberSettleTimeout, notificationSubscriberSettleInterval
+	notificationSubscriberSettleTimeout, notificationSubscriberSettleInterval = timeout, time.Millisecond
+	t.Cleanup(func() {
+		notificationSubscriberSettleTimeout, notificationSubscriberSettleInterval = oldTimeout, oldInterval
+	})
 }
 
 func notificationSubscriberTestClient(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockNotificationClient) {
@@ -126,12 +136,13 @@ func TestNotificationSubscriberFlatten(t *testing.T) {
 // ── create / update: state comes from the write, not from a follow-up read ────
 
 func TestNotificationSubscriberCreate_StateFromWriteResponse(t *testing.T) {
+	notificationSubscriberTestFastSettle(t, time.Minute)
 	c, mock := notificationSubscriberTestClient(t)
 	stale := notificationSubscriberTestObject("eachMember", "", "isTeam")
 	fresh := notificationSubscriberTestObject("noDelivery", "a@b.c", "isTeam")
 
-	// exactly one GET (the prior settings) and one PATCH: a second GET would be
-	// served stale by the service and must never feed state.
+	// the prior GET, the PATCH, then the settle reads: the first one is served
+	// stale by the service and must neither feed state nor end the wait.
 	gomock.InOrder(
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).Times(1),
 		mock.EXPECT().UpdateSubscriber(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -142,6 +153,8 @@ func TestNotificationSubscriberCreate_StateFromWriteResponse(t *testing.T) {
 				return fresh, nil
 			},
 		).Times(1),
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).Times(1),
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(fresh, nil).Times(1),
 	)
 
 	prior, state, err := notificationSubscriberCreate(context.Background(), c,
@@ -181,6 +194,7 @@ func TestNotificationSubscriberCreate_Errors(t *testing.T) {
 }
 
 func TestNotificationSubscriberUpdate_StateFromWriteResponse(t *testing.T) {
+	notificationSubscriberTestFastSettle(t, time.Minute)
 	c, mock := notificationSubscriberTestClient(t)
 	gomock.InOrder(
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(notificationSubscriberTestObject("noDelivery", "a@b.c", "isTeam"), nil).Times(1),
@@ -190,11 +204,44 @@ func TestNotificationSubscriberUpdate_StateFromWriteResponse(t *testing.T) {
 				return notificationSubscriberTestObject("eachMember", "a@b.c", "isTeam"), nil
 			},
 		).Times(1),
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(notificationSubscriberTestObject("eachMember", "a@b.c", "isTeam"), nil).Times(1),
 	)
 	state, err := notificationSubscriberUpdate(context.Background(), c, notificationSubscriberTestID,
 		*notificationSubscriberTestPlan(types.StringValue("eachMember"), types.StringValue("a@b.c")))
 	require.NoError(t, err)
 	assert.Equal(t, "eachMember", state.DeliveryPreference.ValueString())
+}
+
+// ── settle ────────────────────────────────────────────────────────────────────
+
+func TestNotificationSubscriberWaitFor(t *testing.T) {
+	want := notificationSubscriberTestObject("noDelivery", "a@b.c", "")
+	stale := notificationSubscriberTestObject("eachMember", "", "")
+
+	t.Run("times out with both values in the error", func(t *testing.T) {
+		notificationSubscriberTestFastSettle(t, 20*time.Millisecond)
+		c, mock := notificationSubscriberTestClient(t)
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).MinTimes(1)
+		err := notificationSubscriberWaitFor(context.Background(), c, notificationSubscriberTestID, want)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "eachMember")
+		assert.Contains(t, err.Error(), "noDelivery")
+	})
+	t.Run("stops when the context ends", func(t *testing.T) {
+		notificationSubscriberTestFastSettle(t, time.Minute)
+		c, mock := notificationSubscriberTestClient(t)
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(stale, nil).AnyTimes()
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		err := notificationSubscriberWaitFor(ctx, c, notificationSubscriberTestID, want)
+		require.ErrorIs(t, err, context.Canceled)
+	})
+	t.Run("a read error stops the wait", func(t *testing.T) {
+		notificationSubscriberTestFastSettle(t, time.Minute)
+		c, mock := notificationSubscriberTestClient(t)
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(nil, notificationSubscriberTestErr(http.StatusForbidden, "")).Times(1)
+		require.Error(t, notificationSubscriberWaitFor(context.Background(), c, notificationSubscriberTestID, want))
+	})
 }
 
 // ── restore on destroy ────────────────────────────────────────────────────────
@@ -208,6 +255,7 @@ func TestNotificationSubscriberRestore(t *testing.T) {
 		require.NoError(t, notificationSubscriberRestore(context.Background(), c, state, nil))
 	})
 	t.Run("changed settings are put back", func(t *testing.T) {
+		notificationSubscriberTestFastSettle(t, time.Minute)
 		c, mock := notificationSubscriberTestClient(t)
 		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(notificationSubscriberTestObject("noDelivery", "a@b.c", ""), nil)
 		mock.EXPECT().UpdateSubscriber(gomock.Any(), gomock.Any()).DoAndReturn(
@@ -217,6 +265,7 @@ func TestNotificationSubscriberRestore(t *testing.T) {
 				return notificationSubscriberTestObject("eachMember", "", ""), nil
 			},
 		)
+		mock.EXPECT().GetSubscriber(gomock.Any(), gomock.Any()).Return(notificationSubscriberTestObject("eachMember", "", ""), nil)
 		require.NoError(t, notificationSubscriberRestore(context.Background(), c, state, prior))
 	})
 	t.Run("already restored sends nothing", func(t *testing.T) {

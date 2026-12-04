@@ -1,0 +1,251 @@
+package notification
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+)
+
+// ── API calls ─────────────────────────────────────────────────────────────────
+
+func notificationSubscriberIsGone(err error) bool {
+	return utils.ResponseWasNotFound(err) || utils.ResponseWasTypeKey(err, notificationSubscriberIdentityNotFoundKey)
+}
+
+func notificationSubscriberGet(ctx context.Context, c *client.AggregatedClient, id string) (*notificationapi.NotificationSubscriber, error) {
+	subscriberID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, fmt.Errorf("invalid subscriber id %q: %w", id, err)
+	}
+	return c.NotificationClient.GetSubscriber(ctx, notificationapi.GetSubscriberArgs{SubscriberId: &subscriberID})
+}
+
+// notificationSubscriberSettle bounds how long a write waits for the service to
+// serve what it just wrote: a read straight after a write can return the old
+// settings. They are variables so tests can shorten them.
+var (
+	notificationSubscriberSettleTimeout  = 60 * time.Second
+	notificationSubscriberSettleInterval = 2 * time.Second
+)
+
+// notificationSubscriberPatch writes the settings and waits until a read
+// reflects the object the write returned. The returned object is what state is
+// built from.
+func notificationSubscriberPatch(ctx context.Context, c *client.AggregatedClient, id string, params *notificationapi.NotificationSubscriberUpdateParameters) (*notificationapi.NotificationSubscriber, error) {
+	subscriberID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, fmt.Errorf("invalid subscriber id %q: %w", id, err)
+	}
+	written, err := c.NotificationClient.UpdateSubscriber(ctx, notificationapi.UpdateSubscriberArgs{
+		SubscriberId:     &subscriberID,
+		UpdateParameters: params,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := notificationSubscriberWaitFor(ctx, c, id, written); err != nil {
+		return nil, err
+	}
+	return written, nil
+}
+
+// notificationSubscriberWaitFor polls the subscriber until its delivery
+// preference and preferred email equal those of want. It stops with an error at
+// the timeout, when the context ends, or on a read error.
+func notificationSubscriberWaitFor(ctx context.Context, c *client.AggregatedClient, id string, want *notificationapi.NotificationSubscriber) error {
+	if want == nil {
+		return nil
+	}
+	wantPref := notificationSubscriberPriorOf(want)
+	deadline := time.Now().Add(notificationSubscriberSettleTimeout)
+	for {
+		got, err := notificationSubscriberGet(ctx, c, id)
+		if err != nil {
+			return fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, err)
+		}
+		if notificationSubscriberPriorOf(got) == wantPref {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("subscriber %s still serves delivery preference %q and email %q after %s; the write returned %q and %q",
+				id, notificationSubscriberPriorOf(got).DeliveryPreference, notificationSubscriberPriorOf(got).PreferredEmailAddress,
+				notificationSubscriberSettleTimeout, wantPref.DeliveryPreference, wantPref.PreferredEmailAddress)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for subscriber %s to reflect the write: %w", id, ctx.Err())
+		case <-time.After(notificationSubscriberSettleInterval):
+		}
+	}
+}
+
+// notificationSubscriberCreate adopts the subscriber: it records the settings
+// found, applies the configured ones and returns state built from the write's
+// own response (the service can serve a stale read straight after a write).
+func notificationSubscriberCreate(ctx context.Context, c *client.AggregatedClient, plan *notificationSubscriberModel) (notificationSubscriberPrior, *notificationSubscriberModel, error) {
+	id := plan.SubscriberID.ValueString()
+	current, err := notificationSubscriberGet(ctx, c, id)
+	if err != nil {
+		return notificationSubscriberPrior{}, nil, fmt.Errorf("reading subscriber %s: %w", id, err)
+	}
+	prior := notificationSubscriberPriorOf(current)
+
+	params := notificationSubscriberExpand(plan, current)
+	result := current
+	if params != nil {
+		result, err = notificationSubscriberPatch(ctx, c, id, params)
+		if err != nil {
+			return prior, nil, fmt.Errorf("updating subscriber %s: %w", id, err)
+		}
+	}
+	state := notificationSubscriberFlatten(result, id, *plan)
+	return prior, &state, nil
+}
+
+// notificationSubscriberUpdate sends only the attributes that differ from the
+// current service values and returns state built from the PATCH response.
+func notificationSubscriberUpdate(ctx context.Context, c *client.AggregatedClient, id string, plan notificationSubscriberModel) (*notificationSubscriberModel, error) {
+	current, err := notificationSubscriberGet(ctx, c, id)
+	if err != nil {
+		return nil, fmt.Errorf("reading subscriber %s: %w", id, err)
+	}
+	result := current
+	if params := notificationSubscriberExpand(&plan, current); params != nil {
+		result, err = notificationSubscriberPatch(ctx, c, id, params)
+		if err != nil {
+			return nil, fmt.Errorf("updating subscriber %s: %w", id, err)
+		}
+	}
+	state := notificationSubscriberFlatten(result, id, plan)
+	return &state, nil
+}
+
+// notificationSubscriberRestore puts back the settings recorded by Create. A
+// subscriber without a record (imported) or that no longer exists is left alone.
+func notificationSubscriberRestore(ctx context.Context, c *client.AggregatedClient, state notificationSubscriberModel, prior *notificationSubscriberPrior) error {
+	if prior == nil {
+		return nil
+	}
+	id := state.ID.ValueString()
+	current, err := notificationSubscriberGet(ctx, c, id)
+	if err != nil {
+		if notificationSubscriberIsGone(err) {
+			return nil
+		}
+		return fmt.Errorf("reading subscriber %s: %w", id, err)
+	}
+
+	params := &notificationapi.NotificationSubscriberUpdateParameters{}
+	changed := false
+	if prior.DeliveryPreference != "" && !notificationSubscriberPreferenceIs(current, prior.DeliveryPreference) {
+		pref := notificationapi.NotificationSubscriberDeliveryPreference(prior.DeliveryPreference)
+		params.DeliveryPreference = &pref
+		changed = true
+	}
+	if !notificationSubscriberEmailIs(current, prior.PreferredEmailAddress) {
+		email := prior.PreferredEmailAddress
+		params.PreferredEmailAddress = &email
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	if _, err := notificationSubscriberPatch(ctx, c, id, params); err != nil {
+		if notificationSubscriberIsGone(err) {
+			return nil
+		}
+		return fmt.Errorf("restoring subscriber %s: %w", id, err)
+	}
+	return nil
+}
+
+// ── expand / flatten ──────────────────────────────────────────────────────────
+
+func notificationSubscriberPriorOf(s *notificationapi.NotificationSubscriber) notificationSubscriberPrior {
+	prior := notificationSubscriberPrior{}
+	if s == nil {
+		return prior
+	}
+	if s.DeliveryPreference != nil {
+		prior.DeliveryPreference = string(*s.DeliveryPreference)
+	}
+	if s.PreferredEmailAddress != nil {
+		prior.PreferredEmailAddress = *s.PreferredEmailAddress
+	}
+	return prior
+}
+
+func notificationSubscriberPreferenceIs(s *notificationapi.NotificationSubscriber, want string) bool {
+	return s != nil && s.DeliveryPreference != nil && string(*s.DeliveryPreference) == want
+}
+
+func notificationSubscriberEmailIs(s *notificationapi.NotificationSubscriber, want string) bool {
+	have := ""
+	if s != nil && s.PreferredEmailAddress != nil {
+		have = *s.PreferredEmailAddress
+	}
+	return have == want
+}
+
+// notificationSubscriberExpand builds the PATCH body from the configured
+// attributes. With a current subscriber, attributes already at the wanted value
+// are left out. It returns nil when there is nothing to send.
+func notificationSubscriberExpand(plan *notificationSubscriberModel, current *notificationapi.NotificationSubscriber) *notificationapi.NotificationSubscriberUpdateParameters {
+	params := &notificationapi.NotificationSubscriberUpdateParameters{}
+	changed := false
+
+	if !plan.DeliveryPreference.IsNull() && !plan.DeliveryPreference.IsUnknown() {
+		want := plan.DeliveryPreference.ValueString()
+		if current == nil || !notificationSubscriberPreferenceIs(current, want) {
+			pref := notificationapi.NotificationSubscriberDeliveryPreference(want)
+			params.DeliveryPreference = &pref
+			changed = true
+		}
+	}
+	if !plan.PreferredEmailAddress.IsNull() && !plan.PreferredEmailAddress.IsUnknown() {
+		want := plan.PreferredEmailAddress.ValueString()
+		if current == nil || !notificationSubscriberEmailIs(current, want) {
+			params.PreferredEmailAddress = &want
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return params
+}
+
+// notificationSubscriberFlatten maps the service object onto the state model.
+// Every computed attribute is given a known value. An email the service omits
+// keeps a configured empty string so that clearing the address round-trips.
+func notificationSubscriberFlatten(s *notificationapi.NotificationSubscriber, id string, prev notificationSubscriberModel) notificationSubscriberModel {
+	out := notificationSubscriberModel{
+		ID:                    types.StringValue(id),
+		SubscriberID:          types.StringValue(id),
+		DeliveryPreference:    types.StringNull(),
+		PreferredEmailAddress: types.StringNull(),
+		Flags:                 types.StringNull(),
+	}
+	if s == nil {
+		return out
+	}
+	if s.DeliveryPreference != nil {
+		out.DeliveryPreference = types.StringValue(string(*s.DeliveryPreference))
+	}
+	switch {
+	case s.PreferredEmailAddress != nil && *s.PreferredEmailAddress != "":
+		out.PreferredEmailAddress = types.StringValue(*s.PreferredEmailAddress)
+	case !prev.PreferredEmailAddress.IsNull() && !prev.PreferredEmailAddress.IsUnknown() && prev.PreferredEmailAddress.ValueString() == "":
+		out.PreferredEmailAddress = types.StringValue("")
+	}
+	if s.Flags != nil {
+		out.Flags = types.StringValue(string(*s.Flags))
+	}
+	return out
+}
