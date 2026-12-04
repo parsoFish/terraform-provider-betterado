@@ -57,6 +57,24 @@ FEATURES:
 * **New Data Source:** `betterado_policy_types` lists the policy types available in a project
 * **New Data Source:** `betterado_policy_type` reads one policy type by ID
 * **New Data Source:** `betterado_policy_configurations` lists a project's policy configurations, optionally filtered by policy type or scope, including those created outside Terraform
+* New data source betterado_project_pipeline_settings reads the pipeline general settings of a project.
+* Added data source betterado_project_properties to read the properties of one or more projects in a single call, optionally filtered by name with wildcards.
+* New data source `betterado_project_features` reads whether boards, repositories, pipelines, testplans and artifacts are enabled on a project.
+* **New Data Source:** `betterado_team_members` lists the members of a team with display name, unique name, id, descriptor and team-admin flag.
+* **New Resource:** `betterado_project_properties` manages custom key/value properties of a project.
+* **New Data Source:** `betterado_project_properties` reads the properties of a project, with an optional `keys` filter.
+* **New Data Source:** `betterado_project_tags` reads the tags of a project.
+* **New Data Source:** `betterado_project_settings` reads a project's settings (admin message).
+* **New Data Source:** `betterado_project_collection` reads a project collection by id or name.
+* **New Data Source:** `betterado_project_collections` lists the organization's project collections.
+* **New Data Source:** `betterado_connected_services` lists a project's legacy connected services, optionally by kind.
+* **New Resource:** `betterado_project_avatar` sets and removes a project's avatar image.
+* **New Resource:** `betterado_connected_service` manages a project's legacy connected service (Azure DevOps has no delete route: destroy removes it from state only, with a warning).
+* **New Data Source:** `betterado_project_history` reads the revision history of the organisation's projects, optionally from a `min_revision`.
+* **New Resource:** `betterado_proxy` manages a proxy registration, keyed by its URL.
+* **New Data Source:** `betterado_proxies` lists the organisation's proxy registrations.
+* **New Resource:** `betterado_tag_definition` manages a Tagging-service tag definition of a project (name, active), with import.
+* **New Data Source:** `betterado_tag_definitions` lists the tag definitions of a project, optionally with the inactive ones.
 
 ENHANCEMENTS:
 
@@ -128,6 +146,14 @@ ENHANCEMENTS:
 * `betterado_repository_policy_file_path_pattern` exposes `revision`, `created_by` and `created_date` and accepts `is_enterprise_managed`.
 * `betterado_repository_policy_max_path_length` - add computed `revision`, `created_by`, `created_date` and optional `is_enterprise_managed`
 * betterado_repository_policy_reserved_names: new computed attributes revision, created_by and created_date, and an optional is_enterprise_managed
+* `betterado_project_pipeline_settings` manages `disable_classic_release_pipeline_creation`, `disable_implied_yaml_ci_trigger`, `enable_shell_tasks_args_sanitizing`, `enable_shell_tasks_args_sanitizing_audit`, `disable_classic_build_pipeline_creation`, `disable_classic_pipeline_creation`, `builds_enabled_for_forks`, `audit_enforce_settable_var` and `enforce_even_stricter_job_auth_scope_in_run_related_apis`, and reports `allow_projects_to_enable_pipeline_failure_analysis` (read-only).
+* destroying `betterado_project_pipeline_settings` now restores the settings the project had when Terraform took it over (resources created before this release, and imported ones, leave the settings as they are).
+* `betterado_project_pipeline_settings` waits for the service to report a write before storing state, and fails with a clear error naming a setting an organization policy pins to another value.
+* betterado_project_pipeline_settings manages nine more settings: enforce_job_scope_for_forks, enforce_no_access_to_secrets_from_forks, enforce_referenced_github_repo_scoped_token, fork_protection_enabled, is_comment_required_for_pull_request, project_pipeline_failure_analysis_enabled, require_comments_for_non_team_member_and_non_contributors, require_comments_for_non_team_members_only and restrict_eol_node_versions (Optional and Computed; the originals are restored on destroy). The service ignores the fork and pull-request settings on private projects: Terraform reports the unapplied setting as an error instead of storing it.
+* data.betterado_projects now returns description, visibility, abbreviation, default_team_image_url, last_update_time and revision for each project.
+* data source betterado_teams: each listed team now has descriptor, project_name, identity_url and identity_descriptor; new optional arguments skip and mine.
+* `betterado_team_members` can now be imported with `<project_id>/<team_id>` (imported in `add` mode with every current member).
+* `betterado_team_administrators` can be imported with `<project_id>/<team_id>` or `<project_id>/<team_id>/<mode>`.
 
 BUG FIXES:
 
@@ -206,6 +232,15 @@ BUG FIXES:
 * `betterado_repository_policy_file_path_pattern` builds its state from the create/update response instead of a read straight after the write, and reads an empty pattern list as an empty list.
 * `betterado_repository_policy_max_path_length` - state after create and update is built from the write response instead of a read issued straight after the write; a configuration without a `maxPathLength` setting is reported instead of read as 0
 * betterado_repository_policy_reserved_names: state after create and update is built from the write response instead of a read that can return the previous revision
+* `betterado_project_pipeline_settings` no longer fails with an unknown value after apply when a setting is omitted from the configuration.
+* data source betterado_teams without project_id lists the organisation's teams in one call instead of one call per project, and with top unset returns every team instead of silently truncating at 100 (top is now an input only and no longer computed).
+* `betterado_project_features` no longer fails with 'inconsistent result after apply' when the service still serves the old feature states right after a write; apply waits (bounded) until the read reflects the write.
+* `betterado_project_features` is removed from state when its project was deleted outside Terraform, instead of failing the refresh.
+* `betterado_team_members` in `add` mode now detects a managed member removed outside Terraform and plans to re-add it.
+* `betterado_team_members` waits for the service's membership reads to show a write before it returns, fixing 'refresh plan was not empty' after overwrite-mode updates.
+* destroying `betterado_team_members` no longer fails when the team or project was already deleted outside Terraform.
+* `betterado_team_administrators` no longer hides the removal of every managed administrator outside Terraform, waits for the service to show a change, and can be destroyed after its team or project was deleted.
+* `betterado_project_tags` is removed from state when its project was deleted outside Terraform, can be destroyed after that, and waits for the service to show a change.
 
 ## 2.0.1 (2026-07-11)
 
