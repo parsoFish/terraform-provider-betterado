@@ -145,7 +145,10 @@ func projectPipelineSettingsForksRun(t *testing.T, attrs []projectPipelineSettin
 		}
 	}
 
-	resource.ParallelTest(t, resource.TestCase{
+	// Serial: the settings of the fixture project are one shared object, and the
+	// fixture-project test of the resource (a ParallelTest, released only after every
+	// serial test has finished) changes others of them.
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy: func(_ *terraform.State) error {

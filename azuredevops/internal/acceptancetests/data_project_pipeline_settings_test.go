@@ -53,7 +53,10 @@ data "betterado_project_pipeline_settings" "test" {
 }
 `, SharedFixtureProjectName)
 
-	resource.ParallelTest(t, resource.TestCase{
+	// Serial: the settings of the fixture project change while the fixture-project test of
+	// the resource runs (a ParallelTest, released only after every serial test has
+	// finished), and this test compares them with the service's answer.
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		// A data source creates nothing: there is nothing to destroy.
