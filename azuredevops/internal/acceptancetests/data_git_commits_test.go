@@ -126,8 +126,8 @@ data "betterado_git_commits" "feature" {
 data "betterado_git_commits" "ahead" {
   project_id     = data.betterado_project.test.id
   repository_id  = betterado_git_repository.test.id
-  branch         = "feature"
-  compare_branch = "master"
+  branch         = "master"
+  compare_branch = "feature"
   depends_on     = [betterado_git_repository_file.change]
 }
 

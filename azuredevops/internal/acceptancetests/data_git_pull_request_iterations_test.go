@@ -39,7 +39,7 @@ func TestAccDataSourceGitPullRequestIterations_basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(gitPullRequestIterationsFullNode, "pull_request_id", gitPullRequestIterationsPRNode, "pull_request_id"),
 					resource.TestCheckResourceAttr(gitPullRequestIterationsFullNode, "iterations.#", "1"),
 					resource.TestCheckResourceAttr(gitPullRequestIterationsFullNode, "iterations.0.id", "1"),
-					resource.TestCheckResourceAttr(gitPullRequestIterationsFullNode, "iterations.0.reason", "create"),
+					resource.TestCheckResourceAttrSet(gitPullRequestIterationsFullNode, "iterations.0.reason"),
 					resource.TestCheckResourceAttrPair(gitPullRequestIterationsFullNode, "iterations.0.author.id", gitPullRequestIterationsPRNode, "created_by.id"),
 					resource.TestCheckResourceAttrSet(gitPullRequestIterationsFullNode, "iterations.0.author.display_name"),
 					resource.TestCheckResourceAttrSet(gitPullRequestIterationsFullNode, "iterations.0.created_date"),

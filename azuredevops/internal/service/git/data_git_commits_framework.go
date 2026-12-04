@@ -161,17 +161,17 @@ func (d *gitCommitsDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 			},
 			"compare_branch": schema.StringAttribute{
 				Optional:    true,
-				Description: "Leave out the commits that are also reachable from this branch (short name). At most one of `compare_branch`, `compare_tag` and `compare_commit_id`; needs `branch`, `tag` or `commit_id`.",
+				Description: "Read the commits that are reachable from this branch (short name) but not from `branch`, `tag` or `commit_id`, as `git log <branch>..<compare_branch>` does: what the compared branch holds beyond it. At most one of `compare_branch`, `compare_tag` and `compare_commit_id`; needs `branch`, `tag` or `commit_id`.",
 				Validators:  []validator.String{nonEmpty},
 			},
 			"compare_tag": schema.StringAttribute{
 				Optional:    true,
-				Description: "Leave out the commits that are also reachable from this tag (short name).",
+				Description: "Like `compare_branch`, for a tag (short name).",
 				Validators:  []validator.String{nonEmpty},
 			},
 			"compare_commit_id": schema.StringAttribute{
 				Optional:    true,
-				Description: "Leave out the commits that are also reachable from this commit.",
+				Description: "Like `compare_branch`, for a commit.",
 				Validators:  []validator.String{nonEmpty},
 			},
 			"path": schema.StringAttribute{

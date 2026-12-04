@@ -103,14 +103,17 @@ func gitPullRequestIterationStatusBody(plan gitPullRequestIterationStatusModel) 
 	return status
 }
 
-// gitPullRequestIterationStatusOptional keeps an attribute null while neither the plan nor the service has
-// a value for it: the service reports one that was never set as absent or empty.
-func gitPullRequestIterationStatusOptional(prev types.String, api *string) types.String {
+// gitPullRequestIterationStatusOptional is an optional attribute as the service reports it. The service
+// reports one that was never set as absent or empty, and that stays null. In the answer to a write a value
+// the answer leaves out keeps the planned one; in a read it means the service has none.
+func gitPullRequestIterationStatusOptional(prev types.String, api *string, fromWrite bool) types.String {
 	switch {
 	case api != nil && *api != "":
 		return types.StringValue(*api)
 	case prev.IsNull() || prev.IsUnknown():
 		return types.StringNull()
+	case fromWrite:
+		return prev
 	default:
 		return types.StringValue("")
 	}
@@ -118,7 +121,7 @@ func gitPullRequestIterationStatusOptional(prev types.String, api *string) types
 
 // flattenGitPullRequestIterationStatus copies the status as the service reports it into the model; the
 // attributes that address it and the spelling of the context stay as configured.
-func flattenGitPullRequestIterationStatus(prev gitPullRequestIterationStatusModel, status *git.GitPullRequestStatus) gitPullRequestIterationStatusModel {
+func flattenGitPullRequestIterationStatus(prev gitPullRequestIterationStatusModel, status *git.GitPullRequestStatus, fromWrite bool) gitPullRequestIterationStatusModel {
 	next := prev
 	if status.Id != nil {
 		next.StatusID = types.Int64Value(int64(*status.Id))
@@ -126,8 +129,8 @@ func flattenGitPullRequestIterationStatus(prev gitPullRequestIterationStatusMode
 	if status.State != nil {
 		next.State = types.StringValue(string(*status.State))
 	}
-	next.Description = gitPullRequestIterationStatusOptional(prev.Description, status.Description)
-	next.TargetURL = gitPullRequestIterationStatusOptional(prev.TargetURL, status.TargetUrl)
+	next.Description = gitPullRequestIterationStatusOptional(prev.Description, status.Description, fromWrite)
+	next.TargetURL = gitPullRequestIterationStatusOptional(prev.TargetURL, status.TargetUrl, fromWrite)
 	next.CreatedBy = gitPullRequestIdentity(status.CreatedBy)
 	next.CreationDate = gitPullRequestTime(status.CreationDate)
 	next.UpdatedDate = gitPullRequestTime(status.UpdatedDate)
@@ -172,7 +175,7 @@ func (r *gitPullRequestIterationStatusResource) write(ctx context.Context, plan 
 		diags.AddError("Error "+action+" pull request iteration status", "the service returned no status ID")
 		return plan, diags
 	}
-	return flattenGitPullRequestIterationStatus(plan, status), diags
+	return flattenGitPullRequestIterationStatus(plan, status, true), diags
 }
 
 func (r *gitPullRequestIterationStatusResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -201,12 +204,23 @@ func (r *gitPullRequestIterationStatusResource) Update(ctx context.Context, req 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if next.StatusID.ValueInt64() != state.StatusID.ValueInt64() {
-		resp.Diagnostics.AddError("Error updating pull request iteration status",
-			fmt.Sprintf("the service answered the update of status %d with a different status, %d", state.StatusID.ValueInt64(), next.StatusID.ValueInt64()))
+	// The new status is stored at once, so that a failure to remove the old one leaves it tracked.
+	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
+	// The service answers a write to an existing context with a new status. The old one is deleted when
+	// the service has not already replaced it.
+	if next.StatusID.ValueInt64() != state.StatusID.ValueInt64() {
+		old, err := gitPullRequestIterationStatusRefOf(state)
+		if err != nil {
+			resp.Diagnostics.AddError("Error updating pull request iteration status", err.Error())
+			return
+		}
+		if err := r.deleteStatus(ctx, old); err != nil {
+			resp.Diagnostics.AddError("Error updating pull request iteration status", fmt.Sprintf("Removing the replaced status %s: %v", old, err))
+		}
+	}
 }
 
 // ---------- Read -------------------------------------------------------------
@@ -241,13 +255,13 @@ func (r *gitPullRequestIterationStatusResource) Read(ctx context.Context, req re
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	next := flattenGitPullRequestIterationStatus(state, status)
+	next := flattenGitPullRequestIterationStatus(state, status, false)
 	// The service reports the context of a status it holds; it is the identity of the status.
 	if status.Context != nil {
 		if status.Context.Name != nil {
 			next.ContextName = types.StringValue(*status.Context.Name)
 		}
-		next.ContextGenre = gitPullRequestIterationStatusOptional(state.ContextGenre, status.Context.Genre)
+		next.ContextGenre = gitPullRequestIterationStatusOptional(state.ContextGenre, status.Context.Genre, false)
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
@@ -265,7 +279,14 @@ func (r *gitPullRequestIterationStatusResource) Delete(ctx context.Context, req 
 		resp.Diagnostics.AddError("Error deleting pull request iteration status", err.Error())
 		return
 	}
-	err = r.clients.GitReposClient.DeletePullRequestIterationStatus(ctx, git.DeletePullRequestIterationStatusArgs{
+	if err := r.deleteStatus(ctx, ref); err != nil {
+		resp.Diagnostics.AddError("Error deleting pull request iteration status", fmt.Sprintf("Deleting status %s: %v", ref, err))
+	}
+}
+
+// deleteStatus deletes the status; one that is already gone is deleted.
+func (r *gitPullRequestIterationStatusResource) deleteStatus(ctx context.Context, ref gitPullRequestIterationStatusRef) error {
+	err := r.clients.GitReposClient.DeletePullRequestIterationStatus(ctx, git.DeletePullRequestIterationStatusArgs{
 		Project:       converter.String(ref.project),
 		RepositoryId:  converter.String(ref.repo),
 		PullRequestId: converter.Int(ref.pullRequestID),
@@ -273,8 +294,9 @@ func (r *gitPullRequestIterationStatusResource) Delete(ctx context.Context, req 
 		StatusId:      converter.Int(ref.statusID),
 	})
 	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Error deleting pull request iteration status", fmt.Sprintf("Deleting status %s: %v", ref, err))
+		return err
 	}
+	return nil
 }
 
 // ---------- ImportState ------------------------------------------------------

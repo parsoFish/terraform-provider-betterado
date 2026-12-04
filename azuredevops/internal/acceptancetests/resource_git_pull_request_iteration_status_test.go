@@ -79,6 +79,7 @@ func TestAccGitPullRequestIterationStatus_basic(t *testing.T) {
 						}
 						return nil
 					}),
+					checkGitPullRequestIterationStatusIsTheOnlyOne(),
 				),
 			},
 			{
@@ -233,4 +234,41 @@ func checkGitPullRequestIterationStatusGone(s *terraform.State) error {
 		}
 	}
 	return nil
+}
+
+// checkGitPullRequestIterationStatusIsTheOnlyOne asserts that the iteration holds one status, the one of the
+// resource: an update leaves no replaced status behind.
+func checkGitPullRequestIterationStatusIsTheOnlyOne() resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[gitPullRequestIterationStatusNode]
+		if !ok {
+			return fmt.Errorf("%s not found in the state", gitPullRequestIterationStatusNode)
+		}
+		attrs := res.Primary.Attributes
+		prID, err := strconv.Atoi(attrs["pull_request_id"])
+		if err != nil {
+			return fmt.Errorf("pull_request_id %q: %w", attrs["pull_request_id"], err)
+		}
+		iterationID, err := strconv.Atoi(attrs["iteration_id"])
+		if err != nil {
+			return fmt.Errorf("iteration_id %q: %w", attrs["iteration_id"], err)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building direct client: %w", err)
+		}
+		statuses, err := clients.GitReposClient.GetPullRequestIterationStatuses(clients.Ctx, git.GetPullRequestIterationStatusesArgs{
+			Project:       converter.String(attrs["project_id"]),
+			RepositoryId:  converter.String(attrs["repository_id"]),
+			PullRequestId: converter.Int(prID),
+			IterationId:   converter.Int(iterationID),
+		})
+		if err != nil {
+			return fmt.Errorf("listing the statuses of the iteration: %w", err)
+		}
+		if statuses == nil || len(*statuses) != 1 || (*statuses)[0].Id == nil || strconv.Itoa(*(*statuses)[0].Id) != attrs["status_id"] {
+			return fmt.Errorf("the iteration holds %+v, want only status %s", statuses, attrs["status_id"])
+		}
+		return nil
+	}
 }

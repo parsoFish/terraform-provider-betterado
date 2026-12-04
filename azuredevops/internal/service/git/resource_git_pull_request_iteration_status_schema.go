@@ -44,9 +44,8 @@ func (r *gitPullRequestIterationStatusResource) Schema(_ context.Context, _ reso
 			"target URL updates it. Destroying the resource deletes the status.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Computed:      true,
-				Description:   "The resource ID, `<project_id>/<repository_id>/<pull_request_id>/<iteration_id>/<status_id>`.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Computed:    true,
+				Description: "The resource ID, `<project_id>/<repository_id>/<pull_request_id>/<iteration_id>/<status_id>`.",
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
@@ -105,9 +104,8 @@ func (r *gitPullRequestIterationStatusResource) Schema(_ context.Context, _ reso
 				Description: "A URL with the details of the status.",
 			},
 			"status_id": schema.Int64Attribute{
-				Computed:      true,
-				Description:   "The numeric ID the service gave the status.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+				Computed:    true,
+				Description: "The numeric ID the service gave the status. It changes when the status is updated: the service answers an update with a new status.",
 			},
 			"created_by": schema.SingleNestedAttribute{
 				Computed:      true,
