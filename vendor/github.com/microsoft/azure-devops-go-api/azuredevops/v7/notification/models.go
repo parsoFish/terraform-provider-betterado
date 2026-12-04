@@ -339,10 +339,16 @@ type INotificationDiagnosticLog struct {
 type ISubscriptionFilter struct {
 	EventType *string `json:"eventType,omitempty"`
 	Type      *string `json:"type,omitempty"`
+	// Expression filter criteria; present on the wire when Type is "Expression".
+	Criteria *ExpressionFilterModel `json:"criteria,omitempty"`
 }
 
 type ISubscriptionChannel struct {
 	Type *string `json:"type,omitempty"`
+	// Delivery address of the channel (e-mail address for the e-mail channels).
+	Address *string `json:"address,omitempty"`
+	// Whether Address overrides the subscriber's default address.
+	UseCustomAddress *bool `json:"useCustomAddress,omitempty"`
 }
 
 type MatcherResult struct {
