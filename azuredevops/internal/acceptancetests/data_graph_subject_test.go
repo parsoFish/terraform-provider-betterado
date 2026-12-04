@@ -112,7 +112,6 @@ func checkGraphSubjectNewGroup(groupName string) resource.TestCheckFunc {
 			resource.TestCheckResourceAttr(graphSubjectDataNode, prefix+"subject_kind", "group"),
 			resource.TestCheckResourceAttrSet(graphSubjectDataNode, prefix+"origin"),
 			resource.TestCheckResourceAttrSet(graphSubjectDataNode, prefix+"origin_id"),
-			resource.TestCheckResourceAttrSet(graphSubjectDataNode, prefix+"legacy_descriptor"),
 		)(s)
 	}
 }

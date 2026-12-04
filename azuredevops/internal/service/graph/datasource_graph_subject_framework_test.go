@@ -111,7 +111,8 @@ func TestGraphSubjectDataSource_Read_BatchRoundTrip(t *testing.T) {
 				"vssgp.b": graphSubjectFixture("vssgp.b", "beta", "user"),
 			}
 			return &res, nil
-		})
+		},
+	)
 
 	resp, got := runGraphSubjectDS(t, mock, "vssgp.a", "vssgp.b")
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
