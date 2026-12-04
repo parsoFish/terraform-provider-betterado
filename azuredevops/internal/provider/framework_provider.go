@@ -30,6 +30,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelines"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelinesapproval"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/branch"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policytype"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/repository"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/profile"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/release"
@@ -429,6 +430,11 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		core.NewProjectFeaturesResource,
 		core.NewProjectPipelineSettingsResource,
 		core.NewProjectTagsResource,
+		core.NewProjectPropertiesResource,
+		core.NewConnectedServiceResource,
+		core.NewProjectAvatarResource,
+		core.NewProxyResource,
+		core.NewTagDefinitionResource,
 		core.NewTeamResource,
 		core.NewTeamAdministratorsResource,
 		core.NewTeamMembersResource,
@@ -461,13 +467,21 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 
 func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		branch.NewMinReviewersDataSource,
+		repository.NewFilePathPatternsDataSource,
+		policytype.NewPolicyConfigurationsDataSource,
+		policytype.NewPolicyTypeDataSource,
+		policytype.NewPolicyTypesDataSource,
 		release.NewReleaseDefinitionDataSource,
 		release.NewReleaseDefinitionHistoryDataSource,
 		release.NewReleaseDefinitionRevisionDataSource,
+		branch.NewMergeTypesDataSource,
 		release.NewReleaseDefinitionsDataSource,
 		release.NewReleaseFolderDataSource,
 		build.NewBuildDefinitionDataSource,
+		branch.NewBuildValidationDataSource,
 		featuremanagement.NewFeatureFlagDataSource,
+		branch.NewStatusCheckDataSource,
 		wiki.NewWikisDataSource,
 		wiki.NewWikiPagesDataSource,
 		serviceendpoint.NewServiceEndpointAzureCRDataSource,
@@ -508,19 +522,35 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		securityroles.NewSecurityRoleAssignmentsDataSource,
 		accounts.NewAccountsDataSource,
 		profile.NewProfileDataSource,
+		branch.NewAutoReviewersDataSource,
 		testplan.NewTestPlanDataSource,
 		testplan.NewTestRunDataSource,
 		testplan.NewTestResultDataSource,
 		wiki.NewWikiPageDataSource,
 		pipelinesapproval.NewPipelineApprovalsDataSource,
 		core.NewProjectDataSource,
+		core.NewProjectPipelineSettingsDataSource,
+		core.NewProjectFeaturesDataSource,
 		core.NewProjectsDataSource,
+		core.NewProjectTagsDataSource,
+		core.NewProjectPropertiesDataSource,
+		core.NewProjectsPropertiesDataSource,
+		core.NewProjectSettingsDataSource,
+		core.NewProjectCollectionDataSource,
+		core.NewProjectCollectionsDataSource,
+		core.NewConnectedServicesDataSource,
+		core.NewProjectHistoryDataSource,
+		core.NewProxiesDataSource,
+		core.NewTagDefinitionsDataSource,
 		core.NewTeamDataSource,
+		core.NewTeamMembersDataSource,
 		core.NewTeamsDataSource,
+		branch.NewWorkItemLinkingDataSource,
 		wiki.NewWikiDataSource,
 		service.NewClientConfigDataSource,
 		workitemtrackingprocess.NewProcessDataSource,
 		workitemtrackingprocess.NewProcessesDataSource,
+		branch.NewCommentResolutionDataSource,
 		workitemtrackingprocess.NewWorkItemTypeDataSource,
 		workitemtrackingprocess.NewWorkItemTypesDataSource,
 		workitemtrackingprocess.NewWorkItemTypeBehaviorDataSource,
@@ -545,5 +575,10 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		taskagent.NewAgentQueueDataSource,
 		taskagent.NewEnvironmentDataSource,
 		taskagent.NewVariableGroupDataSource,
+		repository.NewMaxFileSizeDataSource,
+		repository.NewEnforceConsistentCaseDataSource,
+		repository.NewAuthorEmailPatternsDataSource,
+		repository.NewMaxPathLengthDataSource,
+		repository.NewReservedNamesDataSource,
 	}
 }
