@@ -27,7 +27,7 @@ const orgExtrasLocationsBody = `{"count":4,"value":[
 
 // orgExtrasRequest is what the test server saw.
 type orgExtrasRequest struct {
-	method, path, query, contentType, accept, body string
+	method, path, query, contentType, contentRange, accept, body string
 }
 
 // orgExtrasServer serves the location document and answers every other request
@@ -58,7 +58,7 @@ func newOrgExtrasTestClient(t *testing.T, status int, body string) (Client, *org
 		state.mu.Lock()
 		state.requests = append(state.requests, orgExtrasRequest{
 			method: r.Method, path: r.URL.Path, query: r.URL.RawQuery,
-			contentType: r.Header.Get("Content-Type"), accept: r.Header.Get("Accept"), body: string(raw),
+			contentType: r.Header.Get("Content-Type"), contentRange: r.Header.Get("Content-Range"), accept: r.Header.Get("Accept"), body: string(raw),
 		})
 		state.mu.Unlock()
 		w.WriteHeader(state.status)
@@ -133,6 +133,7 @@ func TestTaskDefinitions_ListGetUploadDelete(t *testing.T) {
 	assert.Equal(t, "overwrite=false", req.query)
 	assert.True(t, strings.HasPrefix(req.contentType, "application/octet-stream"), req.contentType)
 	assert.Equal(t, "PK-zip-bytes", req.body)
+	assert.Equal(t, "bytes 0-11/12", req.contentRange)
 
 	require.NoError(t, c.DeleteTaskDefinition(context.Background(), id, "1.2.3"))
 	assert.Equal(t, http.MethodDelete, srv.last().method)
@@ -178,4 +179,12 @@ func TestGetMaintenanceDefinitions(t *testing.T) {
 	defs, err = c.GetMaintenanceDefinitions(context.Background(), 1)
 	require.NoError(t, err)
 	assert.Empty(t, defs)
+}
+
+// Some routes answer {"count":N,"value":"<message>"}: the message must reach the caller.
+func TestUploadTaskDefinition_ErrorKeepsTheServiceMessage(t *testing.T) {
+	c, _ := newOrgExtrasTestClient(t, 400, `{"count":30,"value":"ContentRange header incomplete"}`)
+	_, err := c.UploadTaskDefinition(context.Background(), uuid.New(), []byte("zip"), false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ContentRange header incomplete")
 }

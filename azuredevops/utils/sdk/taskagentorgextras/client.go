@@ -157,7 +157,9 @@ func (c *ClientImpl) UploadTaskDefinition(ctx context.Context, taskID uuid.UUID,
 		return nil, errors.New("task package must not be empty")
 	}
 	query := url.Values{"overwrite": []string{strconv.FormatBool(overwrite)}}
-	resp, err := c.send(ctx, http.MethodPut, tasksLocationID, apiVersionPreview1, map[string]string{"taskId": taskID.String()}, query, bytes.NewReader(pkg), mediaBytes)
+	// The service rejects an upload without the range of the bytes it carries.
+	headers := map[string]string{"Content-Range": fmt.Sprintf("bytes 0-%d/%d", len(pkg)-1, len(pkg))}
+	resp, err := c.sendWithHeaders(ctx, http.MethodPut, tasksLocationID, apiVersionPreview1, map[string]string{"taskId": taskID.String()}, query, bytes.NewReader(pkg), mediaBytes, headers)
 	if err != nil {
 		return nil, err
 	}
@@ -201,11 +203,15 @@ func (c *ClientImpl) GetMaintenanceDefinitions(ctx context.Context, poolID int) 
 
 // send issues one request; media is the request body's content type ("" for none).
 func (c *ClientImpl) send(ctx context.Context, method, locationID, apiVersion string, route map[string]string, query url.Values, body io.Reader, media string) (*http.Response, error) {
+	return c.sendWithHeaders(ctx, method, locationID, apiVersion, route, query, body, media, nil)
+}
+
+func (c *ClientImpl) sendWithHeaders(ctx context.Context, method, locationID, apiVersion string, route map[string]string, query url.Values, body io.Reader, media string, headers map[string]string) (*http.Response, error) {
 	loc, err := uuid.Parse(locationID)
 	if err != nil {
 		return nil, fmt.Errorf("invalid location id %q: %w", locationID, err)
 	}
-	return c.Client.Send(ctx, method, loc, apiVersion, route, query, body, media, mediaJSON, nil)
+	return c.Client.Send(ctx, method, loc, apiVersion, route, query, body, media, mediaJSON, headers)
 }
 
 func taskRoute(taskID uuid.UUID, version string) map[string]string {
