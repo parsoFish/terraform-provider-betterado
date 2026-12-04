@@ -30,6 +30,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelines"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelinesapproval"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/branch"
+	policyconfiguration "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/configuration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/repository"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/profile"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/release"
@@ -398,6 +399,8 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		repository.NewReservedNamesResource,
 		repository.NewMaxPathLengthResource,
 		repository.NewMaxFileSizeResource,
+		repository.NewSecretsScanningResource,
+		repository.NewSecretsScanningAltResource,
 		approvalsandchecks.NewApprovalResource,
 		approvalsandchecks.NewBranchControlResource,
 		approvalsandchecks.NewBusinessHoursResource,
@@ -531,5 +534,10 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		taskagent.NewAgentQueueDataSource,
 		taskagent.NewEnvironmentDataSource,
 		taskagent.NewVariableGroupDataSource,
+		policyconfiguration.NewPolicyConfigurationDataSource,
+		policyconfiguration.NewPolicyConfigurationRevisionDataSource,
+		policyconfiguration.NewPolicyConfigurationRevisionsDataSource,
+		repository.NewSecretsScanningDataSource,
+		repository.NewSecretsScanningAltDataSource,
 	}
 }
