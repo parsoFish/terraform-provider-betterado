@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -91,6 +92,7 @@ func (r *organizationPropertiesResource) Schema(_ context.Context, _ resource.Sc
 					mapvalidator.SizeAtLeast(1),
 					mapvalidator.KeysAre(stringvalidator.LengthAtLeast(1), stringvalidator.RegexMatches(organizationPropertiesNameRE, "a property name cannot contain a comma")),
 					mapvalidator.NoNullValues(),
+					organizationPropertiesUniqueNames{},
 				},
 			},
 		},
@@ -155,7 +157,7 @@ func organizationPropertiesMatches(rec *organization.Record, want map[string]str
 		}
 	}
 	for _, k := range gone {
-		if _, present := rec.Properties[k]; present {
+		if _, present := organizationPropertiesLookup(rec, k); present {
 			return false
 		}
 	}
@@ -318,7 +320,7 @@ func (r *organizationPropertiesResource) Delete(ctx context.Context, req resourc
 	// some routes.
 	present := map[string]string{}
 	for k, v := range managed {
-		if _, ok := rec.Properties[k]; ok {
+		if _, ok := organizationPropertiesLookup(rec, k); ok {
 			present[k] = v
 		}
 	}
@@ -398,4 +400,32 @@ func organizationPropertiesState(id string, scope organization.Scope, props map[
 		return nil, errors.New(diags.Errors()[0].Detail())
 	}
 	return &organizationPropertiesModel{ID: types.StringValue(id), Scope: types.StringValue(string(scope)), Properties: m}, nil
+}
+
+// organizationPropertiesUniqueNames rejects two names that differ only in case:
+// the service treats them as one property.
+type organizationPropertiesUniqueNames struct{}
+
+func (organizationPropertiesUniqueNames) Description(context.Context) string {
+	return "property names must be unique ignoring case"
+}
+
+func (v organizationPropertiesUniqueNames) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (organizationPropertiesUniqueNames) ValidateMap(_ context.Context, req validator.MapRequest, resp *validator.MapResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	seen := map[string]string{}
+	for k := range req.ConfigValue.Elements() {
+		folded := strings.ToLower(k)
+		if other, dup := seen[folded]; dup {
+			resp.Diagnostics.AddAttributeError(req.Path, "Duplicate property name",
+				fmt.Sprintf("The names %q and %q differ only in case; the service treats them as one property.", other, k))
+			return
+		}
+		seen[folded] = k
+	}
 }

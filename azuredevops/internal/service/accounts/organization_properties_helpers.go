@@ -115,15 +115,35 @@ func organizationPropertiesValue(v interface{}) (string, error) {
 	return string(b), nil
 }
 
+// organizationPropertiesLookup finds a property of the record by name. The
+// service upper-cases the first letter of a name it stores, so the name that was
+// written and the name the record lists can differ in case.
+func organizationPropertiesLookup(rec *organization.Record, name string) (interface{}, bool) {
+	if rec == nil {
+		return nil, false
+	}
+	if v, ok := rec.Properties[name]; ok {
+		return v, true
+	}
+	keys := make([]string, 0, len(rec.Properties))
+	for k := range rec.Properties {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if strings.EqualFold(k, name) {
+			return rec.Properties[k], true
+		}
+	}
+	return nil, false
+}
+
 // organizationPropertiesSelect returns the named properties that are on the
-// record, as strings.
+// record, as strings, under the names asked for.
 func organizationPropertiesSelect(rec *organization.Record, names []string) (map[string]string, error) {
 	out := map[string]string{}
-	if rec == nil {
-		return out, nil
-	}
 	for _, k := range names {
-		v, ok := rec.Properties[k]
+		v, ok := organizationPropertiesLookup(rec, k)
 		if !ok {
 			continue
 		}

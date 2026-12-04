@@ -56,7 +56,7 @@ func newOrganizationPropertiesFake(props map[string]interface{}) *organizationPr
 		organization.ScopeCollection:   {},
 	}}
 	for k, v := range props {
-		f.props[organization.ScopeOrganization][k] = v
+		f.props[organization.ScopeOrganization][strings.ToUpper(k[:1])+k[1:]] = v
 	}
 	f.visible = f.snapshot()
 	return f
@@ -98,8 +98,10 @@ func (f *organizationPropertiesFake) GetRecord(_ context.Context, _ string, scop
 	id := organizationPropertiesFakeID(scope)
 	shown := map[string]interface{}{}
 	for _, n := range names {
-		if v, ok := f.visible[scope][n]; ok {
-			shown[n] = map[string]interface{}{"$type": "System.String", "$value": v}
+		for stored, v := range f.visible[scope] {
+			if strings.EqualFold(stored, n) {
+				shown[stored] = map[string]interface{}{"$type": "System.String", "$value": v}
+			}
 		}
 	}
 	return &organization.Record{Id: &id, Properties: shown}, nil
@@ -117,6 +119,8 @@ func (f *organizationPropertiesFake) UpdateProperties(_ context.Context, _ strin
 	bag := f.props[scope]
 	for _, op := range ops {
 		key := strings.NewReplacer("~1", "/", "~0", "~").Replace(strings.TrimPrefix(op.Path, "/"))
+		// The service upper-cases the first letter of a stored name.
+		key = strings.ToUpper(key[:1]) + key[1:]
 		switch op.Op {
 		case "add":
 			bag[key] = op.Value
@@ -291,7 +295,7 @@ func TestOrganizationProperties_Update_AddsChangesAndRemoves(t *testing.T) {
 		{Op: "add", Path: "/change", Value: "new"},
 		{Op: "remove", Path: "/drop"},
 	}, fake.patches[0])
-	assert.Contains(t, fake.props[organization.ScopeOrganization], "unmanaged")
+	assert.Contains(t, fake.props[organization.ScopeOrganization], "Unmanaged")
 }
 
 func TestOrganizationProperties_Read(t *testing.T) {
@@ -358,7 +362,7 @@ func TestOrganizationProperties_Delete_RemovesOnlyWhatIsManagedAndPresent(t *tes
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	assert.Equal(t, []organization.PropertyPatchOperation{{Op: "remove", Path: "/a"}}, fake.patches[0])
-	assert.Equal(t, map[string]interface{}{"unmanaged": "u"}, fake.props[organization.ScopeOrganization])
+	assert.Equal(t, map[string]interface{}{"Unmanaged": "u"}, fake.props[organization.ScopeOrganization])
 }
 
 func TestOrganizationProperties_Delete_WithNothingLeftSendsNothing(t *testing.T) {
@@ -463,6 +467,7 @@ func TestOrganizationProperties_SchemaValidators(t *testing.T) {
 	assert.False(t, check(map[string]string{}), "at least one property")
 	assert.False(t, check(map[string]string{"a,b": "x"}), "a comma cannot be read back")
 	assert.False(t, check(map[string]string{"": "x"}), "an empty name")
+	assert.False(t, check(map[string]string{"owner": "x", "Owner": "y"}), "names that differ only in case are one property")
 }
 
 func TestOrganizationPropertiesPatch(t *testing.T) {

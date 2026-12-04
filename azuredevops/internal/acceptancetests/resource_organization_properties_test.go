@@ -59,6 +59,17 @@ func organizationPropertiesAccBag(scope organization.Scope, names ...string) (ma
 	return bag, nil
 }
 
+// organizationPropertiesAccFind finds a property of a bag by name, ignoring case:
+// the service upper-cases the first letter of a name it stores.
+func organizationPropertiesAccFind(bag map[string]string, name string) (string, bool) {
+	for k, v := range bag {
+		if strings.EqualFold(k, name) {
+			return v, true
+		}
+	}
+	return "", false
+}
+
 // organizationPropertiesAccChangedNames lists the names whose value differs
 // between two bags, never the values.
 func organizationPropertiesAccChangedNames(before, after map[string]string) []string {
@@ -205,12 +216,12 @@ func organizationPropertiesAccCheckLive(scope organization.Scope, want map[strin
 		}
 		for k, v := range want {
 			// The service wraps a value as map[$type:... $value:...].
-			if got := bag[k]; !strings.Contains(got, "$value:"+v) {
+			if got, _ := organizationPropertiesAccFind(bag, k); !strings.Contains(got, "$value:"+v) {
 				return fmt.Errorf("%s property %q: want %q, the service has %q", scope, k, v, got)
 			}
 		}
 		for _, k := range gone {
-			if _, ok := bag[k]; ok {
+			if _, ok := organizationPropertiesAccFind(bag, k); ok {
 				return fmt.Errorf("%s property %q must be gone, the service still has it", scope, k)
 			}
 		}
@@ -229,7 +240,7 @@ func organizationPropertiesAccCheckDestroy(scope organization.Scope, keys ...str
 				return err
 			}
 			for _, k := range keys {
-				if _, ok := bag[k]; ok {
+				if _, ok := organizationPropertiesAccFind(bag, k); ok {
 					return fmt.Errorf("%s property %q still exists after destroy", scope, k)
 				}
 			}
