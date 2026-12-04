@@ -31,6 +31,7 @@ BUG FIXES:
 * `betterado_wiki_page` now moves a page in place (keeping its id) when `path` changes, instead of failing the update
 * `betterado_wiki_page` reads, edits and deletes a page by path on the branch given in `version`, and replaces the page when `version` changes
 * `betterado_wiki_page` decides a page is gone from the HTTP status, not from the error text, and refreshes `path` when the page was moved outside Terraform
+* resource `betterado_git_repository`: a repository with an `initialization` block and no `parent_repository_id` is no longer rejected at plan time ("must be configured together"); only `parent_repository_id` now requires an `initialization` block
 
 ## 2.0.1 (2026-07-11)
 

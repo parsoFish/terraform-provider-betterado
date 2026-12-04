@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -153,7 +152,7 @@ func (m gitRequiresReplaceMod) PlanModifyString(_ context.Context, req planmodif
 //   - listvalidator.SizeBetween(1,1)  — initialization block exactly-once check
 //   - stringvalidator.OneOf(...)      — enum checks for init_type and source_type
 //   - stringvalidator.RegexMatches    — URL format check for source_url
-//   - resourcevalidator.RequiredTogether / Conflicting — attribute co-occurrence rules
+//   - parent_repository_id requires an initialization block (ValidateConfig)
 
 // ---- gitRepositoryResource --------------------------------------------------
 
@@ -373,7 +372,23 @@ func (r *gitRepositoryResource) ValidateConfig(ctx context.Context, req resource
 		return
 	}
 
-	if cfg.Initialization.IsNull() || cfg.Initialization.IsUnknown() {
+	if cfg.Initialization.IsUnknown() {
+		return
+	}
+
+	// parent_repository_id is only meaningful with an initialization block
+	// (init_type = "Fork"); the reverse is not required.
+	hasParent := !cfg.ParentRepositoryID.IsNull() && !cfg.ParentRepositoryID.IsUnknown() && cfg.ParentRepositoryID.ValueString() != ""
+	if hasParent && (cfg.Initialization.IsNull() || len(cfg.Initialization.Elements()) == 0) {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("parent_repository_id"),
+			"Missing required block",
+			"\"parent_repository_id\" requires an \"initialization\" block with init_type = \"Fork\".",
+		)
+		return
+	}
+
+	if cfg.Initialization.IsNull() {
 		return
 	}
 
@@ -457,27 +472,11 @@ func (r *gitRepositoryResource) ValidateConfig(ctx context.Context, req resource
 }
 
 // ---- ConfigValidators -------------------------------------------------------
-// Implements resourcevalidator.RequiredTogether / Conflicting validators at the
-// resource level (root attributes). These complement the nested block validation
-// in ValidateConfig above.
-
+// ConfigValidators returns none: the parent_repository_id / initialization
+// constraint is one-directional (a fork needs its initialization block, a Clean
+// repository needs no parent) and is checked in ValidateConfig.
 func (r *gitRepositoryResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
-	// Uses resourcevalidator.RequiredTogether / Conflicting from
-	// github.com/hashicorp/terraform-plugin-framework-validators.
-	// Nested-block constraints (source_type/source_url/service_connection_id/
-	// username/password inside the initialization block) are handled in
-	// ValidateConfig above, because resourcevalidator path expressions can only
-	// reach root-level attributes.  The root-level constraint below encodes the
-	// fact that parent_repository_id and initialization are not independently
-	// meaningful — the parent_repository_id is only valid in a Fork init.
-	// We pair it with the required initialization block to document that both
-	// must appear together.
-	return []resource.ConfigValidator{
-		resourcevalidator.RequiredTogether(
-			path.MatchRoot("parent_repository_id"),
-			path.MatchRoot("initialization"),
-		),
-	}
+	return nil
 }
 
 // ---- ImportState ------------------------------------------------------------
