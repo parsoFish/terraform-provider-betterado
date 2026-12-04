@@ -16,6 +16,11 @@ FEATURES:
 * **New Data Source:** `betterado_wikis` lists the wikis (project wiki and code wikis) of a project
 * **New Data Source:** `betterado_wiki_pages` lists the ids and paths of all pages of a wiki, following the service's continuation token
 * **New Data Source:** `betterado_securityrole_assignments` lists the role assignments (identity, role, access) of a resource within a security role scope.
+* `betterado_project` accepts `abbreviation` and exports `state`, `revision`, `last_update_time`, `default_team_id`, `default_team_name`, `web_url` and `default_team_image_url`.
+* `data.betterado_project` exports `abbreviation`, `state`, `revision`, `last_update_time`, `default_team_id`, `default_team_name`, `web_url` and `default_team_image_url`.
+* **New Data Source:** `betterado_serviceendpoint_generic`
+* **New Data Source:** `betterado_serviceendpoint_checkmarx_sca`
+* **New Data Source:** `betterado_serviceendpoint_dynamics_lifecycle_services`
 
 ENHANCEMENTS:
 
@@ -23,6 +28,9 @@ ENHANCEMENTS:
 * resource `betterado_wiki`: import also accepts `<project>/<wiki name>`; `project_id`, `repository_id` and `name` are validated at plan time; a codeWiki must set `repository_id`, `mapped_path` and `version` (or `versions`) and a projectWiki may not
 * `betterado_wiki_page` gains `order` to position a page among its siblings and `comment` to set the commit message of each page operation
 * `betterado_wiki_page` gains the computed attributes `git_item_path`, `is_parent_page`, `is_non_conformant` and `remote_url`
+* `betterado_project` has a `timeouts` block (`create`, `read`, `update`, `delete`).
+* `data.betterado_project` requires exactly one of `name` and `project_id`, and `project_id` must be a UUID (BREAKING: a project name in `project_id` is now rejected; use `name`).
+* `betterado_serviceendpoint_generic`, `betterado_serviceendpoint_checkmarx_sca` and `betterado_serviceendpoint_dynamics_lifecycle_services` support `terraform import` by `<project id or name>/<service endpoint id>`
 
 BUG FIXES:
 
@@ -35,6 +43,10 @@ BUG FIXES:
 * `betterado_wiki_page` decides a page is gone from the HTTP status, not from the error text, and refreshes `path` when the page was moved outside Terraform
 * `betterado_securityrole_definitions` data source `id` is now derived from `scope` instead of a new random value on every read.
 * `betterado_securityrole_assignment` no longer risks a provider panic when the service returns an assignment without an identity; an identity with no assignment is reported as not found.
+* `betterado_project` stores the project id on create (every create failed with an unknown id after apply).
+* `betterado_project` `description` and `visibility` default to empty and `private`; removing them from the configuration now resets them, and a description cleared outside Terraform is detected.
+* `betterado_project` create polls the long-running operation with a delay and a timeout and reports a failed or cancelled operation instead of looping without end.
+* `betterado_serviceendpoint_generic`, `betterado_serviceendpoint_checkmarx_sca` and `betterado_serviceendpoint_dynamics_lifecycle_services` are removed from state when the service endpoint was deleted outside Terraform, instead of the read failing
 
 ## 2.0.1 (2026-07-11)
 
