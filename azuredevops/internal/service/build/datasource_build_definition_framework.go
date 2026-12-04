@@ -15,16 +15,18 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // Compile-time interface checks.
@@ -63,6 +65,23 @@ type buildDefinitionDataSourceModel struct {
 	Schedules             types.List   `tfsdk:"schedules"`
 	GatedCheckInTrigger   types.List   `tfsdk:"gated_check_in_trigger"`
 	Jobs                  types.List   `tfsdk:"jobs"`
+
+	DefinitionID           types.Int64  `tfsdk:"definition_id"`
+	AgentPoolID            types.Int64  `tfsdk:"agent_pool_id"`
+	AgentPoolIsHosted      types.Bool   `tfsdk:"agent_pool_is_hosted"`
+	AuthoredBy             types.Object `tfsdk:"authored_by"`
+	BadgeEnabled           types.Bool   `tfsdk:"badge_enabled"`
+	BuildCompletionTrigger types.List   `tfsdk:"build_completion_trigger"`
+	BuildNumberFormat      types.String `tfsdk:"build_number_format"`
+	Comment                types.String `tfsdk:"comment"`
+	CreatedDate            types.String `tfsdk:"created_date"`
+	Demands                types.List   `tfsdk:"demands"`
+	Description            types.String `tfsdk:"description"`
+	DraftOf                types.Object `tfsdk:"draft_of"`
+	Drafts                 types.List   `tfsdk:"drafts"`
+	DropLocation           types.String `tfsdk:"drop_location"`
+	JobCancelTimeoutMins   types.Int64  `tfsdk:"job_cancel_timeout_in_minutes"`
+	JobTimeoutMins         types.Int64  `tfsdk:"job_timeout_in_minutes"`
 }
 
 // ── Metadata / Schema ────────────────────────────────────────────────────────
@@ -73,7 +92,7 @@ func (d *BuildDefinitionDataSource) Metadata(_ context.Context, req datasource.M
 
 func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Reads a build (pipeline) definition from an Azure DevOps project.",
+		Description: "Reads a build (pipeline) definition from an Azure DevOps project, by name or by definition ID.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -84,8 +103,10 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 				Description: "The ID of the project the build definition belongs to.",
 			},
 			"name": schema.StringAttribute{
-				Required:    true,
-				Description: "The name of the build definition to look up.",
+				Optional:    true,
+				Computed:    true,
+				Description: "The name of the build definition to look up. Set exactly one of `name` and `definition_id`.",
+				Validators:  []validator.String{stringvalidator.ExactlyOneOf(path.MatchRoot("definition_id"))},
 			},
 			"path": schema.StringAttribute{
 				Optional:    true,
@@ -136,10 +157,11 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 					},
 				},
 			},
-			"ci_trigger":             bddsDsCITriggerAttribute(),
-			"pull_request_trigger":   bddsDsPRTriggerAttribute(),
-			"gated_check_in_trigger": bddsDsGatedTriggerAttribute(),
-			"jobs":                   bddsDsJobsAttribute(),
+			"ci_trigger":               bddsDsCITriggerAttribute(),
+			"pull_request_trigger":     bddsDsPRTriggerAttribute(),
+			"gated_check_in_trigger":   bddsDsGatedTriggerAttribute(),
+			"jobs":                     bddsDsJobsAttribute(),
+			"build_completion_trigger": bddsDsCompletionTriggerAttribute(),
 			"variable": schema.SetNestedAttribute{
 				Computed:    true,
 				Description: "The variables set on the build definition.",
@@ -185,53 +207,11 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 				Computed:    true,
 				Description: "The queue status of the build definition.",
 			},
-			"schedules": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The schedule triggers configured on the build definition.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"days_to_build": schema.StringAttribute{
-							Computed:    true,
-							Description: "The days on which the schedule triggers (bitmask string).",
-						},
-						"schedule_only_with_changes": schema.BoolAttribute{
-							Computed:    true,
-							Description: "Whether to only trigger the schedule when there are changes.",
-						},
-						"start_hours": schema.Int64Attribute{
-							Computed:    true,
-							Description: "The hour of day the schedule starts (0-23).",
-						},
-						"start_minutes": schema.Int64Attribute{
-							Computed:    true,
-							Description: "The minute of the hour the schedule starts (0-59).",
-						},
-						"time_zone_id": schema.StringAttribute{
-							Computed:    true,
-							Description: "The time zone identifier for the schedule.",
-						},
-						"branch_filter": schema.SetNestedAttribute{
-							Computed:    true,
-							Description: "Branch filters for the schedule.",
-							NestedObject: schema.NestedAttributeObject{
-								Attributes: map[string]schema.Attribute{
-									"include": schema.SetAttribute{
-										Computed:    true,
-										ElementType: types.StringType,
-										Description: "Branch patterns to include.",
-									},
-									"exclude": schema.SetAttribute{
-										Computed:    true,
-										ElementType: types.StringType,
-										Description: "Branch patterns to exclude.",
-									},
-								},
-							},
-						},
-					},
-				},
-			},
+			"schedules": bddsDsSchedulesAttribute(),
 		},
+	}
+	for name, a := range bddsDsFieldAttributes() {
+		resp.Schema.Attributes[name] = a
 	}
 }
 
@@ -267,32 +247,11 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 	}
 
 	projectID := model.ProjectID.ValueString()
-	name := model.Name.ValueString()
-	path := model.Path.ValueString()
-	if path == "" {
-		path = `\`
-	}
-
-	// Look up build definitions by name (and optionally path) using the shared helper.
-	defs, apiErr := getBuildDefinitionsByNameAndProject(d.client, name, path, projectID)
-	if apiErr != nil {
-		if utils.ResponseWasNotFound(apiErr) {
-			resp.Diagnostics.AddError("Not found", fmt.Sprintf("build definition name=%q, path=%q not found in project %q", name, path, projectID))
-			return
-		}
-		resp.Diagnostics.AddError("Read error", fmt.Sprintf("listing build definitions (name=%q, path=%q): %s", name, path, apiErr))
+	def, findDiags := d.bddsDsFindDefinition(model)
+	resp.Diagnostics.Append(findDiags...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	if defs == nil || len(*defs) == 0 {
-		resp.Diagnostics.AddError("Not found", fmt.Sprintf("no build definition found with name=%q, path=%q in project %q", name, path, projectID))
-		return
-	}
-	if len(*defs) > 1 {
-		resp.Diagnostics.AddError("Ambiguous result", fmt.Sprintf("multiple build definitions with name=%q found in project %q", name, projectID))
-		return
-	}
-
-	def := &(*defs)[0]
 
 	// Populate model.
 	model.ID = types.StringValue(strconv.Itoa(*def.Id))
@@ -359,12 +318,18 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 	if def.Triggers != nil {
 		triggers = *def.Triggers
 	}
-	ciList, prList, gatedList, trigErr := bddsDsFlattenTriggers(ctx, triggers)
+	trig, trigErr := bddsDsFlattenTriggers(ctx, triggers)
 	if trigErr != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("parsing the triggers of build definition %d: %s", *def.Id, trigErr))
 		return
 	}
-	model.CITrigger, model.PullRequestTrigger, model.GatedCheckInTrigger = ciList, prList, gatedList
+	model.CITrigger, model.PullRequestTrigger, model.GatedCheckInTrigger = trig.ci, trig.pr, trig.gated
+	model.BuildCompletionTrigger, model.Schedules = trig.completion, trig.schedules
+
+	if err := bddsDsFlattenFields(ctx, def, &model); err != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("mapping build definition %d: %s", *def.Id, err))
+		return
+	}
 
 	// Designer jobs.
 	jobs, jobsErr := bddsDsFlattenJobs(ctx, def.Process)
@@ -407,10 +372,6 @@ func (d *BuildDefinitionDataSource) Read(ctx context.Context, req datasource.Rea
 	resp.Diagnostics.Append(vsDiags...)
 	model.Variable = varSet
 
-	// Schedules — empty list.
-	schedObjType := bddsDsScheduleObjectType()
-	model.Schedules = types.ListValueMust(schedObjType, []attr.Value{})
-
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -436,21 +397,6 @@ func bddsDsVariableObjectType() types.ObjectType {
 		"secret_value":   types.StringType,
 		"is_secret":      types.BoolType,
 		"allow_override": types.BoolType,
-	}}
-}
-
-func bddsDsScheduleObjectType() types.ObjectType {
-	branchFilterObjType := types.ObjectType{AttrTypes: map[string]attr.Type{
-		"include": types.SetType{ElemType: types.StringType},
-		"exclude": types.SetType{ElemType: types.StringType},
-	}}
-	return types.ObjectType{AttrTypes: map[string]attr.Type{
-		"days_to_build":              types.StringType,
-		"schedule_only_with_changes": types.BoolType,
-		"start_hours":                types.Int64Type,
-		"start_minutes":              types.Int64Type,
-		"time_zone_id":               types.StringType,
-		"branch_filter":              types.SetType{ElemType: branchFilterObjType},
 	}}
 }
 

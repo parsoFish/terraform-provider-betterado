@@ -23,7 +23,14 @@ var (
 		"server_execution_options_type": types.StringType,
 	}}
 	bddsDsJobObjType = types.ObjectType{AttrTypes: map[string]attr.Type{
-		"target": types.ListType{ElemType: bddsDsJobTargetObjType},
+		"name":                          types.StringType,
+		"ref_name":                      types.StringType,
+		"condition":                     types.StringType,
+		"job_timeout_in_minutes":        types.Int64Type,
+		"job_cancel_timeout_in_minutes": types.Int64Type,
+		"job_authorization_scope":       types.StringType,
+		"dependencies":                  types.ListType{ElemType: bdFwJobDependencyObjType},
+		"target":                        types.ListType{ElemType: bddsDsJobTargetObjType},
 	}}
 )
 
@@ -117,6 +124,20 @@ func bddsDsJobsAttribute() schema.Attribute {
 		Computed:    true,
 		Description: "The jobs (phases) of a classic designer pipeline; empty for a YAML pipeline.",
 		NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+			"name":                          schema.StringAttribute{Computed: true, Description: "The display name of the job."},
+			"ref_name":                      schema.StringAttribute{Computed: true, Description: "The reference name of the job, which other jobs name in `dependencies.scope`."},
+			"condition":                     schema.StringAttribute{Computed: true, Description: "The condition under which the job runs."},
+			"job_timeout_in_minutes":        schema.Int64Attribute{Computed: true, Description: "The job execution timeout in minutes."},
+			"job_cancel_timeout_in_minutes": schema.Int64Attribute{Computed: true, Description: "The job cancel timeout in minutes."},
+			"job_authorization_scope":       schema.StringAttribute{Computed: true, Description: "The authorization scope of the job: `projectCollection` or `project`."},
+			"dependencies": schema.ListNestedAttribute{
+				Computed:    true,
+				Description: "The jobs this job depends on.",
+				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+					"scope": schema.StringAttribute{Computed: true, Description: "The reference name of the job depended on."},
+					"event": schema.StringAttribute{Computed: true, Description: "The event of that job this job waits for."},
+				}},
+			},
 			"target": schema.ListNestedAttribute{
 				Computed:    true,
 				Description: "Where the job runs.",
@@ -132,27 +153,67 @@ func bddsDsJobsAttribute() schema.Attribute {
 	}
 }
 
-// bddsDsFlattenTriggers maps the CI, pull request and gated check-in triggers. It reuses the
-// resource's flatten; the service echoes initial_branch only for a YAML trigger, so for a
-// definition trigger it is reported as null rather than as the resource's configuration default.
-func bddsDsFlattenTriggers(ctx context.Context, triggers []interface{}) (ci, pr, gated types.List, err error) {
+// bddsDsCompletionTriggerAttribute is the build completion trigger: the definition whose
+// completion queues this one.
+func bddsDsCompletionTriggerAttribute() schema.Attribute {
+	return schema.ListNestedAttribute{
+		Computed:    true,
+		Description: "The build completion trigger; empty when the definition has none.",
+		NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+			"definition_id":             schema.Int64Attribute{Computed: true, Description: "The ID of the definition whose completion triggers this one."},
+			"requires_successful_build": schema.BoolAttribute{Computed: true, Description: "Whether the triggering build must have succeeded."},
+			"branch_filter":             bddsDsFilterListAttribute("The branches of the triggering definition that queue this one."),
+		}},
+	}
+}
+
+// bddsDsSchedulesAttribute is the schedule trigger list, shaped like the resource's schedules block.
+func bddsDsSchedulesAttribute() schema.Attribute {
+	return schema.ListNestedAttribute{
+		Computed:    true,
+		Description: "The schedules of the definition, one per schedule entry of its schedule trigger.",
+		NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+			"days_to_build":              schema.SetAttribute{Computed: true, ElementType: types.StringType, Description: "The days the schedule runs on: `Mon`, `Tue`, `Wed`, `Thu`, `Fri`, `Sat`, `Sun`."},
+			"schedule_only_with_changes": schema.BoolAttribute{Computed: true, Description: "Whether the schedule queues a build only when there are changes since the last scheduled build."},
+			"start_hours":                schema.Int64Attribute{Computed: true, Description: "The hour of day the schedule starts (0-23)."},
+			"start_minutes":              schema.Int64Attribute{Computed: true, Description: "The minute of the hour the schedule starts (0-59)."},
+			"time_zone_id":               schema.StringAttribute{Computed: true, Description: "The time zone identifier of the start time."},
+			"schedule_job_id":            schema.StringAttribute{Computed: true, Description: "The ID the service assigned to the scheduled job."},
+			"branch_filter":              bddsDsFilterListAttribute("The branches the schedule builds."),
+		}},
+	}
+}
+
+// bddsDsTriggers is every trigger-derived value of the data source.
+type bddsDsTriggers struct {
+	ci, pr, gated, completion, schedules types.List
+}
+
+// bddsDsFlattenTriggers maps the triggers. It reuses the resource's flatten; the service echoes
+// initial_branch only for a YAML trigger, so for a definition trigger it is reported as null
+// rather than as the resource's configuration default.
+func bddsDsFlattenTriggers(ctx context.Context, triggers []interface{}) (bddsDsTriggers, error) {
 	scratch := buildDefinitionModel{}
-	if err = (&BuildDefinitionResource{}).flattenTriggersIntoModel(ctx, triggers, &scratch); err != nil {
-		return ci, pr, gated, err
+	if err := (&BuildDefinitionResource{}).flattenTriggersIntoModel(ctx, triggers, &scratch); err != nil {
+		return bddsDsTriggers{}, err
 	}
 	var prs []buildDefinitionPRTriggerModel
 	if diags := scratch.PullRequestTrigger.ElementsAs(ctx, &prs, false); diags.HasError() {
-		return ci, pr, gated, fmt.Errorf("reading pull request triggers: %s", diags)
+		return bddsDsTriggers{}, fmt.Errorf("reading pull request triggers: %s", diags)
 	}
 	for i := range prs {
 		if !prs[i].UseYAML.ValueBool() {
 			prs[i].InitialBranch = types.StringNull()
 		}
 	}
-	if pr, err = bdFwListFrom(ctx, bdFwPRObjType, prs); err != nil {
-		return ci, pr, gated, fmt.Errorf("pull_request_trigger: %w", err)
+	pr, err := bdFwListFrom(ctx, bdFwPRObjType, prs)
+	if err != nil {
+		return bddsDsTriggers{}, fmt.Errorf("pull_request_trigger: %w", err)
 	}
-	return scratch.CITrigger, pr, scratch.GatedCheckInTrigger, nil
+	return bddsDsTriggers{
+		ci: scratch.CITrigger, pr: pr, gated: scratch.GatedCheckInTrigger,
+		completion: scratch.BuildCompletionTrigger, schedules: scratch.Schedules,
+	}, nil
 }
 
 // bddsDsFlattenJobs maps the designer phases of the process onto jobs. A process without phases
@@ -183,8 +244,29 @@ func bddsDsFlattenJobs(ctx context.Context, process interface{}) (types.List, er
 			serverType = types.StringValue(name)
 		}
 		targetObj := types.ObjectValueMust(bddsDsJobTargetObjType.AttrTypes, map[string]attr.Value{"server_execution_options_type": serverType})
+		deps := []buildDefinitionJobDependencyModel{}
+		if rawDeps, ok := phase["dependencies"].([]interface{}); ok {
+			for j, rd := range rawDeps {
+				d, ok := rd.(map[string]interface{})
+				if !ok {
+					return empty, fmt.Errorf("phase %d: dependency %d is not an object", i, j)
+				}
+				deps = append(deps, buildDefinitionJobDependencyModel{Scope: bdFwProcString(d, "scope"), Event: bdFwProcString(d, "event")})
+			}
+		}
+		depList, err := bdFwListOf(ctx, bdFwJobDependencyObjType, deps)
+		if err != nil {
+			return empty, fmt.Errorf("phase %d: dependencies: %w", i, err)
+		}
 		jobs = append(jobs, types.ObjectValueMust(bddsDsJobObjType.AttrTypes, map[string]attr.Value{
-			"target": types.ListValueMust(bddsDsJobTargetObjType, []attr.Value{targetObj}),
+			"name":                          bdFwProcString(phase, "name"),
+			"ref_name":                      bdFwProcString(phase, "refName"),
+			"condition":                     bdFwProcString(phase, "condition"),
+			"job_timeout_in_minutes":        bdFwProcInt(phase, "jobTimeoutInMinutes"),
+			"job_cancel_timeout_in_minutes": bdFwProcInt(phase, "jobCancelTimeoutInMinutes"),
+			"job_authorization_scope":       bdFwProcString(phase, "jobAuthorizationScope"),
+			"dependencies":                  depList,
+			"target":                        types.ListValueMust(bddsDsJobTargetObjType, []attr.Value{targetObj}),
 		}))
 	}
 	return types.ListValueMust(bddsDsJobObjType, jobs), nil
