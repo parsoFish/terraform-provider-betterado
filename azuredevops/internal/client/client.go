@@ -54,6 +54,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
 	"github.com/parsoFish/terraform-provider-betterado/version"
 )
@@ -114,6 +115,7 @@ type AggregatedClient struct {
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
 	FeedPackagesClient            feedpackages.Client
+	UniversalPackagesClient       universalpackages.Client
 	PoolMetadataClient            poolmetadata.Client
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
@@ -341,6 +343,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	feedPackagesClient := feedpackages.NewClient(connection)
 
+	universalPackagesClient := universalpackages.NewClient(connection)
+
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
@@ -392,6 +396,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		FeedPackageStateClient:        feedPackageStateClient,
 		SecurityRolesClient:           securityRolesClient,
 		FeedPackagesClient:            feedPackagesClient,
+		UniversalPackagesClient:       universalPackagesClient,
 		PoolMetadataClient:            poolMetadataClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
