@@ -279,6 +279,47 @@ FEATURES:
 * New resource `betterado_branch_policy_proof_of_presence` and data source of the same name manage and read the Proof Of Presence branch policy (needs an organization connected to an Entra tenant).
 * **New Data Source:** `betterado_serviceendpoint_nexus`
 * **New Data Source:** `betterado_serviceendpoint_octopusdeploy`
+* **New Data Source:** `betterado_servicehook_publishers` lists the service hooks publishers with their event types and input descriptors, optionally filtered by `publisher_ids` and `publisher_inputs`
+* **New Resource:** `betterado_servicehook_appveyor_trigger_build`
+* **New Resource:** `betterado_servicehook_azuqua_post_event_to_flo`
+* **New Resource:** `betterado_servicehook_azure_app_service_deploy_web_app`
+* **New Resource:** `betterado_servicehook_azure_service_bus_service_bus_notification_hub_send`
+* **New Resource:** `betterado_servicehook_azure_service_bus_service_bus_queue_send`
+* **New Resource:** `betterado_servicehook_azure_service_bus_service_bus_topic_send` manages a service hooks subscription that sends a message to an Azure Service Bus topic, with typed `connection_string` (sensitive), `topic_name`, `bypass_serializer`, `resource_details_to_send`, `messages_to_send` and `detailed_messages_to_send`.
+* **New Resource:** `betterado_servicehook_bamboo_queue_build` manages a service hooks subscription that queues a Bamboo plan build on `git.push`, `build.complete` or `tfvc.checkin`, with typed `server_base_url`, `username`, `password` (sensitive) and `plan_name`.
+* **New Data Source:** `betterado_servicehook_consumers` lists the service hooks consumers with their authentication type, input descriptors and actions.
+* **New Data Source:** `betterado_servicehook_consumer` reads one service hooks consumer with its input descriptors and actions.
+* **New Data Source:** `betterado_servicehook_consumer_actions` lists the actions of a service hooks consumer with their supported event types, resource versions and input descriptors.
+* **New Data Source:** `betterado_servicehook_consumer_action` reads one action of a service hooks consumer.
+* **New Resource:** `betterado_servicehook_datadog_post_event_in_datadog`
+* **New Resource:** `betterado_servicehook_grafana_add_annotation`
+* **New Resource:** `betterado_servicehook_jenkins_trigger_generic_build`
+* **New Resource:** `betterado_servicehook_jenkins_trigger_git_build`
+* **New Data Source:** `betterado_servicehook_event_type`
+* **New Data Source:** `betterado_servicehook_event_types`
+* **New Resource:** `betterado_servicehook_mobile_center_send_notification`
+* **New Resource:** `betterado_servicehook_myget_publish_package`
+* **New Resource:** `betterado_servicehook_myget_trigger_build`
+* **New Data Source:** `betterado_servicehook_notification` reads one delivery record (notification) of a service hooks subscription
+* **New Data Source:** `betterado_servicehook_notifications` lists the delivery history of a service hooks subscription, filtered by status and result
+* **New Data Source:** `betterado_servicehook_notifications_summary` runs the service hooks notifications query: result counts per subscription and the matched notifications
+* **New Resource:** `betterado_servicehook_slack_post_message_to_channel`
+* **New Resource:** `betterado_servicehook_office365_post_message_to_group`
+* **New Resource:** `betterado_servicehook_teams_post_message_to_team`
+* **New Resource:** `betterado_servicehook_trello_create_card`
+* **New Data Source:** `betterado_servicehook_publisher`
+* **New Data Source:** `betterado_servicehook_subscriptions`
+* **New Resource:** `betterado_servicehook_trello_create_list`
+* **New Resource:** `betterado_servicehook_uservoice_send_linked_work_item_event`
+* **New Resource:** `betterado_servicehook_vso_simulate_acr_push`
+* **New Resource:** `betterado_servicehook_vso_simulate_build_completion`
+* **New Resource:** `betterado_servicehook_vso_simulate_code_push`
+* **New Resource:** `betterado_servicehook_vso_simulate_comment`
+* **New Resource:** `betterado_servicehook_vso_simulate_docker_push`
+* **New Resource:** `betterado_servicehook_vso_simulate_pull_request`
+* **New Resource:** `betterado_servicehook_workplace_messaging_apps_http_request`
+* **New Resource:** `betterado_servicehook_zapier_send_notification`
+* **New Resource:** `betterado_servicehook_zendesk_create_private_comment`
 
 ENHANCEMENTS:
 
