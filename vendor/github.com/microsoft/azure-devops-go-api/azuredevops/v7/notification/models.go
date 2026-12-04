@@ -336,9 +336,6 @@ type INotificationDiagnosticLog struct {
 	StartTime *azuredevops.Time `json:"startTime,omitempty"`
 }
 
-// ISubscriptionFilter is the polymorphic subscription filter. The service
-// discriminates on Type ("Expression", "Actor", "Role", "Artifact", "Block");
-// each variant populates its own subset of the fields below.
 type ISubscriptionFilter struct {
 	EventType *string `json:"eventType,omitempty"`
 	Type      *string `json:"type,omitempty"`
@@ -354,18 +351,6 @@ type ISubscriptionFilter struct {
 	ArtifactType *string `json:"artifactType,omitempty"`
 	// URI of the artifact an "Artifact" (follow) filter watches.
 	ArtifactUri *string `json:"artifactUri,omitempty"`
-	// Users/groups excluded from an Actor or Role based filter.
-	Exclusions *[]string `json:"exclusions,omitempty"`
-	// Users/groups included by an Actor or Role based filter.
-	Inclusions *[]string `json:"inclusions,omitempty"`
-	// Artifact of an Artifact ("follow") filter.
-	ArtifactId   *string `json:"artifactId,omitempty"`
-	ArtifactType *string `json:"artifactType,omitempty"`
-	ArtifactUri  *string `json:"artifactUri,omitempty"`
-	EventType    *string `json:"eventType,omitempty"`
-	Type         *string `json:"type,omitempty"`
-	// Expression filter criteria; present on the wire when Type is "Expression".
-	Criteria *ExpressionFilterModel `json:"criteria,omitempty"`
 }
 
 type ISubscriptionChannel struct {
