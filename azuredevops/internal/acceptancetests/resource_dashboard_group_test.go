@@ -136,7 +136,7 @@ func TestAccDashboardGroup_unknownDashboard(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config:      hclDashboardGroupUnknownDashboard(name),
-				ExpectError: regexp.MustCompile(`is not in the team's dashboard group`),
+				ExpectError: regexp.MustCompile(`not in the team's\s+dashboard\s+group`),
 			},
 		},
 	})
