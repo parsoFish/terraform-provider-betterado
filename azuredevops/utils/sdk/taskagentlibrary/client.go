@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -89,7 +88,8 @@ func (client *ClientImpl) ListSecureFiles(ctx context.Context, args *ListSecureF
 
 // ListTaskDefinitionsArgs are the arguments of ListTaskDefinitions.
 type ListTaskDefinitionsArgs struct {
-	// Visibility keeps the definitions visible to all of the given hubs (optional).
+	// Visibility keeps the definitions visible in any of the given hubs, plus those that declare no
+	// visibility and so show everywhere (optional).
 	Visibility *[]string
 	// ScopeLocal restricts the list to the definitions local to the organisation (optional).
 	ScopeLocal *bool
@@ -101,8 +101,12 @@ func (client *ClientImpl) ListTaskDefinitions(ctx context.Context, args *ListTas
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args"}
 	}
 	queryParams := url.Values{}
-	if args.Visibility != nil && len(*args.Visibility) > 0 {
-		queryParams.Add("visibility", strings.Join(*args.Visibility, ","))
+	if args.Visibility != nil {
+		// One parameter per hub: the service reads a comma-joined value as a single hub name that
+		// matches nothing but the tasks without a visibility.
+		for _, hub := range *args.Visibility {
+			queryParams.Add("visibility", hub)
+		}
 	}
 	if args.ScopeLocal != nil {
 		queryParams.Add("scopeLocal", strconv.FormatBool(*args.ScopeLocal))

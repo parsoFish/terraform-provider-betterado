@@ -86,7 +86,7 @@ func (d *TaskDefinitionsDataSource) Schema(_ context.Context, _ datasource.Schem
 			"visibility": schema.ListAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
-				Description: "Keeps the task definitions visible in all of these hubs, for example `Build`, `Release` or `Deployment`.",
+				Description: "Keeps the task definitions visible in any of these hubs, for example `Build` or `Release`. A task that declares no visibility shows in every hub and is always kept.",
 				Validators: []validator.List{
 					listvalidator.SizeAtLeast(1),
 					listvalidator.ValueStringsAre(variableGroupNonBlankValidator()),

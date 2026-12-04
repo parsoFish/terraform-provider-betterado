@@ -64,7 +64,7 @@ func TestListSecureFiles_rejectsMissingProject(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestListTaskDefinitions_joinsVisibilityAndScope(t *testing.T) {
+func TestListTaskDefinitions_sendsOneVisibilityParameterPerHub(t *testing.T) {
 	var query string
 	c := taskAgentLibraryServer(t, func(w http.ResponseWriter, r *http.Request) {
 		query = r.URL.RawQuery
@@ -75,7 +75,7 @@ func TestListTaskDefinitions_joinsVisibilityAndScope(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, *defs, 2)
 	assert.Equal(t, 3, *(*defs)[0].Version.Major)
-	assert.Contains(t, query, "visibility=Build%2CRelease")
+	assert.Contains(t, query, "visibility=Build&visibility=Release", "a comma-joined value would match no hub")
 	assert.Contains(t, query, "scopeLocal=false")
 }
 
