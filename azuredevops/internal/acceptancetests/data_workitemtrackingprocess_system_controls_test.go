@@ -20,6 +20,7 @@ import (
 
 func TestAccWorkitemtrackingprocessSystemControls_DataSource_Get(t *testing.T) {
 	workItemTypeName := testutils.GenerateWorkItemTypeName()
+	untouchedTypeName := testutils.GenerateWorkItemTypeName()
 	processName := testutils.GenerateResourceName()
 	tfNode := "data.betterado_workitemtrackingprocess_system_controls.test"
 	emptyNode := "data.betterado_workitemtrackingprocess_system_controls.untouched"
@@ -32,7 +33,7 @@ func TestAccWorkitemtrackingprocessSystemControls_DataSource_Get(t *testing.T) {
 		},
 		Steps: []resource.TestStep{
 			{
-				Config: hclDataSourceSystemControls(workItemTypeName, processName, "false", ""),
+				Config: hclDataSourceSystemControls(workItemTypeName, untouchedTypeName, processName, "false", ""),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPair(tfNode, "process_id", "betterado_workitemtrackingprocess_process.test", "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
@@ -47,12 +48,12 @@ func TestAccWorkitemtrackingprocessSystemControls_DataSource_Get(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclDataSourceSystemControls(workItemTypeName, processName, "false", ""),
+				Config:             hclDataSourceSystemControls(workItemTypeName, untouchedTypeName, processName, "false", ""),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: hclDataSourceSystemControls(workItemTypeName, processName, "true", `label = "Custom Area"`),
+				Config: hclDataSourceSystemControls(workItemTypeName, untouchedTypeName, processName, "true", `label = "Custom Area"`),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "controls.#", "1"),
 					resource.TestCheckResourceAttr(tfNode, "controls.0.id", "System.AreaPath"),
@@ -82,7 +83,7 @@ data "betterado_workitemtrackingprocess_system_controls" "test" {
 	})
 }
 
-func hclDataSourceSystemControls(workItemTypeName, processName, visible, extra string) string {
+func hclDataSourceSystemControls(workItemTypeName, untouchedTypeName, processName, visible, extra string) string {
 	return fmt.Sprintf(`
 resource "betterado_workitemtrackingprocess_process" "test" {
   name                   = "%s"
@@ -117,7 +118,7 @@ data "betterado_workitemtrackingprocess_system_controls" "untouched" {
   process_id        = betterado_workitemtrackingprocess_process.test.id
   work_item_type_id = betterado_workitemtrackingprocess_workitemtype.untouched.reference_name
 }
-`, processName, agileSystemProcessTypeId, workItemTypeName, testutils.GenerateWorkItemTypeName(), visible, extra)
+`, processName, agileSystemProcessTypeId, workItemTypeName, untouchedTypeName, visible, extra)
 }
 
 // captureSystemControlsDataSourceEvidence records the edited system controls the API returns.
