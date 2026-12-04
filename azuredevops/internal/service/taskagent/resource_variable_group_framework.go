@@ -2,26 +2,25 @@ package taskagent
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"sort"
 	"strconv"
 	"time"
 
-	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
@@ -47,6 +46,7 @@ type variableModel struct {
 	Value       types.String `tfsdk:"value"`
 	SecretValue types.String `tfsdk:"secret_value"`
 	IsSecret    types.Bool   `tfsdk:"is_secret"`
+	IsReadOnly  types.Bool   `tfsdk:"is_read_only"`
 	ContentType types.String `tfsdk:"content_type"`
 	Enabled     types.Bool   `tfsdk:"enabled"`
 	Expires     types.String `tfsdk:"expires"`
@@ -57,6 +57,7 @@ type keyVaultModel struct {
 	Name              types.String `tfsdk:"name"`
 	ServiceEndpointID types.String `tfsdk:"service_endpoint_id"`
 	SearchDepth       types.Int64  `tfsdk:"search_depth"`
+	LastRefreshedOn   types.String `tfsdk:"last_refreshed_on"`
 }
 
 // variableGroupModel is the Terraform state model for betterado_variable_group.
@@ -68,6 +69,12 @@ type variableGroupModel struct {
 	AllowAccess types.Bool   `tfsdk:"allow_access"`
 	Variable    types.List   `tfsdk:"variable"`
 	KeyVault    types.List   `tfsdk:"key_vault"`
+	Type        types.String `tfsdk:"type"`
+	IsShared    types.Bool   `tfsdk:"is_shared"`
+	CreatedBy   types.String `tfsdk:"created_by"`
+	CreatedOn   types.String `tfsdk:"created_on"`
+	ModifiedBy  types.String `tfsdk:"modified_by"`
+	ModifiedOn  types.String `tfsdk:"modified_on"`
 }
 
 // variableAttrTypes is the schema attribute type map for the variable nested object.
@@ -76,6 +83,7 @@ var variableAttrTypes = map[string]attr.Type{
 	"value":        types.StringType,
 	"secret_value": types.StringType,
 	"is_secret":    types.BoolType,
+	"is_read_only": types.BoolType,
 	"content_type": types.StringType,
 	"enabled":      types.BoolType,
 	"expires":      types.StringType,
@@ -86,6 +94,7 @@ var keyVaultAttrTypes = map[string]attr.Type{
 	"name":                types.StringType,
 	"service_endpoint_id": types.StringType,
 	"search_depth":        types.Int64Type,
+	"last_refreshed_on":   types.StringType,
 }
 
 func (r *VariableGroupResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -105,6 +114,7 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
+				Validators:  []validator.String{variableGroupUUIDValidator()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -112,6 +122,7 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 			"name": schema.StringAttribute{
 				Required:    true,
 				Description: "The name of the variable group.",
+				Validators:  []validator.String{variableGroupNonBlankValidator()},
 			},
 			"description": schema.StringAttribute{
 				Optional:    true,
@@ -135,6 +146,7 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 			"variable": schema.ListNestedAttribute{
 				Required:    true,
 				Description: "One or more variable blocks as documented below.",
+				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"name": schema.StringAttribute{
@@ -160,6 +172,12 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 							Default:     defaultBool(false),
 							Description: "If `true`, the variable will be treated as a secret.",
 						},
+						"is_read_only": schema.BoolAttribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     defaultBool(false),
+							Description: "If `true`, the variable cannot be changed at pipeline runtime.",
+						},
 						"content_type": schema.StringAttribute{
 							Computed:    true,
 							Description: "The content type of the variable (for key vault variables).",
@@ -178,23 +196,58 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 			"key_vault": schema.ListNestedAttribute{
 				Optional:    true,
 				Description: "A key_vault block as documented below.",
+				Validators:  []validator.List{listvalidator.SizeAtMost(1)},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"name": schema.StringAttribute{
 							Required:    true,
 							Description: "The name of the Azure Key Vault.",
+							Validators:  []validator.String{variableGroupNonBlankValidator()},
 						},
 						"service_endpoint_id": schema.StringAttribute{
 							Required:    true,
 							Description: "The ID of the Azure RM service endpoint.",
+							Validators:  []validator.String{variableGroupUUIDValidator()},
 						},
 						"search_depth": schema.Int64Attribute{
 							Optional:    true,
 							Computed:    true,
 							Description: "The number of pages to search for the secrets. Defaults to `20`.",
 						},
+						"last_refreshed_on": schema.StringAttribute{
+							Computed:    true,
+							Description: "The time the Key Vault secrets of this group were last refreshed (RFC 3339).",
+						},
 					},
 				},
+			},
+			"type": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The type of the variable group: `Vsts`, or `AzureKeyVault` when `key_vault` is configured.",
+				PlanModifiers: []planmodifier.String{variableGroupTypePlanModifier{}},
+			},
+			"is_shared": schema.BoolAttribute{
+				Computed:      true,
+				Description:   "Whether the variable group is shared with other projects.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
+			"created_by": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the identity that created the variable group.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"created_on": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The time the variable group was created (RFC 3339).",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"modified_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that last modified the variable group.",
+			},
+			"modified_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The time the variable group was last modified (RFC 3339).",
 			},
 		},
 	}
@@ -277,7 +330,7 @@ func (r *VariableGroupResource) Create(ctx context.Context, req resource.CreateR
 	}
 
 	projectID := plan.ProjectID.ValueString()
-	params, diags := r.expandToParams(ctx, &plan)
+	params, diags := r.expandToParams(ctx, &plan, nil)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -403,7 +456,23 @@ func (r *VariableGroupResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 
-	params, diags := r.expandToParams(ctx, &plan)
+	// The update replaces the group's project references, so carry over the ones
+	// the group already has: a group shared to other projects out of band must
+	// stay shared.
+	current, err := r.client.TaskAgentClient.GetVariableGroup(ctx, taskagent.GetVariableGroupArgs{
+		GroupId: &vgID,
+		Project: &projectID,
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading variable group before update", err.Error())
+		return
+	}
+	var existingRefs []taskagent.VariableGroupProjectReference
+	if current != nil && current.VariableGroupProjectReferences != nil {
+		existingRefs = *current.VariableGroupProjectReferences
+	}
+
+	params, diags := r.expandToParams(ctx, &plan, existingRefs)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -494,21 +563,8 @@ func (r *VariableGroupResource) Delete(ctx context.Context, req resource.DeleteR
 		return
 	}
 
-	// Remove allow_access first (set to unauthorized)
-	auth := false
-	emptyName := ""
-	resourceRefType := "variablegroup"
-	defRef := []build.DefinitionResourceReference{{
-		Type:       &resourceRefType,
-		Authorized: &auth,
-		Name:       &emptyName,
-		Id:         &idStr,
-	}}
-	//nolint:errcheck // best-effort: unauthorize before delete; ignore failure
-	_, _ = r.client.BuildClient.AuthorizeProjectResources(ctx, build.AuthorizeProjectResourcesArgs{
-		Resources: &defRef,
-		Project:   &projectID,
-	})
+	// Remove allow_access first (set to unauthorized).
+	resp.Diagnostics.Append(r.unauthorize(ctx, projectID, idStr)...)
 
 	err = r.client.TaskAgentClient.DeleteVariableGroup(ctx, taskagent.DeleteVariableGroupArgs{
 		ProjectIds: &[]string{projectID},
@@ -559,381 +615,30 @@ func (r *VariableGroupResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 }
 
-// ── Expand / Flatten helpers ─────────────────────────────────────────────────
-
-// expandToParams converts the Terraform plan model to an AzDO VariableGroupParameters.
-func (r *VariableGroupResource) expandToParams(ctx context.Context, plan *variableGroupModel) (*taskagent.VariableGroupParameters, diag.Diagnostics) {
+// unauthorize removes the pipeline authorisation of a variable group before it
+// is deleted. The delete goes ahead either way, but a failed unauthorise leaves a
+// stale authorisation behind, so it is reported as a warning rather than dropped.
+func (r *VariableGroupResource) unauthorize(ctx context.Context, projectID, groupID string) diag.Diagnostics {
 	var diags diag.Diagnostics
-
-	projectID := plan.ProjectID.ValueString()
-	name := plan.Name.ValueString()
-	description := plan.Description.ValueString()
-
-	projectUUID, err := uuid.Parse(projectID)
-	if err != nil {
-		diags.AddError("Invalid project_id", fmt.Sprintf("Cannot parse project_id %q as UUID: %v", projectID, err))
-		return nil, diags
+	auth := false
+	emptyName := ""
+	resourceRefType := "variablegroup"
+	defRef := []build.DefinitionResourceReference{{
+		Type:       &resourceRefType,
+		Authorized: &auth,
+		Name:       &emptyName,
+		Id:         &groupID,
+	}}
+	if _, err := r.client.BuildClient.AuthorizeProjectResources(ctx, build.AuthorizeProjectResourcesArgs{
+		Resources: &defRef,
+		Project:   &projectID,
+	}); err != nil {
+		diags.AddWarning(
+			"Could not remove the pipeline authorisation of the variable group",
+			fmt.Sprintf("Unauthorising variable group %s in project %s failed before delete: %v", groupID, projectID, err),
+		)
 	}
-
-	// Expand variables from list
-	var variableElems []variableModel
-	diags.Append(plan.Variable.ElementsAs(ctx, &variableElems, false)...)
-	if diags.HasError() {
-		return nil, diags
-	}
-
-	variableMap := make(map[string]interface{})
-	for _, v := range variableElems {
-		varName := v.Name.ValueString()
-		isSecret := v.IsSecret.ValueBool()
-		if isSecret {
-			variableMap[varName] = taskagent.VariableValue{
-				Value:    converter.String(v.SecretValue.ValueString()),
-				IsSecret: converter.Bool(true),
-			}
-		} else {
-			variableMap[varName] = taskagent.VariableValue{
-				Value:    converter.String(v.Value.ValueString()),
-				IsSecret: converter.Bool(false),
-			}
-		}
-	}
-
-	params := &taskagent.VariableGroupParameters{
-		Name:        &name,
-		Description: &description,
-		Variables:   &variableMap,
-		VariableGroupProjectReferences: &[]taskagent.VariableGroupProjectReference{
-			{
-				Description: &description,
-				Name:        &name,
-				ProjectReference: &taskagent.ProjectReference{
-					Id: &projectUUID,
-				},
-			},
-		},
-	}
-
-	// Key vault
-	if !plan.KeyVault.IsNull() && !plan.KeyVault.IsUnknown() {
-		var kvElems []keyVaultModel
-		diags.Append(plan.KeyVault.ElementsAs(ctx, &kvElems, false)...)
-		if diags.HasError() {
-			return nil, diags
-		}
-		if len(kvElems) == 1 {
-			kv := kvElems[0]
-			kvName := kv.Name.ValueString()
-			seID := kv.ServiceEndpointID.ValueString()
-			depth := int(kv.SearchDepth.ValueInt64())
-			if depth == 0 {
-				depth = 20
-			}
-
-			seUUID, err := uuid.Parse(seID)
-			if err != nil {
-				diags.AddError("Invalid service_endpoint_id", fmt.Sprintf("Cannot parse %q as UUID: %v", seID, err))
-				return nil, diags
-			}
-
-			params.ProviderData = taskagent.AzureKeyVaultVariableGroupProviderData{
-				ServiceEndpointId: &seUUID,
-				Vault:             &kvName,
-				LastRefreshedOn:   &azuredevops.Time{Time: time.Now()},
-			}
-			params.Type = converter.String(azureKeyVaultType)
-
-			// searchAzureKVSecrets expects variables as []interface{} with a "name" key
-			// in each element (matches the SDKv2 TypeSet element format).
-			kvVarList := make([]interface{}, 0, len(variableElems))
-			for _, v := range variableElems {
-				kvVarList = append(kvVarList, map[string]interface{}{
-					"name": v.Name.ValueString(),
-				})
-			}
-			kvSecrets, invalidSecrets, err := searchAzureKVSecrets(r.client, projectID, kvName, seID, kvVarList, depth)
-			if err != nil {
-				diags.AddError("Error fetching Key Vault secrets", err.Error())
-				return nil, diags
-			}
-			if len(invalidSecrets) > 0 {
-				diags.AddError("Invalid Key Vault secrets", fmt.Sprintf("Cannot find secrets %v in vault %s", invalidSecrets, kvName))
-				return nil, diags
-			}
-			params.Variables = &kvSecrets
-		}
-	}
-
-	return params, diags
-}
-
-// flattenToModel converts an AzDO VariableGroup into the Terraform state model.
-//
-// priorState is used to:
-//   - recover secret_value (API never returns secret values), and
-//   - determine the ordering of the variable list. Variables are emitted in
-//     the same order as they appear in priorState (to avoid spurious list-
-//     index diffs on subsequent plans); API variables not present in priorState
-//     are appended alphabetically at the end.
-//
-// When priorState is nil (import) variables are returned sorted alphabetically.
-func (r *VariableGroupResource) flattenToModel(ctx context.Context, vg *taskagent.VariableGroup, projectID string, priorState *variableGroupModel) (variableGroupModel, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	model := variableGroupModel{
-		ID:          types.StringValue(strconv.Itoa(*vg.Id)),
-		ProjectID:   types.StringValue(projectID),
-		Name:        types.StringValue(converter.ToString(vg.Name, "")),
-		Description: types.StringValue(converter.ToString(vg.Description, "")),
-		AllowAccess: types.BoolValue(false), // filled by caller
-	}
-
-	// Build prior-state maps for secret recovery and ordering.
-	priorSecrets := map[string]string{}
-	priorOrder := []string{} // ordered names from prior state
-	priorSet := map[string]bool{}
-	if priorState != nil && !priorState.Variable.IsNull() {
-		var priorVars []variableModel
-		diags.Append(priorState.Variable.ElementsAs(ctx, &priorVars, false)...)
-		if diags.HasError() {
-			return model, diags
-		}
-		for _, pv := range priorVars {
-			n := pv.Name.ValueString()
-			priorSecrets[n] = pv.SecretValue.ValueString()
-			priorOrder = append(priorOrder, n)
-			priorSet[n] = true
-		}
-	}
-
-	// Build the ordered variable name list:
-	//   1. Names present in prior state, in prior state order (skip API-deleted ones).
-	//   2. Names in the API result not present in prior state, alphabetically appended.
-	apiVarSet := make(map[string]bool, len(*vg.Variables))
-	for varName := range *vg.Variables {
-		apiVarSet[varName] = true
-	}
-
-	varNames := make([]string, 0, len(*vg.Variables))
-	for _, n := range priorOrder {
-		if apiVarSet[n] {
-			varNames = append(varNames, n)
-		}
-	}
-	// Append new names (in API result but not prior state) alphabetically.
-	newNames := make([]string, 0)
-	for n := range apiVarSet {
-		if !priorSet[n] {
-			newNames = append(newNames, n)
-		}
-	}
-	sort.Strings(newNames)
-	varNames = append(varNames, newNames...)
-
-	// Build variables list (sorted by name).
-	isKeyVault := isKeyVaultVariableGroupType(vg.Type)
-	varObjects := make([]attr.Value, 0, len(*vg.Variables))
-	for _, varName := range varNames {
-		varVal := (*vg.Variables)[varName]
-		varJSON, err := json.Marshal(varVal)
-		if err != nil {
-			diags.AddError("Error marshaling variable", err.Error())
-			return model, diags
-		}
-
-		var vm variableModel
-		if isKeyVault {
-			var kvVar taskagent.AzureKeyVaultVariableValue
-			if err := json.Unmarshal(varJSON, &kvVar); err != nil {
-				diags.AddError("Error unmarshaling key vault variable", err.Error())
-				return model, diags
-			}
-			vm = variableModel{
-				Name:        types.StringValue(varName),
-				Value:       types.StringValue(""),
-				SecretValue: types.StringValue(""),
-				IsSecret:    types.BoolValue(false),
-				ContentType: types.StringValue(converter.ToString(kvVar.ContentType, "")),
-				Enabled:     types.BoolValue(converter.ToBool(kvVar.Enabled, false)),
-				Expires:     types.StringValue(""),
-			}
-			if kvVar.Expires != nil {
-				vm.Expires = types.StringValue(kvVar.Expires.String())
-			}
-		} else {
-			var apiVar struct {
-				Value    *string `json:"value"`
-				IsSecret *bool   `json:"isSecret"`
-			}
-			if err := json.Unmarshal(varJSON, &apiVar); err != nil {
-				diags.AddError("Error unmarshaling variable", err.Error())
-				return model, diags
-			}
-			isSecret := apiVar.IsSecret != nil && *apiVar.IsSecret
-			valStr := ""
-			secretValStr := ""
-			if isSecret {
-				// API never returns secret values — recover from prior state
-				secretValStr = priorSecrets[varName]
-			} else if apiVar.Value != nil {
-				valStr = *apiVar.Value
-			}
-			vm = variableModel{
-				Name:        types.StringValue(varName),
-				Value:       types.StringValue(valStr),
-				SecretValue: types.StringValue(secretValStr),
-				IsSecret:    types.BoolValue(isSecret),
-				ContentType: types.StringValue(""),
-				Enabled:     types.BoolValue(false),
-				Expires:     types.StringValue(""),
-			}
-		}
-
-		obj, d := types.ObjectValueFrom(ctx, variableAttrTypes, vm)
-		diags.Append(d...)
-		if diags.HasError() {
-			return model, diags
-		}
-		varObjects = append(varObjects, obj)
-	}
-
-	varList, d := types.ListValue(types.ObjectType{AttrTypes: variableAttrTypes}, varObjects)
-	diags.Append(d...)
-	if diags.HasError() {
-		return model, diags
-	}
-	model.Variable = varList
-
-	// Key vault block — return null when not a key-vault VG so that the planned
-	// null matches the state null (returning an empty list would cause Terraform
-	// to report "was null, but now cty.ListValEmpty(...)").
-	if isKeyVault {
-		providerDataJSON, err := json.Marshal(vg.ProviderData)
-		if err != nil {
-			diags.AddError("Error marshaling key vault provider data", err.Error())
-			return model, diags
-		}
-		var pd taskagent.AzureKeyVaultVariableGroupProviderData
-		if err := json.Unmarshal(providerDataJSON, &pd); err != nil {
-			diags.AddError("Error unmarshaling key vault provider data", err.Error())
-			return model, diags
-		}
-		seID := ""
-		if pd.ServiceEndpointId != nil {
-			seID = pd.ServiceEndpointId.String()
-		}
-		vaultName := converter.ToString(pd.Vault, "")
-
-		// Recover search_depth from prior state
-		searchDepth := int64(20)
-		if priorState != nil && !priorState.KeyVault.IsNull() {
-			var priorKV []keyVaultModel
-			diags.Append(priorState.KeyVault.ElementsAs(ctx, &priorKV, false)...)
-			if len(priorKV) == 1 {
-				searchDepth = priorKV[0].SearchDepth.ValueInt64()
-			}
-		}
-
-		kvObj, d := types.ObjectValueFrom(ctx, keyVaultAttrTypes, keyVaultModel{
-			Name:              types.StringValue(vaultName),
-			ServiceEndpointID: types.StringValue(seID),
-			SearchDepth:       types.Int64Value(searchDepth),
-		})
-		diags.Append(d...)
-		if diags.HasError() {
-			return model, diags
-		}
-		kvList, d := types.ListValue(types.ObjectType{AttrTypes: keyVaultAttrTypes}, []attr.Value{kvObj})
-		diags.Append(d...)
-		if diags.HasError() {
-			return model, diags
-		}
-		model.KeyVault = kvList
-	} else {
-		// Return null (not empty list) for key_vault when the VG is not a
-		// key-vault type.  The schema marks key_vault as Optional (not
-		// Computed), so the plan value is null when the user omits it; an
-		// empty list would mismatch and trigger an "inconsistent result"
-		// error from Terraform core.
-		model.KeyVault = types.ListNull(types.ObjectType{AttrTypes: keyVaultAttrTypes})
-	}
-
-	return model, diags
-}
-
-// mergeVariableListWithPlan returns the API-derived list but re-ordered and
-// re-valued to match the plan's variable list.  This is necessary for two
-// reasons:
-//
-//  1. Plan order: the plan list is in user-config order; the API-derived list
-//     is sorted alphabetically by name (flattenToModel's stable ordering).
-//     Terraform's post-apply consistency check compares by list index, so the
-//     orders must match.
-//
-//  2. Sensitive values: the API never returns secret values. flattenToModel
-//     recovers them from priorState, but for Create the priorState is the
-//     plan (secret_value is known in plan, unknown in "prior state").  By
-//     copying plan elements for variables that exist in the plan, we ensure
-//     the returned state has the exact sensitive values Terraform planned,
-//     which satisfies the "inconsistent values for sensitive attribute" check.
-func (r *VariableGroupResource) mergeVariableListWithPlan(ctx context.Context, apiList, planList types.List) (types.List, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	var planVars []variableModel
-	if d := planList.ElementsAs(ctx, &planVars, false); d.HasError() {
-		diags.Append(d...)
-		return apiList, diags
-	}
-
-	var apiVars []variableModel
-	if d := apiList.ElementsAs(ctx, &apiVars, false); d.HasError() {
-		diags.Append(d...)
-		return apiList, diags
-	}
-
-	// Build name→apiVar lookup for computed fields (content_type, enabled, expires).
-	apiByName := make(map[string]variableModel, len(apiVars))
-	for _, v := range apiVars {
-		apiByName[v.Name.ValueString()] = v
-	}
-
-	// Build result in plan order: prefer plan values for configured attributes,
-	// take computed attributes from the API result.
-	merged := make([]attr.Value, 0, len(planVars))
-	for _, pv := range planVars {
-		name := pv.Name.ValueString()
-		av, inAPI := apiByName[name]
-
-		m := variableModel{
-			Name:        pv.Name,
-			Value:       pv.Value,
-			SecretValue: pv.SecretValue,
-			IsSecret:    pv.IsSecret,
-		}
-		// Computed-only fields come from the API result when available.
-		if inAPI {
-			m.ContentType = av.ContentType
-			m.Enabled = av.Enabled
-			m.Expires = av.Expires
-		} else {
-			m.ContentType = types.StringValue("")
-			m.Enabled = types.BoolValue(false)
-			m.Expires = types.StringValue("")
-		}
-
-		obj, d := types.ObjectValueFrom(ctx, variableAttrTypes, m)
-		if d.HasError() {
-			diags.Append(d...)
-			return apiList, diags
-		}
-		merged = append(merged, obj)
-	}
-
-	result, d := types.ListValue(types.ObjectType{AttrTypes: variableAttrTypes}, merged)
-	if d.HasError() {
-		diags.Append(d...)
-		return apiList, diags
-	}
-	return result, diags
+	return diags
 }
 
 // createVariableGroupWithRetry creates a variable group and waits until it is ready.
