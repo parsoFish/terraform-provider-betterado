@@ -13,7 +13,7 @@ data "betterado_group" "example" {
 
 resource "betterado_build_folder_permissions" "example" {
   project_id = betterado_project.example.id
-  path       = "/"
+  path       = "\\"
   principal  = data.betterado_group.example.descriptor
   replace    = false
 
