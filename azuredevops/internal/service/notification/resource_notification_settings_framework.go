@@ -3,6 +3,7 @@ package notification
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -31,6 +32,15 @@ const notificationSettingsID = "settings"
 // service's own default for the organisation.
 var notificationSettingsDefaultPreference = notificationapi.DefaultGroupDeliveryPreferenceValues.EachMember
 
+// The service answers a settings read from replicas that can serve the previous value for a
+// second after a write, and can flip back once after a fresh read. A write is therefore settled
+// only when this many consecutive reads, notificationSettingsSettleInterval apart, return it.
+const (
+	notificationSettingsSettleReads    = 3
+	notificationSettingsSettleInterval = 500 * time.Millisecond
+	notificationSettingsSettleTimeout  = 30 * time.Second
+)
+
 // notificationSettingsDeliveryPreferences are the values the service accepts.
 func notificationSettingsDeliveryPreferences() []string {
 	return []string{
@@ -42,6 +52,10 @@ func notificationSettingsDeliveryPreferences() []string {
 // notificationSettingsResource implements betterado_notification_settings.
 type notificationSettingsResource struct {
 	client *client.AggregatedClient
+
+	// settleInterval and settleTimeout override the defaults above (tests).
+	settleInterval time.Duration
+	settleTimeout  time.Duration
 }
 
 // NewNotificationSettingsResource returns the framework resource for
@@ -145,6 +159,10 @@ func (r *notificationSettingsResource) Delete(ctx context.Context, _ resource.De
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error restoring notification settings", err.Error())
+		return
+	}
+	if err := r.waitSettled(ctx, preference); err != nil {
+		resp.Diagnostics.AddError("Restored notification settings did not settle", err.Error())
 	}
 }
 
@@ -179,7 +197,52 @@ func (r *notificationSettingsResource) apply(ctx context.Context, plan notificat
 	if diags.HasError() {
 		return
 	}
+	if err := r.waitSettled(ctx, preference); err != nil {
+		diags.AddError("Notification settings did not settle", err.Error())
+		return
+	}
 	diags.Append(state.Set(ctx, &next)...)
+}
+
+// waitSettled polls the settings until notificationSettingsSettleReads consecutive reads return
+// the written preference. It is bounded and stops with the context.
+func (r *notificationSettingsResource) waitSettled(ctx context.Context, want notificationapi.DefaultGroupDeliveryPreference) error {
+	interval, timeout := r.settleInterval, r.settleTimeout
+	if interval <= 0 {
+		interval = notificationSettingsSettleInterval
+	}
+	if timeout <= 0 {
+		timeout = notificationSettingsSettleTimeout
+	}
+	deadline := time.Now().Add(timeout)
+	consecutive := 0
+	var last string
+	for {
+		settings, err := r.client.NotificationClient.GetSettings(r.client.Ctx, notificationapi.GetSettingsArgs{})
+		if err != nil {
+			return fmt.Errorf("reading the settings after the write: %w", err)
+		}
+		last = "no preference"
+		if settings != nil && settings.DefaultGroupDeliveryPreference != nil {
+			last = string(*settings.DefaultGroupDeliveryPreference)
+		}
+		if last == string(want) {
+			consecutive++
+			if consecutive >= notificationSettingsSettleReads {
+				return nil
+			}
+		} else {
+			consecutive = 0
+		}
+		if !time.Now().Add(interval).Before(deadline) {
+			return fmt.Errorf("the service still reports %q, expected %q, after %s", last, want, timeout)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(interval):
+		}
+	}
 }
 
 // notificationSettingsFlatten maps the API object to the state model.

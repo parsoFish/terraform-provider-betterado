@@ -18,7 +18,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 var (
@@ -68,8 +67,7 @@ func (r *notificationSubscriptionUserSettingsResource) Schema(_ context.Context,
 	resp.Schema = schema.Schema{
 		Description: "Manages one user's opt-in or opt-out of a shared (team or default) Azure DevOps " +
 			"notification subscription. The service has no delete for these settings: destroying the " +
-			"resource opts the user back in. Read-back is served only for the identity the provider " +
-			"authenticates as, so set `user_id` to that identity.",
+			"resource opts the user back in.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -143,18 +141,26 @@ func (r *notificationSubscriptionUserSettingsResource) Read(ctx context.Context,
 	}
 
 	subscriptionID := state.SubscriptionID.ValueString()
-	sub, err := r.client.NotificationClient.GetSubscription(r.client.Ctx, notificationapi.GetSubscriptionArgs{
-		SubscriptionId: &subscriptionID,
-	})
+	userID, err := uuid.Parse(state.UserID.ValueString())
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("Error reading notification subscription", err.Error())
+		resp.Diagnostics.AddError("Invalid user_id", err.Error())
 		return
 	}
-	if sub != nil && sub.Status != nil && *sub.Status == notificationapi.SubscriptionStatusValues.PendingDeletion {
+
+	// A GET of the subscription serves the default view of its user settings, never
+	// one user's choice: the per-user view is the subscription list of that user.
+	sub, err := notificationUserSettingsFind(r.client, subscriptionID, userID)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading notification subscription user settings", err.Error())
+		return
+	}
+	if sub == nil {
+		// The list of the user does not hold the subscription: it was deleted, or the
+		// user no longer receives it, so there is no setting left to manage.
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	if sub.Status != nil && *sub.Status == notificationapi.SubscriptionStatusValues.PendingDeletion {
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -258,9 +264,26 @@ func notificationUserSettingsParseID(id string) (subscriptionID, userID string, 
 	return subscriptionID, userID, nil
 }
 
-// notificationUserSettingsFlatten merges the caller's user settings, as served
-// with the subscription, into the prior state. The service returns them only for
-// the authenticated identity; a subscription without them cannot be opted out of.
+// notificationUserSettingsFind returns the subscription as the list of one user serves it, which
+// carries that user's settings, or nil when the list does not hold it.
+func notificationUserSettingsFind(c *client.AggregatedClient, subscriptionID string, userID uuid.UUID) (*notificationapi.NotificationSubscription, error) {
+	subs, err := c.NotificationClient.ListSubscriptions(c.Ctx, notificationapi.ListSubscriptionsArgs{TargetId: &userID})
+	if err != nil {
+		return nil, err
+	}
+	if subs == nil {
+		return nil, nil
+	}
+	for i := range *subs {
+		if (*subs)[i].Id != nil && *(*subs)[i].Id == subscriptionID {
+			return &(*subs)[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// notificationUserSettingsFlatten merges the user settings served with the subscription
+// into the prior state. A subscription without them cannot be opted out of.
 func notificationUserSettingsFlatten(sub *notificationapi.NotificationSubscription, prior notificationSubscriptionUserSettingsModel) (notificationSubscriptionUserSettingsModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	next := prior

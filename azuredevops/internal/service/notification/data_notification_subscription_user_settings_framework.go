@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
@@ -34,6 +34,7 @@ func NewNotificationSubscriptionUserSettingsDataSource() datasource.DataSource {
 type notificationSubscriptionUserSettingsDataModel struct {
 	ID             types.String `tfsdk:"id"`
 	SubscriptionID types.String `tfsdk:"subscription_id"`
+	UserID         types.String `tfsdk:"user_id"`
 	OptedOut       types.Bool   `tfsdk:"opted_out"`
 }
 
@@ -43,21 +44,27 @@ func (d *notificationSubscriptionUserSettingsDataSource) Metadata(_ context.Cont
 
 func (d *notificationSubscriptionUserSettingsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Reads whether the authenticated identity is opted out of a shared (team or default) " +
-			"notification subscription. The service serves these settings only for the caller.",
+		Description: "Reads whether a user is opted out of a shared (team or default) notification subscription.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
-				Description: "The id of the subscription.",
+				Description: "The `<subscription_id>/<user_id>` pair.",
 			},
 			"subscription_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The id of the shared subscription.",
 				Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
+			"user_id": schema.StringAttribute{
+				Required:    true,
+				Description: "The identity id (a GUID) of the user.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(notificationUserSettingsUUIDPattern, "must be a GUID"),
+				},
+			},
 			"opted_out": schema.BoolAttribute{
 				Computed:    true,
-				Description: "Whether the authenticated identity is opted out of the subscription.",
+				Description: "Whether the user is opted out of the subscription.",
 			},
 		},
 	}
@@ -88,22 +95,31 @@ func (d *notificationSubscriptionUserSettingsDataSource) Read(ctx context.Contex
 	}
 
 	subscriptionID := config.SubscriptionID.ValueString()
-	sub, err := d.client.NotificationClient.GetSubscription(d.client.Ctx, notificationapi.GetSubscriptionArgs{
-		SubscriptionId: &subscriptionID,
-	})
+	userID, err := uuid.Parse(config.UserID.ValueString())
 	if err != nil {
-		resp.Diagnostics.AddError("Error reading notification subscription", err.Error())
+		resp.Diagnostics.AddError("Invalid user_id", err.Error())
 		return
 	}
-	if sub == nil || sub.UserSettings == nil || sub.UserSettings.OptedOut == nil {
+	sub, err := notificationUserSettingsFind(d.client, subscriptionID, userID)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading notification subscription user settings", err.Error())
+		return
+	}
+	if sub == nil {
+		resp.Diagnostics.AddError("Subscription not found for the user",
+			fmt.Sprintf("the subscription list of user %s holds no subscription %q", userID, subscriptionID))
+		return
+	}
+	if sub.UserSettings == nil || sub.UserSettings.OptedOut == nil {
 		resp.Diagnostics.AddError("Subscription has no user settings",
 			fmt.Sprintf("subscription %q returned no userSettings: only shared subscriptions that can be opted out of carry them", subscriptionID))
 		return
 	}
 
 	state := notificationSubscriptionUserSettingsDataModel{
-		ID:             types.StringValue(subscriptionID),
+		ID:             types.StringValue(notificationUserSettingsBuildID(subscriptionID, userID.String())),
 		SubscriptionID: config.SubscriptionID,
+		UserID:         types.StringValue(userID.String()),
 		OptedOut:       types.BoolValue(*sub.UserSettings.OptedOut),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)

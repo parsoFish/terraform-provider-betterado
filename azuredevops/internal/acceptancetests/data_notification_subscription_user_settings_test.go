@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -23,7 +24,9 @@ func TestAccDataNotificationSubscriptionUserSettings_basic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("building the client: %v", err)
 	}
-	subs, err := clients.NotificationClient.ListSubscriptions(clients.Ctx, notificationapi.ListSubscriptionsArgs{})
+	caller := notificationUserSettingsAccCaller(t, clients)
+	user := uuid.MustParse(caller)
+	subs, err := clients.NotificationClient.ListSubscriptions(clients.Ctx, notificationapi.ListSubscriptionsArgs{TargetId: &user})
 	if err != nil {
 		t.Fatalf("listing subscriptions: %v", err)
 	}
@@ -49,10 +52,12 @@ func TestAccDataNotificationSubscriptionUserSettings_basic(t *testing.T) {
 				Config: fmt.Sprintf(`
 data "betterado_notification_subscription_user_settings" "test" {
   subscription_id = %q
+  user_id         = %q
 }
-`, subscriptionID),
+`, subscriptionID, caller),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(node, "id", subscriptionID),
+					resource.TestCheckResourceAttr(node, "id", subscriptionID+"/"+caller),
+					resource.TestCheckResourceAttr(node, "user_id", caller),
 					resource.TestCheckResourceAttr(node, "subscription_id", subscriptionID),
 					resource.TestCheckResourceAttr(node, "opted_out", strconv.FormatBool(optedOut)),
 				),

@@ -126,12 +126,16 @@ func TestNotificationSubscriptionUserSettingsResource_Create_Error(t *testing.T)
 	require.True(t, resp.Diagnostics.HasError())
 }
 
-func notificationUserSettingsTestRead(t *testing.T, sub *notificationapi.NotificationSubscription, getErr error, priorOptedOut interface{}) resource.ReadResponse {
+// notificationUserSettingsTestRead drives Read against the subscription list of the user. The
+// list answers `listed`; getErr and notFoundGet configure the follow-up behaviour.
+func notificationUserSettingsTestRead(t *testing.T, listed *[]notificationapi.NotificationSubscription, listErr error, priorOptedOut interface{}) resource.ReadResponse {
 	t.Helper()
 	r, mock, schemaResp := notificationUserSettingsTestResource(t)
-	subscription := notificationUserSettingsTestSubscription
-	mock.EXPECT().GetSubscription(gomock.Any(), notificationapi.GetSubscriptionArgs{SubscriptionId: &subscription}).
-		Return(sub, getErr).Times(1)
+	user := uuid.MustParse(notificationUserSettingsTestUser)
+	// Only the list of the user carries the user's choice: a GET of the subscription serves the
+	// default view (live), so no GetSubscription call is expected.
+	mock.EXPECT().ListSubscriptions(gomock.Any(), notificationapi.ListSubscriptionsArgs{TargetId: &user}).
+		Return(listed, listErr).Times(1)
 
 	id := notificationUserSettingsTestSubscription + "/" + notificationUserSettingsTestUser
 	raw := notificationUserSettingsTestRaw(t, schemaResp, id, priorOptedOut)
@@ -141,38 +145,61 @@ func notificationUserSettingsTestRead(t *testing.T, sub *notificationapi.Notific
 	return resp
 }
 
+func notificationUserSettingsTestListed(optedOut *bool, status *notificationapi.SubscriptionStatus) *[]notificationapi.NotificationSubscription {
+	other := "some-other-subscription"
+	otherOptedOut := true
+	id := notificationUserSettingsTestSubscription
+	sub := notificationapi.NotificationSubscription{Id: &id, Status: status}
+	if optedOut != nil {
+		sub.UserSettings = &notificationapi.SubscriptionUserSettings{OptedOut: optedOut}
+	}
+	return &[]notificationapi.NotificationSubscription{
+		{Id: &other, UserSettings: &notificationapi.SubscriptionUserSettings{OptedOut: &otherOptedOut}},
+		sub,
+	}
+}
+
 func TestNotificationSubscriptionUserSettingsResource_Read(t *testing.T) {
 	optedOut := true
-	resp := notificationUserSettingsTestRead(t, &notificationapi.NotificationSubscription{
-		UserSettings: &notificationapi.SubscriptionUserSettings{OptedOut: &optedOut},
-	}, nil, false)
+	resp := notificationUserSettingsTestRead(t, notificationUserSettingsTestListed(&optedOut, nil), nil, false)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var got notificationSubscriptionUserSettingsModel
 	require.False(t, resp.State.Get(notification07Ctx(), &got).HasError())
-	assert.True(t, got.OptedOut.ValueBool(), "drift to opted out must be read back")
+	assert.True(t, got.OptedOut.ValueBool(), "drift to opted out must be read back, from the matching subscription only")
 }
 
-func TestNotificationSubscriptionUserSettingsResource_Read_NotFound(t *testing.T) {
-	resp := notificationUserSettingsTestRead(t, nil, notification07NotFound(), false)
-	require.False(t, resp.Diagnostics.HasError())
-	assert.True(t, resp.State.Raw.IsNull(), "a 404 removes the resource from state")
+func TestNotificationSubscriptionUserSettingsResource_Read_SubscriptionAbsentRemovesResource(t *testing.T) {
+	other := "some-other-subscription"
+	for name, listed := range map[string]*[]notificationapi.NotificationSubscription{
+		"nil list":         nil,
+		"empty list":       {},
+		"other only":       {{Id: &other}},
+		"entry without id": {{}},
+	} {
+		resp := notificationUserSettingsTestRead(t, listed, nil, false)
+		require.False(t, resp.Diagnostics.HasError(), name)
+		assert.True(t, resp.State.Raw.IsNull(), "%s: a subscription the user no longer receives removes the resource", name)
+	}
 }
 
 func TestNotificationSubscriptionUserSettingsResource_Read_PendingDeletion(t *testing.T) {
 	status := notificationapi.SubscriptionStatusValues.PendingDeletion
-	resp := notificationUserSettingsTestRead(t, &notificationapi.NotificationSubscription{Status: &status}, nil, false)
+	optedOut := true
+	resp := notificationUserSettingsTestRead(t, notificationUserSettingsTestListed(&optedOut, &status), nil, true)
 	require.False(t, resp.Diagnostics.HasError())
 	assert.True(t, resp.State.Raw.IsNull())
 }
 
-func TestNotificationSubscriptionUserSettingsResource_Read_OtherErrorIsNotGone(t *testing.T) {
-	resp := notificationUserSettingsTestRead(t, nil, notification07Boom(), false)
-	require.True(t, resp.Diagnostics.HasError(), "a non-404 error must surface")
-	assert.False(t, resp.State.Raw.IsNull())
+func TestNotificationSubscriptionUserSettingsResource_Read_ErrorIsNotGone(t *testing.T) {
+	for _, err := range []error{notification07Boom(), notification07NotFound()} {
+		resp := notificationUserSettingsTestRead(t, nil, err, false)
+		require.True(t, resp.Diagnostics.HasError(), "a list error must surface, not read as gone")
+		assert.False(t, resp.State.Raw.IsNull())
+	}
 }
 
 func TestNotificationSubscriptionUserSettingsResource_Read_NoSettingsKeepsState(t *testing.T) {
-	resp := notificationUserSettingsTestRead(t, &notificationapi.NotificationSubscription{}, nil, true)
+	resp := notificationUserSettingsTestRead(t, notificationUserSettingsTestListed(nil, nil), nil, true)
 	require.False(t, resp.Diagnostics.HasError())
 	var got notificationSubscriptionUserSettingsModel
 	require.False(t, resp.State.Get(notification07Ctx(), &got).HasError())
@@ -180,7 +207,7 @@ func TestNotificationSubscriptionUserSettingsResource_Read_NoSettingsKeepsState(
 }
 
 func TestNotificationSubscriptionUserSettingsResource_Read_NoSettingsAfterImportFails(t *testing.T) {
-	resp := notificationUserSettingsTestRead(t, &notificationapi.NotificationSubscription{}, nil, nil)
+	resp := notificationUserSettingsTestRead(t, notificationUserSettingsTestListed(nil, nil), nil, nil)
 	require.True(t, resp.Diagnostics.HasError(), "an imported subscription without user settings cannot be managed")
 }
 
