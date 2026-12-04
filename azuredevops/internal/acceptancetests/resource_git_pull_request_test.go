@@ -454,7 +454,8 @@ func checkGitPullRequestLive(check func(pr *git.GitPullRequest) error) resource.
 
 // gitPullRequestRemoveLabelDefinitionsAfter deletes, once the test and its destroy are done, the tag
 // definitions the test's labels created in the shared fixture project. A definition that was never
-// created (the run failed before it was used) is already gone; any other error fails the test.
+// created (the run failed before it was used) is already gone; any other error fails the test, and so does
+// a definition that a read still finds.
 func gitPullRequestRemoveLabelDefinitionsAfter(t *testing.T, names ...string) {
 	t.Helper()
 	t.Cleanup(func() {
@@ -470,6 +471,23 @@ func gitPullRequestRemoveLabelDefinitionsAfter(t *testing.T, names ...string) {
 			})
 			if err != nil && !utils.ResponseWasNotFound(err) {
 				t.Errorf("removing the label definition %q from %s: %v", name, SharedFixtureProjectName, err)
+				continue
+			}
+			goneErr := testutils.EventuallyGone(func() error {
+				_, getErr := clients.WorkItemTrackingClient.GetTag(clients.Ctx, workitemtracking.GetTagArgs{
+					Project:     converter.String(SharedFixtureProjectName),
+					TagIdOrName: converter.String(name),
+				})
+				if getErr == nil {
+					return fmt.Errorf("the label definition %q is still in %s", name, SharedFixtureProjectName)
+				}
+				if !utils.ResponseWasNotFound(getErr) {
+					return getErr
+				}
+				return nil
+			})
+			if goneErr != nil {
+				t.Errorf("checking the label definition %q is removed: %v", name, goneErr)
 			}
 		}
 	})
