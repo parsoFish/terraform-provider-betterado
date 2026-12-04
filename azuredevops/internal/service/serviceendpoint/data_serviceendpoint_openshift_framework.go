@@ -2,6 +2,7 @@ package serviceendpoint
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -127,7 +128,16 @@ func (d *ServiceEndpointOpenshiftDataSource) Read(ctx context.Context, req datas
 	config.ServiceEndpointName = endpointString(ep.Name)
 	config.Description = endpointString(ep.Description)
 	config.ServerURL = endpointString(ep.Url)
-	untrusted, _ := strconv.ParseBool(endpointAuthParam(ep, "acceptUntrustedCerts").ValueString())
+	untrusted := false
+	if raw := endpointAuthParam(ep, "acceptUntrustedCerts").ValueString(); raw != "" {
+		parsed, parseErr := strconv.ParseBool(raw)
+		if parseErr != nil {
+			resp.Diagnostics.AddError("Error reading service endpoint",
+				fmt.Sprintf("service endpoint %s returned the unexpected acceptUntrustedCerts value %q: %s", ep.Id, raw, parseErr))
+			return
+		}
+		untrusted = parsed
+	}
 	config.AcceptUntrustedCerts = types.BoolValue(untrusted)
 	config.CertificateAuthorityFile = endpointAuthParam(ep, "certificateAuthorityFile")
 	config.Username = endpointAuthParam(ep, "username")

@@ -491,3 +491,16 @@ func seOpenshiftRunPipelineState(t *testing.T, r resource.Resource, model any) t
 	require.False(t, state.Set(context.Background(), model).HasError())
 	return state
 }
+
+func TestSeOpenshiftDataSource_RejectsUnparsableAcceptUntrustedCerts(t *testing.T) {
+	c := newSeOpenshiftRunPipelineClients(t)
+	ep := seOpenshiftRunPipelineCases()[0].endpoint()
+	ep.Authorization.Parameters = &map[string]string{"acceptUntrustedCerts": "maybe"}
+	c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
+	ds := NewServiceEndpointOpenshiftDataSource()
+	ds.(*ServiceEndpointOpenshiftDataSource).client = c.agg
+
+	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "maybe")
+}
