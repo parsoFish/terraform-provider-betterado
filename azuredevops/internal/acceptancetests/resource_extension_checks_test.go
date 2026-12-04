@@ -3,15 +3,8 @@
 package acceptancetests
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"os"
 	"strconv"
-	"strings"
-	"testing"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -213,43 +206,4 @@ func checkExtensionUninstalled(publisherID, extensionID string) error {
 			return fmt.Errorf("checking that extension %s/%s is gone: %w", publisherID, extensionID, err)
 		}
 	})
-}
-
-// extensionAuditEntry is one entry of the audit log of an extension.
-type extensionAuditEntry struct {
-	AuditAction string  `json:"auditAction"`
-	Comment     *string `json:"comment"`
-}
-
-// readExtensionAuditLog reads the audit log of the extension: the uninstall reason is recorded as the
-// comment of an entry. It is a GET, with the credentials of the test environment.
-func readExtensionAuditLog(t *testing.T, publisherID, extensionID string) ([]extensionAuditEntry, error) {
-	t.Helper()
-	orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-	url := fmt.Sprintf("https://extmgmt.dev.azure.com/%s/_apis/extensionmanagement/auditlog/%s/%s?api-version=7.1-preview.1",
-		extractExtensionOrgName(orgURL), publisherID, extensionID)
-	request, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	request.SetBasicAuth("", os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN"))
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return nil, err
-	}
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("audit log of %s/%s: HTTP %d", publisherID, extensionID, response.StatusCode)
-	}
-	var log struct {
-		Entries []extensionAuditEntry `json:"entries"`
-	}
-	if err := json.Unmarshal(body, &log); err != nil {
-		return nil, err
-	}
-	return log.Entries, nil
 }

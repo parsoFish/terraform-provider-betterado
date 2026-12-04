@@ -24,9 +24,9 @@ const (
 )
 
 // extensionDataAttributes are the attributes the data source reads from the service that every
-// installed extension, built-in or not, has a value for.
+// installed extension, built-in or not, has a value for (a built-in extension has no registration id).
 var extensionDataAttributes = []string{
-	"base_uri", "fallback_base_uri", "marketplace_base_uri", "last_published", "registration_id",
+	"base_uri", "fallback_base_uri", "marketplace_base_uri", "last_published",
 	"manifest_version", "install_state_flags", "install_state_last_updated", "version", "extension_name",
 	"publisher_name", "files.#", "demands.#", "restricted_to.#", "scope.#", "install_state_installation_issues.#",
 }

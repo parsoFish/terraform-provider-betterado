@@ -275,37 +275,29 @@ func TestAccExtension_versionNotLatestIsRejected(t *testing.T) {
 }
 
 // TestAccExtension_uninstallReason sets the reason and reason code sent when the extension is
-// uninstalled, changes them in place, and checks the service records the reason on destroy.
+// uninstalled, changes them in place, then replaces the extension, which uninstalls it with the reason
+// in state: the service must accept the reason and the reason code. The service does not return
+// them anywhere (neither the installed extension nor its audit log carries them), so what the
+// service did with them cannot be read back.
 func TestAccExtension_uninstallReason(t *testing.T) {
-	const finalReason = "betterado acceptance test cleanup"
-	first := hclExtensionUninstallReason(extensionTestPublisher, extensionTestName, "betterado acceptance test", "other")
-	second := hclExtensionUninstallReason(extensionTestPublisher, extensionTestName, finalReason, "cleanup")
+	const (
+		firstReason  = "betterado acceptance test"
+		secondReason = "betterado acceptance test cleanup"
+	)
+	first := hclExtensionUninstallReason(extensionTestPublisher, extensionTestName, "one", firstReason, "other")
+	second := hclExtensionUninstallReason(extensionTestPublisher, extensionTestName, "one", secondReason, "cleanup")
+	replaced := hclExtensionUninstallReason(extensionTestPublisher, extensionTestName, "two", secondReason, "cleanup")
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy: func(s *terraform.State) error {
-			if err := checkExtensionDestroyed(s); err != nil {
-				return err
-			}
-			entries, err := readExtensionAuditLog(t, extensionTestPublisher, extensionTestName)
-			if err != nil {
-				return fmt.Errorf("reading the audit log: %w", err)
-			}
-			for _, entry := range entries {
-				t.Logf("audit entry: action=%s comment=%v", entry.AuditAction, entry.Comment)
-				if entry.Comment != nil && strings.Contains(*entry.Comment, finalReason) {
-					return nil
-				}
-			}
-			return fmt.Errorf("no audit log entry of %s/%s carries the uninstall reason %q", extensionTestPublisher, extensionTestName, finalReason)
-		},
+		CheckDestroy:             checkExtensionDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: first,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
 					captureExtensionEvidence(extensionTestNode),
-					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason", "betterado acceptance test"),
+					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason", firstReason),
 					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason_code", "other"),
 				),
 			},
@@ -315,12 +307,22 @@ func TestAccExtension_uninstallReason(t *testing.T) {
 				Config: second,
 				Check: resource.ComposeTestCheckFunc(
 					checkExtensionExist(extensionTestName),
-					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason", finalReason),
+					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason", secondReason),
 					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason_code", "cleanup"),
 					checkExtensionMatchesService(extensionTestNode),
 				),
 			},
 			extensionIdempotentStep(second),
+			{
+				// The trigger replaces the extension: it is uninstalled with the reason in state, then installed again.
+				Config: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					checkExtensionExist(extensionTestName),
+					resource.TestCheckResourceAttr(extensionTestNode, "uninstall_reason", secondReason),
+					checkExtensionMatchesService(extensionTestNode),
+				),
+			},
+			extensionIdempotentStep(replaced),
 		},
 	})
 }
@@ -465,14 +467,23 @@ resource "betterado_extension" "test" {
 }`, publisherId, extensionId, version)
 }
 
-func hclExtensionUninstallReason(publisherId, extensionId, reason, reasonCode string) string {
+// hclExtensionUninstallReason sets the uninstall reason; a new trigger value replaces the extension.
+func hclExtensionUninstallReason(publisherId, extensionId, trigger, reason, reasonCode string) string {
 	return fmt.Sprintf(`
+resource "terraform_data" "trigger" {
+  input = "%s"
+}
+
 resource "betterado_extension" "test" {
   publisher_id          = "%s"
   extension_id          = "%s"
   uninstall_reason      = "%s"
   uninstall_reason_code = "%s"
-}`, publisherId, extensionId, reason, reasonCode)
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.trigger]
+  }
+}`, trigger, publisherId, extensionId, reason, reasonCode)
 }
 
 func hclExtensionImportError(publisherId, extensionId string) string {
