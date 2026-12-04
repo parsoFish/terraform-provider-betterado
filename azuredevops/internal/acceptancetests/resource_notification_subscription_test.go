@@ -353,8 +353,9 @@ resource "betterado_notification_subscription" "test" {
   subscription_type = "ms.vss-work.workitem-changed-event"
   subscriber_id     = %[2]q
   channel_type      = %[3]q
-%[4]s}
-`, SharedFixtureProjectName, a.SubscriberID, a.ChannelType, extra.String())
+  %[4]s
+}
+`, SharedFixtureProjectName, a.SubscriberID, a.ChannelType, strings.TrimSpace(extra.String()))
 }
 
 // resolveNotificationGroupIdentityDirect returns the identity ID of the Contributors group of the
