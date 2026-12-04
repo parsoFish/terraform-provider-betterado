@@ -58,14 +58,14 @@ data "betterado_service_principal" "test" {
   descriptor   = "aadsp.x"
 }
 `,
-				ExpectError: regexp.MustCompile(`(?is)(only\s+one\s+of|cannot\s+be\s+configured\s+together|conflicting)`),
+				ExpectError: regexp.MustCompile(`(?is)exactly\s+one\s+of\s+these\s+attributes\s+must\s+be\s+configured`),
 			},
 			{
 				Config: `
 data "betterado_service_principal" "test" {
 }
 `,
-				ExpectError: regexp.MustCompile(`(?is)(no\s+attribute\s+specified|exactly\s+one|at\s+least\s+one)`),
+				ExpectError: regexp.MustCompile(`(?is)exactly\s+one\s+of\s+these\s+attributes\s+must\s+be\s+configured`),
 			},
 		},
 	})
