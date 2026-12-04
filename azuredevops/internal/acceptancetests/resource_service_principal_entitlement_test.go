@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -78,6 +79,33 @@ func TestAccServicePrincipalEntitlement_create(t *testing.T) {
 				ImportStateVerify: true,
 				// The service refreshes the last access time between the two reads.
 				ImportStateVerifyIgnore: []string{"last_accessed_date"},
+			},
+		},
+	})
+}
+
+// TestAccServicePrincipalEntitlement_invalidValues needs no Entra tenant: every
+// step is rejected while terraform validates the configuration, before any
+// request reaches the organization, so no entitlement is created.
+func TestAccServicePrincipalEntitlement_invalidValues(t *testing.T) {
+	originID := uuid.NewString()
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      hclServicePrincipalEntitlementResource(originID, "gold", "account"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)account_license_type.*value\s+must\s+be\s+one\s+of`),
+			},
+			{
+				Config:      hclServicePrincipalEntitlementResource(originID, "express", "github"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`(?s)licensing_source.*value\s+must\s+be\s+one\s+of`),
+			},
+			{
+				Config:      hclServicePrincipalEntitlementMsdn(originID, "account", "premium"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`msdn_license_type\s+can\s+only\s+be\s+set`),
 			},
 		},
 	})
@@ -277,6 +305,16 @@ resource "betterado_service_principal_entitlement" "service_principal" {
   account_license_type = "%s"
   licensing_source     = "%s"
 }`, servicePrincipalId, accountLicenseType, licensingSource)
+}
+
+func hclServicePrincipalEntitlementMsdn(servicePrincipalId, licensingSource, msdnLicenseType string) string {
+	return fmt.Sprintf(`
+resource "betterado_service_principal_entitlement" "service_principal" {
+  origin_id         = "%s"
+  origin            = "aad"
+  licensing_source  = "%s"
+  msdn_license_type = "%s"
+}`, servicePrincipalId, licensingSource, msdnLicenseType)
 }
 
 func hclServicePrincipalEntitlementProjects(servicePrincipalId, groupType string) string {
