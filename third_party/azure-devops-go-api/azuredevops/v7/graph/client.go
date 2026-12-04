@@ -280,7 +280,7 @@ func (client *ClientImpl) CreateServicePrincipal(ctx context.Context, args Creat
 // Arguments for the CreateServicePrincipal function
 type CreateServicePrincipalArgs struct {
 	// (required) The subset of the full graph service principal used to uniquely find the graph subject in an external provider.
-	CreationContext *GraphServicePrincipalCreationContext
+	CreationContext *GraphServicePrincipalOriginIdCreationContext
 	// (optional) A comma separated list of descriptors of groups you want the graph service principal to join
 	GroupDescriptors *[]string
 }
