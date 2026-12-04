@@ -2251,6 +2251,9 @@ func (client *ClientImpl) GetDefinitions(ctx context.Context, args GetDefinition
 	if args.YamlFilename != nil {
 		queryParams.Add("yamlFilename", *args.YamlFilename)
 	}
+	if args.TagFilters != nil {
+		queryParams.Add("tagFilters", strings.Join(*args.TagFilters, ","))
+	}
 	locationId, _ := uuid.Parse("dbeaf647-6167-421a-bda9-c9327b25e2e6")
 	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.7", routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
@@ -2299,6 +2302,8 @@ type GetDefinitionsArgs struct {
 	ProcessType *int
 	// (optional) If specified, filters to YAML definitions that match the given filename. To use this filter includeAllProperties should be set to true
 	YamlFilename *string
+	// (optional) If specified, filters to definitions that have all of these tags.
+	TagFilters *[]string
 }
 
 // Return type for the GetDefinitions function

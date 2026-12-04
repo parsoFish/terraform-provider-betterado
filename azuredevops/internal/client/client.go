@@ -39,6 +39,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildrunextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -71,6 +72,7 @@ type AggregatedClient struct {
 	CoreClient                    core.Client
 	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
+	BuildRunExtrasClient          buildrunextras.Client
 	DashboardClient               dashboard.Client
 	DashboardClientExtra          dashboardextras.Client
 	PipelinesClient               pipelines.Client
@@ -329,6 +331,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
 	taggingClient := tagging.NewClient(ctx, connection)
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
+	buildRunExtrasClient := buildrunextras.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
@@ -336,6 +339,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		AccountsClient:                accountsClient,
 		CoreClient:                    coreClient,
 		BuildClient:                   buildClient,
+		BuildRunExtrasClient:          buildRunExtrasClient,
 		DashboardClient:               dashboardClient,
 		DashboardClientExtra:          dashboardClientExtra,
 		ElasticClient:                 elasticClient,
