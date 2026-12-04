@@ -84,6 +84,23 @@ func witQueriesCheckDestroyed(s *terraform.State) error {
 	return nil
 }
 
+// witQueriesCheckWiql asserts the WIQL of the first query of a data source. The
+// service normalises the keyword case of the text it stores, so the comparison
+// ignores case.
+func witQueriesCheckWiql(tfNode, want string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		got := res.Primary.Attributes["queries.0.wiql"]
+		if !strings.EqualFold(got, want) {
+			return fmt.Errorf("%s queries.0.wiql = %q, want %q (ignoring case)", tfNode, got, want)
+		}
+		return nil
+	}
+}
+
 // witQueriesCaptureEvidence reads the query from the API and keeps the response
 // as live evidence. Best-effort: it never fails the test.
 func witQueriesCaptureEvidence(tfNode string) resource.TestCheckFunc {
@@ -142,20 +159,19 @@ func TestAccWorkItemQueriesDataSource_Read(t *testing.T) {
 						"name":      queryName,
 						"path":      "My Queries/" + queryName,
 						"is_folder": "false",
-						"wiql":      wiql,
 					}),
 					// Search by name finds exactly that query.
 					resource.TestCheckResourceAttr(nameNode, "queries.#", "1"),
 					resource.TestCheckResourceAttrPair(nameNode, "queries.0.id", queryNode, "id"),
 					resource.TestCheckResourceAttr(nameNode, "queries.0.name", queryName),
 					resource.TestCheckResourceAttr(nameNode, "queries.0.query_type", "flat"),
-					resource.TestCheckResourceAttr(nameNode, "queries.0.wiql", wiql),
+					witQueriesCheckWiql(nameNode, wiql),
 					// Read by id, everything expanded.
 					resource.TestCheckResourceAttr(idNode, "queries.#", "1"),
 					resource.TestCheckResourceAttrPair(idNode, "queries.0.id", queryNode, "id"),
 					resource.TestCheckResourceAttr(idNode, "queries.0.path", "My Queries/"+queryName),
 					resource.TestCheckResourceAttr(idNode, "queries.0.is_folder", "false"),
-					resource.TestCheckResourceAttr(idNode, "queries.0.wiql", wiql),
+					witQueriesCheckWiql(idNode, wiql),
 					resource.TestCheckResourceAttrSet(idNode, "queries.0.created_date"),
 					resource.TestCheckResourceAttrSet(idNode, "queries.0.created_by"),
 					witQueriesCaptureEvidence(queryNode),
