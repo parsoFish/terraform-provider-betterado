@@ -147,13 +147,7 @@ func (d *RequiredTemplateDataSource) Read(ctx context.Context, req datasource.Re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	out := requiredTemplateDataModel{
-		ID: shared.ID, ProjectID: shared.ProjectID, TargetResourceID: shared.TargetResourceID, TargetResourceType: shared.TargetResourceType,
-		Timeout: shared.Timeout, Version: shared.Version, RequiredTemplate: shared.RequiredTemplate,
-		TargetResourceName: shared.TargetResourceName, CheckTypeName: shared.CheckTypeName,
-		CreatedBy: shared.CreatedBy, CreatedOn: shared.CreatedOn, ModifiedBy: shared.ModifiedBy, ModifiedOn: shared.ModifiedOn,
-		Issue: shared.Issue,
-	}
+	out := requiredTemplateDataModel(shared)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &out)...)
 }
 
