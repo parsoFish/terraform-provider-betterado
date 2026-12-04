@@ -23,6 +23,9 @@ data "betterado_feed_package_upstreaming_behavior" "set" {
   project_id   = data.betterado_project.test.id
   protocol     = "npm"
   package_name = betterado_feed_package_upstreaming_behavior.test.package_name
+
+  # The package name is known at plan time: without this the read would run before the resource is applied.
+  depends_on = [betterado_feed_package_upstreaming_behavior.test]
 }
 
 data "betterado_feed_package_upstreaming_behavior" "unset_npm" {
