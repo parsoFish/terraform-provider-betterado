@@ -13,12 +13,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // ── TestAccTestPlan_basic ──────────────────────────────────────────────────────
 
 func TestAccTestPlan_basic(t *testing.T) {
+	testPlanRequireLicence(t)
 	name := testutils.GenerateResourceName()
+	renamed := name + "-renamed"
 	tfNode := "betterado_test_plan.test"
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -32,10 +35,33 @@ func TestAccTestPlan_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "name", name),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "root_suite_id"),
+					resource.TestCheckResourceAttrSet(tfNode, "root_suite_name"),
+					resource.TestCheckResourceAttrSet(tfNode, "state"),
+					resource.TestCheckResourceAttrSet(tfNode, "owner"),
+					resource.TestCheckResourceAttrSet(tfNode, "revision"),
+					resource.TestCheckResourceAttrSet(tfNode, "updated_by"),
+					resource.TestCheckResourceAttrSet(tfNode, "updated_date"),
 					captureTestPlanEvidence(tfNode),
 				),
 			},
 			{Config: hclTestPlanBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
+			// Update: a rename and the dates, read back from the PATCH response.
+			{
+				Config: hclTestPlanRenamed(renamed),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "name", renamed),
+					resource.TestCheckResourceAttr(tfNode, "start_date", "2031-02-01T00:00:00Z"),
+					resource.TestCheckResourceAttr(tfNode, "end_date", "2031-03-01T00:00:00Z"),
+					resource.TestCheckResourceAttrSet(tfNode, "revision"),
+				),
+			},
+			{Config: hclTestPlanRenamed(renamed), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: testPlanImportID(tfNode),
+			},
 		},
 	})
 }
@@ -129,6 +155,21 @@ resource "betterado_test_plan" "test" {
 `, name, SharedFixtureProjectName)
 }
 
+func hclTestPlanRenamed(name string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[2]q
+}
+
+resource "betterado_test_plan" "test" {
+  project_id = data.betterado_project.test.id
+  name       = %[1]q
+  start_date = "2031-02-01T00:00:00Z"
+  end_date   = "2031-03-01T00:00:00Z"
+}
+`, name, SharedFixtureProjectName)
+}
+
 func hclTestSuiteBasic(name string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "test" {
@@ -196,19 +237,24 @@ func checkTestPlanDestroyed(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 
-		plan, err := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
-			Project: &projectID,
-			PlanId:  &planID,
-		})
-		if err != nil {
-			// 404 means it's gone, which is what we want.
-			if strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "not found") {
-				continue
+		// The service can still return a deleted plan for a few seconds.
+		if err := testutils.EventuallyGone(func() error {
+			plan, apiErr := clients.TestPlanClient.GetTestPlanById(clients.Ctx, testplan.GetTestPlanByIdArgs{
+				Project: &projectID,
+				PlanId:  &planID,
+			})
+			if apiErr != nil {
+				if utils.ResponseWasNotFound(apiErr) || strings.Contains(apiErr.Error(), "404") || strings.Contains(apiErr.Error(), "not found") {
+					return nil
+				}
+				return fmt.Errorf("error reading test plan %d after destroy: %v", planID, apiErr)
 			}
-			return fmt.Errorf("error reading test plan %d after destroy: %v", planID, err)
-		}
-		if plan != nil {
-			return fmt.Errorf("test plan %d still exists after destroy", planID)
+			if plan != nil {
+				return fmt.Errorf("test plan %d still exists after destroy", planID)
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 
@@ -327,7 +373,7 @@ func checkTestVariableDestroyed(s *terraform.State) error {
 
 // captureTestPlanEvidence performs a live API GET of the created test plan and
 // persists the response as forge demo evidence before destroy.
-// Uses a per-type label ("acceptance-test-plan") so it never overwrites captures
+// Uses a per-type label ("acceptance-resource-test_plan") so it never overwrites captures
 // from other resource types. Errors from CaptureLiveEvidence are surfaced so
 // the gate can detect a failed capture rather than silently missing evidence.
 func captureTestPlanEvidence(tfNode string) resource.TestCheckFunc {
@@ -358,7 +404,7 @@ func captureTestPlanEvidence(tfNode string) resource.TestCheckFunc {
 		}
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		url := fmt.Sprintf("%s/%s/_apis/testplan/plans/%s?api-version=7.1", orgURL, projectID, planIDStr)
-		if err := testutils.CaptureLiveEvidence("acceptance-test-plan", url, plan); err != nil {
+		if err := testutils.CaptureLiveEvidence("acceptance-resource-test_plan", url, plan); err != nil {
 			return fmt.Errorf("captureTestPlanEvidence: CaptureLiveEvidence: %w", err)
 		}
 		return nil
