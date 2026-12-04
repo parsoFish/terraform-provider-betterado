@@ -76,3 +76,23 @@ func witCatalogAccCount(node, list string, apiCount func() (int, error)) resourc
 		return nil
 	}
 }
+
+// witCatalogAccAtLeast asserts that a list attribute of a data source holds at
+// least min elements. Used where other tests change the list concurrently in
+// the shared project, so an exact count against the API would race.
+func witCatalogAccAtLeast(node, list string, min int) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[node]
+		if !ok {
+			return fmt.Errorf("%s not found in state", node)
+		}
+		got, err := strconv.Atoi(res.Primary.Attributes[list+".#"])
+		if err != nil {
+			return fmt.Errorf("%s: %s.# is not a number: %w", node, list, err)
+		}
+		if got < min {
+			return fmt.Errorf("%s: %s has %d elements, want at least %d", node, list, got, min)
+		}
+		return nil
+	}
+}

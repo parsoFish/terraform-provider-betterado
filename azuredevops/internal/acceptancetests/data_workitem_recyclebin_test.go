@@ -72,7 +72,7 @@ func TestAccWorkItemRecyclebinDataSource_read(t *testing.T) {
 					resource.TestCheckResourceAttrSet(all, "items.0.deleted_by"),
 					resource.TestCheckResourceAttrSet(all, "items.0.deleted_date"),
 					resource.TestCheckResourceAttrSet(all, "items.0.url"),
-					witCatalogAccCount(all, "items", witRecyclebinCountFromAPI),
+					witCatalogAccAtLeast(all, "items", 1),
 					resource.TestCheckResourceAttr(one, "items.#", "1"),
 					resource.TestCheckResourceAttrPair(one, "items.0.id", all, "items.0.id"),
 					resource.TestCheckResourceAttrPair(one, "items.0.name", all, "items.0.name"),
@@ -85,20 +85,6 @@ func TestAccWorkItemRecyclebinDataSource_read(t *testing.T) {
 			},
 		},
 	})
-}
-
-func witRecyclebinCountFromAPI() (int, error) {
-	clients, err := witCatalogAccClient()
-	if err != nil {
-		return 0, err
-	}
-	project := SharedFixtureProjectName
-	refs, err := clients.WorkItemTrackingClient.GetDeletedWorkItemShallowReferences(clients.Ctx,
-		workitemtracking.GetDeletedWorkItemShallowReferencesArgs{Project: &project})
-	if err != nil || refs == nil {
-		return 0, fmt.Errorf("GetDeletedWorkItemShallowReferences: %v", err)
-	}
-	return len(*refs), nil
 }
 
 // checkWorkItemRecyclebinFixtureDestroyed asserts no active work item of the
