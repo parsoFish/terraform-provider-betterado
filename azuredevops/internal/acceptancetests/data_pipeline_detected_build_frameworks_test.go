@@ -41,6 +41,7 @@ data "betterado_pipeline_detected_build_frameworks" "test" {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(pipelineDetectedBuildFrameworksNode, "id"),
 					resource.TestCheckResourceAttr(pipelineDetectedBuildFrameworksNode, "detection_type", "full"),
+					resource.TestCheckResourceAttr(pipelineDetectedBuildFrameworksNode, "frameworks.0.id", "nodejs"),
 					checkPipelineDetectedBuildFrameworksAgainstTheService,
 				),
 			},

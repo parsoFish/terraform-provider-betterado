@@ -1,4 +1,4 @@
-//go:build all || data_pipeline_repository_configurations || data_pipeline_detected_build_frameworks || data_pipeline_recommended_templates
+//go:build all || data_pipeline_repository_configurations || data_pipeline_detected_build_frameworks
 
 package acceptancetests
 
@@ -58,10 +58,3 @@ func pipelineRepoAnalysisEvidenceURL(projectID, route, repositoryID string) stri
 }
 
 func pipelineRepoAnalysisStringPtr(s string) *string { return &s }
-
-func pipelineRepoAnalysisDeref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
-}

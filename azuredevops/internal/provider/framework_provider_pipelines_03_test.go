@@ -28,7 +28,6 @@ func TestFrameworkProvider_Pipelines03DataSourcesRegistered(t *testing.T) {
 	}
 	for _, name := range []string{
 		"betterado_pipeline_detected_build_frameworks",
-		"betterado_pipeline_recommended_templates",
 		"betterado_pipeline_repository_configurations",
 		"betterado_pipeline_run_artifact",
 		"betterado_pipeline_run_log",

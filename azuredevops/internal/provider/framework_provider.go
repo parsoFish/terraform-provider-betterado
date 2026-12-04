@@ -715,7 +715,6 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		pipelines.NewPipelineRunArtifactDataSource,
 		pipelines.NewPipelineDetectedBuildFrameworksDataSource,
 		pipelines.NewPipelineRepositoryConfigurationsDataSource,
-		pipelines.NewPipelineRecommendedTemplatesDataSource,
 		security.NewSecurityNamespaceDataSource,
 		security.NewSecurityNamespaceTokenDataSource,
 		security.NewSecurityNamespacesDataSource,

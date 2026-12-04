@@ -19,7 +19,6 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelinestemplates"
 )
 
 const pipelineAnalysisTestConnection = "11111111-2222-3333-4444-555555555555"
@@ -40,7 +39,6 @@ func TestUnitPipelineRepositoryAnalysis_Metadata(t *testing.T) {
 	for typeName, ds := range map[string]datasource.DataSource{
 		"betterado_pipeline_detected_build_frameworks": NewPipelineDetectedBuildFrameworksDataSource(),
 		"betterado_pipeline_repository_configurations": NewPipelineRepositoryConfigurationsDataSource(),
-		"betterado_pipeline_recommended_templates":     NewPipelineRecommendedTemplatesDataSource(),
 	} {
 		var resp datasource.MetadataResponse
 		ds.Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
@@ -57,7 +55,6 @@ func TestUnitPipelineRepositoryAnalysis_SchemaInputs(t *testing.T) {
 	}{
 		"detected":       {NewPipelineDetectedBuildFrameworksDataSource(), false, []string{"id", "frameworks"}},
 		"configurations": {NewPipelineRepositoryConfigurationsDataSource(), true, []string{"id", "configurations"}},
-		"templates":      {NewPipelineRecommendedTemplatesDataSource(), false, []string{"id", "templates"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -192,33 +189,6 @@ func TestUnitPipelineRepositoryConfigurations_ReadFlattensFiles(t *testing.T) {
 	assert.Equal(t, types.BoolValue(false), third.Attributes()["is_base64_encoded"])
 }
 
-func TestUnitPipelineRecommendedTemplates_ReadFlattensTemplates(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockPipelinestemplatesClient(ctrl)
-	mock.EXPECT().GetRecommendedTemplates(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, args pipelinestemplates.GetRecommendedTemplatesArgs) (*[]pipelinestemplates.RecommendedTemplate, error) {
-			assert.Equal(t, "repo-1", *args.RepositoryID)
-			return &[]pipelinestemplates.RecommendedTemplate{
-				{ID: pipelineAnalysisStringPtr("nodejs"), Name: pipelineAnalysisStringPtr("Node.js"), Description: pipelineAnalysisStringPtr("Build a Node.js project"), JSON: `{"id":"nodejs"}`},
-				{JSON: `{"x":1}`}, // a template with none of the well-known fields
-			}, nil
-		})
-	ds := pipelineAnalysisConfigure(t, NewPipelineRecommendedTemplatesDataSource(), &client.AggregatedClient{PipelinesTemplatesClient: mock})
-
-	resp := pipelineAnalysisRead(t, ds, pipelineAnalysisSourceConfig("main"))
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var model pipelineRecommendedTemplatesModel
-	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	require.Len(t, model.Templates.Elements(), 2)
-	first, ok := model.Templates.Elements()[0].(types.Object)
-	require.True(t, ok)
-	assert.Equal(t, types.StringValue("Node.js"), first.Attributes()["name"])
-	assert.Equal(t, types.StringValue(`{"id":"nodejs"}`), first.Attributes()["json"])
-	second, ok := model.Templates.Elements()[1].(types.Object)
-	require.True(t, ok)
-	assert.Equal(t, types.StringValue(""), second.Attributes()["name"])
-}
-
 // An API failure, a 404 included, is returned as a diagnostic by every analysis data source: nothing is
 // "gone" for a read-only analysis, and nothing is swallowed.
 func TestUnitPipelineRepositoryAnalysis_ReadErrorIsADiagnostic(t *testing.T) {
@@ -227,14 +197,11 @@ func TestUnitPipelineRepositoryAnalysis_ReadErrorIsADiagnostic(t *testing.T) {
 	cixMock := azdosdkmocks.NewMockCixClient(ctrl)
 	cixMock.EXPECT().GetDetectedBuildFrameworks(gomock.Any(), gomock.Any()).Return(nil, boom)
 	cixMock.EXPECT().GetConfigurations(gomock.Any(), gomock.Any()).Return(nil, boom)
-	templatesMock := azdosdkmocks.NewMockPipelinestemplatesClient(ctrl)
-	templatesMock.EXPECT().GetRecommendedTemplates(gomock.Any(), gomock.Any()).Return(nil, boom)
-	agg := &client.AggregatedClient{CixClient: cixMock, PipelinesTemplatesClient: templatesMock}
+	agg := &client.AggregatedClient{CixClient: cixMock}
 
 	for name, ds := range map[string]datasource.DataSource{
 		"detected":       NewPipelineDetectedBuildFrameworksDataSource(),
 		"configurations": NewPipelineRepositoryConfigurationsDataSource(),
-		"templates":      NewPipelineRecommendedTemplatesDataSource(),
 	} {
 		t.Run(name, func(t *testing.T) {
 			resp := pipelineAnalysisRead(t, pipelineAnalysisConfigure(t, ds, agg), pipelineAnalysisSourceConfig("main"))
@@ -248,7 +215,6 @@ func TestUnitPipelineRepositoryAnalysis_ReadWithoutClientFails(t *testing.T) {
 	for _, ds := range []datasource.DataSource{
 		NewPipelineDetectedBuildFrameworksDataSource(),
 		NewPipelineRepositoryConfigurationsDataSource(),
-		NewPipelineRecommendedTemplatesDataSource(),
 	} {
 		resp := pipelineAnalysisRead(t, ds, pipelineAnalysisSourceConfig("main"))
 		assert.True(t, resp.Diagnostics.HasError())
