@@ -24,6 +24,8 @@ type AdminBehavior struct {
 	Description *string `json:"description,omitempty"`
 	// List of behavior fields.
 	Fields *[]AdminBehaviorField `json:"fields,omitempty"`
+	// The icon associated with the behavior. The live service returns this key; the generated SDK omitted it.
+	Icon *string `json:"icon,omitempty"`
 	// Behavior ID.
 	Id *string `json:"id,omitempty"`
 	// Parent behavior reference.

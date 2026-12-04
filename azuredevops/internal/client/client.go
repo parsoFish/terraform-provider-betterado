@@ -38,6 +38,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -100,6 +101,7 @@ type AggregatedClient struct {
 	WikiClient                    wiki.Client
 	WorkItemTrackingClient        workitemtracking.Client
 	WorkItemTrackingProcessClient workitemtrackingprocess.Client
+	WitProcessTemplateClient      workitemtrackingprocesstemplate.Client
 	ServiceHooksClient            servicehooks.Client
 	Ctx                           context.Context
 	SecurityRolesClient           securityroles.Client
@@ -285,6 +287,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	witProcessTemplateClient, err := workitemtrackingprocesstemplate.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): workitemtrackingprocesstemplate.NewClient failed.")
+		return nil, err
+	}
+
 	pipelines := pipelines.NewClient(ctx, connection)
 
 	pipelinesChecksClient, err := pipelineschecks.NewClient(ctx, connection)
@@ -358,6 +366,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		WikiClient:                    wikiClient,
 		WorkItemTrackingClient:        workitemtrackingClient,
 		WorkItemTrackingProcessClient: workitemtrackingprocessClient,
+		WitProcessTemplateClient:      witProcessTemplateClient,
 		ServiceHooksClient:            serviceHooksClient,
 		SecurityRolesClient:           securityRolesClient,
 		PoolMetadataClient:            poolMetadataClient,
