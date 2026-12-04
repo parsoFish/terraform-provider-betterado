@@ -30,35 +30,35 @@ func (d *organizationAccountDataSource) Metadata(_ context.Context, req datasour
 
 func (d *organizationAccountDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Reads the Azure DevOps organization the provider is configured for (the account-level object that holds the collections).",
+		Description: "Reads the account-level organization record (`Organizations/Me`) of the identity the provider authenticates as: the parent object that lists the collections (organizations) the identity belongs to. For a personal access token this is the signed-in person's own account record.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
-				Description: "The organization id.",
+				Description: "The id of the account-level organization record.",
 			},
 			"name": schema.StringAttribute{
 				Computed:    true,
-				Description: "The organization name.",
+				Description: "The name of the account-level organization record.",
 			},
 			"type": schema.StringAttribute{
 				Computed:    true,
-				Description: "The organization type, for example `Organization` or `Personal`.",
+				Description: "The type of the record, for example `personal` or `organization`.",
 			},
 			"status": schema.StringAttribute{
 				Computed:    true,
-				Description: "The organization status, for example `Enabled`.",
+				Description: "The status of the record, for example `enabled`.",
 			},
 			"preferred_region": schema.StringAttribute{
 				Computed:    true,
-				Description: "The region the organization is hosted in.",
+				Description: "The region the account is hosted in.",
 			},
 			"preferred_geography": schema.StringAttribute{
 				Computed:    true,
-				Description: "The geography the organization is hosted in.",
+				Description: "The geography the account is hosted in.",
 			},
 			"collections": schema.ListNestedAttribute{
 				Computed:    true,
-				Description: "The collections of the organization.",
+				Description: "The collections (organizations) the account holds.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
@@ -79,16 +79,16 @@ func (d *organizationAccountDataSource) Schema(_ context.Context, _ datasource.S
 			},
 			"date_created": schema.StringAttribute{
 				Computed:    true,
-				Description: "When the organization was created (RFC 3339).",
+				Description: "When the record was created (RFC 3339).",
 			},
 			"last_updated": schema.StringAttribute{
 				Computed:    true,
-				Description: "When the organization was last updated (RFC 3339).",
+				Description: "When the record was last updated (RFC 3339).",
 			},
 			"properties": schema.MapAttribute{
 				Computed:    true,
 				ElementType: types.StringType,
-				Description: "The properties of the organization. A value that is not a string is held as its JSON text.",
+				Description: "The properties of the record. A value that is not a string is held as its JSON text.",
 			},
 		},
 	}

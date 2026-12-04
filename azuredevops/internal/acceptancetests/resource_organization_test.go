@@ -12,9 +12,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// hclOrganizationAccountAdopted adopts the organization the provider is
-// configured for. The name comes from the data source, so the test never holds
-// the real name.
+// hclOrganizationAccountAdopted adopts the account-level organization record. The
+// name comes from the data source, so the test never holds the real name.
 func hclOrganizationAccountAdopted() string {
 	return `
 data "betterado_organization" "me" {}
@@ -35,11 +34,11 @@ resource "betterado_organization" "test" {
 `, name)
 }
 
-// TestAccOrganizationResource_adoptsTheOrganization adopts the organization the
-// provider is configured for, reads every attribute back, imports it by id and
-// destroys it. The resource has no write path: apply and destroy send nothing
-// but GETs, so the organization is never changed, and the destroy check proves
-// it is still there.
+// TestAccOrganizationResource_adoptsTheOrganization adopts the account-level
+// organization record, reads every attribute back, imports it by id and destroys
+// it. The resource has no write path: apply and destroy send nothing but GETs,
+// so nothing in the organization is changed, and the destroy check proves the
+// record is still there.
 func TestAccOrganizationResource_adoptsTheOrganization(t *testing.T) {
 	const tfNode = "betterado_organization.test"
 	const dsNode = "data.betterado_organization.me"
@@ -53,11 +52,11 @@ func TestAccOrganizationResource_adoptsTheOrganization(t *testing.T) {
 				Config: hclOrganizationAccountAdopted(),
 				Check: resource.ComposeTestCheckFunc(
 					organizationAccountCheckSet(tfNode),
-					resource.TestCheckResourceAttrPair(tfNode, "id", dsNode, "id"),
-					resource.TestCheckResourceAttrPair(tfNode, "name", dsNode, "name"),
-					resource.TestCheckResourceAttrPair(tfNode, "type", dsNode, "type"),
-					resource.TestCheckResourceAttrPair(tfNode, "preferred_region", dsNode, "preferred_region"),
-					resource.TestCheckResourceAttrPair(tfNode, "collections.0.id", dsNode, "collections.0.id"),
+					organizationAccountCheckSame(tfNode, "id", dsNode, "id"),
+					organizationAccountCheckSame(tfNode, "name", dsNode, "name"),
+					organizationAccountCheckSame(tfNode, "type", dsNode, "type"),
+					organizationAccountCheckSame(tfNode, "preferred_region", dsNode, "preferred_region"),
+					organizationAccountCheckSame(tfNode, "collections.0.id", dsNode, "collections.0.id"),
 					organizationAccountMatchesLive(tfNode),
 					organizationAccountCaptureEvidence("resource-organization", tfNode),
 				),
@@ -89,7 +88,7 @@ func TestAccOrganizationResource_refusesAnotherName(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config:      hclOrganizationAccountWrongName(testutils.GenerateResourceName()),
-				ExpectError: regexp.MustCompile(`(?s)is\s+not\s+the\s+organization`),
+				ExpectError: regexp.MustCompile(`(?s)is\s+not\s+the\s+name`),
 			},
 		},
 	})

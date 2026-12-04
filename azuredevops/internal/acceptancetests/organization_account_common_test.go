@@ -4,6 +4,7 @@ package acceptancetests
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -48,6 +49,60 @@ func organizationAccountCheckSet(tfNode string) resource.TestCheckFunc {
 		checks = append(checks, resource.TestCheckResourceAttrSet(tfNode, attr))
 	}
 	return resource.ComposeTestCheckFunc(checks...)
+}
+
+// organizationAccountCheckSame asserts two attributes are equal without echoing
+// either value: they identify a real person and organization.
+func organizationAccountCheckSame(nodeA, attrA, nodeB, attrB string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		a, err := organizationAccountAttr(s, nodeA, attrA)
+		if err != nil {
+			return err
+		}
+		b, err := organizationAccountAttr(s, nodeB, attrB)
+		if err != nil {
+			return err
+		}
+		if a != b {
+			return fmt.Errorf("%s.%s differs from %s.%s (values withheld)", nodeA, attrA, nodeB, attrB)
+		}
+		return nil
+	}
+}
+
+// organizationAccountCheckHasCollection asserts that one of the record's
+// collections carries the name that data.betterado_client_config reads for the
+// configured organization, so the record is shown to hold that organization.
+func organizationAccountCheckHasCollection(tfNode, configNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		want, err := organizationAccountAttr(s, configNode, "name")
+		if err != nil {
+			return err
+		}
+		rs := s.RootModule().Resources[tfNode]
+		count, err := strconv.Atoi(rs.Primary.Attributes["collections.#"])
+		if err != nil {
+			return fmt.Errorf("collections.# of %s: %w", tfNode, err)
+		}
+		for i := 0; i < count; i++ {
+			if rs.Primary.Attributes[fmt.Sprintf("collections.%d.name", i)] == want {
+				return nil
+			}
+		}
+		return fmt.Errorf("no collection of %s carries the configured organization's name (value withheld)", tfNode)
+	}
+}
+
+func organizationAccountAttr(s *terraform.State, node, attr string) (string, error) {
+	rs, ok := s.RootModule().Resources[node]
+	if !ok {
+		return "", fmt.Errorf("%s not found in state", node)
+	}
+	v, ok := rs.Primary.Attributes[attr]
+	if !ok {
+		return "", fmt.Errorf("%s has no attribute %s", node, attr)
+	}
+	return v, nil
 }
 
 // organizationAccountCaptureEvidence stores the shape of the record read back

@@ -44,29 +44,29 @@ func organizationAccountStableString(description string) schema.StringAttribute 
 
 func (r *organizationAccountResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Adopts the Azure DevOps organization the provider is configured for, so that its account-level record " +
-			"is available as a resource. Azure DevOps Services serves only the `Me` alias of the organization route to a " +
-			"personal access token, so the resource neither creates, renames, moves nor deletes an organization: creating " +
-			"it adopts the organization in the provider configuration, and destroying it only removes it from state.",
+		Description: "Adopts the account-level organization record (`Organizations/Me`) of the identity the provider " +
+			"authenticates as. Azure DevOps Services serves only the `Me` alias of the organization route to a personal " +
+			"access token, so the resource neither creates, renames, moves nor deletes an organization: creating it " +
+			"adopts that record, and destroying it only removes it from state.",
 		Attributes: map[string]schema.Attribute{
-			"id": organizationAccountStableString("The organization id."),
+			"id": organizationAccountStableString("The id of the account-level organization record."),
 			"name": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
-				Description: "The organization name. When set it must be the name of the organization the provider is " +
-					"configured for; changing it replaces the resource (a destroy that only removes state).",
+				Description: "The name of the account-level organization record. When set it must be that record's own " +
+					"name; changing it replaces the resource (a destroy that only removes state).",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
-			"type":                organizationAccountStableString("The organization type, for example `Organization` or `Personal`."),
-			"status":              schema.StringAttribute{Computed: true, Description: "The organization status, for example `Enabled`."},
-			"preferred_region":    organizationAccountStableString("The region the organization is hosted in."),
-			"preferred_geography": organizationAccountStableString("The geography the organization is hosted in."),
+			"type":                organizationAccountStableString("The type of the record, for example `personal` or `organization`."),
+			"status":              schema.StringAttribute{Computed: true, Description: "The status of the record, for example `enabled`."},
+			"preferred_region":    organizationAccountStableString("The region the account is hosted in."),
+			"preferred_geography": organizationAccountStableString("The geography the account is hosted in."),
 			"collections": schema.ListNestedAttribute{
 				Computed:    true,
-				Description: "The collections of the organization.",
+				Description: "The collections (organizations) the account holds.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id":   schema.StringAttribute{Computed: true, Description: "The collection id."},
@@ -79,12 +79,12 @@ func (r *organizationAccountResource) Schema(_ context.Context, _ resource.Schem
 					},
 				},
 			},
-			"date_created": organizationAccountStableString("When the organization was created (RFC 3339)."),
-			"last_updated": schema.StringAttribute{Computed: true, Description: "When the organization was last updated (RFC 3339)."},
+			"date_created": organizationAccountStableString("When the record was created (RFC 3339)."),
+			"last_updated": schema.StringAttribute{Computed: true, Description: "When the record was last updated (RFC 3339)."},
 			"properties": schema.MapAttribute{
 				Computed:    true,
 				ElementType: types.StringType,
-				Description: "The properties of the organization. A value that is not a string is held as its JSON text.",
+				Description: "The properties of the record. A value that is not a string is held as its JSON text.",
 			},
 		},
 	}
@@ -102,8 +102,8 @@ func (r *organizationAccountResource) Configure(_ context.Context, req resource.
 	r.client = c
 }
 
-// organizationAccountAdopt reads the organization and refuses a name that is
-// not the organization's own.
+// organizationAccountAdopt reads the account record and refuses a name that is
+// not the record's own.
 func (r *organizationAccountResource) organizationAccountAdopt(ctx context.Context, wanted types.String) (*sdk.Organization, error) {
 	org, err := organizationAccountRead(ctx, r.client)
 	if err != nil {
@@ -111,8 +111,8 @@ func (r *organizationAccountResource) organizationAccountAdopt(ctx context.Conte
 	}
 	if !wanted.IsNull() && !wanted.IsUnknown() && wanted.ValueString() != "" &&
 		(org.Name == nil || *org.Name != wanted.ValueString()) {
-		return nil, fmt.Errorf("name %q is not the organization the provider is configured for; "+
-			"this resource adopts that organization and cannot create or rename one", wanted.ValueString())
+		return nil, fmt.Errorf("name %q is not the name of the account record the credentials return; "+
+			"this resource adopts that record and cannot create or rename an organization", wanted.ValueString())
 	}
 	return org, nil
 }
@@ -152,7 +152,7 @@ func (r *organizationAccountResource) Read(ctx context.Context, req resource.Rea
 		return
 	}
 	// The record is the one the credentials belong to; a different id means the
-	// resource (or an import id) names an organization this provider cannot see.
+	// resource (or an import id) names a record this provider cannot see.
 	if org.Id == nil || *org.Id != prior.ID.ValueString() {
 		resp.State.RemoveResource(ctx)
 		return

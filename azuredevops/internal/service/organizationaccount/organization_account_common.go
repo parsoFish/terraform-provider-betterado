@@ -55,7 +55,7 @@ func organizationAccountOrgName(organizationURL string) (string, error) {
 	return name, nil
 }
 
-// organizationAccountRead fetches Organizations/Me for the configured organization.
+// organizationAccountRead fetches Organizations/Me for the identity the provider authenticates as.
 func organizationAccountRead(ctx context.Context, c *client.AggregatedClient) (*sdk.Organization, error) {
 	if c == nil || c.OrganizationAccountClient == nil {
 		return nil, fmt.Errorf("provider client not configured")

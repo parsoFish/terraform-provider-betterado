@@ -1,8 +1,9 @@
 package organizationaccount
 
-// Organization is the account-level organization object served by
-// GET _apis/Organization/Organizations/Me. It is the parent of the
-// collections; the collection itself is modelled by the organization package.
+// Organization is the account-level organization record served by
+// GET _apis/Organization/Organizations/Me: for a personal access token, the
+// signed-in person's own account (type "personal"), the parent of the
+// collections it holds. A collection itself is modelled by the organization package.
 type Organization struct {
 	Id                 *string                `json:"id,omitempty"`
 	Name               *string                `json:"name,omitempty"`

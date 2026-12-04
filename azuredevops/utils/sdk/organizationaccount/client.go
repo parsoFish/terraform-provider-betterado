@@ -41,7 +41,7 @@ func NewClient(_ context.Context, connection *azuredevops.Connection) Client {
 	}
 }
 
-// GetOrganizationMe returns the organization the credentials belong to.
+// GetOrganizationMe returns the account-level organization record the credentials belong to.
 func (c ClientImpl) GetOrganizationMe(ctx context.Context, organizationName string) (*Organization, error) {
 	if !organizationNamePattern.MatchString(organizationName) {
 		return nil, fmt.Errorf("invalid organization name %q", organizationName)

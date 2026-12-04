@@ -10,7 +10,7 @@ import (
 )
 
 // TestAccOrganizationDataSource_readsTheOrganization reads the account-level
-// organization (Organizations/Me). It is a pure read: nothing is created or
+// organization record (Organizations/Me). It is a pure read: nothing is created or
 // written. No value is asserted by content, because they identify a real
 // organization; each is checked to be set, or compared with a value read from
 // another endpoint at run time.
@@ -30,10 +30,9 @@ data "betterado_client_config" "test" {}
 `,
 				Check: resource.ComposeTestCheckFunc(
 					organizationAccountCheckSet(tfNode),
-					// The organization is the one the provider is configured for,
-					// and its collection is the one client_config reads.
-					resource.TestCheckResourceAttrPair(tfNode, "name", configNode, "name"),
-					resource.TestCheckResourceAttrPair(tfNode, "collections.0.id", configNode, "id"),
+					// The record holds the organization the provider is configured for.
+					organizationAccountCheckHasCollection(tfNode, configNode),
+					organizationAccountCheckSame(tfNode, "collections.0.id", configNode, "id"),
 					organizationAccountCaptureEvidence("data-organization", tfNode),
 				),
 			},
