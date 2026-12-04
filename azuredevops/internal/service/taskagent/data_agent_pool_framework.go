@@ -200,7 +200,16 @@ func (d *AgentPoolDataSource) Read(ctx context.Context, req datasource.ReadReque
 		model.AutoUpdate = types.BoolValue(*pool.AutoUpdate)
 	}
 
-	computed, diags := flattenAgentPoolComputed(pool)
+	autoSize, err := lookupAgentPoolAutoSize(d.client.Ctx, d.client.TaskAgentClient, *pool.Id, pool)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading agent pool",
+			fmt.Sprintf("looking up auto size of Agent Pool %d: %v", *pool.Id, err))
+		return
+	}
+	resolved := *pool
+	resolved.AutoSize = autoSize
+
+	computed, diags := flattenAgentPoolComputed(&resolved)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

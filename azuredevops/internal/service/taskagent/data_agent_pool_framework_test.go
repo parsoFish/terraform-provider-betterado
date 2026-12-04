@@ -4,6 +4,7 @@ package taskagent
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -55,7 +56,12 @@ func dataConfig(name types.String, poolID types.Int64) agentPoolDataModel {
 func TestUnitAgentPoolDataSource_ReadByID(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockTaskagentClient(ctrl)
-	mock.EXPECT().GetAgentPool(gomock.Any(), taskagent.GetAgentPoolArgs{PoolId: converter.Int(42)}).Return(apiPool(42, "by-id"), nil)
+	// The live single-pool GET never returns autoSize; only the list does.
+	single := apiPool(42, "by-id")
+	single.AutoSize = nil
+	mock.EXPECT().GetAgentPool(gomock.Any(), taskagent.GetAgentPoolArgs{PoolId: converter.Int(42)}).Return(single, nil)
+	listed := []taskagent.TaskAgentPool{*apiPool(42, "by-id")}
+	mock.EXPECT().GetAgentPools(gomock.Any(), taskagent.GetAgentPoolsArgs{PoolName: converter.String("by-id")}).Return(&listed, nil)
 
 	resp, got := readPoolDataSource(t, mock, dataConfig(types.StringNull(), types.Int64Value(42)))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -67,6 +73,33 @@ func TestUnitAgentPoolDataSource_ReadByID(t *testing.T) {
 	assert.Equal(t, "2026-07-02T12:41:08Z", got.CreatedOn.ValueString())
 	assert.Equal(t, "Pool Owner", got.Owner.Attributes()["display_name"].(types.String).ValueString())
 	assert.Equal(t, "c7331e41-8ebd-4afb-a765-7929e93c660f", got.Scope.ValueString())
+}
+
+func TestUnitAgentPoolDataSource_ReadByID_AutoSizeNotInList(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockTaskagentClient(ctrl)
+	single := apiPool(42, "by-id")
+	single.AutoSize = nil
+	mock.EXPECT().GetAgentPool(gomock.Any(), gomock.Any()).Return(single, nil)
+	other := []taskagent.TaskAgentPool{*apiPool(43, "by-id")}
+	mock.EXPECT().GetAgentPools(gomock.Any(), gomock.Any()).Return(&other, nil)
+
+	resp, got := readPoolDataSource(t, mock, dataConfig(types.StringNull(), types.Int64Value(42)))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.True(t, got.AutoSize.IsNull(), "a pool the list does not show keeps auto_size null")
+}
+
+func TestUnitAgentPoolDataSource_ReadByID_ListErrorIsReported(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockTaskagentClient(ctrl)
+	single := apiPool(42, "by-id")
+	single.AutoSize = nil
+	mock.EXPECT().GetAgentPool(gomock.Any(), gomock.Any()).Return(single, nil)
+	mock.EXPECT().GetAgentPools(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
+
+	resp, _ := readPoolDataSource(t, mock, dataConfig(types.StringNull(), types.Int64Value(42)))
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }
 
 func TestUnitAgentPoolDataSource_ReadByName(t *testing.T) {

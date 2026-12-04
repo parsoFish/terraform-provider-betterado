@@ -69,6 +69,10 @@ func TestAccAgentPoolDataSource_byPoolID(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfNode, "pool_id", "betterado_agent_pool.test", "id"),
 					resource.TestCheckResourceAttr(tfNode, "pool_type", "automation"),
 					resource.TestCheckResourceAttrPair(tfNode, "created_on", "betterado_agent_pool.test", "created_on"),
+					// the single-pool GET omits autoSize; the lookup by id must still return it
+					resource.TestCheckResourceAttrSet(tfNode, "auto_size"),
+					resource.TestCheckResourceAttrPair(tfNode, "auto_size", "betterado_agent_pool.test", "auto_size"),
+					resource.TestCheckResourceAttrPair(tfNode, "options", "betterado_agent_pool.test", "options"),
 				),
 			},
 			{

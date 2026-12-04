@@ -531,24 +531,16 @@ func (r *AgentPoolResource) syncPoolStatus(params taskagent.UpdateAgentPoolArgs)
 	return nil
 }
 
-// readAutoSize returns the pool's autoSize flag. The single-pool GET never
-// reports it (always null); only the pool list does, so the pool is looked up
-// by name in the list. When the list does not (yet) show the pool, the value
-// already in the model is kept.
+// readAutoSize returns the pool's autoSize flag (see lookupAgentPoolAutoSize).
+// When the list does not (yet) show the pool, the value already in the model is
+// kept.
 func (r *AgentPoolResource) readAutoSize(poolID int, pool *taskagent.TaskAgentPool, prior types.Bool) (types.Bool, error) {
-	if pool.AutoSize != nil {
-		return types.BoolValue(*pool.AutoSize), nil
-	}
-	pools, err := r.client.TaskAgentClient.GetAgentPools(r.client.Ctx, taskagent.GetAgentPoolsArgs{PoolName: pool.Name})
+	autoSize, err := lookupAgentPoolAutoSize(r.client.Ctx, r.client.TaskAgentClient, poolID, pool)
 	if err != nil {
 		return types.BoolNull(), err
 	}
-	if pools != nil {
-		for _, p := range *pools {
-			if p.Id != nil && *p.Id == poolID && p.AutoSize != nil {
-				return types.BoolValue(*p.AutoSize), nil
-			}
-		}
+	if autoSize != nil {
+		return types.BoolValue(*autoSize), nil
 	}
 	if prior.IsUnknown() {
 		return types.BoolNull(), nil
