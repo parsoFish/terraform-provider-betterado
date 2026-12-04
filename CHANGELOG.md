@@ -48,6 +48,10 @@ ENHANCEMENTS:
 * `betterado_team` exposes the computed attributes `project_name`, `identity_url` and `identity_descriptor` (the legacy `Microsoft.TeamFoundation.Identity;...` descriptor).
 * `data.betterado_team` exposes `project_name`, `identity_url` and `identity_descriptor`, and can look a team up by `team_id` as an alternative to `name` (exactly one of the two).
 * `betterado_workitemtrackingprocess_process`: new computed `projects` attribute listing the projects that use the process.
+* betterado_git_repository: new computed attributes project_name, is_in_maintenance, valid_remote_urls and parent_repository; parent_repository_id is refreshed from the service (an imported fork reports its parent) and forces a new repository when it changes.
+* betterado_git_repository: new optional initialization settings source_overwrite, delete_service_endpoint_after_import, source_ref (limit a fork to one branch) and the TFVC import settings tfvc_path, tfvc_import_history, tfvc_import_history_duration_in_days (source_type Tfvc).
+* betterado_git_repository: plan-time validation of name (not empty, no leading or trailing whitespace), default_branch (refs/heads/ ref) and initialization.service_connection_id (UUID).
+* data.betterado_git_repository: can look a repository up by repository_id (exactly one of name and repository_id) and exposes project_name, is_in_maintenance, valid_remote_urls, parent_repository_id and parent_repository.
 
 BUG FIXES:
 
@@ -77,6 +81,10 @@ BUG FIXES:
 * `betterado_team` rejects a description over 256 characters, and whitespace-only `administrators` / `members` elements, at plan instead of at apply.
 * `betterado_team` waits until the service shows the written name, description, members and administrators before saving state, so an update no longer fails with an inconsistent result or leaves a plan diff.
 * `betterado_team` no longer trusts a read straight after a write: the name and description in state come from the create/update response, the team's name, description and existence are read from the project's team list (a GET by id can keep returning the previous name for minutes after a rename, or a deleted team), and the apply waits, up to 60 seconds, for the service to show the write, failing with a clear error if it does not.
+* betterado_git_repository: renaming a repository no longer fails with an inconsistent result for remote_url, ssh_url and web_url.
+* betterado_git_repository: a configuration without an initialization block is rejected at validation instead of creating a repository and waiting ten minutes for a default branch.
+* betterado_git_repository: the write-only initialization.password is read from the configuration, so an import with username and password no longer creates a connection with an empty password.
+* betterado_git_repository: a source_url that is only known at apply time no longer fails validation with a false 'requires source_url' error.
 
 ## 2.0.1 (2026-07-11)
 
