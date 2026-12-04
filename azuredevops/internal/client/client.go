@@ -20,6 +20,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
@@ -82,8 +83,13 @@ type AggregatedClient struct {
 	// that must call VSSPS endpoints (accounts, profile) can build their own
 	// HTTP requests without going through the SDK's location-service discovery,
 	// which may return 401 when the PAT is scoped to a single org.
-	BasicAuth                     string
-	AccountsClient                accounts.Client
+	BasicAuth      string
+	AccountsClient accounts.Client
+	// VSSPSHostClient builds accounts and profile clients for the VSSPS host of
+	// the organisation (the global app.vssps host is AccountsClient/ProfileClient).
+	VSSPSHostClient VSSPSHostClientFactory
+	// LocationClient is the location service of the organisation host (connection data).
+	LocationClient                location.Client
 	CoreClient                    core.Client
 	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
@@ -410,6 +416,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
 		AccountsClient:                accountsClient,
+		VSSPSHostClient:               newVSSPSHostClientFactory(authProvider),
+		LocationClient:                location.NewClient(ctx, connection),
 		CoreClient:                    coreClient,
 		BuildClient:                   buildClient,
 		DashboardClient:               dashboardClient,
