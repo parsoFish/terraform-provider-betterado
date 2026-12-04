@@ -1,4 +1,4 @@
-//go:build all || resource_servicehook_appveyor_trigger_build || resource_servicehook_azuqua_post_event_to_flo || resource_servicehook_azure_app_service_deploy_web_app || resource_servicehook_azure_service_bus_service_bus_notification_hub_send || resource_servicehook_azure_service_bus_service_bus_queue_send || resource_servicehook_azure_service_bus_service_bus_topic_send || resource_servicehook_bamboo_queue_build
+//go:build all || resource_servicehook_appveyor_trigger_build || resource_servicehook_azuqua_post_event_to_flo || resource_servicehook_azure_app_service_deploy_web_app || resource_servicehook_azure_service_bus_service_bus_notification_hub_send || resource_servicehook_azure_service_bus_service_bus_queue_send || resource_servicehook_azure_service_bus_service_bus_topic_send || resource_servicehook_bamboo_queue_build || resource_servicehook_slack_post_message_to_channel || resource_servicehook_office365_post_message_to_group || resource_servicehook_teams_post_message_to_team || resource_servicehook_trello_create_card || data_servicehook_subscriptions
 
 package acceptancetests
 
@@ -171,6 +171,18 @@ type servicehookConsumerActionTest struct {
 	serviceB     map[string]string
 	importKeys   []string
 	importIgnore []string
+	// noActionDescription is set for an action the service gives no description
+	// of: the attribute is then null, not set.
+	noActionDescription bool
+}
+
+// actionDescriptionCheck asserts that action_description is set, or that it is
+// absent for an action the service describes with nothing.
+func (c servicehookConsumerActionTest) actionDescriptionCheck() resource.TestCheckFunc {
+	if c.noActionDescription {
+		return resource.TestCheckNoResourceAttr(c.node, "action_description")
+	}
+	return resource.TestCheckResourceAttrSet(c.node, "action_description")
 }
 
 func (c servicehookConsumerActionTest) run(t *testing.T) {
@@ -187,7 +199,7 @@ func (c servicehookConsumerActionTest) run(t *testing.T) {
 					resource.TestCheckResourceAttr(c.node, "event_type", c.eventType),
 					resource.TestCheckResourceAttr(c.node, "status", "enabled"),
 					resource.TestCheckResourceAttrSet(c.node, "event_description"),
-					resource.TestCheckResourceAttrSet(c.node, "action_description"),
+					c.actionDescriptionCheck(),
 					checkServicehookConsumerActionOnService(c.node, c.consumer, c.action, c.eventType, servicehooks.SubscriptionStatusValues.Enabled, c.serviceA),
 					captureServicehookConsumerActionEvidence(c.evidence, c.node),
 				)...),
