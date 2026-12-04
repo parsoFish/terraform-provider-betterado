@@ -4,21 +4,27 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
+	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
+
+// organizationPropertiesNameRE accepts any property name without a comma: names
+// are sent to the service comma-separated when read back.
+var organizationPropertiesNameRE = regexp.MustCompile(`^[^,]+$`)
 
 var (
 	_ resource.Resource                = (*organizationPropertiesResource)(nil)
@@ -47,6 +53,7 @@ func NewOrganizationPropertiesResource() resource.Resource {
 
 type organizationPropertiesModel struct {
 	ID         types.String `tfsdk:"id"`
+	Scope      types.String `tfsdk:"scope"`
 	Properties types.Map    `tfsdk:"properties"`
 }
 
@@ -56,22 +63,33 @@ func (r *organizationPropertiesResource) Metadata(_ context.Context, req resourc
 
 func (r *organizationPropertiesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages custom properties on the Azure DevOps organization the provider is configured for. " +
-			"Only the properties listed here are managed: other properties of the organization are left alone, and destroying the resource removes exactly the listed ones. " +
-			"The service offers no way to read a single property bag, so the properties are read back from the organization record.",
+		Description: "Manages properties of the Azure DevOps organization the provider is configured for. " +
+			"Only the properties listed here are managed: other properties are left alone, and destroying the resource removes exactly the listed ones. " +
+			"The service has no route to read a property bag, so each listed property is read back from the organization record by name.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The id of the organization.",
+				Description:   "The id of the record the properties belong to (see scope).",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"scope": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Default:  stringdefault.StaticString(string(organization.ScopeOrganization)),
+				Description: "The record the properties belong to: `organization` (the default) is the parent organization record the signed-in account belongs to, " +
+					"`collection` is the Azure DevOps organization itself. Changing it replaces the resource.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Validators: []validator.String{
+					stringvalidator.OneOf(string(organization.ScopeOrganization), string(organization.ScopeCollection)),
+				},
 			},
 			"properties": schema.MapAttribute{
 				Required:    true,
 				ElementType: types.StringType,
-				Description: "The properties to set, by name. Setting a name that already exists on the organization replaces its value.",
+				Description: "The properties to set, by name; the values are strings. Setting a name that already exists replaces its value.",
 				Validators: []validator.Map{
 					mapvalidator.SizeAtLeast(1),
-					mapvalidator.KeysAre(stringvalidator.LengthAtLeast(1)),
+					mapvalidator.KeysAre(stringvalidator.LengthAtLeast(1), stringvalidator.RegexMatches(organizationPropertiesNameRE, "a property name cannot contain a comma")),
 					mapvalidator.NoNullValues(),
 				},
 			},
@@ -103,25 +121,31 @@ func (r *organizationPropertiesResource) organization() (organization.Client, st
 	return r.client.OrganizationClient, name, nil
 }
 
-func (r *organizationPropertiesResource) readMe(ctx context.Context) (*organization.ParentOrganization, error) {
+// record reads the record of the scope with the named properties.
+func (r *organizationPropertiesResource) record(ctx context.Context, scope organization.Scope, names []string) (*organization.Record, error) {
 	oc, name, err := r.organization()
 	if err != nil {
 		return nil, err
 	}
-	org, err := oc.GetParentOrganization(ctx, name)
+	rec, err := oc.GetRecord(ctx, name, scope, names)
 	if err != nil {
-		return nil, fmt.Errorf("reading the organization record: %w", err)
+		return nil, fmt.Errorf("reading the %s record: %w", scope, err)
 	}
-	if org == nil || org.Id == nil || *org.Id == "" {
-		return nil, errors.New("the organization record carries no id")
+	if rec == nil || rec.Id == nil || *rec.Id == "" {
+		return nil, fmt.Errorf("the %s record carries no id", scope)
 	}
-	return org, nil
+	return rec, nil
 }
 
-// organizationPropertiesMatches reports whether every key of want has the wanted
-// value on the record, and none of the keys in gone is on it.
-func organizationPropertiesMatches(org *organization.ParentOrganization, want map[string]string, gone []string) bool {
-	have, err := organizationPropertiesSelect(org, organizationPropertiesSortedKeys(want))
+// recordReader is the read the waiter repeats.
+func (r *organizationPropertiesResource) recordReader(scope organization.Scope, names []string) func(context.Context) (*organization.Record, error) {
+	return func(ctx context.Context) (*organization.Record, error) { return r.record(ctx, scope, names) }
+}
+
+// organizationPropertiesMatches reports whether every name of want has the wanted
+// value on the record, and none of the names in gone is on it.
+func organizationPropertiesMatches(rec *organization.Record, want map[string]string, gone []string) bool {
+	have, err := organizationPropertiesSelect(rec, organizationPropertiesSortedKeys(want))
 	if err != nil {
 		return false
 	}
@@ -131,7 +155,7 @@ func organizationPropertiesMatches(org *organization.ParentOrganization, want ma
 		}
 	}
 	for _, k := range gone {
-		if _, present := org.Properties[k]; present {
+		if _, present := rec.Properties[k]; present {
 			return false
 		}
 	}
@@ -150,7 +174,7 @@ func (r *organizationPropertiesResource) Create(ctx context.Context, req resourc
 		return
 	}
 
-	state, err := r.apply(ctx, nil, planned)
+	state, err := r.apply(ctx, organization.Scope(plan.Scope.ValueString()), nil, planned)
 	if err != nil {
 		resp.Diagnostics.AddError("Error setting organization properties", err.Error())
 		return
@@ -173,7 +197,7 @@ func (r *organizationPropertiesResource) Update(ctx context.Context, req resourc
 		return
 	}
 
-	state, err := r.apply(ctx, previous, planned)
+	state, err := r.apply(ctx, organization.Scope(plan.Scope.ValueString()), previous, planned)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating organization properties", err.Error())
 		return
@@ -181,41 +205,43 @@ func (r *organizationPropertiesResource) Update(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
-// apply patches the property bag from prior to planned, waits until the
-// organization record shows the outcome and returns the state built from that
-// record: the service is eventually consistent, so a read straight after the
-// write is not trusted.
-func (r *organizationPropertiesResource) apply(ctx context.Context, prior, planned map[string]string) (*organizationPropertiesModel, error) {
+// apply patches the property bag from prior to planned, waits until the record
+// shows the outcome and returns the state built from that record: the service is
+// eventually consistent, so a read straight after the write is not trusted.
+func (r *organizationPropertiesResource) apply(ctx context.Context, scope organization.Scope, prior, planned map[string]string) (*organizationPropertiesModel, error) {
 	oc, name, err := r.organization()
 	if err != nil {
 		return nil, err
 	}
-	me, err := r.readMe(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if ops := organizationPropertiesPatch(prior, planned); len(ops) > 0 {
-		if err := oc.UpdateOrganizationProperties(ctx, name, *me.Id, ops); err != nil {
-			return nil, err
-		}
-	}
+	names := organizationPropertiesSortedKeys(planned)
 	var gone []string
 	for k := range prior {
 		if _, ok := planned[k]; !ok {
 			gone = append(gone, k)
 		}
 	}
-	org, err := r.waiter.until(ctx, r.readMe, func(o *organization.ParentOrganization) bool {
+	sort.Strings(gone)
+
+	current, err := r.record(ctx, scope, nil)
+	if err != nil {
+		return nil, err
+	}
+	if ops := organizationPropertiesPatch(prior, planned); len(ops) > 0 {
+		if err := oc.UpdateProperties(ctx, name, scope, *current.Id, ops); err != nil {
+			return nil, err
+		}
+	}
+	rec, err := r.waiter.until(ctx, r.recordReader(scope, append(append([]string{}, names...), gone...)), func(o *organization.Record) bool {
 		return organizationPropertiesMatches(o, planned, gone)
 	}, "the written properties")
 	if err != nil {
 		return nil, err
 	}
-	have, err := organizationPropertiesSelect(org, organizationPropertiesSortedKeys(planned))
+	have, err := organizationPropertiesSelect(rec, names)
 	if err != nil {
 		return nil, err
 	}
-	return organizationPropertiesState(*org.Id, have)
+	return organizationPropertiesState(*rec.Id, scope, have)
 }
 
 func (r *organizationPropertiesResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -230,7 +256,9 @@ func (r *organizationPropertiesResource) Read(ctx context.Context, req resource.
 		return
 	}
 
-	org, err := r.readMe(ctx)
+	scope := organization.Scope(state.Scope.ValueString())
+	names := organizationPropertiesSortedKeys(managed)
+	rec, err := r.record(ctx, scope, names)
 	if err != nil {
 		if organizationPropertiesNotFound(err) {
 			resp.State.RemoveResource(ctx)
@@ -239,18 +267,13 @@ func (r *organizationPropertiesResource) Read(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Error reading organization properties", err.Error())
 		return
 	}
-	if !state.ID.IsNull() && state.ID.ValueString() != *org.Id {
+	if state.ID.ValueString() != *rec.Id {
 		resp.Diagnostics.AddError("Organization changed",
 			"The state belongs to a different organization than the one the provider is configured for; the provider must point at the organization that created this resource.")
 		return
 	}
 
-	// After an import the managed names are not known yet: adopt the whole bag.
-	var keys []string
-	if !state.Properties.IsNull() {
-		keys = organizationPropertiesSortedKeys(managed)
-	}
-	have, err := organizationPropertiesSelect(org, keys)
+	have, err := organizationPropertiesSelect(rec, names)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading organization properties", err.Error())
 		return
@@ -259,7 +282,7 @@ func (r *organizationPropertiesResource) Read(ctx context.Context, req resource.
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	next, err := organizationPropertiesState(*org.Id, have)
+	next, err := organizationPropertiesState(*rec.Id, scope, have)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading organization properties", err.Error())
 		return
@@ -283,16 +306,19 @@ func (r *organizationPropertiesResource) Delete(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Error deleting organization properties", err.Error())
 		return
 	}
-	org, err := r.readMe(ctx)
+	scope := organization.Scope(state.Scope.ValueString())
+	names := organizationPropertiesSortedKeys(managed)
+	rec, err := r.record(ctx, scope, names)
 	if err != nil {
 		resp.Diagnostics.AddError("Error deleting organization properties", err.Error())
 		return
 	}
 
-	// Remove only what is still there: removing a missing name is an error.
+	// Remove only what is still there: removing a missing name is an error on
+	// some routes.
 	present := map[string]string{}
 	for k, v := range managed {
-		if _, ok := org.Properties[k]; ok {
+		if _, ok := rec.Properties[k]; ok {
 			present[k] = v
 		}
 	}
@@ -300,33 +326,57 @@ func (r *organizationPropertiesResource) Delete(ctx context.Context, req resourc
 	if len(ops) == 0 {
 		return
 	}
-	if err := oc.UpdateOrganizationProperties(ctx, name, *org.Id, ops); err != nil {
+	if err := oc.UpdateProperties(ctx, name, scope, *rec.Id, ops); err != nil {
 		resp.Diagnostics.AddError("Error deleting organization properties", err.Error())
 		return
 	}
 	gone := organizationPropertiesSortedKeys(present)
-	if _, err := r.waiter.until(ctx, r.readMe, func(o *organization.ParentOrganization) bool {
+	if _, err := r.waiter.until(ctx, r.recordReader(scope, gone), func(o *organization.Record) bool {
 		return organizationPropertiesMatches(o, nil, gone)
 	}, "the properties removed"); err != nil {
 		resp.Diagnostics.AddError("Error deleting organization properties", err.Error())
 	}
 }
 
-// ImportState imports by organization id. The whole property bag of the
-// organization becomes the managed set.
+// ImportState imports by "<record id>/<name>[,<name>...]": the service cannot list
+// a property bag (it holds organization policies too), so the import names the
+// properties to manage. The record id says which scope: it is the id of the
+// parent organization record or of the collection record.
 func (r *organizationPropertiesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	org, err := r.readMe(ctx)
+	recordID, names, err := organizationPropertiesImportID(req.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("Error importing organization properties", err.Error())
 		return
 	}
-	if req.ID != *org.Id {
+	var scope organization.Scope
+	for _, candidate := range []organization.Scope{organization.ScopeOrganization, organization.ScopeCollection} {
+		rec, err := r.record(ctx, candidate, nil)
+		if err != nil {
+			resp.Diagnostics.AddError("Error importing organization properties", err.Error())
+			return
+		}
+		if *rec.Id == recordID {
+			scope = candidate
+			break
+		}
+	}
+	if scope == "" {
 		resp.Diagnostics.AddError("Unexpected import id",
-			"The import id must be the id of the organization the provider is configured for (see the id of the betterado_client_config data source).")
+			"The id before the first / must be the id of the organization record or of the collection record of the organization the provider is configured for.")
 		return
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("properties"), types.MapNull(types.StringType))...)
+
+	// The values are read by the Read that follows; placeholders carry the names.
+	placeholders := make(map[string]string, len(names))
+	for _, n := range names {
+		placeholders[n] = ""
+	}
+	state, err := organizationPropertiesState(recordID, scope, placeholders)
+	if err != nil {
+		resp.Diagnostics.AddError("Error importing organization properties", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
 func organizationPropertiesFromMap(ctx context.Context, m types.Map) (map[string]string, diag.Diagnostics) {
@@ -338,7 +388,7 @@ func organizationPropertiesFromMap(ctx context.Context, m types.Map) (map[string
 	return out, diags
 }
 
-func organizationPropertiesState(id string, props map[string]string) (*organizationPropertiesModel, error) {
+func organizationPropertiesState(id string, scope organization.Scope, props map[string]string) (*organizationPropertiesModel, error) {
 	elems := make(map[string]attr.Value, len(props))
 	for k, v := range props {
 		elems[k] = types.StringValue(v)
@@ -347,5 +397,5 @@ func organizationPropertiesState(id string, props map[string]string) (*organizat
 	if diags.HasError() {
 		return nil, errors.New(diags.Errors()[0].Detail())
 	}
-	return &organizationPropertiesModel{ID: types.StringValue(id), Properties: m}, nil
+	return &organizationPropertiesModel{ID: types.StringValue(id), Scope: types.StringValue(string(scope)), Properties: m}, nil
 }

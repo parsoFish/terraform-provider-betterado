@@ -14,17 +14,12 @@ type Organization struct {
 	Data               interface{} `json:"data,omitempty"`
 }
 
-// ParentOrganization is the record served by Organizations/Me.
-type ParentOrganization struct {
-	Id                 *string                `json:"id,omitempty"`
-	Name               *string                `json:"name,omitempty"`
-	Type               *string                `json:"type,omitempty"`
-	Status             *string                `json:"status,omitempty"`
-	PreferredRegion    *string                `json:"preferredRegion,omitempty"`
-	PreferredGeography *string                `json:"preferredGeography,omitempty"`
-	DateCreated        *string                `json:"dateCreated,omitempty"`
-	LastUpdated        *string                `json:"lastUpdated,omitempty"`
-	Properties         map[string]interface{} `json:"properties,omitempty"`
+// Record is the record served by Organizations/Me or Collections/Me. Its
+// properties are the ones asked for, each as {"$type": ..., "$value": ...}.
+type Record struct {
+	Id         *string                `json:"id,omitempty"`
+	Name       *string                `json:"name,omitempty"`
+	Properties map[string]interface{} `json:"properties,omitempty"`
 }
 
 // PropertyPatchOperation is one JSON Patch operation on a property bag.

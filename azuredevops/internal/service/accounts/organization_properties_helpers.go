@@ -96,9 +96,15 @@ func organizationPropertiesSortedKeys(m map[string]string) []string {
 	return keys
 }
 
-// organizationPropertiesValue renders a value of the property bag as a string: a
-// string stays as it is, anything else is its JSON encoding.
+// organizationPropertiesValue renders a value of the property bag as a string. The
+// service wraps each value as {"$type": ..., "$value": ...}: a string value stays
+// as it is, any other value is its JSON encoding.
 func organizationPropertiesValue(v interface{}) (string, error) {
+	if wrapped, ok := v.(map[string]interface{}); ok {
+		if inner, has := wrapped["$value"]; has {
+			v = inner
+		}
+	}
 	if s, ok := v.(string); ok {
 		return s, nil
 	}
@@ -109,26 +115,15 @@ func organizationPropertiesValue(v interface{}) (string, error) {
 	return string(b), nil
 }
 
-// organizationPropertiesSelect returns the properties of the organization record
-// as strings. With keys it keeps only those keys, which are present on the record;
-// with nil keys it returns the whole bag.
-func organizationPropertiesSelect(org *organization.ParentOrganization, keys []string) (map[string]string, error) {
+// organizationPropertiesSelect returns the named properties that are on the
+// record, as strings.
+func organizationPropertiesSelect(rec *organization.Record, names []string) (map[string]string, error) {
 	out := map[string]string{}
-	if org == nil {
+	if rec == nil {
 		return out, nil
 	}
-	if keys == nil {
-		for k, v := range org.Properties {
-			s, err := organizationPropertiesValue(v)
-			if err != nil {
-				return nil, fmt.Errorf("property %q: %w", k, err)
-			}
-			out[k] = s
-		}
-		return out, nil
-	}
-	for _, k := range keys {
-		v, ok := org.Properties[k]
+	for _, k := range names {
+		v, ok := rec.Properties[k]
 		if !ok {
 			continue
 		}
@@ -139,6 +134,22 @@ func organizationPropertiesSelect(org *organization.ParentOrganization, keys []s
 		out[k] = s
 	}
 	return out, nil
+}
+
+// organizationPropertiesImportID splits an import id "<record id>/<name>[,<name>...]".
+func organizationPropertiesImportID(id string) (string, []string, error) {
+	recordID, list, ok := strings.Cut(id, "/")
+	if !ok || strings.TrimSpace(recordID) == "" || strings.TrimSpace(list) == "" {
+		return "", nil, fmt.Errorf("unexpected import id %q: want <record id>/<name>[,<name>...]", id)
+	}
+	var names []string
+	for _, n := range strings.Split(list, ",") {
+		if n == "" {
+			return "", nil, fmt.Errorf("unexpected import id %q: empty property name", id)
+		}
+		names = append(names, n)
+	}
+	return recordID, names, nil
 }
 
 // organizationPropertiesWaiter reads the organization record until a condition
@@ -153,10 +164,10 @@ type organizationPropertiesWaiter struct {
 // context ends first.
 func (w organizationPropertiesWaiter) until(
 	ctx context.Context,
-	read func(context.Context) (*organization.ParentOrganization, error),
-	reached func(*organization.ParentOrganization) bool,
+	read func(context.Context) (*organization.Record, error),
+	reached func(*organization.Record) bool,
 	what string,
-) (*organization.ParentOrganization, error) {
+) (*organization.Record, error) {
 	deadline := time.Now().Add(w.timeout)
 	for {
 		org, err := read(ctx)

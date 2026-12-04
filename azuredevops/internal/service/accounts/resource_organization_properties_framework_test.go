@@ -11,8 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -25,45 +28,63 @@ import (
 )
 
 const (
-	organizationPropertiesTestOrgID  = "00000000-0000-0000-0000-0000000000aa"
-	organizationPropertiesTestOrgURL = "https://dev.azure.com/contoso"
+	organizationPropertiesTestOrgID        = "00000000-0000-0000-0000-0000000000aa"
+	organizationPropertiesTestCollectionID = "00000000-0000-0000-0000-0000000000bb"
+	organizationPropertiesTestOrgURL       = "https://dev.azure.com/contoso"
 )
 
-// organizationPropertiesFake is an in-memory organization. A write only shows on
-// the record after staleReads further reads, as on the live service.
+// organizationPropertiesFake is an in-memory organization with the two records
+// the service has: the parent organization record and the collection record. A
+// write only shows on a record after staleReads further reads, as on the live
+// service, and a record lists only the properties asked for, each wrapped as
+// {"$type", "$value"}.
 type organizationPropertiesFake struct {
-	props      map[string]interface{}
-	visible    map[string]interface{}
+	props      map[organization.Scope]map[string]interface{}
+	visible    map[organization.Scope]map[string]interface{}
 	staleReads int
 	pending    int
 	patches    [][]organization.PropertyPatchOperation
+	patchScope organization.Scope
 	getErr     error
 	patchErr   error
 	gets       int
 }
 
 func newOrganizationPropertiesFake(props map[string]interface{}) *organizationPropertiesFake {
-	f := &organizationPropertiesFake{props: map[string]interface{}{}}
+	f := &organizationPropertiesFake{props: map[organization.Scope]map[string]interface{}{
+		organization.ScopeOrganization: {},
+		organization.ScopeCollection:   {},
+	}}
 	for k, v := range props {
-		f.props[k] = v
+		f.props[organization.ScopeOrganization][k] = v
 	}
 	f.visible = f.snapshot()
 	return f
 }
 
-func (f *organizationPropertiesFake) snapshot() map[string]interface{} {
-	out := map[string]interface{}{}
-	for k, v := range f.props {
-		out[k] = v
+func (f *organizationPropertiesFake) snapshot() map[organization.Scope]map[string]interface{} {
+	out := map[organization.Scope]map[string]interface{}{}
+	for scope, bag := range f.props {
+		out[scope] = map[string]interface{}{}
+		for k, v := range bag {
+			out[scope][k] = v
+		}
 	}
 	return out
+}
+
+func organizationPropertiesFakeID(scope organization.Scope) string {
+	if scope == organization.ScopeCollection {
+		return organizationPropertiesTestCollectionID
+	}
+	return organizationPropertiesTestOrgID
 }
 
 func (f *organizationPropertiesFake) GetOrganization(context.Context, string) (*organization.Organization, error) {
 	return nil, errors.New("not used")
 }
 
-func (f *organizationPropertiesFake) GetParentOrganization(_ context.Context, _ string) (*organization.ParentOrganization, error) {
+func (f *organizationPropertiesFake) GetRecord(_ context.Context, _ string, scope organization.Scope, names []string) (*organization.Record, error) {
 	f.gets++
 	if f.getErr != nil {
 		return nil, f.getErr
@@ -74,36 +95,33 @@ func (f *organizationPropertiesFake) GetParentOrganization(_ context.Context, _ 
 			f.visible = f.snapshot()
 		}
 	}
-	id := organizationPropertiesTestOrgID
-	return &organization.ParentOrganization{Id: &id, Properties: f.visibleCopy()}, nil
-}
-
-func (f *organizationPropertiesFake) visibleCopy() map[string]interface{} {
-	out := map[string]interface{}{}
-	for k, v := range f.visible {
-		out[k] = v
+	id := organizationPropertiesFakeID(scope)
+	shown := map[string]interface{}{}
+	for _, n := range names {
+		if v, ok := f.visible[scope][n]; ok {
+			shown[n] = map[string]interface{}{"$type": "System.String", "$value": v}
+		}
 	}
-	return out
+	return &organization.Record{Id: &id, Properties: shown}, nil
 }
 
-func (f *organizationPropertiesFake) UpdateOrganizationProperties(_ context.Context, _, orgID string, ops []organization.PropertyPatchOperation) error {
+func (f *organizationPropertiesFake) UpdateProperties(_ context.Context, _ string, scope organization.Scope, id string, ops []organization.PropertyPatchOperation) error {
 	if f.patchErr != nil {
 		return f.patchErr
 	}
-	if orgID != organizationPropertiesTestOrgID {
-		return fmt.Errorf("unexpected organization id %q", orgID)
+	if id != organizationPropertiesFakeID(scope) {
+		return fmt.Errorf("unexpected record id %q for scope %q", id, scope)
 	}
 	f.patches = append(f.patches, ops)
+	f.patchScope = scope
+	bag := f.props[scope]
 	for _, op := range ops {
 		key := strings.NewReplacer("~1", "/", "~0", "~").Replace(strings.TrimPrefix(op.Path, "/"))
 		switch op.Op {
 		case "add":
-			f.props[key] = op.Value
+			bag[key] = op.Value
 		case "remove":
-			if _, ok := f.props[key]; !ok {
-				return fmt.Errorf("remove of missing property %q", key)
-			}
-			delete(f.props, key)
+			delete(bag, key)
 		default:
 			return fmt.Errorf("unexpected op %q", op.Op)
 		}
@@ -132,12 +150,16 @@ func organizationPropertiesTestSchema(t *testing.T, r resource.Resource) resourc
 }
 
 func organizationPropertiesTestModel(id string, props map[string]string) organizationPropertiesModel {
-	m := organizationPropertiesModel{ID: types.StringUnknown(), Properties: types.MapNull(types.StringType)}
+	return organizationPropertiesTestScopedModel(id, organization.ScopeOrganization, props)
+}
+
+func organizationPropertiesTestScopedModel(id string, scope organization.Scope, props map[string]string) organizationPropertiesModel {
+	m := organizationPropertiesModel{ID: types.StringUnknown(), Scope: types.StringValue(string(scope)), Properties: types.MapNull(types.StringType)}
 	if id != "" {
 		m.ID = types.StringValue(id)
 	}
 	if props != nil {
-		state, err := organizationPropertiesState(id, props)
+		state, err := organizationPropertiesState(id, scope, props)
 		if err != nil {
 			panic(err)
 		}
@@ -269,7 +291,7 @@ func TestOrganizationProperties_Update_AddsChangesAndRemoves(t *testing.T) {
 		{Op: "add", Path: "/change", Value: "new"},
 		{Op: "remove", Path: "/drop"},
 	}, fake.patches[0])
-	assert.Contains(t, fake.props, "unmanaged")
+	assert.Contains(t, fake.props[organization.ScopeOrganization], "unmanaged")
 }
 
 func TestOrganizationProperties_Read(t *testing.T) {
@@ -336,7 +358,7 @@ func TestOrganizationProperties_Delete_RemovesOnlyWhatIsManagedAndPresent(t *tes
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	assert.Equal(t, []organization.PropertyPatchOperation{{Op: "remove", Path: "/a"}}, fake.patches[0])
-	assert.Equal(t, map[string]interface{}{"unmanaged": "u"}, fake.props)
+	assert.Equal(t, map[string]interface{}{"unmanaged": "u"}, fake.props[organization.ScopeOrganization])
 }
 
 func TestOrganizationProperties_Delete_WithNothingLeftSendsNothing(t *testing.T) {
@@ -361,28 +383,86 @@ func TestOrganizationProperties_ImportState(t *testing.T) {
 		return resp, resp.State
 	}
 
-	resp, state := importWith(t, organizationPropertiesTestOrgID)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	var id types.String
-	require.False(t, state.GetAttribute(context.Background(), path.Root("id"), &id).HasError())
-	assert.Equal(t, organizationPropertiesTestOrgID, id.ValueString())
+	for scope, recordID := range map[organization.Scope]string{
+		organization.ScopeOrganization: organizationPropertiesTestOrgID,
+		organization.ScopeCollection:   organizationPropertiesTestCollectionID,
+	} {
+		resp, state := importWith(t, recordID+"/a,team.b")
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		m, props := organizationPropertiesGetModel(t, state)
+		assert.Equal(t, recordID, m.ID.ValueString())
+		assert.Equal(t, string(scope), m.Scope.ValueString(), "the record id decides the scope")
+		assert.Equal(t, map[string]string{"a": "", "team.b": ""}, props, "the names are carried until Read fills the values")
+	}
 
-	resp, _ = importWith(t, "someone-elses-organization")
-	require.True(t, resp.Diagnostics.HasError(), "an id that is not this organization's must be refused")
+	for _, bad := range []string{organizationPropertiesTestOrgID, organizationPropertiesTestOrgID + "/", "someone-elses-record/a", organizationPropertiesTestOrgID + "/a,,b"} {
+		resp, _ := importWith(t, bad)
+		require.True(t, resp.Diagnostics.HasError(), "import id %q must be refused", bad)
+	}
 }
 
-func TestOrganizationProperties_ReadAfterImportAdoptsTheWholeBag(t *testing.T) {
-	fake := newOrganizationPropertiesFake(map[string]interface{}{"a": "1", "b": "2"})
+func TestOrganizationProperties_ReadAfterImportFillsTheValues(t *testing.T) {
+	fake := newOrganizationPropertiesFake(map[string]interface{}{"a": "1", "b": "2", "unmanaged": "x"})
 	r := organizationPropertiesTestResource(fake)
 	s := organizationPropertiesTestSchema(t, r)
-	imported := organizationPropertiesTestModel(organizationPropertiesTestOrgID, nil)
-	imported.Properties = types.MapNull(types.StringType)
+	imported := organizationPropertiesTestModel(organizationPropertiesTestOrgID, map[string]string{"a": "", "b": ""})
 
 	resp := &resource.ReadResponse{State: organizationPropertiesTestState(t, s, &imported)}
 	r.Read(context.Background(), resource.ReadRequest{State: organizationPropertiesTestState(t, s, &imported)}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	_, props := organizationPropertiesGetModel(t, resp.State)
 	assert.Equal(t, map[string]string{"a": "1", "b": "2"}, props)
+}
+
+func TestOrganizationProperties_CollectionScopeWritesTheCollectionRecord(t *testing.T) {
+	fake := newOrganizationPropertiesFake(nil)
+	r := organizationPropertiesTestResource(fake)
+	s := organizationPropertiesTestSchema(t, r)
+
+	plan := organizationPropertiesTestScopedModel("", organization.ScopeCollection, map[string]string{"k": "v"})
+	resp := &resource.CreateResponse{State: organizationPropertiesTestState(t, s, nil)}
+	r.Create(context.Background(), resource.CreateRequest{Plan: organizationPropertiesTestPlan(t, s, plan)}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	m, props := organizationPropertiesGetModel(t, resp.State)
+	assert.Equal(t, organizationPropertiesTestCollectionID, m.ID.ValueString())
+	assert.Equal(t, "collection", m.Scope.ValueString())
+	assert.Equal(t, map[string]string{"k": "v"}, props)
+	assert.Equal(t, organization.ScopeCollection, fake.patchScope)
+	assert.Empty(t, fake.props[organization.ScopeOrganization], "the parent organization record is left alone")
+}
+
+func TestOrganizationProperties_SchemaValidators(t *testing.T) {
+	ctx := context.Background()
+	s := organizationPropertiesTestSchema(t, NewOrganizationPropertiesResource())
+
+	scope := s.Schema.Attributes["scope"].(rschema.StringAttribute)
+	for value, valid := range map[string]bool{"organization": true, "collection": true, "project": false, "": false} {
+		var resp validator.StringResponse
+		for _, v := range scope.Validators {
+			v.ValidateString(ctx, validator.StringRequest{Path: path.Root("scope"), ConfigValue: types.StringValue(value)}, &resp)
+		}
+		assert.Equal(t, valid, !resp.Diagnostics.HasError(), "scope %q", value)
+	}
+
+	props := s.Schema.Attributes["properties"].(rschema.MapAttribute)
+	check := func(m map[string]string) bool {
+		elems := map[string]attr.Value{}
+		for k, v := range m {
+			elems[k] = types.StringValue(v)
+		}
+		value, diags := types.MapValue(types.StringType, elems)
+		require.False(t, diags.HasError())
+		var resp validator.MapResponse
+		for _, v := range props.Validators {
+			v.ValidateMap(ctx, validator.MapRequest{Path: path.Root("properties"), ConfigValue: value}, &resp)
+		}
+		return !resp.Diagnostics.HasError()
+	}
+	assert.True(t, check(map[string]string{"Contoso.Owner": "x"}))
+	assert.False(t, check(map[string]string{}), "at least one property")
+	assert.False(t, check(map[string]string{"a,b": "x"}), "a comma cannot be read back")
+	assert.False(t, check(map[string]string{"": "x"}), "an empty name")
 }
 
 func TestOrganizationPropertiesPatch(t *testing.T) {
