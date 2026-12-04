@@ -196,7 +196,11 @@ type PreviewRun struct {
 }
 
 type Repository struct {
-	Type *RepositoryType `json:"type,omitempty"`
+	// Repository ID. Returned by the service but absent from the generated model.
+	Id *string `json:"id,omitempty"`
+	// Repository full name (project/repository). Returned by the service but absent from the generated model.
+	FullName *string         `json:"fullName,omitempty"`
+	Type     *RepositoryType `json:"type,omitempty"`
 }
 
 type RepositoryResource struct {
@@ -246,6 +250,33 @@ type Run struct {
 	TemplateParameters *map[string]interface{} `json:"templateParameters,omitempty"`
 	Url                *string                 `json:"url,omitempty"`
 	Variables          *map[string]Variable    `json:"variables,omitempty"`
+	// Tags of the run (API 7.2).
+	Tags *[]string `json:"tags,omitempty"`
+	// Provenance of the YAML files the run used (API 7.2).
+	YamlDetails *YamlDetails `json:"yamlDetails,omitempty"`
+}
+
+// Build resource of a run (API 7.2).
+type BuildResource struct {
+	ArtifactSourceVersionUrl *string `json:"artifactSourceVersionUrl,omitempty"`
+	Type                     *string `json:"type,omitempty"`
+	VersionId                *string `json:"versionId,omitempty"`
+	VersionName              *string `json:"versionName,omitempty"`
+}
+
+// Reference to a YAML file used by a run (API 7.2).
+type YamlFileDetails struct {
+	Ref       *string `json:"ref,omitempty"`
+	RepoAlias *string `json:"repoAlias,omitempty"`
+	YamlFile  *string `json:"yamlFile,omitempty"`
+}
+
+// YAML provenance of a run (API 7.2).
+type YamlDetails struct {
+	ExpandedYamlUrl   *string            `json:"expandedYamlUrl,omitempty"`
+	ExtendedTemplates *[]YamlFileDetails `json:"extendedTemplates,omitempty"`
+	IncludedTemplates *[]YamlFileDetails `json:"includedTemplates,omitempty"`
+	RootYamlFile      *YamlFileDetails   `json:"rootYamlFile,omitempty"`
 }
 
 // Settings which influence pipeline runs.
@@ -267,6 +298,7 @@ type RunReference struct {
 }
 
 type RunResources struct {
+	Builds       *map[string]BuildResource      `json:"builds,omitempty"`
 	Containers   *map[string]ContainerResource  `json:"containers,omitempty"`
 	Pipelines    *map[string]PipelineResource   `json:"pipelines,omitempty"`
 	Repositories *map[string]RepositoryResource `json:"repositories,omitempty"`
