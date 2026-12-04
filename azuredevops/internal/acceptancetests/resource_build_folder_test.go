@@ -118,9 +118,10 @@ func TestAccBuildFolder_requiresImportErrorStep(t *testing.T) {
 }
 
 // buildFolderRequiresImportError matches the service's refusal to create a folder
-// that already exists, which the resource returns as its create error.
+// that already exists, which the resource returns as its create error. Terraform
+// wraps the message at a fixed width, so the words are separated by any whitespace.
 func buildFolderRequiresImportError() *regexp.Regexp {
-	return regexp.MustCompile(`Folder .+ already exists for project`)
+	return regexp.MustCompile(`(?s)Folder .+ already\s+exists\s+for\s+project`)
 }
 
 func importBuildFolderID(resName string) func(state *terraform.State) (string, error) {
