@@ -463,6 +463,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		taskagent.NewVariableGroupResource,
 		taskagent.NewVariableGroupVariableResource,
 		testplan.NewTestFailureTypeResource,
+		testplan.NewTestExtensionFieldResource,
 	}
 }
 
