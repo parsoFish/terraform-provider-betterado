@@ -373,6 +373,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 		serviceendpoint.NewServiceEndpointSonarQubeResource,
 		serviceendpoint.NewServiceEndpointSSHResource,
 		serviceendpoint.NewServiceEndpointVisualStudioMarketplaceResource,
+		feed.NewFeedCargoPackageVersionYankResource,
 		feed.NewFeedPackageUpstreamingBehaviorResource,
 		feed.NewFeedViewResource,
 		feed.NewFeedGlobalPermissionResource,

@@ -79,6 +79,25 @@ func NewClientForURL(connection *azuredevops.Connection, baseURL string) *Client
 	return &ClientImpl{connection: connection, baseURL: base, client: connection.GetClientByUrl(base)}
 }
 
+// BaseURL returns the address of the Cargo host of the organisation.
+func (c *ClientImpl) BaseURL(ctx context.Context) (string, error) {
+	_, base, err := c.endpoint(ctx)
+	return base, err
+}
+
+// RegistryURL returns the address of a Cargo registry route of the crate's
+// feed, for example "api/v1/crates/new".
+func (c *ClientImpl) RegistryURL(ctx context.Context, pkg PackageRef, tail string) (string, error) {
+	if strings.TrimSpace(pkg.FeedID) == "" {
+		return "", errors.New("cargo: the feed must not be empty")
+	}
+	base, err := c.BaseURL(ctx)
+	if err != nil {
+		return "", err
+	}
+	return registryURL(base, pkg, tail), nil
+}
+
 func (c *ClientImpl) endpoint(ctx context.Context) (*azuredevops.Client, string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
