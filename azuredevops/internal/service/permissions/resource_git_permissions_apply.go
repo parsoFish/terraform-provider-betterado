@@ -68,7 +68,7 @@ func (r *gitPermissionsFrameworkResource) applyPermissions(ctx context.Context, 
 	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
 		return fmt.Errorf("setting principal permissions: %w", err)
 	}
-	details, err := waitForGitPermissions(ctx, sn, principal, permMap, timeout, gitPermissionsPollInterval)
+	details, err := waitForGitPermissions(ctx, sn, principal, permMap, replace, timeout, gitPermissionsPollInterval)
 	if err != nil {
 		return err
 	}
@@ -83,7 +83,7 @@ func (r *gitPermissionsFrameworkResource) applyPermissions(ctx context.Context, 
 // permission, because a read straight after a write can still return the old ACE.
 // It fails with the permissions that never showed when the timeout passes.
 func waitForGitPermissions(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string,
-	want map[securityhelper.ActionName]securityhelper.PermissionType, timeout, interval time.Duration,
+	want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool, timeout, interval time.Duration,
 ) (*securityhelper.PrincipalACEDetails, error) {
 	pollCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -92,7 +92,7 @@ func waitForGitPermissions(ctx context.Context, sn *securityhelper.SecurityNames
 		if err != nil {
 			return nil, fmt.Errorf("polling permissions: %w", err)
 		}
-		missing := gitPermissionsUnsynced(details, want)
+		missing := gitPermissionsUnsynced(details, want, dropUnmanaged)
 		if details.ACLExists && len(missing) == 0 {
 			return details, nil
 		}
@@ -111,13 +111,21 @@ func waitForGitPermissions(ctx context.Context, sn *securityhelper.SecurityNames
 	}
 }
 
-// gitPermissionsUnsynced names the wanted permissions the ACE does not show yet.
-func gitPermissionsUnsynced(details *securityhelper.PrincipalACEDetails, want map[securityhelper.ActionName]securityhelper.PermissionType) []string {
+// gitPermissionsUnsynced names the permissions the ACE does not show as wanted yet.
+// With dropUnmanaged every permission that is not wanted must also show as not set.
+func gitPermissionsUnsynced(details *securityhelper.PrincipalACEDetails, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool) []string {
 	var missing []string
 	for key, w := range want {
 		got, ok := details.Explicit[key]
 		if !ok || !strings.EqualFold(string(w), string(got)) {
 			missing = append(missing, string(key))
+		}
+	}
+	if dropUnmanaged {
+		for key, got := range details.Explicit {
+			if _, named := want[key]; !named && got != securityhelper.PermissionTypeValues.NotSet {
+				missing = append(missing, string(key))
+			}
 		}
 	}
 	sort.Strings(missing)

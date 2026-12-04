@@ -110,7 +110,7 @@ func TestGitPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := waitForGitPermissions(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, time.Second, time.Millisecond)
+		gitPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["CreateTag"])
@@ -125,7 +125,7 @@ func TestGitPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
 	}
 
 	_, err := waitForGitPermissions(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, 30*time.Millisecond, time.Millisecond)
+		gitPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -141,9 +141,27 @@ func TestGitPermissions_waitHonoursACancelledContext(t *testing.T) {
 
 	_, err := waitForGitPermissions(ctx, gitPermissionsTestNamespace(t, f), gitPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"CreateTag": securityhelper.PermissionTypeValues.Allow},
-		time.Minute, time.Millisecond)
+		false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestGitPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
+	f := newGitPermissionsFakes(t)
+	gomock.InOrder(
+		// the named permission is already set, the unmanaged ForcePush has not been cleared yet
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+			Return(gitPermissionsACL(gitPermissionsBitCreateTag|gitPermissionsBitForcePush, 0, nil, true), nil),
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+			Return(gitPermissionsACL(gitPermissionsBitCreateTag, 0, nil, true), nil),
+	)
+	want := map[securityhelper.ActionName]securityhelper.PermissionType{"CreateTag": securityhelper.PermissionTypeValues.Allow}
+
+	details, err := waitForGitPermissions(context.Background(), gitPermissionsTestNamespace(t, f),
+		gitPermissionsTestGroup, want, true, time.Second, time.Millisecond)
+
+	require.NoError(t, err)
+	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["ForcePush"])
 }
 
 func TestGitPermissions_aceDetailsExposeInheritanceAndExtendedInfo(t *testing.T) {

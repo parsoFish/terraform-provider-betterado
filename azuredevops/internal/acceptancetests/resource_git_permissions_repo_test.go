@@ -252,20 +252,25 @@ func gitPermissionsLiveACE(s *terraform.State, tfNode string) (*securityhelper.P
 // principal's ACE holds for each named action (allow, deny or notset).
 func checkGitPermissionsLive(tfNode string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		details, token, principal, err := gitPermissionsLiveACE(s, tfNode)
-		if err != nil {
-			return err
-		}
-		if !details.ACLExists {
-			return fmt.Errorf("the API has no ACL for token %s", token)
-		}
-		for action, perm := range want {
-			if got := string(details.Explicit[securityhelper.ActionName(action)]); got != perm {
-				return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
+		// The service can answer a read from before the write for a few seconds, so the
+		// assertion is retried for a bounded time (EventuallyGone retries any check that
+		// returns an error until it returns nil).
+		return testutils.EventuallyGone(func() error {
+			details, token, principal, err := gitPermissionsLiveACE(s, tfNode)
+			if err != nil {
+				return err
 			}
-		}
-		captureGitPermissionsEvidence(token, principal, details)
-		return nil
+			if !details.ACLExists {
+				return fmt.Errorf("the API has no ACL for token %s", token)
+			}
+			for action, perm := range want {
+				if got := string(details.Explicit[securityhelper.ActionName(action)]); got != perm {
+					return fmt.Errorf("%s for %s on %s: the API says %q, want %q", action, principal, token, got, perm)
+				}
+			}
+			captureGitPermissionsEvidence(token, principal, details)
+			return nil
+		})
 	}
 }
 
