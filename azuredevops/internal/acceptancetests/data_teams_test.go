@@ -1,14 +1,20 @@
+//go:build (all || data_teams) && !exclude_data_teams
+
 package acceptancetests
 
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
+
+// teamsDescriptorPattern is the shape of a team's graph subject descriptor.
+var teamsDescriptorPattern = regexp.MustCompile(`^vssgp\.`)
 
 // TestAccTeams_DataSource_basic reads the teams of the betterado-standing-demo
 // fixture project so that the captured evidence honestly references the standing-demo
@@ -68,4 +74,91 @@ data "betterado_teams" "test" {
   project_id = %q
 }
 `, projectID)
+}
+
+// TestAccTeams_DataSource_listFields creates two teams in the fixture project
+// and reads them back through the list: the read-only fields of every listed
+// team, then the top, skip and mine selections.
+func TestAccTeams_DataSource_listFields(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	testutils.PreCheck(t, nil)
+	projectID := ResolveFixtureProjectID(t)
+	nameA, nameB := testutils.GenerateResourceName(), testutils.GenerateResourceName()
+
+	tfNode := "data.betterado_teams.test"
+	teamsListed := func(name string) map[string]string {
+		return map[string]string{
+			"name":        name,
+			"project_id":  projectID,
+			"description": "listed by the teams data source",
+		}
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkTeamDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclTeamsDataSourceList(projectID, nameA, nameB, ""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckTypeSetElemNestedAttrs(tfNode, "teams.*", teamsListed(nameA)),
+					resource.TestCheckTypeSetElemNestedAttrs(tfNode, "teams.*", teamsListed(nameB)),
+					resource.TestCheckTypeSetElemNestedAttrs(tfNode, "teams.*", map[string]string{
+						"name":         nameA,
+						"project_name": SharedFixtureProjectName,
+					}),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "teams.*.id", "betterado_team.a", "id"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "teams.*.descriptor", "betterado_team.a", "descriptor"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "teams.*.identity_descriptor", "betterado_team.a", "identity_descriptor"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "teams.*.identity_url", "betterado_team.a", "identity_url"),
+					resource.TestCheckNoResourceAttr(tfNode, "top"),
+					resource.TestCheckNoResourceAttr(tfNode, "mine"),
+				),
+			},
+			{
+				Config:             hclTeamsDataSourceList(projectID, nameA, nameB, ""),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclTeamsDataSourceList(projectID, nameA, nameB, "top = 1\n  skip = 1"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "top", "1"),
+					resource.TestCheckResourceAttr(tfNode, "skip", "1"),
+					resource.TestCheckResourceAttr(tfNode, "teams.#", "1"),
+				),
+			},
+			{
+				Config: hclTeamsDataSourceList(projectID, nameA, nameB, "mine = true"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "mine", "true"),
+					resource.TestCheckResourceAttrSet(tfNode, "teams.#"),
+				),
+			},
+		},
+	})
+}
+
+func hclTeamsDataSourceList(projectID, nameA, nameB, extra string) string {
+	return fmt.Sprintf(`
+resource "betterado_team" "a" {
+  project_id  = %[1]q
+  name        = %[2]q
+  description = "listed by the teams data source"
+}
+
+resource "betterado_team" "b" {
+  project_id  = %[1]q
+  name        = %[3]q
+  description = "listed by the teams data source"
+}
+
+data "betterado_teams" "test" {
+  project_id = %[1]q
+  %[4]s
+  depends_on = [betterado_team.a, betterado_team.b]
+}
+`, projectID, nameA, nameB, extra)
 }
