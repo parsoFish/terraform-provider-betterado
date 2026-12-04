@@ -1,3 +1,5 @@
+//go:build all || resource_serviceendpoint_gitlab || resource_serviceendpoint_incomingwebhook || resource_serviceendpoint_jenkins
+
 package acceptancetests
 
 import "fmt"
