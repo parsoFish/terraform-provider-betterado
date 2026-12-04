@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -53,6 +54,13 @@ data "betterado_feeds" "org" {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             feedListSupportFeedDestroyed,
 		Steps: []resource.TestStep{
+			// The feed lists follow a create by a few seconds: let the service list both feeds first.
+			{
+				Config: base,
+				Check: func(s *terraform.State) error {
+					return feedsDataSourceWaitListed(s, "betterado_feed.test", "betterado_feed.org")
+				},
+			},
 			{
 				Config: cfg,
 				Check: resource.ComposeTestCheckFunc(
@@ -150,3 +158,48 @@ func feedsDataSourceEvidence(feedNode string) resource.TestCheckFunc {
 		return nil
 	}
 }
+
+// feedsDataSourceWaitListed waits until the service lists the project feed in
+// its project's list and both feeds in the organisation's.
+func feedsDataSourceWaitListed(s *terraform.State, projectFeedNode, orgFeedNode string) error {
+	clients, err := getDirectClient()
+	if err != nil {
+		return fmt.Errorf("getting direct client: %v", err)
+	}
+	projectFeed := s.RootModule().Resources[projectFeedNode]
+	orgFeed := s.RootModule().Resources[orgFeedNode]
+	projectID := projectFeed.Primary.Attributes["project_id"]
+	listed := func(project *string, ids ...string) (bool, error) {
+		feeds, err := clients.FeedClient.GetFeeds(clients.Ctx, feedapi.GetFeedsArgs{Project: project})
+		if err != nil || feeds == nil {
+			return false, err
+		}
+		seen := map[string]bool{}
+		for _, f := range *feeds {
+			if f.Id != nil {
+				seen[f.Id.String()] = true
+			}
+		}
+		for _, id := range ids {
+			if !seen[id] {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+	deadline := time.Now().Add(feedsDataSourceListTimeout)
+	for {
+		inProject, errProject := listed(&projectID, projectFeed.Primary.ID)
+		inOrg, errOrg := listed(nil, projectFeed.Primary.ID, orgFeed.Primary.ID)
+		if errProject == nil && errOrg == nil && inProject && inOrg {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the feeds were not listed within %s (project list: %v %v, organisation list: %v %v)",
+				feedsDataSourceListTimeout, inProject, errProject, inOrg, errOrg)
+		}
+		time.Sleep(3 * time.Second)
+	}
+}
+
+const feedsDataSourceListTimeout = 90 * time.Second

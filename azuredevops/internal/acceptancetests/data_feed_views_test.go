@@ -26,13 +26,8 @@ data "betterado_feed_views" "by_name" {
   feed_id    = betterado_feed.test.name
   project_id = data.betterado_project.test.id
 }
-
-data "betterado_feeds" "test" {
-  project_id = data.betterado_project.test.id
-  depends_on = [betterado_feed.test]
-}
 `
-	const byID, byName, feeds = "data.betterado_feed_views.by_id", "data.betterado_feed_views.by_name", "data.betterado_feeds.test"
+	const byID, byName = "data.betterado_feed_views.by_id", "data.betterado_feed_views.by_name"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -64,18 +59,23 @@ data "betterado_feeds" "test" {
 								}
 							}
 						}
-						// The id the feed lists as its default view is the id of one of its views.
-						i, err := feedListSupportIndexOf(s, feeds, "feeds", "name", feedName)
+						// The view the service names as the feed's default is one of the listed views.
+						res := s.RootModule().Resources["betterado_feed.test"]
+						clients, err := getDirectClient()
 						if err != nil {
-							return err
+							return fmt.Errorf("getting direct client: %v", err)
 						}
-						defaultView, _ := feedListSupportAttr(s, feeds, fmt.Sprintf("feeds.%d.default_view_id", i))
-						j, err := feedListSupportIndexOf(s, byID, "views", "id", defaultView)
+						feedID, projectID := res.Primary.ID, res.Primary.Attributes["project_id"]
+						got, err := clients.FeedClient.GetFeed(clients.Ctx, feedapi.GetFeedArgs{FeedId: &feedID, Project: feedListSupportNilIfEmpty(projectID)})
+						if err != nil || got == nil || got.DefaultViewId == nil {
+							return fmt.Errorf("reading the default view of feed %s: %v", feedID, err)
+						}
+						j, err := feedListSupportIndexOf(s, byID, "views", "id", got.DefaultViewId.String())
 						if err != nil {
 							return fmt.Errorf("the default view of the feed: %w", err)
 						}
-						if got, _ := feedListSupportAttr(s, byID, fmt.Sprintf("views.%d.name", j)); got != "Local" {
-							return fmt.Errorf("the default view is %q, a new feed's is Local", got)
+						if name, _ := feedListSupportAttr(s, byID, fmt.Sprintf("views.%d.name", j)); name != "Local" {
+							return fmt.Errorf("the default view is %q, a new feed's is Local", name)
 						}
 						return nil
 					},
