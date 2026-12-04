@@ -23,6 +23,12 @@ FEATURES:
 * **New Data Source:** `betterado_serviceendpoint_dynamics_lifecycle_services`
 * `betterado_securityrole_assignment` can now be imported using `<scope>/<resource_id>/<identity_id>`.
 * `betterado_build_definition` gains the `build_completion_trigger` block (`definition_id`, `requires_successful_build`, `branch_filter`) and the `gated_check_in_trigger` block (`path_filter`, `run_continuous_integration`, `use_workspace_mappings`) for TFVC repositories; `repository.repo_type` accepts `TfsVersionControl`.
+* **New Data Source:** `betterado_workitemtrackingprocess_list` reads a picklist by id.
+* **New Data Source:** `betterado_workitemtrackingprocess_lists` lists the picklists of the organisation.
+* **New Data Source:** `betterado_workitemtrackingprocess_rules` reads the rules, system rules included, of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_states` reads the states, system states included, of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_process_field` reads one field of a process's field catalogue by reference name.
+* betterado_group can be imported by descriptor.
 
 ENHANCEMENTS:
 
@@ -42,6 +48,14 @@ ENHANCEMENTS:
 * betterado_workitemtrackingprocess_workitemtype data source: new computed attributes behaviors, states and layout (pages, system_controls, extensions), so page, group and control ids of system and inherited work item types can be looked up.
 * `betterado_team` exposes the computed attributes `project_name`, `identity_url` and `identity_descriptor` (the legacy `Microsoft.TeamFoundation.Identity;...` descriptor).
 * `data.betterado_team` exposes `project_name`, `identity_url` and `identity_descriptor`, and can look a team up by `team_id` as an alternative to `name` (exactly one of the two).
+* `betterado_workitemtrackingprocess_process`: new computed `projects` attribute listing the projects that use the process.
+* betterado_git_repository: new computed attributes project_name, is_in_maintenance, valid_remote_urls and parent_repository; parent_repository_id is refreshed from the service (an imported fork reports its parent) and forces a new repository when it changes.
+* betterado_git_repository: new optional initialization settings source_overwrite, delete_service_endpoint_after_import, source_ref (limit a fork to one branch) and the TFVC import settings tfvc_path, tfvc_import_history, tfvc_import_history_duration_in_days (source_type Tfvc).
+* betterado_git_repository: plan-time validation of name (not empty, no leading or trailing whitespace), default_branch (refs/heads/ ref) and initialization.service_connection_id (UUID).
+* data.betterado_git_repository: can look a repository up by repository_id (exactly one of name and repository_id) and exposes project_name, is_in_maintenance, valid_remote_urls, parent_repository_id and parent_repository.
+* betterado_group gains member_of (parent groups joined at creation and reconciled on update; only the listed parents are managed), is_deleted, and now accepts a chosen group_id (storage key) and descriptor at creation.
+* betterado_group validates scope as a UUID, group_id as a UUID and descriptor as a well-formed group descriptor at plan time.
+* data betterado_group exposes description, mail, domain, principal_name, subject_kind and is_deleted, and finds a group by descriptor, group_id or origin_id as well as by name.
 
 BUG FIXES:
 
@@ -71,6 +85,14 @@ BUG FIXES:
 * `betterado_team` rejects a description over 256 characters, and whitespace-only `administrators` / `members` elements, at plan instead of at apply.
 * `betterado_team` waits until the service shows the written name, description, members and administrators before saving state, so an update no longer fails with an inconsistent result or leaves a plan diff.
 * `betterado_team` no longer trusts a read straight after a write: the name and description in state come from the create/update response, the team's name, description and existence are read from the project's team list (a GET by id can keep returning the previous name for minutes after a rename, or a deleted team), and the apply waits, up to 60 seconds, for the service to show the write, failing with a clear error if it does not.
+* betterado_git_repository: renaming a repository no longer fails with an inconsistent result for remote_url, ssh_url and web_url.
+* betterado_git_repository: a configuration without an initialization block is rejected at validation instead of creating a repository and waiting ten minutes for a default branch.
+* betterado_git_repository: the write-only initialization.password is read from the configuration, so an import with username and password no longer creates a connection with an empty password.
+* betterado_git_repository: a source_url that is only known at apply time no longer fails validation with a false 'requires source_url' error.
+* removing description from a betterado_group configuration now clears it on the server instead of reading the old value back.
+* betterado_group reports a failed storage key lookup instead of silently storing a null group_id.
+* renaming or re-describing a betterado_group updates it in place (computed origin_id and mail no longer force a replacement), and the write waits until the Graph service serves the new values consistently.
+* the betterado_group and betterado_groups data sources no longer panic on a group without a domain or display name, and organisation-scope lookups find Entra and AD groups.
 
 ## 2.0.1 (2026-07-11)
 
