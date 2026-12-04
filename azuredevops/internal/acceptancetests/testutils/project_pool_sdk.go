@@ -40,7 +40,11 @@ func (a *sdkPoolAPI) ListDeleted(ctx context.Context) ([]poolProject, error) {
 			if ref.Id == nil || ref.Name == nil {
 				continue
 			}
-			out = append(out, poolProject{ID: *ref.Id, Name: *ref.Name})
+			project := poolProject{ID: *ref.Id, Name: *ref.Name}
+			if ref.LastUpdateTime != nil {
+				project.LastUpdate = ref.LastUpdateTime.Time
+			}
+			out = append(out, project)
 		}
 		if resp.ContinuationToken == "" {
 			return out, nil

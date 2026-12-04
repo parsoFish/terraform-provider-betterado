@@ -93,6 +93,9 @@ func isPoolFixtureName(name string) bool {
 type poolProject struct {
 	ID   uuid.UUID
 	Name string
+	// LastUpdate is when the service last changed the project (for a deleted one, when
+	// it was deleted); zero when the service did not say.
+	LastUpdate time.Time
 	// Was is the name the project had when it was soft-deleted; set on a project the
 	// pool restored. Its default team is still named after it.
 	Was string
