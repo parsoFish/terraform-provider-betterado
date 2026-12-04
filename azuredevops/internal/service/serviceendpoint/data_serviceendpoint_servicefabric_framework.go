@@ -154,7 +154,11 @@ func (d *ServiceEndpointServiceFabricDataSource) Read(ctx context.Context, req d
 	config.ServerCertificateCommonName = seServiceFabricParamValue(ep, "servercertcommonname")
 	config.Username = seServiceFabricParamValue(ep, "username")
 	config.ClusterSPN = seServiceFabricParamValue(ep, "ClusterSpn")
-	unsecured, _ := strconv.ParseBool(seServiceFabricParamValue(ep, "Unsecured").ValueString())
+	unsecured, err := strconv.ParseBool(seServiceFabricParamValue(ep, "Unsecured").ValueString())
+	if err != nil {
+		// absent or malformed: the service connection is not unsecured
+		unsecured = false
+	}
 	config.Unsecured = types.BoolValue(unsecured)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
