@@ -288,16 +288,31 @@ func flattenIdentityServicePrincipals(servicePrincipals *[]identity.Identity) (*
 	return &results, nil
 }
 
-// validateIdentityServicePrincipal selects the first service principal whose
-// ProviderDisplayName contains displayName (case-insensitive).
+// validateIdentityServicePrincipal selects the service principal named
+// displayName. An identity whose ProviderDisplayName equals displayName
+// (case-insensitive) wins over one that merely contains it, so "app" binds to
+// "app" and not to an earlier "my-app-2"; only when no name matches exactly is
+// the first identity whose name contains displayName returned.
 func validateIdentityServicePrincipal(servicePrincipals *[]identity.Identity, displayName string) *identity.Identity {
 	if servicePrincipals == nil || len(*servicePrincipals) == 0 {
 		return nil
 	}
-	for _, servicePrincipal := range *servicePrincipals {
-		if strings.Contains(strings.ToLower(*servicePrincipal.ProviderDisplayName), strings.ToLower(displayName)) {
-			return &servicePrincipal
+	want := strings.ToLower(displayName)
+	partial := -1
+	for i, servicePrincipal := range *servicePrincipals {
+		if servicePrincipal.ProviderDisplayName == nil {
+			continue
 		}
+		name := strings.ToLower(*servicePrincipal.ProviderDisplayName)
+		if name == want {
+			return &(*servicePrincipals)[i]
+		}
+		if partial < 0 && strings.Contains(name, want) {
+			partial = i
+		}
+	}
+	if partial >= 0 {
+		return &(*servicePrincipals)[partial]
 	}
 	return nil
 }
