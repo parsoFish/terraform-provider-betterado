@@ -464,8 +464,7 @@ func TestAccWorkItem_description(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "title", workItemTitle),
 					resource.TestCheckResourceAttr(tfNode, "type", itemType),
 					resource.TestCheckResourceAttr(tfNode, "state", "New"),
-					// TODO: Update when Computed is removed from description
-					resource.TestCheckResourceAttr(tfNode, "description", descriptionUpdate),
+					resource.TestCheckResourceAttr(tfNode, "description", descriptionEmpty),
 				),
 			},
 			{
