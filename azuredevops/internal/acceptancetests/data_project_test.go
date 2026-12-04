@@ -1,7 +1,10 @@
+//go:build (all || data_project) && !exclude_data_project
+
 package acceptancetests
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -26,6 +29,7 @@ func TestAccProject_dataSource_withID(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "version_control", "Git"),
 					resource.TestCheckResourceAttr(tfNode, "visibility", "private"),
 					resource.TestCheckResourceAttr(tfNode, "work_item_template", "Agile"),
+					checkProjectDataSourceDetails(tfNode),
 				),
 			},
 		},
@@ -50,6 +54,7 @@ func TestAccProject_dataSource_withName(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "version_control", "Git"),
 					resource.TestCheckResourceAttr(tfNode, "visibility", "private"),
 					resource.TestCheckResourceAttr(tfNode, "work_item_template", "Agile"),
+					checkProjectDataSourceDetails(tfNode),
 				),
 			},
 		},
@@ -79,4 +84,48 @@ data "betterado_project" "test" {
   name = %q
 }
 `, SharedFixtureProjectName)
+}
+
+// checkProjectDataSourceDetails asserts the read-only attributes of the standing-demo
+// project: its lifecycle state, revision, update time, default team, portal URL and the
+// default team's image URL, and the empty abbreviation of a project that has none.
+func checkProjectDataSourceDetails(tfNode string) resource.TestCheckFunc {
+	return resource.ComposeTestCheckFunc(
+		resource.TestCheckResourceAttr(tfNode, "state", "wellFormed"),
+		resource.TestMatchResourceAttr(tfNode, "revision", regexp.MustCompile(`^[0-9]+$`)),
+		resource.TestMatchResourceAttr(tfNode, "last_update_time", regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$`)),
+		resource.TestMatchResourceAttr(tfNode, "default_team_id", regexp.MustCompile(`^[0-9a-f-]{36}$`)),
+		resource.TestCheckResourceAttr(tfNode, "default_team_name", SharedFixtureProjectName+" Team"),
+		resource.TestMatchResourceAttr(tfNode, "web_url", regexp.MustCompile(`/`+SharedFixtureProjectName+`$`)),
+		resource.TestMatchResourceAttr(tfNode, "default_team_image_url", regexp.MustCompile(`/_apis/GraphProfile/MemberAvatars/`)),
+		resource.TestCheckResourceAttr(tfNode, "abbreviation", ""),
+	)
+}
+
+// TestAccProject_dataSource_lookupValidation holds that exactly one of name and
+// project_id is accepted, and that project_id must be a UUID. Every step fails at
+// plan time, so nothing is read from the organisation.
+func TestAccProject_dataSource_lookupValidation(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      `data "betterado_project" "test" {}`,
+				ExpectError: regexp.MustCompile(`(?s)No attribute specified when one \(and only one\) of`),
+			},
+			{
+				Config: fmt.Sprintf(`
+data "betterado_project" "test" {
+  name       = %q
+  project_id = "11111111-1111-1111-1111-111111111111"
+}`, SharedFixtureProjectName),
+				ExpectError: regexp.MustCompile(`(?s)2 attributes specified when one \(and only one\) of`),
+			},
+			{
+				Config:      `data "betterado_project" "test" { project_id = "not-a-uuid" }`,
+				ExpectError: regexp.MustCompile(`must be a project id`),
+			},
+		},
+	})
 }

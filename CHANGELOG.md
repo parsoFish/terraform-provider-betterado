@@ -15,6 +15,19 @@ FEATURES:
 * **New Resource:** `betterado_wiki_attachment` uploads a file to a wiki's `.attachments` folder; read and delete go through the wiki's backing git repository
 * **New Data Source:** `betterado_wikis` lists the wikis (project wiki and code wikis) of a project
 * **New Data Source:** `betterado_wiki_pages` lists the ids and paths of all pages of a wiki, following the service's continuation token
+* **New Data Source:** `betterado_securityrole_assignments` lists the role assignments (identity, role, access) of a resource within a security role scope.
+* `betterado_project` accepts `abbreviation` and exports `state`, `revision`, `last_update_time`, `default_team_id`, `default_team_name`, `web_url` and `default_team_image_url`.
+* `data.betterado_project` exports `abbreviation`, `state`, `revision`, `last_update_time`, `default_team_id`, `default_team_name`, `web_url` and `default_team_image_url`.
+* **New Data Source:** `betterado_serviceendpoint_generic`
+* **New Data Source:** `betterado_serviceendpoint_checkmarx_sca`
+* **New Data Source:** `betterado_serviceendpoint_dynamics_lifecycle_services`
+* `betterado_securityrole_assignment` can now be imported using `<scope>/<resource_id>/<identity_id>`.
+* `betterado_build_definition` gains the `build_completion_trigger` block (`definition_id`, `requires_successful_build`, `branch_filter`) and the `gated_check_in_trigger` block (`path_filter`, `run_continuous_integration`, `use_workspace_mappings`) for TFVC repositories; `repository.repo_type` accepts `TfsVersionControl`.
+* **New Data Source:** `betterado_workitemtrackingprocess_list` reads a picklist by id.
+* **New Data Source:** `betterado_workitemtrackingprocess_lists` lists the picklists of the organisation.
+* **New Data Source:** `betterado_workitemtrackingprocess_rules` reads the rules, system rules included, of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_states` reads the states, system states included, of a work item type in a process.
+* **New Data Source:** `betterado_workitemtrackingprocess_process_field` reads one field of a process's field catalogue by reference name.
 
 ENHANCEMENTS:
 
@@ -22,16 +35,48 @@ ENHANCEMENTS:
 * resource `betterado_wiki`: import also accepts `<project>/<wiki name>`; `project_id`, `repository_id` and `name` are validated at plan time; a codeWiki must set `repository_id`, `mapped_path` and `version` (or `versions`) and a projectWiki may not
 * `betterado_wiki_page` gains `order` to position a page among its siblings and `comment` to set the commit message of each page operation
 * `betterado_wiki_page` gains the computed attributes `git_item_path`, `is_parent_page`, `is_non_conformant` and `remote_url`
+* `betterado_project` has a `timeouts` block (`create`, `read`, `update`, `delete`).
+* `data.betterado_project` requires exactly one of `name` and `project_id`, and `project_id` must be a UUID (BREAKING: a project name in `project_id` is now rejected; use `name`).
+* `betterado_serviceendpoint_generic`, `betterado_serviceendpoint_checkmarx_sca` and `betterado_serviceendpoint_dynamics_lifecycle_services` support `terraform import` by `<project id or name>/<service endpoint id>`
+* `betterado_securityrole_assignment` exposes the computed attributes `identity_display_name`, `identity_unique_name`, `role_display_name`, `role_allow_permissions`, `role_deny_permissions`, `role_identifier`, `role_description`, `access` and `access_display_name`.
+* `betterado_securityrole_assignment` accepts a `timeouts` block for create, update and delete (default 10 minutes).
+* `betterado_build_definition` gains `description`, `build_number_format`, `badge_enabled`, `job_timeout_in_minutes`, `job_cancel_timeout_in_minutes`, `comment`, `demands` and `drop_location`.
+* `betterado_build_definition` exports `agent_pool_id`, `agent_pool_is_hosted`, `authored_by`, `created_date`, `draft_of`, `drafts` and `repository.name`.
+* `betterado_build_definition` `agent_specification` is now sent to the API as `process.target.agentSpecification` (the service honours it only for classic pipelines).
+* betterado_workitemtrackingprocess_workitemtype resource: new computed attributes customization, behaviors, states, layout (system_controls, extensions), and the page, section, group and control fields (label, order, visible, locked, inherited, overridden, is_contribution, contribution, control_type, read_only, metadata, watermark, height).
+* betterado_workitemtrackingprocess_workitemtype data source: new computed attributes behaviors, states and layout (pages, system_controls, extensions), so page, group and control ids of system and inherited work item types can be looked up.
+* `betterado_team` exposes the computed attributes `project_name`, `identity_url` and `identity_descriptor` (the legacy `Microsoft.TeamFoundation.Identity;...` descriptor).
+* `data.betterado_team` exposes `project_name`, `identity_url` and `identity_descriptor`, and can look a team up by `team_id` as an alternative to `name` (exactly one of the two).
+* `betterado_workitemtrackingprocess_process`: new computed `projects` attribute listing the projects that use the process.
 
 BUG FIXES:
 
+* resource `betterado_git_repository`: a repository with an `initialization` block and no `parent_repository_id` is no longer rejected at plan time ("must be configured together"); only the reverse is required
 * resource `betterado_wiki`: changing `mapped_path` or `repository_id` now replaces the wiki instead of failing with an inconsistent result error
 * resource `betterado_wiki`: creating a project wiki in a project that already has one now fails with an error instead of silently renaming and later deleting the existing wiki; import it to manage it
 * resource `betterado_wiki`: rename and version changes wait until the API serves them, so the state read back after update is no longer stale
 * `betterado_wiki_page` now moves a page in place (keeping its id) when `path` changes, instead of failing the update
 * `betterado_wiki_page` reads, edits and deletes a page by path on the branch given in `version`, and replaces the page when `version` changes
 * `betterado_wiki_page` decides a page is gone from the HTTP status, not from the error text, and refreshes `path` when the page was moved outside Terraform
-* resource `betterado_git_repository`: a repository with an `initialization` block and no `parent_repository_id` is no longer rejected at plan time ("must be configured together"); only `parent_repository_id` now requires an `initialization` block
+* `betterado_securityrole_definitions` data source `id` is now derived from `scope` instead of a new random value on every read.
+* `betterado_securityrole_assignment` no longer risks a provider panic when the service returns an assignment without an identity; an identity with no assignment is reported as not found.
+* `betterado_project` stores the project id on create (every create failed with an unknown id after apply).
+* `betterado_project` `description` and `visibility` default to empty and `private`; removing them from the configuration now resets them, and a description cleared outside Terraform is detected.
+* `betterado_project` create polls the long-running operation with a delay and a timeout and reports a failed or cancelled operation instead of looping without end.
+* `betterado_serviceendpoint_generic`, `betterado_serviceendpoint_checkmarx_sca` and `betterado_serviceendpoint_dynamics_lifecycle_services` are removed from state when the service endpoint was deleted outside Terraform, instead of the read failing
+* `betterado_securityrole_assignment` now forces a new resource when `scope` or `identity_id` changes instead of leaving the previous assignment behind.
+* `betterado_securityrole_assignment` detects an explicit assignment removed outside Terraform while the role is still inherited, and plans to recreate it.
+* `betterado_securityrole_assignment` no longer shows a perpetual diff for an upper-case `identity_id`.
+* `betterado_securityrole_assignment` fails fast on authentication and bad-request errors while waiting for the assignment, honours cancellation, waits for two consistent reads, and works for per-object scopes (service connections) whose role definition reports a different scope.
+* `betterado_build_definition` now accepts `repository`, `variable`, `ci_trigger`, `pull_request_trigger` (and nested `override`, `forks`, `branch_filter`, `path_filter`) as blocks, as in earlier releases; configurations using block syntax failed with 'Unsupported block type'.
+* `betterado_build_definition` updates no longer fail with 'inconsistent result after apply' on `revision`, and a stale revision is retried only on the service's CannotUpdateStaleDefinitionException instead of any error mentioning 400 or revision.
+* `betterado_build_definition` reads `repository.yml_path` back correctly, reports drift when all variables are removed out of band, and no longer shows a permanent diff for variables.
+* `betterado_build_definition` `pull_request_trigger.comment_required` is sent under the keys the API uses, and `initial_branch` is written as the branch filter when `use_yaml` is true.
+* `betterado_build_definition` import (`<project_id>/<definition_id>`) now populates the full definition.
+* betterado_workitemtrackingprocess_workitemtype: a work item type deleted outside Terraform (the service answers HTTP 500 ProcessWorkItemTypeNotFoundException) is now removed from state instead of failing the refresh.
+* `betterado_team` rejects a description over 256 characters, and whitespace-only `administrators` / `members` elements, at plan instead of at apply.
+* `betterado_team` waits until the service shows the written name, description, members and administrators before saving state, so an update no longer fails with an inconsistent result or leaves a plan diff.
+* `betterado_team` no longer trusts a read straight after a write: the name and description in state come from the create/update response, the team's name, description and existence are read from the project's team list (a GET by id can keep returning the previous name for minutes after a rename, or a deleted team), and the apply waits, up to 60 seconds, for the service to show the write, failing with a clear error if it does not.
 
 ## 2.0.1 (2026-07-11)
 
