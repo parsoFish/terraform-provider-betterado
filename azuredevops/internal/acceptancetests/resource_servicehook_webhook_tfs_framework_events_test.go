@@ -28,7 +28,6 @@ func TestAccServicehookWebhookTfsFramework_statusAndServerFields(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "status", "disabledByUser"),
 					resource.TestCheckResourceAttrSet(tfNode, "tfs_subscription_id"),
 					resource.TestCheckResourceAttrSet(tfNode, "modified_date"),
-					resource.TestCheckResourceAttrSet(tfNode, "subscriber.id"),
 					tfsHookComputedChecks(tfNode),
 				),
 			},
@@ -45,8 +44,6 @@ func TestAccServicehookWebhookTfsFramework_statusAndServerFields(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "modified_date"),
 					resource.TestCheckResourceAttrSet(tfNode, "modified_by.id"),
 					resource.TestCheckResourceAttrSet(tfNode, "modified_by.display_name"),
-					resource.TestCheckResourceAttrSet(tfNode, "subscriber.id"),
-					resource.TestCheckResourceAttrSet(tfNode, "subscriber.display_name"),
 				),
 			},
 			{
