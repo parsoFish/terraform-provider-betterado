@@ -115,8 +115,9 @@ func testConfigurationCheckDestroyed(s *terraform.State) error {
 	if err != nil {
 		return fmt.Errorf("testConfigurationCheckDestroyed: failed to build ADO client: %w", err)
 	}
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_test_configuration" {
+	for addr, res := range s.RootModule().Resources {
+		// Data sources of the same type are in state too, but own nothing to destroy.
+		if res.Type != "betterado_test_configuration" || strings.HasPrefix(addr, "data.") {
 			continue
 		}
 		id, err := strconv.Atoi(res.Primary.ID)
