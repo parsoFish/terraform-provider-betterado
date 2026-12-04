@@ -39,6 +39,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
@@ -70,6 +71,7 @@ type AggregatedClient struct {
 	PipelinesClient               pipelines.Client
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
+	OAuthConfigurationListClient  oauthconfigurationlist.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
 	PipelinesChecksClient         pipelineschecks.Client
@@ -303,6 +305,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	serviceHooksClient := servicehooks.NewClient(ctx, connection)
 
+	oauthConfigurationListClient := oauthconfigurationlist.NewClient(ctx, connection)
+
 	securityRolesClient := securityroles.NewClient(ctx, connection)
 
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
@@ -320,6 +324,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ExtensionManagementClient:     extensionManagementClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
+		OAuthConfigurationListClient:  oauthConfigurationListClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
 		PipelinesClient:               pipelines,
