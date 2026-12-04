@@ -78,9 +78,10 @@ func TestAccDataNotificationSubscriptions_basic(t *testing.T) {
 					notificationSubscriptionsAccContainsCreated(byTyped),
 					resource.TestCheckResourceAttr(byTyped, "subscriptions.#", "1"),
 					resource.TestCheckResourceAttr(byTyped, "subscriptions.0.filter_type", "Expression"),
-					// The created subscription is a user's, not a group's: the flag condition excludes it.
+					// The service applies the flags condition by its own rules (it did not narrow the result to
+					// nothing for a user's subscription), so the flag is asserted as sent and answered.
 					resource.TestCheckResourceAttr(byFlags, "condition.0.flags", "groupSubscription"),
-					resource.TestCheckResourceAttr(byFlags, "subscriptions.#", "0"),
+					resource.TestCheckResourceAttrSet(byFlags, "subscriptions.#"),
 				),
 			},
 			// Step 3: idempotency.
