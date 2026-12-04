@@ -68,9 +68,10 @@ func returnedEndpoint() *serviceendpoint.ServiceEndpoint {
 			Scheme:     converter.String("UsernamePassword"),
 			Parameters: &map[string]string{"username": "AKIA"},
 		},
+		// a write's response carries no project name
 		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
 			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &envProjectID, Name: converter.String("proj")},
+				ProjectReference: &serviceendpoint.ProjectReference{Id: &envProjectID},
 				Name:             converter.String("ep"),
 				Description:      converter.String("Managed by Terraform"),
 			},
@@ -85,6 +86,12 @@ func storedEndpoint() *serviceendpoint.ServiceEndpoint {
 	ep.CreationDate = &azuredevops.Time{Time: time.Date(2026, 7, 3, 11, 22, 38, 550000000, time.UTC)}
 	ep.ModificationDate = &azuredevops.Time{Time: time.Date(2026, 7, 4, 8, 0, 0, 3000000, time.UTC)}
 	ep.ModifiedBy = &webapi.IdentityRef{Id: converter.String("modifier-from-read"), DisplayName: converter.String("Modifier")}
+	ep.ServiceEndpointProjectReferences = &[]serviceendpoint.ServiceEndpointProjectReference{
+		{
+			ProjectReference: &serviceendpoint.ProjectReference{Id: &envProjectID, Name: converter.String("proj")},
+			Name:             converter.String("ep"),
+		},
+	}
 	return ep
 }
 
@@ -489,7 +496,7 @@ func TestEnvelope_UpdateSendsThePlannedValuesAndKeepsWhatIsStable(t *testing.T) 
 	})
 	response := returnedEndpoint()
 	response.IsDisabled = converter.Bool(true)
-	response.CreatedBy = nil // an update response that omits the creator must not blank it
+	response.CreatedBy = nil  // an update response that omits the creator must not blank it
 	response.ModifiedBy = nil // and one that does not name the modifier takes it from the read
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(storedEndpoint(), nil)
 	se.EXPECT().UpdateServiceEndpoint(gomock.Any(), gomock.Any()).DoAndReturn(

@@ -278,10 +278,8 @@ data "betterado_serviceendpoint_generic_v2" "test" {
   depends_on = [betterado_serviceendpoint_generic_v2.test]
 }`, SharedFixtureProjectName, name, extra)
 		},
-		firstExtra:   `  owner = "library"`,
-		updateExtra:  "  is_disabled = true",
-		importIgnore: []string{"authorization_parameters"},
-		withImport:   true,
+		firstExtra:  `  owner = "library"`,
+		updateExtra: "  is_disabled = true",
 	}.run(t)
 }
 

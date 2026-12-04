@@ -211,20 +211,20 @@ func (c *envelopeServiceEndpointClient) finishWrite(ctx context.Context, call *e
 		call.setNotReady(err)
 		return latest, nil
 	}
-	call.capture(c.withStoredTimestamps(ctx, latest, written, project), true)
+	call.capture(c.withStoredValues(ctx, latest, written, project), true)
 	return latest, nil
 }
 
-// withStoredTimestamps returns a copy of the endpoint whose creation and
-// modification dates (and modifier, when the write's response lacks it) are
-// the ones a read returns. A write echoes the exact
+// withStoredValues returns a copy of the endpoint whose creation and
+// modification dates, project references (with their names) and, when the
+// write's response lacks it, modifier are the ones a read returns. A write echoes the exact
 // time it took, to 7 fractional digits; the service stores it at a coarser
 // grain (about 3.3 ms) and every read returns the stored value, so state built
 // from the write's dates would differ from the next read by a millisecond or
 // two. Nothing else is taken from the read, so a stale read cannot undo what
 // was written. When the endpoint cannot be read
 // in time the write's dates stand and the next refresh corrects them.
-func (c *envelopeServiceEndpointClient) withStoredTimestamps(ctx context.Context, latest, written *serviceendpoint.ServiceEndpoint, project string) *serviceendpoint.ServiceEndpoint {
+func (c *envelopeServiceEndpointClient) withStoredValues(ctx context.Context, latest, written *serviceendpoint.ServiceEndpoint, project string) *serviceendpoint.ServiceEndpoint {
 	out := *latest
 	if latest != written {
 		return &out // the wait already read it
@@ -241,6 +241,9 @@ func (c *envelopeServiceEndpointClient) withStoredTimestamps(ctx context.Context
 			out.ModificationDate = read.ModificationDate
 			if out.ModifiedBy == nil {
 				out.ModifiedBy = read.ModifiedBy // an update's response does not name the modifier
+			}
+			if read.ServiceEndpointProjectReferences != nil {
+				out.ServiceEndpointProjectReferences = read.ServiceEndpointProjectReferences // a write's carry no project names
 			}
 			return &out
 		}
