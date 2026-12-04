@@ -9,7 +9,8 @@ variable "bamboo_password" {
 
 # Queue the Bamboo plan PROJ-PLAN when someone pushes to main.
 resource "betterado_servicehook_bamboo_queue_build" "on_push" {
-  event_type = "git.push" # or build.complete, tfvc.checkin
+  publisher_id = "tfs"
+  event_type   = "git.push" # or build.complete, tfvc.checkin
 
   server_base_url        = "https://bamboo.example.com"
   username               = "builder"
@@ -25,7 +26,8 @@ resource "betterado_servicehook_bamboo_queue_build" "on_push" {
 
 # A tfvc.checkin event needs the path to watch.
 resource "betterado_servicehook_bamboo_queue_build" "on_checkin" {
-  event_type = "tfvc.checkin"
+  publisher_id = "tfs"
+  event_type   = "tfvc.checkin"
 
   server_base_url = "https://bamboo.example.com"
   username        = "builder"

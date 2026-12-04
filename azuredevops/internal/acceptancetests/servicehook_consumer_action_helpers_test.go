@@ -1,4 +1,4 @@
-//go:build all || resource_servicehook_appveyor_trigger_build || resource_servicehook_azuqua_post_event_to_flo || resource_servicehook_azure_app_service_deploy_web_app || resource_servicehook_azure_service_bus_service_bus_notification_hub_send || resource_servicehook_azure_service_bus_service_bus_queue_send
+//go:build all || resource_servicehook_appveyor_trigger_build || resource_servicehook_azuqua_post_event_to_flo || resource_servicehook_azure_app_service_deploy_web_app || resource_servicehook_azure_service_bus_service_bus_notification_hub_send || resource_servicehook_azure_service_bus_service_bus_queue_send || resource_servicehook_azure_service_bus_service_bus_topic_send || resource_servicehook_bamboo_queue_build
 
 package acceptancetests
 
