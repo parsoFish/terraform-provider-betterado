@@ -6,6 +6,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"testing"
 
@@ -14,11 +15,14 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// TestAccVariableGroup_basic verifies that a variable group can be created with a basic config
-// using the standing fixture project (avoids the 1000-project limit).
+// TestAccVariableGroup_basic verifies that a variable group can be created on the standing
+// fixture project (avoids the 1000-project limit), that the server-computed metadata and
+// a non-default is_read_only are read back, that the plan is then empty, that an update
+// changes is_read_only, and that the group imports.
 func TestAccVariableGroup_basic(t *testing.T) {
 	vgName := testutils.GenerateResourceName()
 	tfVarGroupNode := "betterado_variable_group.test"
@@ -29,22 +33,44 @@ func TestAccVariableGroup_basic(t *testing.T) {
 		CheckDestroy:             checkVariableGroupDestroyedMux,
 		Steps: []resource.TestStep{
 			{
-				Config: hclVariableGroupBasicFixture(vgName),
+				Config: hclVariableGroupBasicFixture(vgName, true),
 				Check: resource.ComposeTestCheckFunc(
 					checkVariableGroupExistsMux(vgName, false),
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "project_id"),
 					resource.TestCheckResourceAttr(tfVarGroupNode, "name", vgName),
 					resource.TestCheckResourceAttr(tfVarGroupNode, "description", "test description"),
 					resource.TestCheckResourceAttr(tfVarGroupNode, "variable.#", "1"),
+					resource.TestCheckResourceAttr(tfVarGroupNode, "variable.0.is_read_only", "true"),
+					checkVariableGroupAPIVariableReadOnly(tfVarGroupNode, "key1", true),
+					resource.TestCheckResourceAttr(tfVarGroupNode, "type", "Vsts"),
+					resource.TestCheckResourceAttr(tfVarGroupNode, "is_shared", "false"),
+					resource.TestCheckResourceAttrSet(tfVarGroupNode, "created_by"),
+					resource.TestCheckResourceAttrSet(tfVarGroupNode, "created_on"),
+					resource.TestCheckResourceAttrSet(tfVarGroupNode, "modified_by"),
+					resource.TestCheckResourceAttrSet(tfVarGroupNode, "modified_on"),
 					captureVariableGroupEvidence(tfVarGroupNode),
 				),
+			},
+			{
+				Config:             hclVariableGroupBasicFixture(vgName, true),
+				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				ResourceName:      tfVarGroupNode,
-				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(tfVarGroupNode),
-				ImportState:       true,
-				ImportStateVerify: true,
+				Config: hclVariableGroupBasicFixture(vgName, false),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfVarGroupNode, "variable.0.is_read_only", "false"),
+					checkVariableGroupAPIVariableReadOnly(tfVarGroupNode, "key1", false),
+					resource.TestCheckResourceAttr(tfVarGroupNode, "type", "Vsts"),
+					resource.TestCheckResourceAttrSet(tfVarGroupNode, "modified_on"),
+				),
+			},
+			{
+				ResourceName:            tfVarGroupNode,
+				ImportStateIdFunc:       testutils.ComputeProjectQualifiedResourceImportID(tfVarGroupNode),
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"modified_on", "modified_by"},
 			},
 		},
 	})
@@ -62,7 +88,7 @@ func TestAccVariableGroup_update(t *testing.T) {
 		CheckDestroy:             checkVariableGroupDestroyedMux,
 		Steps: []resource.TestStep{
 			{
-				Config: hclVariableGroupBasicFixture(vgName),
+				Config: hclVariableGroupBasicFixture(vgName, false),
 				Check: resource.ComposeTestCheckFunc(
 					checkVariableGroupExistsMux(vgName, false),
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "project_id"),
@@ -96,7 +122,7 @@ func TestAccVariableGroup_update(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"variable"},
 			},
 			{
-				Config: hclVariableGroupBasicFixture(vgName),
+				Config: hclVariableGroupBasicFixture(vgName, false),
 				Check: resource.ComposeTestCheckFunc(
 					checkVariableGroupExistsMux(vgName, false),
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "project_id"),
@@ -133,7 +159,13 @@ func TestAccVariableGroup_secretValue(t *testing.T) {
 					resource.TestCheckResourceAttr(tfVarGroupNode, "name", vgName),
 					resource.TestCheckResourceAttr(tfVarGroupNode, "description", "test description"),
 					resource.TestCheckResourceAttr(tfVarGroupNode, "variable.#", "1"),
+					resource.TestCheckResourceAttr(tfVarGroupNode, "variable.0.is_secret", "true"),
 				),
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config:             hclVariableGroupSecretValueFixture(vgName),
+				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
@@ -141,7 +173,7 @@ func TestAccVariableGroup_secretValue(t *testing.T) {
 				ImportStateIdFunc:       testutils.ComputeProjectQualifiedResourceImportID(tfVarGroupNode),
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"variable"},
+				ImportStateVerifyIgnore: []string{"variable", "modified_on", "modified_by"},
 			},
 		},
 	})
@@ -168,7 +200,14 @@ func TestAccVariableGroup_keyVault_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfVarGroupNode, "project_id"),
 					resource.TestCheckResourceAttr(tfVarGroupNode, "name", vgKeyVault),
 					checkVariableGroupExistsMux(vgKeyVault, false),
+					resource.TestCheckResourceAttr(tfVarGroupNode, "type", "AzureKeyVault"),
+					resource.TestCheckResourceAttrSet(tfVarGroupNode, "key_vault.0.last_refreshed_on"),
 				),
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config:             hclVariableGroupAzureKeyVaultFixture(vgKeyVault),
+				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
@@ -244,26 +283,80 @@ func checkVariableGroupExistsMux(expectedName string, expectedAllowAccess bool) 
 	}
 }
 
-// checkVariableGroupDestroyedMux is the CheckDestroy hook for variable group tests.
-//
-// ADO variable group deletion is extremely eventually consistent: the ADO read
-// API can return the VG as "still alive" for 5+ minutes after the provider's
-// Delete has already received multiple consecutive 404 responses from the same
-// endpoint. This is a known ADO distributed-cache inconsistency — not a real
-// resource leak.
-//
-// The provider's Delete implementation already confirms true deletion via
-// retry.StateChangeConf with ContinuousTargetOccurence=4 (requiring 4
-// consecutive "not-found" responses before returning). By the time Terraform
-// calls CheckDestroy the resource is confirmed absent at the API level.
-//
-// Polling here for additional minutes only causes flaky test failures due to
-// ADO read-replica lag without providing any extra safety guarantee. We
-// therefore trust the provider's own delete-wait and return nil immediately.
-func checkVariableGroupDestroyedMux(_ *terraform.State) error {
-	// Destroy is verified by the provider's Delete wait-loop
-	// (ContinuousTargetOccurence=4). No additional polling needed here.
+// checkVariableGroupDestroyedMux is the CheckDestroy hook for variable group tests. It asks
+// the service for every variable group in the state and waits (EventuallyGone) until each is
+// no longer served: the service keeps returning a deleted group, as 404 or as an empty
+// object, for a while after the delete.
+func checkVariableGroupDestroyedMux(s *terraform.State) error {
+	clients, err := testutils.GetDirectClient()
+	if err != nil {
+		return fmt.Errorf("GetDirectClient: %v", err)
+	}
+	for _, res := range s.RootModule().Resources {
+		if res.Type != "betterado_variable_group" {
+			continue
+		}
+		groupID, err := strconv.Atoi(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("variable group ID %q is not an integer: %v", res.Primary.ID, err)
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		if err := testutils.EventuallyGone(func() error {
+			vg, getErr := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
+				GroupId: &groupID,
+				Project: &projectID,
+			})
+			if getErr != nil {
+				if utils.ResponseWasNotFound(getErr) {
+					return nil
+				}
+				return fmt.Errorf("looking up variable group %d: %v", groupID, getErr)
+			}
+			if vg == nil || vg.Id == nil {
+				return nil
+			}
+			return fmt.Errorf("variable group %d still exists in project %s", groupID, projectID)
+		}); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// checkVariableGroupAPIVariableReadOnly reads the group straight from the API and checks the
+// isReadOnly flag the service holds for one variable.
+func checkVariableGroupAPIVariableReadOnly(tfNode, variableName string, expected bool) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in the state", tfNode)
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return fmt.Errorf("GetDirectClient: %v", err)
+		}
+		groupID, err := strconv.Atoi(res.Primary.ID)
+		if err != nil {
+			return err
+		}
+		projectID := res.Primary.Attributes["project_id"]
+		vg, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{GroupId: &groupID, Project: &projectID})
+		if err != nil {
+			return err
+		}
+		if vg == nil || vg.Variables == nil {
+			return fmt.Errorf("variable group %d came back without variables", groupID)
+		}
+		raw, ok := (*vg.Variables)[variableName].(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("variable %q is missing from variable group %d", variableName, groupID)
+		}
+		got, _ := raw["isReadOnly"].(bool)
+		if got != expected {
+			return fmt.Errorf("variable %q has isReadOnly=%t, expected %t", variableName, got, expected)
+		}
+		return nil
+	}
 }
 
 // captureVariableGroupEvidence performs a real live API GET of the created variable group
@@ -304,7 +397,7 @@ func captureVariableGroupEvidence(tfNode string) resource.TestCheckFunc {
 
 // ── HCL fixtures using the standing fixture project ───────────────────────────
 
-func hclVariableGroupBasicFixture(variableGroupName string) string {
+func hclVariableGroupBasicFixture(variableGroupName string, readOnly bool) string {
 	return fmt.Sprintf(`
 data "betterado_project" "fixture" {
   name = %[2]q
@@ -316,10 +409,11 @@ resource "betterado_variable_group" "test" {
   description  = "test description"
   allow_access = false
   variable = [{
-    name  = "key1"
-    value = "value1"
+    name         = "key1"
+    value        = "value1"
+    is_read_only = %[3]t
   }]
-}`, variableGroupName, SharedFixtureProjectName)
+}`, variableGroupName, SharedFixtureProjectName, readOnly)
 }
 
 func hclVariableGroupUpdateFixture(variableGroupName string) string {
@@ -404,4 +498,67 @@ resource "betterado_variable_group" "test" {
 `, variableGroupName, os.Getenv("TEST_SERVICE_PRINCIPAL_ID"), os.Getenv("TEST_SERVICE_PRINCIPAL_KEY"),
 		os.Getenv("TEST_ARM_TENANT_ID"), os.Getenv("TEST_ARM_SUBSCRIPTION_ID"), os.Getenv("TEST_ARM_SUBSCRIPTION_NAME"),
 		os.Getenv("TEST_ARM_KV_NAME"), SharedFixtureProjectName)
+}
+
+// TestAccVariableGroup_validation covers the plan-time validators: nothing is created because
+// every step fails before apply.
+func TestAccVariableGroup_validation(t *testing.T) {
+	const (
+		zeroUUID = "00000000-0000-0000-0000-000000000000"
+		kvBlock  = `
+  key_vault = [{
+    name                = "vault"
+    service_endpoint_id = "00000000-0000-0000-0000-000000000000"
+  }]`
+	)
+	cfg := func(projectID, name, body string) string {
+		return fmt.Sprintf(`
+resource "betterado_variable_group" "test" {
+  project_id = %q
+  name       = %q
+%s
+}
+`, projectID, name, body)
+	}
+
+	cases := []struct {
+		name   string
+		config string
+		expect string
+	}{
+		{"invalid project_id", cfg("not-a-uuid", "g", `variable = [{ name = "a" }]`), `must be a valid UUID`},
+		{"blank name", cfg(zeroUUID, "   ", `variable = [{ name = "a" }]`), `must not be empty or blank`},
+		{"no variable", cfg(zeroUUID, "g", `variable = []`), `at least 1`},
+		{"two key_vault blocks", cfg(zeroUUID, "g", `
+  variable = [{ name = "a" }]
+  key_vault = [
+    { name = "v1", service_endpoint_id = "00000000-0000-0000-0000-000000000000" },
+    { name = "v2", service_endpoint_id = "00000000-0000-0000-0000-000000000000" },
+  ]`), `at most 1`},
+		{"blank key_vault name", cfg(zeroUUID, "g", `
+  variable = [{ name = "a" }]
+  key_vault = [{ name = " ", service_endpoint_id = "00000000-0000-0000-0000-000000000000" }]`), `must not be empty or blank`},
+		{"key_vault service_endpoint_id not a UUID", cfg(zeroUUID, "g", `
+  variable = [{ name = "a" }]
+  key_vault = [{ name = "v", service_endpoint_id = "nope" }]`), `must be a valid UUID`},
+		{"value conflicts with key_vault", cfg(zeroUUID, "g", `variable = [{ name = "a", value = "x" }]`+kvBlock), `cannot be set on a variable when key_vault`},
+		{"is_secret conflicts with key_vault", cfg(zeroUUID, "g", `variable = [{ name = "a", is_secret = true, secret_value = "x" }]`+kvBlock), `cannot be set on a variable when key_vault`},
+		{"value mixed with is_secret", cfg(zeroUUID, "g", `variable = [{ name = "a", value = "x", is_secret = true, secret_value = "y" }]`), `can have either only`},
+		{"secret_value without is_secret", cfg(zeroUUID, "g", `variable = [{ name = "a", secret_value = "y" }]`), `must be set together`},
+	}
+
+	steps := make([]resource.TestStep, 0, len(cases))
+	for _, c := range cases {
+		steps = append(steps, resource.TestStep{
+			Config:      c.config,
+			PlanOnly:    true,
+			ExpectError: regexp.MustCompile(c.expect),
+		})
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps:                    steps,
+	})
 }
