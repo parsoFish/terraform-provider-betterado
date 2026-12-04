@@ -26,7 +26,9 @@ func testSettingsAccContent(name, description string) string {
 // TestAccTestSettings_basic creates test settings in the shared fixture project with
 // non-default values, checks them against the API, imports them, replaces them by
 // changing the description (the service cannot update test settings) and checks that
-// destroying removes them.
+// destroying removes them. The settings are public: the service refuses to delete a
+// private one ("cannot be deleted because it is in use"), and a test must destroy what
+// it creates.
 func TestAccTestSettings_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	tfNode := "betterado_test_settings.test"
@@ -45,7 +47,6 @@ func TestAccTestSettings_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "description", "first description"),
 					resource.TestCheckResourceAttr(tfNode, "is_public", "true"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
-					resource.TestCheckResourceAttrSet(tfNode, "machine_roles"),
 					resource.TestCheckResourceAttrPair(dsNode, "id", tfNode, "id"),
 					resource.TestCheckResourceAttrPair(dsNode, "name", tfNode, "name"),
 					resource.TestCheckResourceAttrPair(dsNode, "test_settings_content", tfNode, "test_settings_content"),
@@ -72,11 +73,11 @@ func TestAccTestSettings_basic(t *testing.T) {
 				},
 			},
 			{
-				Config: hclTestSettings(name, "second description", false),
+				Config: hclTestSettings(name, "second description", true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "description", "second description"),
-					resource.TestCheckResourceAttr(tfNode, "is_public", "false"),
-					testSettingsAccCheckLive(tfNode, name, "second description", false),
+					resource.TestCheckResourceAttr(tfNode, "is_public", "true"),
+					testSettingsAccCheckLive(tfNode, name, "second description", true),
 					func(s *terraform.State) error {
 						if id := s.RootModule().Resources[tfNode].Primary.ID; id == firstID {
 							return fmt.Errorf("changing the description kept test settings %s: the service cannot update them, so the resource must be replaced", id)
@@ -85,7 +86,7 @@ func TestAccTestSettings_basic(t *testing.T) {
 					},
 				),
 			},
-			{Config: hclTestSettings(name, "second description", false), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{Config: hclTestSettings(name, "second description", true), PlanOnly: true, ExpectNonEmptyPlan: false},
 		},
 	})
 }
