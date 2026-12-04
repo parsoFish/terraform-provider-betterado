@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -207,9 +208,9 @@ func (r *poolProjectResource) poolServeOnce(ctx context.Context, api poolAPI, re
 		return picked.ID, tfsdk.State{}, "", false
 	}
 
-	info, err := api.Get(ctx, picked.ID)
-	if err != nil || info == nil {
-		return fail("project pool", fmt.Sprintf("reading the restored project %s: %v", picked.ID, err))
+	info, err := poolGetEventually(ctx, api, picked.ID, r.opts)
+	if err != nil {
+		return fail("project pool", err.Error())
 	}
 	if err := poolRenameDefaultTeam(ctx, api, picked, info, r.opts); err != nil {
 		if errors.Is(err, errPoolTeamUnusable) {
@@ -262,15 +263,28 @@ func (r *poolProjectResource) poolBringToPlan(ctx context.Context, req resource.
 		return tfsdk.State{}, diags
 	}
 	readReq := resource.ReadRequest{State: tfsdk.State{Schema: schemaResp.Schema, Raw: seed}}
-	readResp := &resource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: seed.Copy()}}
-	r.ProjectResource.Read(ctx, readReq, readResp)
-	diags.Append(readResp.Diagnostics...)
-	if diags.HasError() {
-		return tfsdk.State{}, diags
-	}
-	if readResp.State.Raw.IsNull() {
-		diags.AddError("project pool", fmt.Sprintf("the real Read reports the restored project %s as gone", id))
-		return tfsdk.State{}, diags
+	var readResp *resource.ReadResponse
+	deadline := time.Now().Add(r.opts.RestoreWait)
+	for {
+		readResp = &resource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: seed.Copy()}}
+		r.ProjectResource.Read(ctx, readReq, readResp)
+		diags.Append(readResp.Diagnostics...)
+		if diags.HasError() {
+			return tfsdk.State{}, diags
+		}
+		if !readResp.State.Raw.IsNull() {
+			break
+		}
+		// A project that was just restored can answer "does not exist" again for a
+		// moment, and the real Read then removes it from state: read again.
+		if !time.Now().Before(deadline) {
+			diags.AddError("project pool", fmt.Sprintf("the real Read reports the restored project %s as gone", id))
+			return tfsdk.State{}, diags
+		}
+		if err := poolSleep(ctx, r.opts.PollInterval); err != nil {
+			diags.AddError("project pool", err.Error())
+			return tfsdk.State{}, diags
+		}
 	}
 
 	planRaw, err := poolResolveUnknowns(req.Plan.Raw, readResp.State.Raw)

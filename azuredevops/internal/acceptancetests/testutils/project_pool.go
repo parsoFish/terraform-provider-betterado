@@ -400,3 +400,26 @@ func poolDescribeTeams(ctx context.Context, api poolAPI, id uuid.UUID) string {
 	}
 	return fmt.Sprintf("%d [%s]", len(teams), strings.Join(parts, ", "))
 }
+
+// poolGetEventually reads a project that was just restored, retrying while the
+// service answers that it does not exist: right after a restore the project can
+// answer wellFormed once and then "does not exist" again for a moment.
+func poolGetEventually(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) (*poolProjectInfo, error) {
+	deadline := time.Now().Add(opts.RestoreWait)
+	var lastErr error
+	for {
+		info, err := api.Get(ctx, id)
+		if err == nil && info != nil {
+			return info, nil
+		}
+		if err != nil {
+			lastErr = err
+		}
+		if !time.Now().Before(deadline) {
+			return nil, fmt.Errorf("project pool: restored project %s was not readable within %s (last error: %v)", id, opts.RestoreWait, lastErr)
+		}
+		if err := poolSleep(ctx, opts.PollInterval); err != nil {
+			return nil, fmt.Errorf("project pool: %w", err)
+		}
+	}
+}

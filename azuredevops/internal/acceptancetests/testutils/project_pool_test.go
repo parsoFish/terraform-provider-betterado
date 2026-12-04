@@ -805,3 +805,40 @@ func TestSdkPoolAPI_listDeletedFollowsTheContinuationToken(t *testing.T) {
 		t.Fatalf("listed %v, want the three projects of both pages", got)
 	}
 }
+
+// poolFlappingAPI answers "does not exist" for the first reads of a restored project.
+type poolFlappingAPI struct {
+	*poolFakeAPI
+	missing int
+}
+
+func (f *poolFlappingAPI) Get(ctx context.Context, id uuid.UUID) (*poolProjectInfo, error) {
+	f.mu.Lock()
+	if f.missing > 0 {
+		f.missing--
+		f.mu.Unlock()
+		return nil, nil
+	}
+	f.mu.Unlock()
+	return f.poolFakeAPI.Get(ctx, id)
+}
+
+func TestPoolGetEventually(t *testing.T) {
+	fake := newPoolFakeAPI(poolTestProject("test-acc-aaaaaaaaaa"))
+	id := fake.deleted[0].ID
+	if err := fake.Restore(context.Background(), id, "n"); err != nil {
+		t.Fatal(err)
+	}
+	api := &poolFlappingAPI{poolFakeAPI: fake, missing: 3}
+	opts := poolTestOptions()
+	opts.RestoreWait = 500 * time.Millisecond
+	if info, err := poolGetEventually(context.Background(), api, id, opts); err != nil || info == nil || info.Name != "n" {
+		t.Fatalf("get = %v, %v; want the project once it is readable", info, err)
+	}
+
+	api.missing = 100000
+	opts.RestoreWait = 20 * time.Millisecond
+	if _, err := poolGetEventually(context.Background(), api, id, opts); err == nil || !strings.Contains(err.Error(), "not readable") {
+		t.Fatalf("error = %v, want the bounded not-readable error", err)
+	}
+}
