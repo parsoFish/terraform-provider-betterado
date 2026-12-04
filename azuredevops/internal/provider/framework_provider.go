@@ -528,6 +528,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		workitemtrackingprocess.NewStatesDataSource,
 		workitemtrackingprocess.NewProcessFieldDataSource,
 		workitemtrackingprocess.NewBehaviorDataSource,
+		workitemtrackingprocess.NewBehaviorsDataSource,
 		taskagent.NewTaskGroupDataSource,
 		taskagent.NewAgentPoolDataSource,
 		taskagent.NewAgentPoolsDataSource,
