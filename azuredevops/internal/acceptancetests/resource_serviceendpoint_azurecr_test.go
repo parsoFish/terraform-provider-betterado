@@ -27,7 +27,7 @@ func TestAccServiceEndpointAzureCR_spn_basic(t *testing.T) {
 			testutils.PreCheck(t, nil)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkServiceEndpointDockerRegistryDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAzureCRSpn(projectName, serviceEndpointNameFirst),
@@ -60,7 +60,7 @@ func TestAccServiceEndpointAzureCR_spn_update(t *testing.T) {
 			testutils.PreCheck(t, nil)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkServiceEndpointDockerRegistryDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAzureCRSpn(projectName, serviceEndpointNameFirst),
@@ -102,7 +102,7 @@ func TestAccServiceEndpointAzureCR_workLoadIdentity_basic(t *testing.T) {
 			testutils.PreCheck(t, nil)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkServiceEndpointDockerRegistryDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAzureCRWorkLoadIdentity(projectName, serviceEndpointNameFirst),
@@ -135,7 +135,7 @@ func TestAccServiceEndpointAzureCR_workLoadIdentity_update(t *testing.T) {
 			testutils.PreCheck(t, nil)
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkServiceEndpointDockerRegistryDestroyed(resourceType),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAzureCRWorkLoadIdentity(projectName, serviceEndpointNameFirst),
