@@ -479,6 +479,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 		branch.NewBuildValidationDataSource,
 		featuremanagement.NewFeatureFlagDataSource,
 		branch.NewStatusCheckDataSource,
+		featuremanagement.NewFeatureDataSource,
 		wiki.NewWikisDataSource,
 		wiki.NewWikiPagesDataSource,
 		serviceendpoint.NewServiceEndpointAzureCRDataSource,

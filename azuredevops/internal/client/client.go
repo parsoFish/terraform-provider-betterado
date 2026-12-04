@@ -94,6 +94,9 @@ type AggregatedClient struct {
 	MemberEntitleManagementClient memberentitlementmanagement.Client
 	NotificationClient            notification.Client
 	FeatureManagementClient       featuremanagement.Client
+	// FeatureManagementHostClient builds a feature management client for another
+	// service host of the organisation (vsrm, feeds, vsaex, ...).
+	FeatureManagementHostClient   FeatureManagementHostClientFactory
 	FeedClient                    feed.Client
 	SecurityClient                security.Client
 	IdentityClient                identity.Client
@@ -352,6 +355,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
 		NotificationClient:            notificationClient,
 		FeatureManagementClient:       featuremanagementClient,
+		FeatureManagementHostClient:   newFeatureManagementHostClientFactory(authProvider, organizationURL),
 		FeedClient:                    feedClient,
 		SecurityClient:                securityClient,
 		IdentityClient:                identityClient,
