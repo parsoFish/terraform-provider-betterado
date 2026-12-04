@@ -1,4 +1,4 @@
-//go:build all || resource_servicehook_appveyor_trigger_build || resource_servicehook_azuqua_post_event_to_flo || resource_servicehook_azure_app_service_deploy_web_app || resource_servicehook_azure_service_bus_service_bus_notification_hub_send || resource_servicehook_azure_service_bus_service_bus_queue_send
+//go:build all || resource_servicehook_appveyor_trigger_build || resource_servicehook_azuqua_post_event_to_flo || resource_servicehook_azure_app_service_deploy_web_app || resource_servicehook_azure_service_bus_service_bus_notification_hub_send || resource_servicehook_azure_service_bus_service_bus_queue_send || resource_servicehook_slack_post_message_to_channel || resource_servicehook_office365_post_message_to_group || resource_servicehook_teams_post_message_to_team || resource_servicehook_trello_create_card || data_servicehook_subscriptions
 
 package acceptancetests
 
