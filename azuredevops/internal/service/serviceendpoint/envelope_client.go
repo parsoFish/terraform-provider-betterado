@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // The envelope's view of the service endpoint API. A typed resource builds its
@@ -34,6 +36,8 @@ var (
 	envelopeReadyTimeout = 5 * time.Minute
 	// envelopeReadyInterval is the pause between reads while waiting.
 	envelopeReadyInterval = 2 * time.Second
+	// envelopeVisibleTimeout bounds the wait for a written endpoint to become readable.
+	envelopeVisibleTimeout = 20 * time.Second
 )
 
 const envOperationStateFailed = "failed"
@@ -194,18 +198,61 @@ func (c *envelopeServiceEndpointClient) GetServiceEndpointsByNames(ctx context.C
 	return eps, err
 }
 
-// finishWrite waits for the written endpoint to be ready and records it.
+// finishWrite waits for the written endpoint to be ready, takes its timestamps
+// from a read and records it.
 func (c *envelopeServiceEndpointClient) finishWrite(ctx context.Context, call *envelopeCall, written *serviceendpoint.ServiceEndpoint, project string) (*serviceendpoint.ServiceEndpoint, error) {
 	if written == nil {
 		return written, nil
 	}
 	call.capture(written, true)
 	latest, err := c.waitUntilReady(ctx, written, project)
-	call.capture(latest, true)
 	if err != nil {
+		call.capture(latest, true)
 		call.setNotReady(err)
+		return latest, nil
 	}
+	call.capture(c.withStoredTimestamps(ctx, latest, written, project), true)
 	return latest, nil
+}
+
+// withStoredTimestamps returns a copy of the endpoint whose creation and
+// modification dates are the ones a read returns. A write echoes the exact
+// time it took, to 7 fractional digits; the service stores it at a coarser
+// grain (about 3.3 ms) and every read returns the stored value, so state built
+// from the write's dates would differ from the next read by a millisecond or
+// two. Nothing else is taken from the read. When the endpoint cannot be read
+// in time the write's dates stand and the next refresh corrects them.
+func (c *envelopeServiceEndpointClient) withStoredTimestamps(ctx context.Context, latest, written *serviceendpoint.ServiceEndpoint, project string) *serviceendpoint.ServiceEndpoint {
+	out := *latest
+	if latest != written {
+		return &out // the wait already read it
+	}
+	if latest.Id == nil || project == "" {
+		return &out
+	}
+	id := *latest.Id
+	deadline := time.Now().Add(envelopeVisibleTimeout)
+	for {
+		read, err := c.Client.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &project})
+		if err == nil && read != nil && read.Id != nil {
+			out.CreationDate = read.CreationDate
+			out.ModificationDate = read.ModificationDate
+			return &out
+		}
+		if err != nil && !utils.ResponseWasNotFound(err) {
+			tflog.Warn(ctx, "could not read the service endpoint back for its timestamps; the write's are used", map[string]any{"id": id.String(), "error": err.Error()})
+			return &out
+		}
+		if !time.Now().Before(deadline) {
+			tflog.Warn(ctx, "the service endpoint was not readable in time for its timestamps; the write's are used", map[string]any{"id": id.String()})
+			return &out
+		}
+		select {
+		case <-ctx.Done():
+			return &out
+		case <-time.After(envelopeReadyInterval):
+		}
+	}
 }
 
 // waitUntilReady returns the endpoint once it reports isReady (an endpoint

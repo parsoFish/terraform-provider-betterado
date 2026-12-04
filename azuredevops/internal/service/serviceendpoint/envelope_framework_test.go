@@ -78,6 +78,15 @@ func returnedEndpoint() *serviceendpoint.ServiceEndpoint {
 	}
 }
 
+// storedEndpoint is the endpoint as a read returns it: the same object with
+// timestamps at the service's coarser storage grain.
+func storedEndpoint() *serviceendpoint.ServiceEndpoint {
+	ep := returnedEndpoint()
+	ep.CreationDate = &azuredevops.Time{Time: time.Date(2026, 7, 3, 11, 22, 38, 550000000, time.UTC)}
+	ep.ModificationDate = &azuredevops.Time{Time: time.Date(2026, 7, 4, 8, 0, 0, 3000000, time.UTC)}
+	return ep
+}
+
 func envMocks(t *testing.T) (*azdosdkmocks.MockServiceendpointClient, *client.AggregatedClient) {
 	t.Helper()
 	se := azdosdkmocks.NewMockServiceendpointClient(gomock.NewController(t))
@@ -267,8 +276,13 @@ func TestEnvelope_CreateSendsWritableValuesAndStoresTheWritesOwnResponse(t *test
 	response.Owner = converter.String("AgentCloud")
 	response.IsDisabled = converter.Bool(true)
 	response.ServiceManagementReference = converter.String("tree-123")
-	// No GetServiceEndpointDetails is expected: state comes from this response,
-	// a read right after the write may still show the old object.
+	// The read that follows supplies the timestamps only. It answers with the
+	// old values of everything else, as a stale read would: none may reach state.
+	stale := storedEndpoint()
+	stale.Owner = converter.String("Library")
+	stale.IsDisabled = converter.Bool(false)
+	stale.ServiceManagementReference = nil
+	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(stale, nil)
 	se.EXPECT().CreateServiceEndpoint(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args serviceendpoint.CreateServiceEndpointArgs) (*serviceendpoint.ServiceEndpoint, error) {
 			sent = args.Endpoint
@@ -298,8 +312,8 @@ func TestEnvelope_CreateSendsWritableValuesAndStoresTheWritesOwnResponse(t *test
 	assert.True(t, getBool(t, st, envAttrIsReady).ValueBool())
 	assert.False(t, getBool(t, st, envAttrIsShared).ValueBool())
 	assert.False(t, getBool(t, st, envAttrIsOutdated).ValueBool())
-	assert.Equal(t, "2026-07-03T11:22:38.553Z", getString(t, st, envAttrCreationDate).ValueString())
-	assert.Equal(t, "2026-07-04T08:00:00Z", getString(t, st, envAttrModificationDate).ValueString())
+	assert.Equal(t, "2026-07-03T11:22:38.55Z", getString(t, st, envAttrCreationDate).ValueString(), "timestamps are the stored ones a read returns")
+	assert.Equal(t, "2026-07-04T08:00:00.003Z", getString(t, st, envAttrModificationDate).ValueString())
 	createdBy := getObject(t, st, envAttrCreatedBy)
 	assert.Equal(t, "creator-id", attrString(createdBy, "id"))
 	assert.Equal(t, "Creator", attrString(createdBy, "display_name"))
@@ -335,6 +349,7 @@ func TestEnvelope_CreateWithoutWritableValuesLeavesTheResourcesRequestAlone(t *t
 			return returnedEndpoint(), nil
 		},
 	)
+	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(storedEndpoint(), nil)
 	resp := create(t, wrapAws(t, agg), awsPlanValues(map[string]tftypes.Value{
 		envAttrOwner: unknownString(), envAttrIsDisabled: unknownBool(),
 	}))
@@ -474,6 +489,7 @@ func TestEnvelope_UpdateSendsThePlannedValuesAndKeepsWhatIsStable(t *testing.T) 
 	response := returnedEndpoint()
 	response.IsDisabled = converter.Bool(true)
 	response.CreatedBy = nil // an update response that omits the creator must not blank it
+	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(storedEndpoint(), nil)
 	se.EXPECT().UpdateServiceEndpoint(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args serviceendpoint.UpdateServiceEndpointArgs) (*serviceendpoint.ServiceEndpoint, error) {
 			assert.True(t, *args.Endpoint.IsDisabled)
@@ -502,7 +518,7 @@ func TestEnvelope_UpdateSendsThePlannedValuesAndKeepsWhatIsStable(t *testing.T) 
 
 	assert.True(t, getBool(t, resp.State, envAttrIsDisabled).ValueBool())
 	assert.Equal(t, "creator-id", attrString(getObject(t, resp.State, envAttrCreatedBy), "id"))
-	assert.Equal(t, "2026-07-04T08:00:00Z", getString(t, resp.State, envAttrModificationDate).ValueString())
+	assert.Equal(t, "2026-07-04T08:00:00.003Z", getString(t, resp.State, envAttrModificationDate).ValueString())
 }
 
 // ── delete ───────────────────────────────────────────────────────────────────
@@ -650,4 +666,44 @@ func TestEnvelope_ClientDoesNotMutateTheRequest(t *testing.T) {
 	_, err := withEnvelopeClient(agg).ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{Endpoint: req})
 	require.NoError(t, err)
 	assert.Equal(t, "library", *req.Owner, "the caller's object is copied, not changed")
+}
+
+// ── the timestamps' read ─────────────────────────────────────────────────────
+
+func TestEnvelope_CreateWaitsForTheEndpointToBeReadableForItsTimestamps(t *testing.T) {
+	fastPolling(t, time.Second)
+	se, agg := envMocks(t)
+	se.EXPECT().CreateServiceEndpoint(gomock.Any(), gomock.Any()).Return(returnedEndpoint(), nil)
+	gomock.InOrder(
+		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, nil),
+		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(404)}),
+		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(storedEndpoint(), nil),
+	)
+	resp := create(t, wrapAws(t, agg), awsPlanValues(nil))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, "2026-07-03T11:22:38.55Z", getString(t, resp.State, envAttrCreationDate).ValueString())
+}
+
+func TestEnvelope_CreateKeepsTheWritesTimestampsWhenTheEndpointStaysUnreadable(t *testing.T) {
+	oldVisible := envelopeVisibleTimeout
+	envelopeVisibleTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { envelopeVisibleTimeout = oldVisible })
+	fastPolling(t, time.Second)
+	se, agg := envMocks(t)
+	se.EXPECT().CreateServiceEndpoint(gomock.Any(), gomock.Any()).Return(returnedEndpoint(), nil)
+	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, nil).MinTimes(1)
+	resp := create(t, wrapAws(t, agg), awsPlanValues(nil))
+	require.False(t, resp.Diagnostics.HasError(), "a timestamp is not worth failing the apply: %v", resp.Diagnostics)
+	assert.Equal(t, "2026-07-03T11:22:38.553Z", getString(t, resp.State, envAttrCreationDate).ValueString())
+	assert.Equal(t, envEndpointID.String(), getString(t, resp.State, "id").ValueString())
+}
+
+func TestEnvelope_CreateKeepsTheWritesTimestampsWhenTheReadFails(t *testing.T) {
+	fastPolling(t, time.Second)
+	se, agg := envMocks(t)
+	se.EXPECT().CreateServiceEndpoint(gomock.Any(), gomock.Any()).Return(returnedEndpoint(), nil)
+	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, errors.New("503"))
+	resp := create(t, wrapAws(t, agg), awsPlanValues(nil))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, "2026-07-03T11:22:38.553Z", getString(t, resp.State, envAttrCreationDate).ValueString())
 }
