@@ -156,7 +156,7 @@ func TestEnvironmentResource_ProjectIDMustBeUUID(t *testing.T) {
 	vs := resourceSchemaOf(t).Attributes["project_id"].(rschema.StringAttribute).Validators
 	require.NotEmpty(t, vs)
 	assert.False(t, runStringValidators(t, vs, uuid.NewString()))
-	for _, bad := range []string{"not-a-uuid", "", "Ohana", uuid.NewString() + "x"} {
+	for _, bad := range []string{"not-a-uuid", "", "my-project", uuid.NewString() + "x"} {
 		assert.True(t, runStringValidators(t, vs, bad), "%q must be rejected", bad)
 	}
 }
