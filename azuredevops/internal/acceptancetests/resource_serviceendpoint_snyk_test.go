@@ -4,7 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -178,23 +177,33 @@ func TestAccServiceEndpointSnyk_requiresImportErrorStep(t *testing.T) {
 // hclSvcEndpointSnykResource builds a Snyk connection in the shared fixture
 // project. An empty description is omitted so the default applies.
 func hclSvcEndpointSnykResource(serviceEndpointName, description, serverURL, apiToken string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, `
+	if description == "" {
+		return fmt.Sprintf(`
 data "betterado_project" "test" {
-  name = %q
+  name = %[1]q
 }
 
 resource "betterado_serviceendpoint_snyk" "test" {
   project_id            = data.betterado_project.test.id
-  service_endpoint_name = %q
-  server_url            = %q
-  api_token             = %q
+  service_endpoint_name = %[2]q
+  server_url            = %[3]q
+  api_token             = %[4]q
+}
 `, SharedFixtureProjectName, serviceEndpointName, serverURL, apiToken)
-	if description != "" {
-		fmt.Fprintf(&b, "  description           = %q\n", description)
 	}
-	b.WriteString("}\n")
-	return b.String()
+	return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[1]q
+}
+
+resource "betterado_serviceendpoint_snyk" "test" {
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[2]q
+  description           = %[5]q
+  server_url            = %[3]q
+  api_token             = %[4]q
+}
+`, SharedFixtureProjectName, serviceEndpointName, serverURL, apiToken, description)
 }
 
 func hclSvcEndpointSnykResourceBasic(serviceEndpointName string) string {
