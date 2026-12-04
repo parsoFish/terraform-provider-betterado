@@ -15,15 +15,23 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
+const servicePrincipalsListObjectIDEnv = "AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID"
+
 // TestAccServicePrincipalsDataSource_list lists the service principals of the
 // organisation and of the shared project, and compares the counts with the
-// service. A bare organisation has none: the per-item fields are held by the
-// unit tests.
+// service. The service answers "only supported for Microsoft Entra backed
+// organizations" on any other organisation, so the test needs an Entra-backed
+// organisation and the object id of a service principal already added to it
+// (the test adds none).
 func TestAccServicePrincipalsDataSource_list(t *testing.T) {
+	objectID := os.Getenv(servicePrincipalsListObjectIDEnv)
+	if objectID == "" {
+		t.Skip("Skip test due to " + servicePrincipalsListObjectIDEnv + " not set (needs an Entra-backed organisation)")
+	}
 	org := "data.betterado_service_principals.org"
 	scoped := "data.betterado_service_principals.scoped"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		PreCheck:                 func() { testutils.PreCheck(t, &[]string{servicePrincipalsListObjectIDEnv}) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
@@ -31,6 +39,10 @@ func TestAccServicePrincipalsDataSource_list(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(org, "id"),
 					resource.TestCheckResourceAttrSet(org, "service_principals.#"),
+					resource.TestCheckTypeSetElemNestedAttrs(org, "service_principals.*", map[string]string{
+						"origin_id": objectID,
+						"origin":    "aad",
+					}),
 					resource.TestCheckResourceAttrPair(scoped, "scope_descriptor", "data.betterado_descriptor.project", "descriptor"),
 					resource.TestCheckResourceAttrSet(scoped, "service_principals.#"),
 					checkServicePrincipalsReadBack(org),
