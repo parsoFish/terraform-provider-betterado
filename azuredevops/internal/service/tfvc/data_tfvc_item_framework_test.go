@@ -39,14 +39,18 @@ func tfvcItemTestAPI(p string, folder bool, version int) git.TfvcItem {
 func TestTfvcItemDataSource_readsTheItemAtAVersionWithItsContent(t *testing.T) {
 	tfvcMock := tfvcTestMock(t)
 	item := tfvcItemTestAPI("$/Contoso Web/src/main.txt", false, 4)
-	item.Content = converter.String("hello")
-	var sent tfvc.GetItemArgs
+	withContent := item
+	withContent.Content = converter.String("hello")
+	var sent []tfvc.GetItemArgs
 	tfvcMock.EXPECT().GetItem(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ interface{}, args tfvc.GetItemArgs) (*git.TfvcItem, error) {
-			sent = args
+			sent = append(sent, args)
+			if args.IncludeContent != nil && *args.IncludeContent {
+				return &withContent, nil
+			}
 			return &item, nil
 		},
-	)
+	).Times(2)
 	cfg := tfvcItemTestConfig()
 	cfg.ProjectID = types.StringValue(tfvcTestProject)
 	cfg.Version = types.StringValue("3")
@@ -56,12 +60,16 @@ func TestTfvcItemDataSource_readsTheItemAtAVersionWithItsContent(t *testing.T) {
 	resp, got := tfvcTestRead(t, NewTfvcItemDataSource(), tfvcMock, cfg)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
-	assert.Equal(t, tfvcTestProject, *sent.Project)
-	assert.Equal(t, "$/Contoso Web/src/main.txt", *sent.Path)
-	assert.True(t, *sent.IncludeContent)
-	assert.Equal(t, "3", *sent.VersionDescriptor.Version)
-	assert.Equal(t, git.TfvcVersionTypeValues.Changeset, *sent.VersionDescriptor.VersionType)
-	assert.Equal(t, git.TfvcVersionOptionValues.Previous, *sent.VersionDescriptor.VersionOption)
+	require.Len(t, sent, 2)
+	assert.Nil(t, sent[0].IncludeContent, "the metadata is read first, without the content")
+	assert.True(t, *sent[1].IncludeContent)
+	for _, args := range sent {
+		assert.Equal(t, tfvcTestProject, *args.Project)
+		assert.Equal(t, "$/Contoso Web/src/main.txt", *args.Path)
+		assert.Equal(t, "3", *args.VersionDescriptor.Version)
+		assert.Equal(t, git.TfvcVersionTypeValues.Changeset, *args.VersionDescriptor.VersionType)
+		assert.Equal(t, git.TfvcVersionOptionValues.Previous, *args.VersionDescriptor.VersionOption)
+	}
 
 	assert.Equal(t, tfvcTestProject+"/$/Contoso Web/src/main.txt", got.ID.ValueString())
 	assert.False(t, got.IsFolder.ValueBool())
@@ -76,15 +84,47 @@ func TestTfvcItemDataSource_readsTheItemAtAVersionWithItsContent(t *testing.T) {
 	assert.False(t, got.Items.IsNull())
 }
 
-func TestTfvcItemDataSource_contentIsOnlySetWhenAskedFor(t *testing.T) {
+func TestTfvcItemDataSource_aFolderHasNoContentAndIsNotAskedForIt(t *testing.T) {
+	tfvcMock := tfvcTestMock(t)
+	folder := tfvcItemTestAPI("$/Contoso Web/src", true, 2)
+	// One call only: the service refuses the content of a folder.
+	tfvcMock.EXPECT().GetItem(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ interface{}, args tfvc.GetItemArgs) (*git.TfvcItem, error) {
+			assert.Nil(t, args.IncludeContent)
+			return &folder, nil
+		},
+	).Times(1)
+	cfg := tfvcItemTestConfig()
+	cfg.Path = types.StringValue("$/Contoso Web/src")
+	cfg.IncludeContent = types.BoolValue(true)
+	resp, got := tfvcTestRead(t, NewTfvcItemDataSource(), tfvcMock, cfg)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.True(t, got.IsFolder.ValueBool())
+	assert.True(t, got.Content.IsNull())
+}
+
+func TestTfvcItemDataSource_contentIsOnlyReadWhenAskedFor(t *testing.T) {
 	tfvcMock := tfvcTestMock(t)
 	item := tfvcItemTestAPI("$/Contoso Web/src/main.txt", false, 4)
-	item.Content = converter.String("ignored")
-	tfvcMock.EXPECT().GetItem(gomock.Any(), gomock.Any()).Return(&item, nil)
+	tfvcMock.EXPECT().GetItem(gomock.Any(), gomock.Any()).Return(&item, nil).Times(1)
 	resp, got := tfvcTestRead(t, NewTfvcItemDataSource(), tfvcMock, tfvcItemTestConfig())
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.True(t, got.Content.IsNull())
 	assert.Equal(t, "$/Contoso Web/src/main.txt", got.ID.ValueString(), "without a project the id is the path")
+}
+
+func TestTfvcItemDataSource_aContentErrorIsReturned(t *testing.T) {
+	tfvcMock := tfvcTestMock(t)
+	item := tfvcItemTestAPI("$/Contoso Web/src/main.txt", false, 4)
+	gomock.InOrder(
+		tfvcMock.EXPECT().GetItem(gomock.Any(), gomock.Any()).Return(&item, nil),
+		tfvcMock.EXPECT().GetItem(gomock.Any(), gomock.Any()).Return(nil, assert.AnError),
+	)
+	cfg := tfvcItemTestConfig()
+	cfg.IncludeContent = types.BoolValue(true)
+	resp, _ := tfvcTestRead(t, NewTfvcItemDataSource(), tfvcMock, cfg)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), assert.AnError.Error())
 }
 
 func TestTfvcItemDataSource_listsTheChildrenWithoutTheFolderItself(t *testing.T) {

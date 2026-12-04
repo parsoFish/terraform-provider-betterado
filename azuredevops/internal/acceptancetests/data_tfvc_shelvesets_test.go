@@ -75,9 +75,9 @@ data "betterado_tfvc_shelvesets" "all" {
   include_work_items    = true
 }
 
-# An owner nobody is: the filter narrows the list to nothing.
+# A name nobody used: the filter narrows the list to nothing.
 data "betterado_tfvc_shelvesets" "nobody" {
-  owner = "00000000-0000-0000-0000-000000000000"
+  name = "no-such-shelveset"
 }
 `
 }

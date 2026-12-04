@@ -269,7 +269,6 @@ func (d *tfvcItemDataSource) Read(ctx context.Context, req datasource.ReadReques
 		Project:           tfvcProject(config.ProjectID),
 		Path:              &itemPath,
 		VersionDescriptor: descriptor,
-		IncludeContent:    converter.Bool(config.IncludeContent.ValueBool()),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading TFVC item", fmt.Sprintf("Reading %s: %v", itemPath, err))
@@ -278,6 +277,24 @@ func (d *tfvcItemDataSource) Read(ctx context.Context, req datasource.ReadReques
 	if item == nil {
 		resp.Diagnostics.AddError("Error reading TFVC item", fmt.Sprintf("The service returned nothing for %s.", itemPath))
 		return
+	}
+	// The service refuses to serve the content of a folder, so the content is asked for only once the
+	// metadata has shown the item is a file.
+	text := ""
+	if config.IncludeContent.ValueBool() && !converter.ToBool(item.IsFolder, false) {
+		withContent, err := d.client.TfvcClient.GetItem(ctx, tfvc.GetItemArgs{
+			Project:           tfvcProject(config.ProjectID),
+			Path:              &itemPath,
+			VersionDescriptor: descriptor,
+			IncludeContent:    converter.Bool(true),
+		})
+		if err != nil {
+			resp.Diagnostics.AddError("Error reading TFVC item content", fmt.Sprintf("Reading the content of %s: %v", itemPath, err))
+			return
+		}
+		if withContent != nil {
+			text = converter.ToString(withContent.Content, "")
+		}
 	}
 
 	below := make([]git.TfvcItem, 0)
@@ -314,8 +331,8 @@ func (d *tfvcItemDataSource) Read(ctx context.Context, req datasource.ReadReques
 		config.ContentType = tfvcString(item.ContentMetadata.ContentType)
 	}
 	config.Content = types.StringNull()
-	if config.IncludeContent.ValueBool() && item.Content != nil {
-		config.Content = types.StringValue(*item.Content)
+	if config.IncludeContent.ValueBool() && !converter.ToBool(item.IsFolder, false) {
+		config.Content = types.StringValue(text)
 	}
 	config.Items = list
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
