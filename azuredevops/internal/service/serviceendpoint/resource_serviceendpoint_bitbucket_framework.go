@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointBitBucketResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointBitBucketResource)(nil)
+	_ resource.Resource                     = (*ServiceEndpointBitBucketResource)(nil)
+	_ resource.ResourceWithConfigure        = (*ServiceEndpointBitBucketResource)(nil)
+	_ resource.ResourceWithImportState      = (*ServiceEndpointBitBucketResource)(nil)
+	_ resource.ResourceWithConfigValidators = (*ServiceEndpointBitBucketResource)(nil)
 )
 
 // ── local plan modifier + default helpers ─────────────────────────────────────
@@ -107,7 +109,9 @@ func (r *ServiceEndpointBitBucketResource) Metadata(_ context.Context, req resou
 
 func (r *ServiceEndpointBitBucketResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages a Bitbucket Service Connection within Azure DevOps.",
+		Description: "Manages a Bitbucket Cloud Service Connection within Azure DevOps. Authenticate with an Atlassian " +
+			"email and API token (`email`, `api_token`), with a Bitbucket OAuth configuration (`oauth_configuration_id`), " +
+			"or with the legacy `username` and `password`, which Azure DevOps withdrew in June 2026. Set exactly one of the three.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -134,13 +138,40 @@ func (r *ServiceEndpointBitBucketResource) Schema(_ context.Context, _ resource.
 				Description: "The Service Endpoint description.",
 			},
 			"username": schema.StringAttribute{
-				Required:    true,
-				Description: "The Bitbucket username.",
+				Optional:    true,
+				Description: "The Bitbucket username. Set together with `password`; this credential type is withdrawn by Azure DevOps (June 2026), prefer `email` and `api_token`.",
 			},
 			"password": schema.StringAttribute{
-				Required:    true,
+				Optional:    true,
 				Sensitive:   true,
-				Description: "The Bitbucket password.",
+				Description: "The Bitbucket password. Set together with `username`.",
+			},
+			"email": schema.StringAttribute{
+				Optional:    true,
+				Description: "The Atlassian account email for the Token scheme. Set together with `api_token`.",
+			},
+			"api_token": schema.StringAttribute{
+				Optional:    true,
+				Sensitive:   true,
+				Description: "The Atlassian API token for the Token scheme. Set together with `email`. Write-only: the API never returns it.",
+			},
+			"oauth_configuration_id": schema.StringAttribute{
+				Optional:    true,
+				Description: "The ID of the Bitbucket OAuth configuration for the OAuth2 scheme.",
+			},
+			"display_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the Bitbucket account owning the connection, as recorded by Azure DevOps. Empty when the service did not record one.",
+				PlanModifiers: []planmodifier.String{
+					seBitBucketUseStateForUnknown(),
+				},
+			},
+			"avatar_url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The avatar URL of the Bitbucket account owning the connection, as recorded by Azure DevOps. Empty when the service did not record one.",
+				PlanModifiers: []planmodifier.String{
+					seBitBucketUseStateForUnknown(),
+				},
 			},
 			"authorization": schema.MapAttribute{
 				Computed:    true,
@@ -149,6 +180,11 @@ func (r *ServiceEndpointBitBucketResource) Schema(_ context.Context, _ resource.
 			},
 		},
 	}
+}
+
+// ConfigValidators requires exactly one complete credential set.
+func (r *ServiceEndpointBitBucketResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
+	return []resource.ConfigValidator{seBitBucketCredentialsValidator{}}
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -171,13 +207,18 @@ func (r *ServiceEndpointBitBucketResource) Configure(_ context.Context, req reso
 // ── State model ───────────────────────────────────────────────────────────────
 
 type serviceEndpointBitBucketModel struct {
-	ID                  types.String `tfsdk:"id"`
-	ProjectID           types.String `tfsdk:"project_id"`
-	ServiceEndpointName types.String `tfsdk:"service_endpoint_name"`
-	Description         types.String `tfsdk:"description"`
-	Username            types.String `tfsdk:"username"`
-	Password            types.String `tfsdk:"password"`
-	Authorization       types.Map    `tfsdk:"authorization"`
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	ServiceEndpointName  types.String `tfsdk:"service_endpoint_name"`
+	Description          types.String `tfsdk:"description"`
+	Username             types.String `tfsdk:"username"`
+	Password             types.String `tfsdk:"password"`
+	Email                types.String `tfsdk:"email"`
+	APIToken             types.String `tfsdk:"api_token"`
+	OAuthConfigurationID types.String `tfsdk:"oauth_configuration_id"`
+	DisplayName          types.String `tfsdk:"display_name"`
+	AvatarURL            types.String `tfsdk:"avatar_url"`
+	Authorization        types.Map    `tfsdk:"authorization"`
 }
 
 // ── Create ────────────────────────────────────────────────────────────────────
@@ -193,30 +234,15 @@ func (r *ServiceEndpointBitBucketResource) Create(ctx context.Context, req resou
 		return
 	}
 
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-
-	endpoint := &serviceendpoint.ServiceEndpoint{
-		Name:        converter.String(name),
-		Owner:       converter.String("library"),
-		Description: converter.String(description),
-		Type:        converter.String("Bitbucket"),
-		Url:         converter.String("https://api.bitbucket.org/"),
-		Authorization: &serviceendpoint.EndpointAuthorization{
-			Parameters: &map[string]string{
-				"username": plan.Username.ValueString(),
-				"password": plan.Password.ValueString(),
-			},
-			Scheme: converter.String("UsernamePassword"),
-		},
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
-		},
+	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid project ID", err.Error())
+		return
+	}
+	endpoint, err := seBitBucketEndpoint(&plan, nil, projectID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid credentials", err.Error())
+		return
 	}
 
 	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{
@@ -227,8 +253,15 @@ func (r *ServiceEndpointBitBucketResource) Create(ctx context.Context, req resou
 		return
 	}
 
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating service endpoint", "The API returned no endpoint ID.")
+		return
+	}
+
+	// State is built from the create response, never from a read issued straight after the write.
 	plan.ID = types.StringValue(created.Id.String())
-	plan.Authorization = seBitBucketBuildAuthMap(ctx, "UsernamePassword")
+	plan.DisplayName, plan.AvatarURL = seBitBucketOwnerData(created)
+	plan.Authorization = seBitBucketBuildAuthMap(ctx, seBitBucketScheme(&plan))
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -246,7 +279,11 @@ func (r *ServiceEndpointBitBucketResource) Read(ctx context.Context, req resourc
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, err := uuid.Parse(state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 
 	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
@@ -254,6 +291,10 @@ func (r *ServiceEndpointBitBucketResource) Read(ctx context.Context, req resourc
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -262,23 +303,8 @@ func (r *ServiceEndpointBitBucketResource) Read(ctx context.Context, req resourc
 		return
 	}
 
-	if ep.Name != nil {
-		state.ServiceEndpointName = types.StringValue(*ep.Name)
-	}
-	if ep.Description != nil {
-		state.Description = types.StringValue(*ep.Description)
-	}
-	if ep.Authorization != nil && ep.Authorization.Parameters != nil {
-		if u, ok := (*ep.Authorization.Parameters)["username"]; ok {
-			state.Username = types.StringValue(u)
-		}
-		// NOTE: password is never returned by API; preserve state value.
-	}
-
-	scheme := "UsernamePassword"
-	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
-		scheme = *ep.Authorization.Scheme
-	}
+	// The password and api_token are never returned by the API; they keep their state value.
+	scheme := seBitBucketApplyRead(&state, ep)
 	state.Authorization = seBitBucketBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -302,35 +328,23 @@ func (r *ServiceEndpointBitBucketResource) Update(ctx context.Context, req resou
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-
-	endpoint := &serviceendpoint.ServiceEndpoint{
-		Id:          &endpointID,
-		Name:        converter.String(name),
-		Owner:       converter.String("library"),
-		Description: converter.String(description),
-		Type:        converter.String("Bitbucket"),
-		Url:         converter.String("https://api.bitbucket.org/"),
-		Authorization: &serviceendpoint.EndpointAuthorization{
-			Parameters: &map[string]string{
-				"username": plan.Username.ValueString(),
-				"password": plan.Password.ValueString(),
-			},
-			Scheme: converter.String("UsernamePassword"),
-		},
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
-		},
+	endpointID, err := uuid.Parse(state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+		return
+	}
+	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid project ID", err.Error())
+		return
+	}
+	endpoint, err := seBitBucketEndpoint(&plan, &endpointID, projectID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid credentials", err.Error())
+		return
 	}
 
-	_, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
+	_, err = r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
 		Endpoint:   endpoint,
 		EndpointId: &endpointID,
 	})
@@ -339,10 +353,22 @@ func (r *ServiceEndpointBitBucketResource) Update(ctx context.Context, req resou
 		return
 	}
 
+	// State is the plan that was written; a read issued straight after the write can still
+	// return the old values. The owner metadata is service-recorded and keeps its prior value.
 	plan.ID = state.ID
-	plan.Authorization = seBitBucketBuildAuthMap(ctx, "UsernamePassword")
+	plan.DisplayName, plan.AvatarURL = state.DisplayName, state.AvatarURL
+	plan.Authorization = seBitBucketBuildAuthMap(ctx, seBitBucketScheme(&plan))
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may
+// be given by name). The password and api_token are never returned by the API, so they stay null
+// after import and Read fills in everything else.
+func (r *ServiceEndpointBitBucketResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 // ── Delete ────────────────────────────────────────────────────────────────────
@@ -358,7 +384,11 @@ func (r *ServiceEndpointBitBucketResource) Delete(ctx context.Context, req resou
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, err := uuid.Parse(state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 	projectIDs := []string{projectID}
 
