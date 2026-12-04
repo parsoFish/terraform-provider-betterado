@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
@@ -21,9 +22,10 @@ import (
 
 // TestAccNotificationSubscription_basic creates an ADO notification subscription with a
 // description, a custom delivery address and expression criteria, asserts each by REST read-back,
-// checks idempotency, updates the mutable fields, switches the custom address off, replaces the
-// subscription by changing its subscriber, and finally detects a subscription deleted outside
-// Terraform. The import step belongs to the resource's ImportState item.
+// checks idempotency, updates the mutable fields, switches the custom address off, disables and
+// re-enables the subscription with a status message, imports it, replaces the subscription by
+// changing its subscriber, and finally detects a subscription deleted outside Terraform. Every
+// computed attribute is compared with the REST read-back.
 //
 // Requires: TF_ACC=1, AZDO_ORG_SERVICE_URL, AZDO_PERSONAL_ACCESS_TOKEN
 // AZDO_TEST_AAD_USER_EMAIL is optional — if absent, a real user is auto-discovered.
@@ -53,6 +55,10 @@ func TestAccNotificationSubscription_basic(t *testing.T) {
 		SubscriberID: subscriberID, ChannelType: "EmailHtml", UseCustomAddress: "false",
 		Description: updated.Description, FilterCriteria: criteriaTwo,
 	}
+	paused := customOff
+	paused.Status, paused.StatusMessage = "disabled", "paused by the betterado acceptance test"
+	resumed := customOff
+	resumed.Status, resumed.StatusMessage = "enabled", "resumed by the betterado acceptance test"
 	replaced := customOff
 	replaced.SubscriberID = groupID
 
@@ -76,6 +82,20 @@ func TestAccNotificationSubscription_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "diagnostics.delivery_tracing_enabled", "false"),
 					resource.TestCheckResourceAttr(tfNode, "diagnostics.evaluation_tracing_enabled", "false"),
 					resource.TestCheckNoResourceAttr(tfNode, "diagnostics.delivery_results_start_date"),
+					resource.TestCheckNoResourceAttr(tfNode, "diagnostics.evaluation_tracing_start_date"),
+					resource.TestCheckNoResourceAttr(tfNode, "diagnostics.evaluation_tracing_end_date"),
+					resource.TestCheckNoResourceAttr(tfNode, "diagnostics.evaluation_tracing_max_traced_entries"),
+					resource.TestCheckNoResourceAttr(tfNode, "diagnostics.evaluation_tracing_traced_entries"),
+					resource.TestCheckResourceAttr(tfNode, "status", "enabled"),
+					resource.TestCheckResourceAttr(tfNode, "filter_type", "Expression"),
+					resource.TestCheckResourceAttr(tfNode, "flags", "none"),
+					resource.TestCheckResourceAttrSet(tfNode, "permissions"),
+					resource.TestCheckResourceAttrSet(tfNode, "modified_date"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_modified_by_id"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_modified_by_display_name"),
+					resource.TestCheckResourceAttrSet(tfNode, "subscriber_display_name"),
+					resource.TestCheckResourceAttrPair(tfNode, "project_id", "data.betterado_project.test", "id"),
+					checkNotificationSubscriptionComputedMatchesAPI(tfNode),
 					resource.TestCheckNoResourceAttr(tfNode, "admin_settings.block_user_opt_out"),
 					checkNotificationSubscriptionAPI(tfNode, func(sub *notificationapi.NotificationSubscription) error {
 						switch {
@@ -144,7 +164,62 @@ func TestAccNotificationSubscription_basic(t *testing.T) {
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Step 7: the subscriber cannot change in place; it forces a replacement
+			// Step 7: disable the subscription with an explanation; the service keeps it, switched off
+			{
+				Config: hclNotificationSubscription(paused),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(tfNode, plancheck.ResourceActionUpdate),
+				}},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "status", "disabled"),
+					resource.TestCheckResourceAttr(tfNode, "status_message", paused.StatusMessage),
+					checkNotificationSubscriptionAPI(tfNode, func(sub *notificationapi.NotificationSubscription) error {
+						switch {
+						case sub.Status == nil || *sub.Status != notificationapi.SubscriptionStatusValues.Disabled:
+							return fmt.Errorf("API status = %v, want disabled", sub.Status)
+						case sub.StatusMessage == nil || *sub.StatusMessage != paused.StatusMessage:
+							return fmt.Errorf("API statusMessage = %v, want %q", sub.StatusMessage, paused.StatusMessage)
+						}
+						return nil
+					}),
+					checkNotificationSubscriptionComputedMatchesAPI(tfNode),
+				),
+			},
+			{
+				Config:             hclNotificationSubscription(paused),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// Step 9: enable it again with a new message
+			{
+				Config: hclNotificationSubscription(resumed),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "status", "enabled"),
+					resource.TestCheckResourceAttr(tfNode, "status_message", resumed.StatusMessage),
+					checkNotificationSubscriptionAPI(tfNode, func(sub *notificationapi.NotificationSubscription) error {
+						if sub.Status == nil || *sub.Status != notificationapi.SubscriptionStatusValues.Enabled {
+							return fmt.Errorf("API status = %v, want enabled", sub.Status)
+						}
+						return nil
+					}),
+					checkNotificationSubscriptionComputedMatchesAPI(tfNode),
+				),
+			},
+			{
+				Config:             hclNotificationSubscription(resumed),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// Step 11: import by id. filter_criteria keeps the configured spelling in state while an
+			// import reads the service's canonical JSON, so it is the one attribute left out.
+			{
+				Config:                  hclNotificationSubscription(resumed),
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"filter_criteria"},
+			},
+			// Step 12: the subscriber cannot change in place; it forces a replacement
 			{
 				Config: hclNotificationSubscription(replaced),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
@@ -155,7 +230,7 @@ func TestAccNotificationSubscription_basic(t *testing.T) {
 					recordNotificationSubscriptionID(tfNode, &replacedID),
 				),
 			},
-			// Step 8: deleted outside Terraform — the next plan proposes to create it again
+			// Step 13: deleted outside Terraform — the next plan proposes to create it again
 			{
 				PreConfig:          func() { deleteNotificationSubscriptionOutOfBand(t, replacedID) },
 				Config:             hclNotificationSubscription(replaced),
@@ -191,6 +266,8 @@ func TestAccNotificationSubscription_groupAdminSettings(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttr(tfNode, "channel_type", "Group"),
 					resource.TestCheckResourceAttr(tfNode, "admin_settings.block_user_opt_out", "true"),
+					resource.TestCheckResourceAttr(tfNode, "flags", "groupSubscription, canOptOut"),
+					checkNotificationSubscriptionComputedMatchesAPI(tfNode),
 					checkNotificationSubscriptionAPI(tfNode, func(sub *notificationapi.NotificationSubscription) error {
 						if sub.AdminSettings == nil || sub.AdminSettings.BlockUserOptOut == nil || !*sub.AdminSettings.BlockUserOptOut {
 							return fmt.Errorf("API adminSettings.blockUserOptOut is not true")
@@ -220,6 +297,112 @@ func TestAccNotificationSubscription_groupAdminSettings(t *testing.T) {
 				Config:             hclNotificationSubscription(open),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
+			},
+			// No criteria are configured here, so state holds the service's own default and an
+			// import must reproduce every attribute.
+			{
+				Config:            hclNotificationSubscription(open),
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// TestAccNotificationSubscription_organizationScope omits project_id, which scopes the
+// subscription to the whole organization: the service reports a collection marker, not a project,
+// so project_id stays null. It updates the criteria in place (the service needs the scope on that
+// call), imports the subscription, reads it through the data source, and finally scopes it to a
+// project, which replaces it.
+func TestAccNotificationSubscription_organizationScope(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("TF_ACC not set; skipping live acceptance test")
+	}
+
+	_, subscriberID := resolveNotificationSubscriberDirect(t)
+	tfNode := "betterado_notification_subscription.test"
+	dsNode := "data.betterado_notification_subscription.by_id"
+
+	criteriaBug := `{"clauses":[{"fieldName":"System.WorkItemType","operator":"=","value":"Bug"}]}`
+	criteriaTask := `{"clauses":[{"fieldName":"System.WorkItemType","operator":"=","value":"Task"}]}`
+	created := notificationSubscriptionAccArgs{
+		SubscriberID: subscriberID, ChannelType: "EmailHtml", OmitProject: true, WithDataSource: true,
+		Description: "betterado organization scope", FilterCriteria: criteriaBug,
+	}
+	updated := created
+	updated.Description = "betterado organization scope (updated)"
+	updated.FilterCriteria = criteriaTask
+	scoped := updated
+	scoped.OmitProject = false
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkNotificationSubscriptionDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclNotificationSubscription(created),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					resource.TestCheckNoResourceAttr(tfNode, "project_id"),
+					resource.TestCheckResourceAttr(tfNode, "filter_criteria", criteriaBug),
+					checkNotificationSubscriptionAPI(tfNode, func(sub *notificationapi.NotificationSubscription) error {
+						if sub.Scope == nil || sub.Scope.Id == nil || sub.Scope.Id.String() != "00000000-0000-636f-6c6c-656374696f6e" {
+							return fmt.Errorf("API scope = %+v, want the organization (collection) scope id", sub.Scope)
+						}
+						return nil
+					}),
+					checkNotificationSubscriptionComputedMatchesAPI(tfNode),
+					resource.TestCheckResourceAttrPair(dsNode, "id", tfNode, "id"),
+					resource.TestCheckNoResourceAttr(dsNode, "project_id"),
+					resource.TestCheckResourceAttrPair(dsNode, "flags", tfNode, "flags"),
+					resource.TestCheckResourceAttrPair(dsNode, "permissions", tfNode, "permissions"),
+					resource.TestCheckResourceAttrPair(dsNode, "modified_date", tfNode, "modified_date"),
+					resource.TestCheckResourceAttrPair(dsNode, "status", tfNode, "status"),
+					resource.TestCheckResourceAttrPair(dsNode, "last_modified_by_id", tfNode, "last_modified_by_id"),
+					resource.TestCheckResourceAttrPair(dsNode, "subscriber_display_name", tfNode, "subscriber_display_name"),
+				),
+			},
+			{
+				Config:             hclNotificationSubscription(created),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclNotificationSubscription(updated),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(tfNode, plancheck.ResourceActionUpdate),
+				}},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "description", updated.Description),
+					resource.TestCheckResourceAttr(tfNode, "filter_criteria", criteriaTask),
+					resource.TestCheckNoResourceAttr(tfNode, "project_id"),
+					checkNotificationSubscriptionComputedMatchesAPI(tfNode),
+				),
+			},
+			{
+				Config:             hclNotificationSubscription(updated),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config:                  hclNotificationSubscription(updated),
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"filter_criteria"},
+			},
+			// Scoping the subscription to a project is a different subscription.
+			{
+				Config: hclNotificationSubscription(scoped),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(tfNode, plancheck.ResourceActionReplace),
+				}},
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrPair(tfNode, "project_id", "data.betterado_project.test", "id"),
+					checkNotificationSubscriptionComputedMatchesAPI(tfNode),
+				),
 			},
 		},
 	})
@@ -322,6 +505,10 @@ type notificationSubscriptionAccArgs struct {
 	Description      string
 	FilterCriteria   string
 	BlockUserOptOut  string // "true" / "false" / "" (unset)
+	Status           string // "" (unset)
+	StatusMessage    string // "" (unset)
+	OmitProject      bool   // scope the subscription to the organization
+	WithDataSource   bool   // also read the subscription through the data source
 }
 
 // hclNotificationSubscription returns HCL that creates a notification subscription.
@@ -340,8 +527,26 @@ func hclNotificationSubscription(a notificationSubscriptionAccArgs) string {
 	if a.FilterCriteria != "" {
 		fmt.Fprintf(&extra, "  filter_criteria   = %q\n", a.FilterCriteria)
 	}
+	if a.Status != "" {
+		fmt.Fprintf(&extra, "  status            = %q\n", a.Status)
+	}
+	if a.StatusMessage != "" {
+		fmt.Fprintf(&extra, "  status_message    = %q\n", a.StatusMessage)
+	}
 	if a.BlockUserOptOut != "" {
 		fmt.Fprintf(&extra, "  admin_settings = {\n    block_user_opt_out = %s\n  }\n", a.BlockUserOptOut)
+	}
+	projectLine := "project_id        = data.betterado_project.test.id"
+	if a.OmitProject {
+		projectLine = ""
+	}
+	dataSource := ""
+	if a.WithDataSource {
+		dataSource = `
+data "betterado_notification_subscription" "by_id" {
+  id = betterado_notification_subscription.test.id
+}
+`
 	}
 	return fmt.Sprintf(`
 data "betterado_project" "test" {
@@ -349,13 +554,94 @@ data "betterado_project" "test" {
 }
 
 resource "betterado_notification_subscription" "test" {
-  project_id        = data.betterado_project.test.id
+  %[5]s
   subscription_type = "ms.vss-work.workitem-changed-event"
   subscriber_id     = %[2]q
   channel_type      = %[3]q
   %[4]s
 }
-`, SharedFixtureProjectName, a.SubscriberID, a.ChannelType, strings.TrimSpace(extra.String()))
+%[6]s`, SharedFixtureProjectName, a.SubscriberID, a.ChannelType, strings.TrimSpace(extra.String()), projectLine, dataSource)
+}
+
+// checkNotificationSubscriptionComputedMatchesAPI compares every read-only attribute in state with
+// the REST read-back: an attribute the service does not report must be absent from state.
+func checkNotificationSubscriptionComputedMatchesAPI(tfNode string) resource.TestCheckFunc {
+	return checkNotificationSubscriptionStateAndAPI(tfNode, func(attrs map[string]string, sub *notificationapi.NotificationSubscription) error {
+		want := map[string]string{}
+		if sub.Flags != nil {
+			want["flags"] = string(*sub.Flags)
+		}
+		if sub.Permissions != nil {
+			want["permissions"] = string(*sub.Permissions)
+		}
+		if sub.ModifiedDate != nil {
+			want["modified_date"] = sub.ModifiedDate.Time.UTC().Format(time.RFC3339Nano)
+		}
+		if sub.Status != nil {
+			want["status"] = string(*sub.Status)
+		}
+		if sub.StatusMessage != nil {
+			want["status_message"] = *sub.StatusMessage
+		}
+		if sub.Scope != nil && sub.Scope.Name != nil {
+			want["scope_name"] = *sub.Scope.Name
+		}
+		if sub.Subscriber != nil {
+			putNotificationSubscriptionAccString(want, "subscriber_display_name", sub.Subscriber.DisplayName)
+			putNotificationSubscriptionAccString(want, "subscriber_descriptor", sub.Subscriber.Descriptor)
+		}
+		if sub.LastModifiedBy != nil {
+			putNotificationSubscriptionAccString(want, "last_modified_by_id", sub.LastModifiedBy.Id)
+			putNotificationSubscriptionAccString(want, "last_modified_by_display_name", sub.LastModifiedBy.DisplayName)
+			putNotificationSubscriptionAccString(want, "last_modified_by_descriptor", sub.LastModifiedBy.Descriptor)
+			if sub.LastModifiedBy.IsDeletedInOrigin != nil {
+				want["last_modified_by_is_deleted_in_origin"] = fmt.Sprintf("%t", *sub.LastModifiedBy.IsDeletedInOrigin)
+			}
+		}
+		if sub.ExtendedProperties != nil {
+			want["extended_properties.%"] = fmt.Sprintf("%d", len(*sub.ExtendedProperties))
+			for k, v := range *sub.ExtendedProperties {
+				want["extended_properties."+k] = v
+			}
+		}
+		for _, name := range []string{
+			"flags", "permissions", "modified_date", "status", "status_message", "scope_name",
+			"subscriber_display_name", "subscriber_descriptor", "last_modified_by_id",
+			"last_modified_by_display_name", "last_modified_by_descriptor", "last_modified_by_is_deleted_in_origin",
+			"extended_properties.%",
+		} {
+			got, inState := attrs[name]
+			wantValue, inAPI := want[name]
+			switch {
+			case inAPI && (!inState || got != wantValue):
+				return fmt.Errorf("%s in state = %q (set: %t), API reports %q", name, got, inState, wantValue)
+			case !inAPI && inState:
+				return fmt.Errorf("%s in state = %q, but the API reports nothing", name, got)
+			}
+		}
+		return nil
+	})
+}
+
+func putNotificationSubscriptionAccString(dst map[string]string, key string, value *string) {
+	if value != nil {
+		dst[key] = *value
+	}
+}
+
+// checkNotificationSubscriptionStateAndAPI hands the state attributes and the API object of the
+// subscription behind tfNode to check.
+func checkNotificationSubscriptionStateAndAPI(tfNode string, check func(map[string]string, *notificationapi.NotificationSubscription) error) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		attrs := res.Primary.Attributes
+		return checkNotificationSubscriptionAPI(tfNode, func(sub *notificationapi.NotificationSubscription) error {
+			return check(attrs, sub)
+		})(s)
+	}
 }
 
 // resolveNotificationGroupIdentityDirect returns the identity ID of the Contributors group of the
