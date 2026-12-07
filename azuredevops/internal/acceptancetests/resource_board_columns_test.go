@@ -58,7 +58,7 @@ func boardColumnsAccIDUnchanged(index int, want *string) resource.TestCheckFunc 
 
 // The columns belong to a team created by the test: the test is parallel-safe.
 func TestAccBoardColumns_basic(t *testing.T) {
-	teamName := testutils.GenerateResourceName()
+	teamName, iterationName := testutils.GenerateResourceName(), testutils.GenerateResourceName()
 	var activeID string
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -66,7 +66,7 @@ func TestAccBoardColumns_basic(t *testing.T) {
 		CheckDestroy:             boardColumnsAccCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: boardColumnsAccConfig(teamName, boardColumnsAccFirst),
+				Config: boardColumnsAccConfig(teamName, iterationName, boardColumnsAccFirst),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(boardColumnsAccNode, "id"),
 					resource.TestCheckResourceAttr(boardColumnsAccNode, "board", boardColumnsAccBoard),
@@ -90,7 +90,7 @@ func TestAccBoardColumns_basic(t *testing.T) {
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             boardColumnsAccConfig(teamName, boardColumnsAccFirst),
+				Config:             boardColumnsAccConfig(teamName, iterationName, boardColumnsAccFirst),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -98,7 +98,7 @@ func TestAccBoardColumns_basic(t *testing.T) {
 			// definition of done, and another column's limit. The renamed column
 			// keeps its id.
 			{
-				Config: boardColumnsAccConfig(teamName, boardColumnsAccSecond),
+				Config: boardColumnsAccConfig(teamName, iterationName, boardColumnsAccSecond),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(boardColumnsAccNode, "columns.#", "4"),
 					resource.TestCheckResourceAttr(boardColumnsAccNode, "columns.1.name", "Doing"),
@@ -112,7 +112,7 @@ func TestAccBoardColumns_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             boardColumnsAccConfig(teamName, boardColumnsAccSecond),
+				Config:             boardColumnsAccConfig(teamName, iterationName, boardColumnsAccSecond),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -134,7 +134,16 @@ func TestAccBoardColumns_rejectsAMisorderedBoard(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
-				Config:      boardColumnsAccConfig(testutils.GenerateResourceName(), boardColumnsAccBadLayout),
+				Config: fmt.Sprintf(`
+resource "betterado_board_columns" "test" {
+  project_id = "00000000-0000-0000-0000-000000000001"
+  team_id    = "00000000-0000-0000-0000-000000000002"
+  board      = %q
+  columns = [
+%s
+  ]
+}
+`, boardColumnsAccBoard, boardColumnsAccBadLayout),
 				PlanOnly:    true,
 				ExpectError: regexp.MustCompile(`(?s)Invalid board columns.*want "incoming"`),
 			},

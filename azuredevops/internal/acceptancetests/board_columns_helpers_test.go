@@ -37,8 +37,10 @@ func boardColumnsAccClient() (*client.AggregatedClient, error) {
 // boardColumnsAccConfig creates a team of its own in the shared fixture project
 // and manages the columns of its Stories board. The columns are a singleton per
 // team board, so the test never touches the project's default team, and
-// deleting the team removes them.
-func boardColumnsAccConfig(teamName, columns string) string {
+// deleting the team removes them. Until a team has a backlog iteration the
+// service refuses to read or write its board columns (TF400497), so the team
+// gets an iteration of its own first (betterado_team_settings, work-boards-07).
+func boardColumnsAccConfig(teamName, iterationName, columns string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
@@ -49,15 +51,27 @@ resource "betterado_team" "test" {
   name       = %[2]q
 }
 
+resource "betterado_iteration" "test" {
+  project_id = data.betterado_project.project.id
+  name       = %[3]q
+}
+
+resource "betterado_team_settings" "test" {
+  project_id           = data.betterado_project.project.id
+  team_id              = betterado_team.test.id
+  backlog_iteration_id = betterado_iteration.test.id
+}
+
 resource "betterado_board_columns" "test" {
   project_id = data.betterado_project.project.id
   team_id    = betterado_team.test.id
-  board      = %[3]q
+  board      = %[4]q
   columns = [
-%[4]s
+%[5]s
   ]
+  depends_on = [betterado_team_settings.test]
 }
-`, SharedFixtureProjectName, teamName, boardColumnsAccBoard, columns)
+`, SharedFixtureProjectName, teamName, iterationName, boardColumnsAccBoard, columns)
 }
 
 // boardColumnsAccLive reads the columns the service holds for the board behind a node.
