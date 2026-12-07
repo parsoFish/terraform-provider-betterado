@@ -892,6 +892,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		taskagent.NewAgentPoolsDataSource,
 		taskagent.NewAgentDataSource,
 		taskagent.NewDeploymentGroupDataSource,
+		taskagent.NewAgentPackagesDataSource,
 		taskagent.NewAgentQueueDataSource,
 		taskagent.NewEnvironmentDataSource,
 		taskagent.NewEnvironmentResourceKubernetesDataSource,
