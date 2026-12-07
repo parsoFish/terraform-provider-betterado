@@ -49,6 +49,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/commercereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/entitlementreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtreads"
@@ -117,6 +118,7 @@ type AggregatedClient struct {
 	PolicyClient                  policy.Client
 	ProfileClient                 profile.Client
 	ElasticClient                 elastic.Client
+	EntitlementReadsClient        entitlementreads.Client
 	ExtensionManagementClient     extensionmanagement.Client
 	ExtensionManagementExtras     extensionmanagementextras.Client
 	ExtensionMgmtDataClient       extensionmgmtdata.Client
@@ -269,6 +271,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	dashboardClientExtra, err := dashboardextras.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): dashboardClientExtra.NewClient failed.")
+		return nil, err
+	}
+
+	entitlementReadsClient, err := entitlementreads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): entitlementreads.NewClient failed.")
 		return nil, err
 	}
 
@@ -481,6 +489,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		DashboardClient:               dashboardClient,
 		DashboardClientExtra:          dashboardClientExtra,
 		ElasticClient:                 elasticClient,
+		EntitlementReadsClient:        entitlementReadsClient,
 		ExtensionManagementClient:     extensionManagementClient,
 		ExtensionManagementExtras:     extensionManagementExtras,
 		ExtensionMgmtDataClient:       extensionMgmtDataClient,
