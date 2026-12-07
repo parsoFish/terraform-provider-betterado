@@ -43,7 +43,7 @@ resource "betterado_pipeline_authorization" "example" {
 
 - `project_id` (String) The ID of the project.
 - `resource_id` (String) The ID of the resource to authorize.
-- `type` (String) The type of the resource. Valid values: endpoint, queue, variablegroup, environment, repository.
+- `type` (String) The type of the resource. Valid values: endpoint, queue, variablegroup, environment, repository, securefile, agentpool.
 
 ### Optional
 
@@ -52,6 +52,8 @@ resource "betterado_pipeline_authorization" "example" {
 
 ### Read-Only
 
+- `authorized_by` (String) The ID of the identity that authorized the pipeline (or all pipelines when pipeline_id is not set).
+- `authorized_on` (String) When the authorization was granted, as an RFC 3339 timestamp.
 - `id` (String) The ID of the pipeline authorization resource.
 
 ## Import

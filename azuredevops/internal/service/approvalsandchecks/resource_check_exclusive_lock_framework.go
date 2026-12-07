@@ -57,23 +57,71 @@ func (r *ExclusiveLockResource) Schema(_ context.Context, _ resource.SchemaReque
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
+				Validators:    exclusiveLockProjectIDValidators(),
 			},
 			"target_resource_id": schema.StringAttribute{
 				Required:      true,
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
+				Validators:    exclusiveLockNonBlankValidators(),
 			},
 			"target_resource_type": schema.StringAttribute{
 				Required:      true,
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
+				Validators:    exclusiveLockTargetResourceTypeValidators(),
 			},
 			"timeout": schema.Int64Attribute{
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Int64{checkUseStateForUnknownInt64Val()},
+				Validators:    exclusiveLockTimeoutValidators(),
+			},
+			"lock_behavior": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "What happens to runs waiting for the lock: `sequential` queues every run, `runLatest` keeps only the latest. Defaults to `sequential`, which is what the service applies when none is set.",
+				Default:     staticCheckString(exclusiveLockBehaviorSequential),
+				Validators:  exclusiveLockBehaviorValidators(),
 			},
 			"version": schema.Int64Attribute{
 				Computed:      true,
 				PlanModifiers: []planmodifier.Int64{checkVersionPlanModifierFn()},
+			},
+			"target_resource_name": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name the service gives the target resource.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"check_type_name": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The name of the check type, assigned by the service.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"created_by": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the identity that configured the check.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"created_on": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The time the check was configured (RFC 3339, UTC).",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"modified_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that last modified the check.",
+			},
+			"modified_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The time the check was last modified (RFC 3339, UTC).",
+			},
+			"issue": schema.SingleNestedAttribute{
+				Computed:    true,
+				Description: "The error or warning the service reports for the check configuration; null when it reports none.",
+				Attributes: map[string]schema.Attribute{
+					"type":             schema.StringAttribute{Computed: true, Description: "The severity, `error` or `warning`."},
+					"message":          schema.StringAttribute{Computed: true, Description: "A description of the issue."},
+					"detailed_message": schema.StringAttribute{Computed: true, Description: "A more detailed description of the issue."},
+				},
 			},
 		},
 	}
@@ -85,7 +133,15 @@ type exclusiveLockModel struct {
 	TargetResourceID   types.String `tfsdk:"target_resource_id"`
 	TargetResourceType types.String `tfsdk:"target_resource_type"`
 	Timeout            types.Int64  `tfsdk:"timeout"`
+	LockBehavior       types.String `tfsdk:"lock_behavior"`
 	Version            types.Int64  `tfsdk:"version"`
+	TargetResourceName types.String `tfsdk:"target_resource_name"`
+	CheckTypeName      types.String `tfsdk:"check_type_name"`
+	CreatedBy          types.String `tfsdk:"created_by"`
+	CreatedOn          types.String `tfsdk:"created_on"`
+	ModifiedBy         types.String `tfsdk:"modified_by"`
+	ModifiedOn         types.String `tfsdk:"modified_on"`
+	Issue              types.Object `tfsdk:"issue"`
 }
 
 func (r *ExclusiveLockResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -102,9 +158,10 @@ func (r *ExclusiveLockResource) Create(ctx context.Context, req resource.CreateR
 		resp.Diagnostics.AddError("Error creating exclusive lock check", err.Error())
 		return
 	}
-	model.ID = types.StringValue(strconv.Itoa(*created.Id))
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
+	// The service can still serve the previous revision for a moment after a write, so the
+	// state is the plan completed with what the write itself returned, never a fresh read.
+	if err := exclusiveLockApplyWriteResponse(&model, created); err != nil {
+		resp.Diagnostics.AddError("Error creating exclusive lock check", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
@@ -141,15 +198,16 @@ func (r *ExclusiveLockResource) Update(ctx context.Context, req resource.UpdateR
 	plan.ID = state.ID
 	plan.Version = state.Version
 	check := expandExclusiveLockFW(&plan)
-	_, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
+	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
 		Project: converter.String(plan.ProjectID.ValueString()), Configuration: check, Id: check.Id,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating exclusive lock check", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
+	// As in Create: build the state from the write's own response, not from a read.
+	if err := exclusiveLockApplyWriteResponse(&plan, updated); err != nil {
+		resp.Diagnostics.AddError("Error updating exclusive lock check", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -170,7 +228,10 @@ func (r *ExclusiveLockResource) Delete(ctx context.Context, req resource.DeleteR
 	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(r.client.Ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 	}); err != nil {
-		resp.Diagnostics.AddError("Error deleting exclusive lock check", err.Error())
+		// A 404 means the check is already gone, which is what Delete is asked for.
+		if !utils.ResponseWasNotFound(err) {
+			resp.Diagnostics.AddError("Error deleting exclusive lock check", err.Error())
+		}
 	}
 }
 
@@ -198,7 +259,9 @@ func (r *ExclusiveLockResource) readIntoModel(_ context.Context, model *exclusiv
 		diags.AddError("Error reading exclusive lock check", err.Error())
 		return diags
 	}
-	flattenExclusiveLockFW(model, check)
+	if err := flattenExclusiveLockFW(model, check); err != nil {
+		diags.AddError("Error reading exclusive lock check", err.Error())
+	}
 	return diags
 }
 
@@ -210,9 +273,12 @@ func expandExclusiveLockFW(model *exclusiveLockModel) *pipelineschecksextras.Che
 	version := int(model.Version.ValueInt64())
 	timeout := int(model.Timeout.ValueInt64())
 	if timeout == 0 {
-		timeout = 43200
+		timeout = exclusiveLockDefaultTimeoutMinutes
 	}
 	settings := map[string]interface{}{}
+	if !model.LockBehavior.IsNull() && !model.LockBehavior.IsUnknown() && model.LockBehavior.ValueString() != "" {
+		settings[exclusiveLockSettingLockBehavior] = model.LockBehavior.ValueString()
+	}
 	check := &pipelineschecksextras.CheckConfiguration{
 		Type:     approvalAndCheckType.ExclusiveLock,
 		Settings: settings,
@@ -228,7 +294,10 @@ func expandExclusiveLockFW(model *exclusiveLockModel) *pipelineschecksextras.Che
 	return check
 }
 
-func flattenExclusiveLockFW(model *exclusiveLockModel, check *pipelineschecksextras.CheckConfiguration) {
+func flattenExclusiveLockFW(model *exclusiveLockModel, check *pipelineschecksextras.CheckConfiguration) error {
+	if check.Id == nil {
+		return fmt.Errorf("the service returned a check configuration without an id")
+	}
 	model.ID = types.StringValue(strconv.Itoa(*check.Id))
 	if check.Resource != nil {
 		if check.Resource.Id != nil {
@@ -241,11 +310,14 @@ func flattenExclusiveLockFW(model *exclusiveLockModel, check *pipelineschecksext
 	if check.Timeout != nil {
 		model.Timeout = types.Int64Value(int64(*check.Timeout))
 	} else {
-		model.Timeout = types.Int64Value(43200)
+		model.Timeout = types.Int64Value(exclusiveLockDefaultTimeoutMinutes)
 	}
 	if check.Version != nil {
 		model.Version = types.Int64Value(int64(*check.Version))
 	}
+	model.LockBehavior = types.StringValue(exclusiveLockBehaviorOrDefault(check))
+	exclusiveLockApplyEnvelope(model, exclusiveLockEnvelopeFromCheck(check))
+	return nil
 }
 
 func readCheckFromAPI(c *client.AggregatedClient, projectID string, checkID int) (*pipelineschecksextras.CheckConfiguration, bool, error) {

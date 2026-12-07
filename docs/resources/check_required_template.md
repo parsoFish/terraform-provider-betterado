@@ -28,7 +28,7 @@ resource "betterado_check_required_template" "example" {
   target_resource_type = "environment"
 
   required_template {
-    repository_type = "azureRepos"
+    repository_type = "azuregit"
     repository_name = "ExampleProject/ExampleRepo"
     repository_ref  = "refs/heads/main"
     template_path   = "pipelines/templates/deploy.yml"
@@ -48,10 +48,18 @@ resource "betterado_check_required_template" "example" {
 ### Optional
 
 - `required_template` (Block List) (see [below for nested schema](#nestedblock--required_template))
+- `timeout` (Number) How long, in minutes, the check waits before it times out. The service chooses the value when it is not set.
 
 ### Read-Only
 
+- `check_type_name` (String) The name of the check type, assigned by the service.
+- `created_by` (String) The display name of the identity that configured the check.
+- `created_on` (String) The time the check was configured (RFC 3339, UTC).
 - `id` (String) The ID of this resource.
+- `issue` (Attributes) The error or warning the service reports for the check configuration; null when it reports none. (see [below for nested schema](#nestedatt--issue))
+- `modified_by` (String) The display name of the identity that last modified the check.
+- `modified_on` (String) The time the check was last modified (RFC 3339, UTC).
+- `target_resource_name` (String) The display name the service gives the target resource.
 - `version` (Number)
 
 <a id="nestedblock--required_template"></a>
@@ -66,3 +74,22 @@ Required:
 Optional:
 
 - `repository_type` (String)
+
+
+<a id="nestedatt--issue"></a>
+### Nested Schema for `issue`
+
+Read-Only:
+
+- `detailed_message` (String) A more detailed description of the issue.
+- `message` (String) A description of the issue.
+- `type` (String) The severity, `error` or `warning`.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# <project_id>/<check_id>
+terraform import betterado_check_required_template.example 00000000-0000-0000-0000-000000000000/42
+```
