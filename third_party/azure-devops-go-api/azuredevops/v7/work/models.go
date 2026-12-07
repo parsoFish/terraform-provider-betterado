@@ -636,7 +636,8 @@ type Rule struct {
 	Filter    *string         `json:"filter,omitempty"`
 	IsEnabled *string         `json:"isEnabled,omitempty"`
 	Name      *string         `json:"name,omitempty"`
-	Settings  *attribute      `json:"settings,omitempty"`
+	// Style properties the rule applies, such as background-color and title-color.
+	Settings *map[string]string `json:"settings,omitempty"`
 }
 
 // Represents the taskbord column
