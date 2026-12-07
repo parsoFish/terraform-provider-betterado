@@ -61,12 +61,14 @@ func TestAccIdentityGroupDataSource_Framework_Read(t *testing.T) {
 }
 
 // TestAccIdentityGroupsDataSource_Framework_Read verifies that data.betterado_identity_groups
-// populates the groups set (each entry has id, name, descriptor, subject_descriptor)
-// when given a project_id, using the muxed (framework) provider.
+// populates the groups set (id, name, descriptor, subject_descriptor and the identity
+// fields) when given a project_id, with an id derived from project_id, using the muxed
+// (framework) provider.
 //
 // Uses the persistent shared project (betterado-standing-demo).
 func TestAccIdentityGroupsDataSource_Framework_Read(t *testing.T) {
 	tfNode := "data.betterado_identity_groups.test"
+	var firstID string
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -77,7 +79,15 @@ func TestAccIdentityGroupsDataSource_Framework_Read(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "groups.#"),
+					checkIdentityGroupsDerivedID(tfNode, &firstID),
+					identityGroupsCheckGroup(tfNode, identityGroupsBuiltInGroup("Build Administrators"), identityGroupsBuiltInChecks),
+					captureIdentityGroupsEvidence(tfNode),
 				),
+			},
+			// Refresh: the id is derived from project_id, so a second read gives the same one.
+			{
+				Config: hclIdentityGroupsFrameworkRead(),
+				Check:  checkIdentityGroupsDerivedID(tfNode, &firstID),
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
@@ -120,6 +130,73 @@ func TestAccIdentityUserDataSource_Framework_Read(t *testing.T) {
 			},
 		},
 	})
+}
+
+// checkIdentityGroupsDerivedID asserts the data source id is derived from project_id and
+// is the same on every read (first holds the id seen by the previous step).
+func checkIdentityGroupsDerivedID(tfNode string, first *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s not found in state", tfNode)
+		}
+		want := "identity-groups-" + rs.Primary.Attributes["project_id"]
+		if got := rs.Primary.ID; got != want {
+			return fmt.Errorf("id = %q, want %q", got, want)
+		}
+		if *first != "" && *first != rs.Primary.ID {
+			return fmt.Errorf("id changed between reads: %q then %q", *first, rs.Primary.ID)
+		}
+		*first = rs.Primary.ID
+		return nil
+	}
+}
+
+// identityGroupsBuiltInChecks asserts the identity fields of the built-in Build Administrators group.
+func identityGroupsBuiltInChecks(attrs map[string]string, prefix string) error {
+	for key, want := range map[string]string{
+		"is_container":               "true",
+		"is_active":                  "true",
+		"meta_type_id":               "255",
+		"properties.SchemaClassName": "Group",
+		"properties.ScopeName":       SharedFixtureProjectName,
+		"master_id":                  attrs[prefix+"id"],
+	} {
+		if err := identityGroupsAttrEquals(attrs, prefix, key, want); err != nil {
+			return err
+		}
+	}
+	for _, key := range []string{"id", "descriptor", "subject_descriptor", "resource_version"} {
+		if attrs[prefix+key] == "" {
+			return fmt.Errorf("%s%s is not set", prefix, key)
+		}
+	}
+	return nil
+}
+
+// captureIdentityGroupsEvidence records the identities GET the data source reads, for the
+// first group of the data source. Best-effort: a failure never fails the test.
+func captureIdentityGroupsEvidence(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return nil
+		}
+		identityID := rs.Primary.Attributes["groups.0.id"]
+		clients, err := identityGetDirectClient()
+		if identityID == "" || err != nil {
+			return nil //nolint:nilerr // best-effort evidence capture
+		}
+		identityObj, err := clients.IdentityClient.ReadIdentity(clients.Ctx, identity.ReadIdentityArgs{
+			IdentityId: converter.String(identityID),
+		})
+		if err != nil || identityObj == nil {
+			return nil //nolint:nilerr // best-effort evidence capture
+		}
+		url := fmt.Sprintf("%s/_apis/identities?identityIds=%s&api-version=7.1", os.Getenv("AZDO_ORG_SERVICE_URL"), identityID)
+		_ = testutils.CaptureLiveEvidence("acceptance-data-identity-groups", url, identityObj)
+		return nil
+	}
 }
 
 // captureIdentityGroupEvidence performs a live ADO API GET of the identity group and

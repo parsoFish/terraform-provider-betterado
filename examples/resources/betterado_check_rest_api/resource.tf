@@ -17,6 +17,6 @@ resource "betterado_check_rest_api" "example" {
   method                          = "POST"
   url_suffix                      = "/api/gate"
   success_criteria                = "eq(root['status'], 'approved')"
-  completion_event                = "Callback"
+  completion_event                = "ApiResponse"
   timeout                         = 43200
 }

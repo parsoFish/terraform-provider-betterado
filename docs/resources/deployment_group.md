@@ -37,3 +37,21 @@ resource "betterado_deployment_group" "example" {
 
 - `id` (String) The ID of this resource.
 - `machine_count` (Number) The number of deployment targets in the deployment group.
+- `machine_tags` (Set of String) The unique tags across all deployment targets in the deployment group. Tags are set on the targets, not on the group.
+- `pool_is_hosted` (Boolean) Whether the deployment pool is managed by the service.
+- `pool_is_legacy` (Boolean) Whether the deployment pool is a legacy pool.
+- `pool_name` (String) The name of the deployment pool.
+- `pool_options` (String) Additional settings of the deployment pool.
+- `pool_scope` (String) The scope (project collection or project id) the deployment pool belongs to.
+- `pool_size` (Number) The current number of agents in the deployment pool.
+- `pool_type` (String) The type of the deployment pool (deployment).
+- `project_name` (String) The name of the project the deployment group belongs to.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID>/<deployment group ID>".
+terraform import betterado_deployment_group.example 00000000-0000-0000-0000-000000000000/42
+```

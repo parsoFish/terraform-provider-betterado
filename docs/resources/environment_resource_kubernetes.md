@@ -42,4 +42,18 @@ resource "betterado_environment_resource_kubernetes" "example" {
 
 ### Read-Only
 
+- `created_by` (String) The display name of the identity that created the Kubernetes resource.
+- `created_on` (String) The creation time of the Kubernetes resource (RFC 3339, UTC).
 - `id` (String) The ID of this resource.
+- `last_modified_by` (String) The display name of the identity that last modified the Kubernetes resource.
+- `last_modified_on` (String) The last modification time of the Kubernetes resource (RFC 3339, UTC).
+- `type` (String) The environment resource type returned by the service (kubernetes).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# <project_id>/<environment_id>/<resource_id>
+terraform import betterado_environment_resource_kubernetes.example 00000000-0000-0000-0000-000000000000/1/7
+```

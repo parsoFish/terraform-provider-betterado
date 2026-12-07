@@ -23,9 +23,42 @@ data "betterado_git_repository" "example" {
   name       = "MyRepo"
 }
 
+resource "betterado_build_definition" "upstream" {
+  project_id = data.betterado_project.example.id
+  name       = "Upstream Pipeline"
+
+  repository {
+    repo_type   = "TfsGit"
+    repo_id     = data.betterado_git_repository.example.id
+    branch_name = data.betterado_git_repository.example.default_branch
+    yml_path    = "upstream.yml"
+  }
+}
+
+resource "betterado_variable_group" "example" {
+  project_id   = data.betterado_project.example.id
+  name         = "My Pipeline Variables"
+  allow_access = true
+
+  variable = [{
+    name  = "environment"
+    value = "production"
+  }]
+}
+
 resource "betterado_build_definition" "example" {
   project_id = data.betterado_project.example.id
   name       = "My Pipeline"
+
+  description                   = "Builds and tests MyRepo."
+  build_number_format           = "$(Date:yyyyMMdd)$(Rev:.r)"
+  badge_enabled                 = true
+  job_timeout_in_minutes        = 45
+  job_cancel_timeout_in_minutes = 10
+  comment                       = "Managed by Terraform"
+  demands                       = ["npm"]
+  tags                          = ["nightly", "release"]
+  variable_groups               = [betterado_variable_group.example.id]
 
   repository {
     repo_type   = "TfsGit"
@@ -38,6 +71,42 @@ resource "betterado_build_definition" "example" {
     name  = "MY_VAR"
     value = "hello"
   }
+
+  variable {
+    name         = "MY_SECRET"
+    is_secret    = true
+    secret_value = "change-me"
+  }
+
+  ci_trigger {
+    override {
+      batch = true
+      branch_filter {
+        include = ["refs/heads/main"]
+        exclude = ["refs/heads/experimental"]
+      }
+    }
+  }
+
+  # Queue this pipeline when the upstream pipeline completes.
+  build_completion_trigger {
+    definition_id             = betterado_build_definition.upstream.id
+    requires_successful_build = true
+    branch_filter {
+      include = ["refs/heads/main"]
+    }
+  }
+
+  # Build every weekday at 02:30 in the given time zone.
+  schedules {
+    days_to_build = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+    start_hours   = 2
+    start_minutes = 30
+    time_zone_id  = "GMT Standard Time"
+    branch_filter {
+      include = ["refs/heads/main"]
+    }
+  }
 }
 ```
 
@@ -48,62 +117,474 @@ resource "betterado_build_definition" "example" {
 
 - `name` (String) The name of the build definition.
 - `project_id` (String) The ID of the project the build definition belongs to.
-- `repository` (Attributes List) The repository block describing the source repository for the pipeline. (see [below for nested schema](#nestedatt--repository))
 
 ### Optional
 
 - `agent_pool_name` (String) The name of the agent pool to use for builds.
-- `agent_specification` (String) The agent specification (image) to use for the build.
-- `ci_trigger` (Attributes List) A block for configuring the continuous integration trigger. (see [below for nested schema](#nestedatt--ci_trigger))
+- `agent_specification` (String) The agent specification (image identifier) sent as `process.target.agentSpecification`. Azure DevOps Services ignores it for YAML pipelines (the image comes from the pipeline YAML) and honours it only for classic designer pipelines, so the configured value is kept in state.
+- `badge_enabled` (Boolean) Whether the status badge is enabled for the build definition. Defaults to `false`.
+- `build_completion_trigger` (Block List) A build completion (pipeline chaining) trigger: queue this definition when another pipeline completes. (see [below for nested schema](#nestedblock--build_completion_trigger))
+- `build_number_format` (String) The build number (run name) format, for example `$(Date:yyyyMMdd)$(Rev:.r)`.
+- `ci_trigger` (Block List) A block for configuring the continuous integration trigger. (see [below for nested schema](#nestedblock--ci_trigger))
+- `comment` (String) The revision comment saved with the definition on every create and update.
+- `demands` (List of String) Definition-level agent demands, each in the pipeline-YAML demand syntax (for example `npm` or `Agent.Version -gtVersion 2.0.0`).
+- `description` (String) A free-text description of the build definition.
+- `drop_location` (String) The drop location of the definition. Azure DevOps Services does not echo this value for YAML pipelines, so the configured value is kept in state.
+- `gated_check_in_trigger` (Block List) A gated check-in trigger (TFVC repositories only). (see [below for nested schema](#nestedblock--gated_check_in_trigger))
 - `job_authorization_scope` (String) The authorization scope for the job. Valid values: `projectCollection`, `project`.
+- `job_cancel_timeout_in_minutes` (Number) The job cancel timeout in minutes for builds cancelled by a user.
+- `job_timeout_in_minutes` (Number) The job execution timeout in minutes for builds queued against the definition.
+- `jobs` (Block List) The jobs (phases) of a classic designer pipeline. Setting this block makes the definition a classic designer pipeline instead of a YAML pipeline, so `repository.yml_path` must be left empty. Azure DevOps rejects classic pipelines in organisations that disable their creation. (see [below for nested schema](#nestedblock--jobs))
+- `option` (Block List) A classic build option applied to the definition, for example `Automatically link new work in this build` (`5d58cc01-7c75-450c-be18-a388ddb129ec`) or `Create work item on failure` (`a9db38f9-9fdc-478c-b0f9-464221e58316`). The options an organisation offers are listed by `GET {project}/_apis/build/options`. (see [below for nested schema](#nestedblock--option))
 - `path` (String) The folder path of the build definition (e.g. "\\MyFolder"). Defaults to "\".
-- `pull_request_trigger` (Attributes List) A block for configuring the pull request trigger. (see [below for nested schema](#nestedatt--pull_request_trigger))
+- `process_parameters` (Block List) The parameter schema of the definition: the inputs a run is queued with, and the sources and data-source bindings that populate them. (see [below for nested schema](#nestedblock--process_parameters))
+- `process_type` (Number) The process type of the definition: `1` for a classic designer pipeline (needs `jobs`) or `2` for a YAML pipeline (no `jobs`). Derived from `jobs` when unset. Docker (3) and just-in-time (4) processes cannot be authored here.
+- `properties` (Map of String) The definition's property bag: free-form string keys and values stored with the definition.
+- `pull_request_trigger` (Block List) A block for configuring the pull request trigger. (see [below for nested schema](#nestedblock--pull_request_trigger))
 - `queue_status` (String) The queue status of the build definition. Valid values: `enabled`, `paused`, `disabled`.
-- `skip_first_run` (Boolean) If true, the first run of the pipeline is skipped after creation.
-- `variable` (Attributes Set) A set of variable blocks to set on the build definition. (see [below for nested schema](#nestedatt--variable))
+- `repository` (Block List) The repository block describing the source repository for the pipeline. (see [below for nested schema](#nestedblock--repository))
+- `retention_rule` (Block List) A retention rule of a classic designer pipeline (`jobs`). Azure DevOps ignores retention rules on YAML pipelines, whose retention is set in the project's pipeline settings, so the block requires `jobs`. Attributes you leave out take the service's default. (see [below for nested schema](#nestedblock--retention_rule))
+- `schedules` (Block List) A scheduled build trigger: queue the definition at a fixed time on the chosen days. One block per schedule. (see [below for nested schema](#nestedblock--schedules))
+- `skip_first_run` (Boolean) If true (default), the first run of the pipeline is skipped after creation. Set to false to trigger an immediate pipeline run on Create.
+- `tags` (Set of String) The tags of the build definition. Removing the attribute removes every tag.
+- `variable` (Block Set) A set of variable blocks to set on the build definition. (see [below for nested schema](#nestedblock--variable))
+- `variable_groups` (Set of Number) The IDs of the variable groups linked to the definition, for example `betterado_variable_group.example.id`. Removing the attribute unlinks every group.
 
 ### Read-Only
 
+- `agent_pool_id` (Number) The ID of the agent pool the definition resolved to.
+- `agent_pool_is_hosted` (Boolean) Whether the agent pool the definition resolved to is Microsoft-hosted.
+- `authored_by` (Attributes) The identity that authored the current revision of the definition. (see [below for nested schema](#nestedatt--authored_by))
+- `created_date` (String) The creation timestamp (RFC 3339) of the current revision of the definition.
+- `draft_of` (Attributes) The definition this definition is a draft of, if it is a draft. (see [below for nested schema](#nestedatt--draft_of))
+- `drafts` (Attributes List) The drafts of this definition, if it is not itself a draft. (see [below for nested schema](#nestedatt--drafts))
 - `id` (String) The ID of the build definition.
+- `latest_build` (Attributes) The most recent build of the definition (any state), null until the definition has been run. Refreshed on every read; it is not a setting. (see [below for nested schema](#nestedatt--latest_build))
+- `latest_completed_build` (Attributes) The most recent completed build of the definition, null until a build of the definition has completed. Refreshed on every read; it is not a setting. (see [below for nested schema](#nestedatt--latest_completed_build))
+- `process_resources` (Attributes) The resources the service found the YAML pipeline referencing. All lists are empty when the service reports none, and for classic pipelines. (see [below for nested schema](#nestedatt--process_resources))
+- `quality` (String) The quality of the definition: `definition` for a normal definition or `draft` for a draft.
+- `queue_id` (Number) The ID of the agent queue the definition resolved to (not the agent pool ID, see `agent_pool_id`).
 - `revision` (Number) The revision number of the build definition.
+- `type` (String) The type of the definition: `build` or `xaml`.
+- `uri` (String) The URI of the definition (`vstfs:///Build/Definition/<id>`), as used by security tokens and other APIs.
+- `web_url` (String) The portal URL of the definition.
+- `yaml_errors` (List of String) The validation errors the service found in the pipeline YAML. Empty when the YAML is valid.
 
-<a id="nestedatt--repository"></a>
+<a id="nestedblock--build_completion_trigger"></a>
+### Nested Schema for `build_completion_trigger`
+
+Required:
+
+- `definition_id` (Number) The ID of the build definition whose completion triggers this one.
+
+Optional:
+
+- `branch_filter` (Block List) Branch filter block selecting the triggering pipeline's branches. (see [below for nested schema](#nestedblock--build_completion_trigger--branch_filter))
+- `requires_successful_build` (Boolean) Whether the triggering build must have succeeded. Defaults to `true`.
+
+<a id="nestedblock--build_completion_trigger--branch_filter"></a>
+### Nested Schema for `build_completion_trigger.branch_filter`
+
+Optional:
+
+- `exclude` (List of String) List of branch/path patterns to exclude.
+- `include` (List of String) List of branch/path patterns to include.
+
+
+
+<a id="nestedblock--ci_trigger"></a>
+### Nested Schema for `ci_trigger`
+
+Optional:
+
+- `override` (Block List) Override block for CI trigger settings (conflicts with use_yaml). (see [below for nested schema](#nestedblock--ci_trigger--override))
+- `use_yaml` (Boolean) Whether to use the YAML-defined trigger. Conflicts with override.
+
+<a id="nestedblock--ci_trigger--override"></a>
+### Nested Schema for `ci_trigger.override`
+
+Optional:
+
+- `batch` (Boolean) Whether to batch changes while a build is in progress.
+- `branch_filter` (Block List) Branch filter block. (see [below for nested schema](#nestedblock--ci_trigger--override--branch_filter))
+- `max_concurrent_builds_per_branch` (Number) The maximum number of concurrent builds per branch.
+- `path_filter` (Block List) Path filter block. (see [below for nested schema](#nestedblock--ci_trigger--override--path_filter))
+- `polling_interval` (Number) The polling interval in seconds.
+
+Read-Only:
+
+- `polling_job_id` (String) The polling job ID (computed).
+
+<a id="nestedblock--ci_trigger--override--branch_filter"></a>
+### Nested Schema for `ci_trigger.override.branch_filter`
+
+Optional:
+
+- `exclude` (List of String) List of branch/path patterns to exclude.
+- `include` (List of String) List of branch/path patterns to include.
+
+
+<a id="nestedblock--ci_trigger--override--path_filter"></a>
+### Nested Schema for `ci_trigger.override.path_filter`
+
+Optional:
+
+- `exclude` (List of String) List of branch/path patterns to exclude.
+- `include` (List of String) List of branch/path patterns to include.
+
+
+
+
+<a id="nestedblock--gated_check_in_trigger"></a>
+### Nested Schema for `gated_check_in_trigger`
+
+Optional:
+
+- `path_filter` (Block List) Path filter block. (see [below for nested schema](#nestedblock--gated_check_in_trigger--path_filter))
+- `run_continuous_integration` (Boolean) Whether CI triggers run after the gated check-in succeeds. Defaults to `false`.
+- `use_workspace_mappings` (Boolean) Whether workspace mappings are considered when deciding whether to build. Defaults to `false`.
+
+<a id="nestedblock--gated_check_in_trigger--path_filter"></a>
+### Nested Schema for `gated_check_in_trigger.path_filter`
+
+Optional:
+
+- `exclude` (List of String) List of branch/path patterns to exclude.
+- `include` (List of String) List of branch/path patterns to include.
+
+
+
+<a id="nestedblock--jobs"></a>
+### Nested Schema for `jobs`
+
+Required:
+
+- `name` (String) The name of the job.
+- `ref_name` (String) The unique reference name of the job, used by `dependencies.scope` of other jobs.
+
+Optional:
+
+- `condition` (String) The condition that must be true for the job to run. The service default is `succeeded()`.
+- `dependencies` (Block List) Jobs this job depends on. (see [below for nested schema](#nestedblock--jobs--dependencies))
+- `job_authorization_scope` (String) The authorization scope of the job. Valid values: `projectCollection`, `project`. The service requires one, so `projectCollection` is sent when unset.
+- `job_cancel_timeout_in_minutes` (Number) The time in minutes the job is given to finish after it is cancelled (0 to 60).
+- `job_timeout_in_minutes` (Number) The job execution timeout in minutes; `0` means no timeout.
+- `steps` (Block List) The task steps of the job, in order. (see [below for nested schema](#nestedblock--jobs--steps))
+- `target` (Block List) Where the job runs. (see [below for nested schema](#nestedblock--jobs--target))
+- `variables` (Attributes Map) Variables scoped to the job, keyed by variable name. (see [below for nested schema](#nestedatt--jobs--variables))
+
+<a id="nestedblock--jobs--dependencies"></a>
+### Nested Schema for `jobs.dependencies`
+
+Required:
+
+- `scope` (String) The `ref_name` of the job this job depends on.
+
+Optional:
+
+- `event` (String) The event of the referenced job the dependency waits for. Defaults to `Completed`.
+
+
+<a id="nestedblock--jobs--steps"></a>
+### Nested Schema for `jobs.steps`
+
+Required:
+
+- `display_name` (String) The display name of the step.
+- `task_id` (String) The ID (GUID) of the task the step runs.
+- `task_version_spec` (String) The version of the task, for example `2.*`.
+
+Optional:
+
+- `always_run` (Boolean) Whether the step runs even when a previous step failed. Defaults to `false`.
+- `condition` (String) The condition that must be true for the step to run. The service default is `succeeded()`.
+- `continue_on_error` (Boolean) Whether the job continues when the step fails. Defaults to `false`.
+- `enabled` (Boolean) Whether the step is enabled. Defaults to `true`.
+- `environment` (Map of String) Environment variables of the step.
+- `inputs` (Map of String) The inputs of the task.
+- `ref_name` (String) The reference name of the step, used to refer to its outputs.
+- `retry_count_on_task_failure` (Number) How many times the step is retried when it fails.
+- `task_definition_type` (String) The kind of task: `task` or `metaTask` (a task group). Defaults to `task`.
+- `timeout_in_minutes` (Number) The time in minutes the step may run; `0` means no timeout.
+
+
+<a id="nestedblock--jobs--target"></a>
+### Nested Schema for `jobs.target`
+
+Required:
+
+- `type` (String) The kind of job: `AgentJob` (runs on an agent) or `AgentlessJob` (runs on the server).
+
+Optional:
+
+- `agent_specification` (String) The agent specification (image identifier, for example `ubuntu-latest`) of an `AgentJob`.
+- `allow_scripts_auth_access_option` (Boolean) Whether scripts and other processes of an `AgentJob` can access the OAuth token. Defaults to `false`.
+- `demands` (List of String) Demands of an `AgentJob`, each in the pipeline-YAML demand syntax.
+- `execution_options` (Block List) How the job fans out. Omit it for a plain job (`None`). (see [below for nested schema](#nestedblock--jobs--target--execution_options))
+- `queue` (Block List) The agent queue of the job, when it differs from the definition's queue. (see [below for nested schema](#nestedblock--jobs--target--queue))
+- `server_execution_options_type` (String) The execution options type of an `AgentlessJob`: `None` or `Multi-Configuration`. `Multi-Configuration` also needs an `execution_options` block of the same type for its multipliers.
+
+<a id="nestedblock--jobs--target--execution_options"></a>
+### Nested Schema for `jobs.target.execution_options`
+
+Required:
+
+- `type` (String) `None`, `Multi-Configuration` or `Multi-Agent` (`Multi-Agent` only for an `AgentJob`).
+
+Optional:
+
+- `continue_on_error` (Boolean) Whether the remaining executions continue when one fails.
+- `max_concurrency` (Number) The maximum number of parallel executions. Required for an `AgentJob` with `Multi-Configuration` or `Multi-Agent`.
+- `multipliers` (String) Comma-separated variables whose values multiply the job (`Multi-Configuration` only).
+
+
+<a id="nestedblock--jobs--target--queue"></a>
+### Nested Schema for `jobs.target.queue`
+
+Optional:
+
+- `id` (Number) The ID of the agent queue.
+- `name` (String) The name of the agent queue.
+
+Read-Only:
+
+- `pool_id` (Number) The ID of the agent pool the queue serves.
+
+
+
+<a id="nestedatt--jobs--variables"></a>
+### Nested Schema for `jobs.variables`
+
+Optional:
+
+- `allow_override` (Boolean) Whether the variable can be overridden at queue time. Defaults to `true`.
+- `is_secret` (Boolean) Whether the variable is secret. Defaults to `false`.
+- `secret_value` (String, Sensitive) The secret value of the variable (when `is_secret` is true).
+- `value` (String) The value of the variable. Defaults to an empty string.
+
+
+
+<a id="nestedblock--option"></a>
+### Nested Schema for `option`
+
+Required:
+
+- `definition_id` (String) The ID of the build option, as listed by the service.
+
+Optional:
+
+- `enabled` (Boolean) Whether the option is enabled. Defaults to `true`.
+- `inputs` (Map of String) The option's inputs, keyed by input name. The service fills in the inputs you leave out; once you set any, only the keys you set are tracked.
+
+
+<a id="nestedblock--process_parameters"></a>
+### Nested Schema for `process_parameters`
+
+Optional:
+
+- `data_source_bindings` (Block List) A binding of a data source to an input. (see [below for nested schema](#nestedblock--process_parameters--data_source_bindings))
+- `inputs` (Block List) An input of the definition. (see [below for nested schema](#nestedblock--process_parameters--inputs))
+- `source_definitions` (Block List) A source that populates an input from a service endpoint. (see [below for nested schema](#nestedblock--process_parameters--source_definitions))
+
+<a id="nestedblock--process_parameters--data_source_bindings"></a>
+### Nested Schema for `process_parameters.data_source_bindings`
+
+Optional:
+
+- `callback_context_template` (String) The pagination format of the data source.
+- `callback_required_template` (String) Whether subsequent calls are needed.
+- `data_source_name` (String) The name of the data source.
+- `endpoint_id` (String) The ID of the service endpoint.
+- `endpoint_url` (String) The URL of the service endpoint.
+- `headers` (Block List) An authorization header of the request. (see [below for nested schema](#nestedblock--process_parameters--data_source_bindings--headers))
+- `initial_context_template` (String) The initial value of the query parameters.
+- `parameters` (Map of String) The parameters of the data source.
+- `request_content` (String) The HTTP request body.
+- `request_verb` (String) The HTTP verb of the request.
+- `result_selector` (String) The result selector.
+- `result_template` (String) The result template.
+- `target` (String) The input the data source populates.
+
+<a id="nestedblock--process_parameters--data_source_bindings--headers"></a>
+### Nested Schema for `process_parameters.data_source_bindings.headers`
+
+Required:
+
+- `name` (String) The header name.
+
+Optional:
+
+- `value` (String, Sensitive) The header value.
+
+
+
+<a id="nestedblock--process_parameters--inputs"></a>
+### Nested Schema for `process_parameters.inputs`
+
+Required:
+
+- `name` (String) The name of the input.
+
+Optional:
+
+- `aliases` (List of String) Alternative names of the input.
+- `default_value` (String) The default value of the input.
+- `group_name` (String) The group the input is shown under.
+- `help_markdown` (String) The help text of the input, as markdown.
+- `label` (String) The label shown for the input.
+- `options` (Map of String) The choices of a `pickList` or `radio` input: value to display text.
+- `properties` (Map of String) Further properties of the input.
+- `required` (Boolean) Whether the input is required.
+- `type` (String) The input type, for example `string`, `boolean`, `pickList` or `radio`. The service defaults to `string`.
+- `validation` (Block List) The validation of the input. (see [below for nested schema](#nestedblock--process_parameters--inputs--validation))
+- `visible_rule` (String) The rule deciding when the input is visible, for example `other = value`.
+
+<a id="nestedblock--process_parameters--inputs--validation"></a>
+### Nested Schema for `process_parameters.inputs.validation`
+
+Optional:
+
+- `expression` (String) The conditional expression the value must satisfy.
+- `message` (String) The message explaining how to correct a failed validation.
+
+
+
+<a id="nestedblock--process_parameters--source_definitions"></a>
+### Nested Schema for `process_parameters.source_definitions`
+
+Optional:
+
+- `auth_key` (String) The authorization key.
+- `endpoint` (String) The endpoint to query.
+- `key_selector` (String) The selector of the key in the result.
+- `selector` (String) The selector of the result.
+- `target` (String) The input the source populates.
+
+
+
+<a id="nestedblock--pull_request_trigger"></a>
+### Nested Schema for `pull_request_trigger`
+
+Optional:
+
+- `comment_required` (String) Whether a comment is required to trigger the PR build. Valid values: ``, `All`, `NonTeamMembers`, `NonTeamMembersAndNonContributors`.
+- `forks` (Block List) Forks settings for the pull request trigger. (see [below for nested schema](#nestedblock--pull_request_trigger--forks))
+- `initial_branch` (String) The initial branch to use for PR triggers when use_yaml is true.
+- `override` (Block List) Override block for PR trigger settings (conflicts with use_yaml). (see [below for nested schema](#nestedblock--pull_request_trigger--override))
+- `use_yaml` (Boolean) Whether to use the YAML-defined PR trigger. Conflicts with override.
+
+<a id="nestedblock--pull_request_trigger--forks"></a>
+### Nested Schema for `pull_request_trigger.forks`
+
+Required:
+
+- `enabled` (Boolean) Whether fork-based pull request builds are enabled.
+- `share_secrets` (Boolean) Whether secrets are shared with fork builds.
+
+Optional:
+
+- `allow_full_access_token` (Boolean) Whether fork builds get a full-access token instead of a scoped-down one. Defaults to `false`.
+
+
+<a id="nestedblock--pull_request_trigger--override"></a>
+### Nested Schema for `pull_request_trigger.override`
+
+Optional:
+
+- `auto_cancel` (Boolean) Whether to auto-cancel pending builds when new commits are pushed.
+- `branch_filter` (Block List) Branch filter block. (see [below for nested schema](#nestedblock--pull_request_trigger--override--branch_filter))
+- `path_filter` (Block List) Path filter block. (see [below for nested schema](#nestedblock--pull_request_trigger--override--path_filter))
+
+<a id="nestedblock--pull_request_trigger--override--branch_filter"></a>
+### Nested Schema for `pull_request_trigger.override.branch_filter`
+
+Optional:
+
+- `exclude` (List of String) List of branch/path patterns to exclude.
+- `include` (List of String) List of branch/path patterns to include.
+
+
+<a id="nestedblock--pull_request_trigger--override--path_filter"></a>
+### Nested Schema for `pull_request_trigger.override.path_filter`
+
+Optional:
+
+- `exclude` (List of String) List of branch/path patterns to exclude.
+- `include` (List of String) List of branch/path patterns to include.
+
+
+
+
+<a id="nestedblock--repository"></a>
 ### Nested Schema for `repository`
 
 Required:
 
 - `repo_id` (String) The ID of the repository.
-- `repo_type` (String) The type of repository (GitHub, TfsGit, Bitbucket, GitHubEnterprise, Git).
+- `repo_type` (String) The type of repository (GitHub, TfsGit, TfsVersionControl, Bitbucket, GitHubEnterprise, Git).
 
 Optional:
 
 - `branch_name` (String) The default branch of the repository.
-- `github_enterprise_url` (String) The URL of the GitHub Enterprise instance.
+- `checkout_submodules` (Boolean) Whether to check out submodules. The service defaults to `false`.
+- `clean` (String) Whether to clean the target folder before getting the code: `true` or `false`. Unset by default.
+- `github_enterprise_url` (String) The URL of the GitHub Enterprise instance. Conflicts with url.
+- `properties` (Map of String) Further repository properties the service stores with the definition, for example `fetchDepth`, `gitLfsSupport`, `labelSources` or `checkoutNestedSubmodules`. `connectedServiceId` and `reportBuildStatus` have their own attributes. Only the keys you set are tracked once you set any.
 - `report_build_status` (Boolean) Whether to report the build status to the repository host.
+- `root_folder` (String) The root folder of the repository (the server path for Team Foundation Version Control).
 - `service_connection_id` (String) The ID of the service connection to use for the repository.
-- `url` (String) The URL of the repository.
+- `url` (String) The URL of the repository. Conflicts with github_enterprise_url.
 - `yml_path` (String) The path of the YAML pipeline file in the repository.
 
+Read-Only:
 
-<a id="nestedatt--ci_trigger"></a>
-### Nested Schema for `ci_trigger`
-
-Optional:
-
-- `use_yaml` (Boolean) Whether to use the YAML-defined trigger.
+- `name` (String) The repository name as reported by the service (for Azure Repos the repository's own name, for GitHub the `owner/repo` full name). It is derived from `repo_id` and cannot be set.
 
 
-<a id="nestedatt--pull_request_trigger"></a>
-### Nested Schema for `pull_request_trigger`
+<a id="nestedblock--retention_rule"></a>
+### Nested Schema for `retention_rule`
 
 Optional:
 
-- `comment_required` (String) Whether a comment is required to trigger the PR build. Valid values: '', 'All', 'NonTeamMembers'.
-- `initial_branch` (String) The initial branch to use for PR triggers.
-- `use_yaml` (Boolean) Whether to use the YAML-defined PR trigger.
+- `artifact_types_to_delete` (List of String) The artifact types to delete, for example `FilePath` and `SymbolStore`.
+- `artifacts` (List of String) The artifacts to delete.
+- `branches` (List of String) The branch filters the rule applies to, each prefixed `+` (include) or `-` (exclude), for example `+refs/heads/main`.
+- `days_to_keep` (Number) The number of days to keep builds.
+- `delete_build_record` (Boolean) Whether the build record itself is deleted, not only its artifacts.
+- `delete_test_results` (Boolean) Whether the test results of the build are deleted.
+- `minimum_to_keep` (Number) The minimum number of builds to keep.
 
 
-<a id="nestedatt--variable"></a>
+<a id="nestedblock--schedules"></a>
+### Nested Schema for `schedules`
+
+Required:
+
+- `days_to_build` (Set of String) The days of the week the schedule runs: any of `Mon`, `Tue`, `Wed`, `Thu`, `Fri`, `Sat`, `Sun`.
+
+Optional:
+
+- `branch_filter` (Block List) The branches the schedule builds, as include and exclude patterns. The service rejects a schedule without one. (see [below for nested schema](#nestedblock--schedules--branch_filter))
+- `schedule_only_with_changes` (Boolean) Whether the schedule only queues a build when the source changed since the last scheduled build. Defaults to `true`.
+- `start_hours` (Number) The hour of the day (0-23, in the schedule's time zone) the build starts. Defaults to `0`.
+- `start_minutes` (Number) The minute of the hour (0-59) the build starts. Defaults to `0`.
+- `time_zone_id` (String) The Windows time zone identifier the start time is read in, for example `UTC` or `Pacific Standard Time`. Defaults to `UTC`.
+
+Read-Only:
+
+- `schedule_job_id` (String) The ID of the service job that queues the scheduled build. Assigned by the service.
+
+<a id="nestedblock--schedules--branch_filter"></a>
+### Nested Schema for `schedules.branch_filter`
+
+Optional:
+
+- `exclude` (List of String) List of branch/path patterns to exclude.
+- `include` (List of String) List of branch/path patterns to include.
+
+
+
+<a id="nestedblock--variable"></a>
 ### Nested Schema for `variable`
 
 Required:
@@ -112,10 +593,116 @@ Required:
 
 Optional:
 
-- `allow_override` (Boolean) Whether the variable can be overridden at queue time.
-- `is_secret` (Boolean) Whether the variable is secret.
+- `allow_override` (Boolean) Whether the variable can be overridden at queue time. Defaults to `true`.
+- `is_secret` (Boolean) Whether the variable is secret. Defaults to `false`.
 - `secret_value` (String, Sensitive) The secret value of the variable (when is_secret is true).
-- `value` (String) The value of the variable.
+- `value` (String) The value of the variable. Defaults to an empty string.
+
+
+<a id="nestedatt--authored_by"></a>
+### Nested Schema for `authored_by`
+
+Read-Only:
+
+- `display_name` (String) The identity display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The identity unique name.
+
+
+<a id="nestedatt--draft_of"></a>
+### Nested Schema for `draft_of`
+
+Read-Only:
+
+- `id` (Number) The referenced definition ID.
+- `name` (String) The referenced definition name.
+
+
+<a id="nestedatt--drafts"></a>
+### Nested Schema for `drafts`
+
+Read-Only:
+
+- `id` (Number) The draft definition ID.
+- `name` (String) The draft definition name.
+
+
+<a id="nestedatt--latest_build"></a>
+### Nested Schema for `latest_build`
+
+Read-Only:
+
+- `build_number` (String) The build number.
+- `finish_time` (String) When the build finished (RFC 3339).
+- `id` (Number) The build ID.
+- `queue_time` (String) When the build was queued (RFC 3339).
+- `result` (String) The build result, for example `succeeded`; null until the build has finished.
+- `source_branch` (String) The branch the build ran against.
+- `source_version` (String) The commit the build ran against.
+- `start_time` (String) When the build started (RFC 3339).
+- `status` (String) The build status, for example `inProgress` or `completed`.
+
+
+<a id="nestedatt--latest_completed_build"></a>
+### Nested Schema for `latest_completed_build`
+
+Read-Only:
+
+- `build_number` (String) The build number.
+- `finish_time` (String) When the build finished (RFC 3339).
+- `id` (Number) The build ID.
+- `queue_time` (String) When the build was queued (RFC 3339).
+- `result` (String) The build result, for example `succeeded`; null until the build has finished.
+- `source_branch` (String) The branch the build ran against.
+- `source_version` (String) The commit the build ran against.
+- `start_time` (String) When the build started (RFC 3339).
+- `status` (String) The build status, for example `inProgress` or `completed`.
+
+
+<a id="nestedatt--process_resources"></a>
+### Nested Schema for `process_resources`
+
+Read-Only:
+
+- `endpoints` (Attributes List) Service connections the pipeline references. (see [below for nested schema](#nestedatt--process_resources--endpoints))
+- `files` (Attributes List) Secure files the pipeline references. (see [below for nested schema](#nestedatt--process_resources--files))
+- `queues` (Attributes List) Agent queues the pipeline references. (see [below for nested schema](#nestedatt--process_resources--queues))
+- `variable_groups` (Attributes List) Variable groups the pipeline references. (see [below for nested schema](#nestedatt--process_resources--variable_groups))
+
+<a id="nestedatt--process_resources--endpoints"></a>
+### Nested Schema for `process_resources.endpoints`
+
+Read-Only:
+
+- `alias` (String) The alias the pipeline uses for the resource.
+- `id` (String) The ID of the referenced resource.
+
+
+<a id="nestedatt--process_resources--files"></a>
+### Nested Schema for `process_resources.files`
+
+Read-Only:
+
+- `alias` (String) The alias the pipeline uses for the resource.
+- `id` (String) The ID of the referenced resource.
+
+
+<a id="nestedatt--process_resources--queues"></a>
+### Nested Schema for `process_resources.queues`
+
+Read-Only:
+
+- `alias` (String) The alias the pipeline uses for the resource.
+- `id` (Number) The ID of the referenced resource.
+
+
+<a id="nestedatt--process_resources--variable_groups"></a>
+### Nested Schema for `process_resources.variable_groups`
+
+Read-Only:
+
+- `alias` (String) The alias the pipeline uses for the resource.
+- `id` (Number) The ID of the referenced resource.
 
 ## Import
 

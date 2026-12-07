@@ -227,10 +227,17 @@ func TestVariableGroupResource_Schema_validators(t *testing.T) {
 	assert.True(t, variableGroupRunStringValidators(name.Validators, "   ").HasError(), "name must not be blank")
 	assert.True(t, variableGroupRunStringValidators(name.Validators, "").HasError(), "name must not be empty")
 
-	variable, ok := sch.Attributes["variable"].(schema.ListNestedAttribute)
-	require.True(t, ok)
+	variable, ok := sch.Blocks["variable"].(schema.ListNestedBlock)
+	require.True(t, ok, "variable is a block")
 	assert.True(t, runListValidators(t, variable.Validators, 0).HasError(), "variable needs at least one element")
 	assert.False(t, runListValidators(t, variable.Validators, 1).HasError())
+	var noBlock diag.Diagnostics
+	for _, v := range variable.Validators {
+		resp := validator.ListResponse{}
+		v.ValidateList(context.Background(), validator.ListRequest{ConfigValue: types.ListNull(types.StringType)}, &resp)
+		noBlock.Append(resp.Diagnostics...)
+	}
+	assert.True(t, noBlock.HasError(), "a group without any variable block is rejected")
 
 	keyVault, ok := sch.Attributes["key_vault"].(schema.ListNestedAttribute)
 	require.True(t, ok)
@@ -258,8 +265,8 @@ func TestVariableGroupResource_Schema_computedAttributes(t *testing.T) {
 		assert.False(t, a.IsRequired(), name)
 	}
 
-	variable, ok := sch.Attributes["variable"].(schema.ListNestedAttribute)
-	require.True(t, ok)
+	variable, ok := sch.Blocks["variable"].(schema.ListNestedBlock)
+	require.True(t, ok, "variable is a block")
 	readOnly, ok := variable.NestedObject.Attributes["is_read_only"].(schema.BoolAttribute)
 	require.True(t, ok, "variable.is_read_only")
 	assert.True(t, readOnly.Optional && readOnly.Computed)

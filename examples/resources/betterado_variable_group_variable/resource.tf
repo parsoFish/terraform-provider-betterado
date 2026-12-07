@@ -6,6 +6,15 @@ resource "betterado_variable_group_variable" "example" {
   value             = "hello"
 }
 
+# A variable that pipelines cannot change at runtime.
+resource "betterado_variable_group_variable" "read_only_example" {
+  project_id        = var.project_id
+  variable_group_id = betterado_variable_group.example.id
+  name              = "MY_LOCKED_VAR"
+  value             = "fixed"
+  is_read_only      = true
+}
+
 # Add a secret variable to the same group.
 resource "betterado_variable_group_variable" "secret_example" {
   project_id        = var.project_id
@@ -19,10 +28,10 @@ resource "betterado_variable_group" "example" {
   name         = "my-variable-group"
   allow_access = true
 
-  variable = [{
+  variable {
     name  = "seed"
     value = "seed"
-  }]
+  }
 }
 
 variable "project_id" {
