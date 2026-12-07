@@ -131,11 +131,13 @@ func (f *collectionFake) TransferOwnership(_ context.Context, _, ownerID string)
 	}
 	f.transfers = append(f.transfers, ownerID)
 	f.calls = append(f.calls, "transfer")
-	f.wroteOwner = ownerID
-	f.queue(func() { f.record.Owner = ownerID })
+	// The service answers with the owner id in lower case whatever was sent.
+	served := strings.ToLower(ownerID)
+	f.wroteOwner = served
+	f.queue(func() { f.record.Owner = served })
 	if f.ownerResponds {
 		c := f.record
-		c.Owner = ownerID
+		c.Owner = served
 		if f.wroteName != "" {
 			c.Name = f.wroteName
 		}

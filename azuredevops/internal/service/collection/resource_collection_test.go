@@ -257,3 +257,44 @@ func TestCollectionOwnerIDMustBeAUUID(t *testing.T) {
 		require.Equal(t, valid, errs == 0, "owner_id %q", value)
 	}
 }
+
+const collectionTestUpperOwner = "ABCDEF01-2222-2222-2222-222222222222"
+
+func TestCollectionTransferKeepsTheConfiguredUpperCaseOwner(t *testing.T) {
+	// The service answers in lower case; state must keep the planned spelling or
+	// Terraform fails with "inconsistent result after apply".
+	f := newCollectionFake()
+	f.ownerResponds = true
+	plan := collectionTestPlan("fabrikam")
+	plan.OwnerID = types.StringValue(collectionTestUpperOwner)
+	resp, got := collectionTestCreate(t, resource.Resource(collectionTestResource(f)), plan)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, collectionTestUpperOwner, got.OwnerID.ValueString())
+}
+
+func TestCollectionUpdateTransfersOwnershipAndKeepsTheConfiguredSpelling(t *testing.T) {
+	f := newCollectionFake()
+	f.staleReads = 2
+	state := collectionTestState(f)
+	plan := collectionTestPlan("fabrikam")
+	plan.ID = state.ID
+	plan.OwnerID = types.StringValue(collectionTestUpperOwner)
+	resp, got := collectionTestUpdate(t, resource.Resource(collectionTestResource(f)), state, plan)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, []string{collectionTestUpperOwner}, f.transfers)
+	require.Equal(t, collectionTestUpperOwner, got.OwnerID.ValueString())
+}
+
+func TestCollectionReadKeepsTheStateSpellingOfTheOwner(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Owner = "abcdef01-2222-2222-2222-222222222222"
+	state := collectionTestState(f)
+	state.OwnerID = types.StringValue(collectionTestUpperOwner)
+	resp, got := collectionTestRead(t, resource.Resource(collectionTestResource(f)), state)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, collectionTestUpperOwner, got.OwnerID.ValueString(), "no perpetual diff on case")
+
+	f.record.Owner = collectionTestNewOwner
+	_, got = collectionTestRead(t, resource.Resource(collectionTestResource(f)), state)
+	require.Equal(t, collectionTestNewOwner, got.OwnerID.ValueString(), "a different owner is reported as it is")
+}

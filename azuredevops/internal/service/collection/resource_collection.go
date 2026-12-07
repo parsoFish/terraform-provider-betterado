@@ -117,12 +117,20 @@ func (r *collectionResource) Configure(_ context.Context, req resource.Configure
 	}
 }
 
-// apply sets every attribute except nothing-to-configure ones from a collection record.
+// apply sets every attribute from a collection record. The owner keeps the
+// spelling the model already holds when it names the same identity: ids are
+// UUIDs, the validator accepts either case and the service answers in lower
+// case, so a configured upper-case owner_id must not be rewritten (Terraform
+// rejects a result that differs from the plan).
 func (m *collectionModel) apply(c *orgcollection.Collection) {
+	owner := types.StringValue(c.Owner)
+	if !m.OwnerID.IsNull() && !m.OwnerID.IsUnknown() && strings.EqualFold(m.OwnerID.ValueString(), c.Owner) {
+		owner = m.OwnerID
+	}
 	m.ID = types.StringValue(c.ID)
 	m.Name = types.StringValue(c.Name)
 	m.Status = types.StringValue(c.Status)
-	m.OwnerID = types.StringValue(c.Owner)
+	m.OwnerID = owner
 	m.TenantID = types.StringValue(c.TenantID)
 	m.DateCreated = types.StringValue(c.DateCreated)
 	m.LastUpdated = types.StringValue(c.LastUpdated)
