@@ -28,6 +28,10 @@ resource "betterado_check_branch_control" "example" {
   target_resource_type = "environment"
   display_name         = "Branch Control Check"
   allowed_branches     = "refs/heads/main, refs/heads/release/*"
+
+  verify_branch_protection         = true
+  ignore_unknown_protection_status = true
+  retry_interval                   = 5
 }
 ```
 
@@ -44,11 +48,38 @@ resource "betterado_check_branch_control" "example" {
 
 - `allowed_branches` (String)
 - `display_name` (String)
-- `ignore_unknown_protection_status` (Boolean)
+- `ignore_unknown_protection_status` (Boolean) Ignore branches whose protection status is unknown. Only meaningful, and only accepted as `true`, when `verify_branch_protection` is `true`.
+- `linked_variable_group` (String) The name of a variable group whose variables are available to the check.
+- `retry_interval` (Number) The time, in minutes, between evaluations of the check.
 - `timeout` (Number)
 - `verify_branch_protection` (Boolean)
 
 ### Read-Only
 
+- `check_type_name` (String) The name of the check type the service assigned to the configuration.
+- `created_by` (String) The display name of the identity that configured the check.
+- `created_on` (String) The time the check was configured (RFC 3339, UTC).
 - `id` (String) The ID of this resource.
+- `issue` (Attributes) An error or warning the service reports against the check configuration; null when there is none. (see [below for nested schema](#nestedatt--issue))
+- `modified_by` (String) The display name of the identity that last modified the check.
+- `modified_on` (String) The time the check was last modified (RFC 3339, UTC).
+- `target_resource_name` (String) The display name of the resource the check is attached to, as the service reports it.
 - `version` (Number)
+
+<a id="nestedatt--issue"></a>
+### Nested Schema for `issue`
+
+Read-Only:
+
+- `detailed_message` (String) A more detailed description of the issue.
+- `message` (String) A description of the issue.
+- `type` (String) The severity of the issue: `error` or `warning`.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID>/<check ID>".
+terraform import betterado_check_branch_control.example 00000000-0000-0000-0000-000000000000/42
+```

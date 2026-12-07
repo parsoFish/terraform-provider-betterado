@@ -53,7 +53,8 @@ func poolTestPlan(t *testing.T, known map[string]string) tfsdk.Plan {
 	return tfsdk.Plan{Schema: schemaResp.Schema, Raw: tftypes.NewValue(objectType, values)}
 }
 
-func poolTestWrapper(api poolAPI) *poolProjectResource {
+func poolTestWrapper(t *testing.T, api poolAPI) *poolProjectResource {
+	t.Helper()
 	poolRejected.Lock()
 	poolRejected.ids = map[uuid.UUID]struct{}{}
 	poolRejected.Unlock()
@@ -62,6 +63,11 @@ func poolTestWrapper(api poolAPI) *poolProjectResource {
 	wrapper.newAPI = func(*client.AggregatedClient) poolAPI { return api }
 	wrapper.opts = poolTestOptions()
 	wrapper.state = nil // never the state directory of the environment the tests run in
+	lock, err := newPoolFileLock(t.TempDir(), "https://example.invalid/fabrikam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrapper.lock = lock // never the lock file of the environment the tests run in
 	return wrapper
 }
 
@@ -75,7 +81,7 @@ func TestPoolWrapper_fallsThroughToTheRealCreateWithAWarning(t *testing.T) {
 		{"name": "test-acc-new0123456", "work_item_template": "Scrum"},
 	} {
 		api := newPoolFakeAPI(poolTestProject("test-acc-aaaaaaaaaa"))
-		wrapper := poolTestWrapper(api)
+		wrapper := poolTestWrapper(t, api)
 		realCalls := 0
 		wrapper.createReal = func(context.Context, resource.CreateRequest, *resource.CreateResponse) { realCalls++ }
 
@@ -102,7 +108,7 @@ func TestPoolWrapper_fallsThroughToTheRealCreateWithAWarning(t *testing.T) {
 func TestPoolWrapper_servesAPlanFromARestoredProject(t *testing.T) {
 	fixture := poolTestProject("test-acc-aaaaaaaaaa")
 	api := newPoolFakeAPI(fixture)
-	wrapper := poolTestWrapper(api)
+	wrapper := poolTestWrapper(t, api)
 	wrapper.createReal = func(context.Context, resource.CreateRequest, *resource.CreateResponse) {
 		t.Error("the real Create must not run for a servable plan")
 	}
@@ -136,7 +142,7 @@ func TestPoolWrapper_servesAPlanFromARestoredProject(t *testing.T) {
 func TestPoolWrapper_softDeletesTheRestoredProjectWhenReadOrUpdateFail(t *testing.T) {
 	fixture := poolTestProject("test-acc-aaaaaaaaaa")
 	api := newPoolFakeAPI(fixture)
-	wrapper := poolTestWrapper(api)
+	wrapper := poolTestWrapper(t, api)
 	wrapper.bring = func(context.Context, resource.CreateRequest, uuid.UUID) (tfsdk.State, diag.Diagnostics) {
 		var diags diag.Diagnostics
 		diags.AddError("updating project", "boom")
@@ -162,7 +168,7 @@ func TestPoolWrapper_putsBackAProjectWhoseDefaultTeamCannotBeRenamed(t *testing.
 	broken, good := poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb")
 	api := newPoolFakeAPI(broken, good)
 	api.brokenTeam = map[uuid.UUID]bool{broken.ID: true}
-	wrapper := poolTestWrapper(api)
+	wrapper := poolTestWrapper(t, api)
 	wrapper.bring = func(_ context.Context, req resource.CreateRequest, _ uuid.UUID) (tfsdk.State, diag.Diagnostics) {
 		return tfsdk.State{Schema: req.Plan.Schema, Raw: poolFreshState(t, "Git", "Agile")}, nil
 	}
@@ -188,7 +194,7 @@ func TestPoolWrapper_putsBackAProjectWhoseDefaultTeamCannotBeRenamed(t *testing.
 func TestPoolWrapper_putsBackAProjectThatIsNotAgileGit(t *testing.T) {
 	scrum, agile := poolTestProject("test-acc-aaaaaaaaaa"), poolTestProject("test-acc-bbbbbbbbbb")
 	api := newPoolFakeAPI(scrum, agile)
-	wrapper := poolTestWrapper(api)
+	wrapper := poolTestWrapper(t, api)
 	wrapper.bring = func(_ context.Context, req resource.CreateRequest, id uuid.UUID) (tfsdk.State, diag.Diagnostics) {
 		template := "Agile"
 		if id == scrum.ID {

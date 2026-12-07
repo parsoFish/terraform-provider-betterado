@@ -1,3 +1,5 @@
+//go:build (all || resource_check_branch_control) && !exclude_resource_check_branch_control
+
 package acceptancetests
 
 import (
@@ -19,7 +21,7 @@ func TestAccCheckEndpoint(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckPipelineCheckDestroyed(resourceType),
+		CheckDestroy:             checkBranchControlDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclBranchControlCheckResourceBasicEndpoint(projectID, serviceEndpointName, checkName, branches),
@@ -64,7 +66,7 @@ func TestAccCheckEnvironment(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckPipelineCheckDestroyed(resourceType),
+		CheckDestroy:             checkBranchControlDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclBranchControlCheckResourceBasicEnvironment(projectID, checkName, branches),
@@ -80,10 +82,11 @@ func TestAccCheckEnvironment(t *testing.T) {
 }
 
 func hclBranchControlCheckResourceBasicEnvironment(projectID string, checkName string, branches string) string {
+	environmentName := testutils.GenerateResourceName()
 	return fmt.Sprintf(`
 resource "betterado_environment" "environment" {
   project_id = %q
-  name       = "environment_test"
+  name       = "%s"
 }
 
 resource "betterado_check_branch_control" "test" {
@@ -92,7 +95,7 @@ resource "betterado_check_branch_control" "test" {
   target_resource_id   = betterado_environment.environment.id
   target_resource_type = "environment"
   allowed_branches     = "%s"
-}`, projectID, projectID, checkName, branches)
+}`, projectID, environmentName, projectID, checkName, branches)
 }
 
 func TestAccCheckQueue(t *testing.T) {
@@ -105,7 +108,7 @@ func TestAccCheckQueue(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckPipelineCheckDestroyed(resourceType),
+		CheckDestroy:             checkBranchControlDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclBranchControlCheckResourceBasicQueue(projectID, checkName, branches),
@@ -150,7 +153,7 @@ func TestAccCheckRepo(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckPipelineCheckDestroyed(resourceType),
+		CheckDestroy:             checkBranchControlDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclBranchControlCheckResourceBasicRepo(projectID, checkName, branches),
@@ -195,7 +198,7 @@ func TestAccCheckVariableGroup(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckPipelineCheckDestroyed(resourceType),
+		CheckDestroy:             checkBranchControlDestroyed(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclBranchControlCheckResourceBasicVariableGroup(projectID, checkName, branches),
@@ -218,18 +221,20 @@ resource "betterado_variable_group" "vg" {
   name         = "%s"
   description  = "A sample variable group."
   allow_access = true
-  variable {
-    name         = "key1"
-    secret_value = "value1"
-    is_secret    = true
-  }
-  variable {
-    name  = "key2"
-    value = "value2"
-  }
-  variable {
-    name = "key3"
-  }
+  variable = [
+    {
+      name         = "key1"
+      secret_value = "value1"
+      is_secret    = true
+    },
+    {
+      name  = "key2"
+      value = "value2"
+    },
+    {
+      name = "key3"
+    },
+  ]
 }
 
 resource "betterado_check_branch_control" "test" {

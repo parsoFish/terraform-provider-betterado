@@ -17,23 +17,22 @@ description: |-
 
 ### Optional
 
-- `name` (String)
-- `project_id` (String)
-- `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
+- `name` (String) The project name to look up. Exactly one of project_id and name must be set.
+- `project_id` (String) The project ID to look up. Exactly one of project_id and name must be set.
 
 ### Read-Only
 
+- `abbreviation` (String) The project abbreviation; empty when the project has none.
+- `default_team_id` (String) The id of the project's default team.
+- `default_team_image_url` (String) The URL of the default team's image.
+- `default_team_name` (String) The name of the project's default team.
 - `description` (String)
-- `features` (Map of String)
 - `id` (String) The ID of this resource.
+- `last_update_time` (String) When the project was last updated, as an RFC 3339 timestamp.
 - `process_template_id` (String)
+- `revision` (Number) The project revision counter.
+- `state` (String) The lifecycle state of the project, for example `wellFormed`.
 - `version_control` (String)
 - `visibility` (String)
+- `web_url` (String) The URL of the project in the Azure DevOps portal.
 - `work_item_template` (String)
-
-<a id="nestedblock--timeouts"></a>
-### Nested Schema for `timeouts`
-
-Optional:
-
-- `read` (String)
