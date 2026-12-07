@@ -183,7 +183,8 @@ func TestUnitTestConfiguration_Variable_expandFlatten(t *testing.T) {
 	}
 
 	// Expand → API struct.
-	params := expandTestVariable(ctx, &model)
+	params, expandDiags := expandTestVariable(ctx, &model)
+	require.False(t, expandDiags.HasError(), "expandTestVariable must not fail")
 	require.NotNil(t, params)
 	assert.Equal(t, "Operating System", *params.Name)
 	assert.Equal(t, "The OS under test", *params.Description)

@@ -847,6 +847,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		profile.NewProfileDataSource,
 		approvalsandchecks.NewRequiredTemplateDataSource,
 		branch.NewAutoReviewersDataSource,
+		testplan.NewTestVariableDataSource,
 		testplan.NewTestPlanDataSource,
 		testplan.NewTestSuiteDataSource,
 		testplan.NewTestRunDataSource,
