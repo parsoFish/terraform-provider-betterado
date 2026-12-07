@@ -3,7 +3,6 @@
 package acceptancetests
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -138,22 +137,23 @@ func tfvcPermissionsLiveACL(s *terraform.State, node string) (*security.AccessCo
 	return &(*acls)[0], token, nil
 }
 
-// checkTfvcPermissionsLive asserts the bits the API holds for the path: the one ACE carries exactly
-// the wanted allow and deny masks.
+// checkTfvcPermissionsLive asserts the bits the API holds for the path. The ACL also lists
+// zero-bit entries the service adds for inherited permissions; exactly one entry carries explicit
+// bits, and it holds the wanted allow and deny masks.
 func checkTfvcPermissionsLive(node string, wantAllow, wantDeny int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		acl, token, err := tfvcPermissionsLiveACL(s, node)
 		if err != nil {
 			return err
 		}
-		if acl == nil || acl.AcesDictionary == nil || len(*acl.AcesDictionary) != 1 {
-			shown, _ := json.Marshal(acl)
-			return fmt.Errorf("expected exactly one ACE on %s, got %s", token, shown)
+		if acl == nil || acl.AcesDictionary == nil {
+			return fmt.Errorf("no ACL on %s", token)
 		}
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		nsID := securityhelper.SecurityNamespaceIDValues.VersionControlItems
 		_ = testutils.CaptureLiveEvidence("acceptance-resource-tfvc-permissions",
 			fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1", orgURL, uuid.UUID(nsID), token), acl)
+		var explicit []string
 		for descriptor, ace := range *acl.AcesDictionary {
 			allow, deny := 0, 0
 			if ace.Allow != nil {
@@ -162,9 +162,16 @@ func checkTfvcPermissionsLive(node string, wantAllow, wantDeny int) resource.Tes
 			if ace.Deny != nil {
 				deny = *ace.Deny
 			}
+			if allow == 0 && deny == 0 {
+				continue
+			}
+			explicit = append(explicit, descriptor)
 			if allow != wantAllow || deny != wantDeny {
 				return fmt.Errorf("ACE %s on %s holds allow=%d deny=%d, want allow=%d deny=%d", descriptor, token, allow, deny, wantAllow, wantDeny)
 			}
+		}
+		if len(explicit) != 1 {
+			return fmt.Errorf("expected exactly one ACE with explicit bits on %s, got %v", token, explicit)
 		}
 		return nil
 	}
