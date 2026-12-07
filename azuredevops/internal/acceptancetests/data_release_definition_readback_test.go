@@ -18,13 +18,13 @@ import (
 func dataReleaseDefinitionReadbackConfig(name, folderA, folderB string, fixture SharedFixtureResult, extra string) string {
 	return fmt.Sprintf(`
 resource "betterado_release_definition" "full" {
-  name         = %[1]q
-  project_id   = %[3]q
-  path         = %[2]q
-  comment      = "read back by the data source"
-  is_disabled  = true
-  tags         = ["blue", "green"]
-  properties   = { cost_centre = "1234" }
+  name        = %[1]q
+  project_id  = %[3]q
+  path        = %[2]q
+  comment     = "read back by the data source"
+  is_disabled = true
+  tags        = ["blue", "green"]
+  properties  = { cost_centre = "1234" }
 
   variables = {
     REGION = { value = "westeurope" }
