@@ -27,8 +27,13 @@ resource "betterado_pipeline" "example" {
   name               = "My YAML Pipeline"
   folder             = "\\MyFolder"
   configuration_type = "yaml"
+  repo_type          = "azureReposGit"
   repo_id            = data.betterado_git_repository.example.id
   yaml_path          = "/azure-pipelines.yml"
+}
+
+output "pipeline_portal_url" {
+  value = betterado_pipeline.example.web_url
 }
 ```
 
@@ -42,9 +47,12 @@ resource "betterado_pipeline" "example" {
 
 ### Optional
 
-- `configuration_type` (String) The configuration type. Allowed values: `yaml`, `designerJson`, `justInTime`. Defaults to `yaml`. Changing this forces a new resource.
+- `configuration_type` (String) The configuration type. Allowed values: `yaml`, `designerJson`, `justInTime`, `designerHyphenJson`, `unknown`. Defaults to `yaml`. Changing this forces a new resource.
 - `folder` (String) The folder path of the pipeline. Defaults to `\` (root folder).
-- `repo_id` (String) The ID (GUID) of the Azure Repos Git repository that contains the YAML pipeline file. Required when `configuration_type` is `yaml`.
+- `repo_id` (String) The ID of the repository that contains the YAML pipeline file (the GUID of an Azure Repos Git repository). When `configuration_type` is `yaml`, `yaml_path` and one of `repo_id` or `repo_name` are required. Changing this forces a new resource.
+- `repo_name` (String) The full name of the repository that contains the YAML pipeline file, for repositories identified by name (for example `owner/repository` on GitHub). Changing this forces a new resource.
+- `repo_service_connection_id` (String) The ID of the service connection (for example a `betterado_serviceendpoint_github`) that grants access to the repository. Needed for repositories outside Azure Repos. Changing this forces a new resource.
+- `repo_type` (String) The type of the repository that contains the YAML pipeline file. Allowed values: `azureReposGit`, `azureReposGitHyphenated`, `gitHub`, `gitHubEnterprise`, `bitBucket`. Defaults to `azureReposGit`. Changing this forces a new resource.
 - `yaml_path` (String) The path of the YAML pipeline definition file within the repository (e.g. `/azure-pipelines.yml`). Required when `configuration_type` is `yaml`.
 
 ### Read-Only
@@ -52,3 +60,13 @@ resource "betterado_pipeline" "example" {
 - `id` (String) The pipeline integer ID as a string (set as the resource ID).
 - `revision` (Number) The pipeline revision number (optimistic concurrency token).
 - `url` (String) The URL of the pipeline.
+- `web_url` (String) The URL of the pipeline's page in the Azure DevOps portal.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID>/<pipeline ID>".
+terraform import betterado_pipeline.example 00000000-0000-0000-0000-000000000000/42
+```
