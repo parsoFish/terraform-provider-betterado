@@ -26,6 +26,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/identity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/location"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
@@ -37,12 +38,14 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/repository"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/profile"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/release"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/reporting"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicehook"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/testplan"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tfvc"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tokenrevocation"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/wiki"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtracking"
@@ -566,6 +569,9 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		taskagent.NewElasticPoolResource,
 		taskagent.NewVariableGroupResource,
 		taskagent.NewVariableGroupVariableResource,
+		location.NewServiceDefinitionResource,
+		tfvc.NewBranchResource,
+		reporting.NewChartConfigurationResource,
 	}
 }
 
@@ -913,5 +919,8 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		filecontainer.NewFileContainersDataSource,
 		filecontainer.NewFileContainerItemsDataSource,
 		tokenrevocation.NewTokenRevocationRulesDataSource,
+		location.NewServiceDefinitionsDataSource,
+		tfvc.NewBranchesDataSource,
+		tfvc.NewChangesetDataSource,
 	}
 }

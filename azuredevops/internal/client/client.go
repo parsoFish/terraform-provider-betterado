@@ -21,6 +21,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
@@ -37,6 +38,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tfvc"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -67,6 +69,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tokenrevocationrules"
@@ -164,6 +167,9 @@ type AggregatedClient struct {
 	FileContainersClient filecontainers.Client
 	// TokenRevocationRulesClient talks to the vssps host of the organisation.
 	TokenRevocationRulesClient tokenrevocationrules.Client
+	LocationClient             location.Client
+	TfvcClient                 tfvc.Client
+	ReportingChartClient       reportingchart.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -430,6 +436,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 	witColorIconClient := witcoloricon.NewClient(ctx, connection)
+	locationClient := location.NewClient(ctx, connection)
+	reportingChartClient := reportingchart.NewClient(ctx, connection)
+	// tfvc.NewClient would look the resource area up while the provider is
+	// configured; TFVC is a legacy source control type most organisations do not
+	// use, so the lookup is left to the first call.
+	tfvcClient := &tfvc.ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 
 	graphMembersClient, err := graphmembers.NewAreaClient(ctx, connection)
 	if err != nil {
@@ -512,6 +524,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		AdvancedSecurityClient:        advancedSecurityClient,
 		FileContainersClient:          fileContainersClient,
 		TokenRevocationRulesClient:    tokenRevocationRulesClient,
+		LocationClient:                locationClient,
+		TfvcClient:                    tfvcClient,
+		ReportingChartClient:          reportingChartClient,
 		Ctx:                           ctx,
 	}
 
