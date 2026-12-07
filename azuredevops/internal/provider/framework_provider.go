@@ -890,6 +890,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		pipelines.NewPipelineRepositoryConfigurationsDataSource,
 		pipelines.NewPipelineRunsDataSource,
 		pipelines.NewPipelinesDataSource,
+		permissions.NewServiceEndpointPermissionsDataSource,
 		security.NewSecurityNamespaceDataSource,
 		security.NewSecurityNamespaceTokenDataSource,
 		security.NewSecurityNamespacesDataSource,
