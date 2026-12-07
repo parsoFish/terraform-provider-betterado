@@ -186,7 +186,7 @@ func TestAccOAuthAppRegistration_complete(t *testing.T) {
 // oauthAppRegistrationMediumTrustKey is the certificate data of the medium
 // trust acceptance test: valid base64 (length a multiple of four) so the
 // provider's public_key validator accepts it, and a placeholder, never a real
-// certificate. TestOAuthAppRegistrationMediumTrustFixtureValidates holds it.
+// certificate. TestAccOAuthAppRegistration_mediumTrustFixtureValidates holds it.
 const oauthAppRegistrationMediumTrustKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAcGxhY2Vob2xkZXI="
 
 // TestAccOAuthAppRegistration_mediumTrust covers the certificate data a

@@ -15,11 +15,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/delegatedauthorization"
 )
 
-// TestOAuthAppRegistrationMediumTrustFixtureValidates needs no live access: it
+// TestAccOAuthAppRegistration_mediumTrustFixtureValidates needs no live access: it
 // runs the key the medium trust acceptance test sends through the validators
 // of the resource's own schema, so a fixture the provider would reject at
 // validate time fails here and not only against the organisation.
-func TestOAuthAppRegistrationMediumTrustFixtureValidates(t *testing.T) {
+func TestAccOAuthAppRegistration_mediumTrustFixtureValidates(t *testing.T) {
 	if _, err := base64.StdEncoding.DecodeString(oauthAppRegistrationMediumTrustKey); err != nil {
 		t.Fatalf("the medium trust fixture key is not valid base64: %v", err)
 	}
