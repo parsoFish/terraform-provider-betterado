@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -185,8 +186,15 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Description: "The package type of the task group; empty when the service omits it.",
 			},
 			"parent_definition_id": schema.StringAttribute{
-				Computed:    true,
-				Description: "The id of the task group this one is a draft of; empty when it is not a draft.",
+				Optional: true,
+				Computed: true,
+				Description: "The id of the task group this one is a draft of; empty when it is not a draft. " +
+					"Set it to create the group as a draft of that task group; changing it replaces the group.",
+				Validators: []validator.String{taskGroupUUIDString()},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplaceIfConfigured(),
+				},
 			},
 			"post_job_execution": schema.StringAttribute{
 				Computed:    true,
@@ -197,8 +205,16 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Description: "The pre-job execution block as a JSON document; empty when the service omits it.",
 			},
 			"preview": schema.BoolAttribute{
-				Computed:    true,
-				Description: "Whether the task group is published as a preview; false when the service omits it.",
+				Optional: true,
+				Computed: true,
+				Description: "Whether the task group is held as a preview version; false when the service omits it. " +
+					"Setting it to false publishes a preview version; it cannot be set to true.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
+			"disable_prior_versions": schema.BoolAttribute{
+				Optional: true,
+				Description: "Whether publishing a preview (setting preview to false) disables the earlier versions of the " +
+					"task group. Only sent with the publish; the service does not keep it, so it is not read back.",
 			},
 			"release_notes": schema.StringAttribute{
 				Computed:    true,

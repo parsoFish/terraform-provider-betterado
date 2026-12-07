@@ -5,8 +5,10 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
@@ -15,7 +17,10 @@ import (
 )
 
 // Ensure interface compliance.
-var _ datasource.DataSource = &TaskGroupDataSource{}
+var (
+	_ datasource.DataSource                     = &TaskGroupDataSource{}
+	_ datasource.DataSourceWithConfigValidators = &TaskGroupDataSource{}
+)
 
 // TaskGroupDataSource is the terraform-plugin-framework data source for
 // betterado_task_group.
@@ -86,6 +91,13 @@ type taskGroupDataModel struct {
 	Visibility             types.List   `tfsdk:"visibility"`
 }
 
+// ConfigValidators requires exactly one of id and name: they are two ways to name one task group.
+func (d *TaskGroupDataSource) ConfigValidators(_ context.Context) []datasource.ConfigValidator {
+	return []datasource.ConfigValidator{
+		datasourcevalidator.ExactlyOneOf(path.MatchRoot("id"), path.MatchRoot("name")),
+	}
+}
+
 func (d *TaskGroupDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_task_group"
 }
@@ -95,8 +107,9 @@ func (d *TaskGroupDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 		Description: "Reads a task group from an Azure DevOps project.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Required:    true,
-				Description: "The ID (UUID) of the task group.",
+				Optional:    true,
+				Computed:    true,
+				Description: "The ID (UUID) of the task group. Set either id or name.",
 				Validators:  []validator.String{taskGroupUUIDString()},
 			},
 			"project_id": schema.StringAttribute{
@@ -105,8 +118,10 @@ func (d *TaskGroupDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 				Validators:  []validator.String{taskGroupUUIDString()},
 			},
 			"name": schema.StringAttribute{
+				Optional:    true,
 				Computed:    true,
-				Description: "The name of the task group.",
+				Description: "The name of the task group. Set either id or name; a name is looked up among the project's task groups, drafts excluded.",
+				Validators:  []validator.String{taskGroupNotBlank()},
 			},
 			"friendly_name": schema.StringAttribute{
 				Computed:    true,
@@ -393,6 +408,15 @@ func (d *TaskGroupDataSource) Read(ctx context.Context, req datasource.ReadReque
 
 	projectID := model.ProjectID.ValueString()
 	tgIDStr := model.ID.ValueString()
+	if model.ID.IsNull() || model.ID.IsUnknown() {
+		found, err := d.idByName(projectID, model.Name.ValueString())
+		if err != nil {
+			resp.Diagnostics.AddError("Error finding the task group by name", err.Error())
+			return
+		}
+		tgIDStr = found
+		model.ID = types.StringValue(found)
+	}
 
 	tgID, err := uuid.Parse(tgIDStr)
 	if err != nil {
@@ -470,4 +494,32 @@ func (d *TaskGroupDataSource) Read(ctx context.Context, req datasource.ReadReque
 	extras.applyToData(&model)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// idByName returns the id of the one task group of the project that carries the
+// name. Drafts share the name of the group they were made from and are left out;
+// the versions of one task group share its id and count once.
+func (d *TaskGroupDataSource) idByName(projectID, name string) (string, error) {
+	groups, err := d.client.TaskAgentClient.GetTaskGroups(d.client.Ctx, taskagent.GetTaskGroupsArgs{Project: &projectID})
+	if err != nil {
+		return "", fmt.Errorf("listing the task groups of project %s: %w", projectID, err)
+	}
+	ids := map[string]struct{}{}
+	if groups != nil {
+		for _, g := range *groups {
+			if g.Id == nil || g.Name == nil || *g.Name != name || g.ParentDefinitionId != nil {
+				continue
+			}
+			ids[g.Id.String()] = struct{}{}
+		}
+	}
+	switch len(ids) {
+	case 0:
+		return "", fmt.Errorf("no task group named %q in project %s", name, projectID)
+	case 1:
+		for id := range ids {
+			return id, nil
+		}
+	}
+	return "", fmt.Errorf("%d task groups are named %q in project %s: use id", len(ids), name, projectID)
 }

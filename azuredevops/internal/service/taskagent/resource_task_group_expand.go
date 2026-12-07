@@ -128,6 +128,9 @@ func expandTaskGroupFrameworkCreate(ctx context.Context, model *taskGroupModel) 
 		IconUrl:            converter.String(model.IconURL.ValueString()),
 		InstanceNameFormat: converter.String(model.InstanceNameFormat.ValueString()),
 	}
+	parent, d := taskGroupParentID(model.ParentDefinitionID)
+	diags.Append(d...)
+	param.ParentDefinitionId = parent
 
 	if !model.RunsOn.IsNull() && !model.RunsOn.IsUnknown() {
 		var runsOnList []types.String
@@ -160,6 +163,20 @@ func expandTaskGroupFrameworkCreate(ctx context.Context, model *taskGroupModel) 
 	return param, diags
 }
 
+// taskGroupParentID is the parent definition id of a draft, nil when the group is no draft.
+func taskGroupParentID(v types.String) (*uuid.UUID, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if v.IsNull() || v.IsUnknown() || v.ValueString() == "" {
+		return nil, diags
+	}
+	id, err := uuid.Parse(v.ValueString())
+	if err != nil {
+		diags.AddError("Invalid parent_definition_id", fmt.Sprintf("%q is not a UUID: %s", v.ValueString(), err))
+		return nil, diags
+	}
+	return &id, diags
+}
+
 func expandTaskGroupFrameworkUpdate(ctx context.Context, model *taskGroupModel) (*taskagent.TaskGroupUpdateParameter, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
@@ -175,6 +192,9 @@ func expandTaskGroupFrameworkUpdate(ctx context.Context, model *taskGroupModel) 
 	if taskGroupHasComment(model.Comment) {
 		param.Comment = converter.String(model.Comment.ValueString())
 	}
+	parent, d := taskGroupParentID(model.ParentDefinitionID)
+	diags.Append(d...)
+	param.ParentDefinitionId = parent
 
 	if !model.RunsOn.IsNull() && !model.RunsOn.IsUnknown() {
 		var runsOnList []types.String
