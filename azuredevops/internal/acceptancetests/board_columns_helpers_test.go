@@ -125,39 +125,55 @@ func boardColumnsAccLiveOf(attrs map[string]string) ([]azwork.BoardColumn, error
 }
 
 // boardColumnsAccLiveColumn asserts the service holds the column at index with
-// these values, whatever Terraform's state says.
+// these values, whatever Terraform's state says. The service is eventually
+// consistent after a write, so a GET issued straight after the apply can still
+// return the previous columns: the check is retried for a bounded time.
 func boardColumnsAccLiveColumn(node string, index int, name, columnType string, itemLimit int, isSplit bool, description string, mappings map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		cols, err := boardColumnsAccLive(s, node)
-		if err != nil {
-			return err
-		}
-		if index >= len(cols) {
-			return fmt.Errorf("the service holds %d columns, want one at index %d", len(cols), index)
-		}
-		c := cols[index]
-		if c.Name == nil || *c.Name != name {
-			return fmt.Errorf("column %d is named %v, want %q", index, c.Name, name)
-		}
-		if c.ColumnType == nil || string(*c.ColumnType) != columnType {
-			return fmt.Errorf("column %q is of type %v, want %q", name, c.ColumnType, columnType)
-		}
-		if c.ItemLimit == nil || *c.ItemLimit != itemLimit {
-			return fmt.Errorf("column %q has item limit %v, want %d", name, c.ItemLimit, itemLimit)
-		}
-		if gotSplit := c.IsSplit != nil && *c.IsSplit; gotSplit != isSplit {
-			return fmt.Errorf("column %q split is %v, want %v", name, gotSplit, isSplit)
-		}
-		if gotDesc := derefAccString(c.Description); gotDesc != description {
-			return fmt.Errorf("column %q has description %q, want %q", name, gotDesc, description)
-		}
-		for k, want := range mappings {
-			if c.StateMappings == nil || (*c.StateMappings)[k] != want {
-				return fmt.Errorf("column %q maps %q to %v, want %q", name, k, c.StateMappings, want)
-			}
-		}
-		return nil
+		return testutils.EventuallyGone(func() error {
+			return boardColumnsAccLiveColumnOnce(s, node, index, name, columnType, itemLimit, isSplit, description, mappings)
+		})
 	}
+}
+
+func boardColumnsAccLiveColumnOnce(s *terraform.State, node string, index int, name, columnType string, itemLimit int, isSplit bool, description string, mappings map[string]string) error {
+	cols, err := boardColumnsAccLive(s, node)
+	if err != nil {
+		return err
+	}
+	if index >= len(cols) {
+		return fmt.Errorf("the service holds %d columns, want one at index %d", len(cols), index)
+	}
+	c := cols[index]
+	if c.Name == nil || *c.Name != name {
+		return fmt.Errorf("column %d is named %v, want %q", index, c.Name, name)
+	}
+	if c.ColumnType == nil || string(*c.ColumnType) != columnType {
+		return fmt.Errorf("column %q is of type %v, want %q", name, c.ColumnType, columnType)
+	}
+	if c.ItemLimit == nil || *c.ItemLimit != itemLimit {
+		return fmt.Errorf("column %q has item limit %v, want %d", name, boardColumnsAccLimitOf(c.ItemLimit), itemLimit)
+	}
+	if gotSplit := c.IsSplit != nil && *c.IsSplit; gotSplit != isSplit {
+		return fmt.Errorf("column %q split is %v, want %v", name, gotSplit, isSplit)
+	}
+	if gotDesc := derefAccString(c.Description); gotDesc != description {
+		return fmt.Errorf("column %q has description %q, want %q", name, gotDesc, description)
+	}
+	for k, want := range mappings {
+		if c.StateMappings == nil || (*c.StateMappings)[k] != want {
+			return fmt.Errorf("column %q maps %q to %v, want %q", name, k, c.StateMappings, want)
+		}
+	}
+	return nil
+}
+
+// boardColumnsAccLimitOf prints a column's item limit, nil as "unset".
+func boardColumnsAccLimitOf(limit *int) string {
+	if limit == nil {
+		return "unset"
+	}
+	return fmt.Sprint(*limit)
 }
 
 func derefAccString(s *string) string {
