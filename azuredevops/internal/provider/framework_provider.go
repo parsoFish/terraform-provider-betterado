@@ -604,6 +604,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		branch.NewMergeTypesDataSource,
 		release.NewReleaseDefinitionsDataSource,
 		release.NewReleaseFolderDataSource,
+		release.NewReleaseFoldersDataSource,
 		build.NewBuildDefinitionDataSource,
 		build.NewBuildDataSource,
 		build.NewBuildSettingsDataSource,
