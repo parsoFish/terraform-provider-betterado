@@ -604,6 +604,48 @@ FEATURES:
 * New data source `betterado_security_permission` reads one principal's access control entry on a token: explicit, effective and inherited permissions.
 * New data source `betterado_permissions_reports` lists the organisation's permissions reports, or reads one by id.
 * New resource `betterado_tfvc_permissions` manages the permissions of a principal on a path of a project's TFVC repository (VersionControlItems namespace), with import.
+* **New Resource:** `betterado_delivery_plan` (delivery plans of a project: name, teams, card settings; import by `<project>/<plan id>`)
+* **New Data Source:** `betterado_delivery_plan`
+* `betterado_delivery_plan` gains `tag_style_settings` (tag colour rules: `name`, `is_enabled`, `settings`) and, on the data source, the same attribute.
+* **New Data Source:** `betterado_team_backlog` reads one backlog level of a team (id, name, rank, type, color, is_hidden, work_item_count_limit, default_work_item_type, work_item_types, add_panel_fields, column_fields).
+* **New Data Source:** `betterado_work_process_configuration` reads a project's process configuration (bug, requirement, task and portfolio backlog categories with their work item types, and the type fields such as Effort, Order, RemainingWork and Team).
+* New data source `betterado_board` reads one Kanban board of a team by id or name, exposing revision, can_edit, is_valid, allowed_mappings, field reference names, columns and rows.
+* **New Resource:** `betterado_board_card_rules` sets the card styling rules (`fill`) and tag colour rules (`tagStyle`) of a team's Kanban board, with import by `project_id/team_id/board`
+* **New Data Source:** `betterado_board_card_rules` reads the card styling and tag colour rules of a team's Kanban board, including the filter clauses the service derives
+* **New Resource:** `betterado_team_member_capacity` manages one team member's capacity (activities with hours per day, and days off) in one iteration of a team; destroying it resets the capacity.
+* **New Data Source:** `betterado_team_member_capacity` reads one team member's capacity in an iteration of a team.
+* New resource `betterado_team_settings` manages a team's backlog iteration, default iteration (id or macro), bugs behaviour, working days and backlog level visibilities; destroying it restores the settings the team had when the resource first managed them.
+* New data source `betterado_team_settings` reads a team's settings, including the resolved paths and names of the backlog and default iterations.
+* **New Data Source:** `betterado_team_backlog_configuration` reads the effective backlog configuration of a team (backlog levels, mapped work item states, bugs behavior, hidden backlogs and backlog field mapping).
+* **New Resource:** `betterado_taskboard_columns` manages the columns of a team's sprint taskboard and the work item type states mapped to each column
+* **New Data Source:** `betterado_taskboard_columns` reads the taskboard columns of a team, with their work item type state mappings, `is_customized`, `is_valid` and `validation_message`
+* New resource `betterado_board_columns` manages the columns of a team's board (type, work-in-progress limit, split, definition of done and state mappings per column).
+* New data source `betterado_board_columns` reads the columns of a team's board.
+* **New Resource:** `betterado_team_iteration` adds an iteration to a team's iterations (import by `<project_id>/<team_id>/<iteration_id>`)
+* **New Data Source:** `betterado_team_iteration` reads one iteration of a team: name, path, start and finish date, time frame
+* **New Data Source:** `betterado_iteration_capacities` reads the capacity of one iteration rolled up across every team that uses it (total capacity per day, total days off and each team's share).
+* **New Resource:** `betterado_team_field_values` manages the area paths a team owns (default area path, area paths and include_children)
+* **New Data Source:** `betterado_team_field_values` reads the area paths a team owns
+* **New Resource:** `betterado_board_card_settings` sets which fields are shown on the cards of a team's Kanban board
+* **New Data Source:** `betterado_board_card_settings` reads which fields are shown on the cards of a team's Kanban board
+* Add the `betterado_board_rows` resource and data source to manage and read the swimlanes (rows) of a team's board.
+* Wire the Azure DevOps work SDK client into the provider's aggregated client.
+* **New Resource:** `betterado_team_iteration_capacity` writes the whole capacity of one iteration of a team in one authoritative replace (every member's activities with hours per day, and days off); destroying it resets every member. Do not combine it with `betterado_team_member_capacity` on the same iteration.
+* **New Data Source:** `betterado_team_iteration_capacity` reads the capacity of every member of a team in one iteration with the totals the service computes (total capacity per day, total days off).
+* **New Resource:** `betterado_board_chart` manages the settings of a chart of a team's board (cumulative flow start date, hide incoming and outgoing column).
+* **New Resource:** `betterado_team_iteration_days_off` manages the days the whole team is off in one of its iterations.
+* **New Data Source:** `betterado_board_chart` reads the settings of a chart of a team's board.
+* **New Data Source:** `betterado_team_iteration_days_off` reads the days the whole team is off in an iteration.
+* **New Data Source:** `betterado_board_column_suggested_values` reads the board column names in use in a project or the organization.
+* **New Data Source:** `betterado_boards` lists the Kanban boards of a team
+* **New Data Source:** `betterado_board_charts` lists the charts of a team's board
+* **New Data Source:** `betterado_team_iterations` lists the iterations a team has subscribed to, optionally only the current one (`timeframe`)
+* **New Data Source:** `betterado_board_row_suggested_values` reads the board row names in use in a project or the organization
+* **New Resource:** `betterado_board_options` sets the options of a team's board (write-only: the API offers no way to read them back)
+* **New Data Source:** `betterado_team_backlogs` lists the backlog levels of a team.
+* **New Data Source:** `betterado_delivery_plans` lists the delivery plans of a project.
+* **New Resource:** `betterado_taskboard_card_settings` sets the fields shown on a team's taskboard cards (write-only: the service offers no read, so there is no drift detection or import).
+* **New Resource:** `betterado_taskboard_card_rules` sets the card styling and tag colour rules of a team's taskboard (write-only: the service offers no read, so there is no drift detection or import).
 
 ENHANCEMENTS:
 
@@ -926,6 +968,12 @@ ENHANCEMENTS:
 * resource/betterado_project_permissions: `permissions` values are validated as `allow`, `deny` or `notset` ignoring case
 * `betterado_variable_group_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, supports `terraform import` (ID `Library/<project id>/VariableGroup/<variable group id>/<principal descriptor>`) and has a `timeouts` block (create, update; default 10 minutes).
 * `betterado_variable_group_permissions` accepts `allow`, `deny` and `notset` in any letter case and no longer shows a permanent diff for `Allow`; other values are rejected at plan time.
+* `betterado_delivery_plan` exposes `card_settings` (`show_assigned_to`, `assigned_to_display_format`, `show_child_rollup`, `show_empty_fields`, `show_id`, `show_parent`, `show_state`, `show_tags`, read-only `core_fields`), `team_backlog_mappings` and `created_by.display_name`
+* `betterado_delivery_plan` gains `description`, `criteria` (`field_name`, `index`, `logical_operator`, `operator`, `value`), `markers` (`color`, `date`, `label`) and `style_settings` (`name`, `is_enabled`, `filter`, `clauses`, `settings`)
+* `betterado_delivery_plan` exposes read-only `revision`, `created_date`, `modified_date`, `modified_by` and `created_by.id`
+* `betterado_delivery_plan` data source returns the description, criteria, markers, style settings, dates, revision and `modified_by`
+* `betterado_delivery_plan` gains `type` (Optional, forces a new resource) and `user_permissions` (Computed); the data source exposes both.
+* `betterado_taskboard_columns` rejects at plan time a column `order` that differs from the column's position in `columns` (the service numbers the columns from 0 in the order given)
 
 BUG FIXES:
 
@@ -1224,6 +1272,7 @@ BUG FIXES:
 * `betterado_variable_group_permissions` fails with an error naming the unsynced permissions when the service does not report the written permissions in time, instead of reporting success.
 * `betterado_variable_group_permissions` with `replace = true` now clears permissions the configuration does not name, as `replace = true` does in `betterado_security_permissions`.
 * The shared permissions helper no longer panics when the service returns an ACL without an ACE dictionary or an ACE without allow or deny bits; such entries read as no permissions.
+* the vendored work SDK now carries `FieldSetting` members (field identifier, display format) and `Rule.Settings` style properties
 
 ## 2.0.1 (2026-07-11)
 
