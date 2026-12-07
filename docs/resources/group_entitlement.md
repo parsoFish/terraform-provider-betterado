@@ -13,12 +13,33 @@ Manages a group entitlement within Azure DevOps.
 ## Example Usage
 
 ```terraform
+data "betterado_project" "example" {
+  name = "MyProject"
+}
+
+# A new Azure DevOps group that carries a licence rule and is placed in a project.
 resource "betterado_group_entitlement" "example" {
   display_name         = "MyTeamGroup"
-  origin               = "vsts"
-  origin_id            = "00000000-0000-0000-0000-000000000000"
+  description          = "Engineers who need a Basic licence"
   account_license_type = "express"
   licensing_source     = "account"
+
+  project_entitlements = [
+    {
+      project_id = data.betterado_project.example.id
+      group_type = "projectContributor"
+    },
+  ]
+
+  # Destroy also removes the group from every group it is a member of.
+  remove_group_membership = true
+}
+
+# An existing Entra ID (AAD) group, by its object id.
+resource "betterado_group_entitlement" "aad" {
+  origin_id            = "00000000-0000-0000-0000-000000000000"
+  origin               = "aad"
+  account_license_type = "stakeholder"
 }
 ```
 
@@ -27,14 +48,58 @@ resource "betterado_group_entitlement" "example" {
 
 ### Optional
 
-- `account_license_type` (String) The account license type of the group. Defaults to 'express'.
+- `account_license_type` (String) The account license type of the group: none, earlyAdopter, express (alias basic), professional, advanced or stakeholder. Defaults to 'express'. Matching is case-insensitive.
+- `description` (String) The description of the group. Only used when a group with origin 'vsts' is created, so changing it forces a new resource.
 - `display_name` (String) The display name of the group.
-- `licensing_source` (String) The licensing source of the group. Defaults to 'account'.
+- `licensing_source` (String) The licensing source of the group: none, account, msdn, profile, auto or trial. Defaults to 'account'. Matching is case-insensitive.
+- `msdn_license_type` (String) The MSDN license type, used together with licensing_source 'msdn': none, eligible, professional, platforms, testProfessional, premium, ultimate or enterprise.
 - `origin` (String) The origin of the group, e.g. 'aad' or 'vsts'.
 - `origin_id` (String) The origin ID of the group. Used when origin is set.
+- `project_entitlements` (Attributes Set) Project (and team) membership granted to the members of the group. (see [below for nested schema](#nestedatt--project_entitlements))
+- `remove_group_membership` (Boolean) When true, destroying the resource also removes the group from every group it is a member of. Not read back from the service.
+- `rule_option` (String) Whether the group licensing rule is applied (applyGroupRule, the service default) or only tested (testApplyGroupRule) when the entitlement is created, updated and deleted. Not read back from the service.
 
 ### Read-Only
 
+- `assignment_source` (String) Whether the licence is assigned directly or by a group rule: none, unknown or groupRule.
 - `descriptor` (String) The descriptor of the group.
+- `domain` (String) The identity domain the group belongs to.
 - `id` (String) The ID of this resource.
+- `is_deleted` (Boolean) Whether the group has been deleted.
+- `last_executed` (String) The time the group licensing rule last ran, in RFC 3339 format.
+- `license_display_name` (String) The display name of the licence, for example 'Basic'.
+- `license_status` (String) The status of the licence: active, pending, disabled or deleted.
+- `license_status_message` (String) The status message of the licence.
+- `mail_address` (String) The mail address of the group (empty for groups with origin 'vsts').
 - `principal_name` (String) The principal name of the group.
+- `status` (String) The status of the group licensing rule: applyPending, applied, incompatible or unableToApply.
+- `subject_kind` (String) The subject kind of the group (always 'group').
+
+<a id="nestedatt--project_entitlements"></a>
+### Nested Schema for `project_entitlements`
+
+Required:
+
+- `group_type` (String) The well-known project group the members join: projectStakeholder, projectReader, projectContributor or projectAdministrator.
+- `project_id` (String) The ID of the project the group is placed in.
+
+Optional:
+
+- `team_ids` (Set of String) The IDs of the teams in the project the members are added to.
+
+Read-Only:
+
+- `assignment_source` (String) Whether the project membership is explicit or comes from a group rule.
+- `group_display_name` (String) The display name of the project group.
+- `project_name` (String) The name of the project.
+- `project_permission_inherited` (String) Whether the permissions in the project are inherited through a group: notSet, notInherited or inherited.
+- `team_names` (Set of String) The names of the teams the members are added to.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# A group entitlement is imported by its id (a UUID).
+terraform import betterado_group_entitlement.example 00000000-0000-0000-0000-000000000000
+```

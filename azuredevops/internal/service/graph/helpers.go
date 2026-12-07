@@ -41,11 +41,19 @@ func getProjectDescriptor(clients *client.AggregatedClient, projectID string) (s
 // getGroupsForDescriptor fetches all groups under the given project descriptor
 // (or all collection-level groups when projectDescriptor is empty).
 func getGroupsForDescriptor(clients *client.AggregatedClient, projectDescriptor string) (*[]graph.GraphGroup, error) {
+	return getGroupsForDescriptorOfTypes(clients, projectDescriptor, nil)
+}
+
+// getGroupsForDescriptorOfTypes is getGroupsForDescriptor restricted to the
+// given subject types (nil: every type). The service applies the filter after
+// it pages, so a page can be empty and still carry a continuation token; every
+// page is requested with the same filter.
+func getGroupsForDescriptorOfTypes(clients *client.AggregatedClient, projectDescriptor string, subjectTypes *[]string) (*[]graph.GraphGroup, error) {
 	var groups []graph.GraphGroup
 	var currentToken string
 
 	for hasMore := true; hasMore; {
-		newGroups, latestToken, err := getGroupsWithContinuationToken(clients, projectDescriptor, currentToken)
+		newGroups, latestToken, err := getGroupsWithContinuationToken(clients, projectDescriptor, subjectTypes, currentToken)
 		currentToken = latestToken
 		if err != nil {
 			return nil, err
@@ -85,8 +93,8 @@ func groupInScope(grp graph.GraphGroup, projectDescriptor string) bool {
 }
 
 // getGroupsWithContinuationToken fetches one page of groups from the API.
-func getGroupsWithContinuationToken(clients *client.AggregatedClient, projectDescriptor string, continuationToken string) (*[]graph.GraphGroup, string, error) {
-	args := graph.ListGroupsArgs{}
+func getGroupsWithContinuationToken(clients *client.AggregatedClient, projectDescriptor string, subjectTypes *[]string, continuationToken string) (*[]graph.GraphGroup, string, error) {
+	args := graph.ListGroupsArgs{SubjectTypes: subjectTypes}
 	if projectDescriptor != "" {
 		args.ScopeDescriptor = &projectDescriptor
 	}
@@ -288,16 +296,31 @@ func flattenIdentityServicePrincipals(servicePrincipals *[]identity.Identity) (*
 	return &results, nil
 }
 
-// validateIdentityServicePrincipal selects the first service principal whose
-// ProviderDisplayName contains displayName (case-insensitive).
+// validateIdentityServicePrincipal selects the service principal named
+// displayName. An identity whose ProviderDisplayName equals displayName
+// (case-insensitive) wins over one that merely contains it, so "app" binds to
+// "app" and not to an earlier "my-app-2"; only when no name matches exactly is
+// the first identity whose name contains displayName returned.
 func validateIdentityServicePrincipal(servicePrincipals *[]identity.Identity, displayName string) *identity.Identity {
 	if servicePrincipals == nil || len(*servicePrincipals) == 0 {
 		return nil
 	}
-	for _, servicePrincipal := range *servicePrincipals {
-		if strings.Contains(strings.ToLower(*servicePrincipal.ProviderDisplayName), strings.ToLower(displayName)) {
-			return &servicePrincipal
+	want := strings.ToLower(displayName)
+	partial := -1
+	for i, servicePrincipal := range *servicePrincipals {
+		if servicePrincipal.ProviderDisplayName == nil {
+			continue
 		}
+		name := strings.ToLower(*servicePrincipal.ProviderDisplayName)
+		if name == want {
+			return &(*servicePrincipals)[i]
+		}
+		if partial < 0 && strings.Contains(name, want) {
+			partial = i
+		}
+	}
+	if partial >= 0 {
+		return &(*servicePrincipals)[partial]
 	}
 	return nil
 }
@@ -315,9 +338,14 @@ func getServicePrincipal(clients *client.AggregatedClient, servicePrincipalDescr
 
 // getUsersWithContinuationToken fetches one page of graph users, returning
 // the users and the next continuation token (empty string when exhausted).
-func getUsersWithContinuationToken(clients *client.AggregatedClient, subjectTypes *[]string, continuationToken string) ([]graph.GraphUser, string, error) {
+// scopeDescriptor, when not empty, lists the users of a project or collection
+// scope instead of the default one.
+func getUsersWithContinuationToken(clients *client.AggregatedClient, subjectTypes *[]string, scopeDescriptor, continuationToken string) ([]graph.GraphUser, string, error) {
 	args := graph.ListUsersArgs{
 		SubjectTypes: subjectTypes,
+	}
+	if scopeDescriptor != "" {
+		args.ScopeDescriptor = &scopeDescriptor
 	}
 	if continuationToken != "" {
 		args.ContinuationToken = &continuationToken
@@ -326,11 +354,18 @@ func getUsersWithContinuationToken(clients *client.AggregatedClient, subjectType
 	if err != nil {
 		return nil, "", fmt.Errorf("Listing users: %q", err)
 	}
-
-	continuationToken = ""
-	if response.ContinuationToken != nil && (*response.ContinuationToken)[0] != "" {
-		continuationToken = (*response.ContinuationToken)[0]
+	if response == nil {
+		return nil, "", nil
 	}
 
-	return *response.GraphUsers, continuationToken, nil
+	// The service signals "no more pages" with an absent, empty or blank token.
+	nextToken := ""
+	if response.ContinuationToken != nil && len(*response.ContinuationToken) > 0 {
+		nextToken = (*response.ContinuationToken)[0]
+	}
+
+	if response.GraphUsers == nil {
+		return nil, nextToken, nil
+	}
+	return *response.GraphUsers, nextToken, nil
 }

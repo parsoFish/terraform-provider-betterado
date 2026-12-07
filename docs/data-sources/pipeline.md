@@ -3,12 +3,12 @@
 page_title: "betterado_pipeline Data Source - betterado"
 subcategory: ""
 description: |-
-  Reads a Pipelines v2 pipeline (_apis/pipelines) from Azure DevOps.
+  Reads a Pipelines v2 pipeline (_apis/pipelines) from Azure DevOps, by pipeline_id or by name.
 ---
 
 # betterado_pipeline (Data Source)
 
-Reads a Pipelines v2 pipeline (`_apis/pipelines`) from Azure DevOps.
+Reads a Pipelines v2 pipeline (`_apis/pipelines`) from Azure DevOps, by `pipeline_id` or by `name`.
 
 ## Example Usage
 
@@ -17,13 +17,25 @@ data "betterado_project" "example" {
   name = "ExampleProject"
 }
 
-data "betterado_pipeline" "example" {
+# By id.
+data "betterado_pipeline" "by_id" {
   project_id  = data.betterado_project.example.id
   pipeline_id = 42
 }
 
-output "pipeline_name" {
-  value = data.betterado_pipeline.example.name
+# By name; set folder when pipelines in different folders share a name.
+data "betterado_pipeline" "by_name" {
+  project_id = data.betterado_project.example.id
+  name       = "My YAML Pipeline"
+  folder     = "\\MyFolder"
+}
+
+output "pipeline_yaml_path" {
+  value = data.betterado_pipeline.by_name.configuration_path
+}
+
+output "pipeline_portal_url" {
+  value = data.betterado_pipeline.by_id.web_url
 }
 ```
 
@@ -32,14 +44,22 @@ output "pipeline_name" {
 
 ### Required
 
-- `pipeline_id` (Number) The integer ID of the pipeline.
 - `project_id` (String) The ID of the project the pipeline belongs to.
+
+### Optional
+
+- `folder` (String) The folder path of the pipeline. When set together with `name` it selects the pipeline in that folder (needed when pipelines in different folders share a name).
+- `name` (String) The name of the pipeline. Set it to look the pipeline up by name instead of `pipeline_id`.
+- `pipeline_id` (Number) The integer ID of the pipeline. Exactly one of `pipeline_id` and `name` must be set.
+- `pipeline_version` (Number) The revision of the pipeline to read. Defaults to the current revision.
 
 ### Read-Only
 
+- `configuration_path` (String) The path of the YAML pipeline definition file within the repository.
 - `configuration_type` (String) The configuration type of the pipeline.
-- `folder` (String) The folder path of the pipeline.
 - `id` (String) The pipeline integer ID as a string (set as the data source ID).
-- `name` (String) The name of the pipeline.
+- `repository_id` (String) The ID of the repository that contains the pipeline's YAML file.
+- `repository_type` (String) The type of the repository that contains the pipeline's YAML file (for example `azureReposGit` or `gitHub`).
 - `revision` (Number) The pipeline revision number.
 - `url` (String) The URL of the pipeline.
+- `web_url` (String) The URL of the pipeline's page in the Azure DevOps portal.

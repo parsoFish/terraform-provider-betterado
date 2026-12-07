@@ -53,7 +53,7 @@ type Client interface {
 	// [Preview API] Remove a member from a Group.
 	RemoveMemberFromGroup(context.Context, RemoveMemberFromGroupArgs) error
 	// [Preview API]
-	SearchMemberEntitlements(context.Context, SearchMemberEntitlementsArgs) (*[]MemberEntitlement2, error)
+	SearchMemberEntitlements(context.Context, SearchMemberEntitlementsArgs) (*PagedMemberEntitlement2List, error)
 	// [Preview API] Get a paged set of user entitlements matching the filter and sort criteria built with properties that match the select input.
 	SearchUserEntitlements(context.Context, SearchUserEntitlementsArgs) (*PagedGraphMemberList, error)
 	// [Preview API] Update entitlements (License Rule, Extensions Rule, Project memberships etc.) for a group.
@@ -277,15 +277,25 @@ type DeleteUserEntitlementArgs struct {
 	UserId *uuid.UUID
 }
 
-// [Preview API] Get a group entitlement.
+// [Preview API] Get a group entitlement, by its id or by its descriptor.
 func (client *ClientImpl) GetGroupEntitlement(ctx context.Context, args GetGroupEntitlementArgs) (*GroupEntitlement, error) {
 	routeValues := make(map[string]string)
-	if args.GroupId == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.GroupId"}
-	}
-	routeValues["groupId"] = (*args.GroupId).String()
-
 	locationId, _ := uuid.Parse("2280bffa-58a2-49da-822e-0764a1bb44f7")
+	switch {
+	case args.GroupId != nil && args.GroupDescriptor != nil:
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.GroupId and args.GroupDescriptor are mutually exclusive: set exactly one"}
+	case args.GroupId != nil:
+		routeValues["groupId"] = (*args.GroupId).String()
+	case args.GroupDescriptor != nil:
+		if *args.GroupDescriptor == "" {
+			return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.GroupDescriptor"}
+		}
+		locationId, _ = uuid.Parse("9bce1f43-2629-419f-8f6c-7503be58a4f3")
+		routeValues["groupDescriptor"] = *args.GroupDescriptor
+	default:
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.GroupId or args.GroupDescriptor"}
+	}
+
 	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.1", routeValues, nil, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
@@ -298,8 +308,10 @@ func (client *ClientImpl) GetGroupEntitlement(ctx context.Context, args GetGroup
 
 // Arguments for the GetGroupEntitlement function
 type GetGroupEntitlementArgs struct {
-	// (required) ID of the group.
+	// (required unless GroupDescriptor is set) ID of the group.
 	GroupId *uuid.UUID
+	// (required unless GroupId is set) Descriptor of the group. Exactly one of GroupId and GroupDescriptor is set.
+	GroupDescriptor *string
 }
 
 // [Preview API] Get the group entitlements for an account.
@@ -380,15 +392,25 @@ type GetServicePrincipalEntitlementArgs struct {
 	ServicePrincipalId *uuid.UUID
 }
 
-// [Preview API] Get User Entitlement for a user.
+// [Preview API] Get User Entitlement for a user, by the user's id or by its descriptor.
 func (client *ClientImpl) GetUserEntitlement(ctx context.Context, args GetUserEntitlementArgs) (*UserEntitlement, error) {
 	routeValues := make(map[string]string)
-	if args.UserId == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.UserId"}
-	}
-	routeValues["userId"] = (*args.UserId).String()
-
 	locationId, _ := uuid.Parse("8480c6eb-ce60-47e9-88df-eca3c801638b")
+	switch {
+	case args.UserId != nil && args.UserDescriptor != nil:
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.UserId and args.UserDescriptor are mutually exclusive: set exactly one"}
+	case args.UserId != nil:
+		routeValues["userId"] = (*args.UserId).String()
+	case args.UserDescriptor != nil:
+		if *args.UserDescriptor == "" {
+			return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.UserDescriptor"}
+		}
+		locationId, _ = uuid.Parse("387f832c-dbf2-4643-88e9-c1aa94dbb737")
+		routeValues["userDescriptor"] = *args.UserDescriptor
+	default:
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.UserId or args.UserDescriptor"}
+	}
+
 	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.3", routeValues, nil, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
@@ -401,8 +423,10 @@ func (client *ClientImpl) GetUserEntitlement(ctx context.Context, args GetUserEn
 
 // Arguments for the GetUserEntitlement function
 type GetUserEntitlementArgs struct {
-	// (required) ID of the user.
+	// (required unless UserDescriptor is set) ID of the user.
 	UserId *uuid.UUID
+	// (required unless UserId is set) Descriptor of the user. Exactly one of UserId and UserDescriptor is set.
+	UserDescriptor *string
 }
 
 // [Preview API] Get summary of Licenses, Extension, Projects, Groups and their assignments in the collection.
@@ -458,7 +482,7 @@ type RemoveMemberFromGroupArgs struct {
 }
 
 // [Preview API]
-func (client *ClientImpl) SearchMemberEntitlements(ctx context.Context, args SearchMemberEntitlementsArgs) (*[]MemberEntitlement2, error) {
+func (client *ClientImpl) SearchMemberEntitlements(ctx context.Context, args SearchMemberEntitlementsArgs) (*PagedMemberEntitlement2List, error) {
 	queryParams := url.Values{}
 	if args.ContinuationToken != nil {
 		queryParams.Add("continuationToken", *args.ContinuationToken)
@@ -478,7 +502,7 @@ func (client *ClientImpl) SearchMemberEntitlements(ctx context.Context, args Sea
 		return nil, err
 	}
 
-	var responseValue []MemberEntitlement2
+	var responseValue PagedMemberEntitlement2List
 	err = client.Client.UnmarshalBody(resp, &responseValue)
 	return &responseValue, err
 }

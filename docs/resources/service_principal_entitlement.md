@@ -13,11 +13,23 @@ Manages a service principal entitlement within Azure DevOps.
 ## Example Usage
 
 ```terraform
+data "betterado_project" "example" {
+  name = "Contoso Web"
+}
+
 resource "betterado_service_principal_entitlement" "example" {
   origin_id            = "00000000-0000-0000-0000-000000000000"
   origin               = "aad"
   account_license_type = "express"
   licensing_source     = "account"
+
+  # Optional: place the service principal in a project group (and teams).
+  project_entitlements = [
+    {
+      project_id = data.betterado_project.example.id
+      group_type = "projectContributor"
+    }
+  ]
 }
 ```
 
@@ -30,12 +42,72 @@ resource "betterado_service_principal_entitlement" "example" {
 
 ### Optional
 
-- `account_license_type` (String) The account license type. Defaults to 'express'.
-- `licensing_source` (String) The licensing source. Defaults to 'account'.
+- `account_license_type` (String) The account license type: `none`, `earlyAdopter`, `express` (alias `basic`), `professional`, `advanced` or `stakeholder`, in any letter case. Defaults to 'express'.
+- `licensing_source` (String) The licensing source: `none`, `account`, `msdn`, `profile`, `auto` or `trial`, in any letter case. Defaults to 'account'.
+- `msdn_license_type` (String) The MSDN licence type, used with `licensing_source = "msdn"`: `none`, `eligible`, `professional`, `platforms`, `testProfessional`, `premium`, `ultimate` or `enterprise`.
 - `origin` (String) The origin of the service principal, e.g. 'aad'.
+- `project_entitlements` (Attributes List) The projects and project groups the service principal is placed in. Only the projects listed are managed; removing a project from the list recreates the entitlement. (see [below for nested schema](#nestedatt--project_entitlements))
 
 ### Read-Only
 
+- `application_id` (String) The application (client) ID of the service principal.
+- `assignment_source` (String) Whether the licence is assigned directly or by a group rule: `none`, `unknown` or `groupRule`.
+- `date_created` (String) When the service principal was added to the organization, in RFC 3339 format.
 - `descriptor` (String) The descriptor of the service principal.
+- `directory_alias` (String) The directory alias of the service principal.
 - `display_name` (String) The display name of the service principal.
+- `domain` (String) The identity domain (the tenant) of the service principal.
+- `github_license_type` (String) The GitHub licence type of the service principal: `none` or `enterprise`.
+- `group_assignments` (Attributes List) The group entitlements that grant this service principal its licence. (see [below for nested schema](#nestedatt--group_assignments))
 - `id` (String) The ID of this resource.
+- `is_deleted_in_origin` (Boolean) Whether the service principal was deleted in its origin directory.
+- `last_accessed_date` (String) When the service principal last accessed the organization, in RFC 3339 format.
+- `license_display_name` (String) The display name of the licence, for example `Basic`.
+- `license_status` (String) The status of the account user, for example `active` or `pending`.
+- `license_status_message` (String) The status message of the licence.
+- `mail_address` (String) The mail address of the service principal.
+- `meta_type` (String) The meta type of the service principal in its origin.
+- `principal_name` (String) The principal name of the service principal.
+- `subject_kind` (String) The graph subject kind, `servicePrincipal`.
+
+<a id="nestedatt--project_entitlements"></a>
+### Nested Schema for `project_entitlements`
+
+Required:
+
+- `group_type` (String) The project group the service principal joins: `projectStakeholder`, `projectReader`, `projectContributor`, `projectAdministrator` or `custom`.
+- `project_id` (String) The ID of the project.
+
+Optional:
+
+- `team_ids` (Set of String) The IDs of the teams in the project the service principal joins.
+
+Read-Only:
+
+- `assignment_source` (String) Whether the project membership is explicit or comes from a group rule.
+- `group_display_name` (String) The display name of the project group.
+- `project_name` (String) The name of the project.
+- `project_permission_inherited` (String) Whether permissions in the project are inherited through a group: `notSet`, `notInherited` or `inherited`.
+- `team_names` (Set of String) The names of the teams the service principal is in.
+
+
+<a id="nestedatt--group_assignments"></a>
+### Nested Schema for `group_assignments`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor of the group.
+- `display_name` (String) The display name of the group.
+- `id` (String) The ID of the group entitlement.
+- `origin` (String) The origin of the group.
+- `origin_id` (String) The origin ID of the group.
+- `status` (String) The status of the group licensing rule.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by the service principal entitlement ID (a UUID).
+terraform import betterado_service_principal_entitlement.example 00000000-0000-0000-0000-000000000000
+```

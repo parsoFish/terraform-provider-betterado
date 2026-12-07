@@ -41,6 +41,13 @@ func TestUnitTestRun_Read(t *testing.T) {
 	totalTests := 100
 	passedTests := 90
 	failedTests := 5
+	analysed := 2
+	failedOutcome := "Failed"
+	passedOutcome := "Passed"
+	stats := []test.RunStatistic{
+		{Outcome: &passedOutcome, Count: &passedTests},
+		{Outcome: &failedOutcome, Count: &failedTests},
+	}
 
 	testClient.
 		EXPECT().
@@ -54,7 +61,8 @@ func TestUnitTestRun_Read(t *testing.T) {
 			State:           &runState,
 			TotalTests:      &totalTests,
 			PassedTests:     &passedTests,
-			UnanalyzedTests: &failedTests,
+			UnanalyzedTests: &analysed,
+			RunStatistics:   &stats,
 		}, nil).
 		Times(1)
 
@@ -69,14 +77,16 @@ func TestUnitTestRun_Read(t *testing.T) {
 		ProjectID: types.StringValue(projectID),
 		RunID:     types.StringValue("42"),
 	}
-	flattenTestRunData(model, got)
+	require.False(t, flattenTestRunData(model, got).HasError())
 
 	assert.Equal(t, "42", model.ID.ValueString())
 	assert.Equal(t, "Nightly Run", model.Name.ValueString())
 	assert.Equal(t, "Completed", model.State.ValueString())
 	assert.Equal(t, int64(100), model.TotalTests.ValueInt64())
 	assert.Equal(t, int64(90), model.PassedTests.ValueInt64())
+	// failed_tests is the Failed outcome of the run statistics, not unanalyzedTests.
 	assert.Equal(t, int64(5), model.FailedTests.ValueInt64())
+	assert.Equal(t, int64(2), model.UnanalyzedTests.ValueInt64())
 }
 
 // TestUnitTestRun_ReadNotFound verifies that a 404 from GetTestRunById is

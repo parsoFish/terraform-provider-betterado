@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -78,200 +77,6 @@ func TestProjectPoolEnabled(t *testing.T) {
 			t.Errorf("%s=%q: enabled = %v, want %v", ProjectPoolEnvVar, c.value, got, c.want)
 		}
 	}
-}
-
-// poolFakeAPI is an in-memory poolAPI.
-type poolFakeAPI struct {
-	mu           sync.Mutex
-	deleted      []poolProject
-	listErr      error
-	restoreErr   map[uuid.UUID]error  // restore calls that fail
-	takenBy      map[uuid.UUID]string // a project another process renamed first
-	live         map[uuid.UUID]*poolProjectInfo
-	teams        map[uuid.UUID][]poolTeam
-	brokenTeam   map[uuid.UUID]bool // RenameTeam always answers "does not exist" for these
-	renameFails  int                // RenameTeam answers "does not exist" this many times first
-	hideDefault  bool               // Get does not report the default team of a restored project
-	restoreDelay time.Duration      // every restore call takes this long
-	restoreLog   []uuid.UUID
-	renames      []string
-	softDeleted  []uuid.UUID
-	// defaultDelay is the number of Get calls a restored project answers without its
-	// default team before it reports it; hideDefault never reports it.
-	defaultDelay   int
-	hideDefaultFor map[uuid.UUID]bool // projects that never report their default team
-	// renameLag is the number of Get calls after RenameProject that still answer with
-	// the old name (the service is eventually consistent).
-	renameLag        int
-	lagOldName       map[uuid.UUID]string
-	lagLeft          map[uuid.UUID]int
-	getCalls         map[uuid.UUID]int
-	projectRenameErr map[uuid.UUID]error
-	// projectRenameFails is the number of RenameProject calls that answer with the
-	// restore-still-at-work error before one succeeds.
-	projectRenameFails int
-	calls              []string // every mutating call, in order
-}
-
-func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
-	return &poolFakeAPI{
-		deleted:    deleted,
-		restoreErr: map[uuid.UUID]error{},
-		takenBy:    map[uuid.UUID]string{},
-		live:       map[uuid.UUID]*poolProjectInfo{},
-		teams:      map[uuid.UUID][]poolTeam{},
-
-		hideDefaultFor:   map[uuid.UUID]bool{},
-		lagOldName:       map[uuid.UUID]string{},
-		lagLeft:          map[uuid.UUID]int{},
-		getCalls:         map[uuid.UUID]int{},
-		projectRenameErr: map[uuid.UUID]error{},
-	}
-}
-
-func (f *poolFakeAPI) callLog() string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return strings.Join(f.calls, ",")
-}
-
-func (f *poolFakeAPI) ListDeleted(context.Context) ([]poolProject, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]poolProject(nil), f.deleted...), f.listErr
-}
-
-func (f *poolFakeAPI) Restore(_ context.Context, id uuid.UUID, name string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, "restore-named")
-	return f.restoreLocked(id, name)
-}
-
-// RestoreOnly restores under the name the project was deleted with.
-func (f *poolFakeAPI) RestoreOnly(_ context.Context, id uuid.UUID) error {
-	time.Sleep(f.restoreDelay)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, "restore-only")
-	name := "old"
-	for _, p := range f.deleted {
-		if p.ID == id {
-			name = p.Name
-		}
-	}
-	return f.restoreLocked(id, name)
-}
-
-func (f *poolFakeAPI) RenameProject(_ context.Context, id uuid.UUID, name string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, "rename-project")
-	if err := f.projectRenameErr[id]; err != nil {
-		return err
-	}
-	if f.projectRenameFails > 0 {
-		f.projectRenameFails--
-		return errors.New("VS402392: Project operation may not be performed due to ongoing work for the team project")
-	}
-	if info, ok := f.live[id]; ok {
-		f.lagOldName[id], f.lagLeft[id] = info.Name, f.renameLag
-		info.Name = name
-	}
-	return nil
-}
-
-// restoreLocked is the restore, with f.mu held.
-func (f *poolFakeAPI) restoreLocked(id uuid.UUID, name string) error {
-	f.restoreLog = append(f.restoreLog, id)
-	if err := f.restoreErr[id]; err != nil {
-		return err
-	}
-	if other := f.takenBy[id]; other != "" {
-		name = other
-	}
-	oldName := "old"
-	for _, p := range f.deleted {
-		if p.ID == id {
-			oldName = p.Name
-		}
-	}
-	teamID := "team-" + id.String()
-	f.teams[id] = []poolTeam{{ID: "other-" + id.String(), Name: "Another Team"}, {ID: teamID, Name: oldName + " Team"}}
-	info := &poolProjectInfo{Name: name, State: poolWellFormedState, DefaultTeamID: teamID, DefaultTeamName: oldName + " Team"}
-	if f.hideDefault {
-		info.DefaultTeamID, info.DefaultTeamName = "", ""
-	}
-	f.live[id] = info
-	return nil
-}
-
-func (f *poolFakeAPI) Get(_ context.Context, id uuid.UUID) (*poolProjectInfo, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if info, ok := f.live[id]; ok {
-		f.getCalls[id]++
-		copied := *info
-		if f.lagLeft[id] > 0 {
-			f.lagLeft[id]--
-			copied.Name = f.lagOldName[id]
-		}
-		if f.getCalls[id] <= f.defaultDelay || f.hideDefaultFor[id] {
-			copied.DefaultTeamID, copied.DefaultTeamName = "", ""
-		}
-		return &copied, nil
-	}
-	return nil, nil
-}
-
-func (f *poolFakeAPI) ListTeams(_ context.Context, id uuid.UUID) ([]poolTeam, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]poolTeam(nil), f.teams[id]...), nil
-}
-
-func (f *poolFakeAPI) RenameTeam(_ context.Context, id uuid.UUID, teamID, name string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, "rename-team")
-	if f.brokenTeam[id] {
-		return errors.New("the team does not exist, or you do not have permission to access it")
-	}
-	if f.renameFails > 0 {
-		f.renameFails--
-		return errors.New("the team does not exist, or you do not have permission to access it")
-	}
-	f.renames = append(f.renames, name)
-	for i := range f.teams[id] {
-		if f.teams[id][i].ID == teamID {
-			f.teams[id][i].Name = name
-		}
-	}
-	return nil
-}
-
-func (f *poolFakeAPI) SoftDelete(_ context.Context, id uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, "soft-delete")
-	f.softDeleted = append(f.softDeleted, id)
-	delete(f.live, id)
-	return nil
-}
-
-func poolTestOptions() poolOptions {
-	return poolOptions{
-		Budget:       time.Minute,
-		RestoreWait:  40 * time.Millisecond,
-		TeamWait:     40 * time.Millisecond,
-		DeleteWait:   40 * time.Millisecond,
-		PollInterval: time.Millisecond,
-		Intn:         func(int) int { return 0 },
-	}
-}
-
-func poolTestProject(name string) poolProject {
-	return poolProject{ID: uuid.New(), Name: name}
 }
 
 func TestPoolCandidates_keepsOnlyFixtureNames(t *testing.T) {
@@ -675,11 +480,11 @@ func TestPoolRenameDefaultTeam_retriesWhileTheTeamIsNotYetUpdatable(t *testing.T
 	}
 }
 
-func TestPoolRelease_softDeletesAndWaits(t *testing.T) {
+func TestPoolSoftDeleteRestored_softDeletesAndWaits(t *testing.T) {
 	id := uuid.New()
 	api := newPoolFakeAPI()
 	api.live[id] = &poolProjectInfo{Name: "p", State: poolWellFormedState}
-	if err := poolRelease(context.Background(), api, id, poolTestOptions()); err != nil {
+	if err := poolSoftDeleteRestored(context.Background(), api, id, poolTestOptions()); err != nil {
 		t.Fatalf("release: %v", err)
 	}
 	if len(api.softDeleted) != 1 || api.softDeleted[0] != id {

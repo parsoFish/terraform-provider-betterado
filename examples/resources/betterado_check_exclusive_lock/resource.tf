@@ -12,4 +12,5 @@ resource "betterado_check_exclusive_lock" "example" {
   target_resource_id   = data.betterado_environment.example.id
   target_resource_type = "environment"
   timeout              = 43200
+  lock_behavior        = "runLatest"
 }

@@ -36,6 +36,8 @@ type Client interface {
 	ListPipelines(context.Context, ListPipelinesArgs) (*[]Pipeline, error)
 	// [Preview API] Gets top 10000 runs for a particular pipeline.
 	ListRuns(context.Context, ListRunsArgs) (*[]Run, error)
+	// [Preview API] Get one page of pipelines together with its continuation token.
+	ListPipelinesPage(context.Context, ListPipelinesArgs) (*PipelinePage, error)
 	// [Preview API] Queues a dry run of the pipeline and returns an object containing the final yaml.
 	Preview(context.Context, PreviewArgs) (*PreviewRun, error)
 	// [Preview API] Runs a pipeline.

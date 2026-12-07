@@ -37,7 +37,8 @@ func TestUnitTestPlan_expandFlatten(t *testing.T) {
 	}
 
 	// Expand to API struct.
-	createParams := expandTestPlan(&model)
+	createParams, err := expandTestPlan(&model)
+	require.NoError(t, err)
 	require.NotNil(t, createParams)
 	assert.Equal(t, "My Test Plan", *createParams.Name)
 	assert.Equal(t, "MyProject\\Area1", *createParams.AreaPath)
@@ -160,7 +161,8 @@ func TestUnitTestPlan_Create_Error(t *testing.T) {
 		RootSuiteID: types.StringValue(""),
 	}
 
-	createParams := expandTestPlan(&model)
+	createParams, expandErr := expandTestPlan(&model)
+	require.NoError(t, expandErr)
 	_, err := clients.TestPlanClient.CreateTestPlan(clients.Ctx, testplan.CreateTestPlanArgs{
 		Project:              &projectID,
 		TestPlanCreateParams: createParams,

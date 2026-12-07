@@ -141,6 +141,21 @@ func (mr *MockPipelinesClientMockRecorder) ListPipelines(arg0, arg1 any) *gomock
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPipelines", reflect.TypeOf((*MockPipelinesClient)(nil).ListPipelines), arg0, arg1)
 }
 
+// ListPipelinesPage mocks base method.
+func (m *MockPipelinesClient) ListPipelinesPage(arg0 context.Context, arg1 pipelines.ListPipelinesArgs) (*pipelines.PipelinePage, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ListPipelinesPage", arg0, arg1)
+	ret0, _ := ret[0].(*pipelines.PipelinePage)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ListPipelinesPage indicates an expected call of ListPipelinesPage.
+func (mr *MockPipelinesClientMockRecorder) ListPipelinesPage(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ListPipelinesPage", reflect.TypeOf((*MockPipelinesClient)(nil).ListPipelinesPage), arg0, arg1)
+}
+
 // ListRuns mocks base method.
 func (m *MockPipelinesClient) ListRuns(arg0 context.Context, arg1 pipelines.ListRunsArgs) (*[]pipelines.Run, error) {
 	m.ctrl.T.Helper()
