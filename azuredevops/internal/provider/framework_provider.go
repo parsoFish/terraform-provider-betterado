@@ -30,6 +30,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/licensing"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/location"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/locationlookup"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationaccount"
@@ -893,6 +894,8 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		profile.NewProfileDataSource,
 		approvalsandchecks.NewRequiredTemplateDataSource,
 		profile.NewProfileAvatarDataSource,
+		locationlookup.NewResourceAreaDataSource,
+		locationlookup.NewServiceDefinitionsDataSource,
 		branch.NewAutoReviewersDataSource,
 		testplan.NewTestVariableDataSource,
 		testplan.NewTestPlanDataSource,
