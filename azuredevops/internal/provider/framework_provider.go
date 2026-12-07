@@ -774,6 +774,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		wiki.NewWikiPageDataSource,
 		pipelinesapproval.NewPipelineApprovalsDataSource,
 		core.NewProjectDataSource,
+		dashboard.NewDashboardDataSource,
 		core.NewProjectPipelineSettingsDataSource,
 		core.NewProjectFeaturesDataSource,
 		core.NewProjectsDataSource,
