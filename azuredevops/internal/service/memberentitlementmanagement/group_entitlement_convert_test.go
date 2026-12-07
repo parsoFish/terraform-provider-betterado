@@ -34,7 +34,8 @@ const groupEntitlementTestPayload = `{
   },
   "licenseRule": {
     "licensingSource": "account", "accountLicenseType": "express", "msdnLicenseType": "none",
-    "licenseDisplayName": "Basic", "status": "active", "statusMessage": "", "assignmentSource": "unknown"
+    "licenseDisplayName": "Basic", "status": "active", "statusMessage": "", "assignmentSource": "unknown",
+    "gitHubLicenseType": "none"
   },
   "projectEntitlements": [{
     "assignmentSource": "unknown",
@@ -80,6 +81,7 @@ func TestGroupEntitlementFlatten_PopulatesEveryComputedAttribute(t *testing.T) {
 	require.Equal(t, "unknown", model.AssignmentSource.ValueString())
 	require.Equal(t, "applied", model.Status.ValueString())
 	require.Equal(t, "2026-12-04T04:09:27.9476798Z", model.LastExecuted.ValueString())
+	require.Equal(t, "none", model.GitHubLicenseType.ValueString())
 
 	projects, err := groupEntitlementProjectModels(context.Background(), model.ProjectEntitlements)
 	require.NoError(t, err)
@@ -100,6 +102,7 @@ func TestGroupEntitlementFlatten_NoUnknownSurvives(t *testing.T) {
 		&model.Descriptor, &model.PrincipalName, &model.Description, &model.SubjectKind,
 		&model.Domain, &model.MailAddress, &model.MsdnLicenseType, &model.AssignmentSource,
 		&model.LicenseDisplayName, &model.LicenseStatus, &model.LicenseStatusMessage, &model.Status, &model.LastExecuted,
+		&model.GitHubLicenseType,
 	} {
 		*s = types.StringUnknown()
 	}
@@ -114,7 +117,7 @@ func TestGroupEntitlementFlatten_NoUnknownSurvives(t *testing.T) {
 		"msdn_license_type": model.MsdnLicenseType, "assignment_source": model.AssignmentSource,
 		"license_display_name": model.LicenseDisplayName, "license_status": model.LicenseStatus,
 		"license_status_message": model.LicenseStatusMessage, "status": model.Status,
-		"last_executed": model.LastExecuted, "is_deleted": model.IsDeleted, "project_entitlements": model.ProjectEntitlements,
+		"last_executed": model.LastExecuted, "github_license_type": model.GitHubLicenseType, "is_deleted": model.IsDeleted, "project_entitlements": model.ProjectEntitlements,
 	} {
 		require.False(t, v.IsUnknown(), "%s must not stay unknown after apply", name)
 	}
