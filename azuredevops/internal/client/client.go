@@ -50,6 +50,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentcapabilities"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentpackages"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/auditstreams"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildrunextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildstagetimeline"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
@@ -229,6 +230,8 @@ type AggregatedClient struct {
 	TestResultsClient         testresults.Client
 	TestRecycleBinClient      testrecyclebin.Client
 	TestExtensionFieldsClient testextensionfields.Client
+	// AuditStreamsClient talks to the auditservice host of the organisation.
+	AuditStreamsClient auditstreams.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -572,6 +575,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	advancedSecurityClient := newAdvancedSecurityClient(authProvider, organizationURL)
 	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
 	tokenAdminClient := newTokenAdminClient(authProvider, organizationURL)
+	auditStreamsClient := newAuditStreamsClient(authProvider, organizationURL)
 	fileContainersClient := filecontainers.NewClient(ctx, connection)
 
 	testResultsClient, err := testresults.NewClient(ctx, connection)
@@ -678,6 +682,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		FileContainersClient:          fileContainersClient,
 		TokenRevocationRulesClient:    tokenRevocationRulesClient,
 		TokenAdminClient:              tokenAdminClient,
+		AuditStreamsClient:            auditStreamsClient,
 		TfvcClient:                    tfvcClient,
 		ReportingChartClient:          reportingChartClient,
 		TestResultsClient:             testResultsClient,
