@@ -1,3 +1,7 @@
+<!-- parity-pointer:start -->
+> **Superseded 2026-12-07.** The verified status of every row in this area is in [`extension-parity.md`](./extension-parity.md), derived from source and from each item's implementation. The tables below are the earlier derivation, kept for their field-level notes.
+<!-- parity-pointer:end -->
+
 # Extension Gap Matrix — `betterado_extension`
 
 This document maps every field of the ADO SDK `InstalledExtension` struct
