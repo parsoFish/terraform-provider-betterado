@@ -18,6 +18,7 @@ import (
 )
 
 type clientConfigFakeOrganizationClient struct {
+	organization.Client
 	org     *organization.Organization
 	err     error
 	gotName string
