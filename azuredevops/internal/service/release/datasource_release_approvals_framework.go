@@ -159,19 +159,26 @@ func (d *releaseApprovalsDataSource) Schema(_ context.Context, _ datasource.Sche
 // ValidateConfig rejects the combination the service refuses: include_my_group_approvals works only
 // together with release_ids_filter, assigned_to_filter and status_filter = "pending".
 func (d *releaseApprovalsDataSource) ValidateConfig(ctx context.Context, req datasource.ValidateConfigRequest, resp *datasource.ValidateConfigResponse) {
-	var model releaseApprovalsDataModel
-	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
+	// Read each attribute as a framework type: at validate time a value that comes from another
+	// resource is still unknown, and a plain Go type cannot hold that.
+	var includeMyGroup types.Bool
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("include_my_group_approvals"), &includeMyGroup)...)
+	var statusFilter, assignedTo types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("status_filter"), &statusFilter)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("assigned_to_filter"), &assignedTo)...)
+	var releaseIDs types.List
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("release_ids_filter"), &releaseIDs)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if model.IncludeMyGroupApprovals.IsNull() || model.IncludeMyGroupApprovals.IsUnknown() || !model.IncludeMyGroupApprovals.ValueBool() {
+	if includeMyGroup.IsNull() || includeMyGroup.IsUnknown() || !includeMyGroup.ValueBool() {
 		return
 	}
 	// A value that is not known yet is checked when it is.
-	if model.StatusFilter.IsUnknown() || model.AssignedToFilter.IsUnknown() {
+	if statusFilter.IsUnknown() || assignedTo.IsUnknown() || releaseIDs.IsUnknown() {
 		return
 	}
-	if model.ReleaseIDsFilter == nil || model.AssignedToFilter.IsNull() || model.StatusFilter.ValueString() != "pending" {
+	if releaseIDs.IsNull() || len(releaseIDs.Elements()) == 0 || assignedTo.IsNull() || statusFilter.ValueString() != "pending" {
 		resp.Diagnostics.AddAttributeError(path.Root("include_my_group_approvals"), "Invalid combination",
 			"include_my_group_approvals = true works only together with release_ids_filter, assigned_to_filter and status_filter = \"pending\"; the service refuses any other combination.")
 	}

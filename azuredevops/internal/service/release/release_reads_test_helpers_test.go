@@ -93,4 +93,14 @@ func releaseReadsTestValidate(t *testing.T, ds datasource.DataSource, input any)
 	return resp.Diagnostics.HasError()
 }
 
+// releaseReadsTestValidateConfig runs ValidateConfig of a data source over a ready-made config.
+func releaseReadsTestValidateConfig(t *testing.T, ds datasource.DataSource, config tfsdk.Config) datasource.ValidateConfigResponse {
+	t.Helper()
+	resp := datasource.ValidateConfigResponse{}
+	v, ok := ds.(datasource.DataSourceWithValidateConfig)
+	require.True(t, ok)
+	v.ValidateConfig(context.Background(), datasource.ValidateConfigRequest{Config: config}, &resp)
+	return resp
+}
+
 func releaseReadsPtr[T any](v T) *T { return &v }

@@ -10,7 +10,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/forminput"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
@@ -266,6 +268,56 @@ func TestReleaseApprovals_GroupApprovalsNeedTheFullCombination(t *testing.T) {
 	off := releaseApprovalsDataModel{ProjectID: types.StringValue(releaseReadsProjectID), IncludeMyGroupApprovals: types.BoolValue(false)}
 	require.False(t, releaseReadsTestValidate(t, ds, off), "the flag off needs no other filter")
 	require.False(t, releaseReadsTestValidate(t, ds, releaseApprovalsDataModel{ProjectID: types.StringValue(releaseReadsProjectID)}))
+}
+
+// A value that comes from another resource is unknown at validate time; the check waits for it.
+func TestReleaseApprovals_ValidateConfigToleratesUnknownValues(t *testing.T) {
+	ds := NewReleaseApprovalsDataSource()
+	base := releaseApprovalsDataModel{
+		ProjectID:               types.StringValue(releaseReadsProjectID),
+		IncludeMyGroupApprovals: types.BoolValue(true),
+		ReleaseIDsFilter:        []int64{7, 8},
+		AssignedToFilter:        types.StringValue("someone"),
+		StatusFilter:            types.StringValue("pending"),
+	}
+	config := releaseReadsTestConfig(t, ds, base)
+	elemType := tftypes.Number
+
+	withUnknown := func(attr string, value tftypes.Value) tfsdk.Config {
+		var obj map[string]tftypes.Value
+		require.NoError(t, config.Raw.As(&obj))
+		next := make(map[string]tftypes.Value, len(obj))
+		for k, v := range obj {
+			next[k] = v
+		}
+		next[attr] = value
+		raw := tftypes.NewValue(config.Raw.Type(), next)
+		return tfsdk.Config{Schema: config.Schema, Raw: raw}
+	}
+	listType := tftypes.List{ElementType: elemType}
+
+	cases := map[string]tfsdk.Config{
+		"whole list unknown": withUnknown("release_ids_filter", tftypes.NewValue(listType, tftypes.UnknownValue)),
+		"element unknown": withUnknown("release_ids_filter", tftypes.NewValue(listType, []tftypes.Value{
+			tftypes.NewValue(tftypes.Number, 7), tftypes.NewValue(tftypes.Number, tftypes.UnknownValue),
+		})),
+		"status unknown":   withUnknown("status_filter", tftypes.NewValue(tftypes.String, tftypes.UnknownValue)),
+		"assignee unknown": withUnknown("assigned_to_filter", tftypes.NewValue(tftypes.String, tftypes.UnknownValue)),
+		"flag unknown":     withUnknown("include_my_group_approvals", tftypes.NewValue(tftypes.Bool, tftypes.UnknownValue)),
+	}
+	for name, cfg := range cases {
+		t.Run(name, func(t *testing.T) {
+			resp := releaseReadsTestValidateConfig(t, ds, cfg)
+			require.Empty(t, resp.Diagnostics, "%v", resp.Diagnostics)
+		})
+	}
+
+	// An empty list is no filter, just as a known value would be.
+	empty := releaseApprovalsDataModel{
+		ProjectID: types.StringValue(releaseReadsProjectID), IncludeMyGroupApprovals: types.BoolValue(true),
+		ReleaseIDsFilter: []int64{}, AssignedToFilter: types.StringValue("someone"), StatusFilter: types.StringValue("pending"),
+	}
+	require.True(t, releaseReadsTestValidate(t, ds, empty), "an empty release_ids_filter is no filter")
 }
 
 // ---------- changes ----------
