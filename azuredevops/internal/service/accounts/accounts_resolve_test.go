@@ -56,6 +56,7 @@ func (f *accountsFakeProfile) GetProfile(_ context.Context, args profile.GetProf
 }
 
 type accountsFakeOrganization struct {
+	organization.Client
 	org     *organization.Organization
 	err     error
 	gotName string
