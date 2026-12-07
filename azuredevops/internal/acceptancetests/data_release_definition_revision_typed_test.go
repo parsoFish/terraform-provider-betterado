@@ -29,7 +29,7 @@ func TestAccDataReleaseDefinitionRevision_typed(t *testing.T) {
 		CheckDestroy:             releaseReadsAccCheckDefinitionsGone,
 		Steps: []resource.TestStep{
 			{
-				Config: hclDataReleaseDefinitionRevisionTyped(name, "typed revision one"),
+				Config: hclDataReleaseDefinitionRevisionTyped(name, "typed revision one", 1),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(node, "json_content"),
 					resource.TestCheckResourceAttr(node, "name", name),
@@ -57,13 +57,13 @@ func TestAccDataReleaseDefinitionRevision_typed(t *testing.T) {
 			},
 			// Idempotency.
 			{
-				Config:             hclDataReleaseDefinitionRevisionTyped(name, "typed revision one"),
+				Config:             hclDataReleaseDefinitionRevisionTyped(name, "typed revision one", 1),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			// Update: a new revision with a new description; revision 1 keeps the old one.
 			{
-				Config: hclDataReleaseDefinitionRevisionTyped(name, "typed revision two"),
+				Config: hclDataReleaseDefinitionRevisionTyped(name, "typed revision two", 2),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(node, "revision", "2"),
 					resource.TestCheckResourceAttr(node, "description", "typed revision two"),
@@ -73,7 +73,7 @@ func TestAccDataReleaseDefinitionRevision_typed(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclDataReleaseDefinitionRevisionTyped(name, "typed revision two"),
+				Config:             hclDataReleaseDefinitionRevisionTyped(name, "typed revision two", 2),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -81,7 +81,11 @@ func TestAccDataReleaseDefinitionRevision_typed(t *testing.T) {
 	})
 }
 
-func hclDataReleaseDefinitionRevisionTyped(name, description string) string {
+// hclDataReleaseDefinitionRevisionTyped reads revision `revision` of the definition as "test" and
+// revision 1 as "first". The revision is a literal and the reads wait for the definition (depends_on):
+// the definition's own revision attribute keeps its planned value across an update, so it cannot name
+// the new revision.
+func hclDataReleaseDefinitionRevisionTyped(name, description string, revision int) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[3]q
@@ -140,15 +144,19 @@ resource "betterado_release_definition" "test" {
 data "betterado_release_definition_revision" "test" {
   project_id            = data.betterado_project.project.id
   release_definition_id = tonumber(betterado_release_definition.test.id)
-  revision              = betterado_release_definition.test.revision
+  revision              = %[4]d
+
+  depends_on = [betterado_release_definition.test]
 }
 
 data "betterado_release_definition_revision" "first" {
   project_id            = data.betterado_project.project.id
   release_definition_id = tonumber(betterado_release_definition.test.id)
   revision              = 1
+
+  depends_on = [betterado_release_definition.test]
 }
-`, name, description, SharedFixtureProjectName)
+`, name, description, SharedFixtureProjectName, revision)
 }
 
 // captureReleaseDefinitionRevisionEvidence records the live API response the data source was read from.
