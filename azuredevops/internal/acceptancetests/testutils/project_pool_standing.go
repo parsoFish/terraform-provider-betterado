@@ -337,11 +337,12 @@ func poolWaitGroupsRenamed(ctx context.Context, api poolAPI, id uuid.UUID, name,
 	var lastErr error
 	for {
 		names, err := api.GroupNames(ctx, id)
-		if err != nil {
+		switch {
+		case err != nil:
 			lastErr = err
-		} else if poolGroupsCarryName(names, name, was) {
+		case poolGroupsCarryName(names, name, was):
 			return nil
-		} else {
+		default:
 			lastErr = errors.New("the groups still carry the old name")
 		}
 		if !time.Now().Before(deadline) {
