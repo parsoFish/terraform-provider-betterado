@@ -57,7 +57,8 @@ func TestTaskboardColumnsDataSource_Read(t *testing.T) {
 				assert.Equal(t, taskboardColumnsTestProject, *args.Project)
 				assert.Equal(t, taskboardColumnsTestTeam, *args.Team)
 				return taskboardColumnsTestAPI(true, taskboardColumnsTestTwoAPIColumns()...), nil
-			})
+			},
+		)
 		resp := datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
 		d.Read(ctx, datasource.ReadRequest{Config: taskboardColumnsTestDSConfig(t, schemaResp)}, &resp)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

@@ -209,7 +209,8 @@ func TestTaskboardColumnsResource_Create_SendsPutAndBuildsStateFromTheResponse(t
 	assert.Equal(t, types.BoolValue(true), got.IsCustomized)
 	assert.Equal(t, types.BoolValue(true), got.IsValid)
 	assert.True(t, got.ValidationMessage.IsNull())
-	want := taskboardColumnsTestList(t,
+	want := taskboardColumnsTestList(
+		t,
 		taskboardColumnsTestColumn{id: taskboardColumnsTestToDo, name: "To Do", order: taskboardColumnsTestOrder(0), mappings: []taskboardColumnsTestMapping{taskboardColumnsTestTaskNew}},
 		taskboardColumnsTestColumn{id: taskboardColumnsTestDone, name: "Done", order: taskboardColumnsTestOrder(1), mappings: []taskboardColumnsTestMapping{taskboardColumnsTestTaskClosed}},
 	)
@@ -232,7 +233,8 @@ func TestTaskboardColumnsResource_Update_KeepsIdsOfUnchangedNamesAndSendsOrder(t
 			require.NotNil(t, body[0].Order)
 			assert.Equal(t, 0, *body[0].Order)
 			assert.Nil(t, body[1].Id, "a renamed column is sent without an id")
-			return taskboardColumnsTestAPI(true,
+			return taskboardColumnsTestAPI(
+				true,
 				taskboardColumnsTestAPIColumn(taskboardColumnsTestToDo, "To Do", 0, taskboardColumnsTestTaskNew),
 				taskboardColumnsTestAPIColumn("aaaaaaaa-0000-0000-0000-000000000003", "Finished", 1, taskboardColumnsTestTaskClosed),
 			), nil
@@ -243,7 +245,8 @@ func TestTaskboardColumnsResource_Update_KeepsIdsOfUnchangedNamesAndSendsOrder(t
 		{name: "To Do", order: taskboardColumnsTestOrder(0), mappings: []taskboardColumnsTestMapping{taskboardColumnsTestTaskNew}},
 		{name: "Finished", mappings: []taskboardColumnsTestMapping{taskboardColumnsTestTaskClosed}},
 	}
-	stateModel := taskboardColumnsTestPlanModel(taskboardColumnsTestList(t,
+	stateModel := taskboardColumnsTestPlanModel(taskboardColumnsTestList(
+		t,
 		taskboardColumnsTestColumn{id: taskboardColumnsTestToDo, name: "To Do", order: taskboardColumnsTestOrder(0), mappings: []taskboardColumnsTestMapping{taskboardColumnsTestTaskNew}},
 		taskboardColumnsTestColumn{id: taskboardColumnsTestDone, name: "Done", order: taskboardColumnsTestOrder(1), mappings: []taskboardColumnsTestMapping{taskboardColumnsTestTaskClosed}},
 	))
@@ -267,7 +270,8 @@ func TestTaskboardColumnsResource_Update_PollsPastAStaleRead(t *testing.T) {
 	ctx := context.Background()
 	resp, _ := taskboardColumnsTestSchema(t)
 
-	stale := taskboardColumnsTestAPI(true,
+	stale := taskboardColumnsTestAPI(
+		true,
 		taskboardColumnsTestAPIColumn(taskboardColumnsTestToDo, "Old", 0, taskboardColumnsTestTaskNew),
 		taskboardColumnsTestAPIColumn(taskboardColumnsTestDone, "Done", 1, taskboardColumnsTestTaskClosed),
 	)
@@ -343,7 +347,8 @@ func TestTaskboardColumnsResource_Create_ColumnWithoutMappingsSendsAnEmptyList(t
 				require.NotNil(t, c.Mappings)
 				assert.Empty(t, *c.Mappings)
 			}
-			return taskboardColumnsTestAPI(true,
+			return taskboardColumnsTestAPI(
+				true,
 				taskboardColumnsTestAPIColumn(taskboardColumnsTestToDo, "A", 0),
 				taskboardColumnsTestAPIColumn(taskboardColumnsTestDone, "B", 1),
 			), nil
@@ -374,7 +379,8 @@ func TestTaskboardColumnsResource_Read(t *testing.T) {
 				assert.Equal(t, taskboardColumnsTestProject, *args.Project)
 				assert.Equal(t, taskboardColumnsTestTeam, *args.Team)
 				return taskboardColumnsTestAPI(true, taskboardColumnsTestTwoAPIColumns()...), nil
-			})
+			},
+		)
 		resp := resource.ReadResponse{State: taskboardColumnsTestState(t)}
 		r.Read(ctx, resource.ReadRequest{State: taskboardColumnsTestState(t)}, &resp)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
