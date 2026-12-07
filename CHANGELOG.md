@@ -482,6 +482,55 @@ FEATURES:
 * **New Data Source:** `betterado_test_suite_entries` lists the child suites and test cases of a test suite in order
 * **New Data Source:** `betterado_test_sub_result_attachments` lists the attachment metadata of a test sub result
 * **New Resource:** `betterado_test_suite_entry_order` manages the order of the entries of a test suite
+* betterado_task_group can be imported by <project id or name>/<task group id>.
+* betterado_task_group gains comment (revision comment), delete_comment (audit comment sent on delete) and input[].validation { expression, message }.
+* betterado_task_group and its data source expose created_by, created_on, modified_by, modified_on, deleted, deprecated, disabled, contents_uploaded, contribution_identifier, contribution_version, help_markdown, help_url, host_type, minimum_agent_version, and agent_execution, execution, demands, groups, data_source_bindings as JSON documents; the data source also exposes comment.
+* betterado_task_group parent_definition_id creates a task group as a draft of another one.
+* betterado_task_group preview and disable_prior_versions: set preview to false to publish a preview version of a task group.
+* the betterado_task_group data source finds a task group by name as an alternative to its id.
+* **New Data Source:** `betterado_elastic_pool` reads an elastic pool by `pool_id` or `name`.
+* **New Resource:** `betterado_agent` registers and manages an agent in an agent pool: enabled, max_parallelism, version, os_description, user and system capabilities, the RSA public key, with the service-reported authorization, status, timestamps, pending update and properties as computed attributes; import by `<pool_id>/<agent_id>`.
+* **New Data Source:** `betterado_agent` reads an agent of a pool by `agent_id` or by `name`.
+* **New Resource:** `betterado_agent_cloud` manages an Azure DevOps agent cloud (name, type, endpoints, acquisition timeout, max parallelism, shared secret); import by agent_cloud_id or UUID
+* **New Data Source:** `betterado_agent_cloud` reads an agent cloud by agent_cloud_id or name, including the internal Azure Pipelines cloud
+* **New Resource:** `betterado_agent_pool_maintenance_definition` manages the scheduled maintenance (working directory cleanup) of an agent pool.
+* **New Data Source:** `betterado_agent_pool_maintenance_definition` reads the maintenance definition of an agent pool.
+* New data source `betterado_deployment_group` to read a deployment group by name or id.
+* **New Data Source:** `betterado_environment_resource_kubernetes` looks up a Kubernetes environment resource by `resource_id` or `name`.
+* **New Data Source:** `betterado_agent_packages` lists the downloadable pipeline agent packages (version, platform, download URL, hash, file name, info URL, creation time), optionally for one platform or one exact version.
+* **New Data Source:** `betterado_deployment_targets` lists the deployment targets of a deployment group, with filters `tags`, `name`, `partial_name_match`, `agent_status`, `agent_job_result`, `enabled`, `expand` and `property_filters`
+* **New Resource:** `betterado_secure_file` uploads and manages a project secure file (content, name, properties, pipeline access)
+* **New Data Source:** `betterado_secure_file` looks up a secure file by id or name
+* **New Data Source:** `betterado_agents` lists the agents of an agent pool, with filters `agent_name`, `demands`, `include_capabilities`, `include_assigned_request`, `include_last_completed_request` and `property_filters`.
+* **New Data Source:** `betterado_agent_queues` lists the agent queues of a project, filterable by `queue_ids`, `queue_names`, `pool_ids` and `action_filter`.
+* **New Data Source:** `betterado_deployment_groups` lists the deployment groups of a project, filterable by `name`, `ids`, `action_filter` and `expand`.
+* **New Resource:** `betterado_deployment_target` adopts a registered deployment target, manages its tags and exposes its agent and properties
+* **New Data Source:** `betterado_deployment_target` reads a deployment target by id or name
+* **New Resource:** `betterado_environment_virtual_machine_group`
+* **New Resource:** `betterado_environment_resource_virtual_machine`
+* **New Data Source:** `betterado_environment_virtual_machine_group`
+* **New Data Source:** `betterado_environment_resource_virtual_machine`
+* **New Data Source:** `betterado_agent_cloud_types`
+* New data source `betterado_resource_limits` lists the hosted and self-hosted parallelism limits of the organisation.
+* New data source `betterado_agent_clouds` lists the agent clouds of the organisation.
+* New data source `betterado_agent_pool_maintenance_definitions` lists the maintenance definitions of an agent pool.
+* New data source `betterado_task_hub_license` reads the parallel-job licence details of a pipeline hub.
+* New resource `betterado_task_hub_license` manages the purchased parallel-job counts of a pipeline hub.
+* New data source `betterado_task_definition` reads a pipeline task definition (inputs, runs-on, version).
+* New resource `betterado_task_definition` uploads a custom task package to the organisation.
+* New data source `betterado_task_groups` lists the task groups of a project, filtered by task, order, id or name.
+* New data source `betterado_elastic_pools` lists the elastic (scale set) agent pools of the organization.
+* New data source `betterado_elastic_nodes` lists the nodes of an elastic pool, optionally filtered by node state.
+* New data source `betterado_environments` lists the pipeline environments of a project, optionally filtered by name.
+* New data source `betterado_hub_license` reads the parallel job licence counts of a hub (read only, nothing is purchased).
+* New data source `betterado_resource_usage` reads the pipeline parallelism usage and limit, including running job requests.
+* New resource `betterado_secure_file_permissions` manages the ACL permissions of a principal on a secure file.
+* **New Data Source:** `betterado_variable_groups` lists the variable groups of a project, filtered by name, ids or action filter
+* **New Data Source:** `betterado_secure_files` lists the secure files of a project, filtered by name, id or action filter
+* **New Data Source:** `betterado_task_definitions` lists the task catalogue of the organisation, filtered by name, hub visibility or local scope
+* **New Data Source:** `betterado_task_group_revisions` reads the revision history of a task group
+* **New Resource:** `betterado_task_group_permissions` manages the permissions of a principal on a task group
+* **New Resource:** `betterado_variable_group_project_share` shares an existing variable group with another project
 
 ENHANCEMENTS:
 
@@ -743,6 +792,21 @@ ENHANCEMENTS:
 * `betterado_test_configuration` can be imported with `<project_id>/<configuration_id>`.
 * `betterado_test_configuration` rejects an empty, blank or over-256-character `name` at plan time.
 * betterado_test_variable: name must not be blank or longer than 256 characters; allowed_values must be unique ignoring case and each value at most 256 characters (rejected at plan time).
+* betterado_task_group rejects an empty or whitespace-only category, friendly_name and input name at plan time; the betterado_task_group data source id must be a UUID at plan time.
+* betterado_task_group builds its state from the create and update responses instead of a read issued straight after the write.
+* betterado_task_group validates name, project_id, task and version at plan time again (not blank, UUID, at least one task, exactly one version, non-negative numbers), and its data source validates project_id.
+* betterado_task_group and its data source expose the remaining read-only task group fields (owner, package location and type, output variables, pre/post job execution, release notes, restrictions, satisfies, server owned, show environment variables, source definitions and location, visibility, preview, parent definition id).
+* `betterado_elastic_pool` adds `os_type`, `orchestration_type`, `max_saved_node_count`, `auto_size` and `authorize_all_pipelines`, and the computed `desired_size`, `offline_since`, `sizing_attempts`, `state`, `agent_queue_id`, `options`, `size`, `target_size`, `created_on`, `created_by`, `owner`, `is_hosted`, `is_legacy`, `scope` and `properties`.
+* `betterado_elastic_pool` validates `name`, `service_endpoint_id`, `service_endpoint_scope`, `desired_idle`, `max_capacity` and `time_to_live_minutes` at plan time instead of at apply time.
+* `betterado_elastic_pool` creates the pool with `autoProvisionProjectPools` and `authorizeAllPipelines` in the create call, waits for the service to reflect a create or update before storing state, and can be imported as `<project id>/<pool id>` to record `project_id` and `agent_queue_id`.
+* data source betterado_agent_pools now returns agent_cloud_id, auto_size, options, owner, created_by, created_on, is_hosted, is_legacy, size, target_size, scope and properties for every pool.
+* data source betterado_agent_pools accepts the filters name, pool_type, action_filter, properties and ids.
+* `betterado_deployment_group` now exposes computed `machine_tags`, `project_name`, `pool_name`, `pool_is_hosted`, `pool_is_legacy`, `pool_type`, `pool_options`, `pool_scope` and `pool_size`.
+* `betterado_deployment_group` validates at plan time that `project_id` is a UUID and `name` is not blank.
+* `betterado_environment_resource_kubernetes` supports import (`<project_id>/<environment_id>/<resource_id>`).
+* `betterado_environment_resource_kubernetes` exposes computed `type`, `created_by`, `created_on`, `last_modified_by` and `last_modified_on`.
+* `betterado_variable_group_variable` gains `is_read_only`; the flag is written on create and update and read back.
+* `betterado_variable_group_variable` validates `project_id` (UUID), `variable_group_id` (numeric id) and `name` (not empty), and requires exactly one of `value` and `secret_value`, at plan time.
 
 BUG FIXES:
 
@@ -971,6 +1035,14 @@ BUG FIXES:
 * `betterado_test_configuration` no longer silently sends empty `values` when the values map cannot be converted; the error is reported.
 * betterado_test_variable: an unreadable allowed_values list is now an error instead of silently sending an empty list.
 * betterado_test_variable: allowed_values given in an order other than the service's sorted order no longer fails with 'inconsistent result after apply'; the configured order is kept.
+* betterado_task_group no longer shows an update on every plan when version is left out of the configuration.
+* betterado_task_group update keeps version, input and runs_on when the plan leaves them unknown instead of dropping them from the group.
+* `betterado_elastic_pool` `project_id` is create-only: changing it now replaces the pool instead of silently recording a value that was never applied.
+* `betterado_deployment_group` create and update wait for the service to reflect the write before setting state (no more inconsistent result after apply); importing a missing group is now an error instead of an empty state.
+* `betterado_environment_resource_kubernetes` validates `project_id` and `service_endpoint_id` as UUIDs and rejects empty tags at plan time; create builds state from the create response instead of an immediate read.
+* `betterado_variable_group` accepts `variable` as blocks (`variable { ... }`), as the SDKv2 resource and the docs wrote it; configuration in block syntax was rejected at plan. The `variable = [{...}]` attribute syntax is no longer accepted; state is unchanged.
+* `betterado_variable_group` rejects a configuration with no `variable` block at plan.
+* Errors of Azure DevOps routes that answer {count, value: text} now carry the service message instead of only the status code.
 
 ## 2.0.1 (2026-07-11)
 
