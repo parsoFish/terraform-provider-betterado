@@ -193,6 +193,12 @@ func connectionDataMatchesLive(options webapi.ConnectOptions) resource.TestCheck
 			return fmt.Errorf("last_user_access: service returns it=%v, state has %q", live.LastUserAccess != nil, got["last_user_access"])
 		}
 
+		// The last change id moves whenever the location service changes, so only
+		// its presence is compared.
+		serviceHasChangeID := live.LocationServiceData != nil && live.LocationServiceData.LastChangeId64 != nil
+		if _, stateHasChangeID := got["location_service_data.last_change_id64"]; serviceHasChangeID != stateHasChangeID {
+			return fmt.Errorf("location_service_data.last_change_id64: service returns it=%v, state has it=%v", serviceHasChangeID, stateHasChangeID)
+		}
 		if err := connectionDataCheckServiceDefinitions(got, live); err != nil {
 			return err
 		}
@@ -221,7 +227,7 @@ func connectionDataMatchesLive(options webapi.ConnectOptions) resource.TestCheck
 func connectionDataNullableKeys() []string {
 	keys := []string{
 		"web_application_relative_directory", "location_service_data.access_mappings.#",
-		"location_service_data.default_access_mapping_moniker", "location_service_data.last_change_id64",
+		"location_service_data.default_access_mapping_moniker",
 		"location_service_data.service_owner", "location_service_data.service_definitions.#",
 	}
 	for _, user := range []string{"authenticated_user", "authorized_user"} {
