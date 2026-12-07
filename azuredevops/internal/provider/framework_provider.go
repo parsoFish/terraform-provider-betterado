@@ -896,6 +896,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		taskagent.NewAgentPackagesDataSource,
 		taskagent.NewDeploymentTargetsDataSource,
 		taskagent.NewAgentsDataSource,
+		taskagent.NewDeploymentGroupsDataSource,
 		taskagent.NewAgentQueueDataSource,
 		taskagent.NewSecureFileDataSource,
 		taskagent.NewAgentQueuesDataSource,
