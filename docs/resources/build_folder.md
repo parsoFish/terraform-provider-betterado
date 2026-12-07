@@ -38,7 +38,32 @@ resource "betterado_build_folder" "example" {
 
 ### Read-Only
 
-- `id` (String) The project ID of the build folder resource.
+- `created_by` (Attributes) The identity that created the folder. (see [below for nested schema](#nestedatt--created_by))
+- `created_on` (String) The time the folder was created (RFC 3339, UTC).
+- `id` (String) The ID of the build folder resource: `<project_id>/<path>`, the form `terraform import` accepts.
+- `last_changed_by` (Attributes) The identity that last changed the folder. (see [below for nested schema](#nestedatt--last_changed_by))
+- `last_changed_date` (String) The time the folder was last changed (RFC 3339, UTC).
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `descriptor` (String) The subject descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name (sign-in address or principal name).
+
+
+<a id="nestedatt--last_changed_by"></a>
+### Nested Schema for `last_changed_by`
+
+Read-Only:
+
+- `descriptor` (String) The subject descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name (sign-in address or principal name).
 
 ## Import
 

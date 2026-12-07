@@ -5,6 +5,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,6 +20,8 @@ func TestAccDataPipeline_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	tfResNode := "betterado_pipeline.test"
 	tfDataNode := "data.betterado_pipeline.test"
+	tfByNameNode := "data.betterado_pipeline.by_name"
+	tfAtVersionNode := "data.betterado_pipeline.at_version"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -29,14 +32,24 @@ func TestAccDataPipeline_basic(t *testing.T) {
 			{
 				Config: hclDataPipelineBasic(name),
 				Check: resource.ComposeTestCheckFunc(
-					// Data source name matches resource name (AC3)
 					resource.TestCheckResourceAttrPair(tfDataNode, "name", tfResNode, "name"),
-					// Data source folder matches resource folder (AC3)
 					resource.TestCheckResourceAttrPair(tfDataNode, "folder", tfResNode, "folder"),
-					// Data source revision matches resource revision (AC3)
 					resource.TestCheckResourceAttrPair(tfDataNode, "revision", tfResNode, "revision"),
-					// Data source ID is set
+					resource.TestCheckResourceAttrPair(tfDataNode, "url", tfResNode, "url"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "configuration_type", tfResNode, "configuration_type"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "configuration_path", tfResNode, "yaml_path"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "repository_id", tfResNode, "repo_id"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "repository_type", tfResNode, "repo_type"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "web_url", tfResNode, "web_url"),
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
+					// Lookup by name (and folder) finds the same pipeline.
+					resource.TestCheckResourceAttrPair(tfByNameNode, "pipeline_id", tfDataNode, "pipeline_id"),
+					resource.TestCheckResourceAttrPair(tfByNameNode, "id", tfResNode, "id"),
+					resource.TestCheckResourceAttrPair(tfByNameNode, "configuration_path", tfResNode, "yaml_path"),
+					// Reading at revision 1 returns the pipeline as created.
+					resource.TestCheckResourceAttr(tfAtVersionNode, "pipeline_version", "1"),
+					resource.TestCheckResourceAttr(tfAtVersionNode, "revision", "1"),
+					resource.TestCheckResourceAttrPair(tfAtVersionNode, "name", tfResNode, "name"),
 					// Capture live evidence for the data-source GET (AC1)
 					captureDataPipelineEvidence(tfDataNode),
 				),
@@ -51,8 +64,47 @@ func TestAccDataPipeline_basic(t *testing.T) {
 	})
 }
 
+// TestAccDataPipeline_notFound checks that looking up a pipeline that does not exist is an error,
+// not an empty result.
+func TestAccDataPipeline_notFound(t *testing.T) {
+	name := testutils.GenerateResourceName()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[2]q
+}
+
+data "betterado_pipeline" "missing" {
+  project_id = data.betterado_project.test.id
+  name       = %[1]q
+}
+`, name, SharedFixtureProjectName),
+				ExpectError: regexp.MustCompile(`no pipeline named`),
+			},
+			{
+				Config: fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[1]q
+}
+
+data "betterado_pipeline" "missing" {
+  project_id  = data.betterado_project.test.id
+  pipeline_id = 2147483000
+}
+`, SharedFixtureProjectName),
+				ExpectError: regexp.MustCompile(`Error reading pipeline`),
+			},
+		},
+	})
+}
+
 // hclDataPipelineBasic returns a config that creates a betterado_pipeline resource
-// and then reads it back via the betterado_pipeline data source (by project_id + id).
+// and then reads it back via the betterado_pipeline data source, by id, by name and at a revision.
 // Uses the standing shared fixture project — no new project is created.
 // The pipeline references the default git repo of betterado-standing-demo
 // which always contains an azure-pipelines.yml file.
@@ -80,6 +132,18 @@ data "betterado_pipeline" "test" {
   project_id  = betterado_pipeline.test.project_id
   pipeline_id = tonumber(betterado_pipeline.test.id)
 }
+
+data "betterado_pipeline" "by_name" {
+  project_id = betterado_pipeline.test.project_id
+  name       = betterado_pipeline.test.name
+  folder     = betterado_pipeline.test.folder
+}
+
+data "betterado_pipeline" "at_version" {
+  project_id       = betterado_pipeline.test.project_id
+  pipeline_id      = tonumber(betterado_pipeline.test.id)
+  pipeline_version = 1
+}
 `, name, SharedFixtureProjectName)
 }
 
@@ -87,7 +151,7 @@ data "betterado_pipeline" "test" {
 // the data source read-back and persists the response as forge demo live-evidence.
 // Best-effort: a capture failure never fails the test.
 //
-// Satisfies AC1: CaptureLiveEvidence("pipeline-datasource-read", <GET URL>, <API response>)
+// Satisfies AC1: CaptureLiveEvidence("acceptance-data-pipeline", <GET URL>, <API response>)
 func captureDataPipelineEvidence(tfDataNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[tfDataNode]
@@ -116,7 +180,7 @@ func captureDataPipelineEvidence(tfDataNode string) resource.TestCheckFunc {
 
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		url := fmt.Sprintf("%s/%s/_apis/pipelines/%d?api-version=7.1-preview.1", orgURL, projectID, pipelineID)
-		_ = testutils.CaptureLiveEvidence("pipeline-datasource-read", url, pipeline)
+		_ = testutils.CaptureLiveEvidence("acceptance-data-pipeline", url, pipeline)
 		return nil
 	}
 }
