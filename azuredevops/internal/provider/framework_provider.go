@@ -16,6 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/approvalsandchecks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/build"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/collection"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/commerce"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/dashboard"
@@ -597,6 +598,9 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		reporting.NewChartConfigurationResource,
 		testplan.NewTestFailureTypeResource,
 		testplan.NewTestExtensionFieldResource,
+		collection.NewCollectionResource,
+		collection.NewCollectionAvatarResource,
+		collection.NewCollectionPropertiesResource,
 	}
 }
 
@@ -996,6 +1000,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		extensionmanagement.NewExtensionsDataSource,
 		extensionmanagement.NewExtensionStatesDataSource,
 		extensionmanagement.NewExtensionScopesDataSource,
+		collection.NewCollectionAvatarDataSource,
 		approvalsandchecks.NewBusinessHoursDataSource,
 		memberentitlementmanagement.NewGroupEntitlementDataSource,
 		memberentitlementmanagement.NewUserEntitlementsDataSource,
