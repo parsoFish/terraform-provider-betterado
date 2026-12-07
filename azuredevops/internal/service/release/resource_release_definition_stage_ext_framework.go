@@ -43,6 +43,13 @@ var (
 	releaseDefinitionApprovalTimeoutMaxMinute = int64(525600)
 )
 
+// The bounds of a schedule: the bitmask of the seven days, the hours of a day, the minutes of an hour.
+const (
+	releaseDefinitionScheduleDaysMax    = int64(127)
+	releaseDefinitionScheduleHoursMax   = int64(23)
+	releaseDefinitionScheduleMinutesMax = int64(59)
+)
+
 // releaseDefinitionOneOfValidator is stringvalidator.OneOf with the value set named in its message.
 func releaseDefinitionOneOfValidator(values []string) []validator.String {
 	return []validator.String{stringvalidator.OneOf(values...)}
@@ -64,6 +71,47 @@ func releaseDefinitionQueueDepthValidators() []validator.Int64 {
 // accepts (0 to 365 days).
 func releaseDefinitionApprovalTimeoutValidators() []validator.Int64 {
 	return []validator.Int64{int64validator.Between(0, releaseDefinitionApprovalTimeoutMaxMinute)}
+}
+
+// releaseDefinitionStageNameValidators requires a stage to be named: the service rejects an empty name.
+func releaseDefinitionStageNameValidators() []validator.String {
+	return []validator.String{stringvalidator.LengthAtLeast(1)}
+}
+
+// releaseDefinitionStageRankValidators requires the rank of a stage to be 1 or more: the ranks are 1-based.
+func releaseDefinitionStageRankValidators() []validator.Int64 {
+	return []validator.Int64{int64validator.AtLeast(1)}
+}
+
+// releaseDefinitionScheduleDaysValidators limits days_to_release of a release trigger schedule to the bitmask of the
+// seven days (Monday is 1, Sunday is 64, all days are 127).
+func releaseDefinitionScheduleDaysValidators() []validator.Int64 {
+	return []validator.Int64{int64validator.Between(0, releaseDefinitionScheduleDaysMax)}
+}
+
+// releaseDefinitionStageScheduleDaysValidators limits days_to_release of a stage schedule to the bitmask of the seven
+// days, without 0: the service reads a stage schedule that has no day back as one that has every day, so a 0 could never
+// be read back as written.
+func releaseDefinitionStageScheduleDaysValidators() []validator.Int64 {
+	return []validator.Int64{int64validator.Between(1, releaseDefinitionScheduleDaysMax)}
+}
+
+// releaseDefinitionScheduleHoursValidators limits start_hours to the hours of a day.
+func releaseDefinitionScheduleHoursValidators() []validator.Int64 {
+	return []validator.Int64{int64validator.Between(0, releaseDefinitionScheduleHoursMax)}
+}
+
+// releaseDefinitionScheduleMinutesValidators limits start_minutes to the minutes of an hour.
+func releaseDefinitionScheduleMinutesValidators() []validator.Int64 {
+	return []validator.Int64{int64validator.Between(0, releaseDefinitionScheduleMinutesMax)}
+}
+
+// releaseDefinitionApproverNameAttribute is a name of an approver identity that the service computes.
+func releaseDefinitionApproverNameAttribute(description string) schema.Attribute {
+	return schema.StringAttribute{
+		Computed:            true,
+		MarkdownDescription: description + " Null for an automated approval step, which has no identity.",
+	}
 }
 
 // releaseDefinitionConditionResultAttribute is stages[].condition[].result.
@@ -111,6 +159,11 @@ type releaseDefinitionDataSourceBindingModel struct {
 	Headers                  types.Map    `tfsdk:"headers"`
 	InitialContextTemplate   types.String `tfsdk:"initial_context_template"`
 	Parameters               types.Map    `tfsdk:"parameters"`
+	RequestContent           types.String `tfsdk:"request_content"`
+	RequestVerb              types.String `tfsdk:"request_verb"`
+	ResultSelector           types.String `tfsdk:"result_selector"`
+	ResultTemplate           types.String `tfsdk:"result_template"`
+	Target                   types.String `tfsdk:"target"`
 }
 
 var releaseDefinitionDataSourceBindingAttrTypes = map[string]attr.Type{
@@ -122,6 +175,11 @@ var releaseDefinitionDataSourceBindingAttrTypes = map[string]attr.Type{
 	"headers":                    types.MapType{ElemType: types.StringType},
 	"initial_context_template":   types.StringType,
 	"parameters":                 types.MapType{ElemType: types.StringType},
+	"request_content":            types.StringType,
+	"request_verb":               types.StringType,
+	"result_selector":            types.StringType,
+	"result_template":            types.StringType,
+	"target":                     types.StringType,
 }
 
 // releaseDefinitionBindingString is an optional, non-empty binding string: the service omits a field it holds none
@@ -167,6 +225,11 @@ func releaseDefinitionDataSourceBindingAttribute() schema.Attribute {
 					Validators:          []validator.Map{mapvalidator.SizeAtLeast(1)},
 					MarkdownDescription: "Parameters of the data source.",
 				},
+				"request_content": releaseDefinitionBindingString("Body of the http request."),
+				"request_verb":    releaseDefinitionBindingString("Http verb of the request (GET, POST)."),
+				"result_selector": releaseDefinitionBindingString("Selector that picks the result out of the response."),
+				"result_template": releaseDefinitionBindingString("Template that shapes the result."),
+				"target":          releaseDefinitionBindingString("Target of the data source."),
 			},
 		},
 	}
@@ -194,6 +257,11 @@ func releaseDefinitionExpandDataSourceBindings(ctx context.Context, list types.L
 			EndpointId:               releaseDefinitionOptionalString(m.EndpointID),
 			EndpointUrl:              releaseDefinitionOptionalString(m.EndpointURL),
 			InitialContextTemplate:   releaseDefinitionOptionalString(m.InitialContextTemplate),
+			RequestContent:           releaseDefinitionOptionalString(m.RequestContent),
+			RequestVerb:              releaseDefinitionOptionalString(m.RequestVerb),
+			ResultSelector:           releaseDefinitionOptionalString(m.ResultSelector),
+			ResultTemplate:           releaseDefinitionOptionalString(m.ResultTemplate),
+			Target:                   releaseDefinitionOptionalString(m.Target),
 		}
 		if !m.Headers.IsNull() && !m.Headers.IsUnknown() {
 			var headers map[string]string
@@ -284,6 +352,11 @@ func releaseDefinitionFlattenDataSourceBindings(bindings *[]distributedtaskcommo
 			"headers":                    headers,
 			"initial_context_template":   releaseDefinitionBindingStringValue(b.InitialContextTemplate),
 			"parameters":                 params,
+			"request_content":            releaseDefinitionBindingStringValue(b.RequestContent),
+			"request_verb":               releaseDefinitionBindingStringValue(b.RequestVerb),
+			"result_selector":            releaseDefinitionBindingStringValue(b.ResultSelector),
+			"result_template":            releaseDefinitionBindingStringValue(b.ResultTemplate),
+			"target":                     releaseDefinitionBindingStringValue(b.Target),
 		})
 		diags.Append(d...)
 		objs = append(objs, obj)

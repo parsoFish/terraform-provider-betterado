@@ -291,13 +291,24 @@ type stageScheduleModel struct {
 type processParametersModel struct {
 	Input             types.List `tfsdk:"input"`
 	DataSourceBinding types.List `tfsdk:"data_source_binding"`
+	SourceDefinition  types.List `tfsdk:"source_definition"`
 }
 
 // processParameterInputModel maps distributedtaskcommon.TaskInputDefinitionBase.
 type processParameterInputModel struct {
-	Name          types.String `tfsdk:"name"`
-	DefaultValue  types.String `tfsdk:"default_value"`
-	ParameterType types.String `tfsdk:"parameter_type"`
+	Name                 types.String `tfsdk:"name"`
+	DefaultValue         types.String `tfsdk:"default_value"`
+	ParameterType        types.String `tfsdk:"parameter_type"`
+	Aliases              types.List   `tfsdk:"aliases"`
+	GroupName            types.String `tfsdk:"group_name"`
+	HelpMarkdown         types.String `tfsdk:"help_markdown"`
+	Label                types.String `tfsdk:"label"`
+	Options              types.Map    `tfsdk:"options"`
+	Properties           types.Map    `tfsdk:"properties"`
+	Required             types.Bool   `tfsdk:"required"`
+	ValidationExpression types.String `tfsdk:"validation_expression"`
+	ValidationMessage    types.String `tfsdk:"validation_message"`
+	VisibleRule          types.String `tfsdk:"visible_rule"`
 }
 
 // approvalModel maps to releaseapi.ReleaseDefinitionApprovals.
@@ -311,6 +322,8 @@ type approverModel struct {
 	ID          types.String `tfsdk:"id"`
 	IsAutomated types.Bool   `tfsdk:"is_automated"`
 	Rank        types.Int64  `tfsdk:"rank"`
+	DisplayName types.String `tfsdk:"display_name"`
+	UniqueName  types.String `tfsdk:"unique_name"`
 }
 
 // approvalOptionsModel maps to releaseapi.ApprovalOptions.
@@ -398,6 +411,8 @@ var approverAttrTypes = map[string]attr.Type{
 	"id":           types.StringType,
 	"is_automated": types.BoolType,
 	"rank":         types.Int64Type,
+	"display_name": types.StringType,
+	"unique_name":  types.StringType,
 }
 
 var approvalOptionsAttrTypes = map[string]attr.Type{
@@ -530,15 +545,12 @@ var stageScheduleAttrTypes = map[string]attr.Type{
 	"job_id":          types.StringType,
 }
 
-var processParameterInputAttrTypes = map[string]attr.Type{
-	"name":           types.StringType,
-	"default_value":  types.StringType,
-	"parameter_type": types.StringType,
-}
+var processParameterInputAttrTypes = releaseDefinitionProcessInputAttrTypes()
 
 var processParametersAttrTypes = map[string]attr.Type{
 	"input":               types.ListType{ElemType: types.ObjectType{AttrTypes: processParameterInputAttrTypes}},
 	"data_source_binding": types.ListType{ElemType: types.ObjectType{AttrTypes: releaseDefinitionDataSourceBindingAttrTypes}},
+	"source_definition":   types.ListType{ElemType: types.ObjectType{AttrTypes: releaseDefinitionSourceDefinitionAttrTypes}},
 }
 
 // artifactAttrTypes is the attr.Type map for a single artifact list element.
@@ -1003,12 +1015,14 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 					Attributes: map[string]schema.Attribute{
 						"name": schema.StringAttribute{
 							Required:            true,
+							Validators:          releaseDefinitionStageNameValidators(),
 							MarkdownDescription: "Name of the stage.",
 						},
 						"rank": schema.Int64Attribute{
 							Optional:            true,
 							Computed:            true,
 							Default:             staticInt64(1),
+							Validators:          releaseDefinitionStageRankValidators(),
 							MarkdownDescription: "Execution order rank of the stage (1-based).",
 						},
 						"condition": schema.ListNestedAttribute{
@@ -1261,18 +1275,21 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										Optional:            true,
 										Computed:            true,
 										Default:             staticInt64(127),
+										Validators:          releaseDefinitionStageScheduleDaysValidators(),
 										MarkdownDescription: "Bitmask of days to release (127 = all days).",
 									},
 									"start_hours": schema.Int64Attribute{
 										Optional:            true,
 										Computed:            true,
 										Default:             staticInt64(0),
+										Validators:          releaseDefinitionScheduleHoursValidators(),
 										MarkdownDescription: "Hour of day to start (0-23).",
 									},
 									"start_minutes": schema.Int64Attribute{
 										Optional:            true,
 										Computed:            true,
 										Default:             staticInt64(0),
+										Validators:          releaseDefinitionScheduleMinutesValidators(),
 										MarkdownDescription: "Minute of hour to start (0-59).",
 									},
 									"time_zone_id": schema.StringAttribute{
@@ -1288,45 +1305,7 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 								},
 							},
 						},
-						"process_parameters": schema.ListNestedAttribute{
-							Optional:            true,
-							Computed:            true,
-							PlanModifiers:       []planmodifier.List{useStateForUnknownListModifier()},
-							MarkdownDescription: "Process parameters (max 1 block).",
-							NestedObject: schema.NestedAttributeObject{
-								Attributes: map[string]schema.Attribute{
-									"input": schema.ListNestedAttribute{
-										Optional:            true,
-										Computed:            true,
-										PlanModifiers:       []planmodifier.List{useStateForUnknownListModifier()},
-										MarkdownDescription: "Input parameter definitions.",
-										NestedObject: schema.NestedAttributeObject{
-											Attributes: map[string]schema.Attribute{
-												"name": schema.StringAttribute{
-													Optional:            true,
-													Computed:            true,
-													Default:             staticString(""),
-													MarkdownDescription: "Parameter name.",
-												},
-												"default_value": schema.StringAttribute{
-													Optional:            true,
-													Computed:            true,
-													Default:             staticString(""),
-													MarkdownDescription: "Default value.",
-												},
-												"parameter_type": schema.StringAttribute{
-													Optional:            true,
-													Computed:            true,
-													Default:             staticString(""),
-													MarkdownDescription: "Parameter type string.",
-												},
-											},
-										},
-									},
-									"data_source_binding": releaseDefinitionDataSourceBindingAttribute(),
-								},
-							},
-						},
+						"process_parameters": releaseDefinitionProcessParametersAttribute(),
 						"properties": schema.MapAttribute{
 							Optional:            true,
 							Computed:            true,
@@ -1484,12 +1463,14 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										Optional:            true,
 										Computed:            true,
 										Default:             staticInt64(0),
+										Validators:          releaseDefinitionScheduleHoursValidators(),
 										MarkdownDescription: "Hour of the day to start (0-23).",
 									},
 									"start_minutes": schema.Int64Attribute{
 										Optional:            true,
 										Computed:            true,
 										Default:             staticInt64(0),
+										Validators:          releaseDefinitionScheduleMinutesValidators(),
 										MarkdownDescription: "Minute of the hour to start (0-59).",
 									},
 									"time_zone_id": schema.StringAttribute{
@@ -1502,6 +1483,7 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										Optional:            true,
 										Computed:            true,
 										Default:             staticInt64(0),
+										Validators:          releaseDefinitionScheduleDaysValidators(),
 										MarkdownDescription: "Bitmask of days (0=all) on which to trigger.",
 									},
 									"job_id": schema.StringAttribute{
@@ -1652,6 +1634,8 @@ func approvalNestedAttributes() map[string]schema.Attribute {
 						Default:             staticInt64(1),
 						MarkdownDescription: "Execution order of this approver.",
 					},
+					"display_name": releaseDefinitionApproverNameAttribute("Display name of the approver identity, as the service reports it."),
+					"unique_name":  releaseDefinitionApproverNameAttribute("Unique name of the approver identity (a sign-in name or a descriptor), as the service reports it."),
 				},
 			},
 		},
@@ -2658,6 +2642,9 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 							if !im.ParameterType.IsNull() && !im.ParameterType.IsUnknown() {
 								inp.Type = converter.String(im.ParameterType.ValueString())
 							}
+							if err := releaseDefinitionExpandProcessInput(ctx, releaseDefinitionProcessInputExtraOf(im), &inp); err != nil {
+								return nil, fmt.Errorf("process_parameters input %q: %w", im.Name.ValueString(), err)
+							}
 							inputs = append(inputs, inp)
 						}
 						pp.Inputs = &inputs
@@ -2668,6 +2655,11 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 					return nil, fmt.Errorf("process_parameters: %w", err)
 				}
 				pp.DataSourceBindings = bindings
+				sources, err := releaseDefinitionExpandSourceDefinitions(ctx, pm.SourceDefinition)
+				if err != nil {
+					return nil, fmt.Errorf("process_parameters: %w", err)
+				}
+				pp.SourceDefinitions = sources
 				env.ProcessParameters = pp
 			}
 		}
@@ -3543,10 +3535,17 @@ func flattenApprovalsFramework(approvals *releaseapi.ReleaseDefinitionApprovals)
 			if step.Rank != nil {
 				rank = int64(*step.Rank)
 			}
+			displayName, uniqueName := types.StringNull(), types.StringNull()
+			if step.Approver != nil {
+				displayName = releaseDefinitionBindingStringValue(step.Approver.DisplayName)
+				uniqueName = releaseDefinitionBindingStringValue(step.Approver.UniqueName)
+			}
 			obj, d := types.ObjectValue(approverAttrTypes, map[string]attr.Value{
 				"id":           types.StringValue(approverID),
 				"is_automated": types.BoolValue(converter.ToBool(step.IsAutomated, false)),
 				"rank":         types.Int64Value(rank),
+				"display_name": displayName,
+				"unique_name":  uniqueName,
 			})
 			diags.Append(d...)
 			approverObjs = append(approverObjs, obj)
@@ -3886,11 +3885,12 @@ func flattenProcessParametersFramework(pp *distributedtaskcommon.ProcessParamete
 			if inp.Type != nil {
 				pt = *inp.Type
 			}
-			iObj, d := types.ObjectValue(processParameterInputAttrTypes, map[string]attr.Value{
-				"name":           types.StringValue(name),
-				"default_value":  types.StringValue(dv),
-				"parameter_type": types.StringValue(pt),
-			})
+			values, d := releaseDefinitionFlattenProcessInputExtra(inp)
+			diags.Append(d...)
+			values["name"] = types.StringValue(name)
+			values["default_value"] = types.StringValue(dv)
+			values["parameter_type"] = types.StringValue(pt)
+			iObj, d := types.ObjectValue(processParameterInputAttrTypes, values)
 			diags.Append(d...)
 			inputObjs = append(inputObjs, iObj)
 		}
@@ -3901,9 +3901,13 @@ func flattenProcessParametersFramework(pp *distributedtaskcommon.ProcessParamete
 	bindingList, d := releaseDefinitionFlattenDataSourceBindings(pp.DataSourceBindings)
 	diags.Append(d...)
 
+	sourceList, d := releaseDefinitionFlattenSourceDefinitions(pp.SourceDefinitions)
+	diags.Append(d...)
+
 	obj, d := types.ObjectValue(processParametersAttrTypes, map[string]attr.Value{
 		"input":               inputList,
 		"data_source_binding": bindingList,
+		"source_definition":   sourceList,
 	})
 	diags.Append(d...)
 	list, d := types.ListValue(elemType, []attr.Value{obj})
