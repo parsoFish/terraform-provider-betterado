@@ -70,6 +70,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/licensingreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthhostauthorization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
@@ -200,6 +201,8 @@ type AggregatedClient struct {
 	TestResultsClient          testresults.Client
 	TestRecycleBinClient       testrecyclebin.Client
 	TestExtensionFieldsClient  testextensionfields.Client
+	// OAuthHostAuthorizationClient talks to the vssps host of the organisation.
+	OAuthHostAuthorizationClient oauthhostauthorization.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -532,6 +535,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	buildRunExtrasClient := buildrunextras.NewClient(ctx, connection)
 	advancedSecurityClient := newAdvancedSecurityClient(authProvider, organizationURL)
 	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
+	oauthHostAuthorizationClient := newOAuthHostAuthorizationClient(authProvider, organizationURL, connection)
 	fileContainersClient := filecontainers.NewClient(ctx, connection)
 
 	testResultsClient, err := testresults.NewClient(ctx, connection)
@@ -624,6 +628,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		AdvancedSecurityClient:        advancedSecurityClient,
 		FileContainersClient:          fileContainersClient,
 		TokenRevocationRulesClient:    tokenRevocationRulesClient,
+		OAuthHostAuthorizationClient:  oauthHostAuthorizationClient,
 		LocationClient:                locationClient,
 		TfvcClient:                    tfvcClient,
 		ReportingChartClient:          reportingChartClient,
