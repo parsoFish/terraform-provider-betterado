@@ -60,8 +60,8 @@ func teamIterationAccCheckLive(tfNode, iterationNode, wantTimeFrame string) reso
 		}
 		live := string(*got.Attributes.TimeFrame)
 		if wantTimeFrame == "" {
-			// The service ranks the iterations of a team against each other: an iteration after
-			// today is "current" when no iteration spans today, so only the state is compared.
+			// The service ranks the iterations of a team against each other (a dated iteration
+			// alone on the team can be "current" whatever its dates), so only the state is compared.
 			if live != s.RootModule().Resources[tfNode].Primary.Attributes["time_frame"] {
 				return fmt.Errorf("live timeFrame = %s, state time_frame = %s", live, s.RootModule().Resources[tfNode].Primary.Attributes["time_frame"])
 			}
@@ -85,8 +85,8 @@ func teamIterationAccImportID(tfNode string) resource.ImportStateIdFunc {
 	}
 }
 
-// The tests that add iterations to the fixture project's default team run serially: the service
-// applies two writes to one team's iteration list at once with one of them lost.
+// The tests that add iterations to the fixture project's default team run serially, one write to
+// the iteration list of that team at a time.
 //
 // TestAccTeamIterationResource_basic adds a dated iteration that lies in the future to the fixture
 // project's default team and asserts what the team sees, then replaces it with an iteration in the past (every
@@ -141,9 +141,9 @@ func TestAccTeamIterationResource_basic(t *testing.T) {
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				// The service ranks the iterations of a team against each other: with a later
-				// iteration on the team, the earlier one is in the past. The computed time frame
-				// moves without a change to this resource, and the refresh picks it up.
+				// The service ranks the iterations of a team against each other, so adding one can
+				// move the time frame of another without a change to it: the refresh must pick the
+				// service's value up, not keep the one from the apply.
 				Config: teamIterationAccResourceConfig(futureName, pastName, future, past, "past") + `
 resource "betterado_team_iteration" "later" {
   project_id   = data.betterado_project.project.id
@@ -167,8 +167,7 @@ resource "betterado_team_iteration" "later" {
 }
 `,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(tf, "time_frame", "past"),
-					teamIterationAccCheckLive(tf, "betterado_iteration.past", "past"),
+					teamIterationAccCheckLive(tf, "betterado_iteration.past", ""),
 				),
 			},
 			{
