@@ -3,12 +3,12 @@
 page_title: "betterado_accounts Data Source - betterado"
 subcategory: ""
 description: |-
-  Use this data source to list Azure DevOps accounts accessible to the authenticated user.
+  Use this data source to list Azure DevOps accounts accessible to the authenticated user. When the accounts list cannot be read with the credential in use (an organization-scoped token is refused there), the list holds the single organization of the provider connection and a warning says so.
 ---
 
 # betterado_accounts (Data Source)
 
-Use this data source to list Azure DevOps accounts accessible to the authenticated user.
+Use this data source to list Azure DevOps accounts accessible to the authenticated user. When the accounts list cannot be read with the credential in use (an organization-scoped token is refused there), the list holds the single organization of the provider connection and a warning says so.
 
 ## Example Usage
 
@@ -26,7 +26,7 @@ output "account_names" {
 
 ### Optional
 
-- `member_id` (String) Filter accounts by member subject descriptor (UUID). If omitted, all accounts accessible to the authenticated PAT are returned.
+- `member_id` (String) The identity ID (a GUID, as returned by the `id` of the `betterado_profile` data source) of the member whose accounts are listed. This is not a graph subject descriptor. If omitted, the accounts of the signed-in identity are listed. When the credential cannot read the accounts list, only the signed-in identity can be answered, from the organization of this connection.
 
 ### Read-Only
 

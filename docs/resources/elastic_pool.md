@@ -46,6 +46,15 @@ resource "betterado_elastic_pool" "example" {
   time_to_live_minutes   = 30
   auto_provision         = false
   auto_update            = true
+
+  os_type              = "linux"
+  orchestration_type   = "uniform"
+  max_saved_node_count = 1
+
+  # Create a queue for the pool in this project, and authorize every pipeline to use the pool.
+  # Both are fixed when the pool is created: changing either replaces the pool.
+  project_id              = betterado_project.example.id
+  authorize_all_pipelines = true
 }
 ```
 
@@ -64,12 +73,65 @@ resource "betterado_elastic_pool" "example" {
 ### Optional
 
 - `agent_interactive_ui` (Boolean) Set whether agents should be configured to run with interactive UI.
-- `auto_provision` (Boolean) Setting this value to true will automatically provision Azure Pipelines agent pools.
+- `authorize_all_pipelines` (Boolean) Whether all pipelines are authorized to use the new pool. The service takes this flag with the create call and does not report it back, so changing it forces a new pool.
+- `auto_provision` (Boolean) Setting this value to true will automatically provision Azure Pipelines agent pools: the service creates a queue for the pool in every project (the `autoProvisionProjectPools` flag of the create call).
+- `auto_size` (Boolean) Whether the backing agent pool autosizes itself. The service chooses a value when unset.
 - `auto_update` (Boolean) Setting this value to true will automatically update Azure Pipelines agents.
-- `project_id` (String) The ID of the project (optional).
+- `max_saved_node_count` (Number) The number of machines kept in the pool after a failure, for investigation.
+- `orchestration_type` (String) The orchestration mode of the scale set: `uniform` or `flexible`. The service chooses one when unset.
+- `os_type` (String) The operating system of the scale set's machines: `windows` or `linux`. The service chooses one when unset.
+- `project_id` (String) The ID of the project (optional). When set, the service creates a queue for the pool in this project and `agent_queue_id` holds it. The queue is created with the pool only, so changing this forces a new pool.
 - `recycle_after_each_use` (Boolean) Setting this value to true will recycle the agent after each use.
 - `time_to_live_minutes` (Number) The time in minutes to keep idle agents alive.
 
 ### Read-Only
 
+- `agent_queue_id` (Number) The ID of the queue the service created in `project_id`; null when no project was given.
+- `created_by` (Attributes) The identity that created the pool. (see [below for nested schema](#nestedatt--created_by))
+- `created_on` (String) The creation time of the backing agent pool (RFC 3339).
+- `desired_size` (Number) The size the service is currently sizing the pool to.
 - `id` (String) The ID of this resource.
+- `is_hosted` (Boolean) Whether the backing agent pool is managed by the service (Microsoft-hosted).
+- `is_legacy` (Boolean) Whether the backing agent pool is a legacy pool.
+- `offline_since` (String) The time the pool was first detected offline (RFC 3339); null while it is online.
+- `options` (String) The options flags of the backing agent pool (`elasticPool` for a pool owned by an elastic pool).
+- `owner` (Attributes) The owner (administrator) identity of the pool. (see [below for nested schema](#nestedatt--owner))
+- `properties` (Map of String) The server-managed property bag of the backing agent pool.
+- `scope` (String) The ID of the scope (host) the backing agent pool belongs to.
+- `size` (Number) The current number of agents in the pool.
+- `sizing_attempts` (Number) The number of sizing attempts made while trying to reach the desired size.
+- `state` (String) The state of the pool: `online`, `offline`, `unhealthy` or `new`.
+- `target_size` (Number) The target parallelism of the backing agent pool; null for pools without a pool provider.
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `descriptor` (String) The subject descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name (sign-in address or principal name).
+
+
+<a id="nestedatt--owner"></a>
+### Nested Schema for `owner`
+
+Read-Only:
+
+- `descriptor` (String) The subject descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name (sign-in address or principal name).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# An elastic pool is imported by the id of its agent pool.
+terraform import betterado_elastic_pool.example 42
+
+# Add the project to also record the project of the pool's queue (project_id and agent_queue_id).
+terraform import betterado_elastic_pool.example 00000000-0000-0000-0000-000000000000/42
+```

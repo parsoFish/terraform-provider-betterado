@@ -17,9 +17,15 @@ Use this data source to access the configuration of the AzureDevOps provider.
 
 ### Read-Only
 
+- `data` (Map of String) The data bag of the organization collection. A value that is not a string is JSON encoded.
+- `date_created` (String) When the organization was created, as an RFC 3339 timestamp.
 - `id` (String) The ID of this resource.
+- `last_updated` (String) When the organization was last updated, as an RFC 3339 timestamp.
 - `name` (String) The name of the Azure DevOps organization.
 - `organization_url` (String) The URL of the Azure DevOps organization.
-- `owner_id` (String) The owner ID of the Azure DevOps organization.
-- `status` (String) The status of the Azure DevOps organization.
-- `tenant_id` (String) The tenant ID of the Azure DevOps organization.
+- `owner_id` (String) The owner ID of the Azure DevOps organization. Null when the service does not return one.
+- `preferred_geography` (String) The geography the organization is hosted in (for example `AU`).
+- `preferred_region` (String) The region the organization is hosted in (for example `EAU`).
+- `properties` (Map of String) The property bag of the organization collection. A value that is not a string is JSON encoded.
+- `status` (String) The status of the Azure DevOps organization. Null when the service does not return one.
+- `tenant_id` (String) The tenant ID of the Azure DevOps organization. Null when the organization is not backed by a tenant.

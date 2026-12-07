@@ -133,6 +133,8 @@ type Client interface {
 	UpdateDeploymentTargets(context.Context, UpdateDeploymentTargetsArgs) (*[]DeploymentMachine, error)
 	// [Preview API] Update the specified environment.
 	UpdateEnvironment(context.Context, UpdateEnvironmentArgs) (*EnvironmentInstance, error)
+	// [Preview API] Publish the preview version of a task group.
+	PublishPreviewTaskGroup(context.Context, PublishPreviewTaskGroupArgs) (*[]TaskGroup, error)
 	// [Preview API] Update a task group.
 	UpdateTaskGroup(context.Context, UpdateTaskGroupArgs) (*TaskGroup, error)
 	// [Preview API] Update a variable group.
@@ -2234,6 +2236,46 @@ type UpdateTaskGroupArgs struct {
 	// (required) Project ID or project name
 	Project *string
 	// (required) Id of the task group to update.
+	TaskGroupId *uuid.UUID
+}
+
+// [Preview API] Publish the preview version of a task group.
+func (client *ClientImpl) PublishPreviewTaskGroup(ctx context.Context, args PublishPreviewTaskGroupArgs) (*[]TaskGroup, error) {
+	if args.TaskGroup == nil {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.TaskGroup"}
+	}
+	routeValues := make(map[string]string)
+	if args.Project == nil || *args.Project == "" {
+		return nil, &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "args.Project"}
+	}
+	routeValues["project"] = *args.Project
+	if args.TaskGroupId == nil {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.TaskGroupId"}
+	}
+	routeValues["taskGroupId"] = (*args.TaskGroupId).String()
+
+	body, marshalErr := json.Marshal(*args.TaskGroup)
+	if marshalErr != nil {
+		return nil, marshalErr
+	}
+	locationId, _ := uuid.Parse("6c08ffbf-dbf1-4f9a-94e5-a1cbd47005e7")
+	resp, err := client.Client.Send(ctx, http.MethodPatch, locationId, "7.1-preview.1", routeValues, nil, bytes.NewReader(body), "application/json", "application/json", nil)
+	if err != nil {
+		return nil, err
+	}
+
+	var responseValue []TaskGroup
+	err = client.Client.UnmarshalCollectionBody(resp, &responseValue)
+	return &responseValue, err
+}
+
+// Arguments for the PublishPreviewTaskGroup function
+type PublishPreviewTaskGroupArgs struct {
+	// (required) Publish parameters: the revision and version being published, the preview flag and a comment.
+	TaskGroup *TaskGroupPublishPreviewParameter
+	// (required) Project ID or project name
+	Project *string
+	// (required) Id of the task group to publish.
 	TaskGroupId *uuid.UUID
 }
 

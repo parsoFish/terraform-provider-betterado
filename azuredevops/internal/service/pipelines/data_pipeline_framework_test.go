@@ -26,8 +26,8 @@ func TestPipelineDataSource_Metadata(t *testing.T) {
 	assert.Equal(t, "betterado_pipeline", resp.TypeName)
 }
 
-// TestPipelineDataSource_Schema verifies required attrs pipeline_id, project_id
-// and computed attr name exist in the schema.
+// TestPipelineDataSource_Schema verifies the required project_id, the optional
+// pipeline_id (a pipeline is found by id or by name) and the computed attributes.
 func TestPipelineDataSource_Schema(t *testing.T) {
 	ds := plpkg.NewPipelineDataSource()
 
@@ -44,8 +44,9 @@ func TestPipelineDataSource_Schema(t *testing.T) {
 	// Required attributes.
 	pipelineID, ok := attrs["pipeline_id"]
 	require.True(t, ok, "Schema must have 'pipeline_id' attribute")
-	assert.True(t, pipelineID.IsRequired(), "pipeline_id must be required")
-	assert.False(t, pipelineID.IsOptional(), "pipeline_id must not be optional")
+	assert.True(t, pipelineID.IsOptional(), "pipeline_id must be optional: a pipeline can be found by name")
+	assert.True(t, pipelineID.IsComputed(), "pipeline_id must be computed")
+	assert.False(t, pipelineID.IsRequired(), "pipeline_id must not be required")
 
 	projectID, ok := attrs["project_id"]
 	require.True(t, ok, "Schema must have 'project_id' attribute")
@@ -56,6 +57,7 @@ func TestPipelineDataSource_Schema(t *testing.T) {
 	name, ok := attrs["name"]
 	require.True(t, ok, "Schema must have 'name' attribute")
 	assert.True(t, name.IsComputed(), "name must be computed")
+	assert.True(t, name.IsOptional(), "name must be optional: it selects the pipeline")
 	assert.False(t, name.IsRequired(), "name must not be required")
 
 	id, ok := attrs["id"]
@@ -65,6 +67,7 @@ func TestPipelineDataSource_Schema(t *testing.T) {
 	folder, ok := attrs["folder"]
 	require.True(t, ok, "Schema must have 'folder' attribute")
 	assert.True(t, folder.IsComputed(), "folder must be computed")
+	assert.True(t, folder.IsOptional(), "folder must be optional: it narrows a lookup by name")
 
 	cfgType, ok := attrs["configuration_type"]
 	require.True(t, ok, "Schema must have 'configuration_type' attribute")

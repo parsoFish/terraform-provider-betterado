@@ -29,6 +29,12 @@ resource "betterado_task_group" "example" {
   instance_name_format = "Deploy $(environment)"
   icon_url             = "https://cdn.vsassets.io/v/someicon.png"
 
+  # Recorded with the revision the service stores on update (on create, a second revision).
+  comment = "Initial version"
+
+  # Sent as the audit comment when the task group is deleted.
+  delete_comment = "Replaced by deploy-webapp-v2"
+
   version = [{
     major = 1
     minor = 0
@@ -46,6 +52,11 @@ resource "betterado_task_group" "example" {
     visible_rule  = "targetType = filePath"
     properties    = { "EndpointId" = "" }
     aliases       = ["targetEnvAlias"]
+
+    validation = {
+      expression = "isNotEmpty(value)"
+      message    = "An environment is required."
+    }
   }]
 
   # Task steps executed when the group runs.
@@ -79,18 +90,56 @@ variable "project_id" {
 ### Optional
 
 - `author` (String)
+- `comment` (String) The comment recorded with this revision of the task group. The service sends it with an update; on create it is recorded by a second revision. Reads back empty when no comment was recorded.
+- `delete_comment` (String) The audit comment sent when the task group is deleted. The service does not keep it, so it is not read back.
 - `description` (String)
+- `disable_prior_versions` (Boolean) Whether publishing a preview (setting preview to false) disables the earlier versions of the task group. Only sent with the publish; the service does not keep it, so it is not read back.
 - `icon_url` (String)
 - `input` (Attributes List) (see [below for nested schema](#nestedatt--input))
 - `instance_name_format` (String)
+- `parent_definition_id` (String) The id of the task group this one is a draft of; empty when it is not a draft. Set it to create the group as a draft of that task group; changing it replaces the group.
+- `preview` (Boolean) Whether the task group is held as a preview version; false when the service omits it. Setting it to false publishes a preview version; it cannot be set to true.
 - `runs_on` (List of String)
 - `version` (Attributes List) (see [below for nested schema](#nestedatt--version))
 
 ### Read-Only
 
+- `agent_execution` (String) The agent execution block as a JSON document; empty when the service omits it.
+- `contents_uploaded` (Boolean) The service's contents-uploaded flag; false when the service omits it.
+- `contribution_identifier` (String) The contribution identifier; empty when the service omits it.
+- `contribution_version` (String) The contribution version; empty when the service omits it.
+- `created_by` (String) The display name of the identity that created the task group.
+- `created_on` (String) The RFC 3339 timestamp at which the task group was created.
+- `data_source_bindings` (String) The data source bindings as a JSON document; empty when the service omits it.
 - `definition_type` (String)
+- `deleted` (Boolean) Whether the service marks the task group as soft-deleted.
+- `demands` (String) The agent demands the service derived from the tasks as a JSON document; empty when the service omits it.
+- `deprecated` (Boolean) Whether the task group is flagged as deprecated.
+- `disabled` (Boolean) Whether the task group is flagged as disabled.
+- `execution` (String) The execution block as a JSON document; empty when the service omits it.
+- `groups` (String) The input groups as a JSON document; empty when the service omits it.
+- `help_markdown` (String) The help text of the task group in markdown; empty when the service omits it.
+- `help_url` (String) The help URL of the task group; empty when the service omits it.
+- `host_type` (String) The host type of the task group; empty when the service omits it.
 - `id` (String) The ID of this resource.
+- `minimum_agent_version` (String) The minimum agent version the task group needs; empty when the service omits it.
+- `modified_by` (String) The display name of the identity that last modified the task group.
+- `modified_on` (String) The RFC 3339 timestamp at which the task group was last modified.
+- `output_variables` (String) The output variables of the task group as a JSON document; empty when the service omits it.
+- `owner` (String) The owner of the task group; empty when the service omits it.
+- `package_location` (String) The package location of the task group; empty when the service omits it.
+- `package_type` (String) The package type of the task group; empty when the service omits it.
+- `post_job_execution` (String) The post-job execution block as a JSON document; empty when the service omits it.
+- `pre_job_execution` (String) The pre-job execution block as a JSON document; empty when the service omits it.
+- `release_notes` (String) The release notes of the task group; empty when the service omits it.
+- `restrictions` (String) The task restrictions as a JSON document; empty when the service omits it.
 - `revision` (Number)
+- `satisfies` (List of String) The capabilities the task group satisfies; empty when the service sends none.
+- `server_owned` (Boolean) The service's server-owned flag; false when the service omits it.
+- `show_environment_variables` (Boolean) Whether the task group shows environment variables; false when the service omits it.
+- `source_definitions` (String) The source definitions as a JSON document; empty when the service omits it.
+- `source_location` (String) The source location of the task group; empty when the service omits it.
+- `visibility` (List of String) Where the task group is visible; empty when the service sends none.
 
 <a id="nestedatt--task"></a>
 ### Nested Schema for `task`
@@ -132,7 +181,20 @@ Optional:
 - `properties` (Map of String)
 - `required` (Boolean)
 - `type` (String)
+- `validation` (Attributes) A validation rule for the input value. (see [below for nested schema](#nestedatt--input--validation))
 - `visible_rule` (String)
+
+<a id="nestedatt--input--validation"></a>
+### Nested Schema for `input.validation`
+
+Required:
+
+- `expression` (String) The conditional expression the input value must satisfy.
+
+Optional:
+
+- `message` (String) The message that explains how to correct a value that fails the expression.
+
 
 
 <a id="nestedatt--version"></a>

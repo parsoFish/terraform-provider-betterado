@@ -17,8 +17,9 @@ resource "betterado_test_configuration" "example" {
   project_id  = var.project_id
   name        = "Chrome on Windows"
   description = "Test configuration for Chrome browser on Windows"
+  state       = "active"
   values = {
-    "Browser"         = "Chrome"
+    "Browser"          = "Chrome"
     "Operating System" = "Windows 10"
   }
 }
@@ -36,8 +37,18 @@ resource "betterado_test_configuration" "example" {
 
 - `description` (String)
 - `is_default` (Boolean)
+- `state` (String)
 - `values` (Map of String)
 
 ### Read-Only
 
 - `id` (String) The ID of this resource.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID>/<test configuration ID>".
+terraform import betterado_test_configuration.example 00000000-0000-0000-0000-000000000000/42
+```
