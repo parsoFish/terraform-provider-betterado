@@ -8,11 +8,13 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	distributedtaskcommon "github.com/microsoft/azure-devops-go-api/azuredevops/v7/distributedtaskcommon"
@@ -96,10 +98,12 @@ type variableValueModel struct {
 
 // artifactModel maps to a single ADO artifact source.
 type artifactModel struct {
-	Alias               types.String `tfsdk:"alias"`
-	Type                types.String `tfsdk:"type"`
-	IsPrimary           types.Bool   `tfsdk:"is_primary"`
-	DefinitionReference types.Map    `tfsdk:"definition_reference"`
+	Alias                    types.String `tfsdk:"alias"`
+	Type                     types.String `tfsdk:"type"`
+	IsPrimary                types.Bool   `tfsdk:"is_primary"`
+	DefinitionReference      types.Map    `tfsdk:"definition_reference"`
+	IsRetained               types.Bool   `tfsdk:"is_retained"`
+	DefinitionReferenceNames types.Map    `tfsdk:"definition_reference_names"`
 }
 
 // triggerModel is the list-element for the heterogeneous triggers list.
@@ -109,6 +113,7 @@ type triggerModel struct {
 	SourceRepoTrigger     types.List `tfsdk:"source_repo_trigger"`
 	ContainerImageTrigger types.List `tfsdk:"container_image_trigger"`
 	PullRequestTrigger    types.List `tfsdk:"pull_request_trigger"`
+	PackageTrigger        types.List `tfsdk:"package_trigger"`
 }
 
 // cdArtifactTriggerModel maps to the ADO "artifactSource" trigger.
@@ -118,6 +123,7 @@ type cdArtifactTriggerModel struct {
 	TagFilter                   types.List   `tfsdk:"tag_filter"`
 	UseBuildDefinitionBranch    types.Bool   `tfsdk:"use_build_definition_branch"`
 	CreateReleaseOnBuildTagging types.Bool   `tfsdk:"create_release_on_build_tagging"`
+	TriggerConditions           types.List   `tfsdk:"trigger_conditions"`
 }
 
 // tagFilterModel maps to the tag_filter nested block inside cd_artifact_trigger.
@@ -139,10 +145,12 @@ type containerImageTriggerModel struct {
 
 // pullRequestTriggerModel maps to the ADO "pullRequest" trigger.
 type pullRequestTriggerModel struct {
-	ArtifactAlias        types.String `tfsdk:"artifact_alias"`
-	TargetBranches       types.List   `tfsdk:"target_branches"`
-	Tags                 types.List   `tfsdk:"tags"`
-	UseArtifactReference types.Bool   `tfsdk:"use_artifact_reference"`
+	ArtifactAlias           types.String `tfsdk:"artifact_alias"`
+	TargetBranches          types.List   `tfsdk:"target_branches"`
+	Tags                    types.List   `tfsdk:"tags"`
+	UseArtifactReference    types.Bool   `tfsdk:"use_artifact_reference"`
+	StatusPolicyName        types.String `tfsdk:"status_policy_name"`
+	CodeRepositoryReference types.Object `tfsdk:"code_repository_reference"`
 }
 
 // scheduleTriggerModel maps to the ADO "schedule" trigger.
@@ -152,6 +160,7 @@ type scheduleTriggerModel struct {
 	StartMinutes            types.Int64  `tfsdk:"start_minutes"`
 	TimeZoneID              types.String `tfsdk:"time_zone_id"`
 	DaysToRelease           types.Int64  `tfsdk:"days_to_release"`
+	JobID                   types.String `tfsdk:"job_id"`
 }
 
 // deployPhaseModel maps to a single deploy phase (stored as generic map by ADO API).
@@ -161,6 +170,7 @@ type deployPhaseModel struct {
 	PhaseType       types.String `tfsdk:"phase_type"`
 	DeploymentInput types.List   `tfsdk:"deployment_input"`
 	WorkflowTask    types.List   `tfsdk:"workflow_task"`
+	RefName         types.String `tfsdk:"ref_name"`
 }
 
 // deploymentInputModel maps to the deploymentInput object inside a deploy phase.
@@ -175,6 +185,11 @@ type deploymentInputModel struct {
 	OverrideInputs            types.Map    `tfsdk:"override_inputs"`
 	Demands                   types.List   `tfsdk:"demands"`
 	ParallelExecution         types.List   `tfsdk:"parallel_execution"`
+	ImageID                   types.Int64  `tfsdk:"image_id"`
+	ArtifactsDownloadInput    types.Object `tfsdk:"artifacts_download_input"`
+	DeploymentHealthOption    types.String `tfsdk:"deployment_health_option"`
+	HealthPercent             types.Int64  `tfsdk:"health_percent"`
+	Tags                      types.List   `tfsdk:"tags"`
 }
 
 // parallelExecutionModel maps to the parallelExecution object inside deployment_input.
@@ -182,6 +197,7 @@ type parallelExecutionModel struct {
 	Type              types.String `tfsdk:"type"`
 	MaxNumberOfAgents types.Int64  `tfsdk:"max_number_of_agents"`
 	Multipliers       types.List   `tfsdk:"multipliers"`
+	ContinueOnError   types.Bool   `tfsdk:"continue_on_error"`
 }
 
 // workflowTaskModel maps to a single workflow task inside a deploy phase.
@@ -196,6 +212,8 @@ type workflowTaskModel struct {
 	RetryCountOnTaskFailure types.Int64  `tfsdk:"retry_count_on_task_failure"`
 	Inputs                  types.Map    `tfsdk:"inputs"`
 	DefinitionType          types.String `tfsdk:"definition_type"`
+	ContinueOnError         types.Bool   `tfsdk:"continue_on_error"`
+	CheckConfig             types.Object `tfsdk:"check_config"`
 }
 
 // conditionModel maps to releaseapi.Condition.
@@ -381,6 +399,7 @@ var parallelExecutionAttrTypes = map[string]attr.Type{
 	"type":                 types.StringType,
 	"max_number_of_agents": types.Int64Type,
 	"multipliers":          types.ListType{ElemType: types.StringType},
+	"continue_on_error":    types.BoolType,
 }
 
 var deploymentInputAttrTypes = map[string]attr.Type{
@@ -394,6 +413,11 @@ var deploymentInputAttrTypes = map[string]attr.Type{
 	"override_inputs":               types.MapType{ElemType: types.StringType},
 	"demands":                       types.ListType{ElemType: types.StringType},
 	"parallel_execution":            types.ListType{ElemType: types.ObjectType{AttrTypes: parallelExecutionAttrTypes}},
+	"image_id":                      types.Int64Type,
+	"artifacts_download_input":      types.ObjectType{AttrTypes: releaseDefinitionArtifactsDownloadInputAttrTypes},
+	"deployment_health_option":      types.StringType,
+	"health_percent":                types.Int64Type,
+	"tags":                          types.ListType{ElemType: types.StringType},
 }
 
 var workflowTaskAttrTypes = map[string]attr.Type{
@@ -407,6 +431,8 @@ var workflowTaskAttrTypes = map[string]attr.Type{
 	"retry_count_on_task_failure": types.Int64Type,
 	"inputs":                      types.MapType{ElemType: types.StringType},
 	"definition_type":             types.StringType,
+	"continue_on_error":           types.BoolType,
+	"check_config":                types.ObjectType{AttrTypes: releaseDefinitionCheckConfigAttrTypes},
 }
 
 // gateTaskAttrTypes mirrors workflowTaskAttrTypes — gate tasks share the same API shape.
@@ -438,6 +464,7 @@ var deployPhaseAttrTypes = map[string]attr.Type{
 	"phase_type":       types.StringType,
 	"deployment_input": types.ListType{ElemType: types.ObjectType{AttrTypes: deploymentInputAttrTypes}},
 	"workflow_task":    types.ListType{ElemType: types.ObjectType{AttrTypes: workflowTaskAttrTypes}},
+	"ref_name":         types.StringType,
 }
 
 // variableValueAttrTypes is the attr.Type map for the nested object inside a variables MapNestedAttribute.
@@ -478,10 +505,12 @@ var processParametersAttrTypes = map[string]attr.Type{
 
 // artifactAttrTypes is the attr.Type map for a single artifact list element.
 var artifactAttrTypes = map[string]attr.Type{
-	"alias":                types.StringType,
-	"type":                 types.StringType,
-	"is_primary":           types.BoolType,
-	"definition_reference": types.MapType{ElemType: types.StringType},
+	"alias":                      types.StringType,
+	"type":                       types.StringType,
+	"is_primary":                 types.BoolType,
+	"definition_reference":       types.MapType{ElemType: types.StringType},
+	"is_retained":                types.BoolType,
+	"definition_reference_names": types.MapType{ElemType: types.StringType},
 }
 
 // tagFilterAttrTypes is the attr.Type map for a tag_filter element.
@@ -496,6 +525,7 @@ var cdArtifactTriggerAttrTypes = map[string]attr.Type{
 	"tag_filter":                      types.ListType{ElemType: types.ObjectType{AttrTypes: tagFilterAttrTypes}},
 	"use_build_definition_branch":     types.BoolType,
 	"create_release_on_build_tagging": types.BoolType,
+	"trigger_conditions":              types.ListType{ElemType: types.ObjectType{AttrTypes: releaseDefinitionCdTriggerConditionAttrTypes}},
 }
 
 // scheduleTriggerAttrTypes is the attr.Type map for a schedule_trigger element.
@@ -505,6 +535,7 @@ var scheduleTriggerAttrTypes = map[string]attr.Type{
 	"start_minutes":              types.Int64Type,
 	"time_zone_id":               types.StringType,
 	"days_to_release":            types.Int64Type,
+	"job_id":                     types.StringType,
 }
 
 // sourceRepoTriggerAttrTypes is the attr.Type map for a source_repo_trigger element.
@@ -521,10 +552,12 @@ var containerImageTriggerAttrTypes = map[string]attr.Type{
 
 // pullRequestTriggerAttrTypes is the attr.Type map for a pull_request_trigger element.
 var pullRequestTriggerAttrTypes = map[string]attr.Type{
-	"artifact_alias":         types.StringType,
-	"target_branches":        types.ListType{ElemType: types.StringType},
-	"tags":                   types.ListType{ElemType: types.StringType},
-	"use_artifact_reference": types.BoolType,
+	"artifact_alias":            types.StringType,
+	"target_branches":           types.ListType{ElemType: types.StringType},
+	"tags":                      types.ListType{ElemType: types.StringType},
+	"use_artifact_reference":    types.BoolType,
+	"status_policy_name":        types.StringType,
+	"code_repository_reference": types.ObjectType{AttrTypes: releaseDefinitionCodeRepositoryReferenceAttrTypes},
 }
 
 // triggerAttrTypes is the attr.Type map for a single triggers list element.
@@ -534,6 +567,7 @@ var triggerAttrTypes = map[string]attr.Type{
 	"source_repo_trigger":     types.ListType{ElemType: types.ObjectType{AttrTypes: sourceRepoTriggerAttrTypes}},
 	"container_image_trigger": types.ListType{ElemType: types.ObjectType{AttrTypes: containerImageTriggerAttrTypes}},
 	"pull_request_trigger":    types.ListType{ElemType: types.ObjectType{AttrTypes: pullRequestTriggerAttrTypes}},
+	"package_trigger":         types.ListType{ElemType: types.ObjectType{AttrTypes: releaseDefinitionPackageTriggerAttrTypes}},
 }
 
 var stageAttrTypes = map[string]attr.Type{
@@ -1294,7 +1328,8 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 							Optional:            true,
 							Computed:            true,
 							Default:             staticString("Build"),
-							MarkdownDescription: "Artifact type (e.g. 'Build', 'Git').",
+							MarkdownDescription: "Artifact type: Build, Git, GitHub, TFVC, PackageManagement, GitHubRelease, AzureContainerRepository, DockerHub or Jenkins (matched case-insensitively by the service).",
+							Validators:          []validator.String{stringvalidator.OneOfCaseInsensitive(releaseDefinitionArtifactTypes...)},
 						},
 						"is_primary": schema.BoolAttribute{
 							Optional:            true,
@@ -1308,6 +1343,16 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 							PlanModifiers:       []planmodifier.Map{useStateForUnknownMapModifier()},
 							ElementType:         types.StringType,
 							MarkdownDescription: "Key/value pairs describing the artifact source (user-set keys round-trip; API-computed keys are stripped).",
+						},
+						"is_retained": schema.BoolAttribute{
+							Computed:            true,
+							MarkdownDescription: "Whether the artifact is retained by a release (set by the service).",
+						},
+						"definition_reference_names": schema.MapAttribute{
+							Optional:            true,
+							Computed:            true,
+							ElementType:         types.StringType,
+							MarkdownDescription: "Display names of the artifact source references, keyed like `definition_reference` (e.g. `definition`, `project`). Empty when the definition was written with ids only.",
 						},
 					},
 				},
@@ -1357,15 +1402,14 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 									"use_build_definition_branch": schema.BoolAttribute{
 										Optional:            true,
 										Computed:            true,
-										Default:             staticBool(false),
-										MarkdownDescription: "Use the build definition's default branch as the trigger source branch.",
+										MarkdownDescription: "Use the build definition's default branch as the trigger source branch (applies to every branch filter; false when unset).",
 									},
 									"create_release_on_build_tagging": schema.BoolAttribute{
 										Optional:            true,
 										Computed:            true,
-										Default:             staticBool(false),
-										MarkdownDescription: "Create a release when the build is tagged.",
+										MarkdownDescription: "Create a release when the build is tagged (applies to every branch filter; false when unset).",
 									},
+									"trigger_conditions": releaseDefinitionCdTriggerConditionsAttribute(),
 								},
 							},
 						},
@@ -1405,6 +1449,10 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										Computed:            true,
 										Default:             staticInt64(0),
 										MarkdownDescription: "Bitmask of days (0=all) on which to trigger.",
+									},
+									"job_id": schema.StringAttribute{
+										Computed:            true,
+										MarkdownDescription: "ADO-assigned job UUID of the schedule.",
 									},
 								},
 							},
@@ -1453,6 +1501,7 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 								},
 							},
 						},
+						"package_trigger": releaseDefinitionPackageTriggerAttribute(),
 						"pull_request_trigger": schema.ListNestedAttribute{
 							Optional:            true,
 							Computed:            true,
@@ -1484,6 +1533,11 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										Default:             staticBool(true),
 										MarkdownDescription: "When true (default), ADO derives the pull request code repository reference from the linked source-based artifact. Required by ADO for artifact-linked pull request triggers.",
 									},
+									"status_policy_name": schema.StringAttribute{
+										Optional:            true,
+										MarkdownDescription: "Name of the policy used to publish the release status to the pull request.",
+									},
+									"code_repository_reference": releaseDefinitionCodeRepositoryReferenceAttribute(),
 								},
 							},
 						},
@@ -1681,6 +1735,10 @@ func deployPhaseNestedAttributes() map[string]schema.Attribute {
 			Computed:            true,
 			MarkdownDescription: "Rank of the deploy phase.",
 		},
+		"ref_name": schema.StringAttribute{
+			Optional:            true,
+			MarkdownDescription: "Reference name of the deploy phase, used to address the phase in expressions.",
+		},
 		"phase_type": schema.StringAttribute{
 			Optional:            true,
 			Computed:            true,
@@ -1788,8 +1846,35 @@ func deploymentInputNestedAttributes() map[string]schema.Attribute {
 						ElementType:         types.StringType,
 						MarkdownDescription: "Variable names used as multipliers for multi-configuration.",
 					},
+					"continue_on_error": schema.BoolAttribute{
+						Optional:            true,
+						Computed:            true,
+						Default:             staticBool(false),
+						MarkdownDescription: "Whether the remaining parallel deployments continue when one of them fails.",
+					},
 				},
 			},
+		},
+		"image_id": schema.Int64Attribute{
+			Optional:            true,
+			MarkdownDescription: "Image id of the agent job (legacy; `agent_specification` is the current form). Agent phases only.",
+		},
+		"artifacts_download_input": releaseDefinitionArtifactsDownloadInputAttribute(),
+		"deployment_health_option": schema.StringAttribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "How many targets of the deployment group are deployed to at once: `OneTargetAtATime` or `Custom` (with `health_percent`). `machineGroupBasedDeployment` phases only.",
+		},
+		"health_percent": schema.Int64Attribute{
+			Optional:            true,
+			Computed:            true,
+			MarkdownDescription: "Percentage of the deployment group's targets that must stay healthy with a `Custom` health option. `machineGroupBasedDeployment` phases only.",
+		},
+		"tags": schema.ListAttribute{
+			Optional:            true,
+			Computed:            true,
+			ElementType:         types.StringType,
+			MarkdownDescription: "Target tags that select which deployment group targets run the phase. `machineGroupBasedDeployment` phases only.",
 		},
 	}
 }
@@ -1855,6 +1940,13 @@ func workflowTaskNestedAttributes() map[string]schema.Attribute {
 			Default:             staticString("task"),
 			MarkdownDescription: "Task definition type (e.g. 'task', 'metaTask'). Defaults to 'task'.",
 		},
+		"continue_on_error": schema.BoolAttribute{
+			Optional:            true,
+			Computed:            true,
+			Default:             staticBool(false),
+			MarkdownDescription: "Whether the phase continues when this task fails.",
+		},
+		"check_config": releaseDefinitionCheckConfigAttribute(),
 	}
 }
 
@@ -2509,6 +2601,9 @@ func expandDeployPhasesFramework(ctx context.Context, list types.List) ([]interf
 			"rank":      int(p.Rank.ValueInt64()),
 			"phaseType": p.PhaseType.ValueString(),
 		}
+		if !p.RefName.IsNull() && !p.RefName.IsUnknown() && p.RefName.ValueString() != "" {
+			phaseRaw["refName"] = p.RefName.ValueString()
+		}
 
 		// deployment_input
 		if !p.DeploymentInput.IsNull() && !p.DeploymentInput.IsUnknown() {
@@ -2518,6 +2613,9 @@ func expandDeployPhasesFramework(ctx context.Context, list types.List) ([]interf
 			}
 			if len(diModels) > 0 {
 				di := expandDeploymentInputFramework(ctx, diModels[0], p.PhaseType.ValueString())
+				if err := releaseDefinitionApplyDeploymentInputExtras(ctx, diModels[0], p.PhaseType.ValueString(), di); err != nil {
+					return nil, fmt.Errorf("deploy_phase %q: %w", phaseName, err)
+				}
 				phaseRaw["deploymentInput"] = di
 			}
 		}
@@ -2596,6 +2694,7 @@ func expandParallelExecutionFramework(ctx context.Context, m parallelExecutionMo
 	}
 	result := map[string]interface{}{
 		"parallelExecutionType": peType,
+		"continueOnError":       m.ContinueOnError.ValueBool(),
 	}
 	maxAgents := int(m.MaxNumberOfAgents.ValueInt64())
 	if maxAgents > 0 {
@@ -2629,6 +2728,7 @@ func expandWorkflowTasksFramework(ctx context.Context, models []workflowTaskMode
 			Version:                 converter.String(m.VersionSpec.ValueString()),
 			Enabled:                 converter.Bool(m.Enabled.ValueBool()),
 			AlwaysRun:               converter.Bool(m.AlwaysRun.ValueBool()),
+			ContinueOnError:         converter.Bool(m.ContinueOnError.ValueBool()),
 			Condition:               converter.String(m.Condition.ValueString()),
 			TimeoutInMinutes:        &timeout,
 			RetryCountOnTaskFailure: &retryCount,
@@ -3717,12 +3817,18 @@ func flattenDeployPhasesFramework(ctx context.Context, phases *[]interface{}) (t
 		workflowTasks, d := flattenWorkflowTasksFramework(ctx, phaseMap["workflowTasks"])
 		diags.Append(d...)
 
+		refName := types.StringNull()
+		if v, ok := phaseMap["refName"].(string); ok && v != "" {
+			refName = types.StringValue(v)
+		}
+
 		phaseObj, d := types.ObjectValue(deployPhaseAttrTypes, map[string]attr.Value{
 			"name":             types.StringValue(name),
 			"rank":             types.Int64Value(rank),
 			"phase_type":       types.StringValue(phaseType),
 			"deployment_input": deploymentInput,
 			"workflow_task":    workflowTasks,
+			"ref_name":         refName,
 		})
 		diags.Append(d...)
 		phaseObjs = append(phaseObjs, phaseObj)
@@ -3805,7 +3911,9 @@ func flattenDeploymentInputFramework(_ context.Context, raw interface{}) (types.
 	parallelExec, d := flattenParallelExecutionFramework(diMap["parallelExecution"])
 	diags.Append(d...)
 
-	diObj, d := types.ObjectValue(deploymentInputAttrTypes, map[string]attr.Value{
+	extras, d := releaseDefinitionFlattenDeploymentInputExtras(diMap)
+	diags.Append(d...)
+	diValues := map[string]attr.Value{
 		"queue_id":                      types.Int64Value(queueID),
 		"condition":                     types.StringValue(condition),
 		"timeout_in_minutes":            types.Int64Value(timeout),
@@ -3816,7 +3924,11 @@ func flattenDeploymentInputFramework(_ context.Context, raw interface{}) (types.
 		"override_inputs":               overrideInputsTF,
 		"demands":                       demandsList,
 		"parallel_execution":            parallelExec,
-	})
+	}
+	for k, v := range extras {
+		diValues[k] = v
+	}
+	diObj, d := types.ObjectValue(deploymentInputAttrTypes, diValues)
 	diags.Append(d...)
 
 	diList, d := types.ListValue(elemType, []attr.Value{diObj})
@@ -3870,10 +3982,13 @@ func flattenParallelExecutionFramework(raw interface{}) (types.List, diag.Diagno
 	multipliersList, d := types.ListValue(types.StringType, multiplierVals)
 	diags.Append(d...)
 
+	continueOnError, _ := peMap["continueOnError"].(bool)
+
 	peObj, d := types.ObjectValue(parallelExecutionAttrTypes, map[string]attr.Value{
 		"type":                 types.StringValue(peType),
 		"max_number_of_agents": types.Int64Value(maxAgents),
 		"multipliers":          multipliersList,
+		"continue_on_error":    types.BoolValue(continueOnError),
 	})
 	diags.Append(d...)
 
@@ -3963,6 +4078,10 @@ func flattenWorkflowTasksFramework(_ context.Context, raw interface{}) (types.Li
 		inputsTF, d := types.MapValue(types.StringType, inputsMap)
 		diags.Append(d...)
 
+		continueOnError, _ := taskMap["continueOnError"].(bool)
+		checkConfig, d := releaseDefinitionFlattenCheckConfig(taskMap["checkConfig"])
+		diags.Append(d...)
+
 		taskObj, d := types.ObjectValue(workflowTaskAttrTypes, map[string]attr.Value{
 			"task_id":                     types.StringValue(taskID),
 			"display_name":                types.StringValue(displayName),
@@ -3974,6 +4093,8 @@ func flattenWorkflowTasksFramework(_ context.Context, raw interface{}) (types.Li
 			"retry_count_on_task_failure": types.Int64Value(retryCount),
 			"inputs":                      inputsTF,
 			"definition_type":             types.StringValue(definitionType),
+			"continue_on_error":           types.BoolValue(continueOnError),
+			"check_config":                checkConfig,
 		})
 		diags.Append(d...)
 		taskObjs = append(taskObjs, taskObj)
@@ -4170,6 +4291,15 @@ func expandArtifactsFramework(ctx context.Context, list types.List) ([]releaseap
 			}
 			a.DefinitionReference = &refs
 		}
+		if !m.DefinitionReferenceNames.IsNull() && !m.DefinitionReferenceNames.IsUnknown() {
+			var names map[string]string
+			if d := m.DefinitionReferenceNames.ElementsAs(ctx, &names, false); d.HasError() {
+				return nil, fmt.Errorf("decoding definition_reference_names: %s", d)
+			}
+			if err := releaseDefinitionApplyArtifactReferenceNames(&a, names); err != nil {
+				return nil, err
+			}
+		}
 		result = append(result, a)
 	}
 	return result, nil
@@ -4213,12 +4343,17 @@ func flattenArtifactsFramework(ctx context.Context, artifacts *[]releaseapi.Arti
 		}
 		defRef, d := types.MapValue(types.StringType, defRefVals)
 		diags.Append(d...)
+		refNames, d := releaseDefinitionFlattenArtifactReferenceNames(a)
+		diags.Append(d...)
+		isRetained := a.IsRetained != nil && *a.IsRetained
 
 		obj, d := types.ObjectValue(artifactAttrTypes, map[string]attr.Value{
-			"alias":                types.StringValue(alias),
-			"type":                 types.StringValue(artType),
-			"is_primary":           types.BoolValue(isPrimary),
-			"definition_reference": defRef,
+			"alias":                      types.StringValue(alias),
+			"type":                       types.StringValue(artType),
+			"is_primary":                 types.BoolValue(isPrimary),
+			"definition_reference":       defRef,
+			"is_retained":                types.BoolValue(isRetained),
+			"definition_reference_names": refNames,
 		})
 		diags.Append(d...)
 		objs = append(objs, obj)
@@ -4371,12 +4506,22 @@ func expandTriggersFramework(ctx context.Context, list types.List) ([]interface{
 				if !pr.UseArtifactReference.IsNull() && !pr.UseArtifactReference.IsUnknown() {
 					useArtifactRef = pr.UseArtifactReference.ValueBool()
 				}
-				trigEntry["pullRequestConfiguration"] = map[string]interface{}{
+				prConfig := map[string]interface{}{
 					"useArtifactReference": useArtifactRef,
 				}
+				if err := releaseDefinitionExpandPullRequestExtras(ctx, pr, trigEntry, prConfig); err != nil {
+					return nil, err
+				}
+				trigEntry["pullRequestConfiguration"] = prConfig
 				result = append(result, trigEntry)
 			}
 		}
+		// Package triggers
+		packageTriggers, err := releaseDefinitionExpandPackageTriggers(ctx, t.PackageTrigger)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, packageTriggers...)
 	}
 	return result, nil
 }
@@ -4385,6 +4530,9 @@ func expandTriggersFramework(ctx context.Context, list types.List) ([]interface{
 // cd_artifact_trigger, incorporating branch_filters, tag_filter, use_build_definition_branch,
 // and create_release_on_build_tagging. Mirrors expandArtifactTriggerConditions from the SDK v2 file.
 func expandCdArtifactTriggerConditionsFramework(ctx context.Context, cd cdArtifactTriggerModel) []map[string]interface{} {
+	if explicit, ok := releaseDefinitionExpandCdTriggerConditions(ctx, cd.TriggerConditions); ok {
+		return explicit
+	}
 	var conditions []map[string]interface{}
 	if !cd.BranchFilters.IsNull() && !cd.BranchFilters.IsUnknown() {
 		var bfs []string
@@ -4414,19 +4562,22 @@ func expandCdArtifactTriggerConditionsFramework(ctx context.Context, cd cdArtifa
 		return conditions
 	}
 
-	// Emit extras on the first condition. If no branch conditions exist, create
-	// a synthetic entry with empty sourceBranch as the container.
+	// The extras are trigger-wide, so every branch condition carries them. If no
+	// branch conditions exist, create a synthetic entry with empty sourceBranch as
+	// the container.
 	if len(conditions) == 0 {
 		conditions = []map[string]interface{}{{"sourceBranch": ""}}
 	}
-	if len(tags) > 0 {
-		conditions[0]["tags"] = tags
-	}
-	if useBuildBranch {
-		conditions[0]["useBuildDefinitionBranch"] = true
-	}
-	if createOnTagging {
-		conditions[0]["createReleaseOnBuildTagging"] = true
+	for _, condition := range conditions {
+		if len(tags) > 0 {
+			condition["tags"] = tags
+		}
+		if useBuildBranch {
+			condition["useBuildDefinitionBranch"] = true
+		}
+		if createOnTagging {
+			condition["createReleaseOnBuildTagging"] = true
+		}
 	}
 	return conditions
 }
@@ -4454,6 +4605,7 @@ func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (typ
 	var srtObjs []attr.Value
 	var ciObjs []attr.Value
 	var prObjs []attr.Value
+	var pkgObjs []attr.Value
 
 	for _, raw := range *triggers {
 		data, err := json.Marshal(raw)
@@ -4502,6 +4654,12 @@ func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (typ
 			}
 			bfList, d := types.ListValue(types.StringType, bfVals)
 			diags.Append(d...)
+			condList := types.ListValueMust(types.ObjectType{AttrTypes: releaseDefinitionCdTriggerConditionAttrTypes}, []attr.Value{})
+			if conds, ok := trigMap["triggerConditions"].([]interface{}); ok {
+				var cd diag.Diagnostics
+				condList, cd = releaseDefinitionFlattenCdTriggerConditions(conds)
+				diags.Append(cd...)
+			}
 
 			// Build tag_filter list: one element if any tags, empty list otherwise.
 			var tagFilterObjs []attr.Value
@@ -4523,6 +4681,7 @@ func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (typ
 				"tag_filter":                      tagFilterList,
 				"use_build_definition_branch":     types.BoolValue(useBuildBranch),
 				"create_release_on_build_tagging": types.BoolValue(createOnTagging),
+				"trigger_conditions":              condList,
 			})
 			diags.Append(d...)
 			cdObjs = append(cdObjs, obj)
@@ -4533,6 +4692,7 @@ func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (typ
 			startMinutes := int64(0)
 			tzID := "UTC"
 			daysToRelease := int64(0)
+			jobID := types.StringNull()
 			if sched, ok := trigMap["schedule"].(map[string]interface{}); ok {
 				if v, ok := sched["scheduleOnlyWithChanges"].(bool); ok {
 					onlyChanges = v
@@ -4549,6 +4709,9 @@ func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (typ
 				if v, ok := sched["daysToRelease"].(float64); ok {
 					daysToRelease = int64(v)
 				}
+				if v, ok := sched["jobId"].(string); ok && v != "" {
+					jobID = types.StringValue(v)
+				}
 			}
 			obj, d := types.ObjectValue(scheduleTriggerAttrTypes, map[string]attr.Value{
 				"schedule_only_with_changes": types.BoolValue(onlyChanges),
@@ -4556,6 +4719,7 @@ func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (typ
 				"start_minutes":              types.Int64Value(startMinutes),
 				"time_zone_id":               types.StringValue(tzID),
 				"days_to_release":            types.Int64Value(daysToRelease),
+				"job_id":                     jobID,
 			})
 			diags.Append(d...)
 			schObjs = append(schObjs, obj)
@@ -4636,18 +4800,38 @@ func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (typ
 					useArtifactRef = v
 				}
 			}
+			statusPolicyName := types.StringNull()
+			if v, ok := trigMap["statusPolicyName"].(string); ok && v != "" {
+				statusPolicyName = types.StringValue(v)
+			}
+			var codeRepoRaw interface{}
+			if pc, ok := trigMap["pullRequestConfiguration"].(map[string]interface{}); ok {
+				codeRepoRaw = pc["codeRepositoryReference"]
+			}
+			codeRepo, cd := releaseDefinitionFlattenCodeRepositoryReference(codeRepoRaw)
+			diags.Append(cd...)
 			obj, d := types.ObjectValue(pullRequestTriggerAttrTypes, map[string]attr.Value{
-				"artifact_alias":         types.StringValue(artifactAlias),
-				"target_branches":        tbList,
-				"tags":                   prTagList,
-				"use_artifact_reference": types.BoolValue(useArtifactRef),
+				"artifact_alias":            types.StringValue(artifactAlias),
+				"target_branches":           tbList,
+				"tags":                      prTagList,
+				"use_artifact_reference":    types.BoolValue(useArtifactRef),
+				"status_policy_name":        statusPolicyName,
+				"code_repository_reference": codeRepo,
 			})
 			diags.Append(d...)
 			prObjs = append(prObjs, obj)
+
+		case "package":
+			alias, _ := trigMap["alias"].(string)
+			obj, d := types.ObjectValue(releaseDefinitionPackageTriggerAttrTypes, map[string]attr.Value{
+				"alias": types.StringValue(alias),
+			})
+			diags.Append(d...)
+			pkgObjs = append(pkgObjs, obj)
 		}
 	}
 
-	if len(cdObjs) == 0 && len(schObjs) == 0 && len(srtObjs) == 0 && len(ciObjs) == 0 && len(prObjs) == 0 {
+	if len(cdObjs) == 0 && len(schObjs) == 0 && len(srtObjs) == 0 && len(ciObjs) == 0 && len(prObjs) == 0 && len(pkgObjs) == 0 {
 		return types.ListValueMust(elemType, []attr.Value{}), diags
 	}
 
@@ -4661,6 +4845,8 @@ func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (typ
 	diags.Append(d...)
 	prList, d := types.ListValue(prElemType, prObjs)
 	diags.Append(d...)
+	pkgList, d := types.ListValue(types.ObjectType{AttrTypes: releaseDefinitionPackageTriggerAttrTypes}, pkgObjs)
+	diags.Append(d...)
 
 	trigObj, d := types.ObjectValue(triggerAttrTypes, map[string]attr.Value{
 		"cd_artifact_trigger":     cdList,
@@ -4668,6 +4854,7 @@ func flattenTriggersFramework(ctx context.Context, triggers *[]interface{}) (typ
 		"source_repo_trigger":     srtList,
 		"container_image_trigger": ciList,
 		"pull_request_trigger":    prList,
+		"package_trigger":         pkgList,
 	})
 	diags.Append(d...)
 

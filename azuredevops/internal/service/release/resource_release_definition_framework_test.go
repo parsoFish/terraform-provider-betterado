@@ -109,6 +109,8 @@ func buildDeployPhaseList(t *testing.T,
 		"retry_count_on_task_failure": types.Int64Value(retryCount),
 		"inputs":                      inputsTF,
 		"definition_type":             types.StringValue("task"),
+		"continue_on_error":           types.BoolValue(false),
+		"check_config":                types.ObjectNull(releaseDefinitionCheckConfigAttrTypes),
 	})
 	require.False(t, diags.HasError(), "build task object: %s", diags)
 
@@ -126,6 +128,7 @@ func buildDeployPhaseList(t *testing.T,
 		"phase_type":       types.StringValue(phaseType),
 		"deployment_input": emptyDIList,
 		"workflow_task":    taskList,
+		"ref_name":         types.StringNull(),
 	})
 	require.False(t, diags.HasError(), "build phase object: %s", diags)
 
@@ -347,10 +350,12 @@ func TestFrameworkReleaseDefinition_expandArtifact(t *testing.T) {
 
 	// Build artifact object
 	artObj, diags := types.ObjectValue(artifactAttrTypes, map[string]attr.Value{
-		"alias":                types.StringValue("_build"),
-		"type":                 types.StringValue("Build"),
-		"is_primary":           types.BoolValue(true),
-		"definition_reference": defRefMap,
+		"alias":                      types.StringValue("_build"),
+		"type":                       types.StringValue("Build"),
+		"is_primary":                 types.BoolValue(true),
+		"definition_reference":       defRefMap,
+		"is_retained":                types.BoolValue(false),
+		"definition_reference_names": types.MapValueMust(types.StringType, map[string]attr.Value{}),
 	})
 	require.False(t, diags.HasError(), "build artifact object: %s", diags)
 
@@ -421,6 +426,7 @@ func TestFrameworkReleaseDefinition_expandTriggers(t *testing.T) {
 		"tag_filter":                      types.ListValueMust(types.ObjectType{AttrTypes: tagFilterAttrTypes}, []attr.Value{}),
 		"use_build_definition_branch":     types.BoolValue(false),
 		"create_release_on_build_tagging": types.BoolValue(false),
+		"trigger_conditions":              types.ListValueMust(types.ObjectType{AttrTypes: releaseDefinitionCdTriggerConditionAttrTypes}, []attr.Value{}),
 	})
 	require.False(t, diags.HasError(), "build cd trigger: %s", diags)
 	cdList, diags := types.ListValue(types.ObjectType{AttrTypes: cdArtifactTriggerAttrTypes}, []attr.Value{cdObj})
@@ -433,6 +439,7 @@ func TestFrameworkReleaseDefinition_expandTriggers(t *testing.T) {
 		"start_minutes":              types.Int64Value(30),
 		"time_zone_id":               types.StringValue("UTC"),
 		"days_to_release":            types.Int64Value(0),
+		"job_id":                     types.StringNull(),
 	})
 	require.False(t, diags.HasError(), "build schedule trigger: %s", diags)
 	schList, diags := types.ListValue(types.ObjectType{AttrTypes: scheduleTriggerAttrTypes}, []attr.Value{schObj})
@@ -449,6 +456,7 @@ func TestFrameworkReleaseDefinition_expandTriggers(t *testing.T) {
 		"source_repo_trigger":     emptySourceRepoList,
 		"container_image_trigger": emptyCIList,
 		"pull_request_trigger":    emptyPRList,
+		"package_trigger":         types.ListValueMust(types.ObjectType{AttrTypes: releaseDefinitionPackageTriggerAttrTypes}, []attr.Value{}),
 	})
 	require.False(t, diags.HasError(), "build trigger obj: %s", diags)
 	trigList, diags := types.ListValue(types.ObjectType{AttrTypes: triggerAttrTypes}, []attr.Value{trigObj})
