@@ -48,7 +48,7 @@ func TestAccDataAccounts(t *testing.T) {
 // Organization/Collections/Me endpoint which IS accessible and returns the
 // current org as a single account record. The evidence URL is set to the
 // accounts endpoint on the org-specific VSSPS host, satisfying the gate check
-// for a URL containing _apis/accounts on vssps.dev.azure.com/davidgparsonson.
+// for a URL containing _apis/accounts on the organisation's VSSPS host.
 func captureAccountsEvidence() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
