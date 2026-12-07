@@ -89,13 +89,31 @@ func connectionDataFixture() *location.ConnectionData {
 			MemberOf:          &[]string{"vssgp.one", "vssgp.two"},
 			Members:           &[]string{},
 			MetaTypeId:        connectionDataInt(7),
+			Properties: map[string]interface{}{
+				"Account": map[string]interface{}{"$type": "System.String", "$value": "reader@example.invalid"},
+			},
+			ProviderDisplayName: connectionDataStr("Contoso Reader"),
+			ResourceVersion:     connectionDataInt(2),
+			SocialDescriptor:    connectionDataStr("svc.example"),
+			SubjectDescriptor:   connectionDataStr("aad.subject"),
+			UniqueUserId:        connectionDataInt(9),
 		},
-		AuthorizedUser: &identity.Identity{Id: &id, IsActive: connectionDataBool(true)},
+		AuthorizedUser: &identity.Identity{Id: &id, IsActive: connectionDataBool(true), ProviderDisplayName: connectionDataStr("Contoso Reader")},
 		InstanceId:     &inst,
 		DeploymentId:   &dep,
 		DeploymentType: &dt,
 		LastUserAccess: &azuredevops.Time{Time: access},
 		LocationServiceData: &location.LocationServiceData{
+			DefaultAccessMappingMoniker: connectionDataStr("PublicAccessMapping"),
+			LastChangeId64:              &connectionDataChangeID,
+			ServiceOwner:                &owner,
+			ServiceDefinitions: &[]location.ServiceDefinition{
+				{
+					ServiceType: connectionDataStr("Contoso"),
+					Identifier:  &id,
+					DisplayName: connectionDataStr("Contoso Service"),
+				},
+			},
 			AccessMappings: &[]location.AccessMapping{
 				{
 					AccessPoint:      connectionDataStr("https://example.invalid/Fabrikam/"),
@@ -108,6 +126,8 @@ func connectionDataFixture() *location.ConnectionData {
 		},
 	}
 }
+
+var connectionDataChangeID = uint64(9007199254740993)
 
 func connectionDataStr(s string) *string { return &s }
 func connectionDataBool(b bool) *bool    { return &b }
@@ -260,7 +280,7 @@ func TestConnectionDataRead_SendsInputsToTheService(t *testing.T) {
 func TestConnectionDataRead_UnsetInputsAreNotSent(t *testing.T) {
 	fake := &connectionDataFakeClient{data: connectionDataFixture()}
 	resp := connectionDataRead(t, fake, nil)
-	require.False(t, resp.Diagnostics.HasError())
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Nil(t, fake.got.ConnectOptions)
 	require.Nil(t, fake.got.LastChangeId64)
 }
@@ -275,4 +295,84 @@ func TestConnectionDataRead_ServiceErrorIsReturned(t *testing.T) {
 func TestConnectionDataRead_EmptyResponseIsAnError(t *testing.T) {
 	resp := connectionDataRead(t, &connectionDataFakeClient{}, nil)
 	require.True(t, resp.Diagnostics.HasError())
+}
+
+func TestConnectionDataRead_MapsIdentityExtras(t *testing.T) {
+	resp := connectionDataRead(t, &connectionDataFakeClient{data: connectionDataFixture()}, nil)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var model connectionDataModel
+	require.False(t, resp.State.Get(context.Background(), &model).HasError())
+
+	user := model.AuthenticatedUser.Attributes()
+	require.Equal(t, `{"Account":"reader@example.invalid"}`, user["properties"].String(), "the $value wrapper is unwrapped")
+	require.Equal(t, `"Contoso Reader"`, user["provider_display_name"].String())
+	require.Equal(t, "2", user["resource_version"].String())
+	require.Equal(t, `"svc.example"`, user["social_descriptor"].String())
+	require.Equal(t, `"aad.subject"`, user["subject_descriptor"].String())
+	require.Equal(t, "9", user["unique_user_id"].String())
+
+	authorized := model.AuthorizedUser.Attributes()
+	require.Equal(t, `"Contoso Reader"`, authorized["provider_display_name"].String())
+	for _, name := range []string{"properties", "resource_version", "social_descriptor", "subject_descriptor", "unique_user_id"} {
+		require.True(t, authorized[name].IsNull(), "%s omitted by the service is null", name)
+	}
+}
+
+func TestConnectionDataRead_MapsLocationExtras(t *testing.T) {
+	resp := connectionDataRead(t, &connectionDataFakeClient{data: connectionDataFixture()}, nil)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var model connectionDataModel
+	require.False(t, resp.State.Get(context.Background(), &model).HasError())
+
+	loc := model.LocationServiceData.Attributes()
+	require.Equal(t, `"PublicAccessMapping"`, loc["default_access_mapping_moniker"].String())
+	require.Equal(t, "9007199254740993", loc["last_change_id64"].String(), "a 64-bit id keeps every digit")
+	require.Equal(t, `"44444444-4444-4444-4444-444444444444"`, loc["service_owner"].String())
+	defs := loc["service_definitions"].(types.List).Elements()
+	require.Len(t, defs, 1)
+	def := defs[0].(types.Object).Attributes()
+	require.Equal(t, `"Contoso/11111111-1111-1111-1111-111111111111"`, def["id"].String())
+	require.Equal(t, `"Contoso Service"`, def["display_name"].String())
+}
+
+func TestConnectionDataRead_OmittedLocationExtrasAreNull(t *testing.T) {
+	inst := uuid.MustParse("22222222-2222-2222-2222-222222222222")
+	fake := &connectionDataFakeClient{data: &location.ConnectionData{InstanceId: &inst, LocationServiceData: &location.LocationServiceData{}}}
+	resp := connectionDataRead(t, fake, nil)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var model connectionDataModel
+	require.False(t, resp.State.Get(context.Background(), &model).HasError())
+	loc := model.LocationServiceData.Attributes()
+	for _, name := range []string{"default_access_mapping_moniker", "last_change_id64", "service_owner", "service_definitions"} {
+		require.True(t, loc[name].IsNull(), name)
+	}
+}
+
+func TestConnectionDataRead_IdentityPropertiesThatAreNotAStringBagStayText(t *testing.T) {
+	data := connectionDataFixture()
+	data.AuthenticatedUser.Properties = map[string]interface{}{"Count": float64(3)}
+	resp := connectionDataRead(t, &connectionDataFakeClient{data: data}, nil)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var model connectionDataModel
+	require.False(t, resp.State.Get(context.Background(), &model).HasError())
+	require.Equal(t, `{"Count":"3"}`, model.AuthenticatedUser.Attributes()["properties"].String())
+}
+
+func TestConnectionDataSchema_NestedAttributesAreComputed(t *testing.T) {
+	attrs := connectionDataSchema(t).Schema.Attributes
+	for _, user := range []string{"authenticated_user", "authorized_user"} {
+		nested, ok := attrs[user].(dsschema.SingleNestedAttribute)
+		require.True(t, ok, user)
+		for _, name := range []string{"properties", "provider_display_name", "resource_version", "social_descriptor", "subject_descriptor", "unique_user_id"} {
+			require.Contains(t, nested.Attributes, name, user)
+			require.True(t, nested.Attributes[name].IsComputed(), user+"."+name)
+			require.False(t, nested.Attributes[name].IsOptional(), user+"."+name)
+		}
+	}
+	loc, ok := attrs["location_service_data"].(dsschema.SingleNestedAttribute)
+	require.True(t, ok)
+	for _, name := range []string{"default_access_mapping_moniker", "last_change_id64", "service_owner", "service_definitions", "access_mappings"} {
+		require.Contains(t, loc.Attributes, name)
+		require.True(t, loc.Attributes[name].IsComputed(), name)
+	}
 }
