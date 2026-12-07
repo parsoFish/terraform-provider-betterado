@@ -225,3 +225,12 @@ func newProfileAPIError(status int, body []byte) *profileAPIError {
 	apiErr.Message = snippet
 	return apiErr
 }
+
+// profileResolveBaseURL returns override when set (unit tests), otherwise the
+// VSSPS base URL of the organisation.
+func profileResolveBaseURL(override, orgURL string) (string, error) {
+	if override != "" {
+		return override, nil
+	}
+	return profileVsspsBaseURL(orgURL)
+}

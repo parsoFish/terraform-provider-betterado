@@ -126,14 +126,10 @@ func (d *profileDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	// location-service discovery (OPTIONS /_apis) which can return 401 when
 	// the PAT is scoped to a single org. Org-scoped PATs only work against the
 	// organisation's own VSSPS host.
-	baseURL := d.baseURLOverride
-	if baseURL == "" {
-		derived, err := profileVsspsBaseURL(d.client.OrganizationURL)
-		if err != nil {
-			resp.Diagnostics.AddError("Cannot derive the profile service URL", err.Error())
-			return
-		}
-		baseURL = derived
+	baseURL, err := profileResolveBaseURL(d.baseURLOverride, d.client.OrganizationURL)
+	if err != nil {
+		resp.Diagnostics.AddError("Cannot derive the profile service URL", err.Error())
+		return
 	}
 	httpClient := d.httpClient
 	if httpClient == nil {

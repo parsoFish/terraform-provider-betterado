@@ -15,7 +15,6 @@ var profileIDPattern = regexp.MustCompile(`(?i)^(me|[0-9a-f]{8}-[0-9a-f]{4}-[0-9
 // profileDataSourceSchema is the schema of the betterado_profile data source.
 func profileDataSourceSchema() schema.Schema {
 	return schema.Schema{
-
 		Description: "Use this data source to look up an Azure DevOps user profile. Use `id = \"me\"` to fetch the authenticated user's own profile.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{

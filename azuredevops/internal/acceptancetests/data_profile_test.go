@@ -1,4 +1,4 @@
-//go:build (all || data_profile) && !exclude_data_profile
+//go:build (all || data_profile || resource_profile) && !exclude_data_profile
 
 package acceptancetests
 
