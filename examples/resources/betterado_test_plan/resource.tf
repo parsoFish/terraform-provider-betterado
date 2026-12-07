@@ -1,5 +1,15 @@
 resource "betterado_test_plan" "example" {
-  project_id = var.project_id
-  name       = "Sprint 1 Test Plan"
-  area_path  = "MyProject\\TeamA"
+  project_id  = var.project_id
+  name        = "Sprint 1 Test Plan"
+  description = "Regression coverage for sprint 1"
+  area_path   = "MyProject\\TeamA"
+  start_date  = "2031-02-01T00:00:00Z"
+  end_date    = "2031-03-01T00:00:00Z"
+
+  sync_outcome_across_suites = true
+
+  # Optional links to the build and release the plan tests.
+  build_definition_id               = var.build_definition_id
+  release_definition_id             = var.release_definition_id
+  release_environment_definition_id = var.release_environment_definition_id
 }

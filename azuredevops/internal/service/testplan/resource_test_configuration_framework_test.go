@@ -46,7 +46,8 @@ func TestUnitTestConfiguration_expandFlatten(t *testing.T) {
 	}
 
 	// Expand → API struct.
-	params := expandTestConfiguration(ctx, &model)
+	params, expandDiags := expandTestConfiguration(ctx, &model)
+	require.False(t, expandDiags.HasError(), "expandTestConfiguration must not fail")
 	require.NotNil(t, params)
 	assert.Equal(t, "Win10 Chrome", *params.Name)
 	assert.Equal(t, "Windows 10 with Chrome browser", *params.Description)
@@ -155,7 +156,7 @@ func TestUnitTestConfiguration_Schema(t *testing.T) {
 	require.False(t, schemaResp.Diagnostics.HasError(),
 		"Schema() must not emit diagnostics: %v", schemaResp.Diagnostics)
 
-	for _, attr := range []string{"id", "project_id", "name", "description", "is_default", "values"} {
+	for _, attr := range []string{"id", "project_id", "name", "description", "state", "is_default", "values"} {
 		_, ok := schemaResp.Schema.Attributes[attr]
 		assert.True(t, ok, "attribute %q must exist in schema", attr)
 	}
@@ -182,7 +183,8 @@ func TestUnitTestConfiguration_Variable_expandFlatten(t *testing.T) {
 	}
 
 	// Expand → API struct.
-	params := expandTestVariable(ctx, &model)
+	params, expandDiags := expandTestVariable(ctx, &model)
+	require.False(t, expandDiags.HasError(), "expandTestVariable must not fail")
 	require.NotNil(t, params)
 	assert.Equal(t, "Operating System", *params.Name)
 	assert.Equal(t, "The OS under test", *params.Description)

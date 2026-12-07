@@ -37,3 +37,12 @@ resource "betterado_test_variable" "example" {
 ### Read-Only
 
 - `id` (String) The ID of this resource.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID>/<test variable ID>".
+terraform import betterado_test_variable.example 00000000-0000-0000-0000-000000000000/42
+```

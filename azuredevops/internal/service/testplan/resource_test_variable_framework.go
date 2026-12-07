@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -21,6 +23,8 @@ import (
 var (
 	_ resource.Resource              = (*TestVariableResource)(nil)
 	_ resource.ResourceWithConfigure = (*TestVariableResource)(nil)
+
+	_ resource.ResourceWithImportState = (*TestVariableResource)(nil)
 )
 
 // TestVariableResource is the terraform-plugin-framework implementation of
@@ -58,7 +62,8 @@ func (r *TestVariableResource) Schema(_ context.Context, _ resource.SchemaReques
 				},
 			},
 			"name": schema.StringAttribute{
-				Required: true,
+				Required:   true,
+				Validators: testVariableNameValidators(),
 			},
 			"description": schema.StringAttribute{
 				Optional: true,
@@ -68,6 +73,7 @@ func (r *TestVariableResource) Schema(_ context.Context, _ resource.SchemaReques
 				Optional:    true,
 				Computed:    true,
 				ElementType: types.StringType,
+				Validators:  testVariableAllowedValuesValidators(),
 			},
 		},
 	}
@@ -111,7 +117,11 @@ func (r *TestVariableResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	projectID := model.ProjectID.ValueString()
-	createParams := expandTestVariable(ctx, &model)
+	createParams, expandDiags := expandTestVariable(ctx, &model)
+	resp.Diagnostics.Append(expandDiags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	created, err := r.client.TestPlanClient.CreateTestVariable(r.client.Ctx, testplan.CreateTestVariableArgs{
 		TestVariableCreateUpdateParameters: createParams,
@@ -187,7 +197,11 @@ func (r *TestVariableResource) Update(ctx context.Context, req resource.UpdateRe
 		return
 	}
 
-	updateParams := expandTestVariable(ctx, &plan)
+	updateParams, expandDiags := expandTestVariable(ctx, &plan)
+	resp.Diagnostics.Append(expandDiags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	updated, err := r.client.TestPlanClient.UpdateTestVariable(r.client.Ctx, testplan.UpdateTestVariableArgs{
 		TestVariableCreateUpdateParameters: updateParams,
@@ -230,10 +244,30 @@ func (r *TestVariableResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 }
 
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState supports import by "<project_id>/<variable_id>".
+func (r *TestVariableResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	projectID, varIDStr, found := strings.Cut(req.ID, "/")
+	varID, err := strconv.Atoi(varIDStr)
+	if !found || strings.TrimSpace(projectID) == "" || err != nil || varID <= 0 {
+		resp.Diagnostics.AddError(
+			"Invalid import ID",
+			fmt.Sprintf(`Expected format "<project_id>/<variable_id>" with a numeric variable id, got: %q`, req.ID),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), strconv.Itoa(varID))...)
+}
+
 // ── Expand / Flatten ──────────────────────────────────────────────────────────
 
-// expandTestVariable converts state model → API create/update params.
-func expandTestVariable(ctx context.Context, model *testVariableModel) *testplan.TestVariableCreateUpdateParameters {
+// expandTestVariable converts state model → API create/update params. A value
+// list that cannot be converted is an error, never an empty list sent to the API.
+func expandTestVariable(ctx context.Context, model *testVariableModel) (*testplan.TestVariableCreateUpdateParameters, diag.Diagnostics) {
+	var diags diag.Diagnostics
 	params := &testplan.TestVariableCreateUpdateParameters{
 		Name: converter.String(model.Name.ValueString()),
 	}
@@ -243,15 +277,27 @@ func expandTestVariable(ctx context.Context, model *testVariableModel) *testplan
 	}
 
 	if !model.AllowedValues.IsNull() && !model.AllowedValues.IsUnknown() {
-		var values []string
-		_ = model.AllowedValues.ElementsAs(ctx, &values, false)
+		values := []string{}
+		diags.Append(model.AllowedValues.ElementsAs(ctx, &values, false)...)
+		if diags.HasError() {
+			return nil, diags
+		}
+		if values == nil {
+			values = []string{} // an empty list clears the values: send [], not null
+		}
 		params.Values = &values
 	}
 
-	return params
+	return params, diags
 }
 
 // flattenTestVariable maps API response → state model.
+//
+// The service stores a variable's values as a set and returns them sorted
+// (case-insensitively), whatever order they were written in. allowed_values is a
+// list, so when the model already holds the same values in another order (the
+// plan after a write, the prior state on refresh) that order is kept: otherwise
+// an unsorted configuration is reported as "inconsistent result after apply".
 func flattenTestVariable(ctx context.Context, model *testVariableModel, v *testplan.TestVariable) diag.Diagnostics {
 	var diags diag.Diagnostics
 
@@ -261,14 +307,36 @@ func flattenTestVariable(ctx context.Context, model *testVariableModel, v *testp
 	model.Name = types.StringValue(converter.ToString(v.Name, ""))
 	model.Description = types.StringValue(converter.ToString(v.Description, ""))
 
-	// Convert *[]string → types.List
-	var rawValues []string
+	rawValues := []string{}
 	if v.Values != nil {
 		rawValues = *v.Values
 	}
-	listVal, d := types.ListValueFrom(ctx, types.StringType, rawValues)
+	listVal, d := types.ListValueFrom(ctx, types.StringType, testVariableKeepOrder(ctx, model.AllowedValues, rawValues))
 	diags.Append(d...)
 	model.AllowedValues = listVal
 
 	return diags
+}
+
+// testVariableKeepOrder returns current's elements when they are the same
+// multiset of strings as api, otherwise api.
+func testVariableKeepOrder(ctx context.Context, current types.List, api []string) []string {
+	if current.IsNull() || current.IsUnknown() {
+		return api
+	}
+	var have []string
+	if current.ElementsAs(ctx, &have, false).HasError() || len(have) != len(api) {
+		return api
+	}
+	counts := make(map[string]int, len(api))
+	for _, s := range api {
+		counts[s]++
+	}
+	for _, s := range have {
+		counts[s]--
+		if counts[s] < 0 {
+			return api
+		}
+	}
+	return have
 }
