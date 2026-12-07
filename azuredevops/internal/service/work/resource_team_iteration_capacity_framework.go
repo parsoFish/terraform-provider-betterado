@@ -1,0 +1,272 @@
+package work
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+)
+
+// Compile-time interface checks.
+var (
+	_ resource.Resource                   = (*TeamIterationCapacityResource)(nil)
+	_ resource.ResourceWithConfigure      = (*TeamIterationCapacityResource)(nil)
+	_ resource.ResourceWithImportState    = (*TeamIterationCapacityResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*TeamIterationCapacityResource)(nil)
+)
+
+// The capacity API acknowledges a write before every replica serves it: a read
+// straight after can still show the previous capacities. The replace answers
+// with the members only, without the totals the state needs, so Create and
+// Update read the capacities until they show what was written.
+var (
+	teamIterationCapacityPollInterval = 2 * time.Second
+	teamIterationCapacityPollTimeout  = 90 * time.Second
+)
+
+// teamIterationCapacityGone reports whether err says the project, team or
+// iteration that holds the capacities no longer exists.
+func teamIterationCapacityGone(err error) bool {
+	return err != nil && utils.ResponseWasNotFound(err)
+}
+
+// TeamIterationCapacityResource is the terraform-plugin-framework implementation
+// of betterado_team_iteration_capacity.
+type TeamIterationCapacityResource struct {
+	client *client.AggregatedClient
+}
+
+// NewTeamIterationCapacityResource returns a new resource.Resource for betterado_team_iteration_capacity.
+func NewTeamIterationCapacityResource() resource.Resource {
+	return &TeamIterationCapacityResource{}
+}
+
+func (r *TeamIterationCapacityResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
+	resp.TypeName = "betterado_team_iteration_capacity"
+}
+
+func (r *TeamIterationCapacityResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+	resp.Schema = teamIterationCapacityResourceSchema()
+}
+
+func (r *TeamIterationCapacityResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	agg, ok := req.ProviderData.(*client.AggregatedClient)
+	if !ok {
+		resp.Diagnostics.AddError(
+			"Unexpected Provider Data",
+			fmt.Sprintf("Expected *client.AggregatedClient, got: %T", req.ProviderData),
+		)
+		return
+	}
+	r.client = agg
+}
+
+// ValidateConfig rejects a member listed twice: the service holds one capacity
+// per member and the replace would keep only one of them.
+func (r *TeamIterationCapacityResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var model teamIterationCapacityModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() || model.TeamMembers.IsNull() || model.TeamMembers.IsUnknown() {
+		return
+	}
+	var members []teamIterationCapacityMemberModel
+	resp.Diagnostics.Append(model.TeamMembers.ElementsAs(ctx, &members, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	seen := map[string]bool{}
+	for _, member := range members {
+		if member.TeamMemberID.IsNull() || member.TeamMemberID.IsUnknown() {
+			continue
+		}
+		id := teamIterationCapacityMemberID(member.TeamMemberID.ValueString())
+		if seen[id] {
+			resp.Diagnostics.AddAttributeError(path.Root("team_members"), "Duplicate team member",
+				fmt.Sprintf("The member %s is listed more than once in team_members; list each member once.", member.TeamMemberID.ValueString()))
+			return
+		}
+		seen[id] = true
+	}
+}
+
+func (r *TeamIterationCapacityResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var model teamIterationCapacityModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	r.write(ctx, &model, &resp.State, &resp.Diagnostics, "creating")
+}
+
+func (r *TeamIterationCapacityResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var model teamIterationCapacityModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	r.write(ctx, &model, &resp.State, &resp.Diagnostics, "updating")
+}
+
+// teamIterationCapacityStateSetter is the part of a response's State that write needs.
+type teamIterationCapacityStateSetter interface {
+	Set(ctx context.Context, val interface{}) diag.Diagnostics
+}
+
+// write replaces the capacities with the planned ones and records the settled
+// result as state.
+func (r *TeamIterationCapacityResource) write(ctx context.Context, model *teamIterationCapacityModel, state teamIterationCapacityStateSetter, diags *diag.Diagnostics, verb string) {
+	key, err := teamIterationCapacityKeyOf(model)
+	if err != nil {
+		diags.AddError("Error "+verb+" team iteration capacity", err.Error())
+		return
+	}
+	want, d := teamIterationCapacityExpand(ctx, model)
+	diags.Append(d...)
+	if diags.HasError() {
+		return
+	}
+	if _, err := r.client.WorkClient.ReplaceCapacitiesWithIdentityRef(ctx, key.replaceArgs(want)); err != nil {
+		diags.AddError("Error "+verb+" team iteration capacity", err.Error())
+		return
+	}
+	settled, settleErr := r.settle(ctx, key, want)
+	if settled == nil {
+		diags.AddError("Error "+verb+" team iteration capacity", settleErr.Error())
+		return
+	}
+	diags.Append(teamIterationCapacityFlatten(ctx, settled, model, false)...)
+	if diags.HasError() {
+		return
+	}
+	// The write happened: record the state before reporting a failure to settle,
+	// so the resource is tainted by the error and not leaked.
+	diags.Append(state.Set(ctx, model)...)
+	if settleErr != nil {
+		diags.AddError("Error reading team iteration capacity after "+verb, settleErr.Error())
+	}
+}
+
+func (r *TeamIterationCapacityResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var model teamIterationCapacityModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	key, err := teamIterationCapacityKeyOf(&model)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading team iteration capacity", err.Error())
+		return
+	}
+	got, err := r.client.WorkClient.GetCapacitiesWithIdentityRefAndTotals(ctx, key.getArgs())
+	if err != nil {
+		if teamIterationCapacityGone(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Error reading team iteration capacity", err.Error())
+		return
+	}
+	// A deleted team or iteration in a live project can be answered with an
+	// empty body instead of an error.
+	if got == nil || got.TeamMembers == nil {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	resp.Diagnostics.Append(teamIterationCapacityFlatten(ctx, got, &model, false)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// Delete resets every member of the iteration: the API has no delete route.
+func (r *TeamIterationCapacityResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var model teamIterationCapacityModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	key, err := teamIterationCapacityKeyOf(&model)
+	if err != nil {
+		resp.Diagnostics.AddError("Error resetting team iteration capacity", err.Error())
+		return
+	}
+	current, err := r.client.WorkClient.GetCapacitiesWithIdentityRefAndTotals(ctx, key.getArgs())
+	if err != nil {
+		if teamIterationCapacityGone(err) {
+			return
+		}
+		resp.Diagnostics.AddError("Error resetting team iteration capacity", err.Error())
+		return
+	}
+	reset := teamIterationCapacityResetAll(current)
+	if len(reset) == 0 {
+		return
+	}
+	if _, err := r.client.WorkClient.ReplaceCapacitiesWithIdentityRef(ctx, key.replaceArgs(reset)); err != nil && !teamIterationCapacityGone(err) {
+		resp.Diagnostics.AddError("Error resetting team iteration capacity", err.Error())
+	}
+}
+
+// ImportState accepts "<project_id>/<team_id>/<iteration_id>". Read fills in the
+// members that hold capacity.
+func (r *TeamIterationCapacityResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	parts := strings.Split(strings.TrimSpace(req.ID), "/")
+	if len(parts) != 3 {
+		resp.Diagnostics.AddError("Invalid import ID",
+			fmt.Sprintf("Expected \"<project_id>/<team_id>/<iteration_id>\", got %q.", req.ID))
+		return
+	}
+	names := []string{"project_id", "team_id", "iteration_id"}
+	for i, part := range parts {
+		if _, err := teamIterationCapacityParseUUID(names[i], part); err != nil {
+			resp.Diagnostics.AddError("Invalid import ID", err.Error())
+			return
+		}
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(names[i]), part)...)
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), teamIterationCapacityID(parts[0], parts[1], parts[2]))...)
+}
+
+// settle reads the capacities until they show what a replace wrote and returns
+// them, ready to become state. On timeout it returns the last capacities seen
+// (nil when none were) with an error.
+func (r *TeamIterationCapacityResource) settle(ctx context.Context, key teamIterationCapacityKey, want []azwork.TeamMemberCapacityIdentityRef) (*azwork.TeamCapacity, error) {
+	var last *azwork.TeamCapacity
+	deadline := time.Now().Add(teamIterationCapacityPollTimeout)
+	for {
+		got, err := r.client.WorkClient.GetCapacitiesWithIdentityRefAndTotals(ctx, key.getArgs())
+		switch {
+		case err == nil:
+			if teamIterationCapacitySatisfied(want, got) {
+				return got, nil
+			}
+			if got != nil && got.TeamMembers != nil {
+				last = got
+			}
+		case teamIterationCapacityGone(err) || utils.ResponseWasStatusCode(err, http.StatusBadRequest):
+			// The route can answer a freshly written iteration with an error for a moment.
+		default:
+			return last, err
+		}
+		if time.Now().After(deadline) {
+			return last, fmt.Errorf("the capacities did not show the written values within %s", teamIterationCapacityPollTimeout)
+		}
+		select {
+		case <-ctx.Done():
+			return last, ctx.Err()
+		case <-time.After(teamIterationCapacityPollInterval):
+		}
+	}
+}
