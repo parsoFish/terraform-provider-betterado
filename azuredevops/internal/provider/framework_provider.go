@@ -325,6 +325,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		dashboard.NewDashboardResource,
 		identity.NewIdentityScopeResource,
 		identity.NewIdentityClaimsResource,
+		dashboard.NewDashboardWidgetResource,
 		extension.NewExtensionResource,
 		taskagent.NewTaskGroupResource,
 		release.NewReleaseDefinitionResource,
@@ -575,6 +576,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		approvalsandchecks.NewApprovalDataSource,
+		dashboard.NewDashboardWidgetDataSource,
 		branch.NewMinReviewersDataSource,
 		repository.NewFilePathPatternsDataSource,
 		policytype.NewPolicyConfigurationsDataSource,
