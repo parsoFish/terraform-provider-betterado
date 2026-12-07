@@ -22,9 +22,25 @@ var (
 	servicePrincipalEntitlementPollTimeout  = 90 * time.Second
 )
 
-// servicePrincipalEntitlementFetch reads one entitlement. gone is true when the
-// service has no such entitlement or reports it deleted; err is any other failure.
+// servicePrincipalEntitlementFetch reads one entitlement for the resource. gone
+// is true when the service has no such entitlement, reports it deleted, or the
+// principal was deleted in its origin directory; err is any other failure.
 func servicePrincipalEntitlementFetch(c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
+	got, gone, err := servicePrincipalEntitlementFetchAny(c, id)
+	if err != nil || gone {
+		return nil, gone, err
+	}
+	if got.ServicePrincipal != nil && got.ServicePrincipal.IsDeletedInOrigin != nil && *got.ServicePrincipal.IsDeletedInOrigin {
+		return nil, true, nil
+	}
+	return got, false, nil
+}
+
+// servicePrincipalEntitlementFetchAny reads one entitlement without the
+// deleted-in-origin rule: an entitlement whose principal no longer exists in its
+// origin directory is returned, so the data source can report it. gone is true
+// only when the service has no such entitlement or reports it deleted or none.
+func servicePrincipalEntitlementFetchAny(c *client.AggregatedClient, id uuid.UUID) (spe *memberentitlementmanagement.ServicePrincipalEntitlement, gone bool, err error) {
 	got, err := c.MemberEntitleManagementClient.GetServicePrincipalEntitlement(c.Ctx,
 		memberentitlementmanagement.GetServicePrincipalEntitlementArgs{ServicePrincipalId: &id})
 	if err != nil {
@@ -34,9 +50,6 @@ func servicePrincipalEntitlementFetch(c *client.AggregatedClient, id uuid.UUID) 
 		return nil, false, fmt.Errorf("reading service principal entitlement: %w", err)
 	}
 	if got == nil || got.Id == nil || isServicePrincipalEntitlementDeleted(got) {
-		return nil, true, nil
-	}
-	if got.ServicePrincipal != nil && got.ServicePrincipal.IsDeletedInOrigin != nil && *got.ServicePrincipal.IsDeletedInOrigin {
 		return nil, true, nil
 	}
 	return got, false, nil

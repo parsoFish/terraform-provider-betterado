@@ -70,7 +70,7 @@ func (d *ServicePrincipalEntitlementDataSource) Read(ctx context.Context, req da
 		return
 	}
 
-	spe, gone, err := servicePrincipalEntitlementFetch(d.client, id)
+	spe, gone, err := servicePrincipalEntitlementFetchAny(d.client, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading service principal entitlement", err.Error())
 		return

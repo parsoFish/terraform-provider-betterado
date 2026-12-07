@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
@@ -75,6 +76,20 @@ func TestServicePrincipalEntitlementDataSource_ReadsByID(t *testing.T) {
 	require.Len(t, projects, 1)
 	require.Equal(t, "projectAdministrator", projects[0].GroupType.ValueString())
 	require.Len(t, got.GroupAssignments.Elements(), 1)
+}
+
+func TestServicePrincipalEntitlementDataSource_ReportsDeletedInOrigin(t *testing.T) {
+	r, mock := speTestMockedResource(t)
+	api := speTestAPIEntitlement(licensing.AccountLicenseTypeValues.Express, licensing.LicensingSourceValues.Account)
+	api.ServicePrincipal.IsDeletedInOrigin = converter.Bool(true)
+	mock.EXPECT().GetServicePrincipalEntitlement(gomock.Any(), gomock.Any()).Return(api, nil)
+
+	d := &ServicePrincipalEntitlementDataSource{client: r.client}
+	resp, got := speTestRunDataSource(t, d, types.StringValue(speTestEntitlementID.String()))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.False(t, got.IsDeletedInOrigin.IsNull())
+	require.True(t, got.IsDeletedInOrigin.ValueBool())
+	require.Equal(t, speTestEntitlementID.String(), got.ID.ValueString())
 }
 
 func TestServicePrincipalEntitlementDataSource_NotFoundAndErrors(t *testing.T) {
