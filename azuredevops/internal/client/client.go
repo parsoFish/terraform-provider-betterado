@@ -42,6 +42,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildstagetimeline"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildrunextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
@@ -91,6 +92,7 @@ type AggregatedClient struct {
 	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
 	BuildStageTimelineClient      buildstagetimeline.Client
+	BuildRunExtrasClient          buildrunextras.Client
 	DashboardClient               dashboard.Client
 	DashboardClientExtra          dashboardextras.Client
 	PipelinesClient               pipelines.Client
@@ -424,6 +426,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 	buildStageTimelineClient := buildstagetimeline.NewClient(ctx, connection)
+	buildRunExtrasClient := buildrunextras.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
@@ -432,6 +435,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		CoreClient:                    coreClient,
 		BuildClient:                   buildClient,
 		BuildStageTimelineClient:      buildStageTimelineClient,
+		BuildRunExtrasClient:          buildRunExtrasClient,
 		DashboardClient:               dashboardClient,
 		DashboardClientExtra:          dashboardClientExtra,
 		ElasticClient:                 elasticClient,
