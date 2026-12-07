@@ -24,6 +24,11 @@ resource "betterado_team_iteration" "test" {
 `, iteration)
 }
 
+// teamIterationAccAnyTimeFrame, as the wanted time frame of teamIterationAccCheckLive, leaves the
+// time frame unchecked: iterations created side by side change each other's time frame, so the
+// value in the state of the apply is not the one the service holds a moment later.
+const teamIterationAccAnyTimeFrame = "*"
+
 // teamIterationAccCheckLive asserts what the service holds for the team iteration: the
 // identifiers, the name, the path, the dates and the time frame it computes.
 func teamIterationAccCheckLive(tfNode, iterationNode, wantTimeFrame string) resource.TestCheckFunc {
@@ -59,6 +64,9 @@ func teamIterationAccCheckLive(tfNode, iterationNode, wantTimeFrame string) reso
 			}
 		}
 		live := string(*got.Attributes.TimeFrame)
+		if wantTimeFrame == teamIterationAccAnyTimeFrame {
+			return nil
+		}
 		if wantTimeFrame == "" {
 			// The service ranks the iterations of a team against each other (a dated iteration
 			// alone on the team can be "current" whatever its dates), so only the state is compared.
@@ -289,7 +297,7 @@ data "betterado_team" "default" {
 		checks = append(
 			checks,
 			resource.TestCheckResourceAttr(node, "name", name),
-			teamIterationAccCheckLive(node, fmt.Sprintf("betterado_iteration.sprint%d", i), ""),
+			teamIterationAccCheckLive(node, fmt.Sprintf("betterado_iteration.sprint%d", i), teamIterationAccAnyTimeFrame),
 		)
 	}
 	resource.Test(t, resource.TestCase{
