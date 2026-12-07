@@ -548,7 +548,6 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		security.NewSecurityACLResource,
 		permissions.NewEnvironmentPermissionsResource,
 		permissions.NewAgentPoolPermissionsResource,
-		permissions.NewTaskGroupPermissionsResource,
 		securityroles.NewSecurityRoleAssignmentResource,
 		testplan.NewTestPlanResource,
 		testplan.NewTestSuiteResource,

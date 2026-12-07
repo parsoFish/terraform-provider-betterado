@@ -32,7 +32,6 @@ func TestFrameworkProvider_SecurityPermissions20Registered(t *testing.T) {
 	for _, name := range []string{
 		"betterado_environment_permissions",
 		"betterado_agent_pool_permissions",
-		"betterado_taskgroup_permissions",
 		"betterado_security_acl",
 	} {
 		require.Equal(t, 1, resources[name], "%s must be registered exactly once in Resources()", name)

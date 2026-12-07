@@ -318,7 +318,6 @@ func TestScopedPermissions_Import_ParsesTheIDAndRejectsMalformedOnes(t *testing.
 
 func TestScopedPermissionsSpecs_TokenAndParseAreInverse(t *testing.T) {
 	const poolID, queueID, envID = "12", "345", "7"
-	tg := "11111111-2222-3333-4444-555555555555"
 	cases := []struct {
 		name  string
 		spec  scopedPermissionsSpec
@@ -330,8 +329,6 @@ func TestScopedPermissionsSpecs_TokenAndParseAreInverse(t *testing.T) {
 		{"agent pool", agentPoolPermissionsSpec(), map[string]string{"agent_pool_id": poolID}, "AgentPools/12"},
 		{"agent queues of a project", agentPoolPermissionsSpec(), map[string]string{"project_id": scopedTestProject}, "AgentQueues/" + scopedTestProject},
 		{"one agent queue", agentPoolPermissionsSpec(), map[string]string{"project_id": scopedTestProject, "queue_id": queueID}, "AgentQueues/" + scopedTestProject + "/345"},
-		{"taskgroups of a project", taskGroupPermissionsSpec(), map[string]string{"project_id": scopedTestProject}, scopedTestProject},
-		{"one taskgroup", taskGroupPermissionsSpec(), map[string]string{"project_id": scopedTestProject, "task_group_id": tg}, scopedTestProject + "/" + tg},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -350,8 +347,6 @@ func TestScopedPermissionsSpecs_TokenAndParseAreInverse(t *testing.T) {
 	assert.Error(t, err)
 	_, err = agentPoolPermissionsSpec().ParseToken("Environments/1")
 	assert.Error(t, err)
-	_, err = taskGroupPermissionsSpec().ParseToken("a/b/c")
-	assert.Error(t, err)
 }
 
 func TestScopedPermissions_SchemasValidateAndNamesAreStable(t *testing.T) {
@@ -361,7 +356,6 @@ func TestScopedPermissions_SchemasValidateAndNamesAreStable(t *testing.T) {
 	}{
 		{NewEnvironmentPermissionsResource(), "betterado_environment_permissions"},
 		{NewAgentPoolPermissionsResource(), "betterado_agent_pool_permissions"},
-		{NewTaskGroupPermissionsResource(), "betterado_taskgroup_permissions"},
 	} {
 		mr := &resource.MetadataResponse{}
 		tc.r.Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, mr)

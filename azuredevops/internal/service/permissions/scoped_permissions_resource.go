@@ -2,8 +2,7 @@ package permissions
 
 // scoped_permissions_resource.go is the resource shell shared by the typed
 // permission resources whose token is built from a few scope attributes
-// (betterado_environment_permissions, betterado_agent_pool_permissions,
-// betterado_taskgroup_permissions). Each supplies a scopedPermissionsSpec.
+// (betterado_environment_permissions, betterado_agent_pool_permissions). Each supplies a scopedPermissionsSpec.
 
 import (
 	"context"

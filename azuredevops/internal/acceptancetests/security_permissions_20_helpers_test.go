@@ -1,4 +1,4 @@
-//go:build (all || resource_environment_permissions || resource_agent_pool_permissions || resource_taskgroup_permissions || resource_security_acl || data_security_permission) && !(exclude_resource_environment_permissions && exclude_resource_agent_pool_permissions && exclude_resource_taskgroup_permissions && exclude_resource_security_acl && exclude_data_security_permission)
+//go:build (all || resource_environment_permissions || resource_agent_pool_permissions || resource_security_acl || data_security_permission) && !(exclude_resource_environment_permissions && exclude_resource_agent_pool_permissions && exclude_resource_security_acl && exclude_data_security_permission)
 
 package acceptancetests
 

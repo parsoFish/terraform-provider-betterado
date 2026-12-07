@@ -2,8 +2,8 @@ package permissions
 
 // scoped_permissions_engine.go holds the ACE read/write/poll logic shared by
 // the typed permission resources that manage one principal's permissions on one
-// security token: betterado_environment_permissions,
-// betterado_agent_pool_permissions and betterado_taskgroup_permissions.
+// security token: betterado_environment_permissions and
+// betterado_agent_pool_permissions.
 
 import (
 	"context"
