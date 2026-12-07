@@ -410,7 +410,7 @@ func (r *GroupEntitlementResource) readIntoGroupModel(_ context.Context, model *
 	}
 
 	diags.Append(flattenGroupEntitlementFramework(model, ge)...)
-	return nil
+	return r.readGroupEntitlementRule(model, diags)
 }
 
 // settleAfterWrite builds model from what a write returned. The service is
@@ -420,7 +420,7 @@ func (r *GroupEntitlementResource) readIntoGroupModel(_ context.Context, model *
 func (r *GroupEntitlementResource) settleAfterWrite(ctx context.Context, model *groupEntitlementModel, written *memberentitlementmanagement.GroupEntitlement, diags *diag.Diagnostics) error {
 	if written != nil && groupEntitlementReflects(ctx, written, model) {
 		diags.Append(flattenGroupEntitlementFramework(model, written)...)
-		return nil
+		return r.readGroupEntitlementRule(model, diags)
 	}
 
 	id, err := uuid.Parse(model.ID.ValueString())
@@ -436,7 +436,7 @@ func (r *GroupEntitlementResource) settleAfterWrite(ctx context.Context, model *
 		}
 		if !gone && groupEntitlementReflects(ctx, ge, model) {
 			diags.Append(flattenGroupEntitlementFramework(model, ge)...)
-			return nil
+			return r.readGroupEntitlementRule(model, diags)
 		}
 		if !time.Now().Before(deadline) {
 			return fmt.Errorf("group entitlement %s did not reflect the written values within %s", id, groupEntitlementPollTimeout)

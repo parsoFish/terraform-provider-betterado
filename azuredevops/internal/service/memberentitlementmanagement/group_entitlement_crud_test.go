@@ -32,9 +32,23 @@ type groupEntitlementTestEnv struct {
 	res   *GroupEntitlementResource
 	mems  *azdosdkmocks.MockMemberentitlementmanagementClient
 	graph *azdosdkmocks.MockGraphClient
+	rules *azdosdkmocks.MockLicensingruleClient
 }
 
+// groupEntitlementNewTestEnv is an environment in which the group has no
+// licensing rule: every rule read answers 404, so a test that does not care
+// about the rule leaves last_updated null.
 func groupEntitlementNewTestEnv(t *testing.T) groupEntitlementTestEnv {
+	t.Helper()
+	env := groupEntitlementNewRuleTestEnv(t)
+	env.rules.EXPECT().GetGroupLicensingRule(gomock.Any(), gomock.Any()).
+		Return(nil, azuredevops.WrappedError{StatusCode: groupEntitlementTestIntPtr(http.StatusNotFound)}).AnyTimes()
+	return env
+}
+
+// groupEntitlementNewRuleTestEnv is the same environment with no expectation
+// on the licensing rule client: the test sets its own.
+func groupEntitlementNewRuleTestEnv(t *testing.T) groupEntitlementTestEnv {
 	t.Helper()
 	oldInterval, oldTimeout := groupEntitlementPollInterval, groupEntitlementPollTimeout
 	groupEntitlementPollInterval, groupEntitlementPollTimeout = time.Millisecond, 200*time.Millisecond
@@ -43,10 +57,14 @@ func groupEntitlementNewTestEnv(t *testing.T) groupEntitlementTestEnv {
 	ctrl := gomock.NewController(t)
 	mems := azdosdkmocks.NewMockMemberentitlementmanagementClient(ctrl)
 	g := azdosdkmocks.NewMockGraphClient(ctrl)
+	rules := azdosdkmocks.NewMockLicensingruleClient(ctrl)
 	return groupEntitlementTestEnv{
-		res:   &GroupEntitlementResource{client: &client.AggregatedClient{MemberEntitleManagementClient: mems, GraphClient: g, Ctx: context.Background()}},
+		res: &GroupEntitlementResource{client: &client.AggregatedClient{
+			MemberEntitleManagementClient: mems, GraphClient: g, LicensingRuleClient: rules, Ctx: context.Background(),
+		}},
 		mems:  mems,
 		graph: g,
+		rules: rules,
 	}
 }
 
@@ -79,7 +97,7 @@ func groupEntitlementPlannedCreate() groupEntitlementModel {
 	for _, s := range []*types.String{
 		&m.Description, &m.MsdnLicenseType, &m.PrincipalName, &m.Descriptor, &m.SubjectKind,
 		&m.Domain, &m.MailAddress, &m.AssignmentSource, &m.LicenseDisplayName, &m.LicenseStatus, &m.LicenseStatusMessage,
-		&m.Status, &m.LastExecuted,
+		&m.Status, &m.LastExecuted, &m.LastUpdated, &m.GitHubLicenseType,
 	} {
 		*s = types.StringUnknown()
 	}
