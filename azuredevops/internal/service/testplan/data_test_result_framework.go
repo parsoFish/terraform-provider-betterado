@@ -73,6 +73,9 @@ func (d *TestResultDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 	for name, attribute := range testResultDetailAttributes() {
 		resp.Schema.Attributes[name] = attribute
 	}
+	for name, attribute := range testResultExtraAttributes() {
+		resp.Schema.Attributes[name] = attribute
+	}
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -128,6 +131,29 @@ type testResultDataModel struct {
 	LastUpdatedBy        types.Object `tfsdk:"last_updated_by"`
 	LastUpdatedDate      types.String `tfsdk:"last_updated_date"`
 	Owner                types.Object `tfsdk:"owner"`
+
+	// Remaining result attributes (data_test_result_framework_extra.go).
+	Priority            types.Int64  `tfsdk:"priority"`
+	Project             types.Object `tfsdk:"project"`
+	Release             types.Object `tfsdk:"release"`
+	ReleaseReference    types.Object `tfsdk:"release_reference"`
+	ResetCount          types.Int64  `tfsdk:"reset_count"`
+	ResolutionState     types.String `tfsdk:"resolution_state"`
+	ResolutionStateID   types.Int64  `tfsdk:"resolution_state_id"`
+	ResultGroupType     types.String `tfsdk:"result_group_type"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	RunBy               types.Object `tfsdk:"run_by"`
+	StackTrace          types.String `tfsdk:"stack_trace"`
+	StartedDate         types.String `tfsdk:"started_date"`
+	State               types.String `tfsdk:"state"`
+	SubResults          types.List   `tfsdk:"sub_results"`
+	TestCase            types.Object `tfsdk:"test_case"`
+	TestCaseReferenceID types.Int64  `tfsdk:"test_case_reference_id"`
+	TestCaseRevision    types.Int64  `tfsdk:"test_case_revision"`
+	TestPlan            types.Object `tfsdk:"test_plan"`
+	TestPoint           types.Object `tfsdk:"test_point"`
+	TestRun             types.Object `tfsdk:"test_run"`
+	TestSuite           types.Object `tfsdk:"test_suite"`
 }
 
 // ── Read ──────────────────────────────────────────────────────────────────────
@@ -176,6 +202,7 @@ func (d *TestResultDataSource) Read(ctx context.Context, req datasource.ReadRequ
 
 	flattenTestResultData(&model, result)
 	resp.Diagnostics.Append(testResultFlattenDetail(ctx, &model, result)...)
+	resp.Diagnostics.Append(testResultFlattenExtra(ctx, &model, result)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
