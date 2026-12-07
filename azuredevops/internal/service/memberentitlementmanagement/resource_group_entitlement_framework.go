@@ -540,10 +540,6 @@ func groupEntitlementFirstResult(action string, ref *memberentitlementmanagement
 	return &first, nil
 }
 
-func addGroupEntitlementFramework(clients *client.AggregatedClient, groupEntitlement *memberentitlementmanagement.GroupEntitlement) (*memberentitlementmanagement.GroupEntitlement, error) {
-	return addGroupEntitlementWithOption(clients, groupEntitlement, nil)
-}
-
 func addGroupEntitlementWithOption(clients *client.AggregatedClient, groupEntitlement *memberentitlementmanagement.GroupEntitlement, ruleOption *licensingrule.RuleOption) (*memberentitlementmanagement.GroupEntitlement, error) {
 	response, err := clients.MemberEntitleManagementClient.AddGroupEntitlement(clients.Ctx,
 		memberentitlementmanagement.AddGroupEntitlementArgs{
