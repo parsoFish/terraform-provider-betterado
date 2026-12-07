@@ -241,10 +241,10 @@ resource "betterado_variable_group" "sra" {
   name         = %q
   description  = "securityrole assignment acceptance fixture"
   allow_access = false
-  variable = [{
+  variable {
     name  = "key1"
     value = "value1"
-  }]
+  }
 }
 `, testutils.GenerateResourceName())
 }
