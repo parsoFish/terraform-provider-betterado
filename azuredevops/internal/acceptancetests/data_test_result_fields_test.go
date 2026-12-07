@@ -28,7 +28,7 @@ const (
 
 // testResultAccFieldsAdd adds a second result to the fixture's run that sets the
 // fields the plain fixture leaves at their defaults: priority, stack trace, the
-// started date, the test case revision and a rerun group with two
+// started date, the test case revision, the identity that ran the test and a rerun group with two
 // sub results. It returns a copy of the fixture pointing at the new result.
 func testResultAccFieldsAdd(t *testing.T, base *testResultAccFixture) *testResultAccFixture {
 	t.Helper()
@@ -68,6 +68,7 @@ func testResultAccFieldsAdd(t *testing.T, base *testResultAccFixture) *testResul
 			Owner:                &webapi.IdentityRef{Id: &f.ownerID},
 			TestCaseRevision:     converter.Int(testResultAccFieldsRevision),
 			ResultGroupType:      &group,
+			RunBy:                &webapi.IdentityRef{Id: &f.ownerID},
 			SubResults:           &subResults,
 		}},
 	})
@@ -80,7 +81,11 @@ func testResultAccFieldsAdd(t *testing.T, base *testResultAccFixture) *testResul
 
 // TestAccTestResultDataSource_fields reads a result that carries a non-default
 // value for the fields the plain fixture leaves empty, and compares every
-// remaining attribute of the data source with the service's own answer.
+// remaining attribute of the data source with the service's own answer. For an
+// automated result the service returns no release, release reference, reset
+// count, resolution state, test plan, test point or test suite: those read back as
+// absent, equal to the service (a manual result taken from a test point carries
+// them, and the Test Plans API answers "not authorized" for this account).
 func TestAccTestResultDataSource_fields(t *testing.T) {
 	fixture := testResultAccFieldsAdd(t, newTestResultAccFixture(t, 0))
 	tf := "data.betterado_test_result.test"
@@ -103,6 +108,15 @@ func TestAccTestResultDataSource_fields(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "project.id", fixture.projectID(t)),
 					resource.TestCheckResourceAttr(tf, "test_run.id", strconv.Itoa(fixture.runID)),
 					resource.TestCheckResourceAttrSet(tf, "revision"),
+					resource.TestCheckResourceAttr(tf, "run_by.id", fixture.ownerID),
+					resource.TestCheckResourceAttr(tf, "result_group_type", "rerun"),
+					resource.TestCheckResourceAttr(tf, "test_case.name", fixture.title),
+					resource.TestCheckResourceAttr(tf, "sub_results.#", "2"),
+					resource.TestCheckResourceAttr(tf, "sub_results.0.display_name", "attempt 1"),
+					resource.TestCheckResourceAttr(tf, "sub_results.0.outcome", testResultAccFieldsSubResultOutcome),
+					resource.TestCheckResourceAttr(tf, "sub_results.0.error_message", "first attempt failed"),
+					resource.TestCheckResourceAttr(tf, "sub_results.1.display_name", "attempt 2"),
+					resource.TestCheckResourceAttr(tf, "sub_results.1.outcome", "Passed"),
 					testResultAccCheckFieldsAgainstService(tf, fixture),
 				),
 			},
