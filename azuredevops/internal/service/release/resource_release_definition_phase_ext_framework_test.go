@@ -280,7 +280,8 @@ func TestReleaseDefinitionPhase_workflowTaskContinueOnErrorAndCheckConfig(t *tes
 		ContinueOnError:         types.BoolValue(true),
 		CheckConfig:             types.ObjectUnknown(releaseDefinitionCheckConfigAttrTypes),
 	}
-	tasks := expandWorkflowTasksFramework(ctx, []workflowTaskModel{model})
+	tasks, err := expandWorkflowTasksFramework(ctx, []workflowTaskModel{model})
+	require.NoError(t, err)
 	require.Len(t, tasks, 1)
 	require.NotNil(t, tasks[0].ContinueOnError)
 	assert.True(t, *tasks[0].ContinueOnError)
