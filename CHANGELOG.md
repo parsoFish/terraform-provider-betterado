@@ -440,6 +440,15 @@ FEATURES:
 * **New Data Source:** `betterado_users_summary` reads the organisation-wide licence counts, default access level and group options
 * **New Data Source:** `betterado_licensing_extension_status` reads whether an extension is assigned to each user
 * **New Data Source:** `betterado_licensing_user_extension_entitlements` reads the extensions assigned to one user
+* **New Resource:** `betterado_dashboard_widget` manages a widget (Markdown and the other dashboard widget types) on a project or team dashboard, with import.
+* **New Data Source:** `betterado_dashboard_widget` reads one widget of a dashboard.
+* **New Data Source:** `betterado_dashboard_widget_types` lists the dashboard widget catalogue (allowed sizes, scopes, tags, configuration and lightbox options) for a scope and optional project.
+* New data source `betterado_dashboard` reads one dashboard by project, optional team and dashboard id.
+* New resource `betterado_dashboard_group` sets the name and position of the dashboards in a team's dashboard group, and exposes the team's dashboard permission (read-only: the service does not accept a change to it).
+* New data source `betterado_dashboard_group` reads a team's dashboard group: its dashboards with name, position, description and refresh interval, and the team's dashboard permission.
+* **New Data Source:** `betterado_dashboards` lists the dashboards of a project or a team.
+* **New Data Source:** `betterado_dashboard_widgets` lists the widgets of a dashboard and exposes the widget list's `etag`.
+* **New Data Source:** `betterado_dashboard_widget_type` reads one widget type of the widget catalogue by contribution ID.
 
 ENHANCEMENTS:
 
@@ -687,6 +696,8 @@ ENHANCEMENTS:
 * `betterado_user_entitlement` exposes `account_entitlement` (rights level and reason, licensing origin, assignment, external sync and last update dates) as a read-only attribute.
 * `betterado_user_entitlement` accepts `msdn_license_type` and `project_entitlements` (project, project group and team placement).
 * `betterado_user_entitlement` rejects invalid `account_license_type`, `licensing_source` and `msdn_license_type` values at plan time.
+* `betterado_dashboard` gains `position` (writable; set on create, moved through the dashboard group on update) and the computed `dashboard_scope`, `etag`, `modified_by`, `modified_date`, `widget_ids` and `global_parameters_config`.
+* `betterado_dashboard` rejects at plan an empty, blank or over-32-character `name` and a `project_id` or `team_id` that is not a UUID.
 
 BUG FIXES:
 
@@ -902,6 +913,10 @@ BUG FIXES:
 * `betterado_user_entitlement` waits for the service to show a written licence or project placement before saving state, and reports an empty or failed add/update response instead of panicking.
 * Importing a `betterado_user_entitlement` that does not exist now fails with "Cannot import non-existent remote object".
 * `betterado_user_entitlement` accepts `account_license_type` and `licensing_source` in any letter case (for example `Express`, `earlyAdopter`) without a plan error, and keeps the configured spelling.
+* `betterado_dashboard` no longer drops the resource from state when the service answers a read with an error other than 404.
+* `betterado_dashboard` no longer blanks the description or overwrites widgets when another attribute is updated.
+* `betterado_dashboard` destroy tolerates a dashboard deleted outside Terraform and no longer fails on the last dashboard of a team (it is deleted with the team, with a warning).
+* `betterado_dashboard` create and update wait for the service to show the write instead of failing on a stale read.
 
 ## 2.0.1 (2026-07-11)
 

@@ -52,6 +52,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/commercereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardgroup"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/entitlementreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
@@ -108,6 +109,7 @@ type AggregatedClient struct {
 	BuildRunExtrasClient          buildrunextras.Client
 	DashboardClient               dashboard.Client
 	DashboardClientExtra          dashboardextras.Client
+	DashboardGroupClient          dashboardgroup.Client
 	PipelinesClient               pipelines.Client
 	CixClient                     cix.Client
 	GitReposClient                git.Client
@@ -286,6 +288,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	dashboardClientExtra, err := dashboardextras.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): dashboardClientExtra.NewClient failed.")
+		return nil, err
+	}
+
+	dashboardGroupClient, err := dashboardgroup.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): dashboardgroup.NewClient failed.")
 		return nil, err
 	}
 
@@ -512,6 +520,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		BuildRunExtrasClient:          buildRunExtrasClient,
 		DashboardClient:               dashboardClient,
 		DashboardClientExtra:          dashboardClientExtra,
+		DashboardGroupClient:          dashboardGroupClient,
 		ElasticClient:                 elasticClient,
 		EntitlementReadsClient:        entitlementReadsClient,
 		ExtensionManagementClient:     extensionManagementClient,

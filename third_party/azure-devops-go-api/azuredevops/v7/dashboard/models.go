@@ -49,6 +49,8 @@ type Dashboard struct {
 	Description *string `json:"description,omitempty"`
 	// Server defined version tracking value, used for edit collision detection.
 	ETag *string `json:"eTag,omitempty"`
+	// Global parameters of the dashboard. Returned by the live service (null unless set); the shape is not documented.
+	GlobalParametersConfig interface{} `json:"globalParametersConfig,omitempty"`
 	// ID of the group for a dashboard. For team-scoped dashboards, this is the unique identifier for the team associated with the dashboard. For project-scoped dashboards this property is empty.
 	GroupId *uuid.UUID `json:"groupId,omitempty"`
 	// ID of the Dashboard. Provided by service at creation time.
