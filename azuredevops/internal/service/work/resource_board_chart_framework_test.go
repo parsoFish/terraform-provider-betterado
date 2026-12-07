@@ -33,7 +33,7 @@ const (
 	boardChartTestStart   = "2026-03-02T00:00:00Z"
 )
 
-var boardChartTestFastSettle = boardChartSettleConfig{timeout: 2 * time.Second, interval: time.Millisecond}
+var boardChartTestFastSettle = boardChartSettleConfig{timeout: 2 * time.Second, interval: time.Millisecond, stableReads: 2}
 
 func boardChartTestSchema(t *testing.T) schema.Schema {
 	t.Helper()
@@ -198,7 +198,7 @@ func TestBoardChartResource_Create_WaitsForAStaleRead(t *testing.T) {
 	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, true, true))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, 3, gets)
+	assert.Equal(t, 4, gets)
 	var got boardChartModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
 	assert.Equal(t, boardChartTestStart, got.StartDate.ValueString())
@@ -228,7 +228,31 @@ func TestBoardChartResource_Create_WaitsForAReadEvenWhenTheResponseIsRight(t *te
 	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, true, false))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, 2, gets)
+	assert.Equal(t, 3, gets)
+}
+
+// Replicas of the service catch up one at a time: a read that matches can be followed by a stale
+// one, so one match is not enough.
+func TestBoardChartResource_Create_NeedsReadsInARowToAgree(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	start := boardChartTestStart
+	mock.EXPECT().UpdateBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(boardChartTestStart, true, false), nil)
+	fresh, stale := boardChartTestAPIChart(boardChartTestStart, true, false), boardChartTestAPIChart(nil, false, false)
+	sequence := []*work.BoardChart{fresh, stale, fresh, fresh}
+	gets := 0
+	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ work.GetBoardChartArgs) (*work.BoardChart, error) {
+			defer func() { gets++ }()
+			return sequence[min(gets, len(sequence)-1)], nil
+		},
+	).AnyTimes()
+
+	r := boardChartTestResource(mock)
+	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
+	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, true, false))}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, 4, gets, "the first match was followed by a stale read, so two more were needed")
 }
 
 func TestBoardChartResource_Create_TimesOutWhenReadsStayStale(t *testing.T) {

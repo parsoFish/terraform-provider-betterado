@@ -11,24 +11,35 @@ import (
 type boardChartSettleConfig struct {
 	timeout  time.Duration
 	interval time.Duration
+	// stableReads is how many reads in a row must show the written value. Replicas of the
+	// service catch up one at a time, so a single matching read can be followed by a stale one.
+	stableReads int
 }
 
-var boardChartDefaultSettle = boardChartSettleConfig{timeout: 60 * time.Second, interval: time.Second}
+var boardChartDefaultSettle = boardChartSettleConfig{timeout: 60 * time.Second, interval: time.Second, stableReads: 3}
 
-// boardChartPoll calls check until it reports done, returns its error at once, or gives
-// up when the timeout passes or the context ends. what names the thing waited for.
+// boardChartPoll calls check until it has reported done stableReads times in a row (once when
+// stableReads is not set), returns its error at once, or gives up when the timeout passes or the
+// context ends. what names the thing waited for.
 func boardChartPoll(ctx context.Context, cfg boardChartSettleConfig, what string, check func(context.Context) (bool, error)) error {
 	deadline := time.NewTimer(cfg.timeout)
 	defer deadline.Stop()
 	tick := time.NewTicker(cfg.interval)
 	defer tick.Stop()
+	needed := max(cfg.stableReads, 1)
+	streak := 0
 	for {
 		done, err := check(ctx)
 		if err != nil {
 			return err
 		}
 		if done {
-			return nil
+			streak++
+			if streak >= needed {
+				return nil
+			}
+		} else {
+			streak = 0
 		}
 		select {
 		case <-ctx.Done():

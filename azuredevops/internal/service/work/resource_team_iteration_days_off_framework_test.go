@@ -37,7 +37,7 @@ type teamIterationDaysOffTestRange struct{ start, end string }
 var (
 	teamIterationDaysOffTestChristmas = teamIterationDaysOffTestRange{"2026-12-24T00:00:00Z", "2026-12-26T00:00:00Z"}
 	teamIterationDaysOffTestNewYear   = teamIterationDaysOffTestRange{"2027-01-01T00:00:00Z", "2027-01-01T00:00:00Z"}
-	teamIterationDaysOffTestFast      = boardChartSettleConfig{timeout: 2 * time.Second, interval: time.Millisecond}
+	teamIterationDaysOffTestFast      = boardChartSettleConfig{timeout: 2 * time.Second, interval: time.Millisecond, stableReads: 2}
 )
 
 func teamIterationDaysOffTestSchema(t *testing.T) schema.Schema {
@@ -189,7 +189,7 @@ func TestTeamIterationDaysOffResource_Create_WaitsForAStaleRead(t *testing.T) {
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
 		teamIterationDaysOffTestModel(t, types.StringUnknown(), teamIterationDaysOffTestChristmas))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, 3, gets)
+	assert.Equal(t, 4, gets)
 	assert.Equal(t, []teamIterationDaysOffTestRange{teamIterationDaysOffTestChristmas}, teamIterationDaysOffTestRanges(t, resp.State))
 }
 
@@ -213,7 +213,7 @@ func TestTeamIterationDaysOffResource_Create_WaitsForAReadEvenWhenTheResponseIsR
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
 		teamIterationDaysOffTestModel(t, types.StringUnknown(), teamIterationDaysOffTestChristmas))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, 2, gets)
+	assert.Equal(t, 3, gets)
 }
 
 func TestTeamIterationDaysOffResource_Create_TimesOutWhenReadsStayStale(t *testing.T) {
