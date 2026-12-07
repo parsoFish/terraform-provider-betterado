@@ -230,8 +230,9 @@ func (r *ExtensionResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 		attributes[name] = attribute
 	}
 	resp.Schema = schema.Schema{
-		Description: "Manages an Azure DevOps Extension installation. `betterado_extension_install` manages the same " +
-			"installed extension: declare only one of the two resources for an extension.",
+		Description: "Manages an Azure DevOps Extension installation. This is the preferred resource for an installed " +
+			"extension; `betterado_extension_install` manages the same installed extension: declare only one of the " +
+			"two resources for an extension.",
 		Attributes: attributes,
 	}
 }
