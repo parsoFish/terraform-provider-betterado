@@ -41,10 +41,10 @@ resource "betterado_git_permissions" "example" {
   replace       = false
 
   permissions = {
-    GenericRead   = "allow"
+    GenericRead       = "allow"
     GenericContribute = "deny"
-    ForcePush     = "deny"
-    CreateBranch  = "deny"
+    ForcePush         = "deny"
+    CreateBranch      = "deny"
   }
 }
 ```
@@ -54,16 +54,41 @@ resource "betterado_git_permissions" "example" {
 
 ### Required
 
-- `permissions` (Map of String)
+- `permissions` (Map of String) Permission name to `allow`, `deny` or `notset` (any letter case).
 - `principal` (String)
 - `project_id` (String)
 
 ### Optional
 
-- `branch_name` (String)
-- `replace` (Boolean)
+- `branch_name` (String) The branch the permissions apply to, with or without the `refs/heads/` prefix. Requires `repository_id`.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this token that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 - `repository_id` (String)
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
+- `effective_permissions` (Map of String) The permissions the principal ends up with on this token (explicit and inherited, combined): every permission of the namespace mapped to `allow`, `deny` or `notset`.
 - `id` (String) The ID of this resource.
+- `inherit_permissions` (Boolean) Whether the ACL of this token inherits permissions from its parent token. It is a property of the token, not of the principal; manage it with `betterado_security_acl`.
+- `inherited_permissions` (Map of String) The permissions the principal inherits from parent tokens: every permission of the namespace mapped to `allow`, `deny` or `notset`.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<ACL token>/<principal descriptor>". The token is the project
+# (repoV2/<project ID>), repository (repoV2/<project ID>/<repository ID>) or
+# branch (repoV2/<project ID>/<repository ID>/refs/heads/<encoded branch>) token
+# the permissions are set on. Every permission the ACE sets (allow or deny) is
+# adopted into `permissions`.
+terraform import betterado_git_permissions.example repoV2/00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000001/vssgp.Uy0xLTktMTIzNDU2
+```

@@ -373,20 +373,18 @@ resource "betterado_variable_group" "vg" {
 	name         = "%s"
 	description  = "A sample variable group."
 	allow_access = %t
-	variable = [
-		{
-			name         = "key1"
-			secret_value = "value1"
-			is_secret    = true
-		},
-		{
-			name  = "key2"
-			value = "value2"
-		},
-		{
-			name = "key3"
-		},
-	]
+	variable {
+		name         = "key1"
+		secret_value = "value1"
+		is_secret    = true
+	}
+	variable {
+		name  = "key2"
+		value = "value2"
+	}
+	variable {
+		name = "key3"
+	}
 }`, variableGroupName, allowAccess)
 }
 
@@ -402,9 +400,9 @@ resource "betterado_variable_group" "vg" {
 		name                = "%s"
 		service_endpoint_id = betterado_serviceendpoint_azurerm.serviceendpointrm.id
 	}]
-	variable = [{
+	variable {
 		name = "key1"
-	}]
+	}
 }`, variableGroupName, allowAccess, keyVaultName)
 }
 
@@ -632,30 +630,6 @@ resource "betterado_resource_authorization" "auth" {
 	type = "%s"
 	authorized  = %t
 }`, resourceID, definitionID, resourceType, authorized)
-}
-
-// HclProjectPermissions creates HCL for testing to set permissions for a AzDO project
-func HclProjectPermissions(projectName string) string {
-	projectResource := HclProjectResource(projectName)
-	return fmt.Sprintf(`
-%s
-
-data "betterado_group" "tf-project-readers" {
-	project_id = betterado_project.project.id
-	name       = "Readers"
-}
-
-resource "betterado_project_permissions" "project-permissions" {
-	project_id  = betterado_project.project.id
-	principal   = data.betterado_group.tf-project-readers.id
-	permissions = {
-	  DELETE              = "Deny"
-	  EDIT_BUILD_STATUS   = "NotSet"
-	  WORK_ITEM_MOVE      = "Allow"
-	  DELETE_TEST_RESULTS = "Deny"
-	}
-}
-`, projectResource)
 }
 
 // HclBuildFolder creates HCL for testing Build Folders

@@ -17,10 +17,10 @@ resource "betterado_serviceendpoint_permissions" "example" {
   replace    = false
 
   permissions = {
-    Use          = "allow"
-    Administer   = "deny"
-    Create       = "deny"
-    ViewEndpoint = "allow"
+    Use               = "allow"
+    Administer        = "deny"
+    Create            = "deny"
+    ViewEndpoint      = "allow"
     ViewAuthorization = "allow"
   }
 }

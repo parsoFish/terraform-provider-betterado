@@ -482,6 +482,207 @@ FEATURES:
 * **New Data Source:** `betterado_test_suite_entries` lists the child suites and test cases of a test suite in order
 * **New Data Source:** `betterado_test_sub_result_attachments` lists the attachment metadata of a test sub result
 * **New Resource:** `betterado_test_suite_entry_order` manages the order of the entries of a test suite
+* betterado_task_group can be imported by <project id or name>/<task group id>.
+* betterado_task_group gains comment (revision comment), delete_comment (audit comment sent on delete) and input[].validation { expression, message }.
+* betterado_task_group and its data source expose created_by, created_on, modified_by, modified_on, deleted, deprecated, disabled, contents_uploaded, contribution_identifier, contribution_version, help_markdown, help_url, host_type, minimum_agent_version, and agent_execution, execution, demands, groups, data_source_bindings as JSON documents; the data source also exposes comment.
+* betterado_task_group parent_definition_id creates a task group as a draft of another one.
+* betterado_task_group preview and disable_prior_versions: set preview to false to publish a preview version of a task group.
+* the betterado_task_group data source finds a task group by name as an alternative to its id.
+* **New Data Source:** `betterado_elastic_pool` reads an elastic pool by `pool_id` or `name`.
+* **New Resource:** `betterado_agent` registers and manages an agent in an agent pool: enabled, max_parallelism, version, os_description, user and system capabilities, the RSA public key, with the service-reported authorization, status, timestamps, pending update and properties as computed attributes; import by `<pool_id>/<agent_id>`.
+* **New Data Source:** `betterado_agent` reads an agent of a pool by `agent_id` or by `name`.
+* **New Resource:** `betterado_agent_cloud` manages an Azure DevOps agent cloud (name, type, endpoints, acquisition timeout, max parallelism, shared secret); import by agent_cloud_id or UUID
+* **New Data Source:** `betterado_agent_cloud` reads an agent cloud by agent_cloud_id or name, including the internal Azure Pipelines cloud
+* **New Resource:** `betterado_agent_pool_maintenance_definition` manages the scheduled maintenance (working directory cleanup) of an agent pool.
+* **New Data Source:** `betterado_agent_pool_maintenance_definition` reads the maintenance definition of an agent pool.
+* New data source `betterado_deployment_group` to read a deployment group by name or id.
+* **New Data Source:** `betterado_environment_resource_kubernetes` looks up a Kubernetes environment resource by `resource_id` or `name`.
+* **New Data Source:** `betterado_agent_packages` lists the downloadable pipeline agent packages (version, platform, download URL, hash, file name, info URL, creation time), optionally for one platform or one exact version.
+* **New Data Source:** `betterado_deployment_targets` lists the deployment targets of a deployment group, with filters `tags`, `name`, `partial_name_match`, `agent_status`, `agent_job_result`, `enabled`, `expand` and `property_filters`
+* **New Resource:** `betterado_secure_file` uploads and manages a project secure file (content, name, properties, pipeline access)
+* **New Data Source:** `betterado_secure_file` looks up a secure file by id or name
+* **New Data Source:** `betterado_agents` lists the agents of an agent pool, with filters `agent_name`, `demands`, `include_capabilities`, `include_assigned_request`, `include_last_completed_request` and `property_filters`.
+* **New Data Source:** `betterado_agent_queues` lists the agent queues of a project, filterable by `queue_ids`, `queue_names`, `pool_ids` and `action_filter`.
+* **New Data Source:** `betterado_deployment_groups` lists the deployment groups of a project, filterable by `name`, `ids`, `action_filter` and `expand`.
+* **New Resource:** `betterado_deployment_target` adopts a registered deployment target, manages its tags and exposes its agent and properties
+* **New Data Source:** `betterado_deployment_target` reads a deployment target by id or name
+* **New Resource:** `betterado_environment_virtual_machine_group`
+* **New Resource:** `betterado_environment_resource_virtual_machine`
+* **New Data Source:** `betterado_environment_virtual_machine_group`
+* **New Data Source:** `betterado_environment_resource_virtual_machine`
+* **New Data Source:** `betterado_agent_cloud_types`
+* New data source `betterado_resource_limits` lists the hosted and self-hosted parallelism limits of the organisation.
+* New data source `betterado_agent_clouds` lists the agent clouds of the organisation.
+* New data source `betterado_agent_pool_maintenance_definitions` lists the maintenance definitions of an agent pool.
+* New data source `betterado_task_hub_license` reads the parallel-job licence details of a pipeline hub.
+* New resource `betterado_task_hub_license` manages the purchased parallel-job counts of a pipeline hub.
+* New data source `betterado_task_definition` reads a pipeline task definition (inputs, runs-on, version).
+* New resource `betterado_task_definition` uploads a custom task package to the organisation.
+* New data source `betterado_task_groups` lists the task groups of a project, filtered by task, order, id or name.
+* New data source `betterado_elastic_pools` lists the elastic (scale set) agent pools of the organization.
+* New data source `betterado_elastic_nodes` lists the nodes of an elastic pool, optionally filtered by node state.
+* New data source `betterado_environments` lists the pipeline environments of a project, optionally filtered by name.
+* New data source `betterado_hub_license` reads the parallel job licence counts of a hub (read only, nothing is purchased).
+* New data source `betterado_resource_usage` reads the pipeline parallelism usage and limit, including running job requests.
+* New resource `betterado_secure_file_permissions` manages the ACL permissions of a principal on a secure file.
+* **New Data Source:** `betterado_variable_groups` lists the variable groups of a project, filtered by name, ids or action filter
+* **New Data Source:** `betterado_secure_files` lists the secure files of a project, filtered by name, id or action filter
+* **New Data Source:** `betterado_task_definitions` lists the task catalogue of the organisation, filtered by name, hub visibility or local scope
+* **New Data Source:** `betterado_task_group_revisions` reads the revision history of a task group
+* **New Resource:** `betterado_task_group_permissions` manages the permissions of a principal on a task group
+* **New Resource:** `betterado_variable_group_project_share` shares an existing variable group with another project
+* **New Data Source:** `betterado_connection_data` reads the organization connection data (instance and deployment ids, deployment type, authenticated and authorized identity, location service access mappings, last user access) with optional `connect_options` and `last_change_id64` inputs.
+* New resource `betterado_profile` manages settings of the signed-in identity's Azure DevOps profile (display name, e-mail address, country, contact preference, language, phone number, profile state); import with `me` or the profile GUID. Destroying it stops managing the profile and does not revert it.
+* **New Data Source:** `betterado_organization` reads the account-level organization record (Organizations/Me): id, name, type, status, preferred_region, preferred_geography, collections, date_created, last_updated, properties.
+* **New Resource:** `betterado_organization` adopts the account-level organization record (importable by id); it never creates, renames or deletes an organization and destroying it only removes it from state.
+* **New Resource:** `betterado_service_definition` manages a service definition of the organization's location service (needs the Write service definitions permission)
+* **New Data Source:** `betterado_service_definition` reads a service definition by service type and identifier, with `preview_fault_in`
+* **New Resource:** `betterado_profile_avatar` sets and resets a profile's avatar image (opt-in live verification only)
+* **New Data Source:** `betterado_profile_avatar` reads a profile's avatar (size and format selectable)
+* New data source `betterado_resource_areas` lists the resource areas of the Azure DevOps location service (id, name, location_url), from the organisation host or another service host (`host`), with the `organization_name`, `enterprise_name` and `host_id` filters.
+* **New Resource:** `betterado_organization_properties` manages custom properties of the Azure DevOps organization (scope `collection`) or of the parent organization record (scope `organization`), read back by name, with import by `<record id>/<name>,...`
+* **New Resource:** `betterado_collection` adopts the Azure DevOps organization the credentials belong to (renames it when `name` differs; destroy only removes it from state)
+* **New Resource:** `betterado_collection_avatar` sets the organization's avatar from a base64 image
+* **New Resource:** `betterado_collection_properties` manages keys in the organization's property bag
+* **New Data Source:** `betterado_collection_avatar` reads the organization's avatar
+* **New Data Source:** `betterado_resource_area` looks up one location-service resource area by id (and optionally host id) and exposes its name and location URL
+* **New Data Source:** `betterado_service_definitions` lists the location service's service definitions, optionally filtered by `service_type`
+* **New Resource:** `betterado_oauth_app_registration` manages an OAuth application registration of the organisation; the client secret is never stored in state.
+* **New Data Source:** `betterado_oauth_app_registration` reads an OAuth application registration by id.
+* **New Data Source:** `betterado_personal_access_tokens` lists the metadata (name, scope, validity, expiry) of the personal access tokens or SSH keys of a user, never a token value.
+* **New Resource:** `betterado_audit_stream` (manages an audit stream of the organisation: Splunk, Azure Event Hub, Azure Monitor Logs or Event Grid sinks)
+* **New Data Source:** `betterado_audit_stream` (reads an audit stream by id)
+* **New Data Source:** `betterado_oauth_authorizations` lists the delegated OAuth authorizations of a user (the signed-in user by default).
+* **New Resource:** `betterado_organization_policy` manages one organization policy (for example public projects, third-party OAuth, SSH); destroying it writes back the value the policy had before.
+* **New Data Source:** `betterado_organization_policy` reads one organization policy with its value, effective value, description and documentation link.
+* **New Resource:** `betterado_oauth_host_authorization` authorizes the organization for an OAuth app registration and withdraws the authorization on destroy.
+* **New Data Source:** `betterado_oauth_host_authorization` reads the authorization of the organization for an OAuth app registration, by id or by registration id.
+* **New Resource:** `betterado_settings_entry` manages one entry of the organisation's settings store (organisation-wide or in a project scope) as a JSON value at a slash-separated key, with import by `<user_scope>/<scope_name>/<scope_value>/<key>`.
+* **New Resource:** `betterado_token_revocation_rule` manages an organisation token revocation rule (scopes and optional created_before cutoff; any change replaces the rule; import by rule ID).
+* **New Data Source**: `betterado_audit_actions` lists the actions the organisation's audit log records, optionally narrowed to one area.
+* **New Resource:** `betterado_tenant_policy` manages one tenant policy of the Entra tenant behind the organization (records and restores the prior value, imports by policy name)
+* **New Data Source:** `betterado_tenant_policy` reads the value of one tenant policy (`is_set`, `value`)
+* **New Resource:** `betterado_oauth_whitelist_entry` manages one entry of the organization's OAuth whitelist; the entry is a JSON object because its fields are not documented.
+* **New Data Source:** `betterado_audit_streams` lists the audit streams of the organisation (sink inputs are never returned)
+* **New Data Source:** `betterado_oauth_app_registrations` lists the OAuth application registrations of the organisation (the client secret is never returned)
+* **New Data Source:** `betterado_entra_app_info` reads what Azure DevOps Services says about the Entra application used for delegated authorization (needs an Entra-connected organisation, API 7.2)
+* **New Data Source:** `betterado_organization_policy_information` reads the description the service holds for an organisation policy name
+* **New Data Source:** `betterado_tenant_policy_information` reads the description the service holds for a tenant policy name (needs an Entra-connected organisation)
+* **New Data Source:** `betterado_oauth_whitelist_entries` lists the entries of the organization's OAuth whitelist.
+* **New Data Source:** `betterado_organization_policies` reads the values of several organization policies in one data source.
+* **New Data Source:** `betterado_settings_entries` lists the settings entries shared by all users, organization-wide or in a named scope such as a project.
+* `data.betterado_security_namespaces` accepts `local_only` to list only the organization's local security namespaces.
+* `betterado_security_permissions` can now be imported using `<namespace_id>/<token>/<principal>`; every permission the principal has allowed or denied on the token is adopted.
+* **New Data Source:** `betterado_git_permissions` reads a principal's explicit, inherited and effective Git permissions on a project, repository or branch.
+* New data source `betterado_serviceendpoint_permissions` reads a principal's explicit, inherited and effective service endpoint permissions.
+* `betterado_serviceendpoint_permissions` can be imported with `<acl token>/<principal descriptor>`.
+* New data source `betterado_workitemtrackingprocess_process_permissions` reads a principal's explicit, inherited and effective permissions on a process.
+* New data source `betterado_area_permissions` reads a principal's explicit, inherited and effective permissions on an area.
+* `betterado_area_permissions` can be imported with `<project id>/<principal>` or `<project id>/<area path>/<principal>`.
+* Added the `betterado_build_definition_permissions` data source, reading a principal's explicit, inherited and effective permissions on a build definition.
+* `betterado_build_definition_permissions` can now be imported (`<acl token>/<principal descriptor>`).
+* New data source `betterado_build_folder_permissions` reads the explicit, inherited and effective permissions of a principal on a build folder.
+* `betterado_build_folder_permissions` can be imported (`<acl token>/<principal descriptor>`), adopting every permission the ACE sets.
+* **New Data Source** `betterado_iteration_permissions`: reads the explicit, inherited and effective permissions of a principal on an iteration.
+* `betterado_iteration_permissions` supports `terraform import` by `<project id>[/<iteration path>]/<principal descriptor>`.
+* New data source `betterado_release_definition_permissions` reads the permissions, effective permissions and inherited permissions a principal holds on a release definition.
+* `betterado_release_definition_permissions` can be imported with `<project id>[/<release definition id>]/<principal descriptor>`.
+* **New Data Source:** `betterado_security_access_control_lists` lists the access control lists of a security namespace (token, inherit_permissions, and per-identity allow/deny/effective/inherited bit masks), with optional token, descriptors, include_extended_info and recurse arguments.
+* **New Data Source:** `betterado_servicehook_permissions`
+* **New Data Source:** `betterado_tagging_permissions` reads the explicit, effective and inherited tagging permissions a principal holds on a project (or the organisation root).
+* `betterado_tagging_permissions` can be imported with `<token>/<principal descriptor>` (for example `/<project id>/<descriptor>`).
+* **New Data Source**: `betterado_workitemquery_permissions` reads a principal's explicit, inherited and effective permissions on a work item query folder or the query root.
+* `betterado_workitemquery_permissions` supports `terraform import` (`<project id>[/<path>]/<principal>` or the resource ID).
+* New data source `betterado_library_permissions` reads a principal's library permissions: explicit, inherited and effective.
+* `betterado_library_permissions` can be imported with `Library/<project id>/<principal descriptor>`.
+* **New Data Source:** `betterado_project_permissions`
+* New data source `betterado_variable_group_permissions` reads the explicit, inherited and effective permissions of a principal on a variable group.
+* New resource `betterado_environment_permissions` manages a user's or group's permissions on one pipeline environment or on every environment of a project.
+* New resource `betterado_agent_pool_permissions` manages a user's or group's permissions on an agent pool, or on one or all agent queues of a project.
+* New resource `betterado_taskgroup_permissions` manages a user's or group's permissions on one task group or on every task group of a project.
+* New resource `betterado_security_acl` manages the whole access control list of a security token: inherit_permissions and the complete set of entries.
+* New data source `betterado_security_permission` reads one principal's access control entry on a token: explicit, effective and inherited permissions.
+* New data source `betterado_permissions_reports` lists the organisation's permissions reports, or reads one by id.
+* New resource `betterado_tfvc_permissions` manages the permissions of a principal on a path of a project's TFVC repository (VersionControlItems namespace), with import.
+* **New Resource:** `betterado_delivery_plan` (delivery plans of a project: name, teams, card settings; import by `<project>/<plan id>`)
+* **New Data Source:** `betterado_delivery_plan`
+* `betterado_delivery_plan` gains `tag_style_settings` (tag colour rules: `name`, `is_enabled`, `settings`) and, on the data source, the same attribute.
+* **New Data Source:** `betterado_team_backlog` reads one backlog level of a team (id, name, rank, type, color, is_hidden, work_item_count_limit, default_work_item_type, work_item_types, add_panel_fields, column_fields).
+* **New Data Source:** `betterado_work_process_configuration` reads a project's process configuration (bug, requirement, task and portfolio backlog categories with their work item types, and the type fields such as Effort, Order, RemainingWork and Team).
+* New data source `betterado_board` reads one Kanban board of a team by id or name, exposing revision, can_edit, is_valid, allowed_mappings, field reference names, columns and rows.
+* **New Resource:** `betterado_board_card_rules` sets the card styling rules (`fill`) and tag colour rules (`tagStyle`) of a team's Kanban board, with import by `project_id/team_id/board`
+* **New Data Source:** `betterado_board_card_rules` reads the card styling and tag colour rules of a team's Kanban board, including the filter clauses the service derives
+* **New Resource:** `betterado_team_member_capacity` manages one team member's capacity (activities with hours per day, and days off) in one iteration of a team; destroying it resets the capacity.
+* **New Data Source:** `betterado_team_member_capacity` reads one team member's capacity in an iteration of a team.
+* New resource `betterado_team_settings` manages a team's backlog iteration, default iteration (id or macro), bugs behaviour, working days and backlog level visibilities; destroying it restores the settings the team had when the resource first managed them.
+* New data source `betterado_team_settings` reads a team's settings, including the resolved paths and names of the backlog and default iterations.
+* **New Data Source:** `betterado_team_backlog_configuration` reads the effective backlog configuration of a team (backlog levels, mapped work item states, bugs behavior, hidden backlogs and backlog field mapping).
+* **New Resource:** `betterado_taskboard_columns` manages the columns of a team's sprint taskboard and the work item type states mapped to each column
+* **New Data Source:** `betterado_taskboard_columns` reads the taskboard columns of a team, with their work item type state mappings, `is_customized`, `is_valid` and `validation_message`
+* New resource `betterado_board_columns` manages the columns of a team's board (type, work-in-progress limit, split, definition of done and state mappings per column).
+* New data source `betterado_board_columns` reads the columns of a team's board.
+* **New Resource:** `betterado_team_iteration` adds an iteration to a team's iterations (import by `<project_id>/<team_id>/<iteration_id>`)
+* **New Data Source:** `betterado_team_iteration` reads one iteration of a team: name, path, start and finish date, time frame
+* **New Data Source:** `betterado_iteration_capacities` reads the capacity of one iteration rolled up across every team that uses it (total capacity per day, total days off and each team's share).
+* **New Resource:** `betterado_team_field_values` manages the area paths a team owns (default area path, area paths and include_children)
+* **New Data Source:** `betterado_team_field_values` reads the area paths a team owns
+* **New Resource:** `betterado_board_card_settings` sets which fields are shown on the cards of a team's Kanban board
+* **New Data Source:** `betterado_board_card_settings` reads which fields are shown on the cards of a team's Kanban board
+* Add the `betterado_board_rows` resource and data source to manage and read the swimlanes (rows) of a team's board.
+* Wire the Azure DevOps work SDK client into the provider's aggregated client.
+* **New Resource:** `betterado_team_iteration_capacity` writes the whole capacity of one iteration of a team in one authoritative replace (every member's activities with hours per day, and days off); destroying it resets every member. Do not combine it with `betterado_team_member_capacity` on the same iteration.
+* **New Data Source:** `betterado_team_iteration_capacity` reads the capacity of every member of a team in one iteration with the totals the service computes (total capacity per day, total days off).
+* **New Resource:** `betterado_board_chart` manages the settings of a chart of a team's board (cumulative flow start date, hide incoming and outgoing column).
+* **New Resource:** `betterado_team_iteration_days_off` manages the days the whole team is off in one of its iterations.
+* **New Data Source:** `betterado_board_chart` reads the settings of a chart of a team's board.
+* **New Data Source:** `betterado_team_iteration_days_off` reads the days the whole team is off in an iteration.
+* **New Data Source:** `betterado_board_column_suggested_values` reads the board column names in use in a project or the organization.
+* **New Data Source:** `betterado_boards` lists the Kanban boards of a team
+* **New Data Source:** `betterado_board_charts` lists the charts of a team's board
+* **New Data Source:** `betterado_team_iterations` lists the iterations a team has subscribed to, optionally only the current one (`timeframe`)
+* **New Data Source:** `betterado_board_row_suggested_values` reads the board row names in use in a project or the organization
+* **New Resource:** `betterado_board_options` sets the options of a team's board (write-only: the API offers no way to read them back)
+* **New Data Source:** `betterado_team_backlogs` lists the backlog levels of a team.
+* **New Data Source:** `betterado_delivery_plans` lists the delivery plans of a project.
+* **New Resource:** `betterado_taskboard_card_settings` sets the fields shown on a team's taskboard cards (write-only: the service offers no read, so there is no drift detection or import).
+* **New Resource:** `betterado_taskboard_card_rules` sets the card styling and tag colour rules of a team's taskboard (write-only: the service offers no read, so there is no drift detection or import).
+* betterado_release_definition: new triggers[].package_trigger block (alias) for package feed release triggers.
+* betterado_release_definition: new triggers[].cd_artifact_trigger[].trigger_conditions for tag filters and flags that differ per branch (mutually exclusive with branch_filters, tag_filter, use_build_definition_branch and create_release_on_build_tagging).
+* betterado_release_definition: new attributes comment, is_disabled, force_delete and properties.
+* betterado_release_definition: new computed attributes created_by, created_on, modified_by, modified_on, is_deleted, last_release_id, source and stages[].badge_url.
+* betterado_release_definition: workflow tasks and gate tasks gain ref_name, environment and override_inputs; gate tasks also gain continue_on_error and a computed check_config.
+* betterado_release_definition stages[].process_parameters[].data_source_binding manages the data source bindings of a stage's process parameters (data_source_name, endpoint_id, endpoint_url, headers, parameters and the callback and initial context templates).
+* betterado_release_definition: stages[].process_parameters[].source_definition[] (auth_key, endpoint, key_selector, selector, target) manages the source definitions of a stage's process parameters.
+* **New Resource:** `betterado_release_definition_environment_template` manages a reusable release stage template; the release service cannot change a template in place, so changing any argument replaces it
+* **New Data Source:** `betterado_release_definition_environment_template` reads a release stage template (built-in ones included) by id or name
+* **New Resource:** `betterado_release_settings` manages retain_build of the default release retention policy of a project (the one release retention or compliance setting the service lets a project change); the other values are exposed read-only
+* **New Data Source:** `betterado_release_settings` reads the release retention and compliance settings of a project
+* **New Resource:** `betterado_release_organization_pipeline_settings` (organization-wide release pipeline settings: `org_enforce_job_auth_scope`, computed `has_manage_pipeline_policies_permission`)
+* **New Data Source:** `betterado_release_organization_pipeline_settings`
+* New Resource: `betterado_release_folder_permissions` manages the permissions of a principal on a release folder.
+* New Data Source: `betterado_release_folders` lists the release folders of a project, optionally in `ascending` or `descending` order.
+* New Data Source: `betterado_release` reads one release with its status, definition, artifacts and stages.
+* New Data Source: `betterado_release_agent_artifacts` lists the agent artifact definitions of a release.
+* New Data Source: `betterado_release_approval_history` reads the approval record and history of a release approval step.
+* New data source `betterado_release_approvals` lists the release approval queue of a project with status, type, assignee, release and order filters.
+* New data source `betterado_release_artifact_types` lists the artifact types a release definition can use, with their inputs.
+* New data source `betterado_release_changes` lists the changes (commits) associated with a release.
+* New data source `betterado_release_definition_environment_templates` lists the release stage templates of a project.
+* New data source `betterado_release_definition_environments` lists the release definition stages that use a task group or carry given properties.
+* New data source `betterado_release_definition_source_branches` reads the source branches of a release definition's artifacts.
+* New data source `betterado_release_definition_tags` reads the tags in use on a project's release definitions, or those of one release definition.
+* New data source `betterado_release_deployment_resource` reads a deployment tracking record as JSON.
+* New data source `betterado_release_deployments` lists a project's release deployment history with optional filters.
+* New data source `betterado_release_environment` reads the state and deployment attempts of one stage of a release.
+* New data source `betterado_release_environment_tasks` lists the tasks that ran in a stage of a release.
+* **New Data Source:** `betterado_release_history`
+* **New Data Source:** `betterado_release_issues`
+* **New Data Source:** `betterado_release_manual_intervention`
+* **New Data Source:** `betterado_release_manual_interventions`
+* **New Data Source:** `betterado_release_tags`
+* **New Data Source:** `betterado_release_task_attachments`
+* **New Data Source:** `betterado_releases` lists the releases of a project with filters for definition, status, creator, creation time, artifact, tags and path
+* **New Data Source:** `betterado_release_work_items` reads the work items linked to a release
 
 ENHANCEMENTS:
 
@@ -743,6 +944,93 @@ ENHANCEMENTS:
 * `betterado_test_configuration` can be imported with `<project_id>/<configuration_id>`.
 * `betterado_test_configuration` rejects an empty, blank or over-256-character `name` at plan time.
 * betterado_test_variable: name must not be blank or longer than 256 characters; allowed_values must be unique ignoring case and each value at most 256 characters (rejected at plan time).
+* betterado_task_group rejects an empty or whitespace-only category, friendly_name and input name at plan time; the betterado_task_group data source id must be a UUID at plan time.
+* betterado_task_group builds its state from the create and update responses instead of a read issued straight after the write.
+* betterado_task_group validates name, project_id, task and version at plan time again (not blank, UUID, at least one task, exactly one version, non-negative numbers), and its data source validates project_id.
+* betterado_task_group and its data source expose the remaining read-only task group fields (owner, package location and type, output variables, pre/post job execution, release notes, restrictions, satisfies, server owned, show environment variables, source definitions and location, visibility, preview, parent definition id).
+* `betterado_elastic_pool` adds `os_type`, `orchestration_type`, `max_saved_node_count`, `auto_size` and `authorize_all_pipelines`, and the computed `desired_size`, `offline_since`, `sizing_attempts`, `state`, `agent_queue_id`, `options`, `size`, `target_size`, `created_on`, `created_by`, `owner`, `is_hosted`, `is_legacy`, `scope` and `properties`.
+* `betterado_elastic_pool` validates `name`, `service_endpoint_id`, `service_endpoint_scope`, `desired_idle`, `max_capacity` and `time_to_live_minutes` at plan time instead of at apply time.
+* `betterado_elastic_pool` creates the pool with `autoProvisionProjectPools` and `authorizeAllPipelines` in the create call, waits for the service to reflect a create or update before storing state, and can be imported as `<project id>/<pool id>` to record `project_id` and `agent_queue_id`.
+* data source betterado_agent_pools now returns agent_cloud_id, auto_size, options, owner, created_by, created_on, is_hosted, is_legacy, size, target_size, scope and properties for every pool.
+* data source betterado_agent_pools accepts the filters name, pool_type, action_filter, properties and ids.
+* `betterado_deployment_group` now exposes computed `machine_tags`, `project_name`, `pool_name`, `pool_is_hosted`, `pool_is_legacy`, `pool_type`, `pool_options`, `pool_scope` and `pool_size`.
+* `betterado_deployment_group` validates at plan time that `project_id` is a UUID and `name` is not blank.
+* `betterado_environment_resource_kubernetes` supports import (`<project_id>/<environment_id>/<resource_id>`).
+* `betterado_environment_resource_kubernetes` exposes computed `type`, `created_by`, `created_on`, `last_modified_by` and `last_modified_on`.
+* `betterado_variable_group_variable` gains `is_read_only`; the flag is written on create and update and read back.
+* `betterado_variable_group_variable` validates `project_id` (UUID), `variable_group_id` (numeric id) and `name` (not empty), and requires exactly one of `value` and `secret_value`, at plan time.
+* data source betterado_connection_data now also exposes properties, provider_display_name, resource_version, social_descriptor, subject_descriptor and unique_user_id on authenticated_user and authorized_user.
+* data source betterado_connection_data now also exposes location_service_data.default_access_mapping_moniker, last_change_id64, service_owner and service_definitions (the latter with connect_options = "IncludeServices").
+* data source betterado_profile now exposes core_revision, country_name, contact_with_offers, the core_attributes map (descriptor, revision, time_stamp, value per attribute) and application_container.
+* data source betterado_profile accepts details and core_attributes_filter to control which profile attributes the service returns.
+* `betterado_profile` data source gains `profile_id`, `profile_state`, `revision`, `time_stamp`, `unconfirmed_email_address`, `terms_of_service_version`, `terms_of_service_accept_date`, `avatar_base64`, `avatar_size`, `avatar_is_auto_generated` and `avatar_time_stamp`, and the request options `force_refresh`, `partition` and `with_attributes`.
+* `betterado_profile` data source `id` is validated to be `me` or a profile GUID.
+* data.betterado_client_config exposes date_created, last_updated, preferred_region, preferred_geography, properties and data of the organization collection.
+* data source `betterado_accounts`: `member_id` is validated as a UUID at plan time, and its description now says it is an identity ID, not a graph subject descriptor.
+* data source `betterado_accounts`: account fields the service omits are null instead of empty strings.
+* `betterado_collection` now accepts an optional `owner_id` to transfer ownership of the organization (the write shape is not yet confirmed against a live transfer).
+* data.betterado_security_namespace_token: token templates for the AccountAdminSecurity, BoardsExternalIntegration, DashboardsPrivileges, DistributedTask, Environment, Identity, Library, MetaTask, Plan, ReleaseManagement, UtilizationPermissions, VersionControlItems, WorkItemTrackingAdministration, WorkItemTrackingProvision and Workspaces namespaces.
+* data.betterado_security_namespace_token: exactly one of namespace_id and namespace_name is validated at plan time, and namespace_name is matched case-insensitively (a name shared by two namespaces resolves to the one with a token template).
+* `betterado_security_namespace` data source: new computed attributes `dataspace_category`, `element_length`, `extension_type`, `is_remotable`, `read_permission`, `separator_value`, `structure_value`, `system_bit_mask`, `use_token_translator`, `write_permission` and `actions[].namespace_id`.
+* `data.betterado_security_namespaces` exposes `dataspace_category`, `element_length`, `extension_type`, `is_remotable`, `read_permission`, `separator_value`, `structure_value`, `system_bit_mask`, `use_token_translator` and `write_permission` on each namespace, and `namespace_id` on each action.
+* `betterado_security_permissions` exposes the computed `inherit_permissions`, `effective_permissions` and `inherited_permissions` attributes.
+* `betterado_security_permissions` accepts a `timeouts` block for create, update and delete (default 5 minutes).
+* `betterado_security_permissions` validates `permissions` values at plan time and accepts them in any case (`Allow`, `DENY`).
+* `betterado_git_permissions` supports import (`<acl token>/<principal descriptor>`).
+* `betterado_git_permissions` exposes the computed `inherit_permissions`, `effective_permissions` and `inherited_permissions` attributes and a `timeouts` block (create, update) for the post-write sync wait.
+* `betterado_git_permissions` validates `permissions` values (allow, deny, notset in any letter case) and `branch_name` (requires `repository_id`) at plan time; `main` and `refs/heads/main` no longer force a replacement.
+* `betterado_serviceendpoint_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and accepts a `timeouts` block for create and update.
+* `betterado_serviceendpoint_permissions` accepts permission values in any letter case and rejects values other than allow, deny and notset at plan time.
+* `betterado_workitemtrackingprocess_process_permissions` exposes computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, supports `terraform import` (`<acl token>/<principal descriptor>`), and has a `timeouts` block for create and update (default 10 minutes).
+* `betterado_workitemtrackingprocess_process_permissions` validates `permissions` values (`allow`, `deny`, `notset`) case-insensitively at plan time.
+* `betterado_area_permissions` exposes computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and a `timeouts` block (create, update) bounding the wait for the service.
+* `betterado_area_permissions` accepts permission values in any letter case and keeps the configured case, so `Allow` no longer produces a permanent diff.
+* `betterado_build_definition_permissions` exposes computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and has a `timeouts` block for create and update.
+* `betterado_build_definition_permissions` accepts permission values in any letter case and rejects values other than allow, deny or notset at plan time.
+* `betterado_build_folder_permissions` exposes the computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`.
+* `betterado_build_folder_permissions` accepts a `timeouts` block (create, update) that bounds the wait for the service to report the written permissions.
+* `betterado_build_folder_permissions` validates `permissions` values (`allow`, `deny`, `notset`) in any letter case at plan time.
+* `betterado_iteration_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and accepts a `timeouts` block for create and update.
+* `betterado_iteration_permissions` `permissions` values are validated (`allow`, `deny`, `notset`) and compared case-insensitively, so `Allow` no longer produces a permanent diff.
+* `betterado_release_definition_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and accepts a `timeouts` block (create, update; default 5 minutes).
+* `betterado_release_definition_permissions` validates permission values as allow, deny or notset in any case and keeps the case as written.
+* `betterado_servicehook_permissions`: add `inherit_permissions`, `effective_permissions` and `inherited_permissions` computed attributes and a `timeouts` block (create, update)
+* `betterado_servicehook_permissions`: support `terraform import` with `<PublisherSecurity[/project id]>/<principal descriptor>`
+* `betterado_tagging_permissions` exposes the computed `inherit_permissions`, `effective_permissions` and `inherited_permissions` attributes and a `timeouts` block (create, update; default 5 minutes).
+* `betterado_tagging_permissions` validates `permissions` values as allow, deny or notset in any letter case at plan time and keeps the case as written.
+* `betterado_workitemquery_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and a `timeouts` block for create and update.
+* `betterado_library_permissions` exposes computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and a `timeouts` block (create, update) for the sync wait.
+* `betterado_library_permissions` validates permission values (`allow`, `deny`, `notset`, any letter case) at plan time and no longer diffs on mixed-case values.
+* resource/betterado_project_permissions: add computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, a `timeouts` block for the permission sync wait, and import by `<project token>/<principal>`
+* resource/betterado_project_permissions: `permissions` values are validated as `allow`, `deny` or `notset` ignoring case
+* `betterado_variable_group_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, supports `terraform import` (ID `Library/<project id>/VariableGroup/<variable group id>/<principal descriptor>`) and has a `timeouts` block (create, update; default 10 minutes).
+* `betterado_variable_group_permissions` accepts `allow`, `deny` and `notset` in any letter case and no longer shows a permanent diff for `Allow`; other values are rejected at plan time.
+* `betterado_delivery_plan` exposes `card_settings` (`show_assigned_to`, `assigned_to_display_format`, `show_child_rollup`, `show_empty_fields`, `show_id`, `show_parent`, `show_state`, `show_tags`, read-only `core_fields`), `team_backlog_mappings` and `created_by.display_name`
+* `betterado_delivery_plan` gains `description`, `criteria` (`field_name`, `index`, `logical_operator`, `operator`, `value`), `markers` (`color`, `date`, `label`) and `style_settings` (`name`, `is_enabled`, `filter`, `clauses`, `settings`)
+* `betterado_delivery_plan` exposes read-only `revision`, `created_date`, `modified_date`, `modified_by` and `created_by.id`
+* `betterado_delivery_plan` data source returns the description, criteria, markers, style settings, dates, revision and `modified_by`
+* `betterado_delivery_plan` gains `type` (Optional, forces a new resource) and `user_permissions` (Computed); the data source exposes both.
+* `betterado_taskboard_columns` rejects at plan time a column `order` that differs from the column's position in `columns` (the service numbers the columns from 0 in the order given)
+* betterado_release_definition: pull_request_trigger gains status_policy_name and code_repository_reference (system_type, repository_reference); schedule_trigger gains the computed job_id.
+* betterado_release_definition: artifact gains the computed is_retained and the writable definition_reference_names; artifact.type is validated against the artifact types the service serves (Build, Git, GitHub, TFVC, PackageManagement, GitHubRelease, AzureContainerRepository, DockerHub, Jenkins).
+* betterado_release_definition: deploy_phase gains ref_name; deployment_input gains image_id, artifacts_download_input (per-artifact selective download), and deployment_health_option, health_percent and tags for deployment group phases; parallel_execution and workflow_task gain continue_on_error; workflow_task gains the computed check_config.
+* betterado_release_definition: a definition configured with is_disabled = true is disabled right after creation (the service ignores the flag on create); a failure of that follow-up leaves the definition in state.
+* betterado_release_definition rejects at plan time a condition_type, phase_type, parallel_execution type, email_notification_type, environment trigger_type or approval execution_order the service does not accept, a queue_depth_count other than 0 or 1, an approval timeout_in_minutes outside 0..525600 and a workflow_task task_id that is not a UUID.
+* betterado_release_definition exposes the computed stages[].current_release_id, stages[].deploy_step_id, stages[].condition[].result and stages[].environment_trigger[].release_definition_id.
+* betterado_release_definition: stages[].process_parameters[].input[] gains aliases, group_name, help_markdown, label, options, properties, required, validation_expression, validation_message and visible_rule.
+* betterado_release_definition: stages[].process_parameters[].data_source_binding[] gains request_content, request_verb, result_selector, result_template and target.
+* betterado_release_definition: the approver of a stage approval exposes the computed display_name and unique_name the service reports.
+* betterado_release_definition: a stage name must not be empty, a stage rank must be at least 1, days_to_release must be 0-127 (1-127 for a stage schedule), start_hours 0-23 and start_minutes 0-59; invalid values are rejected at plan time.
+* `betterado_release_definition`: approvers gain `is_notification_on` (the approval notification flag) and a read-only `step_id`; pre and post deployment gates gain a read-only `id` and each gate a read-only `is_generated`.
+* `data.betterado_release_definition` now reads the whole definition: `artifact`, `stages` (with approvers, gates, phases and schedules), `triggers`, `variables`, `variable_groups`, `tags`, `comment`, `properties`, `revision`, `source`, `is_disabled`, `is_deleted`, `last_release_id`, `created_by`, `created_on`, `modified_by` and `modified_on`.
+* `data.betterado_release_definition` accepts `path` to look a name up within one folder, and a configured `path` that is not the folder of the definition found by id is an error.
+* data source `betterado_release_definitions` now reads every page of release definitions instead of silently truncating at the first page.
+* data source `betterado_release_definitions` lists revision, description, release_name_format, created_by, created_on, modified_by, modified_on, is_deleted, is_disabled, source, tags, last_release_id, environments, artifacts, triggers and variables for each definition.
+* data source `betterado_release_definitions` accepts top, continuation_token (with the computed next_continuation_token), query_order, expand, artifact_type, artifact_source_id, is_exact_name_match, tag_filter, property_filters, definition_id_filter, is_deleted and search_text_contains_folder_name.
+* betterado_release_folder resource and data source expose the computed created_by, created_on, last_changed_by and last_changed_date.
+* betterado_release_folder gains force_destroy (default false): destroying a folder that still holds release definitions is refused, listing them, because Azure DevOps deletes them with the folder.
+* `betterado_release_definition_history` exposes `api_version`, `changed_by_id` and `changed_by_unique_name` on each revision.
+* `betterado_release_definition_revision` now exposes the revision's name, path, description, release name format, source, created/modified metadata, tags, variable groups, stages, artifacts, variables and triggers as typed attributes next to `json_content`.
 
 BUG FIXES:
 
@@ -971,6 +1259,86 @@ BUG FIXES:
 * `betterado_test_configuration` no longer silently sends empty `values` when the values map cannot be converted; the error is reported.
 * betterado_test_variable: an unreadable allowed_values list is now an error instead of silently sending an empty list.
 * betterado_test_variable: allowed_values given in an order other than the service's sorted order no longer fails with 'inconsistent result after apply'; the configured order is kept.
+* betterado_task_group no longer shows an update on every plan when version is left out of the configuration.
+* betterado_task_group update keeps version, input and runs_on when the plan leaves them unknown instead of dropping them from the group.
+* `betterado_elastic_pool` `project_id` is create-only: changing it now replaces the pool instead of silently recording a value that was never applied.
+* `betterado_deployment_group` create and update wait for the service to reflect the write before setting state (no more inconsistent result after apply); importing a missing group is now an error instead of an empty state.
+* `betterado_environment_resource_kubernetes` validates `project_id` and `service_endpoint_id` as UUIDs and rejects empty tags at plan time; create builds state from the create response instead of an immediate read.
+* `betterado_variable_group` accepts `variable` as blocks (`variable { ... }`), as the SDKv2 resource and the docs wrote it; configuration in block syntax was rejected at plan. The `variable = [{...}]` attribute syntax is no longer accepted; state is unchanged.
+* `betterado_variable_group` rejects a configuration with no `variable` block at plan.
+* Errors of Azure DevOps routes that answer {count, value: text} now carry the service message instead of only the status code.
+* data source betterado_profile reports an unknown profile as a clear "Profile not found" error instead of an opaque null-state failure, and no longer treats a 5xx that mentions 404 as not found.
+* data source betterado_profile keeps the configured id instead of overwriting it with the resolved GUID, escapes it in the request path, and derives the organisation VSSPS host from the organisation URL (dev.azure.com and visualstudio.com) with a bounded HTTP client.
+* `betterado_profile` data source: `avatar_url` is now computed-only and deprecated (it holds base64 image data, not a URL, and a configured value was silently overwritten); use `avatar_base64`.
+* data.betterado_client_config returns an error instead of panicking when the service response lacks the organization id or name, and no longer assumes the organization URL shape.
+* data.betterado_client_config sets owner_id, tenant_id and status to null instead of an empty string when the service omits them.
+* the organization metadata client reads Collections/Me from vssps.dev.azure.com with an api-version instead of the legacy visualstudio.com host; data.betterado_accounts uses the same client for its collection fallback.
+* data source `betterado_accounts`: when the accounts list cannot be read with the credential in use, the failures are no longer discarded; the single organization built from the organization record is returned with a warning that names the source and every earlier failure, and an error lists every cause when nothing answers.
+* data source `betterado_accounts`: organizations configured with a legacy `https://<org>.visualstudio.com` URL no longer skip every fallback; the VSSPS host is derived from the organization URL.
+* data source `betterado_accounts`: requests go through the provider connection (credentials, user agent, transport) instead of hand-rolled HTTP calls.
+* data source `betterado_accounts`: a `member_id` other than the signed-in member is no longer answered with the connection's organization when the accounts list is unreadable.
+* data.betterado_security_namespace_token: the ServiceEndpoints namespace now builds the endpoints/{project_id}[/{service_endpoint_id}] token instead of always failing.
+* data.betterado_security_namespace_token: a missing required identifier (for example project_id) is now an error instead of a malformed token.
+* `betterado_security_namespace` data source: looking a namespace up by a name that more than one namespace carries now fails with the candidate ids instead of silently returning the first match.
+* `betterado_security_namespace` data source: exactly one of `id` and `name` must be set; setting both or neither is rejected at validation.
+* `betterado_security_permissions` fails with a clear error when the service has not served a write or a delete within the timeout, instead of reporting success.
+* `betterado_security_permissions` waits for the written permissions to be served on consecutive reads, fixing an intermittent non-empty plan right after apply.
+* `betterado_security_permissions` with only `notset` permissions is no longer recreated on every plan.
+* `betterado_security_permissions` no longer drops the resource from state, or skips the removal on destroy, when the principal lookup fails for a reason other than the principal not existing.
+* `betterado_git_permissions` no longer shows a permanent diff when permission values are written with capital letters such as `Allow`.
+* `betterado_git_permissions` with `replace = true` now clears permissions the configuration does not name, as the generic security resource does.
+* `betterado_git_permissions` now fails with a timeout error instead of reporting success when the service never reports the written permissions.
+* `betterado_serviceendpoint_permissions` with `replace = true` now clears permissions the configuration does not name.
+* `betterado_serviceendpoint_permissions` fails with an error naming the unsynced permissions when the service does not report the written permissions in time, instead of returning success.
+* `betterado_workitemtrackingprocess_process_permissions` no longer shows a permanent diff when values are written as `Allow` or `DENY`.
+* `betterado_workitemtrackingprocess_process_permissions` now fails with a clear timeout error instead of reporting success when the service never shows the written permissions.
+* `betterado_workitemtrackingprocess_process_permissions` with `replace = true` now clears permissions the configuration does not name, as the generic permissions resource does.
+* `betterado_workitemtrackingprocess_process_permissions` is removed from state, and destroys cleanly, when its process was deleted outside Terraform.
+* `betterado_area_permissions` with `replace = true` now clears permissions the configuration does not name, as documented.
+* `betterado_area_permissions` fails with a clear error when the service never reports the written permissions, instead of reporting success.
+* `betterado_area_permissions` is removed from state on refresh, and destroys cleanly, when its area was deleted outside Terraform.
+* `betterado_build_definition_permissions` with `replace = true` now clears permissions the configuration does not name.
+* `betterado_build_definition_permissions` no longer reports success when the service does not report the written permissions within the timeout; it fails with the permissions that did not appear.
+* `betterado_build_definition_permissions` leaves state on refresh, and destroys cleanly, when its build definition was deleted outside Terraform.
+* `betterado_build_definition_permissions` keeps the permission value case from the configuration in state, and recomputes its id when the definition moves to another folder.
+* `betterado_build_folder_permissions` no longer diffs forever when permission values are not lower case.
+* `betterado_build_folder_permissions` with `replace = true` now clears permissions the configuration does not name; `replace = false` keeps them.
+* `betterado_build_folder_permissions` no longer succeeds silently when the service never reports the written permissions; it fails after the timeout naming them.
+* `betterado_build_folder_permissions` is removed from state, instead of failing Read and Delete, when its build folder was deleted outside Terraform.
+* `betterado_iteration_permissions` with `replace = true` now clears permissions the configuration does not name instead of preserving them.
+* `betterado_iteration_permissions` no longer reports success when the service never reflects the written permissions; it fails after the timeout with the permissions that did not converge.
+* `betterado_iteration_permissions` is removed from state on refresh (and deleted cleanly) when its iteration was deleted outside Terraform.
+* `betterado_release_definition_permissions` with `replace = true` (the default) now clears permissions the configuration does not list, as `betterado_security_acl` does.
+* `betterado_release_definition_permissions` fails with a clear error when the service does not reflect a write within the timeout instead of waiting up to an hour and reporting success.
+* `betterado_release_definition_permissions` no longer shows a permanent diff when a value is written as Allow, Deny or NotSet.
+* `betterado_servicehook_permissions`: permission values are validated as allow, deny or notset in any letter case and no longer diff forever when configured in mixed case
+* `betterado_servicehook_permissions`: Create and Update fail with a clear error when the service does not report the written permissions within the timeout instead of succeeding silently
+* `betterado_servicehook_permissions`: `replace = true` now clears permissions the principal holds that `permissions` does not name
+* `betterado_tagging_permissions` no longer shows a permanent diff when permission values are written as Allow, Deny or NotSet.
+* `betterado_tagging_permissions` with `replace = true` (the default) now clears permissions the configuration does not name.
+* `betterado_tagging_permissions` fails with a clear error when the service does not reflect a write within the timeout instead of waiting up to an hour and reporting success.
+* `betterado_workitemquery_permissions` accepts `allow`, `deny` and `notset` in any letter case (other values are rejected at plan time) and no longer shows a permanent diff for mixed-case values.
+* `betterado_workitemquery_permissions` fails with a clear error instead of reporting success when the service never shows the written permissions.
+* `betterado_workitemquery_permissions` with `replace = true` now clears permissions the configuration does not name.
+* `betterado_workitemquery_permissions` is removed from state, and destroyed without error, when its query folder was deleted outside Terraform.
+* `betterado_library_permissions` with `replace = true` (the default) now clears permissions the configuration does not name; before, they were preserved.
+* `betterado_library_permissions` now fails with a clear error when the service does not report the written permissions in time, instead of silently succeeding after a 60 minute wait.
+* resource/betterado_project_permissions: values with capital letters (`Allow`, `NotSet`) no longer produce a perpetual diff
+* resource/betterado_project_permissions: `replace = true` now clears the permission bits of the principal that `permissions` does not name, as the other permissions resources describe
+* resource/betterado_project_permissions: a permission write that does not read back within the timeout now fails with an error instead of reporting success
+* `betterado_variable_group_permissions` fails with an error naming the unsynced permissions when the service does not report the written permissions in time, instead of reporting success.
+* `betterado_variable_group_permissions` with `replace = true` now clears permissions the configuration does not name, as `replace = true` does in `betterado_security_permissions`.
+* The shared permissions helper no longer panics when the service returns an ACL without an ACE dictionary or an ACE without allow or deny bits; such entries read as no permissions.
+* the vendored work SDK now carries `FieldSetting` members (field identifier, display format) and `Rule.Settings` style properties
+* betterado_release_definition: the cd_artifact_trigger tag_filter, use_build_definition_branch and create_release_on_build_tagging are applied to every branch filter, not only the first one.
+* betterado_release_definition: definition tags are written and read through the release definition tag route; the service ignores tags sent with the definition, so they were never stored and out-of-band changes were never detected.
+* betterado_release_definition: a definition deleted outside Terraform is removed from state on refresh instead of failing the run.
+* betterado_release_definition: stages[].environment_options.publish_deployment_status_to_devops_project_settings is deprecated and rejects true: the service has no such option, so true never took effect.
+* betterado_release_definition parallel_execution type documents none instead of noPar; the service turns noPar into none, so noPar could never read back.
+* `data.betterado_release_definition`: a lookup by name asks the service for an exact match and reads every page of the answer instead of only the first, so a name that is a prefix of other names or that exists in several folders is resolved correctly.
+* data source `betterado_release_definitions` no longer drops release definitions beyond the first page the service returns.
+* betterado_release_folder reads the folder at its exact path (a parent path no longer returns a child folder first); only a missing folder removes it from state, other read errors are reported; a folder already deleted no longer fails destroy.
+* the betterado_release_folder data source returns the folder at the exact requested path.
 
 ## 2.0.1 (2026-07-11)
 

@@ -3,13 +3,17 @@ package taskagent
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -26,6 +30,9 @@ var (
 // forEachLockFramework serialises concurrent Create/Update/Delete operations
 // on the same variable group to avoid race conditions on the group-level PUT.
 var forEachLockFramework = new(sync.Mutex)
+
+// variableGroupVariableIDPattern matches the numeric id of a variable group.
+var variableGroupVariableIDPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // VariableGroupVariableResource is the terraform-plugin-framework implementation
 // of betterado_variable_group_variable.
@@ -46,6 +53,7 @@ type variableGroupVariableModel struct {
 	Name            types.String `tfsdk:"name"`
 	Value           types.String `tfsdk:"value"`
 	SecretValue     types.String `tfsdk:"secret_value"`
+	IsReadOnly      types.Bool   `tfsdk:"is_read_only"`
 }
 
 func (r *VariableGroupVariableResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -66,6 +74,7 @@ func (r *VariableGroupVariableResource) Schema(_ context.Context, _ resource.Sch
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
+				Validators:  []validator.String{variableGroupUUIDValidator()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -73,6 +82,9 @@ func (r *VariableGroupVariableResource) Schema(_ context.Context, _ resource.Sch
 			"variable_group_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the variable group.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(variableGroupVariableIDPattern, "must be the numeric id of a variable group"),
+				},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -80,21 +92,29 @@ func (r *VariableGroupVariableResource) Schema(_ context.Context, _ resource.Sch
 			"name": schema.StringAttribute{
 				Required:    true,
 				Description: "The name of the variable.",
+				Validators:  []validator.String{stringvalidator.LengthAtLeast(1)},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
 			},
 			"value": schema.StringAttribute{
 				Optional:    true,
-				Description: "The value of the variable. Conflicts with `secret_value`.",
+				Description: "The value of the variable. Exactly one of `value` and `secret_value` must be set.",
+				Validators:  []validator.String{stringvalidator.ExactlyOneOf(path.MatchRoot("secret_value"))},
 			},
 			"secret_value": schema.StringAttribute{
 				Optional:    true,
 				Sensitive:   true,
-				Description: "The secret value of the variable. Conflicts with `value`.",
+				Description: "The secret value of the variable. Exactly one of `value` and `secret_value` must be set.",
 				PlanModifiers: []planmodifier.String{
 					useStateForUnknown(),
 				},
+			},
+			"is_read_only": schema.BoolAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     defaultBool(false),
+				Description: "If `true`, the variable cannot be changed at pipeline runtime. Defaults to `false`.",
 			},
 		},
 	}
@@ -159,21 +179,7 @@ func (r *VariableGroupVariableResource) Create(ctx context.Context, req resource
 		return
 	}
 
-	var (
-		value    string
-		isSecret bool
-	)
-	if !plan.Value.IsNull() && !plan.Value.IsUnknown() {
-		value = plan.Value.ValueString()
-	} else if !plan.SecretValue.IsNull() && !plan.SecretValue.IsUnknown() {
-		value = plan.SecretValue.ValueString()
-		isSecret = true
-	}
-
-	vars[name] = map[string]any{
-		"value":    value,
-		"isSecret": isSecret,
-	}
+	vars[name] = variableGroupVariableEntry(plan)
 
 	params := taskagent.VariableGroupParameters{
 		Description:                    vg.Description,
@@ -232,8 +238,9 @@ func (r *VariableGroupVariableResource) Read(ctx context.Context, req resource.R
 	}
 
 	var (
-		value    string
-		isSecret bool
+		value      string
+		isSecret   bool
+		isReadOnly bool
 	)
 	if varMap, ok := varVal.(map[string]any); ok {
 		if v, ok := varMap["value"].(string); ok {
@@ -242,11 +249,15 @@ func (r *VariableGroupVariableResource) Read(ctx context.Context, req resource.R
 		if v, ok := varMap["isSecret"].(bool); ok {
 			isSecret = v
 		}
+		if v, ok := varMap["isReadOnly"].(bool); ok {
+			isReadOnly = v
+		}
 	}
 
 	state.ProjectID = types.StringValue(projectID)
 	state.VariableGroupID = types.StringValue(strconv.Itoa(variableGroupID))
 	state.Name = types.StringValue(varName)
+	state.IsReadOnly = types.BoolValue(isReadOnly)
 
 	if isSecret {
 		// ADO doesn't return secret values; keep what's in state.
@@ -300,21 +311,7 @@ func (r *VariableGroupVariableResource) Update(ctx context.Context, req resource
 	vars := *vg.Variables
 	name := plan.Name.ValueString()
 
-	var (
-		value    string
-		isSecret bool
-	)
-	if !plan.Value.IsNull() && !plan.Value.IsUnknown() {
-		value = plan.Value.ValueString()
-	} else if !plan.SecretValue.IsNull() && !plan.SecretValue.IsUnknown() {
-		value = plan.SecretValue.ValueString()
-		isSecret = true
-	}
-
-	vars[name] = map[string]any{
-		"value":    value,
-		"isSecret": isSecret,
-	}
+	vars[name] = variableGroupVariableEntry(plan)
 
 	params := taskagent.VariableGroupParameters{
 		Description:                    vg.Description,
@@ -408,8 +405,30 @@ func (r *VariableGroupVariableResource) ImportState(ctx context.Context, req res
 		Name:            types.StringValue(segs[2]),
 		Value:           types.StringNull(),
 		SecretValue:     types.StringNull(),
+		IsReadOnly:      types.BoolNull(),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// variableGroupVariableEntry builds the variable-map entry the service stores for the
+// planned variable: the plain or secret value, whether it is secret and whether it is
+// read only. The whole entry is replaced on every write, so none of them may be omitted.
+func variableGroupVariableEntry(plan variableGroupVariableModel) map[string]any {
+	var (
+		value    string
+		isSecret bool
+	)
+	if !plan.Value.IsNull() && !plan.Value.IsUnknown() {
+		value = plan.Value.ValueString()
+	} else if !plan.SecretValue.IsNull() && !plan.SecretValue.IsUnknown() {
+		value = plan.SecretValue.ValueString()
+		isSecret = true
+	}
+	return map[string]any{
+		"value":      value,
+		"isSecret":   isSecret,
+		"isReadOnly": plan.IsReadOnly.ValueBool(),
+	}
 }
 
 // ResourceVariableGroupVariableParseId parses the resource ID string

@@ -10,6 +10,12 @@ resource "betterado_task_group" "example" {
   instance_name_format = "Deploy $(environment)"
   icon_url             = "https://cdn.vsassets.io/v/someicon.png"
 
+  # Recorded with the revision the service stores on update (on create, a second revision).
+  comment = "Initial version"
+
+  # Sent as the audit comment when the task group is deleted.
+  delete_comment = "Replaced by deploy-webapp-v2"
+
   version = [{
     major = 1
     minor = 0
@@ -27,6 +33,11 @@ resource "betterado_task_group" "example" {
     visible_rule  = "targetType = filePath"
     properties    = { "EndpointId" = "" }
     aliases       = ["targetEnvAlias"]
+
+    validation = {
+      expression = "isNotEmpty(value)"
+      message    = "An environment is required."
+    }
   }]
 
   # Task steps executed when the group runs.

@@ -4,11 +4,19 @@ package security
 // implementation of betterado_security_permissions.
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
+
+// errSecurityIdentityNotFound marks the one resolution failure that means the
+// principal no longer exists: the service answered, and has no such identity.
+// Every other failure (network, 401/403, 5xx, an inactive identity) is a real
+// error the caller must surface.
+var errSecurityIdentityNotFound = errors.New("identity not found")
 
 // resolveIdentityDescriptor resolves an AAD / VSIDS subject descriptor to a
 // legacy identity descriptor string required by the Security REST API.
@@ -17,11 +25,14 @@ func resolveIdentityDescriptor(clients *client.AggregatedClient, subjectDescript
 		SubjectDescriptors: &subjectDescriptor,
 	})
 	if err != nil {
-		return "", fmt.Errorf("reading identity for subject descriptor: %v", err)
+		if utils.ResponseWasNotFound(err) {
+			return "", fmt.Errorf("%w: reading identity for subject descriptor '%s': %v", errSecurityIdentityNotFound, subjectDescriptor, err)
+		}
+		return "", fmt.Errorf("reading identity for subject descriptor '%s': %w", subjectDescriptor, err)
 	}
 
 	if identities == nil || len(*identities) == 0 {
-		return "", fmt.Errorf("no identity found for subject descriptor '%s'", subjectDescriptor)
+		return "", fmt.Errorf("%w: no identity found for subject descriptor '%s'", errSecurityIdentityNotFound, subjectDescriptor)
 	}
 
 	id := (*identities)[0]

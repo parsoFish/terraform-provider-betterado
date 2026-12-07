@@ -1,3 +1,5 @@
+//go:build (all || resource_build_folder_permissions) && !exclude_resource_build_folder_permissions
+
 package acceptancetests
 
 import (
@@ -37,15 +39,15 @@ func TestAccBuildFolderPermissions_SetPermissions(t *testing.T) {
 		resource.TestCheckResourceAttrSet(tfNodeRoot, "principal"),
 		resource.TestCheckResourceAttrSet(tfNodeRoot, "path"),
 		resource.TestCheckResourceAttr(tfNodeRoot, "permissions.%", "14"),
-		resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewBuilds", "allow"),
-		resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteBuilds", "deny"),
-		resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteBuildDefinition", "deny"),
-		resource.TestCheckResourceAttr(tfNodeRoot, "permissions.AdministerBuildPermissions", "notset"),
+		resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewBuilds", "Allow"),
+		resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteBuilds", "Deny"),
+		resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteBuildDefinition", "Deny"),
+		resource.TestCheckResourceAttr(tfNodeRoot, "permissions.AdministerBuildPermissions", "NotSet"),
 	)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -55,6 +57,12 @@ func TestAccBuildFolderPermissions_SetPermissions(t *testing.T) {
 			{
 				Config: configRootFolder,
 				Check:  testFunc,
+			},
+			{
+				// Idempotency: the same configuration plans empty.
+				Config:             configRootFolder,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})
@@ -78,7 +86,7 @@ func TestAccBuildFolderPermissions_UpdatePermissions(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -89,10 +97,10 @@ func TestAccBuildFolderPermissions_UpdatePermissions(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "principal"),
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "path"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.%", "4"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewBuilds", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditBuildQuality", "notset"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.RetainIndefinitely", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteBuilds", "deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewBuilds", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditBuildQuality", "NotSet"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.RetainIndefinitely", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteBuilds", "Deny"),
 				),
 			},
 			{
@@ -103,11 +111,17 @@ func TestAccBuildFolderPermissions_UpdatePermissions(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "principal"),
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "path"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.%", "4"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewBuilds", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditBuildQuality", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.RetainIndefinitely", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteBuilds", "deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewBuilds", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditBuildQuality", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.RetainIndefinitely", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteBuilds", "Deny"),
 				),
+			},
+			{
+				// Idempotency: the same configuration plans empty.
+				Config:             config2,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

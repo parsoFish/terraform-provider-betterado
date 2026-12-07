@@ -197,6 +197,8 @@ func (r *GroupEntitlementResource) Schema(_ context.Context, _ resource.SchemaRe
 			"license_status_message": computedString("The status message of the licence.", false),
 			"status":                 computedString("The status of the group licensing rule: applyPending, applied, incompatible or unableToApply.", false),
 			"last_executed":          computedString("The time the group licensing rule last ran, in RFC 3339 format.", false),
+			"last_updated":           computedString("The time the group licensing rule was last updated, in RFC 3339 format. Null when the service reports no licensing rule for the group.", false),
+			"github_license_type":    computedString("The GitHub licence type of the group's licence rule: `none` or `enterprise`. Null when the service reports none.", false),
 		},
 	}
 }
@@ -306,4 +308,6 @@ type groupEntitlementModel struct {
 	LicenseStatusMessage  types.String `tfsdk:"license_status_message"`
 	Status                types.String `tfsdk:"status"`
 	LastExecuted          types.String `tfsdk:"last_executed"`
+	LastUpdated           types.String `tfsdk:"last_updated"`
+	GitHubLicenseType     types.String `tfsdk:"github_license_type"`
 }

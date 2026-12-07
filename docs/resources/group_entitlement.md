@@ -64,9 +64,11 @@ resource "betterado_group_entitlement" "aad" {
 - `assignment_source` (String) Whether the licence is assigned directly or by a group rule: none, unknown or groupRule.
 - `descriptor` (String) The descriptor of the group.
 - `domain` (String) The identity domain the group belongs to.
+- `github_license_type` (String) The GitHub licence type of the group's licence rule: `none` or `enterprise`. Null when the service reports none.
 - `id` (String) The ID of this resource.
 - `is_deleted` (Boolean) Whether the group has been deleted.
 - `last_executed` (String) The time the group licensing rule last ran, in RFC 3339 format.
+- `last_updated` (String) The time the group licensing rule was last updated, in RFC 3339 format. Null when the service reports no licensing rule for the group.
 - `license_display_name` (String) The display name of the licence, for example 'Basic'.
 - `license_status` (String) The status of the licence: active, pending, disabled or deleted.
 - `license_status_message` (String) The status message of the licence.

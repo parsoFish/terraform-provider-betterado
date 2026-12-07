@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 func TestAccReleaseFolder_basic(t *testing.T) {
@@ -31,6 +30,8 @@ func TestAccReleaseFolder_basic(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "description", "Acceptance test folder"),
 					resource.TestCheckResourceAttrSet(tfNode, "id"),
+					resource.TestCheckResourceAttrSet(tfNode, "created_by"),
+					resource.TestMatchResourceAttr(tfNode, "created_on", releaseFolderTimestampPattern),
 					// Capture a real API GET of the live resource as forge demo
 					// evidence (before destroy) — proves the demo shows the actual
 					// release folder, not a test-name table.
@@ -65,22 +66,26 @@ resource "betterado_release_folder" "test" {
 }
 
 func checkReleaseFolderDestroyed(s *terraform.State) error {
-	clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
 	for _, res := range s.RootModule().Resources {
 		if res.Type != "betterado_release_folder" {
 			continue
 		}
 		path := res.Primary.ID
 		projectID := res.Primary.Attributes["project_id"]
-		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx,
-			releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
+		// The project is released to the standing pool, not deleted: look the
+		// folder up by exact path and wait for the service to stop answering it.
+		err := testutils.EventuallyGone(func() error {
+			exists, err := releaseFolderAccExists(projectID, path)
+			if err != nil {
+				return fmt.Errorf("looking up release folder %q: %w", path, err)
+			}
+			if exists {
+				return fmt.Errorf("release folder %q still exists after destroy", path)
+			}
+			return nil
+		})
 		if err != nil {
-			// A 404-equivalent (empty folders) is expected; some SDK versions
-			// may return an error — treat as destroyed.
-			continue
-		}
-		if folders != nil && len(*folders) > 0 {
-			return fmt.Errorf("release folder %q still exists after destroy", path)
+			return err
 		}
 	}
 	return nil
@@ -98,7 +103,10 @@ func captureReleaseFolderEvidence(tfNode string) resource.TestCheckFunc {
 		}
 		path := res.Primary.ID
 		projectID := res.Primary.Attributes["project_id"]
-		clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return nil // best-effort; do not fail the test on evidence capture
+		}
 		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx,
 			releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
 		if err != nil || folders == nil || len(*folders) == 0 {
@@ -110,7 +118,7 @@ func captureReleaseFolderEvidence(tfNode string) resource.TestCheckFunc {
 		encodedPath := url.PathEscape(path)
 		apiURL := fmt.Sprintf("%s/%s/_apis/release/folders%s?api-version=7.1",
 			vsrmHost, projectID, encodedPath)
-		_ = testutils.CaptureLiveEvidence("acceptance-resource", apiURL, (*folders)[0])
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-release_folder-project", apiURL, (*folders)[0])
 		return nil
 	}
 }

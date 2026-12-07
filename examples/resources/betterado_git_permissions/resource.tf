@@ -26,9 +26,9 @@ resource "betterado_git_permissions" "example" {
   replace       = false
 
   permissions = {
-    GenericRead   = "allow"
+    GenericRead       = "allow"
     GenericContribute = "deny"
-    ForcePush     = "deny"
-    CreateBranch  = "deny"
+    ForcePush         = "deny"
+    CreateBranch      = "deny"
   }
 }

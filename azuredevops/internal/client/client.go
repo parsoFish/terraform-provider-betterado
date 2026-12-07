@@ -26,7 +26,9 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/oauthwhitelist"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
+	adoorganizationpolicy "github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinepermissions"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinesapproval"
@@ -37,16 +39,22 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/settings"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testresults"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tfvc"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tokenadmin"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentcapabilities"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/agentpackages"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/auditstreams"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildrunextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildstagetimeline"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
@@ -55,6 +63,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardgroup"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/entitlementreads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/environmentvm"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtreads"
@@ -68,18 +77,39 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphmembers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/groupentitlementmembers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/licensingreads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthappregistration"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthauthorizations"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthhostauthorization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationaccount"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationpolicy"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgsettingsreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/permissionsreport"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmaintenance"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseenvtemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseinstancereads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseorgsettings"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasereads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseruntimereads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasesettings"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasetracking"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseworkitems"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securefiles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentlibrary"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentusage"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tenantpolicyvalues"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testextensionfields"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testflakysettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testlookups"
@@ -108,8 +138,11 @@ type AggregatedClient struct {
 	// that must call VSSPS endpoints (accounts, profile) can build their own
 	// HTTP requests without going through the SDK's location-service discovery,
 	// which may return 401 when the PAT is scoped to a single org.
-	BasicAuth                     string
-	AccountsClient                accounts.Client
+	BasicAuth      string
+	AccountsClient accounts.Client
+	// VSSPSHostClient builds accounts and profile clients for the VSSPS host of
+	// the organisation (the global app.vssps host is AccountsClient/ProfileClient).
+	VSSPSHostClient               VSSPSHostClientFactory
 	CoreClient                    core.Client
 	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
@@ -122,10 +155,13 @@ type AggregatedClient struct {
 	CixClient                     cix.Client
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
+	OAuthAppRegistrationClient    oauthappregistration.Client
 	OAuthConfigurationListClient  oauthconfigurationlist.Client
 	GraphAvatarClient             graphavatar.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
+	OAuthWhitelistClient          oauthwhitelist.Client
+	OrganizationPolicyClient      adoorganizationpolicy.Client
 	ProjectPropertiesClient       projectproperties.Client
 	PipelinesChecksClient         pipelineschecks.Client
 	PipelinePermissionsClient     pipelinepermissions.Client
@@ -140,6 +176,13 @@ type AggregatedClient struct {
 	ExtensionMgmtDataClient       extensionmgmtdata.Client
 	ExtensionMgmtReadsClient      extensionmgmtreads.Client
 	ReleaseClient                 release.Client
+	ReleaseEnvTemplateClient      releaseenvtemplate.Client // stage templates on the release (vsrm) host
+	ReleaseSettingsClient         releasesettings.Client
+	ReleaseInstanceReadsClient    releaseinstancereads.Client // agent artifacts and approval history of a release (vsrm host)
+	ReleaseReadsClient            releasereads.Client         // read-only release routes the SDK lacks (vsrm host)
+	ReleaseTrackingClient         releasetracking.Client      // release definition tags, source branches, deployment resources and environment tasks on the release (vsrm) host
+	ReleaseRuntimeReadsClient     releaseruntimereads.Client
+	ReleaseWorkItemsClient        releaseworkitems.Client // work items linked to a release (vsrm host)
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
@@ -160,30 +203,50 @@ type AggregatedClient struct {
 	FeatureManagementClient       featuremanagement.Client
 	// FeatureManagementHostClient builds a feature management client for another
 	// service host of the organisation (vsrm, feeds, vsaex, ...).
-	FeatureManagementHostClient   FeatureManagementHostClientFactory
+	FeatureManagementHostClient FeatureManagementHostClientFactory
+	// LocationHostClient builds a location service client for a service host of
+	// the organisation (dev, vssps, vsrm, ...); it serves the resource area lists.
+	LocationHostClient LocationHostClientFactory
+	// AuditActionsClient lists the auditable actions on the auditservice host of the organisation.
+	AuditActionsClient            AuditActionsLister
 	FeedClient                    feed.Client
 	FeedPackageStateClient        feedpackagestate.Client
 	FeedPyPiClient                feedpypi.Client
 	SecurityClient                security.Client
+	SettingsClient                settings.Client
 	IdentityClient                identity.Client
 	WikiClient                    wiki.Client
+	WorkClient                    work.Client
 	WorkItemTrackingClient        workitemtracking.Client
 	WorkItemTrackingProcessClient workitemtrackingprocess.Client
 	WitProcessTemplateClient      workitemtrackingprocesstemplate.Client
 	ServiceHooksClient            servicehooks.Client
 	ServiceHooksReleaseClient     servicehooks.Client // service hooks on the release (vsrm) host
 	Ctx                           context.Context
+	SecureFilesClient             securefiles.Client
+	ReleaseOrgSettingsClient      releaseorgsettings.Client // org release pipeline settings, on the release (vsrm) host
 	SecurityRolesClient           securityroles.Client
+	OrganizationAccountClient     organizationaccount.Client // Organizations/Me
+	TaskAgentLibraryClient        taskagentlibrary.Client
 	FeedPackagesClient            feedpackages.Client
 	UniversalPackagesClient       universalpackages.Client
 	GitExtrasClient               gitextras.Client
 	GitTemplatesClient            gittemplates.Client
+	PoolMaintenanceClient         poolmaintenance.Client
 	PoolMetadataClient            poolmetadata.Client
+	AgentCapabilitiesClient       agentcapabilities.Client
+	AgentPackagesClient           agentpackages.Client
+	EnvironmentVMClient           environmentvm.Client
+	TaskAgentOrgExtrasClient      taskagentorgextras.Client
+	TaskAgentUsageClient          taskagentusage.Client
 	ProjectHistoryClient          projecthistory.Client
+	PermissionsReportClient       permissionsreport.Client
 	TaggingClient                 tagging.Client
 	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
 	OAuthConfigurationClient      oauthconfiguration.Client
+	OrgPolicyValuesClient         organizationpolicy.Client
+	TenantPolicyValuesClient      tenantpolicyvalues.Client
 	CargoClient                   cargo.Client
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
@@ -194,12 +257,24 @@ type AggregatedClient struct {
 	FileContainersClient filecontainers.Client
 	// TokenRevocationRulesClient talks to the vssps host of the organisation.
 	TokenRevocationRulesClient tokenrevocationrules.Client
-	LocationClient             location.Client
-	TfvcClient                 tfvc.Client
-	ReportingChartClient       reportingchart.Client
-	TestResultsClient          testresults.Client
-	TestRecycleBinClient       testrecyclebin.Client
-	TestExtensionFieldsClient  testextensionfields.Client
+	// TokenAdminClient lists the personal access tokens of a user on the vssps host.
+	TokenAdminClient          tokenadmin.Client
+	LocationClient            location.Client
+	TfvcClient                tfvc.Client
+	ReportingChartClient      reportingchart.Client
+	TestResultsClient         testresults.Client
+	TestRecycleBinClient      testrecyclebin.Client
+	TestExtensionFieldsClient testextensionfields.Client
+	// AuditStreamsClient talks to the auditservice host of the organisation.
+	AuditStreamsClient auditstreams.Client
+	// OAuthAuthorizationsClient talks to the vssps host of the organisation.
+	OAuthAuthorizationsClient oauthauthorizations.Client
+	// OAuthHostAuthorizationClient talks to the vssps host of the organisation.
+	OAuthHostAuthorizationClient oauthhostauthorization.Client
+	// OrgSettingsReadsClient reads the audit streams, the OAuth application
+	// registrations, the Entra app info and the policy information of the
+	// organisation.
+	OrgSettingsReadsClient orgsettingsreads.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -266,6 +341,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	operationsClient := operations.NewClient(ctx, connection)
 
 	organizationClient := organization.NewClient(ctx, connection)
+	oauthWhitelistClient := oauthwhitelist.NewClient(connection)
+	organizationPolicyClient := adoorganizationpolicy.NewClient(connection)
 
 	projectPropertiesClient := projectproperties.NewClient(ctx, connection)
 
@@ -405,13 +482,50 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	// same reason as accounts above (deferred location-service discovery).
 	profileClient := &profile.ClientImpl{Client: *vssspsSdkClient}
 
+	releaseReadsClient, err := releasereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releasereads.NewClient failed.")
+		return nil, err
+	}
+
 	releaseClient, err := release.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): release.NewClient failed.")
 		return nil, err
 	}
 
+	releaseEnvTemplateClient, err := releaseenvtemplate.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseenvtemplate.NewClient failed.")
+		return nil, err
+	}
+
+	releaseSettingsClient, err := releasesettings.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releasesettings.NewClient failed.")
+		return nil, err
+	}
+
+	releaseInstanceReadsClient, err := releaseinstancereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseinstancereads.NewClient failed.")
+		return nil, err
+	}
+
+	releaseTrackingClient, err := releasetracking.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releasetracking.NewClient failed.")
+		return nil, err
+	}
+
+	releaseRuntimeReadsClient, err := releaseruntimereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseruntimereads.NewClient failed.")
+		return nil, err
+	}
+
 	securityClient := security.NewClient(ctx, connection)
+	settingsClient := settings.NewClient(ctx, connection)
 	identityClient, err := identity.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): identity.NewClient failed.")
@@ -430,6 +544,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	feedClient, err := feed.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): feed.NewClient failed.")
+		return nil, err
+	}
+
+	workClient, err := work.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): work.NewClient failed.")
 		return nil, err
 	}
 
@@ -485,9 +605,17 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		log.Printf("getAzdoClient(): newServiceHooksReleaseClient failed.")
 		return nil, err
 	}
+	releaseOrgSettingsClient, err := releaseorgsettings.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseorgsettings.NewClient failed.")
+		return nil, err
+	}
 	feedPackageStateClient := feedpackagestate.NewClient(connection)
 
+	secureFilesClient := securefiles.NewClient(ctx, connection)
 	securityRolesClient := securityroles.NewClient(ctx, connection)
+	organizationAccountClient := organizationaccount.NewClient(ctx, connection)
+	taskAgentLibraryClient := taskagentlibrary.NewClient(ctx, connection)
 	cargoClient := cargo.NewClient(connection)
 	packageUpstreamingClient := packageupstreaming.NewClient(connection, cargoClient)
 
@@ -498,6 +626,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	gitExtrasClient := gitextras.NewClient(ctx, connection)
 
 	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
+	poolMaintenanceClient := poolmaintenance.NewClient(ctx, connection)
 	testFlakySettingsClient := testflakysettings.NewClient(ctx, connection)
 	testSettingsClient := testsettings.NewClient(ctx, connection)
 
@@ -507,10 +636,20 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	testSettingsListClient := testsettingslist.NewClient(ctx, connection)
 
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
+	taskAgentOrgExtrasClient := taskagentorgextras.NewClient(ctx, connection)
+	taskAgentUsageClient := taskagentusage.NewClient(ctx, connection)
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
+	tenantPolicyValuesClient := tenantpolicyvalues.NewClient(connection)
+	agentCapabilitiesClient := agentcapabilities.NewClient(ctx, connection)
+	agentPackagesClient := agentpackages.NewClient(ctx, connection)
+	environmentVMClient := environmentvm.NewClient(ctx, connection)
+	oauthAppRegistrationClient := oauthappregistration.NewClient(connection)
+	orgPolicyValuesClient := organizationpolicy.NewClient(connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
+	releaseWorkItemsClient := releaseworkitems.NewClient(connection)
+	permissionsReportClient := permissionsreport.NewClient(ctx, connection)
 	taggingClient := tagging.NewClient(ctx, connection)
 	packagePromotionClient := packagepromotion.NewClient(connection)
 
@@ -532,7 +671,11 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	buildRunExtrasClient := buildrunextras.NewClient(ctx, connection)
 	advancedSecurityClient := newAdvancedSecurityClient(authProvider, organizationURL)
 	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
+	tokenAdminClient := newTokenAdminClient(authProvider, organizationURL)
+	auditStreamsClient := newAuditStreamsClient(authProvider, organizationURL)
+	oauthHostAuthorizationClient := newOAuthHostAuthorizationClient(authProvider, organizationURL, connection)
 	fileContainersClient := filecontainers.NewClient(ctx, connection)
+	oauthAuthorizationsClient := newOAuthAuthorizationsClient(authProvider, organizationURL)
 
 	testResultsClient, err := testresults.NewClient(ctx, connection)
 	if err != nil {
@@ -541,11 +684,13 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	}
 	testRecycleBinClient := testrecyclebin.NewClient(ctx, connection)
 	testExtensionFieldsClient := testextensionfields.NewClient(ctx, connection)
+	orgSettingsReadsClient := newOrgSettingsReadsClient(authProvider, organizationURL)
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
 		AccountsClient:                accountsClient,
+		VSSPSHostClient:               newVSSPSHostClientFactory(authProvider),
 		CoreClient:                    coreClient,
 		BuildClient:                   buildClient,
 		BuildStageTimelineClient:      buildStageTimelineClient,
@@ -561,10 +706,14 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ExtensionMgmtReadsClient:      extensionMgmtReadsClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
+		OAuthAppRegistrationClient:    oauthAppRegistrationClient,
 		OAuthConfigurationListClient:  oauthConfigurationListClient,
 		GraphAvatarClient:             graphAvatarClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
+		OAuthWhitelistClient:          oauthWhitelistClient,
+		OrganizationPolicyClient:      organizationPolicyClient,
+		OrganizationAccountClient:     organizationAccountClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
 		CixClient:                     cix.NewClient(ctx, connection),
@@ -575,6 +724,13 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		PolicyClient:                  policyClient,
 		ProfileClient:                 profileClient,
 		ReleaseClient:                 releaseClient,
+		ReleaseEnvTemplateClient:      releaseEnvTemplateClient,
+		ReleaseSettingsClient:         releaseSettingsClient,
+		ReleaseInstanceReadsClient:    releaseInstanceReadsClient,
+		ReleaseReadsClient:            releaseReadsClient,
+		ReleaseTrackingClient:         releaseTrackingClient,
+		ReleaseRuntimeReadsClient:     releaseRuntimeReadsClient,
+		ReleaseWorkItemsClient:        releaseWorkItemsClient,
 		ServiceEndpointClient:         serviceEndpointClient,
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
@@ -592,28 +748,45 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		LicensingRuleClient:           licensingRuleClient,
 		NotificationClient:            notificationClient,
 		FeatureAvailabilityClient:     featureavailabilityClient,
+		LocationClient:                locationClient,
 		FeatureManagementClient:       featuremanagementClient,
 		FeatureManagementHostClient:   newFeatureManagementHostClientFactory(authProvider, organizationURL),
+		LocationHostClient:            newLocationHostClientFactory(authProvider, organizationURL),
+		AuditActionsClient:            newAuditActionsClient(authProvider, organizationURL),
 		FeedClient:                    feedClient,
 		FeedPyPiClient:                feedpypi.NewClient(connection),
 		SecurityClient:                securityClient,
+		SettingsClient:                settingsClient,
 		IdentityClient:                identityClient,
 		WikiClient:                    wikiClient,
+		WorkClient:                    workClient,
 		WorkItemTrackingClient:        workitemtrackingClient,
 		WorkItemTrackingProcessClient: workitemtrackingprocessClient,
 		WitProcessTemplateClient:      witProcessTemplateClient,
 		ServiceHooksClient:            serviceHooksClient,
 		ServiceHooksReleaseClient:     serviceHooksReleaseClient,
 		FeedPackageStateClient:        feedPackageStateClient,
+		SecureFilesClient:             secureFilesClient,
+		ReleaseOrgSettingsClient:      releaseOrgSettingsClient,
 		SecurityRolesClient:           securityRolesClient,
+		TaskAgentLibraryClient:        taskAgentLibraryClient,
 		FeedPackagesClient:            feedPackagesClient,
 		UniversalPackagesClient:       universalPackagesClient,
 		GitExtrasClient:               gitExtrasClient,
 		GitTemplatesClient:            gitTemplatesClient,
+		PoolMaintenanceClient:         poolMaintenanceClient,
 		PoolMetadataClient:            poolMetadataClient,
+		TaskAgentOrgExtrasClient:      taskAgentOrgExtrasClient,
+		TaskAgentUsageClient:          taskAgentUsageClient,
 		OAuthConfigurationClient:      oauthConfigurationClient,
+		TenantPolicyValuesClient:      tenantPolicyValuesClient,
+		AgentCapabilitiesClient:       agentCapabilitiesClient,
+		AgentPackagesClient:           agentPackagesClient,
+		EnvironmentVMClient:           environmentVMClient,
+		OrgPolicyValuesClient:         orgPolicyValuesClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
+		PermissionsReportClient:       permissionsReportClient,
 		TaggingClient:                 taggingClient,
 		PackagePromotionClient:        packagePromotionClient,
 		WitProcessFieldClient:         witProcessFieldClient,
@@ -624,12 +797,16 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		AdvancedSecurityClient:        advancedSecurityClient,
 		FileContainersClient:          fileContainersClient,
 		TokenRevocationRulesClient:    tokenRevocationRulesClient,
-		LocationClient:                locationClient,
+		TokenAdminClient:              tokenAdminClient,
+		AuditStreamsClient:            auditStreamsClient,
+		OAuthHostAuthorizationClient:  oauthHostAuthorizationClient,
 		TfvcClient:                    tfvcClient,
 		ReportingChartClient:          reportingChartClient,
 		TestResultsClient:             testResultsClient,
 		TestRecycleBinClient:          testRecycleBinClient,
 		TestExtensionFieldsClient:     testExtensionFieldsClient,
+		OAuthAuthorizationsClient:     oauthAuthorizationsClient,
+		OrgSettingsReadsClient:        orgSettingsReadsClient,
 		Ctx:                           ctx,
 	}
 

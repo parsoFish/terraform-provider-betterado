@@ -8,10 +8,13 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensingrule"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // groupEntitlementRequireOptIn skips the test unless the operator opted in.
@@ -55,6 +58,7 @@ func TestAccGroupEntitlement_Create(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "last_executed"),
 					resource.TestCheckResourceAttr(tfNode, "project_entitlements.#", "0"),
 					checkGroupEntitlementLicence("express"),
+					checkGroupEntitlementRuleAttributes(tfNode),
 					captureGroupEntitlementEvidence(tfNode),
 				),
 			},
@@ -72,6 +76,7 @@ func TestAccGroupEntitlement_Create(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "account_license_type", "stakeholder"),
 					resource.TestCheckResourceAttr(tfNode, "license_display_name", "Stakeholder"),
 					checkGroupEntitlementLicence("stakeholder"),
+					checkGroupEntitlementRuleAttributes(tfNode),
 				),
 			},
 			{
@@ -309,6 +314,64 @@ func checkGroupEntitlementLicence(want string) resource.TestCheckFunc {
 		}
 		if got := string(*groupEntitlement.LicenseRule.AccountLicenseType); got != want {
 			return fmt.Errorf("the service holds licence %q for group entitlement %s, want %q", got, res.Primary.ID, want)
+		}
+		return nil
+	}
+}
+
+// checkGroupEntitlementRuleAttributes asserts github_license_type and
+// last_updated against what the service holds: the licence rule's GitHub
+// licence type on the group entitlement, and the rule's lastUpdated from the
+// licensing rule API. An attribute the service does not report must be absent
+// from the state, never an empty string.
+func checkGroupEntitlementRuleAttributes(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("Did not find %s in the TF state", tfNode)
+		}
+		groupEntitlement, err := groupEntitlementFetch(res)
+		if err != nil {
+			return err
+		}
+		if groupEntitlement == nil || groupEntitlement.Group == nil || groupEntitlement.Group.Descriptor == nil {
+			return fmt.Errorf("GroupEntitlement %s has no group descriptor", res.Primary.ID)
+		}
+
+		gotGitHub, hasGitHub := res.Primary.Attributes["github_license_type"]
+		switch {
+		case groupEntitlement.LicenseRule != nil && groupEntitlement.LicenseRule.GitHubLicenseType != nil:
+			if want := string(*groupEntitlement.LicenseRule.GitHubLicenseType); gotGitHub != want {
+				return fmt.Errorf("github_license_type is %q in the state, the service holds %q", gotGitHub, want)
+			}
+		case hasGitHub:
+			return fmt.Errorf("github_license_type is %q in the state, the service reports none", gotGitHub)
+		}
+
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("failed to build ADO client: %v", err)
+		}
+		rule, err := clients.LicensingRuleClient.GetGroupLicensingRule(clients.Ctx,
+			licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: groupEntitlement.Group.Descriptor})
+		if err != nil && !utils.ResponseWasNotFound(err) {
+			return fmt.Errorf("reading the licensing rule of %s: %v", *groupEntitlement.Group.Descriptor, err)
+		}
+		gotUpdated, hasUpdated := res.Primary.Attributes["last_updated"]
+		if err != nil || rule == nil || rule.LicenseRule == nil || rule.LicenseRule.LastUpdated == nil {
+			if hasUpdated {
+				return fmt.Errorf("last_updated is %q in the state, the service reports no rule timestamp", gotUpdated)
+			}
+			return nil
+		}
+		parsed, perr := time.Parse(time.RFC3339Nano, gotUpdated)
+		if perr != nil {
+			return fmt.Errorf("last_updated %q in the state is not RFC 3339: %v", gotUpdated, perr)
+		}
+		// The rule is rewritten by an update, so the service may be ahead of the state by one
+		// read: accept the same instant, or a state value no later than the service's.
+		if serviceTime := rule.LicenseRule.LastUpdated.Time; parsed.After(serviceTime) {
+			return fmt.Errorf("last_updated is %s in the state, later than the service's %s", parsed, serviceTime)
 		}
 		return nil
 	}

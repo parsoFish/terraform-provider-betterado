@@ -403,6 +403,7 @@ func flattenGroupEntitlementLicense(model *groupEntitlementModel, lr *licensing.
 		model.LicenseDisplayName = types.StringNull()
 		model.LicenseStatus = types.StringNull()
 		model.LicenseStatusMessage = types.StringNull()
+		model.GitHubLicenseType = types.StringNull()
 		geSetString(&model.MsdnLicenseType, nil)
 		return
 	}
@@ -427,6 +428,10 @@ func flattenGroupEntitlementLicense(model *groupEntitlementModel, lr *licensing.
 		model.LicenseStatus = types.StringValue(string(*lr.Status))
 	}
 	model.LicenseStatusMessage = types.StringPointerValue(lr.StatusMessage)
+	model.GitHubLicenseType = types.StringNull()
+	if lr.GitHubLicenseType != nil {
+		model.GitHubLicenseType = types.StringValue(string(*lr.GitHubLicenseType))
+	}
 }
 
 func groupEntitlementFlattenProjects(in *[]memberentitlementmanagement.ProjectEntitlement) (types.Set, diag.Diagnostics) {

@@ -53,14 +53,39 @@ resource "betterado_security_permissions" "example" {
 ### Required
 
 - `namespace_id` (String) The ID of the security namespace.
-- `permissions` (Map of String) Map of permission names to values (allow, deny, or notset).
-- `principal` (String) The descriptor or identity ID of the principal (user or group).
+- `permissions` (Map of String) Map of permission names to values (`allow`, `deny` or `notset`; case-insensitive). On import, every permission the principal has allowed or denied on the token.
+- `principal` (String) The subject descriptor of the principal (user or group), as exported by the `subject_descriptor` attribute of the identity and group data sources. An identity ID is not accepted.
 - `token` (String) The security token for the resource.
 
 ### Optional
 
 - `replace` (Boolean) Replace existing permissions (true) or merge with existing (false).
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
+- `effective_permissions` (Map of String) The permissions the principal effectively holds on the token, explicit and inherited together, as a map of permission name to `allow` or `deny`. A permission that is neither allowed nor denied is absent.
 - `id` (String) The resource ID, formed as `<namespace_id>/<token>/<principal>`.
+- `inherit_permissions` (Boolean) Whether the token inherits permissions from its parent (a property of the token's ACL, not of the principal; it is changed with `betterado_security_acl`).
+- `inherited_permissions` (Map of String) The permissions the principal inherits from the token's parents, as a map of permission name to `allow` or `deny`. A permission that is neither allowed nor denied is absent.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `delete` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours). Setting a timeout for a Delete operation is only applicable if changes are saved into state before the destroy operation occurs.
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Permissions are imported using the <namespace_id>/<token>/<principal> format, where
+# the principal is the subject descriptor. The token contains slashes: it is everything
+# between the first and the last one. Every permission the principal has allowed or
+# denied on the token is adopted into the `permissions` map.
+terraform import betterado_security_permissions.example 52d39943-cb85-4d7f-8fa8-c6baac873819/'$PROJECT:vstfs:///Classification/TeamProject/00000000-0000-0000-0000-000000000000'/vssgp.Uy0xLTktMTU1MTM3NDI0NS0w
+```

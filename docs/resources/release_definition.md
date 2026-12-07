@@ -115,8 +115,12 @@ variable "build_definition_id" {
 ### Optional
 
 - `artifact` (Attributes List) Artifact sources linked to this release definition. (see [below for nested schema](#nestedatt--artifact))
+- `comment` (String) Comment recorded with the revision each save of the definition creates. Unset when the last save carried none. A save that changes something while this is unset records no comment.
 - `description` (String) Optional description for this release definition.
+- `force_delete` (Boolean) Whether destroying the definition cancels its in-progress release deployments and proceeds. Without it a definition with a deployment in progress cannot be destroyed. Never read back from the service. When `comment` is set it is recorded as the comment of the deletion.
+- `is_disabled` (Boolean) Whether the definition is disabled: a disabled definition cannot create releases. Defaults to `false`.
 - `path` (String) Folder path within the release definitions hierarchy.
+- `properties` (Map of String) Definition-level properties as key/value string pairs (the service stores every value as a string). Properties are additive: a save never removes a property, so removing a key from the configuration stops managing it and leaves it on the definition. When set, only the configured keys are read back.
 - `release_name_format` (String) Format string for auto-generated release names.
 - `tags` (Set of String) Definition-level tags applied to the release definition.
 - `triggers` (Attributes List) Release triggers (CD artifact, schedule, source repo, container image, pull request). (see [below for nested schema](#nestedatt--triggers))
@@ -125,8 +129,15 @@ variable "build_definition_id" {
 
 ### Read-Only
 
+- `created_by` (Attributes) The identity that created the definition. (see [below for nested schema](#nestedatt--created_by))
+- `created_on` (String) When the definition was created (RFC 3339).
 - `id` (String) The ID of this resource.
+- `is_deleted` (Boolean) Whether the definition is soft-deleted.
+- `last_release_id` (Number) Id of the most recent release created from the definition. Null while it has none.
+- `modified_by` (Attributes) The identity that last modified the definition. (see [below for nested schema](#nestedatt--modified_by))
+- `modified_on` (String) When the definition was last modified (RFC 3339).
 - `revision` (Number) Current revision number (managed by ADO; used for optimistic concurrency).
+- `source` (String) How the definition was created: `restApi`, `userInterface`, `ibiza` or `portalExtensionApi`.
 
 <a id="nestedatt--stages"></a>
 ### Nested Schema for `stages`
@@ -157,6 +168,9 @@ Optional:
 
 Read-Only:
 
+- `badge_url` (String) Url of the stage's status badge, shown in the portal when `environment_options.badge_enabled` is set.
+- `current_release_id` (Number) Id of the release currently deployed to the stage. Null while no release has been deployed to it. Changes with every deployment, so a plan shows it as known after apply whenever the stage changes.
+- `deploy_step_id` (Number) Id of the deploy step the service assigns to the stage.
 - `id` (Number) ADO-assigned ID of this stage.
 
 <a id="nestedatt--stages--condition"></a>
@@ -171,6 +185,10 @@ Optional:
 
 - `value` (String) Condition value expression.
 
+Read-Only:
+
+- `result` (Boolean) The evaluation result the service reports for the condition. The service sends none for a condition of a definition, so this is null unless it reports one.
+
 
 <a id="nestedatt--stages--deploy_phase"></a>
 ### Nested Schema for `stages.deploy_phase`
@@ -179,8 +197,9 @@ Optional:
 
 - `deployment_input` (Attributes List) Deployment input configuration (max 1 block). (see [below for nested schema](#nestedatt--stages--deploy_phase--deployment_input))
 - `name` (String) Name of the deploy phase.
-- `phase_type` (String) Type of the deploy phase: agentBasedDeployment, runOnServer, machineGroupBasedDeployment.
+- `phase_type` (String) Type of the deploy phase: agentBasedDeployment, runOnServer, machineGroupBasedDeployment, deploymentGates.
 - `rank` (Number) Rank of the deploy phase.
+- `ref_name` (String) Reference name of the deploy phase, used to address the phase in expressions.
 - `workflow_task` (Attributes List) Workflow tasks for this deploy phase. (see [below for nested schema](#nestedatt--stages--deploy_phase--workflow_task))
 
 <a id="nestedatt--stages--deploy_phase--deployment_input"></a>
@@ -189,24 +208,52 @@ Optional:
 Optional:
 
 - `agent_specification` (String) Agent specification identifier (e.g. ubuntu-latest).
+- `artifacts_download_input` (Attributes) Per-artifact download control of the phase (selective download). Artifacts without an entry are downloaded in full. Not available on `runOnServer` phases; always `{download_inputs = []}` on agent phases without entries. (see [below for nested schema](#nestedatt--stages--deploy_phase--deployment_input--artifacts_download_input))
 - `condition` (String) Condition that must be satisfied before the phase runs.
 - `demands` (List of String) List of demands for agent selection.
+- `deployment_health_option` (String) How many targets of the deployment group are deployed to at once: `OneTargetAtATime` or `Custom` (with `health_percent`). `machineGroupBasedDeployment` phases only.
 - `enable_access_token` (Boolean) Whether to enable OAuth access token for scripts in this phase.
+- `health_percent` (Number) Percentage of the deployment group's targets that must stay healthy with a `Custom` health option. `machineGroupBasedDeployment` phases only.
+- `image_id` (Number) Image id of the agent job (legacy; `agent_specification` is the current form). Agent phases only.
 - `job_cancel_timeout_in_minutes` (Number) Timeout in minutes for job cancellation (default 1).
 - `override_inputs` (Map of String) Phase-level task input overrides (e.g. for parameterised task groups).
 - `parallel_execution` (Attributes List) Parallel execution configuration (max 1 block). (see [below for nested schema](#nestedatt--stages--deploy_phase--deployment_input--parallel_execution))
 - `queue_id` (Number) ID of the agent queue to use for this phase.
 - `skip_artifacts_download` (Boolean) Whether to skip downloading artifacts for this phase.
+- `tags` (List of String) Target tags that select which deployment group targets run the phase. `machineGroupBasedDeployment` phases only.
 - `timeout_in_minutes` (Number) Timeout in minutes for the phase (0 = no timeout).
+
+<a id="nestedatt--stages--deploy_phase--deployment_input--artifacts_download_input"></a>
+### Nested Schema for `stages.deploy_phase.deployment_input.artifacts_download_input`
+
+Optional:
+
+- `download_inputs` (Attributes List) One entry per artifact whose download is skipped or limited to selected items. (see [below for nested schema](#nestedatt--stages--deploy_phase--deployment_input--artifacts_download_input--download_inputs))
+
+<a id="nestedatt--stages--deploy_phase--deployment_input--artifacts_download_input--download_inputs"></a>
+### Nested Schema for `stages.deploy_phase.deployment_input.artifacts_download_input.download_inputs`
+
+Required:
+
+- `alias` (String) Alias of the artifact.
+- `artifact_download_mode` (String) `Skip` (download nothing) or `Selective` (download only `artifact_items`). Downloading everything is the default and is expressed by omitting the entry.
+
+Optional:
+
+- `artifact_items` (List of String) Items to download when the mode is `Selective`.
+- `artifact_type` (String) Type of the artifact (e.g. `Build`).
+
+
 
 <a id="nestedatt--stages--deploy_phase--deployment_input--parallel_execution"></a>
 ### Nested Schema for `stages.deploy_phase.deployment_input.parallel_execution`
 
 Optional:
 
+- `continue_on_error` (Boolean) Whether the remaining parallel deployments continue when one of them fails.
 - `max_number_of_agents` (Number) Maximum number of agents to use for parallel execution.
 - `multipliers` (List of String) Variable names used as multipliers for multi-configuration.
-- `type` (String) Parallel execution type: noPar, multiConfiguration, multiMachine.
+- `type` (String) Parallel execution type: none, multiConfiguration, multiMachine.
 
 
 
@@ -221,13 +268,32 @@ Optional:
 
 - `always_run` (Boolean) Whether the task runs even if a previous step failed.
 - `condition` (String) Run condition expression for the task.
+- `continue_on_error` (Boolean) Whether the phase continues when this task fails.
 - `definition_type` (String) Task definition type (e.g. 'task', 'metaTask'). Defaults to 'task'.
 - `display_name` (String) Display name for the task step.
 - `enabled` (Boolean) Whether the task is enabled.
+- `environment` (Map of String) Environment variables of the task as key/value pairs.
 - `inputs` (Map of String) Task-specific input values as key/value pairs.
+- `override_inputs` (Map of String) Override inputs of the task as key/value pairs. The service accepts the key `TimeoutInMinutes` only and rejects any other key when the definition is saved.
+- `ref_name` (String) Reference name of the task, used to address its output variables in expressions. Unset when the task has none.
 - `retry_count_on_task_failure` (Number) Number of retries on task failure.
 - `timeout_in_minutes` (Number) Timeout in minutes for the task (0 = no timeout).
 - `version_spec` (String) Version spec for the task (e.g. '1.*', '0.*').
+
+Read-Only:
+
+- `check_config` (Attributes) Reference to the approvals-and-checks configuration that injected this task, when there is one (API 7.2). Null otherwise. (see [below for nested schema](#nestedatt--stages--deploy_phase--workflow_task--check_config))
+
+<a id="nestedatt--stages--deploy_phase--workflow_task--check_config"></a>
+### Nested Schema for `stages.deploy_phase.workflow_task.check_config`
+
+Read-Only:
+
+- `id` (String) Id of the check.
+- `resource_name` (String) Name of the protected resource.
+- `resource_type` (String) Type of the protected resource.
+- `version` (String) Version of the check.
+
 
 
 
@@ -242,7 +308,7 @@ Optional:
 - `email_recipients` (String) (deprecated) Email recipients for deployment notifications. ADO defaults to 'release.environment.owner;release.creator'.
 - `enable_access_token` (Boolean) (deprecated) Whether to enable OAuth access token. Prefer deployment_input.enable_access_token.
 - `publish_deployment_status` (Boolean) Whether to publish deployment status to the ADO build.
-- `publish_deployment_status_to_devops_project_settings` (Boolean) Whether to publish deployment status to the project settings page.
+- `publish_deployment_status_to_devops_project_settings` (Boolean, Deprecated) Deprecated: the service has no option to publish deployment status to the project settings page, so only `false` is accepted. Use `publish_deployment_status` to publish the status to the build.
 - `pull_request_deployment_enabled` (Boolean) Whether pull request deployments are enabled for this stage.
 - `skip_artifacts_download` (Boolean) (deprecated) Whether to skip artifact download for this stage. Prefer deployment_input.skip_artifacts_download.
 - `timeout_in_minutes` (Number) (deprecated) Timeout in minutes for this stage. Prefer deployment_input.timeout_in_minutes.
@@ -257,6 +323,10 @@ Optional:
 - `trigger_content` (String) Serialised trigger content (ADO internal).
 - `trigger_type` (String) Trigger type: rollbackRedeploy, deploymentGroupRedeploy, undefined.
 
+Read-Only:
+
+- `release_definition_id` (Number) Id of the release definition the trigger belongs to. The service always sets the id of this definition, whatever a save sends, so it cannot be configured.
+
 
 <a id="nestedatt--stages--execution_policy"></a>
 ### Nested Schema for `stages.execution_policy`
@@ -264,7 +334,7 @@ Optional:
 Optional:
 
 - `concurrency_count` (Number) Max concurrent deployments (0 = unlimited).
-- `queue_depth_count` (Number) Max queue depth (0 = unlimited).
+- `queue_depth_count` (Number) Number of releases that may wait for the stage: 0 queues every release, 1 keeps only the latest.
 
 
 <a id="nestedatt--stages--post_deploy_approval"></a>
@@ -285,7 +355,7 @@ Optional:
 - `execution_order` (String) Order of approval execution relative to gates: beforeGates, afterSuccessfulGates, afterGatesAlways.
 - `release_creator_can_be_approver` (Boolean) Whether the release creator can approve their own deployment.
 - `required_approver_count` (Number) Number of approvals required (0 = all).
-- `timeout_in_minutes` (Number) Timeout in minutes (0 = no timeout).
+- `timeout_in_minutes` (Number) Timeout in minutes, 0 to 525600 (365 days); 0 = no timeout.
 
 
 <a id="nestedatt--stages--post_deploy_approval--approver"></a>
@@ -298,7 +368,14 @@ Required:
 Optional:
 
 - `is_automated` (Boolean) Whether this approval step is automated.
+- `is_notification_on` (Boolean) Whether the approval notification is set for this approver (the service's isNotificationOn flag).
 - `rank` (Number) Execution order of this approver.
+
+Read-Only:
+
+- `display_name` (String) Display name of the approver identity, as the service reports it. Null for an automated approval step, which has no identity.
+- `step_id` (Number) Id the service assigns to the approval step. Read-only: the service may assign a new one whenever the definition is saved, so a plan shows it as known after apply whenever the stage changes.
+- `unique_name` (String) Unique name of the approver identity (a sign-in name or a descriptor), as the service reports it. Null for an automated approval step, which has no identity.
 
 
 
@@ -310,12 +387,20 @@ Optional:
 - `gate` (Attributes List) Individual gate definitions. (see [below for nested schema](#nestedatt--stages--post_deployment_gates--gate))
 - `gates_options` (Attributes List) Gate evaluation options (max 1 block). (see [below for nested schema](#nestedatt--stages--post_deployment_gates--gates_options))
 
+Read-Only:
+
+- `id` (Number) Id the service assigns to the gates step. Read-only: the service may assign a new one whenever the definition is saved, so a plan shows it as known after apply whenever the stage changes.
+
 <a id="nestedatt--stages--post_deployment_gates--gate"></a>
 ### Nested Schema for `stages.post_deployment_gates.gate`
 
 Optional:
 
 - `task` (Attributes List) Workflow tasks within this gate. (see [below for nested schema](#nestedatt--stages--post_deployment_gates--gate--task))
+
+Read-Only:
+
+- `is_generated` (Boolean) Whether the service generated the gate (an injected check) rather than the definition authoring it. Read-only; false for a gate written through Terraform.
 
 <a id="nestedatt--stages--post_deployment_gates--gate--task"></a>
 ### Nested Schema for `stages.post_deployment_gates.gate.task`
@@ -328,13 +413,32 @@ Optional:
 
 - `always_run` (Boolean) Whether the gate task always runs.
 - `condition` (String) Run condition expression for the gate task.
+- `continue_on_error` (Boolean) Whether the gate evaluation continues when this task fails.
 - `definition_type` (String) Gate task definition type (e.g. 'task', 'metaTask'). Defaults to 'task'.
 - `display_name` (String) Display name for the gate task step.
 - `enabled` (Boolean) Whether the gate task is enabled.
+- `environment` (Map of String) Environment variables of the task as key/value pairs.
 - `inputs` (Map of String) Gate task-specific input values as key/value pairs.
+- `override_inputs` (Map of String) Override inputs of the task as key/value pairs. The service accepts the key `TimeoutInMinutes` only and rejects any other key when the definition is saved.
+- `ref_name` (String) Reference name of the task, used to address its output variables in expressions. Unset when the task has none.
 - `retry_count_on_task_failure` (Number) Number of retries on gate task failure.
 - `timeout_in_minutes` (Number) Timeout in minutes for the gate task (0 = no timeout).
 - `version_spec` (String) Version spec for the gate task (e.g. '0.*', '1.*').
+
+Read-Only:
+
+- `check_config` (Attributes) Reference to the approvals-and-checks configuration that injected this task, when there is one (API 7.2). Null otherwise. (see [below for nested schema](#nestedatt--stages--post_deployment_gates--gate--task--check_config))
+
+<a id="nestedatt--stages--post_deployment_gates--gate--task--check_config"></a>
+### Nested Schema for `stages.post_deployment_gates.gate.task.check_config`
+
+Read-Only:
+
+- `id` (String) Id of the check.
+- `resource_name` (String) Name of the protected resource.
+- `resource_type` (String) Type of the protected resource.
+- `version` (String) Version of the check.
+
 
 
 
@@ -369,7 +473,7 @@ Optional:
 - `execution_order` (String) Order of approval execution relative to gates: beforeGates, afterSuccessfulGates, afterGatesAlways.
 - `release_creator_can_be_approver` (Boolean) Whether the release creator can approve their own deployment.
 - `required_approver_count` (Number) Number of approvals required (0 = all).
-- `timeout_in_minutes` (Number) Timeout in minutes (0 = no timeout).
+- `timeout_in_minutes` (Number) Timeout in minutes, 0 to 525600 (365 days); 0 = no timeout.
 
 
 <a id="nestedatt--stages--pre_deploy_approval--approver"></a>
@@ -382,7 +486,14 @@ Required:
 Optional:
 
 - `is_automated` (Boolean) Whether this approval step is automated.
+- `is_notification_on` (Boolean) Whether the approval notification is set for this approver (the service's isNotificationOn flag).
 - `rank` (Number) Execution order of this approver.
+
+Read-Only:
+
+- `display_name` (String) Display name of the approver identity, as the service reports it. Null for an automated approval step, which has no identity.
+- `step_id` (Number) Id the service assigns to the approval step. Read-only: the service may assign a new one whenever the definition is saved, so a plan shows it as known after apply whenever the stage changes.
+- `unique_name` (String) Unique name of the approver identity (a sign-in name or a descriptor), as the service reports it. Null for an automated approval step, which has no identity.
 
 
 
@@ -394,12 +505,20 @@ Optional:
 - `gate` (Attributes List) Individual gate definitions. (see [below for nested schema](#nestedatt--stages--pre_deployment_gates--gate))
 - `gates_options` (Attributes List) Gate evaluation options (max 1 block). (see [below for nested schema](#nestedatt--stages--pre_deployment_gates--gates_options))
 
+Read-Only:
+
+- `id` (Number) Id the service assigns to the gates step. Read-only: the service may assign a new one whenever the definition is saved, so a plan shows it as known after apply whenever the stage changes.
+
 <a id="nestedatt--stages--pre_deployment_gates--gate"></a>
 ### Nested Schema for `stages.pre_deployment_gates.gate`
 
 Optional:
 
 - `task` (Attributes List) Workflow tasks within this gate. (see [below for nested schema](#nestedatt--stages--pre_deployment_gates--gate--task))
+
+Read-Only:
+
+- `is_generated` (Boolean) Whether the service generated the gate (an injected check) rather than the definition authoring it. Read-only; false for a gate written through Terraform.
 
 <a id="nestedatt--stages--pre_deployment_gates--gate--task"></a>
 ### Nested Schema for `stages.pre_deployment_gates.gate.task`
@@ -412,13 +531,32 @@ Optional:
 
 - `always_run` (Boolean) Whether the gate task always runs.
 - `condition` (String) Run condition expression for the gate task.
+- `continue_on_error` (Boolean) Whether the gate evaluation continues when this task fails.
 - `definition_type` (String) Gate task definition type (e.g. 'task', 'metaTask'). Defaults to 'task'.
 - `display_name` (String) Display name for the gate task step.
 - `enabled` (Boolean) Whether the gate task is enabled.
+- `environment` (Map of String) Environment variables of the task as key/value pairs.
 - `inputs` (Map of String) Gate task-specific input values as key/value pairs.
+- `override_inputs` (Map of String) Override inputs of the task as key/value pairs. The service accepts the key `TimeoutInMinutes` only and rejects any other key when the definition is saved.
+- `ref_name` (String) Reference name of the task, used to address its output variables in expressions. Unset when the task has none.
 - `retry_count_on_task_failure` (Number) Number of retries on gate task failure.
 - `timeout_in_minutes` (Number) Timeout in minutes for the gate task (0 = no timeout).
 - `version_spec` (String) Version spec for the gate task (e.g. '0.*', '1.*').
+
+Read-Only:
+
+- `check_config` (Attributes) Reference to the approvals-and-checks configuration that injected this task, when there is one (API 7.2). Null otherwise. (see [below for nested schema](#nestedatt--stages--pre_deployment_gates--gate--task--check_config))
+
+<a id="nestedatt--stages--pre_deployment_gates--gate--task--check_config"></a>
+### Nested Schema for `stages.pre_deployment_gates.gate.task.check_config`
+
+Read-Only:
+
+- `id` (String) Id of the check.
+- `resource_name` (String) Name of the protected resource.
+- `resource_type` (String) Type of the protected resource.
+- `version` (String) Version of the check.
+
 
 
 
@@ -440,16 +578,63 @@ Optional:
 
 Optional:
 
+- `data_source_binding` (Attributes List) Data source bindings of the process parameters: the requests the service makes to fill the options of a parameter. (see [below for nested schema](#nestedatt--stages--process_parameters--data_source_binding))
 - `input` (Attributes List) Input parameter definitions. (see [below for nested schema](#nestedatt--stages--process_parameters--input))
+- `source_definition` (Attributes List) Source definitions of the process parameters: how the service reads the options of an input from an endpoint. (see [below for nested schema](#nestedatt--stages--process_parameters--source_definition))
+
+<a id="nestedatt--stages--process_parameters--data_source_binding"></a>
+### Nested Schema for `stages.process_parameters.data_source_binding`
+
+Required:
+
+- `data_source_name` (String) Name of the data source.
+
+Optional:
+
+- `callback_context_template` (String) Pagination format the data source supports (continuation token or skip and top), as a template.
+- `callback_required_template` (String) Template that says whether subsequent calls are needed.
+- `endpoint_id` (String) Id of the service endpoint the request is made through.
+- `endpoint_url` (String) Url of the service endpoint the request is made to.
+- `headers` (Map of String, Sensitive) Authorization headers of the request, keyed by header name. The service stores the values as given, so a value is as sensitive as the credential it carries.
+- `initial_context_template` (String) Template of the initial value of the query parameters.
+- `parameters` (Map of String) Parameters of the data source.
+- `request_content` (String) Body of the http request.
+- `request_verb` (String) Http verb of the request (GET, POST).
+- `result_selector` (String) Selector that picks the result out of the response.
+- `result_template` (String) Template that shapes the result.
+- `target` (String) Target of the data source.
+
 
 <a id="nestedatt--stages--process_parameters--input"></a>
 ### Nested Schema for `stages.process_parameters.input`
 
 Optional:
 
+- `aliases` (List of String) Alternative names of the input.
 - `default_value` (String) Default value.
+- `group_name` (String) Name of the group the input is shown in.
+- `help_markdown` (String) Help text of the input, as markdown.
+- `label` (String) Label of the input.
 - `name` (String) Parameter name.
+- `options` (Map of String) Options of a pick list input, keyed by value, with the text shown for it.
 - `parameter_type` (String) Parameter type string.
+- `properties` (Map of String) Properties of the input, keyed by name.
+- `required` (Boolean) Whether the input must be given a value. False when not set.
+- `validation_expression` (String) Conditional expression that checks the value of the input.
+- `validation_message` (String) Message that tells how to correct a value that fails the validation expression.
+- `visible_rule` (String) Rule that decides whether the input is visible, as an expression over other inputs.
+
+
+<a id="nestedatt--stages--process_parameters--source_definition"></a>
+### Nested Schema for `stages.process_parameters.source_definition`
+
+Optional:
+
+- `auth_key` (String) Key that selects the authorization of the request.
+- `endpoint` (String) Endpoint the request is made to.
+- `key_selector` (String) Selector that picks the key of an option out of the response.
+- `selector` (String) Selector that picks the options out of the response.
+- `target` (String) Name of the input the definition fills.
 
 
 
@@ -499,8 +684,13 @@ Required:
 Optional:
 
 - `definition_reference` (Map of String) Key/value pairs describing the artifact source (user-set keys round-trip; API-computed keys are stripped).
+- `definition_reference_names` (Map of String) Display names of the artifact source references, keyed like `definition_reference` (e.g. `definition`, `project`). Empty when the definition was written with ids only.
 - `is_primary` (Boolean) Whether this is the primary artifact.
-- `type` (String) Artifact type (e.g. 'Build', 'Git').
+- `type` (String) Artifact type: Build, Git, GitHub, TFVC, PackageManagement, GitHubRelease, AzureContainerRepository, DockerHub or Jenkins (matched case-insensitively by the service).
+
+Read-Only:
+
+- `is_retained` (Boolean) Whether the artifact is retained by a release (set by the service).
 
 
 <a id="nestedatt--triggers"></a>
@@ -510,6 +700,7 @@ Optional:
 
 - `cd_artifact_trigger` (Attributes List) CD artifact trigger (max 1 per triggers block). (see [below for nested schema](#nestedatt--triggers--cd_artifact_trigger))
 - `container_image_trigger` (Attributes List) Container image trigger (triggerType=containerImage). (see [below for nested schema](#nestedatt--triggers--container_image_trigger))
+- `package_trigger` (Attributes List) Package (feed) trigger (triggerType=package). (see [below for nested schema](#nestedatt--triggers--package_trigger))
 - `pull_request_trigger` (Attributes List) Pull request trigger (triggerType=pullRequest). (see [below for nested schema](#nestedatt--triggers--pull_request_trigger))
 - `schedule_trigger` (Attributes List) Schedule trigger (max 1 per triggers block). (see [below for nested schema](#nestedatt--triggers--schedule_trigger))
 - `source_repo_trigger` (Attributes List) Source repository trigger (triggerType=sourceRepo). (see [below for nested schema](#nestedatt--triggers--source_repo_trigger))
@@ -521,9 +712,10 @@ Optional:
 
 - `artifact_alias` (String) Alias of the artifact that triggers this release.
 - `branch_filters` (List of String) Branch filter expressions for this CD trigger.
-- `create_release_on_build_tagging` (Boolean) Create a release when the build is tagged.
+- `create_release_on_build_tagging` (Boolean) Create a release when the build is tagged (applies to every branch filter; false when unset).
 - `tag_filter` (Attributes List) Build-tag filter (ADO 7.1 does not persist tagFilter.pattern — only the tags list round-trips). (see [below for nested schema](#nestedatt--triggers--cd_artifact_trigger--tag_filter))
-- `use_build_definition_branch` (Boolean) Use the build definition's default branch as the trigger source branch.
+- `trigger_conditions` (Attributes List) Per-branch trigger conditions (one ArtifactFilter per entry), for filters that differ between branches. Mutually exclusive with `branch_filters`, `tag_filter`, `use_build_definition_branch` and `create_release_on_build_tagging`, which apply the same filter to every branch. Always populated on read. (see [below for nested schema](#nestedatt--triggers--cd_artifact_trigger--trigger_conditions))
+- `use_build_definition_branch` (Boolean) Use the build definition's default branch as the trigger source branch (applies to every branch filter; false when unset).
 
 <a id="nestedatt--triggers--cd_artifact_trigger--tag_filter"></a>
 ### Nested Schema for `triggers.cd_artifact_trigger.tag_filter`
@@ -531,6 +723,20 @@ Optional:
 Optional:
 
 - `tags` (List of String) Build tags that must be present to trigger.
+
+
+<a id="nestedatt--triggers--cd_artifact_trigger--trigger_conditions"></a>
+### Nested Schema for `triggers.cd_artifact_trigger.trigger_conditions`
+
+Required:
+
+- `source_branch` (String) Source branch the condition applies to (e.g. `refs/heads/main`).
+
+Optional:
+
+- `create_release_on_build_tagging` (Boolean) Create a release when a build on this branch is tagged.
+- `tags` (List of String) Build tags that must be present on this branch to trigger.
+- `use_build_definition_branch` (Boolean) Use the build definition's default branch as the source branch for this condition.
 
 
 
@@ -543,15 +749,34 @@ Optional:
 - `label` (String) Image tag/label to filter on (empty = any tag).
 
 
+<a id="nestedatt--triggers--package_trigger"></a>
+### Nested Schema for `triggers.package_trigger`
+
+Required:
+
+- `alias` (String) Alias of the artifact whose new package versions trigger a release.
+
+
 <a id="nestedatt--triggers--pull_request_trigger"></a>
 ### Nested Schema for `triggers.pull_request_trigger`
 
 Optional:
 
 - `artifact_alias` (String) Alias of the artifact associated with the pull request trigger.
+- `code_repository_reference` (Attributes) Explicit code repository the pull request trigger listens to, for artifacts that carry no repository themselves. For `tfsGit` the reference holds `pullRequestProjectId` and `pullRequestRepositoryId`. Read back as `none` with an empty reference when the trigger derives it from the artifact. (see [below for nested schema](#nestedatt--triggers--pull_request_trigger--code_repository_reference))
+- `status_policy_name` (String) Name of the policy used to publish the release status to the pull request.
 - `tags` (List of String) Pull request tags that must be present to trigger.
 - `target_branches` (List of String) Target branches that trigger on pull request (e.g. refs/heads/main).
 - `use_artifact_reference` (Boolean) When true (default), ADO derives the pull request code repository reference from the linked source-based artifact. Required by ADO for artifact-linked pull request triggers.
+
+<a id="nestedatt--triggers--pull_request_trigger--code_repository_reference"></a>
+### Nested Schema for `triggers.pull_request_trigger.code_repository_reference`
+
+Optional:
+
+- `repository_reference` (Map of String) Repository reference values keyed by input name (each is the `value` of a ReleaseManagementInputValue).
+- `system_type` (String) Repository system: `none`, `tfsGit` or `gitHub`.
+
 
 
 <a id="nestedatt--triggers--schedule_trigger"></a>
@@ -564,6 +789,10 @@ Optional:
 - `start_hours` (Number) Hour of the day to start (0-23).
 - `start_minutes` (Number) Minute of the hour to start (0-59).
 - `time_zone_id` (String) Time zone identifier (e.g. 'UTC', 'Eastern Standard Time').
+
+Read-Only:
+
+- `job_id` (String) ADO-assigned job UUID of the schedule.
 
 
 <a id="nestedatt--triggers--source_repo_trigger"></a>
@@ -584,6 +813,26 @@ Optional:
 - `allow_override` (Boolean) Whether the variable can be overridden at release time.
 - `is_secret` (Boolean) Whether the variable is a secret.
 - `value` (String, Sensitive) Variable value. Marked sensitive because secret variables are write-only (ADO never returns secret values on read).
+
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `display_name` (String) Display name of the identity.
+- `id` (String) Id of the identity.
+- `unique_name` (String) Unique name (sign-in name) of the identity.
+
+
+<a id="nestedatt--modified_by"></a>
+### Nested Schema for `modified_by`
+
+Read-Only:
+
+- `display_name` (String) Display name of the identity.
+- `id` (String) Id of the identity.
+- `unique_name` (String) Unique name (sign-in name) of the identity.
 
 ## Import
 
