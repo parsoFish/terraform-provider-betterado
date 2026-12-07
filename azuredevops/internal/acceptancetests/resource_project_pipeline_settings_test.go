@@ -291,7 +291,9 @@ func checkProjectPipelineSettingsServed(evidence *bool, want map[string]any) res
 }
 
 // checkProjectPipelineSettingsProjectGone asks the service for the settings of every
-// project the test created: once the project is deleted they are no longer served.
+// project the test created: once the project is deleted they are no longer served. With
+// the project pool on, destroying a project releases it to the standing range and it keeps
+// serving its settings, so a project that exists under a standing name counts as gone.
 func checkProjectPipelineSettingsProjectGone(s *terraform.State) error {
 	c, err := projectPipelineSettingsDirectClient()
 	if err != nil {
@@ -302,6 +304,9 @@ func checkProjectPipelineSettingsProjectGone(s *terraform.State) error {
 			continue
 		}
 		id := rs.Primary.ID
+		if testutils.ProjectReleasedToPool(id) {
+			continue
+		}
 		if err := testutils.EventuallyGone(func() error {
 			if _, err := c.BuildClient.GetBuildGeneralSettings(c.Ctx, build.GetBuildGeneralSettingsArgs{Project: converter.String(id)}); err == nil {
 				return fmt.Errorf("the service still serves the pipeline settings of deleted project %s", id)
