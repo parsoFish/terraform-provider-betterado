@@ -967,6 +967,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		tfvc.NewTfvcShelvesetsDataSource,
 		work.NewDeliveryPlanDataSource,
 		work.NewTeamBacklogDataSource,
+		work.NewBoardDataSource,
 		service.NewClientConfigDataSource,
 		workitemtrackingprocess.NewProcessDataSource,
 		workitemtrackingprocess.NewProcessesDataSource,
