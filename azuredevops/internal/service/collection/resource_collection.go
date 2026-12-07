@@ -3,6 +3,7 @@ package collection
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -17,6 +18,9 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgcollection"
 )
 
+// collectionUUIDRE matches a UUID, the form of an identity id.
+var collectionUUIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
 var (
 	_ resource.Resource                = &collectionResource{}
 	_ resource.ResourceWithConfigure   = &collectionResource{}
@@ -27,8 +31,8 @@ var (
 // the Azure DevOps organization the provider's credentials belong to. Services
 // serves only that one collection to a token (any other id is refused), and an
 // organization cannot be created or deleted with one, so the resource adopts the
-// collection: create reads it (renaming it when `name` differs), destroy only
-// removes it from state.
+// collection: create reads it (transferring ownership when `owner_id` differs
+// and renaming it when `name` differs), destroy only removes it from state.
 type collectionResource struct {
 	collections orgcollection.Client
 	settle      collectionSettle
@@ -67,8 +71,9 @@ func (r *collectionResource) Schema(_ context.Context, _ resource.SchemaRequest,
 	resp.Schema = schema.Schema{
 		Description: "Manages the collection record of the Azure DevOps organization the provider's credentials belong to. " +
 			"Only that collection is addressable with a token, and an organization cannot be created or deleted with one: " +
-			"creating the resource adopts the organization (renaming it when `name` differs) and destroying it only removes it from state, never the organization. " +
-			"Renaming an organization changes its URL: update the provider's `org_service_url` before the next run.",
+			"creating the resource adopts the organization (renaming it when `name` differs, transferring its ownership when `owner_id` is set and differs) and destroying it only removes it from state, never the organization. " +
+			"Renaming an organization changes its URL: update the provider's `org_service_url` before the next run. " +
+			"Transferring ownership hands the organization to another identity: the credentials the provider runs with can lose their access.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -84,8 +89,19 @@ func (r *collectionResource) Schema(_ context.Context, _ resource.SchemaRequest,
 					stringvalidator.LengthAtLeast(1),
 				},
 			},
-			"status":              collectionComputedString("The collection status, for example `enabled`."),
-			"owner_id":            collectionComputedString("The id of the collection owner."),
+			"status": collectionComputedString("The collection status, for example `enabled`."),
+			"owner_id": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "The id (a UUID) of the collection owner. Left out, the current owner is kept and read back; " +
+					"a different value transfers ownership of the organization to that identity.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(collectionUUIDRE, "must be a UUID"),
+				},
+			},
 			"tenant_id":           collectionComputedString("The id of the Entra tenant the organization is connected to, when it is."),
 			"date_created":        collectionComputedString("When the collection was created."),
 			"last_updated":        collectionComputedString("When the collection was last updated."),
@@ -101,12 +117,20 @@ func (r *collectionResource) Configure(_ context.Context, req resource.Configure
 	}
 }
 
-// apply sets every attribute except nothing-to-configure ones from a collection record.
+// apply sets every attribute from a collection record. The owner keeps the
+// spelling the model already holds when it names the same identity: ids are
+// UUIDs, the validator accepts either case and the service answers in lower
+// case, so a configured upper-case owner_id must not be rewritten (Terraform
+// rejects a result that differs from the plan).
 func (m *collectionModel) apply(c *orgcollection.Collection) {
+	owner := types.StringValue(c.Owner)
+	if !m.OwnerID.IsNull() && !m.OwnerID.IsUnknown() && strings.EqualFold(m.OwnerID.ValueString(), c.Owner) {
+		owner = m.OwnerID
+	}
 	m.ID = types.StringValue(c.ID)
 	m.Name = types.StringValue(c.Name)
 	m.Status = types.StringValue(c.Status)
-	m.OwnerID = types.StringValue(c.Owner)
+	m.OwnerID = owner
 	m.TenantID = types.StringValue(c.TenantID)
 	m.DateCreated = types.StringValue(c.DateCreated)
 	m.LastUpdated = types.StringValue(c.LastUpdated)
@@ -125,6 +149,46 @@ func (r *collectionResource) readOwn(ctx context.Context, id string) (*orgcollec
 		return nil, fmt.Errorf("collection %q is not the collection of the provider's credentials: %w", id, errCollectionNotOwn)
 	}
 	return own, nil
+}
+
+// ensureOwner transfers the collection to owner when it is set and not the
+// current owner, and returns the record that reflects it: the write's own answer,
+// else a bounded poll. An empty owner (not configured) writes nothing.
+func (r *collectionResource) ensureOwner(ctx context.Context, current *orgcollection.Collection, owner string) (*orgcollection.Collection, error) {
+	if owner == "" || strings.EqualFold(current.Owner, owner) {
+		return current, nil
+	}
+	transferred, err := r.collections.TransferOwnership(ctx, current.ID, owner)
+	if err != nil {
+		return nil, fmt.Errorf("transferring the collection's ownership: %w", err)
+	}
+	if transferred != nil && strings.EqualFold(transferred.Owner, owner) {
+		return transferred, nil
+	}
+	var last *orgcollection.Collection
+	err = collectionWaitUntil(ctx, r.settle, "the new collection owner to be served", func(ctx context.Context) (bool, error) {
+		got, err := r.readOwn(ctx, current.ID)
+		if err != nil {
+			return false, fmt.Errorf("reading the collection after the ownership transfer: %w", err)
+		}
+		last = got
+		return strings.EqualFold(got.Owner, owner), nil
+	})
+	return last, err
+}
+
+// ensure writes what the plan asks for, the owner first and the name last (a
+// rename changes the organization's URL, so nothing can follow it).
+func (r *collectionResource) ensure(ctx context.Context, current *orgcollection.Collection, plan collectionModel) (*orgcollection.Collection, error) {
+	owned, err := r.ensureOwner(ctx, current, plan.OwnerID.ValueString())
+	if err != nil {
+		return nil, err
+	}
+	got, err := r.ensureName(ctx, owned, plan.Name.ValueString())
+	if err != nil {
+		return nil, err
+	}
+	return got, nil
 }
 
 // ensureName renames the collection when its name is not name, and returns the
@@ -166,9 +230,9 @@ func (r *collectionResource) Create(ctx context.Context, req resource.CreateRequ
 		resp.Diagnostics.AddError("Reading the collection failed", err.Error())
 		return
 	}
-	got, err := r.ensureName(ctx, current, plan.Name.ValueString())
+	got, err := r.ensure(ctx, current, plan)
 	if err != nil {
-		resp.Diagnostics.AddError("Setting the collection name failed", err.Error())
+		resp.Diagnostics.AddError("Setting the collection failed", err.Error())
 		return
 	}
 	plan.apply(got)
@@ -212,9 +276,9 @@ func (r *collectionResource) Update(ctx context.Context, req resource.UpdateRequ
 		resp.Diagnostics.AddError("Reading the collection failed", err.Error())
 		return
 	}
-	got, err := r.ensureName(ctx, current, plan.Name.ValueString())
+	got, err := r.ensure(ctx, current, plan)
 	if err != nil {
-		resp.Diagnostics.AddError("Setting the collection name failed", err.Error())
+		resp.Diagnostics.AddError("Setting the collection failed", err.Error())
 		return
 	}
 	plan.apply(got)
