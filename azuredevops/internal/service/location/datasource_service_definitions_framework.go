@@ -74,40 +74,9 @@ func (d *ServiceDefinitionsDataSource) Schema(_ context.Context, _ datasource.Sc
 				},
 			},
 			"definitions": schema.ListNestedAttribute{
-				Computed:    true,
-				Description: "The definitions found, sorted by service type and identifier.",
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"id":                  serviceDefinitionDSString("The definition id, `<service_type>/<identifier>`."),
-						"service_type":        serviceDefinitionDSString("The type of the service."),
-						"identifier":          serviceDefinitionDSString("The UUID of the definition."),
-						"display_name":        serviceDefinitionDSString("The display name."),
-						"description":         serviceDefinitionDSString("The description."),
-						"relative_to_setting": serviceDefinitionDSString("How the relative path and mapping locations are resolved."),
-						"relative_path":       serviceDefinitionDSString("The path of the service."),
-						"tool_id":             serviceDefinitionDSString("The tool that owns the definition."),
-						"service_owner":       serviceDefinitionDSString("The UUID of the service that owns the definition."),
-						"inherit_level":       serviceDefinitionDSString("The level down to which the definition is inherited."),
-						"status":              serviceDefinitionDSString("The status of the definition."),
-						"parent_service_type": serviceDefinitionDSString("The service type of the parent definition."),
-						"parent_identifier":   serviceDefinitionDSString("The UUID of the parent definition."),
-						"location_mappings": schema.SetNestedAttribute{
-							Computed:    true,
-							Description: "The locations of the service, one per access mapping.",
-							NestedObject: schema.NestedAttributeObject{
-								Attributes: map[string]schema.Attribute{
-									"access_mapping_moniker": serviceDefinitionDSString("The moniker of the access mapping."),
-									"location":               serviceDefinitionDSString("The location (URL) under that access mapping."),
-								},
-							},
-						},
-						"properties":       schema.MapAttribute{Computed: true, ElementType: types.StringType, Description: "String properties stored with the definition."},
-						"resource_version": schema.Int64Attribute{Computed: true, Description: "The resource version, when the definition has one."},
-						"min_version":      serviceDefinitionDSString("The minimum API version, when the definition has one."),
-						"max_version":      serviceDefinitionDSString("The maximum API version, when the definition has one."),
-						"released_version": serviceDefinitionDSString("The latest released API version, when the definition has one."),
-					},
-				},
+				Computed:     true,
+				Description:  "The definitions found, sorted by service type and identifier.",
+				NestedObject: schema.NestedAttributeObject{Attributes: serviceDefinitionDSItemAttributes()},
 			},
 		},
 	}
@@ -201,4 +170,39 @@ func serviceDefinitionDSItems(ctx context.Context, defs []location.ServiceDefini
 	list, d := types.ListValue(types.ObjectType{AttrTypes: serviceDefinitionObjectTypes}, values)
 	diags.Append(d...)
 	return list, diags
+}
+
+// serviceDefinitionDSItemAttributes is the attribute set of one listed definition,
+// shared with betterado_connection_data's location_service_data.service_definitions.
+func serviceDefinitionDSItemAttributes() map[string]schema.Attribute {
+	return map[string]schema.Attribute{
+		"id":                  serviceDefinitionDSString("The definition id, `<service_type>/<identifier>`."),
+		"service_type":        serviceDefinitionDSString("The type of the service."),
+		"identifier":          serviceDefinitionDSString("The UUID of the definition."),
+		"display_name":        serviceDefinitionDSString("The display name."),
+		"description":         serviceDefinitionDSString("The description."),
+		"relative_to_setting": serviceDefinitionDSString("How the relative path and mapping locations are resolved."),
+		"relative_path":       serviceDefinitionDSString("The path of the service."),
+		"tool_id":             serviceDefinitionDSString("The tool that owns the definition."),
+		"service_owner":       serviceDefinitionDSString("The UUID of the service that owns the definition."),
+		"inherit_level":       serviceDefinitionDSString("The level down to which the definition is inherited."),
+		"status":              serviceDefinitionDSString("The status of the definition."),
+		"parent_service_type": serviceDefinitionDSString("The service type of the parent definition."),
+		"parent_identifier":   serviceDefinitionDSString("The UUID of the parent definition."),
+		"location_mappings": schema.SetNestedAttribute{
+			Computed:    true,
+			Description: "The locations of the service, one per access mapping.",
+			NestedObject: schema.NestedAttributeObject{
+				Attributes: map[string]schema.Attribute{
+					"access_mapping_moniker": serviceDefinitionDSString("The moniker of the access mapping."),
+					"location":               serviceDefinitionDSString("The location (URL) under that access mapping."),
+				},
+			},
+		},
+		"properties":       schema.MapAttribute{Computed: true, ElementType: types.StringType, Description: "String properties stored with the definition."},
+		"resource_version": schema.Int64Attribute{Computed: true, Description: "The resource version, when the definition has one."},
+		"min_version":      serviceDefinitionDSString("The minimum API version, when the definition has one."),
+		"max_version":      serviceDefinitionDSString("The maximum API version, when the definition has one."),
+		"released_version": serviceDefinitionDSString("The latest released API version, when the definition has one."),
+	}
 }

@@ -85,7 +85,7 @@ func TestDataProfileSchema(t *testing.T) {
 		require.True(t, attrs["public_alias"].IsComputed(), "'public_alias' must be Computed")
 	})
 
-	t.Run("Schema has avatar_url as computed optional attribute", func(t *testing.T) {
+	t.Run("Schema has avatar_url as a computed attribute", func(t *testing.T) {
 		ds := NewProfileDataSource()
 		ctx := context.Background()
 		schemaReq := datasource.SchemaRequest{}

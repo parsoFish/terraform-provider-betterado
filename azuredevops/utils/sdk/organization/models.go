@@ -13,3 +13,18 @@ type Organization struct {
 	Properties         interface{} `json:"properties,omitempty"`
 	Data               interface{} `json:"data,omitempty"`
 }
+
+// Record is the record served by Organizations/Me or Collections/Me. Its
+// properties are the ones asked for, each as {"$type": ..., "$value": ...}.
+type Record struct {
+	Id         *string                `json:"id,omitempty"`
+	Name       *string                `json:"name,omitempty"`
+	Properties map[string]interface{} `json:"properties,omitempty"`
+}
+
+// PropertyPatchOperation is one JSON Patch operation on a property bag.
+type PropertyPatchOperation struct {
+	Op    string      `json:"op"`
+	Path  string      `json:"path"`
+	Value interface{} `json:"value,omitempty"`
+}
