@@ -4,9 +4,11 @@ package memberentitlementmanagement
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -36,14 +38,10 @@ func buildUEConfig(t *testing.T, attrOverrides map[string]tftypes.Value) tfsdk.C
 	r.Schema(context.Background(), resource.SchemaRequest{}, schemaResp)
 
 	tfType := schemaResp.Schema.Type().TerraformType(context.Background())
-	base := map[string]tftypes.Value{
-		"id":                   tftypes.NewValue(tftypes.String, nil),
-		"principal_name":       tftypes.NewValue(tftypes.String, nil),
-		"origin_id":            tftypes.NewValue(tftypes.String, nil),
-		"origin":               tftypes.NewValue(tftypes.String, nil),
-		"account_license_type": tftypes.NewValue(tftypes.String, nil),
-		"licensing_source":     tftypes.NewValue(tftypes.String, nil),
-		"descriptor":           tftypes.NewValue(tftypes.String, nil),
+	// Every attribute of the schema is null unless the test overrides it.
+	base := map[string]tftypes.Value{}
+	for name, attrType := range tfType.(tftypes.Object).AttributeTypes {
+		base[name] = tftypes.NewValue(attrType, nil)
 	}
 	for k, v := range attrOverrides {
 		base[k] = v
@@ -151,21 +149,37 @@ func TestUserEntitlementResource_Schema_Defaults(t *testing.T) {
 		"licensing_source description should mention default value 'account'")
 }
 
-// TestUserEntitlementResource_LowerCasePlanModifier verifies AC4:
-// the ueLowerCase plan modifier normalises values to lower-case.
-func TestUserEntitlementResource_LowerCasePlanModifier(t *testing.T) {
-	mod := ueLowerCase()
-
-	req := planmodifier.StringRequest{
-		PlanValue: types.StringValue("Express"),
+// TestUserEntitlementResource_ConfiguredLicenceSpellingIsPlannedAsConfigured
+// holds the plan-time rule for an Optional+Computed attribute whose config is
+// set: Terraform core rejects any plan value that differs from the config, so
+// no plan modifier of account_license_type or licensing_source may rewrite a
+// configured value, in any letter case.
+func TestUserEntitlementResource_ConfiguredLicenceSpellingIsPlannedAsConfigured(t *testing.T) {
+	s := uetestResourceSchema(t)
+	cases := map[string][]string{
+		"account_license_type": {"Express", "earlyAdopter", "STAKEHOLDER", "Basic", "express"},
+		"licensing_source":     {"Account", "MSDN", "account"},
 	}
-	resp := &planmodifier.StringResponse{
-		PlanValue: req.PlanValue,
+	for name, values := range cases {
+		attr, ok := s.Attributes[name].(schema.StringAttribute)
+		require.True(t, ok, "%s is a string attribute", name)
+		for _, value := range values {
+			for _, state := range []types.String{types.StringNull(), types.StringValue(strings.ToLower(value))} {
+				planned := types.StringValue(value)
+				for _, mod := range attr.PlanModifiers {
+					resp := &planmodifier.StringResponse{PlanValue: planned}
+					mod.PlanModifyString(context.Background(), planmodifier.StringRequest{
+						ConfigValue: types.StringValue(value),
+						PlanValue:   planned,
+						StateValue:  state,
+					}, resp)
+					planned = resp.PlanValue
+				}
+				require.Equal(t, value, planned.ValueString(),
+					"%s configured as %q must be planned unchanged (state %v)", name, value, state)
+			}
+		}
 	}
-	mod.PlanModifyString(context.Background(), req, resp)
-
-	assert.Equal(t, "express", resp.PlanValue.ValueString(),
-		"ueLowerCase should normalise 'Express' to 'express'")
 }
 
 // TestUserEntitlementResource_FlattenNormalisesCase verifies AC4:
@@ -184,7 +198,8 @@ func TestUserEntitlementResource_FlattenNormalisesCase(t *testing.T) {
 			LicensingSource:    &lsVal,
 		},
 	}
-	flattenUserEntitlementFramework(model, ue)
+	diags := flattenUserEntitlementFramework(context.Background(), model, ue)
+	require.False(t, diags.HasError(), "%v", diags)
 
 	assert.Equal(t, "express", model.AccountLicenseType.ValueString(),
 		"flattenUserEntitlementFramework should normalise AccountLicenseType to lower-case")

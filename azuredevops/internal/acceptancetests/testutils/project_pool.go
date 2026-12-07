@@ -6,27 +6,71 @@ package testutils
 // for 28 days; they cannot be purged. A live organisation whose soft-deleted test
 // fixtures fill the limit refuses every `betterado_project` create, so any
 // acceptance test that declares `resource "betterado_project"` fails before it
-// reaches the code under test.
+// reaches the code under test. A test that deleted and recreated its project every
+// run is what filled it. So the pool never deletes: it leases.
+//
+// The standing range. A fixed range of live projects named betterado-acc-pool-01 ..
+// betterado-acc-pool-NN (IsStandingProjectName; NN is AZDO_TEST_PROJECT_POOL_SIZE,
+// default 24, at most 99) stays live for good. The sweeper keeps them; their names
+// match neither the fixture pattern nor the sweeper's.
+//
+// Lease, use, release. When AZDO_TEST_PROJECT_POOL=1 is set, the provider the
+// acceptance tests serve (GetProviderFactories) replaces the `betterado_project`
+// resource by a wrapper. Its Create picks a free standing project, renames it to the
+// planned name (project_pool_standing.go) and brings it to the plan through the real
+// resource's Read and Update. With none free and the range below its size, it seeds the
+// range: a soft-deleted fixture (poolFixtureNameRE) is restored straight into the
+// lease, which uses no new project slot (poolAcquire). With the range full it waits for
+// a release (opts.LeaseWait) and then fails naming the cause. A real create is the last
+// seeding resort, only when nothing soft-deleted is restorable and the organisation is
+// below its limit. The wrapper's Delete does not delete: it renames the project back
+// to a free standing name and leaves it live. Read, Update, ImportState and the schema
+// are the real ones. Without the variable nothing is wrapped.
+//
+// The one soft-delete left: a project that was freshly restored for a lease and turns
+// out unusable (another template, a default team that cannot be renamed) is returned
+// to the deleted state, as before (poolSoftDeleteRestored). A project created by the
+// real Create for a configuration the pool cannot serve (not Git and Agile) is also
+// deleted by the real Delete: it never was a standing project.
+//
+// Mutual exclusion. Up to about 30 test processes use one organisation at once on
+// this machine. Claiming a standing project (check, rename, read-back) and picking a free
+// standing name on release happen under a flock on one lock file per organisation,
+// held only for that, never across a test. The lock file is always
+// os.UserCacheDir()/betterado-acc-pool/standing-<hash of the organisation url>.lock,
+// whatever AZDO_TEST_PROJECT_POOL_STATE says, so two runs that differ on that variable
+// still exclude each other. A busy lock is waited for until the lease's own deadline
+// (opts.LeaseWait, 10 minutes), on lease and on release; the list of live projects is
+// read outside the lock on a lease and the project is checked again under it. A claim
+// another process won shows in the read-back and the next free project is tried. A claim
+// abandoned after its rename was sent (the read-back timed out) is undone once by rename
+// back to the standing name, and a restore whose wait failed is put back once; a failure
+// is logged with the project id. Runs from several machines at once are not supported: a
+// flock is local, so two machines could claim the same project.
+//
+// Capabilities. A standing project keeps the version control and process template it
+// was created with. The pool serves Git with Agile (or either unset) and anything else
+// falls through to the real Create with a warning.
+//
+// Recovery. A test process that dies leaves its leased project live under the generated
+// name test-acc-<tag>-xxxxxxxxxx. ReleaseTaggedProjects (TestAccProjectPoolRelease)
+// returns every such project of a run tag to the range by rename, and ProjectPoolStatus
+// (TestAccProjectPoolStatus) logs the range in counts. The sweeper, with the pool on,
+// returns a live fixture-named project to the range the same way instead of deleting it.
 //
 // A soft-deleted project can be restored without using a new slot (PATCH
 // {org}/_apis/projects/{id} with {"state":"wellFormed"}), then renamed (PATCH with
 // {"name":...}). The two steps matter: one PATCH with both leaves the project without
 // a usable default team in most cases (TestAccProjectPoolProbe, see poolRestoreOne).
 //
-// When AZDO_TEST_PROJECT_POOL=1 is set, the provider the acceptance tests serve
-// (GetProviderFactories) replaces the `betterado_project` resource by a wrapper
-// whose Create restores such a fixture instead of creating one, then brings it to
-// the plan through the real resource's Read and Update. Read, Update, Delete,
-// ImportState and the schema are the real ones: Delete soft-deletes, which returns
-// the project to the pool. Without the variable nothing is wrapped.
+// With AZDO_TEST_PROJECT_POOL_STATE set, the pool also appends the ids it rejected
+// (with the time) and the ids it served to two files there ("rejected", "served"; see
+// project_pool_state.go): for 30 minutes later processes do not pick a rejected id.
+// Unset, those two files are neither read nor written.
 //
-// With AZDO_TEST_PROJECT_POOL_STATE set to a directory, the pool appends the ids it
-// rejected (with the time) and the ids it served to two files there ("rejected",
-// "served"; see project_pool_state.go): for 30 minutes later processes do not pick a
-// rejected id, and they try the served ones first. Unset, no file is read or written.
-//
-// Safety: only soft-deleted projects whose name matches the fixture pattern (the
-// sweeper's own, poolFixtureNameRE) are ever restored, renamed or deleted.
+// Safety: only projects whose name matches the standing pattern or the fixture pattern
+// (the sweeper's own, poolFixtureNameRE) are ever renamed or restored by this code, and
+// the live-project listing never hands any other project to it.
 //
 // The tests of the project resource itself (and the data source tests that assert
 // create-time attributes) exist to prove real creation and never use the pool: they
@@ -78,6 +122,19 @@ const (
 	// restore the service answers "does not exist" or "ongoing work for the team
 	// project" for a while.
 	poolProjectRenameWait = 60 * time.Second
+	// poolLeaseBudget bounds the wait of a lease for a release when every standing
+	// project is leased; poolLeasePollInterval is how often it looks again.
+	poolLeaseBudget       = 10 * time.Minute
+	poolLeasePollInterval = 5 * time.Second
+	// poolClaimWait bounds the read-back of a rename done under the file lock and
+	// poolClaimPoll is how often it looks: short, to keep the lock held briefly. The wait
+	// for the lock itself is bounded by poolLeaseBudget.
+	poolClaimWait = 30 * time.Second
+	poolClaimPoll = 500 * time.Millisecond
+	// poolGroupWait bounds the wait for the identity groups of a renamed project to be
+	// renamed too ("[<name>]\Readers"): a test that looks a group up by that name right
+	// after the create would not find it.
+	poolGroupWait = 3 * time.Minute
 )
 
 // poolFixtureNameRE is the sweeper's own fixture pattern: only a deleted project
@@ -152,8 +209,15 @@ type poolAPI interface {
 	ListTeams(ctx context.Context, projectID uuid.UUID) ([]poolTeam, error)
 	// RenameTeam renames a team of the project.
 	RenameTeam(ctx context.Context, projectID uuid.UUID, teamID, name string) error
-	// SoftDelete queues the deletion of the project.
+	// SoftDelete queues the deletion of the project. Only a project the pool has just
+	// restored and cannot use is ever passed to it.
 	SoftDelete(ctx context.Context, id uuid.UUID) error
+	// GroupNames returns the display names of the project's identity groups
+	// ("[<project name>]\<group>"), which follow a rename of the project with a lag.
+	GroupNames(ctx context.Context, projectID uuid.UUID) ([]string, error)
+	// ListLive returns the live projects whose name is a standing or a fixture name
+	// (never any other project), and the count of all live projects.
+	ListLive(ctx context.Context) (poolLiveProjects, error)
 }
 
 // poolOptions bound the pool's work; the tests shrink them.
@@ -169,6 +233,18 @@ type poolOptions struct {
 	DefaultTeamWait time.Duration
 	// RenameWait bounds the retries of the project rename.
 	RenameWait time.Duration
+	// Size is the size of the standing range.
+	Size int
+	// LeaseWait is how long a lease waits for a release when the range is full.
+	LeaseWait time.Duration
+	// LeasePoll is how often a waiting lease looks again.
+	LeasePoll time.Duration
+	// ClaimWait bounds the read-back of a claim or a release, which the file lock is held for.
+	ClaimWait time.Duration
+	// GroupWait bounds the wait for a leased project's identity groups to carry its new name.
+	GroupWait time.Duration
+	// ClaimPoll is how often the read-back of a rename done under the file lock looks again.
+	ClaimPoll time.Duration
 	// Intn picks a random index in [0, n).
 	Intn func(n int) int
 	// Preferred holds ids to try before any other candidate (the fixtures served
@@ -185,6 +261,12 @@ func defaultPoolOptions() poolOptions {
 		PollInterval:    poolPollInterval,
 		DefaultTeamWait: poolDefaultTeamWait,
 		RenameWait:      poolProjectRenameWait,
+		Size:            poolDefaultSize,
+		LeaseWait:       poolLeaseBudget,
+		LeasePoll:       poolLeasePollInterval,
+		ClaimWait:       poolClaimWait,
+		ClaimPoll:       poolClaimPoll,
+		GroupWait:       poolGroupWait,
 		Intn:            rand.IntN, //nolint:gosec // a fixture choice, not a security decision
 	}
 }
@@ -194,6 +276,10 @@ func defaultPoolOptions() poolOptions {
 // lists but will not update ("does not exist"), and waiting does not change that. The
 // project is put back and another one is tried.
 var errPoolTeamUnusable = errors.New("the default team of the restored project cannot be renamed")
+
+// errPoolNoCandidate says no soft-deleted project matches the fixture pattern, so
+// nothing can be restored.
+var errPoolNoCandidate = errors.New("no soft-deleted project matches the fixture pattern")
 
 // errPoolTaken says another process restored the candidate first and now holds it
 // under another name.
@@ -319,7 +405,7 @@ func poolAcquire(ctx context.Context, api poolAPI, name string, exclude map[uuid
 	}
 	candidates := poolCandidates(deleted, exclude)
 	if len(candidates) == 0 {
-		return poolProject{}, fmt.Errorf("project pool: no soft-deleted project matches the fixture pattern (%d deleted in total)", len(deleted))
+		return poolProject{}, fmt.Errorf("project pool: %w (%d deleted in total)", errPoolNoCandidate, len(deleted))
 	}
 
 	tried := map[uuid.UUID]struct{}{}
@@ -369,7 +455,12 @@ func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name str
 		return poolProject{}, fmt.Errorf("restore call: %w", err)
 	}
 	if _, err := poolWaitWellFormed(ctx, api, pick.ID, pick.Name, opts); err != nil {
-		return poolProject{}, err
+		if errors.Is(err, errPoolTaken) {
+			return poolProject{}, err
+		}
+		// The restore was sent and the project never showed up wellFormed under its name
+		// (or the context ended): it may be live now. One bounded attempt to put it back.
+		return poolProject{}, poolPutBack(api, pick.ID, opts, err)
 	}
 	if err := poolWaitDefaultTeam(ctx, api, pick.ID, opts); err != nil {
 		if ctx.Err() != nil {
@@ -413,7 +504,9 @@ func poolRenameProject(ctx context.Context, api poolAPI, id uuid.UUID, name stri
 func poolPutBack(api poolAPI, id uuid.UUID, opts poolOptions, cause error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), opts.DeleteWait+opts.PollInterval)
 	defer cancel()
-	if err := poolRelease(ctx, api, id, opts); err != nil {
+	if err := poolSoftDeleteRestored(ctx, api, id, opts); err != nil {
+		log.Printf("[pool] project %s was restored by this process and could not be put back: %v; it may be live under its old fixture name "+
+			"(TestAccProjectPoolStatus counts leased projects; TestAccProjectPoolRelease returns those of a run tag)", id, err)
 		return errors.Join(cause, err)
 	}
 	return cause
@@ -530,10 +623,10 @@ func poolRenameDefaultTeam(ctx context.Context, api poolAPI, project poolProject
 	}
 }
 
-// poolRelease soft-deletes a restored project again, so a failed create does not
+// poolSoftDeleteRestored soft-deletes a restored project again, so a failed create does not
 // leave it live, and waits until the service stops serving it. Only a project the
 // pool restored in this call is ever released.
-func poolRelease(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) error {
+func poolSoftDeleteRestored(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) error {
 	deadline := time.Now().Add(opts.DeleteWait)
 	var lastErr error
 	queued := false

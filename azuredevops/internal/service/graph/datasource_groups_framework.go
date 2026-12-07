@@ -5,9 +5,13 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	graphapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -32,6 +36,8 @@ type groupsDataSourceModel struct {
 	ID        types.String `tfsdk:"id"`
 	ProjectID types.String `tfsdk:"project_id"`
 	Groups    types.Set    `tfsdk:"groups"`
+
+	SubjectTypes types.Set `tfsdk:"subject_types"`
 }
 
 // groupItemModel represents one group entry in the groups set.
@@ -44,6 +50,9 @@ type groupItemModel struct {
 	Domain        types.String `tfsdk:"domain"`
 	MailAddress   types.String `tfsdk:"mail_address"`
 	PrincipalName types.String `tfsdk:"principal_name"`
+	Description   types.String `tfsdk:"description"`
+	SubjectKind   types.String `tfsdk:"subject_kind"`
+	IsDeleted     types.Bool   `tfsdk:"is_deleted"`
 }
 
 // groupItemAttrTypes returns the attr.Type map for groupItemModel.
@@ -56,6 +65,9 @@ var groupItemAttrTypes = map[string]attr.Type{
 	"domain":         types.StringType,
 	"mail_address":   types.StringType,
 	"principal_name": types.StringType,
+	"description":    types.StringType,
+	"subject_kind":   types.StringType,
+	"is_deleted":     types.BoolType,
 }
 
 func (d *groupsDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -73,6 +85,14 @@ func (d *groupsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 			"project_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the project to scope the group lookup. If omitted, collection-level groups are returned.",
+			},
+			"subject_types": schema.SetAttribute{
+				Optional:    true,
+				ElementType: types.StringType,
+				Description: "Optional set of subject types that restricts the groups returned, as the service names them: the descriptor prefix of the group kind (e.g. `vssgp` for Azure DevOps groups, `aadgp` for Microsoft Entra groups). When omitted, groups of every type are returned.",
+				Validators: []validator.Set{
+					setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
+				},
 			},
 			"groups": schema.SetNestedAttribute{
 				Computed:    true,
@@ -110,6 +130,18 @@ func (d *groupsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 						"principal_name": schema.StringAttribute{
 							Computed:    true,
 							Description: "The principal name of the group.",
+						},
+						"description": schema.StringAttribute{
+							Computed:    true,
+							Description: "The description of the group; empty when it has none.",
+						},
+						"subject_kind": schema.StringAttribute{
+							Computed:    true,
+							Description: "The subject kind of the group as the service reports it (e.g. `group`).",
+						},
+						"is_deleted": schema.BoolAttribute{
+							Computed:    true,
+							Description: "Whether the group is soft-deleted. `false` when the service does not report the flag.",
 						},
 					},
 				},
@@ -154,7 +186,13 @@ func (d *groupsDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 		return
 	}
 
-	groups, err := getGroupsForDescriptor(d.client, projectDescriptor)
+	subjectTypes, diags := groupsSubjectTypes(ctx, model.SubjectTypes)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	groups, err := getGroupsForDescriptorOfTypes(d.client, projectDescriptor, subjectTypes)
 	if err != nil {
 		errMsg := "finding groups"
 		if projectID != "" {
@@ -188,6 +226,9 @@ func (d *groupsDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 				Domain:        strPtrToStringValue(grp.Domain),
 				MailAddress:   strPtrToStringValue(grp.MailAddress),
 				PrincipalName: strPtrToStringValue(grp.PrincipalName),
+				Description:   strPtrToStringValue(grp.Description),
+				SubjectKind:   strPtrToStringValue(grp.SubjectKind),
+				IsDeleted:     types.BoolValue(grp.IsDeleted != nil && *grp.IsDeleted),
 			}
 			if storageKey.Value != nil {
 				item.ID = types.StringValue(storageKey.Value.String())
@@ -208,4 +249,18 @@ func (d *groupsDataSource) Read(ctx context.Context, req datasource.ReadRequest,
 	model.Groups = groupsSet
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// groupsSubjectTypes converts the subject_types filter to the slice ListGroups
+// takes. A null, unknown or empty set means no filter and yields nil.
+func groupsSubjectTypes(ctx context.Context, set types.Set) (*[]string, diag.Diagnostics) {
+	if set.IsNull() || set.IsUnknown() || len(set.Elements()) == 0 {
+		return nil, nil
+	}
+	var values []string
+	diags := set.ElementsAs(ctx, &values, false)
+	if diags.HasError() {
+		return nil, diags
+	}
+	return &values, nil
 }

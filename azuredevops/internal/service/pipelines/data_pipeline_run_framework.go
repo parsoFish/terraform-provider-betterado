@@ -43,6 +43,21 @@ type pipelineRunDataModel struct {
 	Result       types.String `tfsdk:"result"`
 	CreatedDate  types.String `tfsdk:"created_date"`
 	FinishedDate types.String `tfsdk:"finished_date"`
+
+	FinalYaml             types.String `tfsdk:"final_yaml"`
+	PipelineName          types.String `tfsdk:"pipeline_name"`
+	PipelineFolder        types.String `tfsdk:"pipeline_folder"`
+	PipelineRevision      types.Int64  `tfsdk:"pipeline_revision"`
+	PipelineWebURL        types.String `tfsdk:"pipeline_web_url"`
+	WebURL                types.String `tfsdk:"web_url"`
+	Tags                  types.List   `tfsdk:"tags"`
+	TemplateParameters    types.Map    `tfsdk:"template_parameters"`
+	Variables             types.Map    `tfsdk:"variables"`
+	ResourcesRepositories types.Map    `tfsdk:"resources_repositories"`
+	ResourcesPipelines    types.Map    `tfsdk:"resources_pipelines"`
+	ResourcesContainers   types.Map    `tfsdk:"resources_containers"`
+	ResourcesBuilds       types.Map    `tfsdk:"resources_builds"`
+	YamlDetails           types.Object `tfsdk:"yaml_details"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -95,6 +110,9 @@ func (d *PipelineRunDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			},
 		},
 	}
+	for name, a := range pipelineRunExtraAttributes() {
+		resp.Schema.Attributes[name] = a
+	}
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -146,6 +164,10 @@ func (d *PipelineRunDataSource) Read(ctx context.Context, req datasource.ReadReq
 	}
 
 	flattenPipelineRunDataModel(run, &model)
+	resp.Diagnostics.Append(flattenPipelineRunExtras(ctx, run, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 

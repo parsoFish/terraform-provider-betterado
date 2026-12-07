@@ -367,6 +367,7 @@ github.com/mattn/go-isatty
 github.com/microsoft/azure-devops-go-api/azuredevops/v7
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/accounts
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/build
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/cix
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/commerce
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/core
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard
@@ -384,6 +385,7 @@ github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensingrule
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/location
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/maven
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification
@@ -407,6 +409,7 @@ github.com/microsoft/azure-devops-go-api/azuredevops/v7/system
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/test
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/tfvc
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/universal
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/upackpackaging
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi
