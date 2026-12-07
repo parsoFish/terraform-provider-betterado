@@ -23,7 +23,7 @@ var (
 
 // UserEntitlementDataSource is the terraform-plugin-framework implementation
 // of the betterado_user_entitlement data source. A user entitlement is looked
-// up by its ID or by the principal name of the user.
+// up by its ID, by the principal name of the user or by the user's descriptor.
 type UserEntitlementDataSource struct {
 	client *client.AggregatedClient
 }
@@ -44,7 +44,7 @@ func (d *UserEntitlementDataSource) Schema(_ context.Context, _ datasource.Schem
 
 func (d *UserEntitlementDataSource) ConfigValidators(_ context.Context) []datasource.ConfigValidator {
 	return []datasource.ConfigValidator{
-		datasourcevalidator.ExactlyOneOf(path.MatchRoot("id"), path.MatchRoot("principal_name")),
+		datasourcevalidator.ExactlyOneOf(path.MatchRoot("id"), path.MatchRoot("principal_name"), path.MatchRoot("descriptor")),
 	}
 }
 
@@ -75,40 +75,48 @@ func (d *UserEntitlementDataSource) Read(ctx context.Context, req datasource.Rea
 		return
 	}
 
-	var id uuid.UUID
+	var (
+		ue     *memberentitlementmanagement.UserEntitlement
+		gone   bool
+		err    error
+		lookup string
+	)
 	switch {
 	case userEntitlementIsKnown(model.ID):
-		parsed, err := uuid.Parse(model.ID.ValueString())
-		if err != nil {
-			resp.Diagnostics.AddError("Invalid user entitlement ID", err.Error())
+		id, parseErr := uuid.Parse(model.ID.ValueString())
+		if parseErr != nil {
+			resp.Diagnostics.AddError("Invalid user entitlement ID", parseErr.Error())
 			return
 		}
-		id = parsed
+		lookup = "id " + id.String()
+		ue, gone, err = userEntitlementFetch(d.client, id)
 	case userEntitlementIsKnown(model.PrincipalName):
-		found, err := userEntitlementIDByPrincipalName(d.client, model.PrincipalName.ValueString())
-		if err != nil {
-			resp.Diagnostics.AddError("Error finding user entitlement", err.Error())
+		id, findErr := userEntitlementIDByPrincipalName(d.client, model.PrincipalName.ValueString())
+		if findErr != nil {
+			resp.Diagnostics.AddError("Error finding user entitlement", findErr.Error())
 			return
 		}
-		id = found
+		lookup = "id " + id.String()
+		ue, gone, err = userEntitlementFetch(d.client, id)
+	case userEntitlementIsKnown(model.Descriptor):
+		lookup = "descriptor " + model.Descriptor.ValueString()
+		ue, gone, err = userEntitlementFetchByDescriptor(d.client, model.Descriptor.ValueString())
 	default:
-		resp.Diagnostics.AddError("Missing lookup", "Set either `id` or `principal_name`.")
+		resp.Diagnostics.AddError("Missing lookup", "Set exactly one of `id`, `principal_name` or `descriptor`.")
 		return
 	}
-
-	ue, gone, err := userEntitlementFetch(d.client, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading user entitlement", err.Error())
 		return
 	}
 	if gone {
 		resp.Diagnostics.AddError("User entitlement not found",
-			fmt.Sprintf("No user entitlement with id %s exists in the organization.", id))
+			fmt.Sprintf("No user entitlement with %s exists in the organization.", lookup))
 		return
 	}
 
-	model.ID = types.StringValue(id.String())
-	resp.Diagnostics.Append(flattenUserEntitlementFramework(ctx, &model, ue)...)
+	model.ID = types.StringValue(ue.Id.String())
+	resp.Diagnostics.Append(flattenUserEntitlementWithAccount(ctx, d.client, &model, ue)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

@@ -18,6 +18,7 @@ import (
 type userEntitlementDataSourceSubject struct {
 	id            string
 	principalName string
+	descriptor    string
 	licenceName   string
 	status        string
 }
@@ -35,13 +36,14 @@ func userEntitlementDataSourceExistingSubject(t *testing.T) userEntitlementDataS
 	}
 	if page != nil && page.Members != nil {
 		for _, m := range *page.Members {
-			if m.Id == nil || m.User == nil || m.User.PrincipalName == nil || m.AccessLevel == nil ||
+			if m.Id == nil || m.User == nil || m.User.PrincipalName == nil || m.User.Descriptor == nil || m.AccessLevel == nil ||
 				m.AccessLevel.LicenseDisplayName == nil || m.AccessLevel.Status == nil {
 				continue
 			}
 			return userEntitlementDataSourceSubject{
 				id:            m.Id.String(),
 				principalName: *m.User.PrincipalName,
+				descriptor:    *m.User.Descriptor,
 				licenceName:   *m.AccessLevel.LicenseDisplayName,
 				status:        string(*m.AccessLevel.Status),
 			}
@@ -52,12 +54,13 @@ func userEntitlementDataSourceExistingSubject(t *testing.T) userEntitlementDataS
 }
 
 // TestAccUserEntitlementDataSource_ReadsExisting reads an existing user
-// entitlement by id and by principal name and compares the data source with
+// entitlement by id, by principal name and by descriptor and compares the data source with
 // the API.
 func TestAccUserEntitlementDataSource_ReadsExisting(t *testing.T) {
 	subject := userEntitlementDataSourceExistingSubject(t)
 	byID := "data.betterado_user_entitlement.by_id"
 	byName := "data.betterado_user_entitlement.by_name"
+	byDescriptor := "data.betterado_user_entitlement.by_descriptor"
 
 	check := func(node string) resource.TestCheckFunc {
 		return resource.ComposeTestCheckFunc(
@@ -73,6 +76,13 @@ func TestAccUserEntitlementDataSource_ReadsExisting(t *testing.T) {
 			resource.TestCheckResourceAttrSet(node, "subject_kind"),
 			resource.TestCheckResourceAttrSet(node, "origin"),
 			resource.TestCheckResourceAttrSet(node, "origin_id"),
+			resource.TestCheckResourceAttrSet(node, "domain"),
+			resource.TestCheckResourceAttrSet(node, "mail_address"),
+			resource.TestCheckResourceAttrSet(node, "github_license_type"),
+			resource.TestCheckResourceAttrSet(node, "account_entitlement.rights_level"),
+			resource.TestCheckResourceAttrSet(node, "account_entitlement.origin"),
+			resource.TestCheckResourceAttrSet(node, "account_entitlement.assignment_date"),
+			resource.TestCheckResourceAttrSet(node, "account_entitlement.last_updated"),
 			resource.TestCheckResourceAttrSet(node, "date_created"),
 			resource.TestCheckResourceAttrSet(node, "last_accessed_date"),
 			resource.TestCheckResourceAttrSet(node, "is_deleted_in_origin"),
@@ -90,8 +100,12 @@ func TestAccUserEntitlementDataSource_ReadsExisting(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					check(byID),
 					check(byName),
+					check(byDescriptor),
+					resource.TestCheckResourceAttr(byDescriptor, "descriptor", subject.descriptor),
 					checkUserEntitlementDataSourceMatchesAPI(byID),
+					checkUserEntitlementDataSourceMatchesAPI(byDescriptor),
 					resource.TestCheckResourceAttrPair(byID, "descriptor", byName, "descriptor"),
+					resource.TestCheckResourceAttrPair(byID, "id", byDescriptor, "id"),
 				),
 			},
 			// Idempotency: re-plan must show no diff.
@@ -144,7 +158,17 @@ func checkUserEntitlementDataSourceMatchesAPI(tfNode string) resource.TestCheckF
 			if m.User == nil || m.User.Descriptor == nil || *m.User.Descriptor != res.Primary.Attributes["descriptor"] {
 				return fmt.Errorf("descriptor: state %q differs from the API", res.Primary.Attributes["descriptor"])
 			}
-			return nil
+			if m.User.Domain == nil || *m.User.Domain != res.Primary.Attributes["domain"] {
+				return fmt.Errorf("domain: state %q differs from the API", res.Primary.Attributes["domain"])
+			}
+			if m.User.MailAddress == nil || *m.User.MailAddress != res.Primary.Attributes["mail_address"] {
+				return fmt.Errorf("mail_address: state %q differs from the API", res.Primary.Attributes["mail_address"])
+			}
+			if m.AccessLevel == nil || m.AccessLevel.GitHubLicenseType == nil ||
+				string(*m.AccessLevel.GitHubLicenseType) != res.Primary.Attributes["github_license_type"] {
+				return fmt.Errorf("github_license_type: state %q differs from the API", res.Primary.Attributes["github_license_type"])
+			}
+			return checkUserEntitlementAccountMatchesLicensing(res.Primary.Attributes, *m.Id)
 		}
 		return fmt.Errorf("user entitlement %s is not in the API's list", res.Primary.ID)
 	}
@@ -158,5 +182,9 @@ data "betterado_user_entitlement" "by_id" {
 
 data "betterado_user_entitlement" "by_name" {
   principal_name = "%s"
-}`, subject.id, subject.principalName)
+}
+
+data "betterado_user_entitlement" "by_descriptor" {
+  descriptor = "%s"
+}`, subject.id, subject.principalName, subject.descriptor)
 }

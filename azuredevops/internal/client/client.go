@@ -21,6 +21,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
@@ -118,6 +119,7 @@ type AggregatedClient struct {
 	TestClient                    test.Client
 	TestPlanClient                testplan.Client
 	MemberEntitleManagementClient memberentitlementmanagement.Client
+	LicensingClient               licensing.Client
 	NotificationClient            notification.Client
 	FeatureAvailabilityClient     featureavailability.Client
 	FeatureManagementClient       featuremanagement.Client
@@ -302,6 +304,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	licensingClient, err := licensing.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): licensing.NewClient failed.")
+		return nil, err
+	}
+
 	notificationClient := notification.NewClient(ctx, connection)
 
 	policyClient, err := policy.NewClient(ctx, connection)
@@ -458,6 +466,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestClient:                    testClient,
 		TestPlanClient:                testplanClient,
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
+		LicensingClient:               licensingClient,
 		NotificationClient:            notificationClient,
 		FeatureAvailabilityClient:     featureavailabilityClient,
 		FeatureManagementClient:       featuremanagementClient,

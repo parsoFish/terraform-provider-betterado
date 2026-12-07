@@ -28,6 +28,7 @@ type userEntitlementModel struct {
 	AccountLicenseType  types.String `tfsdk:"account_license_type"`
 	LicensingSource     types.String `tfsdk:"licensing_source"`
 	MsdnLicenseType     types.String `tfsdk:"msdn_license_type"`
+	GitHubLicenseType   types.String `tfsdk:"github_license_type"`
 	Descriptor          types.String `tfsdk:"descriptor"`
 	DisplayName         types.String `tfsdk:"display_name"`
 	SubjectKind         types.String `tfsdk:"subject_kind"`
@@ -44,6 +45,7 @@ type userEntitlementModel struct {
 	LicenseStatusMsg    types.String `tfsdk:"license_status_message"`
 	GroupAssignments    types.List   `tfsdk:"group_assignments"`
 	ProjectEntitlements types.List   `tfsdk:"project_entitlements"`
+	AccountEntitlement  types.Object `tfsdk:"account_entitlement"`
 }
 
 // userEntitlementProjectModel is one element of project_entitlements.
@@ -224,7 +226,7 @@ func flattenUserEntitlementAccessLevel(model *userEntitlementModel, al *licensin
 		al = &licensing.AccessLevel{}
 	}
 
-	var accountType, source, msdn, assignment, status *string
+	var accountType, source, msdn, github, assignment, status *string
 	if al.AccountLicenseType != nil {
 		v := string(*al.AccountLicenseType)
 		accountType = &v
@@ -236,6 +238,10 @@ func flattenUserEntitlementAccessLevel(model *userEntitlementModel, al *licensin
 	if al.MsdnLicenseType != nil {
 		v := string(*al.MsdnLicenseType)
 		msdn = &v
+	}
+	if al.GitHubLicenseType != nil {
+		v := string(*al.GitHubLicenseType)
+		github = &v
 	}
 	if al.AssignmentSource != nil {
 		v := string(*al.AssignmentSource)
@@ -254,6 +260,7 @@ func flattenUserEntitlementAccessLevel(model *userEntitlementModel, al *licensin
 		strings.EqualFold, strings.ToLower)
 	model.MsdnLicenseType = userEntitlementKeepEquivalent(model.MsdnLicenseType, msdn,
 		strings.EqualFold, userEntitlementIdentity)
+	model.GitHubLicenseType = userEntitlementString(github)
 	model.AssignmentSource = userEntitlementString(assignment)
 	model.LicenseDisplayName = userEntitlementString(al.LicenseDisplayName)
 	model.LicenseStatus = userEntitlementString(status)

@@ -217,6 +217,7 @@ func TestUserEntitlementFlatten_ExposesEveryReadOnlyField(t *testing.T) {
 	require.Equal(t, "", got.LicenseStatusMsg.ValueString())
 	require.False(t, got.LicenseStatusMsg.IsNull(), "an empty status message is a value, not null")
 	require.Equal(t, "none", got.MsdnLicenseType.ValueString())
+	require.Equal(t, "none", got.GitHubLicenseType.ValueString())
 	require.Equal(t, "Jane Doe", got.DisplayName.ValueString())
 	require.Equal(t, "user", got.SubjectKind.ValueString())
 	require.Equal(t, "tenant-guid", got.Domain.ValueString())

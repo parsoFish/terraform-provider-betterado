@@ -28,6 +28,15 @@ const (
 	userEntitlementMsdnOptInVar = "AZDO_TEST_MSDN_USER_EMAIL"
 )
 
+// userEntitlementImportVerifyIgnore lists what an import step does not compare:
+// the access time, which the service updates on its own, and the principal name,
+// which the state holds as configured while an import stores the service's
+// letter case. extra names any further attribute whose configured spelling
+// differs from the service's.
+func userEntitlementImportVerifyIgnore(extra ...string) []string {
+	return append([]string{"last_accessed_date", "principal_name"}, extra...)
+}
+
 // userEntitlementOptIn returns the opted-in identity or skips the test.
 func userEntitlementOptIn(t *testing.T, variable string) string {
 	t.Helper()
@@ -66,6 +75,10 @@ func TestAccUserEntitlement_Create(t *testing.T) {
 					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "license_display_name"),
 					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "license_status"),
 					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "msdn_license_type"),
+					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "github_license_type"),
+					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "account_entitlement.rights_level"),
+					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "account_entitlement.origin"),
+					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "account_entitlement.assignment_date"),
 					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "group_assignments.#"),
 					resource.TestCheckResourceAttrSet(userEntitlementTfNode, "project_entitlements.#"),
 					checkUserEntitlementMatchesAPI(userEntitlementTfNode),
@@ -84,7 +97,7 @@ func TestAccUserEntitlement_Create(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 				// The service updates the last access time on its own.
-				ImportStateVerifyIgnore: []string{"last_accessed_date"},
+				ImportStateVerifyIgnore: userEntitlementImportVerifyIgnore(),
 			},
 			// Import by principal name resolves to the same entitlement.
 			{
@@ -94,7 +107,7 @@ func TestAccUserEntitlement_Create(t *testing.T) {
 				ImportStateVerify: true,
 				// The id is what the import resolved to; the service updates
 				// the last access time on its own.
-				ImportStateVerifyIgnore: []string{"last_accessed_date"},
+				ImportStateVerifyIgnore: userEntitlementImportVerifyIgnore(),
 			},
 		},
 	})
@@ -139,10 +152,12 @@ func TestAccUserEntitlement_Update(t *testing.T) {
 				ExpectNonEmptyPlan: false,
 			},
 			{
+				// The state holds the configured spelling "Express"; an import
+				// starts from nothing and stores the service's "express".
 				ResourceName:            userEntitlementTfNode,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"last_accessed_date"},
+				ImportStateVerifyIgnore: userEntitlementImportVerifyIgnore("account_license_type"),
 			},
 		},
 	})
@@ -236,7 +251,7 @@ func TestAccUserEntitlement_ProjectEntitlements(t *testing.T) {
 				ResourceName:            userEntitlementTfNode,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"last_accessed_date"},
+				ImportStateVerifyIgnore: userEntitlementImportVerifyIgnore(),
 			},
 		},
 	})
@@ -272,7 +287,7 @@ func TestAccUserEntitlement_MsdnLicense(t *testing.T) {
 				ResourceName:            userEntitlementTfNode,
 				ImportState:             true,
 				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{"last_accessed_date"},
+				ImportStateVerifyIgnore: userEntitlementImportVerifyIgnore(),
 			},
 		},
 	})
@@ -395,12 +410,14 @@ func TestAccUserEntitlement_ImportExisting(t *testing.T) {
 			"descriptor", "display_name", "subject_kind", "origin", "origin_id", "date_created",
 			"last_accessed_date", "assignment_source", "account_license_type", "licensing_source",
 			"msdn_license_type", "is_deleted_in_origin", "group_assignments.#", "project_entitlements.#",
+			"domain", "mail_address", "github_license_type", "account_entitlement.rights_level",
+			"account_entitlement.origin", "account_entitlement.assignment_date", "account_entitlement.last_updated",
 		} {
 			if _, ok := attrs[name]; !ok {
 				return fmt.Errorf("imported state has no %s", name)
 			}
 		}
-		return nil
+		return checkUserEntitlementImportedMatchesAPI(attrs)
 	}
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -462,6 +479,42 @@ func checkUserEntitlementExists(expectedPrincipalName string) resource.TestCheck
 
 		return nil
 	}
+}
+
+// checkUserEntitlementImportedMatchesAPI compares the attributes an import
+// produced with GET reads of the service: the member entitlement API for the
+// identity fields and the GitHub licence type, the licensing API for the
+// account entitlement.
+func checkUserEntitlementImportedMatchesAPI(attrs map[string]string) error {
+	clients, err := getDirectClient()
+	if err != nil {
+		return fmt.Errorf("failed to build ADO client: %v", err)
+	}
+	id, err := uuid.Parse(attrs["id"])
+	if err != nil {
+		return fmt.Errorf("parsing the imported id %q: %v", attrs["id"], err)
+	}
+	ue, err := clients.MemberEntitleManagementClient.GetUserEntitlement(clients.Ctx,
+		memberentitlementmanagement.GetUserEntitlementArgs{UserId: &id})
+	if err != nil {
+		return fmt.Errorf("reading user entitlement %s: %v", id, err)
+	}
+	if ue.User == nil || ue.User.Domain == nil || ue.User.MailAddress == nil {
+		return fmt.Errorf("user entitlement %s carries no domain or mail address to compare", id)
+	}
+	if attrs["domain"] != *ue.User.Domain {
+		return fmt.Errorf("imported domain %q, the service has %q", attrs["domain"], *ue.User.Domain)
+	}
+	if attrs["mail_address"] != *ue.User.MailAddress {
+		return fmt.Errorf("imported mail_address %q, the service has %q", attrs["mail_address"], *ue.User.MailAddress)
+	}
+	if ue.AccessLevel == nil || ue.AccessLevel.GitHubLicenseType == nil {
+		return fmt.Errorf("user entitlement %s carries no GitHub licence type", id)
+	}
+	if attrs["github_license_type"] != string(*ue.AccessLevel.GitHubLicenseType) {
+		return fmt.Errorf("imported github_license_type %q, the service has %q", attrs["github_license_type"], *ue.AccessLevel.GitHubLicenseType)
+	}
+	return checkUserEntitlementAccountMatchesLicensing(attrs, id)
 }
 
 // checkUserEntitlementMatchesAPI compares the state with a read straight from

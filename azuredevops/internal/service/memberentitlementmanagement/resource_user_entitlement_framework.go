@@ -166,7 +166,7 @@ func (r *UserEntitlementResource) Create(ctx context.Context, req resource.Creat
 	}
 
 	model.ID = types.StringValue(added.Id.String())
-	resp.Diagnostics.Append(flattenUserEntitlementFramework(ctx, &model, settled)...)
+	resp.Diagnostics.Append(flattenUserEntitlementWithAccount(ctx, r.client, &model, settled)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -201,7 +201,7 @@ func (r *UserEntitlementResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
-	resp.Diagnostics.Append(flattenUserEntitlementFramework(ctx, &model, ue)...)
+	resp.Diagnostics.Append(flattenUserEntitlementWithAccount(ctx, r.client, &model, ue)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -282,7 +282,7 @@ func (r *UserEntitlementResource) Update(ctx context.Context, req resource.Updat
 	}
 
 	plan.ID = state.ID
-	resp.Diagnostics.Append(flattenUserEntitlementFramework(ctx, &plan, settled)...)
+	resp.Diagnostics.Append(flattenUserEntitlementWithAccount(ctx, r.client, &plan, settled)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -381,7 +381,7 @@ func (r *UserEntitlementResource) ImportState(ctx context.Context, req resource.
 	}
 
 	model := userEntitlementModel{ID: types.StringValue(importID)}
-	resp.Diagnostics.Append(flattenUserEntitlementFramework(ctx, &model, ue)...)
+	resp.Diagnostics.Append(flattenUserEntitlementWithAccount(ctx, r.client, &model, ue)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

@@ -51,12 +51,13 @@ func uetestNullModel() userEntitlementModel {
 	null := types.StringNull()
 	return userEntitlementModel{
 		ID: null, PrincipalName: null, OriginID: null, Origin: null, AccountLicenseType: null,
-		LicensingSource: null, MsdnLicenseType: null, Descriptor: null, DisplayName: null,
+		LicensingSource: null, MsdnLicenseType: null, GitHubLicenseType: null, Descriptor: null, DisplayName: null,
 		SubjectKind: null, Domain: null, MailAddress: null, DirectoryAlias: null, MetaType: null,
 		IsDeletedInOrigin: types.BoolNull(), DateCreated: null, LastAccessedDate: null,
 		AssignmentSource: null, LicenseDisplayName: null, LicenseStatus: null, LicenseStatusMsg: null,
 		GroupAssignments:    types.ListNull(types.ObjectType{AttrTypes: userEntitlementGroupAttrTypes}),
 		ProjectEntitlements: types.ListNull(types.ObjectType{AttrTypes: userEntitlementProjectAttrTypes}),
+		AccountEntitlement:  types.ObjectNull(userEntitlementAccountAttrTypes),
 	}
 }
 
@@ -67,12 +68,13 @@ func uetestPlanModel(accountLicenseType, licensingSource string) userEntitlement
 	return userEntitlementModel{
 		ID: unknown, PrincipalName: types.StringValue(uetestPrincipalName), OriginID: unknown, Origin: unknown,
 		AccountLicenseType: types.StringValue(accountLicenseType), LicensingSource: types.StringValue(licensingSource),
-		MsdnLicenseType: unknown, Descriptor: unknown, DisplayName: unknown,
+		MsdnLicenseType: unknown, GitHubLicenseType: unknown, Descriptor: unknown, DisplayName: unknown,
 		SubjectKind: unknown, Domain: unknown, MailAddress: unknown, DirectoryAlias: unknown, MetaType: unknown,
 		IsDeletedInOrigin: types.BoolUnknown(), DateCreated: unknown, LastAccessedDate: unknown,
 		AssignmentSource: unknown, LicenseDisplayName: unknown, LicenseStatus: unknown, LicenseStatusMsg: unknown,
 		GroupAssignments:    types.ListUnknown(types.ObjectType{AttrTypes: userEntitlementGroupAttrTypes}),
 		ProjectEntitlements: types.ListUnknown(types.ObjectType{AttrTypes: userEntitlementProjectAttrTypes}),
+		AccountEntitlement:  types.ObjectUnknown(userEntitlementAccountAttrTypes),
 	}
 }
 
@@ -137,6 +139,7 @@ func uetestAPIEntitlement(accountLicenseType licensing.AccountLicenseType, sourc
 	status := accounts.AccountUserStatusValues.Active
 	assignment := licensing.AssignmentSourceValues.Unknown
 	msdn := licensing.MsdnLicenseTypeValues.None
+	github := licensing.GitHubLicenseTypeValues.None
 	created := azuredevops.Time{Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
 	accessed := azuredevops.Time{Time: time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)}
 	groupStatus := licensingrule.GroupLicensingRuleStatusValues.Applied
@@ -146,6 +149,7 @@ func uetestAPIEntitlement(accountLicenseType licensing.AccountLicenseType, sourc
 			AccountLicenseType: &accountLicenseType,
 			LicensingSource:    &source,
 			MsdnLicenseType:    &msdn,
+			GitHubLicenseType:  &github,
 			AssignmentSource:   &assignment,
 			LicenseDisplayName: converter.String("Basic"),
 			Status:             &status,
@@ -205,6 +209,46 @@ func uetestFastPolling(t *testing.T) {
 	})
 }
 
+// uetestLicensing is a licensing client that answers GetAccountEntitlement
+// only; the embedded nil interface panics on any other call, which no test of
+// the user entitlement makes.
+type uetestLicensing struct {
+	licensing.Client
+	entitlement *licensing.AccountEntitlement
+	err         error
+	requested   []uuid.UUID
+}
+
+func (l *uetestLicensing) GetAccountEntitlement(_ context.Context, args licensing.GetAccountEntitlementArgs) (*licensing.AccountEntitlement, error) {
+	if args.UserId != nil {
+		l.requested = append(l.requested, *args.UserId)
+	}
+	return l.entitlement, l.err
+}
+
+// uetestAccountEntitlement is a licensing entitlement as the service returns it.
+func uetestAccountEntitlement() *licensing.AccountEntitlement {
+	level := licensing.VisualStudioOnlineServiceLevelValues.Express
+	origin := licensing.LicensingOriginValues.None
+	assigned := azuredevops.Time{Time: time.Date(2024, 6, 19, 8, 45, 14, 0, time.UTC)}
+	updated := azuredevops.Time{Time: time.Date(2024, 6, 20, 1, 2, 3, 0, time.UTC)}
+	never := azuredevops.Time{Time: time.Time{}}
+	return &licensing.AccountEntitlement{
+		Rights:               &licensing.AccountRights{Level: &level, Reason: converter.String("")},
+		Origin:               &origin,
+		AssignmentDate:       &assigned,
+		LastUpdated:          &updated,
+		ExternalLastSyncDate: &never,
+	}
+}
+
+func uetestLicensingOf(t *testing.T, agg *client.AggregatedClient) *uetestLicensing {
+	t.Helper()
+	l, ok := agg.LicensingClient.(*uetestLicensing)
+	require.True(t, ok, "the aggregated client carries the licensing stub")
+	return l
+}
+
 func uetestAggregated(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.MockMemberentitlementmanagementClient, *azdosdkmocks.MockIdentityClient) {
 	t.Helper()
 	ctrl := gomock.NewController(t)
@@ -212,6 +256,7 @@ func uetestAggregated(t *testing.T) (*client.AggregatedClient, *azdosdkmocks.Moc
 	idMock := azdosdkmocks.NewMockIdentityClient(ctrl)
 	return &client.AggregatedClient{
 		MemberEntitleManagementClient: mock,
+		LicensingClient:               &uetestLicensing{entitlement: uetestAccountEntitlement()},
 		IdentityClient:                idMock,
 		Ctx:                           context.Background(),
 	}, mock, idMock
