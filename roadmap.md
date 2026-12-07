@@ -1,89 +1,85 @@
 # Roadmap — terraform-provider-betterado
 
-North star: a feature-complete Azure DevOps provider with data + resources for
-every ADO API surface. The fork's active frontier is the **net-new resource
-types** (classic release pipelines + task groups); upstream resources are
-inherited and out of scope.
+North star: every Azure DevOps API surface that can be managed declaratively is a
+`betterado_*` resource or data source, and staying in step with a new API version
+is a mechanical comparison, not a rediscovery.
 
-Detailed API mappings live in `docs/api-reference/`, the release_definition gap
-matrix in `docs/release-definition-gap-matrix.md`, and prior development history
-(plans + demos) in `forge/history/`.
+## Where it stands (3.0.0)
 
-## Current frontier — release & task-group refinement
+Release 3.0.0 is the API parity release. Every area of the API was compared with
+the provider from source (the vendored SDK and the service's own route listing),
+and each of the roughly 5,450 items found was either implemented, shown not to be
+a gap, ruled out of scope, or recorded as blocked with what would unblock it.
 
-Bring **every** net-new resource type to the same level of API-coverage review
-the release_definition surface already has (a field-by-field gap matrix vs the
-ADO REST schema), implement the writable gaps, and make the generated Terraform
-read naturally. Sequenced so the breaking `stages` refactor lands before the
-coverage work touches the same schema.
+- The counts per area, the blocked items and the out-of-scope classes:
+  [`docs/gap-registry.md`](./docs/gap-registry.md).
+- The item-level record of one area, with the test that covers each item:
+  `docs/<area>-parity.md`.
+- What changed for a person upgrading: the 3.0.0 section of
+  [`CHANGELOG.md`](./CHANGELOG.md).
 
-### INIT-1 — `stages` readability refactor (release_definition) · breaking
-Rename the release_definition `environment` block (which actually models
-pipeline **stages**) to `stages`, and convert the nested block collections to
-assignable **list-of-object attributes** (`ConfigMode: SchemaConfigModeAttr`) so
-they can be written as arrays (`stages = [ { … }, { … } ]`) and manipulated with
-HCL `for`/`concat` expressions. Apply the same array treatment to the other
-nested block collections where it improves readability (deploy_phase, artifact,
-variable, …). Breaking change, no back-compat alias. Bundle: schema + expand/
-flatten + unit tests + examples + docs + a live `TF_ACC` acceptance test + a
-live-evidence demo.
+The earlier frontier of this file (the `stages` rename, the release definition,
+task group, release folder and permissions coverage reviews, and the migration
+from SDK v2 to `terraform-plugin-framework`) is finished: the provider is
+framework-only and serves protocol 6.
 
-### INIT-2 — release_definition coverage completion
-Implement the 8 known writable gaps from the gap matrix: `environmentTriggers`,
-artifact-trigger `tags` / `createReleaseOnBuildTagging`, `workflowTask`
-`timeoutInMinutes` / `retryCountOnTaskFailure`, `deploymentInput`
-`overrideInputs`, and `containerImageTrigger`. Refresh the gap matrix to ≥
-parity. Bundle includes fixtures + live acceptance + demo.
+## Next
 
-### INIT-3 — task_group coverage review + completion
-Produce a `docs/task-group-gap-matrix.md` (every API field vs the schema), then
-implement every writable gap found. Bundle includes fixtures + live acceptance +
-demo.
+### 1. Live verification of what is built but not live-verified
 
-### INIT-4 — release_folder coverage review + completion
-Produce `docs/release-folder-gap-matrix.md`, implement every writable gap.
-Bundle includes fixtures + live acceptance + demo.
+About one item in seven is implemented with offline unit tests only, because the
+organisation the acceptance tests run against lacks what the test needs, or
+because running it would change something that cannot be put back. Each
+acceptance test for these skips with the name of what it needs. Grouped by
+prerequisite, most first:
 
-### INIT-5 — release_definition_permissions coverage review + completion
-Produce `docs/release-definition-permissions-gap-matrix.md`, implement every
-writable gap. Bundle includes fixtures + live acceptance + demo.
+| Prerequisite | Typical areas |
+|---|---|
+| The service does not return the field in this organisation (the mapping is unit-tested, the live value is null) | build, core, identity, feed, release, service endpoints |
+| An organisation-level write the test may only make with an explicit opt-in variable | organisation settings and audit, accounts and profile, member entitlements |
+| An external system or its credentials (GitHub, a cloud subscription, a directory tenant, a package registry) | service endpoints, service hooks, notifications, graph, agents and library |
+| Adding a user, a group or a licence to the organisation | member entitlements, graph, test |
+| A self-hosted agent, a completed run or a deployment to read from | agents and library, build, test, release |
+| An installed Marketplace extension | service endpoints, extensions, work item process |
+| A paid licence or billing change (Test Plans, Advanced Security, extension seats) | test, smaller areas |
+| A TFVC project | build, git |
+| Creating a project (the test organisation is at the service's project limit until about 2027-01-01) | core, service endpoints |
 
-## Future: holistic terraform-plugin-framework migration
+The work is to run each group once in an organisation that has the prerequisite,
+and to move the item to "implemented" in its parity record.
 
-`stages` (and other nested collections) stay as **blocks** for now. True
-array-structured nested attributes with omittable/defaulted fields (`stages = [{
-name = "Prod" }]`, rest left blank) are impossible in SDKv2 — `ConfigMode:Attr`
-forces consumers to null-fill every nested attribute at every level. The clean
-path is `terraform-plugin-framework` (`ListNestedAttribute` + typed defaults).
-Scoped as a **separate, holistic, roadmap-scale initiative**: migrate the whole
-provider SDKv2 → Framework (incrementally via `terraform-plugin-mux` during the
-transition, ending mux-free), not a permanent releases-only partial. Tracked here;
-not part of the current refinement frontier.
+### 2. Blocked items
 
-### Phase 1 — completed this release cycle
+The gap registry lists each one with its reason. They wait on the service (a
+route that answers with a server error, a route that refuses every token) or on
+a payload or token format that is documented nowhere and cannot be observed
+without write access outside Terraform.
 
-`betterado_release_definition` and `betterado_task_group` have been migrated to
-`terraform-plugin-framework`. The `terraform-plugin-mux` scaffold introduced in
-the framework-migration initiative (`INIT-2026-06-19-framework-state-upgraders`)
-is the **extension point** for wiring additional resources: each new resource
-registers its `resource.Resource` / `datasource.DataSource` implementation in the
-framework provider, and the mux router transparently routes traffic between SDKv2
-and framework resources during the incremental migration.
+### 3. Keeping in step with the API
 
-### Phase 2 — remaining candidates
+When a new API version is published: regenerate the comparison for each area,
+diff it against the parity records, and open one piece of work per difference.
 
-The following SDKv2 resources are queued as phase-2 migration candidates once the
-phase-1 pattern is validated:
+### 4. Housekeeping
 
-- `betterado_release_folder`
-- `betterado_release_definition_permissions`
-- Upstream-inherited resources (build definitions, repositories, service
-  endpoints, policies, and other ADO surfaces carried from the upstream fork)
+- Files over the 800-line rule, largest first:
+  `azuredevops/internal/service/release/resource_release_definition_framework.go`
+  (about 5,100 lines), `azuredevops/internal/provider/framework_provider.go`,
+  `azuredevops/internal/client/client.go`. Split by concern without changing
+  behaviour.
+- `GNUmakefile`'s `tools` target installs an older `golangci-lint` than CI runs.
+- Four SDK v2 files in `azuredevops/internal/service/build/` are no longer
+  registered and can be removed (one of them is also over the size rule).
+- `.forge/project.json` and `.forge/quality_gate_cmd` describe the old
+  release-and-task-group scope.
+- A read of a permissions resource straight after a write can lag on the
+  service under parallel load; the resources poll, but a bounded wait is not a
+  guarantee.
 
-## Standing definition of done (per initiative)
+## Standing definition of done
 
-Two-gate model (see `.forge/project.json` standing ACs + `forge/brain/profile.md`):
-a `TF_ACC` live-acceptance test against real ADO **and** the CI-equivalent gate
-(`make test` + `golangci-lint` + `terrafmt-check`) green, with a live-evidence
-demo (API GET of the created resource, not a test-name table) and the initiative's
-plan + demo recorded under `forge/history/<initiative-id>/`.
+A change that ships or alters live behaviour has an acceptance test that runs
+against a live organisation and reads the result back from the API, and the
+CI-equivalent gate is green: `make test`, `golangci-lint run ./azuredevops/...`
+and `make terrafmt-check`. A test that cannot run live skips with the name of
+what it needs, and the item is recorded as not live-verified, never as verified.
