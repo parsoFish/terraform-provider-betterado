@@ -21,6 +21,9 @@ var (
 	deliveryPlanNonBlank    = regexp.MustCompile(`\S`)
 	deliveryPlanUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
+	// deliveryPlanTypes are the plan types the API knows.
+	deliveryPlanTypes = []string{string(azwork.PlanTypeValues.DeliveryTimelineView)}
+
 	// deliveryPlanDisplayFormats are the IdentityDisplayFormat values the API accepts.
 	deliveryPlanDisplayFormats = []string{
 		string(azwork.IdentityDisplayFormatValues.AvatarOnly),
@@ -92,6 +95,20 @@ func deliveryPlanResourceSchema() schema.Schema {
 				Description:   "The plan description.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
+			"type": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "The type of the plan. The service knows one, `" + string(azwork.PlanTypeValues.DeliveryTimelineView) +
+					"`, which is the default. Changing it forces a new resource.",
+				Validators:    []validator.String{stringvalidator.OneOf(deliveryPlanTypes...)},
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown(), stringplanmodifier.RequiresReplace()},
+			},
+			"user_permissions": schema.StringAttribute{
+				Computed: true,
+				Description: "What the identity Terraform runs as may do with the plan, as the service reports it: " +
+					"`none`, or a list of `view`, `edit`, `delete` and `manage` (`allPermissions` when it holds all four).",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
 			"card_settings": schema.SingleNestedAttribute{
 				Optional:      true,
 				Computed:      true,
@@ -135,10 +152,11 @@ func deliveryPlanResourceSchema() schema.Schema {
 					},
 				},
 			},
-			"criteria":       deliveryPlanCriteriaAttribute(),
-			"markers":        deliveryPlanMarkersAttribute(),
-			"style_settings": deliveryPlanStyleSettingsAttribute(),
-			"created_by":     deliveryPlanIdentityAttribute("The identity that created the plan.", "creator"),
+			"criteria":           deliveryPlanCriteriaAttribute(),
+			"markers":            deliveryPlanMarkersAttribute(),
+			"style_settings":     deliveryPlanStyleSettingsAttribute(),
+			"tag_style_settings": deliveryPlanTagStyleSettingsAttribute(),
+			"created_by":         deliveryPlanIdentityAttribute("The identity that created the plan.", "creator"),
 			"created_date": schema.StringAttribute{
 				Computed:      true,
 				Description:   "When the plan was created, as an RFC 3339 timestamp in UTC.",

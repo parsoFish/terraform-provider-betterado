@@ -91,7 +91,7 @@ func (r *DeliveryPlanResource) Create(ctx context.Context, req resource.CreateRe
 		PostedPlan: &azwork.CreatePlan{
 			Name:        converter.String(model.Name.ValueString()),
 			Description: deliveryPlanStringPtr(model.Description),
-			Type:        deliveryPlanPtrTo(azwork.PlanTypeValues.DeliveryTimelineView),
+			Type:        deliveryPlanTypeOf(&model),
 			Properties:  properties,
 		},
 	})
@@ -315,7 +315,7 @@ func (r *DeliveryPlanResource) putPlan(ctx context.Context, project string, curr
 		UpdatedPlan: &azwork.UpdatePlan{
 			Name:        planName,
 			Description: description,
-			Type:        deliveryPlanPtrTo(azwork.PlanTypeValues.DeliveryTimelineView),
+			Type:        deliveryPlanTypeOf(want),
 			Revision:    current.Revision,
 			Properties:  properties,
 		},
@@ -333,4 +333,12 @@ func (r *DeliveryPlanResource) getPlan(ctx context.Context, project, id string) 
 	return r.client.WorkClient.GetPlan(ctx, azwork.GetPlanArgs{Project: &project, Id: &id})
 }
 
-func deliveryPlanPtrTo[T any](v T) *T { return &v }
+// deliveryPlanTypeOf is the plan type the model asks for: the delivery timeline
+// view, the only type the service knows, unless the plan says otherwise.
+func deliveryPlanTypeOf(model *deliveryPlanModel) *azwork.PlanType {
+	planType := azwork.PlanTypeValues.DeliveryTimelineView
+	if !model.Type.IsNull() && !model.Type.IsUnknown() && model.Type.ValueString() != "" {
+		planType = azwork.PlanType(model.Type.ValueString())
+	}
+	return &planType
+}

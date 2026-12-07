@@ -15,6 +15,9 @@ resource "betterado_delivery_plan" "example" {
 
   description = "Quarterly delivery roadmap"
 
+  # The plan type; the service knows one, deliveryTimelineView (the default).
+  type = "deliveryTimelineView"
+
   team_backlog_mappings = [{
     team_id                 = betterado_team.example.id
     category_reference_name = "Microsoft.FeatureCategory"
@@ -70,6 +73,17 @@ resource "betterado_delivery_plan" "example" {
       "title-color"      = "#333333"
     }
   }]
+
+  # Tag colours. A tag rule has a name, a switch and a background colour; the
+  # service keeps no filter or clauses for it.
+  tag_style_settings = [{
+    name       = "urgent"
+    is_enabled = true
+    settings = {
+      "background-color" = "#ff0000"
+    }
+  }]
 }
 
-# Read-only: revision, created_date, modified_date, created_by, modified_by.
+# Read-only: user_permissions, revision, created_date, modified_date, created_by,
+# modified_by.

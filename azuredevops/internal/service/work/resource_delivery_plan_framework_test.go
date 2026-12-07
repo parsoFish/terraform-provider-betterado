@@ -69,6 +69,9 @@ func deliveryPlanTestNullModel() deliveryPlanModel {
 		Criteria:            types.ListNull(deliveryPlanClauseObjectType),
 		Markers:             types.ListNull(deliveryPlanMarkerObjectType),
 		StyleSettings:       types.ListNull(deliveryPlanStyleRuleObjectType),
+		TagStyleSettings:    types.ListNull(deliveryPlanTagRuleObjectType),
+		Type:                types.StringNull(),
+		UserPermissions:     types.StringNull(),
 	}
 }
 
@@ -121,6 +124,9 @@ func deliveryPlanTestPlanModel(t *testing.T, name string, cardSettings types.Obj
 	m.Criteria = types.ListUnknown(deliveryPlanClauseObjectType)
 	m.Markers = types.ListUnknown(deliveryPlanMarkerObjectType)
 	m.StyleSettings = types.ListUnknown(deliveryPlanStyleRuleObjectType)
+	m.TagStyleSettings = types.ListUnknown(deliveryPlanTagRuleObjectType)
+	m.Type = types.StringUnknown()
+	m.UserPermissions = types.StringUnknown()
 	return m
 }
 
@@ -578,3 +584,5 @@ func TestDeliveryPlanResource_ImportState(t *testing.T) {
 		})
 	}
 }
+
+func deliveryPlanPtrTo[T any](v T) *T { return &v }

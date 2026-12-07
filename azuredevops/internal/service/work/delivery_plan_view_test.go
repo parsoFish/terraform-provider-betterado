@@ -161,7 +161,8 @@ func TestDeliveryPlanDecodeProperties_ReadsViewSettings(t *testing.T) {
 		"criteria": [{"fieldName": "System.Tags", "operator": "Contains", "value": "roadmap"}],
 		"markers": [{"color": "#ff0000", "date": "2031-01-31T00:00:00Z", "label": "Launch"}],
 		"styleSettings": [{"name": "r", "isEnabled": "True", "filter": "f", "clauses": [], "settings": {"background-color": "#fff"}}],
-		"tagStyleSettings": [{"name": "unmanaged", "isEnabled": 12}]
+		"tagStyleSettings": [{"name": "tag", "isEnabled": false, "filter": "", "clauses": [], "settings": {"background-color": "#eee"}}],
+		"unmanagedStyle": [{"name": "unmanaged", "isEnabled": 12}]
 	}}`), &plan))
 
 	managed, err := deliveryPlanDecodeProperties(plan.Properties)
@@ -170,6 +171,8 @@ func TestDeliveryPlanDecodeProperties_ReadsViewSettings(t *testing.T) {
 	assert.Equal(t, "Launch", *(*managed.Markers)[0].Label)
 	assert.True(t, bool(*(*managed.StyleSettings)[0].IsEnabled))
 	assert.Equal(t, "#fff", (*(*managed.StyleSettings)[0].Settings)["background-color"])
+	assert.False(t, bool(*(*managed.TagStyleSettings)[0].IsEnabled))
+	assert.Equal(t, "#eee", (*(*managed.TagStyleSettings)[0].Settings)["background-color"])
 }
 
 func TestDeliveryPlanMergeProperties_OverlaysViewSettingsAndKeepsTheRest(t *testing.T) {
