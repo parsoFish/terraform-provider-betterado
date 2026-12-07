@@ -449,6 +449,39 @@ FEATURES:
 * **New Data Source:** `betterado_dashboards` lists the dashboards of a project or a team.
 * **New Data Source:** `betterado_dashboard_widgets` lists the widgets of a dashboard and exposes the widget list's `etag`.
 * **New Data Source:** `betterado_dashboard_widget_type` reads one widget type of the widget catalogue by contribution ID.
+* `betterado_test_plan` can be imported with `<project_id>/<plan_id>`.
+* New data source `betterado_test_suite` reads a test suite by ID, or by name within a test plan.
+* `betterado_test_suite` can be imported by `<project_id>/<plan_id>/<suite_id>`.
+* New data source `betterado_test_configuration` reads a test configuration by `configuration_id` or by `name` (for example the project's default "Windows 10" configuration).
+* betterado_test_variable: supports import by <project_id>/<variable_id>.
+* new data source betterado_test_variable reads one test variable by id or name.
+* New resource `betterado_test_suite_test_case`: puts a test case in a test suite with the test configurations it is assigned (`point_assignment_configuration_ids`); import by `<project id>/<plan id>/<suite id>/<test case id>`.
+* New resource and data source `betterado_test_result_retention_settings`: a project's automated and manual test result retention; destroying the resource restores the settings the project had.
+* New resource and data source `betterado_test_flaky_settings`: a project's flaky test detection and reporting settings; destroying the resource restores the settings the project had.
+* New resource and data source `betterado_test_settings`: test settings definitions (.testsettings content) of a project; the service cannot update them, so any change replaces the resource, and it cannot delete a private one.
+* **New Resource:** `betterado_test_failure_type`
+* **New Resource:** `betterado_test_extension_field`
+* **New Data Source:** `betterado_test_configurations`
+* **New Data Source:** `betterado_test_case_suites`
+* **New Data Source:** `betterado_test_cases`
+* **New Data Source:** `betterado_test_suites_recycle_bin`
+* New Data Source: `betterado_test_failure_types`
+* New Data Source: `betterado_test_resolution_states`
+* New Data Source: `betterado_test_plans`
+* New Data Source: `betterado_test_plans_recycle_bin`
+* New Data Source: `betterado_test_points`
+* New Resource: `betterado_test_point_tester`
+* New data source `betterado_test_runs` lists the test runs of a project, filterable by build URI, plan, owner and automation.
+* New data source `betterado_test_results` lists the results of a test run, filterable by outcome.
+* New data sources `betterado_test_run_attachments` and `betterado_test_result_attachments` list the attachment metadata of a test run or test result.
+* New data source `betterado_test_run_log_attachments` lists the log-store attachments of a test run.
+* New data source `betterado_test_sessions` lists the test sessions of a project or team.
+* **New Data Source:** `betterado_test_settings_list` lists the test settings of a project
+* **New Data Source:** `betterado_test_variables` lists the test variables of a project
+* **New Data Source:** `betterado_test_suites` lists the test suites of a test plan
+* **New Data Source:** `betterado_test_suite_entries` lists the child suites and test cases of a test suite in order
+* **New Data Source:** `betterado_test_sub_result_attachments` lists the attachment metadata of a test sub result
+* **New Resource:** `betterado_test_suite_entry_order` manages the order of the entries of a test suite
 
 ENHANCEMENTS:
 
@@ -698,6 +731,18 @@ ENHANCEMENTS:
 * `betterado_user_entitlement` rejects invalid `account_license_type`, `licensing_source` and `msdn_license_type` values at plan time.
 * `betterado_dashboard` gains `position` (writable; set on create, moved through the dashboard group on update) and the computed `dashboard_scope`, `etag`, `modified_by`, `modified_date`, `widget_ids` and `global_parameters_config`.
 * `betterado_dashboard` rejects at plan an empty, blank or over-32-character `name` and a `project_id` or `team_id` that is not a UUID.
+* data source `betterado_test_result` now exposes the full test result: `afn_strip_id`, `area`, `associated_bugs`, `automated_test_id`, `automated_test_name`, `automated_test_storage`, `automated_test_type`, `automated_test_type_id`, `build`, `build_reference`, `comment`, `completed_date`, `computer_name`, `configuration`, `created_date`, `custom_fields`, `failing_since`, `iteration_details`, `last_updated_by`, `last_updated_date` and `owner`.
+* data source `betterado_test_result` now exposes the rest of the test result: `priority`, `project`, `release`, `release_reference`, `reset_count`, `resolution_state`, `resolution_state_id`, `result_group_type`, `revision`, `run_by`, `stack_trace`, `started_date`, `state`, `sub_results` (the sub result tree flattened depth first, each entry naming its `parent_id`), `test_case`, `test_case_reference_id`, `test_case_revision`, `test_plan`, `test_point`, `test_run` and `test_suite`.
+* data source `betterado_test_run` now exposes the whole test run: build, build_configuration, comment, controller, created_date, custom_fields, drop_location, dtl_aut_environment, dtl_environment, dtl_environment_creation_details, due_date, error_message, filter, incomplete_tests, is_automated, iteration, last_updated_by, last_updated_date, not_applicable_tests, owner, phase, pipeline_reference, plan, post_process_state, project, release, release_environment_uri, release_uri, revision, run_statistics, substate, tags, test_message_log_id, test_settings, unanalyzed_tests and web_access_url.
+* `betterado_test_plan` gains `description`, `state`, `owner`, `build_id`, `build_definition_id`, `release_definition_id`, `release_environment_definition_id` and `sync_outcome_across_suites`, and the computed `revision`, `updated_by`, `updated_date`, `previous_build_id`, `root_suite_name` and `build_definition_name`.
+* The `betterado_test_plan` data source now exposes `description`, `state`, `owner`, `build_id`, `build_definition_id`, `build_definition_name`, `release_definition_id`, `release_environment_definition_id`, `sync_outcome_across_suites`, `revision`, `previous_build_id`, `root_suite_id`, `root_suite_name`, `updated_by` and `updated_date`.
+* `betterado_test_suite` gains `default_configuration_ids`, `default_testers`, `inherit_default_configurations` and `requirement_id` (required for `requirementTestSuite`).
+* `betterado_test_suite` exposes the computed `revision`, `last_error`, `last_populated_date`, `last_updated_by`, `last_updated_date`, `has_children`, `children`, `plan_name` and `parent_suite_name`.
+* `betterado_test_suite` validates `name` (not blank, at most 255 characters), `plan_id`, `parent_suite_id` and the combination of `suite_type` with `query_string` and `requirement_id` at plan time.
+* `betterado_test_configuration` gains an Optional/Computed `state` attribute (`active` or `inactive`).
+* `betterado_test_configuration` can be imported with `<project_id>/<configuration_id>`.
+* `betterado_test_configuration` rejects an empty, blank or over-256-character `name` at plan time.
+* betterado_test_variable: name must not be blank or longer than 256 characters; allowed_values must be unique ignoring case and each value at most 256 characters (rejected at plan time).
 
 BUG FIXES:
 
@@ -917,6 +962,15 @@ BUG FIXES:
 * `betterado_dashboard` no longer blanks the description or overwrites widgets when another attribute is updated.
 * `betterado_dashboard` destroy tolerates a dashboard deleted outside Terraform and no longer fails on the last dashboard of a team (it is deleted with the team, with a warning).
 * `betterado_dashboard` create and update wait for the service to show the write instead of failing on a stale read.
+* data source `betterado_test_run`: `failed_tests` now counts the results whose outcome is Failed; it previously reported the run's unanalysed-failure count, which under-reported failures. The old value is available as `unanalyzed_tests`.
+* `betterado_test_plan` no longer silently drops an unparsable `start_date` or `end_date`: they are validated as RFC 3339 at plan time, `end_date` may not be before `start_date`, and `name` may not be blank.
+* `betterado_test_plan` treats a 404 on delete as already gone and recognises a 404 returned as a pointer error as a deleted plan on refresh.
+* Changing `parent_suite_id` of `betterado_test_suite` moves the suite in place instead of destroying and recreating it, which lost its test cases.
+* A `requirementTestSuite` can now be created: `requirement_id` was missing although the service requires it.
+* `betterado_test_suite` no longer ignores a non-numeric `parent_suite_id` silently, and waits for the service to reflect a write before saving state.
+* `betterado_test_configuration` no longer silently sends empty `values` when the values map cannot be converted; the error is reported.
+* betterado_test_variable: an unreadable allowed_values list is now an error instead of silently sending an empty list.
+* betterado_test_variable: allowed_values given in an order other than the service's sorted order no longer fails with 'inconsistent result after apply'; the configured order is kept.
 
 ## 2.0.1 (2026-07-11)
 
