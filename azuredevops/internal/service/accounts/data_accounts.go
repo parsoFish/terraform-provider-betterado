@@ -2,19 +2,16 @@ package accounts
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
 
 // Ensure interface compliance.
@@ -49,30 +46,26 @@ type accountsDataModel struct {
 	Accounts []accountModel `tfsdk:"accounts"`
 }
 
-// vspsAccount is a wire-format account from the VSSPS REST API.
-type vspsAccount struct {
-	AccountID        string `json:"accountId"`
-	AccountName      string `json:"accountName"`
-	AccountURI       string `json:"accountUri"`
-	AccountType      string `json:"accountType"`
-	OrganizationName string `json:"organizationName"`
-}
-
 func (d *accountsDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_accounts"
 }
 
 func (d *accountsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Use this data source to list Azure DevOps accounts accessible to the authenticated user.",
+		Description: "Use this data source to list Azure DevOps accounts accessible to the authenticated user. " +
+			"When the accounts list cannot be read with the credential in use (an organization-scoped token is refused there), " +
+			"the list holds the single organization of the provider connection and a warning says so.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
 				Description: "The data source ID.",
 			},
 			"member_id": schema.StringAttribute{
-				Optional:    true,
-				Description: "Filter accounts by member subject descriptor (UUID). If omitted, all accounts accessible to the authenticated PAT are returned.",
+				Optional: true,
+				Description: "The identity ID (a GUID, as returned by the `id` of the `betterado_profile` data source) of the member whose accounts are listed. " +
+					"This is not a graph subject descriptor. If omitted, the accounts of the signed-in identity are listed. " +
+					"When the credential cannot read the accounts list, only the signed-in identity can be answered, from the organization of this connection.",
+				Validators: []validator.String{accountsMemberIDValidator{}},
 			},
 			"accounts": schema.ListNestedAttribute{
 				Computed:    true,
@@ -133,305 +126,55 @@ func (d *accountsDataSource) Read(ctx context.Context, req datasource.ReadReques
 		return
 	}
 
-	// Build query params for the VSSPS accounts endpoint.
-	//
-	// Primary: https://app.vssps.visualstudio.com/_apis/accounts
-	//   Works for global-scope PATs. Returns the full list of accounts.
-	//   Requires memberId for org-scoped PATs.
-	//
-	// Fallback: https://vssps.dev.azure.com/<org>/_apis/Organization/Collections/Me
-	//   Used when the global endpoint returns 401 (org-scoped PAT rejected).
-	//   Returns the current org collection as a single account entry.
-	//   This is consistent with what the API returns for org-scoped callers.
-	params := url.Values{}
-	params.Set("api-version", "7.1-preview.1")
-
-	orgName := extractOrgName(d.client.OrganizationURL)
-
+	var memberID *uuid.UUID
 	if !model.MemberID.IsNull() && !model.MemberID.IsUnknown() && model.MemberID.ValueString() != "" {
-		memberID := model.MemberID.ValueString()
-		if _, err := uuid.Parse(memberID); err != nil {
-			resp.Diagnostics.AddError("Invalid member_id", fmt.Sprintf("member_id must be a valid UUID: %s", err))
-			return
-		}
-		params.Set("memberId", memberID)
-	} else {
-		// No memberId supplied — auto-resolve the current user's UUID via the profile
-		// endpoint so org-scoped PATs (which require memberId on the global accounts
-		// endpoint) also work. Build the org-specific profile URL for resolution.
-		var profileURL string
-		if orgName != "" {
-			profileURL = fmt.Sprintf(
-				"https://vssps.dev.azure.com/%s/_apis/profile/profiles/me?api-version=7.1-preview.3",
-				orgName,
-			)
-		} else {
-			profileURL = "https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1-preview.3"
-		}
-		memberID, err := resolveCurrentUserID(ctx, profileURL, d.client.BasicAuth)
-		if err == nil && memberID != "" {
-			params.Set("memberId", memberID)
-		}
-		// If profile lookup fails, proceed without memberId (works for full-org PATs).
-	}
-
-	// Primary: try app.vssps.visualstudio.com (global, works for global-scope PATs).
-	endpointURL := "https://app.vssps.visualstudio.com/_apis/accounts?" + params.Encode()
-	accts, err := fetchAccounts(ctx, endpointURL, d.client.BasicAuth)
-	if err != nil {
-		// Fallback 1: try the org-scoped VSSPS URL.
-		// org-scoped PATs cannot access app.vssps.visualstudio.com/_apis/accounts
-		// (returns 401 or 404 depending on the org). The org-specific URL
-		// https://vssps.dev.azure.com/{org}/_apis/accounts IS accessible with
-		// org-scoped PATs and returns the same accounts list restricted to that org.
-		if orgName != "" {
-			orgVSSPSURL := fmt.Sprintf(
-				"https://vssps.dev.azure.com/%s/_apis/accounts?%s",
-				orgName, params.Encode(),
-			)
-			fallbackAccts, fallbackErr := fetchAccounts(ctx, orgVSSPSURL, d.client.BasicAuth)
-			if fallbackErr == nil {
-				accts = fallbackAccts
-				err = nil
-			}
-		}
-	}
-	if err != nil {
-		// Fallback 2: try the org-specific VSSPS Organization/Collections/Me endpoint.
-		// This is a last resort for org-scoped PATs where the accounts endpoint
-		// is also not accessible. It returns the current org as a single account entry.
-		if orgName != "" {
-			fallbackAccts, fallbackErr := fetchCollectionAsAccount(ctx, d.client.OrganizationClient, orgName)
-			if fallbackErr == nil && len(fallbackAccts) > 0 {
-				accts = fallbackAccts
-				err = nil
-			}
-		}
-	}
-	if err != nil {
-		// Fallback 3: use /_apis/connectionData on the org URL, which works for
-		// any valid PAT and returns the org's collection ID and name. This is the
-		// final fallback for org-scoped PATs where all VSSPS endpoints are unavailable.
-		if orgName != "" {
-			fallbackAccts, fallbackErr := fetchConnectionDataAsAccount(ctx, d.client.OrganizationURL, d.client.BasicAuth, orgName)
-			if fallbackErr == nil && len(fallbackAccts) > 0 {
-				accts = fallbackAccts
-				err = nil
-			}
-		}
+		parsed, err := uuid.Parse(model.MemberID.ValueString())
 		if err != nil {
-			resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading accounts: %s", err))
+			resp.Diagnostics.AddAttributeError(path.Root("member_id"), "Invalid member_id", fmt.Sprintf("member_id must be a valid UUID: %s", err))
 			return
 		}
+		memberID = &parsed
 	}
 
-	var accountItems []accountModel
-	for _, a := range accts {
-		accountItems = append(accountItems, accountModel{
-			AccountID:        types.StringValue(a.AccountID),
-			AccountName:      types.StringValue(a.AccountName),
-			AccountURI:       types.StringValue(a.AccountURI),
-			AccountType:      types.StringValue(a.AccountType),
-			OrganizationName: types.StringValue(a.OrganizationName),
-		})
+	outcome, err := accountsSourcesFrom(d.client).resolve(ctx, memberID)
+	if err != nil {
+		resp.Diagnostics.AddError("Reading accounts failed", err.Error())
+		return
 	}
-	if accountItems == nil {
-		accountItems = []accountModel{}
+	if outcome.fallback != "" {
+		resp.Diagnostics.AddWarning(
+			"The accounts list is not readable with this credential",
+			fmt.Sprintf("Only the organization of this provider connection is returned, built from %s. The accounts list failed:\n- %s",
+				outcome.fallback, strings.Join(outcome.attempts, "\n- ")),
+		)
 	}
 
 	model.ID = types.StringValue("accounts")
-	model.Accounts = accountItems
+	model.Accounts = outcome.accounts
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// fetchCollectionAsAccount reads the current org collection through the shared
-// organization client (the VSSPS Organization/Collections/Me route) and maps it
-// to the accounts schema. This is a fallback for org-scoped PATs that cannot
-// access the global app.vssps.visualstudio.com/_apis/accounts endpoint.
-func fetchCollectionAsAccount(ctx context.Context, orgClient organization.Client, orgName string) ([]vspsAccount, error) {
-	if orgClient == nil {
-		return nil, fmt.Errorf("collections/me: no organization client")
-	}
-	coll, err := orgClient.GetOrganization(ctx, orgName)
-	if err != nil {
-		return nil, fmt.Errorf("collections/me: %w", err)
-	}
-	if coll == nil || coll.Id == nil || *coll.Id == "" {
-		return nil, fmt.Errorf("collections/me returned empty ID")
-	}
-	name := orgName
-	if coll.Name != nil && *coll.Name != "" {
-		name = *coll.Name
-	}
+// accountsMemberIDValidator rejects a member_id that is not a UUID, at validate
+// and plan time. The service takes the member as a GUID and rejects anything else.
+type accountsMemberIDValidator struct{}
 
-	acct := vspsAccount{
-		AccountID:        *coll.Id,
-		AccountName:      name,
-		AccountURI:       fmt.Sprintf("https://dev.azure.com/%s/", name),
-		AccountType:      "organization",
-		OrganizationName: name,
-	}
-	return []vspsAccount{acct}, nil
+func (accountsMemberIDValidator) Description(_ context.Context) string {
+	return "value must be a UUID (an identity ID, not a graph subject descriptor)"
 }
 
-// fetchConnectionDataAsAccount retrieves the org's account info by calling
-// the /_apis/connectionData endpoint on the org URL. This endpoint is accessible
-// with any valid PAT (global or org-scoped) and returns the collection ID and
-// name, which we map to a single vspsAccount entry. This is a last-resort
-// fallback when all VSSPS accounts endpoints are unreachable.
-func fetchConnectionDataAsAccount(ctx context.Context, orgServiceURL, basicAuth, orgName string) ([]vspsAccount, error) {
-	baseURL := strings.TrimRight(orgServiceURL, "/")
-	connURL := baseURL + "/_apis/connectionData?connectOptions=IncludeServices&lastChangeId=-1&lastChangeId64=-1"
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, connURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	httpReq.Header.Set("Authorization", basicAuth)
-	httpReq.Header.Set("Accept", "application/json")
-
-	httpResp, err := http.DefaultClient.Do(httpReq)
-	if err != nil {
-		return nil, err
-	}
-	defer httpResp.Body.Close() //nolint:errcheck
-
-	body, err := io.ReadAll(httpResp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		snippet := string(body)
-		if len(snippet) > 200 {
-			snippet = snippet[:200]
-		}
-		return nil, fmt.Errorf("connectionData HTTP %d: %s", httpResp.StatusCode, snippet)
-	}
-
-	var connData struct {
-		InstanceID          string `json:"instanceId"`
-		DeploymentType      string `json:"deploymentType"`
-		LocationServiceData struct {
-			ServiceOwner string `json:"serviceOwner"`
-		} `json:"locationServiceData"`
-	}
-	if err := json.Unmarshal(body, &connData); err != nil {
-		return nil, fmt.Errorf("decoding connectionData: %w", err)
-	}
-
-	// Build account entry from connection data + org name we already know.
-	acctID := connData.InstanceID
-	if acctID == "" {
-		return nil, fmt.Errorf("connectionData returned empty instanceId")
-	}
-
-	acct := vspsAccount{
-		AccountID:        acctID,
-		AccountName:      orgName,
-		AccountURI:       fmt.Sprintf("https://dev.azure.com/%s/", orgName),
-		AccountType:      "organization",
-		OrganizationName: orgName,
-	}
-	return []vspsAccount{acct}, nil
+func (v accountsMemberIDValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
 }
 
-// extractOrgName returns the ADO organization name from an org service URL of
-// the form https://dev.azure.com/<orgname>[/...].  Returns "" when the URL
-// does not match that pattern (e.g. on-prem Server URLs).
-func extractOrgName(orgURL string) string {
-	// Normalise: strip scheme, lowercase, trim trailing slashes.
-	s := strings.ToLower(strings.TrimRight(orgURL, "/"))
-	const prefix = "https://dev.azure.com/"
-	if !strings.HasPrefix(s, prefix) {
-		return ""
+func (accountsMemberIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() || req.ConfigValue.ValueString() == "" {
+		return
 	}
-	rest := s[len(prefix):]
-	// rest may be "<orgname>" or "<orgname>/..."
-	if idx := strings.Index(rest, "/"); idx >= 0 {
-		return rest[:idx]
+	if _, err := uuid.Parse(req.ConfigValue.ValueString()); err != nil {
+		resp.Diagnostics.AddAttributeError(
+			req.Path,
+			"Invalid member_id",
+			fmt.Sprintf("%q is not a valid UUID: %s. member_id is an identity ID (a GUID), not a graph subject descriptor.", req.ConfigValue.ValueString(), err),
+		)
 	}
-	return rest
-}
-
-// resolveCurrentUserID fetches the authenticated user's profile and returns
-// their UUID (subject ID). This is used to auto-populate memberId when querying
-// the accounts endpoint with an org-scoped PAT.
-func resolveCurrentUserID(ctx context.Context, profileURL, basicAuth string) (string, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, profileURL, nil)
-	if err != nil {
-		return "", err
-	}
-	httpReq.Header.Set("Authorization", basicAuth)
-	httpReq.Header.Set("Accept", "application/json")
-
-	httpResp, err := http.DefaultClient.Do(httpReq)
-	if err != nil {
-		return "", err
-	}
-	defer httpResp.Body.Close() //nolint:errcheck
-
-	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		return "", fmt.Errorf("profile lookup HTTP %d", httpResp.StatusCode)
-	}
-
-	body, err := io.ReadAll(httpResp.Body)
-	if err != nil {
-		return "", err
-	}
-
-	var p struct {
-		ID string `json:"id"`
-	}
-	if err := json.Unmarshal(body, &p); err != nil {
-		return "", err
-	}
-	return p.ID, nil
-}
-
-// fetchAccounts makes a direct REST call to the VSSPS accounts endpoint and
-// returns the list of accounts. It uses the supplied basicAuth header (e.g.
-// "Basic <base64>") to authenticate, bypassing the SDK's location-service
-// discovery which issues an OPTIONS /_apis probe that can 401 on vssps.
-func fetchAccounts(ctx context.Context, endpointURL, basicAuth string) ([]vspsAccount, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpointURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("creating request: %w", err)
-	}
-	httpReq.Header.Set("Authorization", basicAuth)
-	httpReq.Header.Set("Accept", "application/json")
-
-	httpResp, err := http.DefaultClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("executing request: %w", err)
-	}
-	defer httpResp.Body.Close() //nolint:errcheck
-
-	body, err := io.ReadAll(httpResp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("reading response body: %w", err)
-	}
-
-	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		// Trim body to avoid leaking large HTML error pages in diagnostics.
-		snippet := string(body)
-		if len(snippet) > 200 {
-			snippet = snippet[:200]
-		}
-		return nil, fmt.Errorf("HTTP %d: %s", httpResp.StatusCode, snippet)
-	}
-
-	// The VSSPS accounts endpoint returns a collection object: {"count": N, "value": [...]}
-	var wrapper struct {
-		Count int           `json:"count"`
-		Value []vspsAccount `json:"value"`
-	}
-	if err := json.Unmarshal(body, &wrapper); err != nil {
-		// Fallback: try parsing as a plain array.
-		var direct []vspsAccount
-		if err2 := json.Unmarshal(body, &direct); err2 != nil {
-			return nil, fmt.Errorf("decoding response: %w (body snippet: %.200s)", err, body)
-		}
-		return direct, nil
-	}
-	return wrapper.Value, nil
 }

@@ -109,8 +109,11 @@ type AggregatedClient struct {
 	// that must call VSSPS endpoints (accounts, profile) can build their own
 	// HTTP requests without going through the SDK's location-service discovery,
 	// which may return 401 when the PAT is scoped to a single org.
-	BasicAuth                     string
-	AccountsClient                accounts.Client
+	BasicAuth      string
+	AccountsClient accounts.Client
+	// VSSPSHostClient builds accounts and profile clients for the VSSPS host of
+	// the organisation (the global app.vssps host is AccountsClient/ProfileClient).
+	VSSPSHostClient               VSSPSHostClientFactory
 	CoreClient                    core.Client
 	CoreExtrasClient              coreextras.Client
 	BuildClient                   build.Client
@@ -552,6 +555,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
 		AccountsClient:                accountsClient,
+		VSSPSHostClient:               newVSSPSHostClientFactory(authProvider),
 		CoreClient:                    coreClient,
 		BuildClient:                   buildClient,
 		BuildStageTimelineClient:      buildStageTimelineClient,
