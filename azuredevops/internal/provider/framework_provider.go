@@ -36,6 +36,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationaccount"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/personalaccesstokens"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelines"
@@ -341,6 +342,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		accounts.NewOrganizationPropertiesResource,
 		dashboard.NewDashboardResource,
 		profile.NewProfileResource,
+		organizationpolicy.NewOrganizationPolicyResource,
 		identity.NewIdentityScopeResource,
 		identity.NewIdentityClaimsResource,
 		dashboard.NewDashboardWidgetResource,
@@ -1069,6 +1071,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		tokenrevocation.NewTokenRevocationRulesDataSource,
 		personalaccesstokens.NewPersonalAccessTokensDataSource,
 		delegatedauthorization.NewOAuthAuthorizationsDataSource,
+		organizationpolicy.NewOrganizationPolicyDataSource,
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,

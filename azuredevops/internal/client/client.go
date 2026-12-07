@@ -79,6 +79,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationaccount"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
@@ -213,6 +214,7 @@ type AggregatedClient struct {
 	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
 	OAuthConfigurationClient      oauthconfiguration.Client
+	OrgPolicyValuesClient         organizationpolicy.Client
 	CargoClient                   cargo.Client
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
@@ -553,6 +555,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	agentPackagesClient := agentpackages.NewClient(ctx, connection)
 	environmentVMClient := environmentvm.NewClient(ctx, connection)
 	oauthAppRegistrationClient := oauthappregistration.NewClient(connection)
+	orgPolicyValuesClient := organizationpolicy.NewClient(connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
@@ -673,6 +676,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		AgentCapabilitiesClient:       agentCapabilitiesClient,
 		AgentPackagesClient:           agentPackagesClient,
 		EnvironmentVMClient:           environmentVMClient,
+		OrgPolicyValuesClient:         orgPolicyValuesClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
