@@ -132,10 +132,10 @@ resource "betterado_variable_group" "test" {
   project_id   = %q
   name         = %q
   allow_access = true
-  variable = [{
+  variable {
     name  = "FOO"
     value = "BAR"
-  }]
+  }
 }
 `, projectID, name)
 }

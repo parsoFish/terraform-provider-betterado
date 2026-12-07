@@ -4,16 +4,19 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
@@ -26,6 +29,11 @@ var (
 // DeploymentGroupResource is the terraform-plugin-framework implementation of betterado_deployment_group.
 type DeploymentGroupResource struct {
 	client *client.AggregatedClient
+
+	// settleInterval and settleTimeout bound the wait for a read to reflect a
+	// write; zero means the package defaults (set in tests only).
+	settleInterval time.Duration
+	settleTimeout  time.Duration
 }
 
 // NewDeploymentGroupResource returns a new resource.Resource for betterado_deployment_group.
@@ -41,6 +49,15 @@ type deploymentGroupModel struct {
 	Description  types.String `tfsdk:"description"`
 	PoolID       types.Int64  `tfsdk:"pool_id"`
 	MachineCount types.Int64  `tfsdk:"machine_count"`
+	MachineTags  types.Set    `tfsdk:"machine_tags"`
+	ProjectName  types.String `tfsdk:"project_name"`
+	PoolName     types.String `tfsdk:"pool_name"`
+	PoolIsHosted types.Bool   `tfsdk:"pool_is_hosted"`
+	PoolIsLegacy types.Bool   `tfsdk:"pool_is_legacy"`
+	PoolType     types.String `tfsdk:"pool_type"`
+	PoolOptions  types.String `tfsdk:"pool_options"`
+	PoolScope    types.String `tfsdk:"pool_scope"`
+	PoolSize     types.Int64  `tfsdk:"pool_size"`
 }
 
 func (r *DeploymentGroupResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -60,6 +77,7 @@ func (r *DeploymentGroupResource) Schema(_ context.Context, _ resource.SchemaReq
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
+				Validators:  []validator.String{variableGroupUUIDValidator()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -67,6 +85,7 @@ func (r *DeploymentGroupResource) Schema(_ context.Context, _ resource.SchemaReq
 			"name": schema.StringAttribute{
 				Required:    true,
 				Description: "The name of the deployment group.",
+				Validators:  []validator.String{agentPoolNameNotBlank{}},
 			},
 			"description": schema.StringAttribute{
 				Optional:    true,
@@ -85,6 +104,58 @@ func (r *DeploymentGroupResource) Schema(_ context.Context, _ resource.SchemaReq
 			"machine_count": schema.Int64Attribute{
 				Computed:    true,
 				Description: "The number of deployment targets in the deployment group.",
+			},
+			"machine_tags": schema.SetAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The unique tags across all deployment targets in the deployment group. Tags are set on the targets, not on the group.",
+			},
+			"project_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the project the deployment group belongs to.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"pool_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the deployment pool.",
+			},
+			"pool_is_hosted": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the deployment pool is managed by the service.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"pool_is_legacy": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the deployment pool is a legacy pool.",
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"pool_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The type of the deployment pool (deployment).",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"pool_options": schema.StringAttribute{
+				Computed:    true,
+				Description: "Additional settings of the deployment pool.",
+			},
+			"pool_scope": schema.StringAttribute{
+				Computed:    true,
+				Description: "The scope (project collection or project id) the deployment pool belongs to.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"pool_size": schema.Int64Attribute{
+				Computed:    true,
+				Description: "The current number of agents in the deployment pool.",
 			},
 		},
 	}
@@ -143,8 +214,27 @@ func (r *DeploymentGroupResource) Create(ctx context.Context, req resource.Creat
 
 	model.ID = types.StringValue(strconv.Itoa(*created.Id))
 
-	resp.Diagnostics.Append(r.readIntoModel(&model)...)
+	plannedPoolID := model.PoolID
+
+	// State comes from the write's own response first, so the resource is tracked
+	// even when the read below never settles; every attribute it sets is known.
+	resp.Diagnostics.Append(applyDeploymentGroup(&model, created)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The service is eventually consistent: wait for a read that reflects the write.
+	want := deploymentGroupExpectation{
+		name:        deploymentGroupWritten(created.Name, name),
+		description: deploymentGroupWritten(created.Description, description),
+		poolID:      plannedPoolID,
+	}
+	if err := r.settle(ctx, &model, want); err != nil {
+		resp.Diagnostics.AddError("Error creating deployment group", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
@@ -195,7 +285,7 @@ func (r *DeploymentGroupResource) Update(ctx context.Context, req resource.Updat
 	name := plan.Name.ValueString()
 	description := plan.Description.ValueString()
 
-	_, err = r.client.TaskAgentClient.UpdateDeploymentGroup(r.client.Ctx, taskagent.UpdateDeploymentGroupArgs{
+	updated, err := r.client.TaskAgentClient.UpdateDeploymentGroup(r.client.Ctx, taskagent.UpdateDeploymentGroupArgs{
 		Project:           &projectID,
 		DeploymentGroupId: &deploymentGroupID,
 		DeploymentGroup: &taskagent.DeploymentGroupUpdateParameter{
@@ -209,8 +299,19 @@ func (r *DeploymentGroupResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
-	resp.Diagnostics.Append(r.readIntoModel(&plan)...)
-	if resp.Diagnostics.HasError() {
+	// The service is eventually consistent: wait for a read that reflects the write.
+	want := deploymentGroupExpectation{
+		name:        name,
+		description: description,
+		poolID:      state.PoolID,
+	}
+	if updated != nil {
+		want.name = deploymentGroupWritten(updated.Name, name)
+		want.description = deploymentGroupWritten(updated.Description, description)
+	}
+	plan.PoolID = state.PoolID
+	if err := r.settle(ctx, &plan, want); err != nil {
+		resp.Diagnostics.AddError("Error updating deployment group", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -257,46 +358,56 @@ func (r *DeploymentGroupResource) ImportState(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if model.ID.IsNull() {
+		resp.Diagnostics.AddError("Deployment group not found",
+			fmt.Sprintf("no deployment group %s in project %s", dgIDStr, projectID))
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// readIntoModel fetches the deployment group by ID and project_id in model and populates model fields.
-// If the resource is not found (404), model.ID is set to null (triggers removal).
-func (r *DeploymentGroupResource) readIntoModel(model *deploymentGroupModel) diag.Diagnostics {
+// fetchDeploymentGroup reads the deployment group (with its target tags). A group that
+// does not exist yields a nil group and no diagnostic.
+func (r *DeploymentGroupResource) fetchDeploymentGroup(model *deploymentGroupModel) (*taskagent.DeploymentGroup, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
 	deploymentGroupID, err := strconv.Atoi(model.ID.ValueString())
 	if err != nil {
 		diags.AddError("Invalid deployment group ID", fmt.Sprintf("parse deployment group ID: %+v", err))
-		return diags
+		return nil, diags
 	}
 
 	projectID := model.ProjectID.ValueString()
+	expand := taskagent.DeploymentGroupExpandsValues.Tags
 
 	dg, err := r.client.TaskAgentClient.GetDeploymentGroup(r.client.Ctx, taskagent.GetDeploymentGroupArgs{
 		Project:           &projectID,
 		DeploymentGroupId: &deploymentGroupID,
+		Expand:            &expand,
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
-			model.ID = types.StringNull()
-			return diags
+			return nil, diags
 		}
 		diags.AddError("Error reading deployment group",
 			fmt.Sprintf("looking up deployment group with ID %d in project %s: %v",
 				deploymentGroupID, projectID, err))
+		return nil, diags
+	}
+	return dg, diags
+}
+
+// readIntoModel fetches the deployment group by ID and project_id in model and populates model fields.
+// If the resource is not found (404), model.ID is set to null (triggers removal).
+func (r *DeploymentGroupResource) readIntoModel(model *deploymentGroupModel) diag.Diagnostics {
+	dg, diags := r.fetchDeploymentGroup(model)
+	if diags.HasError() {
 		return diags
 	}
-
-	model.Name = types.StringValue(converter.ToString(dg.Name, ""))
-	model.Description = types.StringValue(converter.ToString(dg.Description, ""))
-	model.MachineCount = types.Int64Value(int64(converter.ToInt(dg.MachineCount, 0)))
-
-	if dg.Pool != nil && dg.Pool.Id != nil {
-		model.PoolID = types.Int64Value(int64(*dg.Pool.Id))
-	} else if model.PoolID.IsNull() || model.PoolID.IsUnknown() {
-		model.PoolID = types.Int64Value(0)
+	if dg == nil {
+		model.ID = types.StringNull()
+		return diags
 	}
-
+	diags.Append(applyDeploymentGroup(model, dg)...)
 	return diags
 }
