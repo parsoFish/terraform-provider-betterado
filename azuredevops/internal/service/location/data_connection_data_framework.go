@@ -119,6 +119,24 @@ func (d *ConnectionDataDataSource) Schema(_ context.Context, _ datasource.Schema
 				Computed:    true,
 				Description: "The data the location service holds.",
 				Attributes: map[string]schema.Attribute{
+					"default_access_mapping_moniker": schema.StringAttribute{
+						Computed:    true,
+						Description: "The moniker of the default access mapping of the server.",
+					},
+					"last_change_id64": schema.Int64Attribute{
+						Computed:    true,
+						Description: "The 64-bit id of the last change that took place on the server.",
+					},
+					"service_owner": schema.StringAttribute{
+						Computed:    true,
+						Description: "The id of the deployment that hosts this location data.",
+					},
+					"service_definitions": schema.ListNestedAttribute{
+						Computed: true,
+						Description: "The service definitions of the location service (the same fields as `betterado_location_service_definitions`), sorted by service type and identifier. " +
+							"The service returns them only when `connect_options` is `IncludeServices`.",
+						NestedObject: schema.NestedAttributeObject{Attributes: serviceDefinitionDSItemAttributes()},
+					},
 					"access_mappings": schema.ListNestedAttribute{
 						Computed:    true,
 						Description: "The access mappings of the server. The service returns them only when `connect_options` is `IncludeServices`.",
@@ -153,6 +171,15 @@ func connectionDataIdentityAttributes() map[string]schema.Attribute {
 			Description: "The descriptors of the members of the identity (groups only). Null when the service does not return them.",
 		},
 		"meta_type_id": schema.Int64Attribute{Computed: true, Description: "The meta type id of the identity."},
+		"properties": schema.MapAttribute{
+			Computed: true, ElementType: types.StringType,
+			Description: "The string properties of the identity (for example `Account`). Null when the service does not return them.",
+		},
+		"provider_display_name": schema.StringAttribute{Computed: true, Description: "The display name of the identity as given by the source identity provider."},
+		"resource_version":      schema.Int64Attribute{Computed: true, Description: "The resource version of the identity."},
+		"social_descriptor":     schema.StringAttribute{Computed: true, Description: "The social descriptor of the identity. Null when the service does not return it."},
+		"subject_descriptor":    schema.StringAttribute{Computed: true, Description: "The subject descriptor of the identity (its Graph descriptor)."},
+		"unique_user_id":        schema.Int64Attribute{Computed: true, Description: "The unique user id of the identity. Null when the service does not return it."},
 	}
 }
 

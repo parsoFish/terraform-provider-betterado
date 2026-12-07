@@ -2,6 +2,8 @@ package location
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +28,13 @@ var (
 		"member_of":           connectionDataStringList,
 		"members":             connectionDataStringList,
 		"meta_type_id":        types.Int64Type,
+
+		"properties":            types.MapType{ElemType: types.StringType},
+		"provider_display_name": types.StringType,
+		"resource_version":      types.Int64Type,
+		"social_descriptor":     types.StringType,
+		"subject_descriptor":    types.StringType,
+		"unique_user_id":        types.Int64Type,
 	}
 
 	connectionDataAccessMappingTypes = map[string]attr.Type{
@@ -37,7 +46,11 @@ var (
 	}
 
 	connectionDataLocationTypes = map[string]attr.Type{
-		"access_mappings": types.ListType{ElemType: types.ObjectType{AttrTypes: connectionDataAccessMappingTypes}},
+		"access_mappings":                types.ListType{ElemType: types.ObjectType{AttrTypes: connectionDataAccessMappingTypes}},
+		"default_access_mapping_moniker": types.StringType,
+		"last_change_id64":               types.Int64Type,
+		"service_owner":                  types.StringType,
+		"service_definitions":            types.ListType{ElemType: types.ObjectType{AttrTypes: serviceDefinitionObjectTypes}},
 	}
 )
 
@@ -100,9 +113,12 @@ func flattenConnectionDataIdentity(ctx context.Context, in *identity.Identity) (
 	idList, d := connectionDataStringsList(ctx, memberIDs)
 	diags.Append(d...)
 
-	metaTypeID := types.Int64Null()
-	if in.MetaTypeId != nil {
-		metaTypeID = types.Int64Value(int64(*in.MetaTypeId))
+	metaTypeID := connectionDataIntValue(in.MetaTypeId)
+	properties := types.MapNull(types.StringType)
+	if _, isBag := in.Properties.(map[string]interface{}); isBag {
+		p, d := types.MapValueFrom(ctx, types.StringType, serviceDefinitionProperties(in.Properties))
+		diags.Append(d...)
+		properties = p
 	}
 	obj, d := types.ObjectValue(connectionDataIdentityTypes, map[string]attr.Value{
 		"id":                  types.StringPointerValue(connectionDataUUIDString(in.Id)),
@@ -115,6 +131,13 @@ func flattenConnectionDataIdentity(ctx context.Context, in *identity.Identity) (
 		"member_of":           lists["member_of"],
 		"members":             lists["members"],
 		"meta_type_id":        metaTypeID,
+
+		"properties":            properties,
+		"provider_display_name": types.StringPointerValue(in.ProviderDisplayName),
+		"resource_version":      connectionDataIntValue(in.ResourceVersion),
+		"social_descriptor":     types.StringPointerValue(in.SocialDescriptor),
+		"subject_descriptor":    types.StringPointerValue(in.SubjectDescriptor),
+		"unique_user_id":        connectionDataIntValue(in.UniqueUserId),
 	})
 	diags.Append(d...)
 	return obj, diags
@@ -144,9 +167,39 @@ func flattenConnectionDataLocation(ctx context.Context, in *location.LocationSer
 		diags.Append(d...)
 		mappings = l
 	}
-	obj, d := types.ObjectValue(connectionDataLocationTypes, map[string]attr.Value{"access_mappings": mappings})
+
+	changeID := types.Int64Null()
+	if in.LastChangeId64 != nil {
+		if *in.LastChangeId64 > math.MaxInt64 {
+			diags.AddError("reading connection data", fmt.Sprintf("the last change id %d does not fit a 64-bit signed integer", *in.LastChangeId64))
+			return types.ObjectNull(connectionDataLocationTypes), diags
+		}
+		changeID = types.Int64Value(int64(*in.LastChangeId64)) //nolint:gosec // bounded above
+	}
+	definitions := types.ListNull(types.ObjectType{AttrTypes: serviceDefinitionObjectTypes})
+	if in.ServiceDefinitions != nil {
+		l, d := serviceDefinitionDSItems(ctx, *in.ServiceDefinitions)
+		diags.Append(d...)
+		definitions = l
+	}
+	obj, d := types.ObjectValue(connectionDataLocationTypes, map[string]attr.Value{
+		"access_mappings":                mappings,
+		"default_access_mapping_moniker": types.StringPointerValue(in.DefaultAccessMappingMoniker),
+		"last_change_id64":               changeID,
+		"service_owner":                  types.StringPointerValue(connectionDataUUIDString(in.ServiceOwner)),
+		"service_definitions":            definitions,
+	})
 	diags.Append(d...)
 	return obj, diags
+}
+
+// connectionDataIntValue maps an optional int to an Int64 value, null when the
+// service omitted it.
+func connectionDataIntValue(in *int) types.Int64 {
+	if in == nil {
+		return types.Int64Null()
+	}
+	return types.Int64Value(int64(*in))
 }
 
 // connectionDataStringsList maps an optional string slice to a list, null when

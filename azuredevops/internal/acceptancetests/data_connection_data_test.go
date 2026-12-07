@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
@@ -49,7 +50,22 @@ func TestAccConnectionData_ReadsTheConnection(t *testing.T) {
 					resource.TestCheckResourceAttrSet(connectionDataNode, "authenticated_user.descriptor"),
 					resource.TestCheckResourceAttrSet(connectionDataNode, "authenticated_user.is_active"),
 					resource.TestCheckResourceAttrSet(connectionDataNode, "authenticated_user.meta_type_id"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authenticated_user.provider_display_name"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authenticated_user.resource_version"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authenticated_user.subject_descriptor"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authenticated_user.properties.%"),
 					resource.TestCheckResourceAttrSet(connectionDataNode, "authorized_user.id"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authorized_user.descriptor"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authorized_user.provider_display_name"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authorized_user.resource_version"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authorized_user.subject_descriptor"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authorized_user.properties.%"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.default_access_mapping_moniker"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.last_change_id64"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.service_owner"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.service_definitions.#"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.service_definitions.0.id"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.service_definitions.0.service_type"),
 					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.access_mappings.0.access_point"),
 					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.access_mappings.0.display_name"),
 					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.access_mappings.0.moniker"),
@@ -71,6 +87,8 @@ func TestAccConnectionData_ReadsTheConnection(t *testing.T) {
 					resource.TestCheckResourceAttr(connectionDataNode, "last_change_id64", "1"),
 					resource.TestCheckResourceAttrSet(connectionDataNode, "last_user_access"),
 					resource.TestCheckNoResourceAttr(connectionDataNode, "location_service_data.access_mappings.#"),
+					resource.TestCheckNoResourceAttr(connectionDataNode, "location_service_data.service_definitions.#"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.default_access_mapping_moniker"),
 					connectionDataMatchesLive(webapi.ConnectOptions("IncludeLastUserAccess")),
 				),
 			},
@@ -96,6 +114,8 @@ func TestAccConnectionData_DefaultOptions(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(connectionDataNode, "instance_id"),
 					resource.TestCheckResourceAttrSet(connectionDataNode, "authenticated_user.id"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "authenticated_user.subject_descriptor"),
+					resource.TestCheckResourceAttrSet(connectionDataNode, "location_service_data.service_owner"),
 					resource.TestCheckNoResourceAttr(connectionDataNode, "connect_options"),
 					connectionDataMatchesLive(""),
 				),
@@ -152,6 +172,9 @@ func connectionDataMatchesLive(options webapi.ConnectOptions) resource.TestCheck
 		got := rs.Primary.Attributes
 		for key, value := range want {
 			if got[key] != value {
+				if connectionDataIsPersonal(key) {
+					return fmt.Errorf("%s: state differs from the service (values withheld: they identify a person)", key)
+				}
 				return fmt.Errorf("%s: state has %q, the service returns %q", key, got[key], value)
 			}
 		}
@@ -160,11 +183,24 @@ func connectionDataMatchesLive(options webapi.ConnectOptions) resource.TestCheck
 				continue
 			}
 			if v, present := got[key]; present {
+				if connectionDataIsPersonal(key) {
+					return fmt.Errorf("%s: the service omits it but state has a value (withheld)", key)
+				}
 				return fmt.Errorf("%s: the service omits it but state has %q", key, v)
 			}
 		}
 		if (live.LastUserAccess != nil) != (got["last_user_access"] != "") {
 			return fmt.Errorf("last_user_access: service returns it=%v, state has %q", live.LastUserAccess != nil, got["last_user_access"])
+		}
+
+		// The last change id moves whenever the location service changes, so only
+		// its presence is compared.
+		serviceHasChangeID := live.LocationServiceData != nil && live.LocationServiceData.LastChangeId64 != nil
+		if _, stateHasChangeID := got["location_service_data.last_change_id64"]; serviceHasChangeID != stateHasChangeID {
+			return fmt.Errorf("location_service_data.last_change_id64: service returns it=%v, state has it=%v", serviceHasChangeID, stateHasChangeID)
+		}
+		if err := connectionDataCheckServiceDefinitions(got, live); err != nil {
+			return err
 		}
 
 		// Redacted capture: no identity, tenant or organization value.
@@ -189,9 +225,16 @@ func connectionDataMatchesLive(options webapi.ConnectOptions) resource.TestCheck
 }
 
 func connectionDataNullableKeys() []string {
-	keys := []string{"web_application_relative_directory", "location_service_data.access_mappings.#"}
+	keys := []string{
+		"web_application_relative_directory", "location_service_data.access_mappings.#",
+		"location_service_data.default_access_mapping_moniker",
+		"location_service_data.service_owner", "location_service_data.service_definitions.#",
+	}
 	for _, user := range []string{"authenticated_user", "authorized_user"} {
-		for _, f := range []string{"custom_display_name", "is_container", "master_id", "member_ids.#", "member_of.#", "members.#"} {
+		for _, f := range []string{
+			"custom_display_name", "is_container", "master_id", "member_ids.#", "member_of.#", "members.#",
+			"properties.%", "provider_display_name", "resource_version", "social_descriptor", "subject_descriptor", "unique_user_id",
+		} {
 			keys = append(keys, user+"."+f)
 		}
 	}
@@ -254,6 +297,38 @@ func connectionDataExpectedAttributes(live *location.ConnectionData) map[string]
 		if id.Members != nil {
 			want[prefix+".members.#"] = fmt.Sprint(len(*id.Members))
 		}
+		if id.ProviderDisplayName != nil {
+			want[prefix+".provider_display_name"] = *id.ProviderDisplayName
+		}
+		if id.ResourceVersion != nil {
+			want[prefix+".resource_version"] = fmt.Sprint(*id.ResourceVersion)
+		}
+		if id.SocialDescriptor != nil {
+			want[prefix+".social_descriptor"] = *id.SocialDescriptor
+		}
+		if id.SubjectDescriptor != nil {
+			want[prefix+".subject_descriptor"] = *id.SubjectDescriptor
+		}
+		if id.UniqueUserId != nil {
+			want[prefix+".unique_user_id"] = fmt.Sprint(*id.UniqueUserId)
+		}
+		if bag, ok := id.Properties.(map[string]interface{}); ok {
+			want[prefix+".properties.%"] = fmt.Sprint(len(bag))
+			for name, value := range bag {
+				want[prefix+".properties."+name] = connectionDataPropertyText(value)
+			}
+		}
+	}
+	if data := live.LocationServiceData; data != nil {
+		if data.DefaultAccessMappingMoniker != nil {
+			want["location_service_data.default_access_mapping_moniker"] = *data.DefaultAccessMappingMoniker
+		}
+		if data.ServiceOwner != nil {
+			want["location_service_data.service_owner"] = data.ServiceOwner.String()
+		}
+		if data.ServiceDefinitions != nil {
+			want["location_service_data.service_definitions.#"] = fmt.Sprint(len(*data.ServiceDefinitions))
+		}
 	}
 	if live.LocationServiceData != nil && live.LocationServiceData.AccessMappings != nil {
 		mappings := *live.LocationServiceData.AccessMappings
@@ -278,4 +353,64 @@ func connectionDataExpectedAttributes(live *location.ConnectionData) map[string]
 		}
 	}
 	return want
+}
+
+// connectionDataIsPersonal reports whether a state key holds a value that
+// identifies the signed-in person, so a failure message must not print it.
+func connectionDataIsPersonal(key string) bool {
+	return strings.HasPrefix(key, "authenticated_user.") || strings.HasPrefix(key, "authorized_user.")
+}
+
+// connectionDataPropertyText unwraps one value of an identity property bag the
+// way the provider does: the "$value" of the wrapper, a string as is, anything
+// else as its JSON text.
+func connectionDataPropertyText(value interface{}) string {
+	if wrapped, ok := value.(map[string]interface{}); ok {
+		if inner, has := wrapped["$value"]; has {
+			value = inner
+		}
+	}
+	if text, ok := value.(string); ok {
+		return text
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Sprint(value)
+	}
+	return string(encoded)
+}
+
+// connectionDataCheckServiceDefinitions compares every service definition in
+// state with the one the service returns under the same id. The last change id
+// is not compared: it moves whenever the location service changes.
+func connectionDataCheckServiceDefinitions(got map[string]string, live *location.ConnectionData) error {
+	if live.LocationServiceData == nil || live.LocationServiceData.ServiceDefinitions == nil {
+		return nil
+	}
+	byID := map[string]location.ServiceDefinition{}
+	for _, def := range *live.LocationServiceData.ServiceDefinitions {
+		if def.ServiceType == nil || def.Identifier == nil {
+			continue
+		}
+		byID[*def.ServiceType+"/"+def.Identifier.String()] = def
+	}
+	count := len(*live.LocationServiceData.ServiceDefinitions)
+	if len(byID) != count {
+		return fmt.Errorf("service_definitions: %d of %d returned definitions lack a type or identifier", count-len(byID), count)
+	}
+	for i := 0; i < count; i++ {
+		prefix := fmt.Sprintf("location_service_data.service_definitions.%d.", i)
+		def, found := byID[got[prefix+"id"]]
+		if !found {
+			return fmt.Errorf("service_definitions.%d: id %q is not among the definitions the service returns", i, got[prefix+"id"])
+		}
+		display := ""
+		if def.DisplayName != nil {
+			display = *def.DisplayName
+		}
+		if got[prefix+"display_name"] != display {
+			return fmt.Errorf("service_definitions.%d (%s): display_name is %q, the service returns %q", i, got[prefix+"id"], got[prefix+"display_name"], display)
+		}
+	}
+	return nil
 }
