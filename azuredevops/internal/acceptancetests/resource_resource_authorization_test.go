@@ -211,10 +211,10 @@ resource "betterado_variable_group" "vg" {
   name         = %[1]q
   allow_access = false
 
-  variable = [{
+  variable {
     name  = "key1"
     value = "value1"
-  }]
+  }
 }
 
 resource "betterado_build_definition" "build" {

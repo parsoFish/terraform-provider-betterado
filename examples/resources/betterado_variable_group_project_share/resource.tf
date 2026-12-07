@@ -12,10 +12,10 @@ resource "betterado_variable_group" "example" {
   description  = "Configuration shared by several projects"
   allow_access = true
 
-  variable = [{
+  variable {
     name  = "REGION"
     value = "australiaeast"
-  }]
+  }
 }
 
 # Makes the variable group usable from the other project. Destroying the share removes the group

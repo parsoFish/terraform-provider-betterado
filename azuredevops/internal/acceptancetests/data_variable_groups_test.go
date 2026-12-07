@@ -75,16 +75,14 @@ resource "betterado_variable_group" "test" {
   name         = %[1]q
   description  = "variable groups data source"
   allow_access = false
-  variable = [
-    {
-      name  = "zulu"
-      value = "1"
-    },
-    {
-      name  = "alpha"
-      value = "2"
-    },
-  ]
+  variable {
+    name  = "zulu"
+    value = "1"
+  }
+  variable {
+    name  = "alpha"
+    value = "2"
+  }
 }
 
 data "betterado_variable_groups" "by_name" {

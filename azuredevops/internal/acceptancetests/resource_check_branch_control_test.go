@@ -323,12 +323,10 @@ resource "betterado_variable_group" "vg" {
   name         = "%[3]s"
   description  = "linked to the branch control check"
   allow_access = true
-  variable = [
-    {
-      name  = "key1"
-      value = "value1"
-    },
-  ]
+  variable {
+    name  = "key1"
+    value = "value1"
+  }
 }
 
 resource "betterado_variable_group" "vg2" {
@@ -336,12 +334,10 @@ resource "betterado_variable_group" "vg2" {
   name         = "%[4]s"
   description  = "second group the branch control check is re-linked to"
   allow_access = true
-  variable = [
-    {
-      name  = "key2"
-      value = "value2"
-    },
-  ]
+  variable {
+    name  = "key2"
+    value = "value2"
+  }
 }
 
 resource "betterado_check_branch_control" "test" {

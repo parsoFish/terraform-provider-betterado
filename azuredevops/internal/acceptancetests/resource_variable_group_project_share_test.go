@@ -86,10 +86,10 @@ resource "betterado_variable_group" "test" {
   name         = %[1]q
   description  = "variable group project share"
   allow_access = false
-  variable = [{
+  variable {
     name  = "key1"
     value = "value1"
-  }]
+  }
 }
 
 resource "betterado_variable_group_project_share" "test" {
