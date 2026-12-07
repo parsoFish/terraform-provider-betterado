@@ -53,6 +53,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicedefinition"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicehook"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/settings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tfvc"
@@ -344,6 +345,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		profile.NewProfileResource,
 		organizationpolicy.NewOrganizationPolicyResource,
 		delegatedauthorization.NewOAuthHostAuthorizationResource,
+		settings.NewSettingsEntryResource,
 		identity.NewIdentityScopeResource,
 		identity.NewIdentityClaimsResource,
 		dashboard.NewDashboardWidgetResource,

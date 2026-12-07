@@ -37,6 +37,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/settings"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
@@ -187,6 +188,7 @@ type AggregatedClient struct {
 	FeedPackageStateClient        feedpackagestate.Client
 	FeedPyPiClient                feedpypi.Client
 	SecurityClient                security.Client
+	SettingsClient                settings.Client
 	IdentityClient                identity.Client
 	WikiClient                    wiki.Client
 	WorkItemTrackingClient        workitemtracking.Client
@@ -452,6 +454,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	}
 
 	securityClient := security.NewClient(ctx, connection)
+	settingsClient := settings.NewClient(ctx, connection)
 	identityClient, err := identity.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): identity.NewClient failed.")
@@ -657,6 +660,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		FeedClient:                    feedClient,
 		FeedPyPiClient:                feedpypi.NewClient(connection),
 		SecurityClient:                securityClient,
+		SettingsClient:                settingsClient,
 		IdentityClient:                identityClient,
 		WikiClient:                    wikiClient,
 		WorkItemTrackingClient:        workitemtrackingClient,
