@@ -13,10 +13,20 @@ Manages a user entitlement within Azure DevOps.
 ## Example Usage
 
 ```terraform
+data "betterado_project" "example" {
+  name = "Contoso Web"
+}
+
 resource "betterado_user_entitlement" "example" {
   principal_name       = "user@example.com"
   account_license_type = "express"
   licensing_source     = "account"
+
+  # Optional: place the user in a project group and a team.
+  project_entitlements = [{
+    project_id = data.betterado_project.example.id
+    group_type = "projectContributor"
+  }]
 }
 ```
 
@@ -25,13 +35,89 @@ resource "betterado_user_entitlement" "example" {
 
 ### Optional
 
-- `account_license_type` (String) The account license type of the user. Defaults to 'express'.
-- `licensing_source` (String) The licensing source of the user. Defaults to 'account'.
+- `account_license_type` (String) The account license type of the user: `none`, `earlyAdopter`, `express` (alias `basic`), `professional`, `advanced` or `stakeholder`, in any letter case. Defaults to 'express'.
+- `licensing_source` (String) The licensing source of the user: `none`, `account`, `msdn`, `profile`, `auto` or `trial`, in any letter case. Defaults to 'account'.
+- `msdn_license_type` (String) The MSDN licence type, used with `licensing_source = "msdn"`: `none`, `eligible`, `professional`, `platforms`, `testProfessional`, `premium`, `ultimate` or `enterprise`.
 - `origin` (String) The origin of the user, e.g. 'aad' or 'ghb'.
 - `origin_id` (String) The origin ID of the user. Used when origin is set.
 - `principal_name` (String) The principal name, i.e. the e-mail address, of the user.
+- `project_entitlements` (Attributes List) The projects and project groups the user is placed in. Only the projects listed are managed; removing a project from the list recreates the entitlement. (see [below for nested schema](#nestedatt--project_entitlements))
 
 ### Read-Only
 
+- `account_entitlement` (Attributes) The licensing view of the user's account entitlement. Null when the licensing service has none. (see [below for nested schema](#nestedatt--account_entitlement))
+- `assignment_source` (String) Whether the licence is assigned directly or by a group rule: `none`, `unknown` or `groupRule`.
+- `date_created` (String) When the user was added to the organization, in RFC 3339 format.
 - `descriptor` (String) The descriptor of the user.
+- `directory_alias` (String) The directory alias of the user, for example the AAD mail nickname.
+- `display_name` (String) The display name of the user.
+- `domain` (String) The identity domain of the user, for example `Windows Live ID` or the tenant ID.
+- `github_license_type` (String) The GitHub licence type of the user: `none` or `enterprise`.
+- `group_assignments` (Attributes List) The group entitlements that grant this user its licence. (see [below for nested schema](#nestedatt--group_assignments))
 - `id` (String) The ID of this resource.
+- `is_deleted_in_origin` (Boolean) Whether the user was deleted in its origin directory.
+- `last_accessed_date` (String) When the user last accessed the organization, in RFC 3339 format.
+- `license_display_name` (String) The display name of the licence, for example `Basic`.
+- `license_status` (String) The status of the account user, for example `active` or `pending`.
+- `license_status_message` (String) The status message of the licence.
+- `mail_address` (String) The mail address of record of the user, which can differ from principal_name.
+- `meta_type` (String) The meta type of the user in its origin, for example `member` or `guest`.
+- `subject_kind` (String) The graph subject kind, `user`.
+
+<a id="nestedatt--project_entitlements"></a>
+### Nested Schema for `project_entitlements`
+
+Required:
+
+- `group_type` (String) The project group the user joins: `projectStakeholder`, `projectReader`, `projectContributor`, `projectAdministrator` or `custom`.
+- `project_id` (String) The ID of the project.
+
+Optional:
+
+- `team_ids` (Set of String) The IDs of the teams in the project the user joins.
+
+Read-Only:
+
+- `assignment_source` (String) Whether the project membership is explicit or comes from a group rule.
+- `group_display_name` (String) The display name of the project group.
+- `project_name` (String) The name of the project.
+- `project_permission_inherited` (String) Whether permissions in the project are inherited through a group: `notSet`, `notInherited` or `inherited`.
+- `team_names` (Set of String) The names of the teams the user is in.
+
+
+<a id="nestedatt--account_entitlement"></a>
+### Nested Schema for `account_entitlement`
+
+Read-Only:
+
+- `assignment_date` (String) When the licence was assigned, in RFC 3339 format.
+- `external_last_sync_date` (String) When the entitlement was last synchronised from an external source such as Entra ID or MSDN, in RFC 3339 format. Null when it never was.
+- `last_updated` (String) When the entitlement was last changed, in RFC 3339 format.
+- `origin` (String) How the entitlement came about, for example `none` or `userHubInvitation`.
+- `rights_level` (String) The service level the licence gives the user in the organization, for example `express`.
+- `rights_reason` (String) Why the user has that service level; empty when the service gives no reason.
+
+
+<a id="nestedatt--group_assignments"></a>
+### Nested Schema for `group_assignments`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor of the group.
+- `display_name` (String) The display name of the group.
+- `id` (String) The ID of the group entitlement.
+- `origin` (String) The origin of the group.
+- `origin_id` (String) The origin ID of the group.
+- `status` (String) The status of the group licensing rule.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by the user entitlement ID...
+terraform import betterado_user_entitlement.example 00000000-0000-0000-0000-000000000000
+
+# ...or by the user's principal name.
+terraform import betterado_user_entitlement.example user@example.com
+```
