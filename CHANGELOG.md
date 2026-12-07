@@ -418,6 +418,70 @@ FEATURES:
 * New data source `betterado_tfvc_item` reads a TFVC file or folder, its text content and the items below a folder.
 * New data source `betterado_tfvc_labels` lists TFVC labels and, optionally, the items of each.
 * New data source `betterado_tfvc_shelvesets` lists TFVC shelvesets with their changes and work items.
+* **New Data Source:** `betterado_pipeline_approval` reads one pipeline approval by project and ID, with its steps, history, permissions and the pipeline run it belongs to.
+* New data source `betterado_group_entitlement` reads a group entitlement by id (licence rule, rule status, last execution, project entitlements).
+* New data source betterado_service_principal_entitlement reads a service principal entitlement by id.
+* betterado_service_principal_entitlement gains project_entitlements (project_id, group_type, team_ids, with read-only project_name, group_display_name, team_names, assignment_source, project_permission_inherited) and msdn_license_type.
+* New data source `betterado_user_entitlement` reads a user entitlement by id, principal name or descriptor: licence, dates, identity fields, group assignments, project entitlements and the licensing account entitlement.
+* New data source betterado_licensing_account_entitlement reads the licence of one user by user_id, or of the calling identity with me = true.
+* New data source betterado_licensing_account_entitlements lists the licences of the organization, optionally narrowed with a filter.
+* New data source betterado_commerce_package reads the offer meter catalogue, the offer subscriptions and the configuration of the commerce package.
+* New data source betterado_commerce_offer_meters reads the meters route, by resource_names or as a listing.
+* New data source betterado_commerce_offer_subscription reads the offer subscription of one resource.
+* New data source betterado_group_entitlement_members reads the direct members of a group entitlement with their licence data.
+* **New Data Source:** `betterado_group_entitlements`
+* **New Data Source:** `betterado_group_licensing_rule`
+* **New Data Source:** `betterado_group_licensing_rules`
+* **New Data Source:** `betterado_licensing_account_assigned_extensions`
+* **New Data Source:** `betterado_licensing_account_usage`
+* **New Resource:** `betterado_licensing_extension_assignment`
+* **New Data Source:** `betterado_user_entitlements` searches user entitlements by filter, order and select, with licence, member, extension, group and project detail
+* **New Data Source:** `betterado_member_entitlements` searches member (user or service principal) entitlements by filter, order and select
+* **New Data Source:** `betterado_users_summary` reads the organisation-wide licence counts, default access level and group options
+* **New Data Source:** `betterado_licensing_extension_status` reads whether an extension is assigned to each user
+* **New Data Source:** `betterado_licensing_user_extension_entitlements` reads the extensions assigned to one user
+* **New Resource:** `betterado_dashboard_widget` manages a widget (Markdown and the other dashboard widget types) on a project or team dashboard, with import.
+* **New Data Source:** `betterado_dashboard_widget` reads one widget of a dashboard.
+* **New Data Source:** `betterado_dashboard_widget_types` lists the dashboard widget catalogue (allowed sizes, scopes, tags, configuration and lightbox options) for a scope and optional project.
+* New data source `betterado_dashboard` reads one dashboard by project, optional team and dashboard id.
+* New resource `betterado_dashboard_group` sets the name and position of the dashboards in a team's dashboard group, and exposes the team's dashboard permission (read-only: the service does not accept a change to it).
+* New data source `betterado_dashboard_group` reads a team's dashboard group: its dashboards with name, position, description and refresh interval, and the team's dashboard permission.
+* **New Data Source:** `betterado_dashboards` lists the dashboards of a project or a team.
+* **New Data Source:** `betterado_dashboard_widgets` lists the widgets of a dashboard and exposes the widget list's `etag`.
+* **New Data Source:** `betterado_dashboard_widget_type` reads one widget type of the widget catalogue by contribution ID.
+* `betterado_test_plan` can be imported with `<project_id>/<plan_id>`.
+* New data source `betterado_test_suite` reads a test suite by ID, or by name within a test plan.
+* `betterado_test_suite` can be imported by `<project_id>/<plan_id>/<suite_id>`.
+* New data source `betterado_test_configuration` reads a test configuration by `configuration_id` or by `name` (for example the project's default "Windows 10" configuration).
+* betterado_test_variable: supports import by <project_id>/<variable_id>.
+* new data source betterado_test_variable reads one test variable by id or name.
+* New resource `betterado_test_suite_test_case`: puts a test case in a test suite with the test configurations it is assigned (`point_assignment_configuration_ids`); import by `<project id>/<plan id>/<suite id>/<test case id>`.
+* New resource and data source `betterado_test_result_retention_settings`: a project's automated and manual test result retention; destroying the resource restores the settings the project had.
+* New resource and data source `betterado_test_flaky_settings`: a project's flaky test detection and reporting settings; destroying the resource restores the settings the project had.
+* New resource and data source `betterado_test_settings`: test settings definitions (.testsettings content) of a project; the service cannot update them, so any change replaces the resource, and it cannot delete a private one.
+* **New Resource:** `betterado_test_failure_type`
+* **New Resource:** `betterado_test_extension_field`
+* **New Data Source:** `betterado_test_configurations`
+* **New Data Source:** `betterado_test_case_suites`
+* **New Data Source:** `betterado_test_cases`
+* **New Data Source:** `betterado_test_suites_recycle_bin`
+* New Data Source: `betterado_test_failure_types`
+* New Data Source: `betterado_test_resolution_states`
+* New Data Source: `betterado_test_plans`
+* New Data Source: `betterado_test_plans_recycle_bin`
+* New Data Source: `betterado_test_points`
+* New Resource: `betterado_test_point_tester`
+* New data source `betterado_test_runs` lists the test runs of a project, filterable by build URI, plan, owner and automation.
+* New data source `betterado_test_results` lists the results of a test run, filterable by outcome.
+* New data sources `betterado_test_run_attachments` and `betterado_test_result_attachments` list the attachment metadata of a test run or test result.
+* New data source `betterado_test_run_log_attachments` lists the log-store attachments of a test run.
+* New data source `betterado_test_sessions` lists the test sessions of a project or team.
+* **New Data Source:** `betterado_test_settings_list` lists the test settings of a project
+* **New Data Source:** `betterado_test_variables` lists the test variables of a project
+* **New Data Source:** `betterado_test_suites` lists the test suites of a test plan
+* **New Data Source:** `betterado_test_suite_entries` lists the child suites and test cases of a test suite in order
+* **New Data Source:** `betterado_test_sub_result_attachments` lists the attachment metadata of a test sub result
+* **New Resource:** `betterado_test_suite_entry_order` manages the order of the entries of a test suite
 
 ENHANCEMENTS:
 
@@ -651,6 +715,34 @@ ENHANCEMENTS:
 * data source betterado_identity_groups exposes is_active, is_container, custom_display_name, master_id, meta_type_id, properties, resource_version, social_descriptor and unique_user_id on each group.
 * data source betterado_identity_groups gains query_membership (None, Direct, Expanded, ExpandedUp, ExpandedDown) and the computed member_ids, member_of and members per group.
 * data source betterado_identity_groups gains include_deleted, recurse and properties filters; project_id is validated as a UUID.
+* `betterado_pipeline_approval` can now be updated in place (a deferred approval can be approved or rejected; the service resolves an approval once, so a closed decision fails with the service message).
+* `betterado_pipeline_approval` accepts `status = "deferred"` with `deferred_to`, and `status = "pending"` with `reassign_to` to hand an approval to another approver; `assigned_approver` selects the step a decision is for.
+* `betterado_pipeline_approval` exports `created_on`, `last_modified_on`, `execution_order`, `min_required_approvers`, `blocked_approvers`, `instructions`, `permissions`, `pipeline` and `steps` (with per-step approvers, comment, status, history and timestamps).
+* `betterado_pipeline_approval` can be imported using `<project_id>/<approval_id>`; `approval_id`, `reassign_to` and `assigned_approver` are validated as UUIDs at plan time.
+* data.betterado_pipeline_approvals now lists approvals through the Azure DevOps SDK and filters by `approval_ids`, `assigned_to`, `state`, `top` and `expand`; `pipeline_run_id` is now optional and validated as a positive integer.
+* data.betterado_pipeline_approvals exposes `created_on`, `last_modified_on`, `execution_order`, `min_required_approvers`, `blocked_approvers`, `permissions`, `pipeline` and `steps` (actual and assigned approver, comment, deferred_to, initiated_on, last_modified_by/on, order, permissions, status, history) for each approval.
+* `betterado_group_entitlement` gains `description`, `msdn_license_type`, `rule_option`, `remove_group_membership` and `project_entitlements` (project, project group and team placement), and the read-only `subject_kind`, `domain`, `mail_address`, `is_deleted`, `assignment_source`, `license_display_name`, `license_status`, `license_status_message`, `status` and `last_executed`.
+* `betterado_group_entitlement` validates `account_license_type`, `licensing_source`, `msdn_license_type` and `rule_option` at plan time.
+* betterado_service_principal_entitlement exposes date_created, last_accessed_date, group_assignments, assignment_source, license_display_name, license_status, license_status_message, principal_name, subject_kind, domain, mail_address, directory_alias, is_deleted_in_origin, meta_type and application_id and github_license_type.
+* betterado_service_principal_entitlement validates account_license_type and licensing_source at plan time.
+* `betterado_user_entitlement` exposes `date_created`, `last_accessed_date`, `display_name`, `subject_kind`, `domain`, `mail_address`, `directory_alias`, `meta_type`, `is_deleted_in_origin`, `assignment_source`, `license_display_name`, `license_status`, `license_status_message`, `github_license_type` and `group_assignments` as read-only attributes.
+* `betterado_user_entitlement` exposes `account_entitlement` (rights level and reason, licensing origin, assignment, external sync and last update dates) as a read-only attribute.
+* `betterado_user_entitlement` accepts `msdn_license_type` and `project_entitlements` (project, project group and team placement).
+* `betterado_user_entitlement` rejects invalid `account_license_type`, `licensing_source` and `msdn_license_type` values at plan time.
+* `betterado_dashboard` gains `position` (writable; set on create, moved through the dashboard group on update) and the computed `dashboard_scope`, `etag`, `modified_by`, `modified_date`, `widget_ids` and `global_parameters_config`.
+* `betterado_dashboard` rejects at plan an empty, blank or over-32-character `name` and a `project_id` or `team_id` that is not a UUID.
+* data source `betterado_test_result` now exposes the full test result: `afn_strip_id`, `area`, `associated_bugs`, `automated_test_id`, `automated_test_name`, `automated_test_storage`, `automated_test_type`, `automated_test_type_id`, `build`, `build_reference`, `comment`, `completed_date`, `computer_name`, `configuration`, `created_date`, `custom_fields`, `failing_since`, `iteration_details`, `last_updated_by`, `last_updated_date` and `owner`.
+* data source `betterado_test_result` now exposes the rest of the test result: `priority`, `project`, `release`, `release_reference`, `reset_count`, `resolution_state`, `resolution_state_id`, `result_group_type`, `revision`, `run_by`, `stack_trace`, `started_date`, `state`, `sub_results` (the sub result tree flattened depth first, each entry naming its `parent_id`), `test_case`, `test_case_reference_id`, `test_case_revision`, `test_plan`, `test_point`, `test_run` and `test_suite`.
+* data source `betterado_test_run` now exposes the whole test run: build, build_configuration, comment, controller, created_date, custom_fields, drop_location, dtl_aut_environment, dtl_environment, dtl_environment_creation_details, due_date, error_message, filter, incomplete_tests, is_automated, iteration, last_updated_by, last_updated_date, not_applicable_tests, owner, phase, pipeline_reference, plan, post_process_state, project, release, release_environment_uri, release_uri, revision, run_statistics, substate, tags, test_message_log_id, test_settings, unanalyzed_tests and web_access_url.
+* `betterado_test_plan` gains `description`, `state`, `owner`, `build_id`, `build_definition_id`, `release_definition_id`, `release_environment_definition_id` and `sync_outcome_across_suites`, and the computed `revision`, `updated_by`, `updated_date`, `previous_build_id`, `root_suite_name` and `build_definition_name`.
+* The `betterado_test_plan` data source now exposes `description`, `state`, `owner`, `build_id`, `build_definition_id`, `build_definition_name`, `release_definition_id`, `release_environment_definition_id`, `sync_outcome_across_suites`, `revision`, `previous_build_id`, `root_suite_id`, `root_suite_name`, `updated_by` and `updated_date`.
+* `betterado_test_suite` gains `default_configuration_ids`, `default_testers`, `inherit_default_configurations` and `requirement_id` (required for `requirementTestSuite`).
+* `betterado_test_suite` exposes the computed `revision`, `last_error`, `last_populated_date`, `last_updated_by`, `last_updated_date`, `has_children`, `children`, `plan_name` and `parent_suite_name`.
+* `betterado_test_suite` validates `name` (not blank, at most 255 characters), `plan_id`, `parent_suite_id` and the combination of `suite_type` with `query_string` and `requirement_id` at plan time.
+* `betterado_test_configuration` gains an Optional/Computed `state` attribute (`active` or `inactive`).
+* `betterado_test_configuration` can be imported with `<project_id>/<configuration_id>`.
+* `betterado_test_configuration` rejects an empty, blank or over-256-character `name` at plan time.
+* betterado_test_variable: name must not be blank or longer than 256 characters; allowed_values must be unique ignoring case and each value at most 256 characters (rejected at plan time).
 
 BUG FIXES:
 
@@ -852,6 +944,33 @@ BUG FIXES:
 * data source betterado_identity_group no longer panics when the service returns a group without a display name or without an id.
 * data source betterado_identity_groups id is derived from project_id instead of a new random value on every read.
 * data source betterado_identity_groups reads group identities in chunks of 50 ids and no longer dereferences a group listed without an id.
+* `betterado_pipeline_approval` now reads the approval with its steps expanded, so `comment` is refreshed from the deciding step and drift is detected; the state keeps the recorded decision while other approvers are still to act instead of failing with an inconsistent result.
+* data.betterado_pipeline_approvals `pipeline_run_id` now filters correctly (the service ignored the undocumented runId parameter and returned every approval of the project); `comment` is now read from the approval steps instead of always being empty; `approved_by_id`, `comment` and `instructions` are null rather than an empty string when unset.
+* `betterado_group_entitlement` updates the licence through `/licenseRule` (a group entitlement has no `accessLevel`) and waits for the service to reflect it.
+* `betterado_group_entitlement` no longer fails with an inconsistent result when `account_license_type` or `licensing_source` is configured as an alias or in mixed case (`basic`, `Express`, `Account`).
+* `betterado_group_entitlement` returns an error instead of panicking on an empty add or update result, fails the destroy when the service reports the delete failed, and refuses to import an id that does not exist.
+* The `betterado_group_entitlement` example no longer sets `origin` and `origin_id` together with `display_name`.
+* betterado_service_principal_entitlement no longer fails with 'inconsistent result after apply' for mixed-case or 'basic' license values.
+* importing a non-existent betterado_service_principal_entitlement now fails with 'Cannot import non-existent remote object'.
+* betterado_service_principal_entitlement builds state from the write response or polls until the write is visible instead of trusting an immediate read.
+* `betterado_user_entitlement` no longer fails with an inconsistent result when `account_license_type` is `basic`, and keeps the configured letter case of `principal_name`.
+* Changing `account_license_type` or `licensing_source` of `betterado_user_entitlement` updates the user in place instead of planning a replacement.
+* `betterado_user_entitlement` waits for the service to show a written licence or project placement before saving state, and reports an empty or failed add/update response instead of panicking.
+* Importing a `betterado_user_entitlement` that does not exist now fails with "Cannot import non-existent remote object".
+* `betterado_user_entitlement` accepts `account_license_type` and `licensing_source` in any letter case (for example `Express`, `earlyAdopter`) without a plan error, and keeps the configured spelling.
+* `betterado_dashboard` no longer drops the resource from state when the service answers a read with an error other than 404.
+* `betterado_dashboard` no longer blanks the description or overwrites widgets when another attribute is updated.
+* `betterado_dashboard` destroy tolerates a dashboard deleted outside Terraform and no longer fails on the last dashboard of a team (it is deleted with the team, with a warning).
+* `betterado_dashboard` create and update wait for the service to show the write instead of failing on a stale read.
+* data source `betterado_test_run`: `failed_tests` now counts the results whose outcome is Failed; it previously reported the run's unanalysed-failure count, which under-reported failures. The old value is available as `unanalyzed_tests`.
+* `betterado_test_plan` no longer silently drops an unparsable `start_date` or `end_date`: they are validated as RFC 3339 at plan time, `end_date` may not be before `start_date`, and `name` may not be blank.
+* `betterado_test_plan` treats a 404 on delete as already gone and recognises a 404 returned as a pointer error as a deleted plan on refresh.
+* Changing `parent_suite_id` of `betterado_test_suite` moves the suite in place instead of destroying and recreating it, which lost its test cases.
+* A `requirementTestSuite` can now be created: `requirement_id` was missing although the service requires it.
+* `betterado_test_suite` no longer ignores a non-numeric `parent_suite_id` silently, and waits for the service to reflect a write before saving state.
+* `betterado_test_configuration` no longer silently sends empty `values` when the values map cannot be converted; the error is reported.
+* betterado_test_variable: an unreadable allowed_values list is now an error instead of silently sending an empty list.
+* betterado_test_variable: allowed_values given in an order other than the service's sorted order no longer fails with 'inconsistent result after apply'; the configured order is kept.
 
 ## 2.0.1 (2026-07-11)
 

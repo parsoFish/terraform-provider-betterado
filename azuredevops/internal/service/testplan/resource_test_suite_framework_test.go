@@ -39,7 +39,8 @@ func TestUnitTestSuite_expandFlatten_static(t *testing.T) {
 	}
 
 	// Expand to API params.
-	params := expandTestSuite(&model)
+	params, err := expandTestSuite(&model)
+	require.NoError(t, err)
 	require.NotNil(t, params)
 	assert.Equal(t, "My Static Suite", *params.Name)
 	assert.Equal(t, testplan.TestSuiteType(suiteTypeStatic), *params.SuiteType)
@@ -90,7 +91,8 @@ func TestUnitTestSuite_expandFlatten_dynamic(t *testing.T) {
 		QueryString:   types.StringValue(qs),
 	}
 
-	params := expandTestSuite(&model)
+	params, err := expandTestSuite(&model)
+	require.NoError(t, err)
 	require.NotNil(t, params)
 	assert.Equal(t, "My Dynamic Suite", *params.Name)
 	assert.Equal(t, testplan.TestSuiteType(suiteTypeDynamic), *params.SuiteType)
@@ -134,7 +136,8 @@ func TestUnitTestSuite_expandFlatten_requirement(t *testing.T) {
 		QueryString:   types.StringValue(""),
 	}
 
-	params := expandTestSuite(&model)
+	params, err := expandTestSuite(&model)
+	require.NoError(t, err)
 	require.NotNil(t, params)
 	assert.Equal(t, "My Requirement Suite", *params.Name)
 	assert.Equal(t, testplan.TestSuiteType(suiteTypeRequirement), *params.SuiteType)
@@ -205,7 +208,8 @@ func TestUnitTestSuite_expandFlatten_queryString(t *testing.T) {
 		QueryString:   types.StringValue(qs),
 	}
 
-	updateParams := expandTestSuiteUpdate(&model)
+	updateParams, err := expandTestSuiteUpdate(&model, nil)
+	require.NoError(t, err)
 	require.NotNil(t, updateParams)
 	assert.Equal(t, "QSuite", *updateParams.Name)
 	require.NotNil(t, updateParams.QueryString)
@@ -355,8 +359,9 @@ func TestUnitTestSuite_Create_Error(t *testing.T) {
 		SuiteType:     types.StringValue(suiteTypeStatic),
 	}
 
-	createParams := expandTestSuite(&model)
-	_, err := clients.TestPlanClient.CreateTestSuite(clients.Ctx, testplan.CreateTestSuiteArgs{
+	createParams, err := expandTestSuite(&model)
+	require.NoError(t, err)
+	_, err = clients.TestPlanClient.CreateTestSuite(clients.Ctx, testplan.CreateTestSuiteArgs{
 		Project:               &projectID,
 		PlanId:                &planID,
 		TestSuiteCreateParams: createParams,

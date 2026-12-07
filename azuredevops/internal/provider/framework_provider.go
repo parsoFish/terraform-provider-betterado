@@ -16,6 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/approvalsandchecks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/build"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/commerce"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/extension"
@@ -26,6 +27,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/identity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/licensing"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/location"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
@@ -331,6 +333,8 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		dashboard.NewDashboardResource,
 		identity.NewIdentityScopeResource,
 		identity.NewIdentityClaimsResource,
+		dashboard.NewDashboardWidgetResource,
+		dashboard.NewDashboardGroupResource,
 		extension.NewExtensionResource,
 		taskagent.NewTaskGroupResource,
 		release.NewReleaseDefinitionResource,
@@ -537,6 +541,12 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		testplan.NewTestSuiteResource,
 		testplan.NewTestConfigurationResource,
 		testplan.NewTestVariableResource,
+		testplan.NewTestResultRetentionSettingsResource,
+		testplan.NewTestFlakySettingsResource,
+		testplan.NewTestSettingsResource,
+		testplan.NewTestSuiteTestCaseResource,
+		testplan.NewTestPointTesterResource,
+		testplan.NewTestSuiteEntryOrderResource,
 		pipelinesapproval.NewPipelineApprovalResource,
 		extensionmanagement.NewExtensionInstallResource,
 		extensionmanagement.NewExtensionDataDocumentResource,
@@ -586,9 +596,12 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		taskagent.NewTaskDefinitionResource,
 		taskagent.NewTaskHubLicenseResource,
 		taskagent.NewVariableGroupProjectShareResource,
+		licensing.NewExtensionAssignmentResource,
 		location.NewServiceDefinitionResource,
 		tfvc.NewBranchResource,
 		reporting.NewChartConfigurationResource,
+		testplan.NewTestFailureTypeResource,
+		testplan.NewTestExtensionFieldResource,
 	}
 }
 
@@ -600,7 +613,13 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		approvalsandchecks.NewApprovalDataSource,
+		dashboard.NewDashboardWidgetDataSource,
+		dashboard.NewDashboardsDataSource,
+		dashboard.NewDashboardWidgetsDataSource,
+		dashboard.NewDashboardWidgetTypeDataSource,
 		branch.NewMinReviewersDataSource,
+		dashboard.NewDashboardWidgetTypesDataSource,
+		memberentitlementmanagement.NewServicePrincipalEntitlementDataSource,
 		repository.NewFilePathPatternsDataSource,
 		policytype.NewPolicyConfigurationsDataSource,
 		policytype.NewPolicyTypeDataSource,
@@ -785,9 +804,15 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		graph.NewGroupMembershipDataSource,
 		graph.NewUserDataSource,
 		graph.NewUsersDataSource,
+		licensing.NewGroupEntitlementsDataSource,
+		licensing.NewGroupLicensingRuleDataSource,
+		licensing.NewGroupLicensingRulesDataSource,
+		licensing.NewAccountAssignedExtensionsDataSource,
+		licensing.NewAccountUsageDataSource,
 		graph.NewGroupsDataSource,
 		graph.NewServicePrincipalDataSource,
 		identity.NewIdentityDataSource,
+		memberentitlementmanagement.NewUserEntitlementDataSource,
 		graph.NewGraphMembersDataSource,
 		graph.NewGraphAvatarDataSource,
 		graph.NewGraphSubjectDataSource,
@@ -804,6 +829,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		identity.NewIdentityMemberOfDataSource,
 		identity.NewIdentityUsersDataSource,
 		identity.NewIdentityScopeIdentitiesDataSource,
+		dashboard.NewDashboardGroupDataSource,
 		workitemtracking.NewAreaDataSource,
 		workitemtracking.NewWorkItemDataSource,
 		workitemtracking.NewIterationDataSource,
@@ -856,15 +882,45 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		securityroles.NewSecurityRoleDefinitionsDataSource,
 		securityroles.NewSecurityRoleAssignmentsDataSource,
 		accounts.NewAccountsDataSource,
+		licensing.NewLicensingAccountEntitlementDataSource,
+		licensing.NewLicensingAccountEntitlementsDataSource,
+		commerce.NewCommercePackageDataSource,
+		commerce.NewCommerceOfferMetersDataSource,
+		commerce.NewCommerceOfferSubscriptionDataSource,
+		memberentitlementmanagement.NewGroupEntitlementMembersDataSource,
 		profile.NewProfileDataSource,
 		approvalsandchecks.NewRequiredTemplateDataSource,
 		branch.NewAutoReviewersDataSource,
+		testplan.NewTestVariableDataSource,
 		testplan.NewTestPlanDataSource,
+		testplan.NewTestSuiteDataSource,
+		testplan.NewTestPlansDataSource,
+		testplan.NewTestPlansRecycleBinDataSource,
+		testplan.NewTestPointsDataSource,
+		testplan.NewTestFailureTypesDataSource,
+		testplan.NewTestResolutionStatesDataSource,
 		testplan.NewTestRunDataSource,
 		testplan.NewTestResultDataSource,
+		testplan.NewTestConfigurationDataSource,
+		testplan.NewTestResultRetentionSettingsDataSource,
+		testplan.NewTestFlakySettingsDataSource,
+		testplan.NewTestSettingsDataSource,
+		testplan.NewTestRunsDataSource,
+		testplan.NewTestResultsDataSource,
+		testplan.NewTestRunAttachmentsDataSource,
+		testplan.NewTestResultAttachmentsDataSource,
+		testplan.NewTestRunLogAttachmentsDataSource,
+		testplan.NewTestSessionsDataSource,
+		testplan.NewTestSettingsListDataSource,
+		testplan.NewTestSubResultAttachmentsDataSource,
+		testplan.NewTestSuiteEntriesDataSource,
+		testplan.NewTestSuitesDataSource,
+		testplan.NewTestVariablesDataSource,
 		wiki.NewWikiPageDataSource,
+		pipelinesapproval.NewPipelineApprovalDataSource,
 		pipelinesapproval.NewPipelineApprovalsDataSource,
 		core.NewProjectDataSource,
+		dashboard.NewDashboardDataSource,
 		core.NewProjectPipelineSettingsDataSource,
 		core.NewProjectFeaturesDataSource,
 		core.NewProjectsDataSource,
@@ -973,6 +1029,12 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		extensionmanagement.NewExtensionStatesDataSource,
 		extensionmanagement.NewExtensionScopesDataSource,
 		approvalsandchecks.NewBusinessHoursDataSource,
+		memberentitlementmanagement.NewGroupEntitlementDataSource,
+		memberentitlementmanagement.NewUserEntitlementsDataSource,
+		memberentitlementmanagement.NewMemberEntitlementsDataSource,
+		memberentitlementmanagement.NewUsersSummaryDataSource,
+		memberentitlementmanagement.NewLicensingExtensionStatusDataSource,
+		memberentitlementmanagement.NewLicensingUserExtensionEntitlementsDataSource,
 		advancedsecurity.NewOrganizationEnablementDataSource,
 		advancedsecurity.NewProjectEnablementDataSource,
 		advancedsecurity.NewRepositoryEnablementDataSource,
@@ -982,5 +1044,9 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,
+		testplan.NewTestConfigurationsDataSource,
+		testplan.NewTestCaseSuitesDataSource,
+		testplan.NewTestCasesDataSource,
+		testplan.NewTestSuitesRecycleBinDataSource,
 	}
 }

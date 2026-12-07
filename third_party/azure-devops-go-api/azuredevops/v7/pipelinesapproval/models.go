@@ -33,6 +33,8 @@ type Approval struct {
 	MinRequiredApprovers *int `json:"minRequiredApprovers,omitempty"`
 	// Current user permissions for approval object.
 	Permissions *ApprovalPermissions `json:"permissions,omitempty"`
+	// Pipeline run the approval belongs to (api-version 7.2).
+	Pipeline *PipelineReference `json:"pipeline,omitempty"`
 	// Overall status of the approval.
 	Status *ApprovalStatus `json:"status,omitempty"`
 	// List of steps associated with the approval.
@@ -147,6 +149,7 @@ type ApprovalsQueryParameters struct {
 type ApprovalStatus string
 
 type approvalStatusValuesType struct {
+	Deferred    ApprovalStatus
 	Undefined   ApprovalStatus
 	Uninitiated ApprovalStatus
 	Pending     ApprovalStatus
@@ -161,6 +164,8 @@ type approvalStatusValuesType struct {
 }
 
 var ApprovalStatusValues = approvalStatusValuesType{
+	// Indicates the approval is deferred to a later date (api-version 7.2).
+	Deferred:  "deferred",
 	Undefined: "undefined",
 	// Indicates the approval is Uninitiated. Used in case of in sequence order of execution where given approver is not yet actionable.
 	Uninitiated: "uninitiated",
@@ -189,6 +194,8 @@ type ApprovalStep struct {
 	AssignedApprover *webapi.IdentityRef `json:"assignedApprover,omitempty"`
 	// Comment associated with this step.
 	Comment *string `json:"comment,omitempty"`
+	// Date the step is deferred to (api-version 7.2).
+	DeferredTo *azuredevops.Time `json:"deferredTo,omitempty"`
 	// History of the approval step
 	History *[]ApprovalStepHistory `json:"history,omitempty"`
 	// Timestamp at which this step was initiated.
@@ -225,8 +232,28 @@ type ApprovalUpdateParameters struct {
 	AssignedApprover *webapi.IdentityRef `json:"assignedApprover,omitempty"`
 	// Gets or sets comment.
 	Comment *string `json:"comment,omitempty"`
+	// Date the approval is deferred to (api-version 7.2).
+	DeferredTo *azuredevops.Time `json:"deferredTo,omitempty"`
 	// Reassigned Approver.
 	ReassignTo *webapi.IdentityRef `json:"reassignTo,omitempty"`
 	// Gets or sets status.
 	Status *ApprovalStatus `json:"status,omitempty"`
+}
+
+// Pipeline run an approval belongs to (api-version 7.2).
+type PipelineReference struct {
+	// Identifier of the pipeline.
+	Id *string `json:"id,omitempty"`
+	// Name of the pipeline.
+	Name *string `json:"name,omitempty"`
+	// Run of the pipeline that owns the approval.
+	Owner *PipelineOwnerReference `json:"owner,omitempty"`
+}
+
+// Run of a pipeline that owns an approval.
+type PipelineOwnerReference struct {
+	// Identifier of the run.
+	Id *int `json:"id,omitempty"`
+	// Name of the run.
+	Name *string `json:"name,omitempty"`
 }

@@ -243,10 +243,10 @@ func (mr *MockMemberentitlementmanagementClientMockRecorder) RemoveMemberFromGro
 }
 
 // SearchMemberEntitlements mocks base method.
-func (m *MockMemberentitlementmanagementClient) SearchMemberEntitlements(arg0 context.Context, arg1 memberentitlementmanagement.SearchMemberEntitlementsArgs) (*[]memberentitlementmanagement.MemberEntitlement2, error) {
+func (m *MockMemberentitlementmanagementClient) SearchMemberEntitlements(arg0 context.Context, arg1 memberentitlementmanagement.SearchMemberEntitlementsArgs) (*memberentitlementmanagement.PagedMemberEntitlement2List, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "SearchMemberEntitlements", arg0, arg1)
-	ret0, _ := ret[0].(*[]memberentitlementmanagement.MemberEntitlement2)
+	ret0, _ := ret[0].(*memberentitlementmanagement.PagedMemberEntitlement2List)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
