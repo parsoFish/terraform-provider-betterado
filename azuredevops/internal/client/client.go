@@ -95,6 +95,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseenvtemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseinstancereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseorgsettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasesettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
@@ -173,6 +174,7 @@ type AggregatedClient struct {
 	ReleaseClient                 release.Client
 	ReleaseEnvTemplateClient      releaseenvtemplate.Client // stage templates on the release (vsrm) host
 	ReleaseSettingsClient         releasesettings.Client
+	ReleaseInstanceReadsClient    releaseinstancereads.Client // agent artifacts and approval history of a release (vsrm host)
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
@@ -490,6 +492,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	releaseInstanceReadsClient, err := releaseinstancereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseinstancereads.NewClient failed.")
+		return nil, err
+	}
+
 	securityClient := security.NewClient(ctx, connection)
 	settingsClient := settings.NewClient(ctx, connection)
 	identityClient, err := identity.NewClient(ctx, connection)
@@ -691,6 +699,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ReleaseClient:                 releaseClient,
 		ReleaseEnvTemplateClient:      releaseEnvTemplateClient,
 		ReleaseSettingsClient:         releaseSettingsClient,
+		ReleaseInstanceReadsClient:    releaseInstanceReadsClient,
 		ServiceEndpointClient:         serviceEndpointClient,
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
