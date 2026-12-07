@@ -281,6 +281,11 @@ func releaseDefinitionStageParityBindingList(t *testing.T, values ...map[string]
 			"headers":                    types.MapNull(types.StringType),
 			"initial_context_template":   types.StringNull(),
 			"parameters":                 types.MapNull(types.StringType),
+			"request_content":            types.StringNull(),
+			"request_verb":               types.StringNull(),
+			"result_selector":            types.StringNull(),
+			"result_template":            types.StringNull(),
+			"target":                     types.StringNull(),
 		}
 		for k, val := range v {
 			full[k] = val
