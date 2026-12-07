@@ -581,6 +581,8 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		location.NewServiceDefinitionResource,
 		tfvc.NewBranchResource,
 		reporting.NewChartConfigurationResource,
+		testplan.NewTestFailureTypeResource,
+		testplan.NewTestExtensionFieldResource,
 	}
 }
 
@@ -949,5 +951,9 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,
+		testplan.NewTestConfigurationsDataSource,
+		testplan.NewTestCaseSuitesDataSource,
+		testplan.NewTestCasesDataSource,
+		testplan.NewTestSuitesRecycleBinDataSource,
 	}
 }

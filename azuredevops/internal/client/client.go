@@ -38,6 +38,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testresults"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tfvc"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
@@ -72,7 +73,9 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testextensionfields"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testflakysettings"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testrecyclebin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testsettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tokenrevocationrules"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
@@ -174,6 +177,9 @@ type AggregatedClient struct {
 	LocationClient             location.Client
 	TfvcClient                 tfvc.Client
 	ReportingChartClient       reportingchart.Client
+	TestResultsClient          testresults.Client
+	TestRecycleBinClient       testrecyclebin.Client
+	TestExtensionFieldsClient  testextensionfields.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -461,6 +467,14 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
 	fileContainersClient := filecontainers.NewClient(ctx, connection)
 
+	testResultsClient, err := testresults.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): testresults.NewClient failed.")
+		return nil, err
+	}
+	testRecycleBinClient := testrecyclebin.NewClient(ctx, connection)
+	testExtensionFieldsClient := testextensionfields.NewClient(ctx, connection)
+
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
@@ -536,6 +550,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		LocationClient:                locationClient,
 		TfvcClient:                    tfvcClient,
 		ReportingChartClient:          reportingChartClient,
+		TestResultsClient:             testResultsClient,
+		TestRecycleBinClient:          testRecycleBinClient,
+		TestExtensionFieldsClient:     testExtensionFieldsClient,
 		Ctx:                           ctx,
 	}
 
