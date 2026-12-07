@@ -21,9 +21,9 @@ import (
 
 func collectionAvatarTestImage(t testing.TB, c color.RGBA) []byte {
 	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	for x := 0; x < 32; x++ {
-		for y := 0; y < 32; y++ {
+	img := image.NewRGBA(image.Rect(0, 0, 220, 220))
+	for x := 0; x < 220; x++ {
+		for y := 0; y < 220; y++ {
 			img.Set(x, y, c)
 		}
 	}

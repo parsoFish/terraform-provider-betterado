@@ -272,8 +272,9 @@ func (c *ClientImpl) GetAvatar(ctx context.Context, collectionID string) (*Image
 	return &Image{Data: resp.data, ContentType: strings.TrimSpace(contentType)}, nil
 }
 
-// SetAvatar uploads the image as the collection's avatar (JSON body carrying the
-// base64-encoded image, as the profile avatar route takes it).
+// SetAvatar uploads the image as the collection's avatar. The route takes a bare
+// JSON string holding the base64-encoded image (verified live: a JSON object with a
+// value field, or a raw image body, is refused).
 func (c *ClientImpl) SetAvatar(ctx context.Context, collectionID string, image []byte) error {
 	if len(image) == 0 {
 		return errors.New("organization collection avatar PUT: the image is empty")
@@ -282,9 +283,7 @@ func (c *ClientImpl) SetAvatar(ctx context.Context, collectionID string, image [
 	if err != nil {
 		return err
 	}
-	body, err := json.Marshal(struct {
-		Value []byte `json:"value"`
-	}{Value: image})
+	body, err := json.Marshal(image)
 	if err != nil {
 		return fmt.Errorf("organization collection avatar PUT: encoding body: %w", err)
 	}

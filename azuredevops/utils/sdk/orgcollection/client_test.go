@@ -100,11 +100,12 @@ func TestOrgCollectionSetAndDeleteAvatar(t *testing.T) {
 		methods = append(methods, r.Method)
 		if r.Method == http.MethodPut {
 			body, _ := io.ReadAll(r.Body)
-			var payload struct {
-				Value []byte `json:"value"`
-			}
+			// The service takes the image as a bare JSON string of its base64 form,
+			// not as an object (an object is refused as an unparsable image).
+			require.Equal(t, `"CQgH"`, string(body))
+			var payload []byte
 			require.NoError(t, json.Unmarshal(body, &payload))
-			require.Equal(t, []byte{9, 8, 7}, payload.Value)
+			require.Equal(t, []byte{9, 8, 7}, payload)
 		}
 	})
 	require.NoError(t, c.SetAvatar(context.Background(), "abc", []byte{9, 8, 7}))
