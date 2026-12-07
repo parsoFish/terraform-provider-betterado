@@ -291,7 +291,8 @@ func teamMemberCapacitySatisfied(want teamMemberCapacityWanted, got *azwork.Team
 func teamMemberCapacityFlatten(ctx context.Context, c *azwork.TeamMemberCapacityIdentityRef, m *teamMemberCapacityModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	m.ID = types.StringValue(teamMemberCapacityID(
-		m.ProjectID.ValueString(), m.TeamID.ValueString(), m.IterationID.ValueString(), m.TeamMemberID.ValueString()))
+		m.ProjectID.ValueString(), m.TeamID.ValueString(), m.IterationID.ValueString(), m.TeamMemberID.ValueString(),
+	))
 
 	// activities: a stable order by name; an empty list is the same as unset.
 	if c.Activities == nil || len(teamMemberCapacityActivities(c)) == 0 {

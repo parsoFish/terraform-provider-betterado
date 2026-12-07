@@ -189,11 +189,13 @@ func TestTeamMemberCapacityResource_Create_SendsPatchAndBuildsStateFromTheRespon
 			require.Len(t, *args.Patch.DaysOff, 1)
 			assert.True(t, start.Equal((*args.Patch.DaysOff)[0].Start.Time))
 			return teamMemberCapacityTestAPI(map[string]float32{"Testing": 6.4}, [2]time.Time{start, end}), nil
-		})
+		},
+	)
 
 	plan := tfsdk.Plan{Schema: resp.Schema, Raw: teamMemberCapacityTestRaw(t, teamMemberCapacityTestPlanModel(
 		teamMemberCapacityTestActivities(t, map[string]float64{"Testing": 6.4}),
-		teamMemberCapacityTestDaysOff(t, dayOff)))}
+		teamMemberCapacityTestDaysOff(t, dayOff),
+	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.False(t, cresp.Diagnostics.HasError(), "%v", cresp.Diagnostics)
@@ -261,7 +263,8 @@ func TestTeamMemberCapacityResource_Create_WriteErrorIsReported(t *testing.T) {
 
 	work.EXPECT().UpdateCapacityWithIdentityRef(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 	plan := tfsdk.Plan{Schema: resp.Schema, Raw: teamMemberCapacityTestRaw(t, teamMemberCapacityTestPlanModel(
-		teamMemberCapacityTestActivities(t, map[string]float64{"Development": 7.5}), teamMemberCapacityTestDaysOff(t)))}
+		teamMemberCapacityTestActivities(t, map[string]float64{"Development": 7.5}), teamMemberCapacityTestDaysOff(t),
+	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.True(t, cresp.Diagnostics.HasError())
@@ -282,9 +285,11 @@ func TestTeamMemberCapacityResource_Create_EmptyConfigurationSendsEmptyLists(t *
 			teamMemberCapacityTestAssertNoActivities(t, *args.Patch.Activities)
 			assert.Empty(t, *args.Patch.DaysOff)
 			return teamMemberCapacityTestAPI(nil), nil
-		})
+		},
+	)
 	plan := tfsdk.Plan{Schema: resp.Schema, Raw: teamMemberCapacityTestRaw(t, teamMemberCapacityTestPlanModel(
-		teamMemberCapacityTestActivities(t, nil), teamMemberCapacityTestDaysOff(t)))}
+		teamMemberCapacityTestActivities(t, nil), teamMemberCapacityTestDaysOff(t),
+	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.False(t, cresp.Diagnostics.HasError(), "%v", cresp.Diagnostics)
@@ -299,7 +304,8 @@ func TestTeamMemberCapacityResource_Create_RejectsAnInvalidDayOff(t *testing.T) 
 	resp, typ := teamMemberCapacityTestSchema(t)
 
 	plan := tfsdk.Plan{Schema: resp.Schema, Raw: teamMemberCapacityTestRaw(t, teamMemberCapacityTestPlanModel(
-		teamMemberCapacityTestActivities(t, nil), teamMemberCapacityTestDaysOff(t, [2]string{"yesterday", "2026-12-08T00:00:00Z"})))}
+		teamMemberCapacityTestActivities(t, nil), teamMemberCapacityTestDaysOff(t, [2]string{"yesterday", "2026-12-08T00:00:00Z"}),
+	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.True(t, cresp.Diagnostics.HasError())
@@ -321,7 +327,8 @@ func TestTeamMemberCapacityResource_Read(t *testing.T) {
 	t.Run("a capacity that is set becomes state", func(t *testing.T) {
 		r, work := teamMemberCapacityTestNewResource(t)
 		work.EXPECT().GetCapacityWithIdentityRef(gomock.Any(), gomock.Any()).Return(
-			teamMemberCapacityTestAPI(map[string]float32{"Design": 3.5, "Testing": 2}), nil)
+			teamMemberCapacityTestAPI(map[string]float32{"Design": 3.5, "Testing": 2}), nil,
+		)
 		resp := resource.ReadResponse{State: teamMemberCapacityTestState(t)}
 		r.Read(ctx, resource.ReadRequest{State: teamMemberCapacityTestState(t)}, &resp)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -383,7 +390,8 @@ func TestTeamMemberCapacityResource_Delete(t *testing.T) {
 				teamMemberCapacityTestAssertNoActivities(t, *args.Patch.Activities)
 				assert.Empty(t, *args.Patch.DaysOff)
 				return teamMemberCapacityTestAPI(nil), nil
-			})
+			},
+		)
 		var resp resource.DeleteResponse
 		r.Delete(ctx, resource.DeleteRequest{State: teamMemberCapacityTestState(t)}, &resp)
 		assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -567,7 +575,8 @@ func TestTeamMemberCapacityDataSource_Read(t *testing.T) {
 				assert.Equal(t, teamMemberCapacityTestMember, args.TeamMemberId.String())
 				assert.Equal(t, teamMemberCapacityTestIteration, args.IterationId.String())
 				return teamMemberCapacityTestAPI(map[string]float32{"Development": 7.5}), nil
-			})
+			},
+		)
 		resp := datasource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
 		d.Read(ctx, datasource.ReadRequest{Config: teamMemberCapacityTestDSConfig(t, schemaResp)}, &resp)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

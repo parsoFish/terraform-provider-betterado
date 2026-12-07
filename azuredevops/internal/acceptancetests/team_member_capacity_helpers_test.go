@@ -29,7 +29,8 @@ const teamMemberCapacityAccNode = "betterado_team_member_capacity.test"
 func teamMemberCapacityAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
-		os.Getenv("AZDO_ORG_SERVICE_URL"))
+		os.Getenv("AZDO_ORG_SERVICE_URL"),
+	)
 }
 
 // teamMemberCapacityAccBase looks up the shared fixture project's default team,
