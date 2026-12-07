@@ -459,7 +459,7 @@ func pipelineApprovalsAccCheckDestroyed(s *terraform.State) error {
 func pipelineApprovalsAccCheckByRun(r *pipelineApprovalsAccRuns, name string) resource.TestCheckFunc {
 	const n = pipelineApprovalsAccDataBase + "by_run"
 	return func(s *terraform.State) error {
-		me := s.RootModule().Resources["data.betterado_profile.me"].Primary.Attributes["id"]
+		me := s.RootModule().Resources["data.betterado_profile.me"].Primary.Attributes["profile_id"]
 		return resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttrPair(n, "project_id", "data.betterado_project.test", "id"),
 			resource.TestCheckResourceAttr(n, "id", fmt.Sprintf("%s/%d", r.projectID, r.pending)),
@@ -554,7 +554,7 @@ func pipelineApprovalsAccCheckContainsApprovals(node string, ids ...string) reso
 func pipelineApprovalsAccCheckDecided(r *pipelineApprovalsAccRuns) resource.TestCheckFunc {
 	n := pipelineApprovalsAccDataBase + "decided"
 	return func(s *terraform.State) error {
-		me := s.RootModule().Resources["data.betterado_profile.me"].Primary.Attributes["id"]
+		me := s.RootModule().Resources["data.betterado_profile.me"].Primary.Attributes["profile_id"]
 		return resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(n, "approvals.#", "1"),
 			resource.TestCheckResourceAttr(n, "approvals.0.id", r.decidedApproval),
@@ -606,7 +606,7 @@ func pipelineApprovalsAccCaptureEvidence(r *pipelineApprovalsAccRuns) resource.T
 func pipelineApprovalsAccCheckReassigned(r *pipelineApprovalsAccRuns) resource.TestCheckFunc {
 	n := pipelineApprovalsAccDataBase + "reassigned"
 	return func(s *terraform.State) error {
-		me := s.RootModule().Resources["data.betterado_profile.me"].Primary.Attributes["id"]
+		me := s.RootModule().Resources["data.betterado_profile.me"].Primary.Attributes["profile_id"]
 		return resource.ComposeTestCheckFunc(
 			resource.TestCheckResourceAttr(n, "approvals.#", "1"),
 			resource.TestCheckResourceAttr(n, "approvals.0.id", r.reassignedApproval),
