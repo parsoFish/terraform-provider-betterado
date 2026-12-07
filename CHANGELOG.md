@@ -398,6 +398,26 @@ FEATURES:
 * **New Data Source:** `betterado_identity_scope_identities` lists every identity inside an identity scope such as a project
 * **New Data Source:** `betterado_identity_users` lists the user identity ids of a Microsoft Entra domain
 * **New Resource:** `betterado_identity_claims` creates or binds an organization identity from a claims source identity (destroy removes it from state only; the API has no delete)
+* **New Resource:** `betterado_advanced_security_organization_enablement`
+* **New Resource:** `betterado_advanced_security_project_enablement`
+* **New Resource:** `betterado_advanced_security_repository_enablement`
+* **New Data Source:** `betterado_advanced_security_organization_enablement`
+* **New Data Source:** `betterado_advanced_security_project_enablement`
+* **New Data Source:** `betterado_advanced_security_repository_enablement`
+* **New Data Source:** `betterado_file_containers`
+* **New Data Source:** `betterado_file_container_items`
+* **New Data Source:** `betterado_token_revocation_rules`
+* **New Resource:** `betterado_location_service_definition` (writing needs the service definitions write permission)
+* **New Data Source:** `betterado_location_service_definitions`
+* **New Resource:** `betterado_reporting_chart_configuration`
+* **New Resource:** `betterado_tfvc_branch`
+* **New Data Source:** `betterado_tfvc_branches`
+* **New Data Source:** `betterado_tfvc_changeset`
+* New resource `betterado_tfvc_file` manages a text file in a Team Foundation Version Control repository as add/edit/delete changesets.
+* New data source `betterado_tfvc_changesets` lists TFVC changesets by author, date, id range, path or explicit ids.
+* New data source `betterado_tfvc_item` reads a TFVC file or folder, its text content and the items below a folder.
+* New data source `betterado_tfvc_labels` lists TFVC labels and, optionally, the items of each.
+* New data source `betterado_tfvc_shelvesets` lists TFVC shelvesets with their changes and work items.
 
 ENHANCEMENTS:
 
