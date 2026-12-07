@@ -55,6 +55,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicehook"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/settings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tenantpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tfvc"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tokenrevocation"
@@ -346,6 +347,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		organizationpolicy.NewOrganizationPolicyResource,
 		delegatedauthorization.NewOAuthHostAuthorizationResource,
 		settings.NewSettingsEntryResource,
+		tenantpolicy.NewTenantPolicyResource,
 		identity.NewIdentityScopeResource,
 		identity.NewIdentityClaimsResource,
 		dashboard.NewDashboardWidgetResource,
@@ -1078,6 +1080,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		organizationpolicy.NewOrganizationPolicyDataSource,
 		delegatedauthorization.NewOAuthHostAuthorizationDataSource,
 		audit.NewAuditActionsDataSource,
+		tenantpolicy.NewTenantPolicyDataSource,
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,
