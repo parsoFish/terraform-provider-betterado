@@ -91,7 +91,7 @@ func (r *DeliveryPlanResource) Create(ctx context.Context, req resource.CreateRe
 		Project: &project,
 		PostedPlan: &azwork.CreatePlan{
 			Name:       converter.String(model.Name.ValueString()),
-			Type:       ptrTo(azwork.PlanTypeValues.DeliveryTimelineView),
+			Type:       deliveryPlanPtrTo(azwork.PlanTypeValues.DeliveryTimelineView),
 			Properties: properties,
 		},
 	})
@@ -311,7 +311,7 @@ func (r *DeliveryPlanResource) putPlan(ctx context.Context, project string, curr
 		UpdatedPlan: &azwork.UpdatePlan{
 			Name:        planName,
 			Description: current.Description,
-			Type:        ptrTo(azwork.PlanTypeValues.DeliveryTimelineView),
+			Type:        deliveryPlanPtrTo(azwork.PlanTypeValues.DeliveryTimelineView),
 			Revision:    current.Revision,
 			Properties:  properties,
 		},
@@ -329,4 +329,4 @@ func (r *DeliveryPlanResource) getPlan(ctx context.Context, project, id string) 
 	return r.client.WorkClient.GetPlan(ctx, azwork.GetPlanArgs{Project: &project, Id: &id})
 }
 
-func ptrTo[T any](v T) *T { return &v }
+func deliveryPlanPtrTo[T any](v T) *T { return &v }

@@ -58,7 +58,7 @@ func TestDeliveryPlanDataSource_Read(t *testing.T) {
 	assert.Equal(t, deliveryPlanTestPlanID.String(), m.ID.ValueString())
 	assert.Len(t, m.TeamBacklogMappings.Elements(), 1)
 	var cs deliveryPlanCardSettingsModel
-	require.False(t, m.CardSettings.As(context.Background(), &cs, ptrObjectAsOptions()).HasError())
+	require.False(t, m.CardSettings.As(context.Background(), &cs, deliveryPlanObjectAsOptions()).HasError())
 	assert.True(t, cs.ShowID.ValueBool())
 	assert.Equal(t, "fullName", cs.AssignedToDisplayFormat.ValueString())
 }

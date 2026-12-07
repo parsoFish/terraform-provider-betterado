@@ -126,12 +126,12 @@ func deliveryPlanTestNullRaw(t *testing.T) tftypes.Value {
 func deliveryPlanTestAPIFields(showID bool, format azwork.IdentityDisplayFormat) *azwork.CardFieldSettings {
 	core := []azwork.FieldInfo{{
 		DisplayName: converter.String("Assigned To"), ReferenceName: converter.String("System.AssignedTo"),
-		FieldType: ptrTo(azwork.FieldTypeValues.String), IsIdentity: converter.Bool(true),
+		FieldType: deliveryPlanPtrTo(azwork.FieldTypeValues.String), IsIdentity: converter.Bool(true),
 	}}
 	if showID {
 		core = append(core, azwork.FieldInfo{
 			DisplayName: converter.String("ID"), ReferenceName: converter.String("System.Id"),
-			FieldType: ptrTo(azwork.FieldTypeValues.Integer), IsIdentity: converter.Bool(false),
+			FieldType: deliveryPlanPtrTo(azwork.FieldTypeValues.Integer), IsIdentity: converter.Bool(false),
 		})
 	}
 	return &azwork.CardFieldSettings{
@@ -219,7 +219,7 @@ func TestDeliveryPlanResource_Create_WithoutCardSettingsSendsPropertiesAndTeams(
 	assert.Equal(t, deliveryPlanTestPlanID.String(), got.ID.ValueString())
 	assert.False(t, got.CardSettings.IsNull())
 	var cs deliveryPlanCardSettingsModel
-	require.False(t, got.CardSettings.As(ctx, &cs, ptrObjectAsOptions()).HasError())
+	require.False(t, got.CardSettings.As(ctx, &cs, deliveryPlanObjectAsOptions()).HasError())
 	assert.True(t, cs.ShowState.ValueBool())
 	assert.Equal(t, "avatarAndFullName", cs.AssignedToDisplayFormat.ValueString())
 	assert.Len(t, cs.CoreFields.Elements(), 1)
@@ -254,7 +254,7 @@ func TestDeliveryPlanResource_Create_CardSettingsAreWrittenByAnUpdateWithTheCrea
 
 	got := deliveryPlanTestStateModel(t, cResp.State.Raw)
 	var cs deliveryPlanCardSettingsModel
-	require.False(t, got.CardSettings.As(ctx, &cs, ptrObjectAsOptions()).HasError())
+	require.False(t, got.CardSettings.As(ctx, &cs, deliveryPlanObjectAsOptions()).HasError())
 	assert.True(t, cs.ShowID.ValueBool())
 	assert.Equal(t, "fullName", cs.AssignedToDisplayFormat.ValueString())
 	assert.Len(t, cs.CoreFields.Elements(), 2, "core_fields is whatever the service derived")
@@ -283,7 +283,7 @@ func TestDeliveryPlanResource_Create_StaleWriteResponseIsPolledUntilItShowsTheSe
 
 	got := deliveryPlanTestStateModel(t, cResp.State.Raw)
 	var cs deliveryPlanCardSettingsModel
-	require.False(t, got.CardSettings.As(ctx, &cs, ptrObjectAsOptions()).HasError())
+	require.False(t, got.CardSettings.As(ctx, &cs, deliveryPlanObjectAsOptions()).HasError())
 	assert.True(t, cs.ShowID.ValueBool(), "state shows the settled plan, not the stale response")
 }
 
@@ -431,7 +431,7 @@ func TestDeliveryPlanResource_Update_CarriesRevisionAndKeepsUnmanagedProperties(
 	got := deliveryPlanTestStateModel(t, uResp.State.Raw)
 	assert.Equal(t, "renamed", got.Name.ValueString())
 	var cs deliveryPlanCardSettingsModel
-	require.False(t, got.CardSettings.As(ctx, &cs, ptrObjectAsOptions()).HasError())
+	require.False(t, got.CardSettings.As(ctx, &cs, deliveryPlanObjectAsOptions()).HasError())
 	assert.True(t, cs.ShowID.ValueBool())
 }
 

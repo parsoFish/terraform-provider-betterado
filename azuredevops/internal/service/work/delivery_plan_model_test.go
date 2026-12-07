@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func ptrObjectAsOptions() basetypes.ObjectAsOptions { return basetypes.ObjectAsOptions{} }
+func deliveryPlanObjectAsOptions() basetypes.ObjectAsOptions { return basetypes.ObjectAsOptions{} }
 
 func TestDeliveryPlanMergeProperties_OverlaysManagedAndKeepsTheRest(t *testing.T) {
 	current := map[string]interface{}{
@@ -117,7 +117,7 @@ func TestDeliveryPlanFlatten_CoreFieldsAndIdentity(t *testing.T) {
 	require.False(t, deliveryPlanFlatten(ctx, plan, &model).HasError())
 
 	var cs deliveryPlanCardSettingsModel
-	require.False(t, model.CardSettings.As(ctx, &cs, ptrObjectAsOptions()).HasError())
+	require.False(t, model.CardSettings.As(ctx, &cs, deliveryPlanObjectAsOptions()).HasError())
 	assert.Equal(t, "avatarOnly", cs.AssignedToDisplayFormat.ValueString())
 	var core []deliveryPlanFieldInfoModel
 	require.False(t, cs.CoreFields.ElementsAs(ctx, &core, false).HasError())
