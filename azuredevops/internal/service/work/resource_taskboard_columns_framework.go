@@ -151,22 +151,11 @@ func (r *TaskboardColumnsResource) Read(ctx context.Context, req resource.ReadRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// Delete clears the team's columns: the API has no delete route.
-func (r *TaskboardColumnsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var model taskboardColumnsModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	empty := []azwork.UpdateTaskboardColumn{}
-	_, err := r.client.WorkClient.UpdateColumns(ctx, azwork.UpdateColumnsArgs{
-		Project:       model.ProjectID.ValueStringPointer(),
-		Team:          model.TeamID.ValueStringPointer(),
-		UpdateColumns: &empty,
-	})
-	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Error clearing taskboard columns", err.Error())
-	}
+// Delete removes the resource from state only. The columns API has no delete
+// route and refuses a set of fewer than two columns, so a team's columns cannot
+// be returned to the process defaults: they stay as last written until the team
+// is deleted.
+func (r *TaskboardColumnsResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
 }
 
 // ImportState accepts "<project_id>/<team_id>". Read fills in every other attribute.

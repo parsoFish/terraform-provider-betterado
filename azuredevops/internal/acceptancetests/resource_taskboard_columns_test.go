@@ -9,7 +9,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// The default team's task backlog holds Task and Bug, and the service refuses a
+// A new team's task backlog holds Task and Bug, and the service refuses a
 // set that leaves a state of either unmapped.
 const (
 	taskboardColumnsAccFirst = `
@@ -22,15 +22,15 @@ const (
     { name = "Finished", mappings = [{ work_item_type = "Task", state = "Closed" }, { work_item_type = "Bug", state = "Closed" }] },`
 )
 
-// The columns are a singleton of the shared project's default team: the test is serial.
 func TestAccTaskboardColumns_basic(t *testing.T) {
-	resource.Test(t, resource.TestCase{
+	teamName, iterationName := testutils.GenerateResourceName(), testutils.GenerateResourceName()
+	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             taskboardColumnsAccCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTaskboardColumnsAcc(taskboardColumnsAccFirst),
+				Config: hclTaskboardColumnsAcc(teamName, iterationName, taskboardColumnsAccFirst),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(taskboardColumnsAccNode, "id"),
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "columns.#", "3"),
@@ -51,13 +51,13 @@ func TestAccTaskboardColumns_basic(t *testing.T) {
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             hclTaskboardColumnsAcc(taskboardColumnsAccFirst),
+				Config:             hclTaskboardColumnsAcc(teamName, iterationName, taskboardColumnsAccFirst),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			// Update in place: rename two columns.
 			{
-				Config: hclTaskboardColumnsAcc(taskboardColumnsAccSecond),
+				Config: hclTaskboardColumnsAcc(teamName, iterationName, taskboardColumnsAccSecond),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "columns.#", "3"),
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "columns.1.name", "In Progress"),
@@ -67,7 +67,7 @@ func TestAccTaskboardColumns_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclTaskboardColumnsAcc(taskboardColumnsAccSecond),
+				Config:             hclTaskboardColumnsAcc(teamName, iterationName, taskboardColumnsAccSecond),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},

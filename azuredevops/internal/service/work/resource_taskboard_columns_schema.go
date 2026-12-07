@@ -15,10 +15,15 @@ import (
 
 var taskboardColumnsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
+// taskboardColumnsMinColumns is the fewest columns the service accepts: it
+// answers "Taskboard columns count 0 is less than the minimum columns 2 allowed".
+const taskboardColumnsMinColumns = 2
+
 const (
 	taskboardColumnsResourceDescription = "Manages the taskboard columns of one Azure DevOps team: the columns of the team's sprint taskboard and which " +
 		"state of which work item type each column maps to. The columns are a settings singleton of the team, so the resource " +
-		"replaces the whole set on every apply. The API has no delete: destroying the resource sets the team's columns to an empty list."
+		"replaces the whole set on every apply, and the service needs at least two columns. The API has no delete and cannot return a " +
+		"team to the process defaults: destroying the resource leaves the columns as last written (they go when the team is deleted)."
 	taskboardColumnsDataSourceDescription = "Use this data source to read the taskboard columns of an Azure DevOps team and the state of each work item type that maps to each column."
 	taskboardColumnsColumnsDescription    = "The taskboard columns, in board order. The service rejects a set whose mappings name an unknown work item type or state."
 )
@@ -51,7 +56,7 @@ func taskboardColumnsResourceSchema() schema.Schema {
 			"columns": schema.ListNestedAttribute{
 				Required:    true,
 				Description: taskboardColumnsColumnsDescription,
-				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+				Validators:  []validator.List{listvalidator.SizeAtLeast(taskboardColumnsMinColumns)},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{

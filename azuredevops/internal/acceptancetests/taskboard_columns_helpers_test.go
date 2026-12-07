@@ -29,31 +29,44 @@ func taskboardColumnsAccClient() (*client.AggregatedClient, error) {
 	)
 }
 
-// taskboardColumnsAccBase looks up the shared fixture project's default team. A
-// team created by the test cannot hold columns: until a backlog iteration is set
-// the service answers TF400497. The columns are a singleton per team, so the
-// tests that write them run serially, and destroying the resource clears them.
-func taskboardColumnsAccBase() string {
+// taskboardColumnsAccBase creates a team of its own in the shared fixture
+// project and points the team's backlog at an iteration of its own: until a
+// team has a backlog iteration the service refuses to write its taskboard
+// columns (TF400497). The columns are a singleton per team, so the test never
+// touches the project's default team, and deleting the team removes them.
+func taskboardColumnsAccBase(teamName, iterationName string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
 }
 
-data "betterado_team" "default" {
+resource "betterado_team" "test" {
   project_id = data.betterado_project.project.id
-  name       = "${data.betterado_project.project.name} Team"
-}
-`, SharedFixtureProjectName)
+  name       = %[2]q
 }
 
-func hclTaskboardColumnsAcc(columns string) string {
-	return taskboardColumnsAccBase() + fmt.Sprintf(`
+resource "betterado_iteration" "test" {
+  project_id = data.betterado_project.project.id
+  name       = %[3]q
+}
+
+resource "betterado_team_settings" "test" {
+  project_id           = data.betterado_project.project.id
+  team_id              = betterado_team.test.id
+  backlog_iteration_id = betterado_iteration.test.id
+}
+`, SharedFixtureProjectName, teamName, iterationName)
+}
+
+func hclTaskboardColumnsAcc(teamName, iterationName, columns string) string {
+	return taskboardColumnsAccBase(teamName, iterationName) + fmt.Sprintf(`
 resource "betterado_taskboard_columns" "test" {
   project_id = data.betterado_project.project.id
-  team_id    = data.betterado_team.default.id
+  team_id    = betterado_team.test.id
   columns = [
 %s
   ]
+  depends_on = [betterado_team_settings.test]
 }
 `, columns)
 }
