@@ -629,6 +629,8 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		collection.NewCollectionResource,
 		collection.NewCollectionAvatarResource,
 		collection.NewCollectionPropertiesResource,
+		work.NewTaskboardCardSettingsResource,
+		work.NewTaskboardCardRulesResource,
 	}
 }
 
@@ -1106,5 +1108,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		testplan.NewTestSuitesRecycleBinDataSource,
 		location.NewResourceAreasDataSource,
 		work.NewIterationCapacitiesDataSource,
+		work.NewDeliveryPlansDataSource,
+		work.NewTeamBacklogsDataSource,
 	}
 }
