@@ -2,7 +2,7 @@
 
 ## Source
 
-Captured from a live ADO instance (`davidgparsonson/DPLife`) on 2026-04-04.
+Captured from a live Azure DevOps organisation on 2026-04-04.
 Definition created via UI "Empty job" template, read back via:
 ```
 GET https://vsrm.dev.azure.com/{org}/{project}/_apis/release/definitions/1?api-version=7.1&$expand=environments,artifacts,triggers,variables,tags
