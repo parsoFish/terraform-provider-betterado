@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -98,6 +99,15 @@ func (client *ClientImpl) QueryApprovals(ctx context.Context, args QueryApproval
 		listAsString := strings.Join((stringList)[:], ",")
 		queryParams.Add("approvalIds", listAsString)
 	}
+	if args.AssignedTo != nil && len(*args.AssignedTo) > 0 {
+		queryParams.Add("assignedTo", strings.Join(*args.AssignedTo, ","))
+	}
+	if args.State != nil {
+		queryParams.Add("state", string(*args.State))
+	}
+	if args.Top != nil {
+		queryParams.Add("top", strconv.Itoa(*args.Top))
+	}
 	if args.Expand != nil {
 		queryParams.Add("$expand", string(*args.Expand))
 	}
@@ -118,6 +128,12 @@ type QueryApprovalsArgs struct {
 	Project *string
 	// (optional)
 	ApprovalIds *[]uuid.UUID
+	// (optional) Approvals assigned to these identities (ids, descriptors or e-mail addresses). api-version 7.2.
+	AssignedTo *[]string
+	// (optional) Only approvals in this state. api-version 7.2.
+	State *ApprovalStatus
+	// (optional) Maximum number of approvals to return. api-version 7.2.
+	Top *int
 	// (optional)
 	Expand *ApprovalDetailsExpandParameter
 }
