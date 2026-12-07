@@ -230,7 +230,8 @@ func TestReleaseFolderPermissionsResource_CreateWaitsForStaleReadsAndSetsState(t
 				require.NoError(t, err)
 				require.NoError(t, json.Unmarshal(raw, &written))
 				return &[]security.AccessControlEntry{}, nil
-			}),
+			},
+		),
 		// two stale reads, then the written ACL
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil),
 		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(releaseFolderPermsACL(0, releaseFolderPermsManageBit), nil),
@@ -264,7 +265,8 @@ func TestReleaseFolderPermissionsResource_CreateTimesOutWhenTheACLNeverReflectsT
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(context.Context, security.QueryAccessControlListsArgs) (*[]security.AccessControlList, error) {
 			return releaseFolderPermsACL(0, 0), nil
-		}).AnyTimes()
+		},
+	).AnyTimes()
 	f.security.EXPECT().SetAccessControlEntries(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlEntry{}, nil)
 
 	model := releaseFolderPermsModel(t, `\Team`, map[string]string{"ViewReleases": "allow"})
@@ -294,7 +296,8 @@ func TestReleaseFolderPermissionsResource_CreateOnTheRootFolderNeedsNoFolderLook
 		func(_ context.Context, args security.QueryAccessControlListsArgs) (*[]security.AccessControlList, error) {
 			token = *args.Token
 			return releaseFolderPermsACL(releaseFolderPermsViewBit, 0), nil
-		}).AnyTimes()
+		},
+	).AnyTimes()
 	f.security.EXPECT().SetAccessControlEntries(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlEntry{}, nil)
 
 	model := releaseFolderPermsModel(t, `\`, map[string]string{"ViewReleases": "allow"})
@@ -395,7 +398,8 @@ func TestReleaseFolderPermissionsResource_DeleteClearsTheDeclaredPermissions(t *
 			require.NoError(t, err)
 			require.NoError(t, json.Unmarshal(raw, &written))
 			return &[]security.AccessControlEntry{}, nil
-		})
+		},
+	)
 
 	model := releaseFolderPermsModel(t, `\Team`, map[string]string{"ViewReleases": "allow", "ManageReleases": "deny"})
 	schemaResp := releaseFolderPermsSchema(t)

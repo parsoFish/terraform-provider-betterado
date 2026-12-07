@@ -177,14 +177,22 @@ func checkReleaseFolderPermissionsACL(tfNode, name string, want map[string]strin
 		if wantID := token + "/" + res.Primary.Attributes["principal"]; res.Primary.ID != wantID {
 			return fmt.Errorf("id = %q, want %q", res.Primary.ID, wantID)
 		}
-		got, err := releaseFolderPermissionsACLReadBack(clients, projectID, res.Primary.Attributes["principal"], token)
-		if err != nil {
-			return err
-		}
-		for action, value := range want {
-			if string(got[securityhelper.ActionName(action)]) != value {
-				return fmt.Errorf("ACL of token %q: %s = %q, want %q", token, action, got[securityhelper.ActionName(action)], value)
+		// The security service answers reads from replicas that lag a write by a few seconds, so the
+		// read-back is retried until it reflects what Terraform wrote (EventuallyGone is a bounded retry
+		// of a check that returns nil when satisfied).
+		if err := testutils.EventuallyGone(func() error {
+			got, err := releaseFolderPermissionsACLReadBack(clients, projectID, res.Primary.Attributes["principal"], token)
+			if err != nil {
+				return err
 			}
+			for action, value := range want {
+				if string(got[securityhelper.ActionName(action)]) != value {
+					return fmt.Errorf("ACL of token %q: %s = %q, want %q", token, action, got[securityhelper.ActionName(action)], value)
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 		namespaceUUID := uuid.UUID(securityhelper.SecurityNamespaceIDValues.ReleaseManagement2)
 		acl, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
