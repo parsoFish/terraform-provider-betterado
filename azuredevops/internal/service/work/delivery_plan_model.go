@@ -24,17 +24,21 @@ type deliveryPlanModel struct {
 	ProjectID    types.String `tfsdk:"project_id"`
 	Name         types.String `tfsdk:"name"`
 	Description  types.String `tfsdk:"description"`
+	Type         types.String `tfsdk:"type"`
 	CardSettings types.Object `tfsdk:"card_settings"`
 	CreatedBy    types.Object `tfsdk:"created_by"`
 	CreatedDate  types.String `tfsdk:"created_date"`
 	ModifiedBy   types.Object `tfsdk:"modified_by"`
 	ModifiedDate types.String `tfsdk:"modified_date"`
 	Revision     types.Int64  `tfsdk:"revision"`
+	// UserPermissions is what the caller may do with the plan, as the service reports it.
+	UserPermissions types.String `tfsdk:"user_permissions"`
 	// TeamBacklogMappings is the plan's teams: the service rejects a plan with none.
 	TeamBacklogMappings types.List `tfsdk:"team_backlog_mappings"`
 	Criteria            types.List `tfsdk:"criteria"`
 	Markers             types.List `tfsdk:"markers"`
 	StyleSettings       types.List `tfsdk:"style_settings"`
+	TagStyleSettings    types.List `tfsdk:"tag_style_settings"`
 }
 
 // deliveryPlanTeamBacklogMappingModel is one entry of team_backlog_mappings.
@@ -181,9 +185,11 @@ func deliveryPlanExpandManaged(ctx context.Context, model *deliveryPlanModel) (d
 	diags.Append(d...)
 	styles, d := deliveryPlanExpandStyleRules(ctx, model.StyleSettings)
 	diags.Append(d...)
+	tagStyles, d := deliveryPlanExpandTagRules(ctx, model.TagStyleSettings)
+	diags.Append(d...)
 	return deliveryPlanManaged{
 		CardFields: fields, TeamBacklogMappings: mappings,
-		Criteria: criteria, Markers: markers, StyleSettings: styles,
+		Criteria: criteria, Markers: markers, StyleSettings: styles, TagStyleSettings: tagStyles,
 	}, diags
 }
 
@@ -220,13 +226,15 @@ type deliveryPlanManaged struct {
 	Criteria            *[]azwork.FilterClause
 	Markers             *[]azwork.Marker
 	StyleSettings       *[]deliveryPlanStyleRule
+	TagStyleSettings    *[]deliveryPlanStyleRule
 }
 
 // deliveryPlanWritesViewSettings reports whether the plan asks for a property
 // the service ignores on create (it answers with its defaults), so an update
 // right after create has to write it.
 func (m deliveryPlanManaged) writesViewSettings() bool {
-	return m.CardFields != nil || m.Criteria != nil || m.Markers != nil || m.StyleSettings != nil
+	return m.CardFields != nil || m.Criteria != nil || m.Markers != nil || m.StyleSettings != nil ||
+		m.TagStyleSettings != nil
 }
 
 // deliveryPlanMergeProperties returns a copy of the plan properties with the
@@ -284,6 +292,9 @@ func deliveryPlanMergeProperties(current interface{}, managed deliveryPlanManage
 	if err := deliveryPlanOverlayList(merged, "styleSettings", managed.StyleSettings); err != nil {
 		return nil, err
 	}
+	if err := deliveryPlanOverlayList(merged, "tagStyleSettings", managed.TagStyleSettings); err != nil {
+		return nil, err
+	}
 	return merged, nil
 }
 
@@ -333,9 +344,10 @@ func deliveryPlanDecodeProperties(properties interface{}) (deliveryPlanManaged, 
 		Criteria            *[]azwork.FilterClause       `json:"criteria"`
 		Markers             *[]azwork.Marker             `json:"markers"`
 		StyleSettings       *[]deliveryPlanStyleRule     `json:"styleSettings"`
+		TagStyleSettings    *[]deliveryPlanStyleRule     `json:"tagStyleSettings"`
 	}
 	managed := map[string]interface{}{}
-	for _, key := range []string{"cardSettings", "teamBacklogMappings", "criteria", "markers", "styleSettings"} {
+	for _, key := range []string{"cardSettings", "teamBacklogMappings", "criteria", "markers", "styleSettings", "tagStyleSettings"} {
 		if v, ok := props[key]; ok {
 			managed[key] = v
 		}
@@ -352,6 +364,7 @@ func deliveryPlanDecodeProperties(properties interface{}) (deliveryPlanManaged, 
 		Criteria:            decoded.Criteria,
 		Markers:             decoded.Markers,
 		StyleSettings:       decoded.StyleSettings,
+		TagStyleSettings:    decoded.TagStyleSettings,
 	}
 	if decoded.CardSettings != nil {
 		out.CardFields = decoded.CardSettings.Fields
@@ -374,6 +387,14 @@ func deliveryPlanFlatten(ctx context.Context, plan *azwork.Plan, model *delivery
 	model.Description = deliveryPlanFlattenDescription(plan.Description, model.Description)
 	model.CreatedDate = deliveryPlanTimeString(plan.CreatedDate)
 	model.ModifiedDate = deliveryPlanTimeString(plan.ModifiedDate)
+	model.Type = types.StringNull()
+	if plan.Type != nil {
+		model.Type = types.StringValue(string(*plan.Type))
+	}
+	model.UserPermissions = types.StringNull()
+	if plan.UserPermissions != nil {
+		model.UserPermissions = types.StringValue(string(*plan.UserPermissions))
+	}
 	model.Revision = types.Int64Null()
 	if plan.Revision != nil {
 		model.Revision = types.Int64Value(int64(*plan.Revision))
@@ -401,6 +422,9 @@ func deliveryPlanFlatten(ctx context.Context, plan *azwork.Plan, model *delivery
 	styles, d := deliveryPlanFlattenStyleRules(ctx, managed.StyleSettings, model.StyleSettings)
 	diags.Append(d...)
 	model.StyleSettings = styles
+	tagStyles, d := deliveryPlanFlattenTagRules(ctx, managed.TagStyleSettings)
+	diags.Append(d...)
+	model.TagStyleSettings = tagStyles
 
 	createdBy, d := deliveryPlanFlattenIdentity(ctx, plan.CreatedByIdentity)
 	diags.Append(d...)
@@ -541,7 +565,10 @@ func deliveryPlanSatisfied(ctx context.Context, want *deliveryPlanModel, got *az
 		return false
 	}
 	// The wanted values decide the spelling of what the service respells.
-	seen := deliveryPlanModel{Description: want.Description, Markers: want.Markers, StyleSettings: want.StyleSettings}
+	seen := deliveryPlanModel{
+		Description: want.Description, Markers: want.Markers,
+		StyleSettings: want.StyleSettings, TagStyleSettings: want.TagStyleSettings,
+	}
 	if diags := deliveryPlanFlatten(ctx, got, &seen); diags.HasError() {
 		return false
 	}
@@ -549,7 +576,8 @@ func deliveryPlanSatisfied(ctx context.Context, want *deliveryPlanModel, got *az
 		deliveryPlanValueSatisfied(want.TeamBacklogMappings, seen.TeamBacklogMappings) &&
 		deliveryPlanValueSatisfied(want.Criteria, seen.Criteria) &&
 		deliveryPlanValueSatisfied(want.Markers, seen.Markers) &&
-		deliveryPlanValueSatisfied(want.StyleSettings, seen.StyleSettings)
+		deliveryPlanValueSatisfied(want.StyleSettings, seen.StyleSettings) &&
+		deliveryPlanValueSatisfied(want.TagStyleSettings, seen.TagStyleSettings)
 }
 
 // deliveryPlanValueSatisfied compares a planned value with an observed one,

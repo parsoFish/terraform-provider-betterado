@@ -64,6 +64,22 @@ func deliveryPlanDataSourceClauseList(description string) schema.ListNestedAttri
 	}
 }
 
+func deliveryPlanDataSourceStyleRuleList(description string) schema.ListNestedAttribute {
+	return schema.ListNestedAttribute{
+		Computed:    true,
+		Description: description,
+		NestedObject: schema.NestedAttributeObject{
+			Attributes: map[string]schema.Attribute{
+				"name":       schema.StringAttribute{Computed: true, Description: "The name of the rule."},
+				"is_enabled": schema.BoolAttribute{Computed: true, Description: "Whether the rule is applied."},
+				"filter":     schema.StringAttribute{Computed: true, Description: "The filter that selects the cards the rule applies to."},
+				"clauses":    deliveryPlanDataSourceClauseList("The comparisons of `filter`, as the service parses them."),
+				"settings":   schema.MapAttribute{Computed: true, ElementType: types.StringType, Description: "The style the rule applies."},
+			},
+		},
+	}
+}
+
 func deliveryPlanDataSourceIdentity(description, role string) schema.SingleNestedAttribute {
 	return schema.SingleNestedAttribute{
 		Computed:    true,
@@ -87,8 +103,13 @@ func (d *DeliveryPlanDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				Required:    true,
 				Description: "The plan ID (a UUID).",
 			},
-			"name":         schema.StringAttribute{Computed: true, Description: "The plan name."},
-			"description":  schema.StringAttribute{Computed: true, Description: "The plan description."},
+			"name":        schema.StringAttribute{Computed: true, Description: "The plan name."},
+			"description": schema.StringAttribute{Computed: true, Description: "The plan description."},
+			"type":        schema.StringAttribute{Computed: true, Description: "The type of the plan."},
+			"user_permissions": schema.StringAttribute{
+				Computed:    true,
+				Description: "What the identity Terraform runs as may do with the plan, as the service reports it.",
+			},
 			"created_date": schema.StringAttribute{Computed: true, Description: "When the plan was created, as an RFC 3339 timestamp in UTC."},
 			"modified_date": schema.StringAttribute{
 				Computed:    true,
@@ -108,15 +129,14 @@ func (d *DeliveryPlanDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 					},
 				},
 			},
-			"style_settings": schema.ListNestedAttribute{
+			"style_settings": deliveryPlanDataSourceStyleRuleList("The card style rules of the plan, in order."),
+			"tag_style_settings": schema.ListNestedAttribute{
 				Computed:    true,
-				Description: "The card style rules of the plan, in order.",
+				Description: "The tag style rules of the plan (how tags are coloured), in order.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"name":       schema.StringAttribute{Computed: true, Description: "The name of the rule."},
+						"name":       schema.StringAttribute{Computed: true, Description: "The name of the rule: the tag it colours."},
 						"is_enabled": schema.BoolAttribute{Computed: true, Description: "Whether the rule is applied."},
-						"filter":     schema.StringAttribute{Computed: true, Description: "The filter that selects the cards the rule applies to."},
-						"clauses":    deliveryPlanDataSourceClauseList("The comparisons of `filter`, as the service parses them."),
 						"settings":   schema.MapAttribute{Computed: true, ElementType: types.StringType, Description: "The style the rule applies."},
 					},
 				},
