@@ -69,6 +69,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseorgsettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
@@ -146,6 +147,7 @@ type AggregatedClient struct {
 	ServiceHooksClient            servicehooks.Client
 	ServiceHooksReleaseClient     servicehooks.Client // service hooks on the release (vsrm) host
 	Ctx                           context.Context
+	ReleaseOrgSettingsClient      releaseorgsettings.Client // org release pipeline settings, on the release (vsrm) host
 	SecurityRolesClient           securityroles.Client
 	FeedPackagesClient            feedpackages.Client
 	UniversalPackagesClient       universalpackages.Client
@@ -413,6 +415,11 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		log.Printf("getAzdoClient(): newServiceHooksReleaseClient failed.")
 		return nil, err
 	}
+	releaseOrgSettingsClient, err := releaseorgsettings.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseorgsettings.NewClient failed.")
+		return nil, err
+	}
 	feedPackageStateClient := feedpackagestate.NewClient(connection)
 
 	securityRolesClient := securityroles.NewClient(ctx, connection)
@@ -505,6 +512,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ServiceHooksClient:            serviceHooksClient,
 		ServiceHooksReleaseClient:     serviceHooksReleaseClient,
 		FeedPackageStateClient:        feedPackageStateClient,
+		ReleaseOrgSettingsClient:      releaseOrgSettingsClient,
 		SecurityRolesClient:           securityRolesClient,
 		FeedPackagesClient:            feedPackagesClient,
 		UniversalPackagesClient:       universalPackagesClient,
