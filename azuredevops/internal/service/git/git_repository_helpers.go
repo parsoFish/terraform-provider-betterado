@@ -325,24 +325,6 @@ func checkRepositoryFileExists(c *client.AggregatedClient, repoId, file, branch 
 	return err
 }
 
-// getLastCommitId returns the most recent commit ID on the given branch.
-func getLastCommitId(c *client.AggregatedClient, repoId, branch string) (string, error) {
-	ctx := context.Background()
-	commits, err := c.GitReposClient.GetCommits(ctx, git.GetCommitsArgs{
-		RepositoryId: &repoId,
-		Top:          converter.Int(1),
-		SearchCriteria: &git.GitQueryCommitsCriteria{
-			ItemVersion: &git.GitVersionDescriptor{
-				Version: converter.String(shortBranchName(branch)),
-			},
-		},
-	})
-	if err != nil {
-		return "", err
-	}
-	return *(*commits)[0].CommitId, nil
-}
-
 // shortTagName removes the refs/tags/ prefix.
 func shortTagName(tag string) string {
 	return strings.TrimPrefix(tag, "refs/tags/")

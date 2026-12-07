@@ -38,4 +38,19 @@ resource "betterado_environment" "example" {
 
 ### Read-Only
 
+- `created_by` (String) The display name of the identity that created the environment.
+- `created_on` (String) The creation time of the environment (RFC 3339, UTC).
 - `id` (String) The ID of this resource.
+- `last_modified_by` (String) The display name of the identity that last modified the environment.
+- `last_modified_on` (String) The last modification time of the environment (RFC 3339, UTC).
+- `resources` (Attributes List) The resources registered in the environment (for example Kubernetes or virtual machine resources), ordered by id. (see [below for nested schema](#nestedatt--resources))
+
+<a id="nestedatt--resources"></a>
+### Nested Schema for `resources`
+
+Read-Only:
+
+- `id` (Number) The ID of the resource.
+- `name` (String) The name of the resource.
+- `tags` (Set of String) The tags of the resource.
+- `type` (String) The type of the resource, for example kubernetes or virtualMachine.

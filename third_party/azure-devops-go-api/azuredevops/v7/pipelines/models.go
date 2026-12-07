@@ -71,6 +71,38 @@ type ContainerResourceParameters struct {
 type CreatePipelineConfigurationParameters struct {
 	// Type of configuration.
 	Type *ConfigurationType `json:"type,omitempty"`
+	// Path of the pipeline's YAML file within the repository (yaml configurations).
+	Path *string `json:"path,omitempty"`
+	// Repository that holds the pipeline's YAML file (yaml configurations).
+	Repository *ConfigurationRepository `json:"repository,omitempty"`
+}
+
+// The repository a pipeline configuration points at. Added to the fork: the upstream model carries no repository on a configuration.
+type ConfigurationRepository struct {
+	// Repository ID (a GUID for Azure Repos Git, owner/name for GitHub).
+	Id *string `json:"id,omitempty"`
+	// Repository name.
+	Name *string `json:"name,omitempty"`
+	// Full repository name (owner/name) for GitHub-style repositories.
+	FullName *string `json:"fullName,omitempty"`
+	// Repository type.
+	Type *RepositoryType `json:"type,omitempty"`
+	// Service connection that grants access to the repository.
+	Connection *ConfigurationRepositoryConnection `json:"connection,omitempty"`
+}
+
+// Reference to the service connection a pipeline configuration uses.
+type ConfigurationRepositoryConnection struct {
+	// Service endpoint ID.
+	Id *string `json:"id,omitempty"`
+}
+
+// A page of pipelines together with the token that fetches the next page. Added to the fork.
+type PipelinePage struct {
+	// Pipelines on this page.
+	Value []Pipeline
+	// Continuation token for the next page; empty on the last page.
+	ContinuationToken string
 }
 
 // Parameters to create a pipeline.
@@ -167,6 +199,10 @@ type PipelineBase struct {
 
 type PipelineConfiguration struct {
 	Type *ConfigurationType `json:"type,omitempty"`
+	// Path of the pipeline's YAML file within the repository.
+	Path *string `json:"path,omitempty"`
+	// Repository that holds the pipeline's YAML file.
+	Repository *ConfigurationRepository `json:"repository,omitempty"`
 }
 
 // A reference to a Pipeline.
@@ -196,7 +232,11 @@ type PreviewRun struct {
 }
 
 type Repository struct {
-	Type *RepositoryType `json:"type,omitempty"`
+	// Repository ID. Returned by the service but absent from the generated model.
+	Id *string `json:"id,omitempty"`
+	// Repository full name (project/repository). Returned by the service but absent from the generated model.
+	FullName *string         `json:"fullName,omitempty"`
+	Type     *RepositoryType `json:"type,omitempty"`
 }
 
 type RepositoryResource struct {
@@ -222,6 +262,7 @@ type repositoryTypeValuesType struct {
 	AzureReposGit           RepositoryType
 	GitHubEnterprise        RepositoryType
 	AzureReposGitHyphenated RepositoryType
+	BitBucket               RepositoryType
 }
 
 var RepositoryTypeValues = repositoryTypeValuesType{
@@ -230,6 +271,7 @@ var RepositoryTypeValues = repositoryTypeValuesType{
 	AzureReposGit:           "azureReposGit",
 	GitHubEnterprise:        "gitHubEnterprise",
 	AzureReposGitHyphenated: "azureReposGitHyphenated",
+	BitBucket:               "bitBucket",
 }
 
 type Run struct {
@@ -246,6 +288,33 @@ type Run struct {
 	TemplateParameters *map[string]interface{} `json:"templateParameters,omitempty"`
 	Url                *string                 `json:"url,omitempty"`
 	Variables          *map[string]Variable    `json:"variables,omitempty"`
+	// Tags of the run (API 7.2).
+	Tags *[]string `json:"tags,omitempty"`
+	// Provenance of the YAML files the run used (API 7.2).
+	YamlDetails *YamlDetails `json:"yamlDetails,omitempty"`
+}
+
+// Build resource of a run (API 7.2).
+type BuildResource struct {
+	ArtifactSourceVersionUrl *string `json:"artifactSourceVersionUrl,omitempty"`
+	Type                     *string `json:"type,omitempty"`
+	VersionId                *string `json:"versionId,omitempty"`
+	VersionName              *string `json:"versionName,omitempty"`
+}
+
+// Reference to a YAML file used by a run (API 7.2).
+type YamlFileDetails struct {
+	Ref       *string `json:"ref,omitempty"`
+	RepoAlias *string `json:"repoAlias,omitempty"`
+	YamlFile  *string `json:"yamlFile,omitempty"`
+}
+
+// YAML provenance of a run (API 7.2).
+type YamlDetails struct {
+	ExpandedYamlUrl   *string            `json:"expandedYamlUrl,omitempty"`
+	ExtendedTemplates *[]YamlFileDetails `json:"extendedTemplates,omitempty"`
+	IncludedTemplates *[]YamlFileDetails `json:"includedTemplates,omitempty"`
+	RootYamlFile      *YamlFileDetails   `json:"rootYamlFile,omitempty"`
 }
 
 // Settings which influence pipeline runs.
@@ -267,6 +336,7 @@ type RunReference struct {
 }
 
 type RunResources struct {
+	Builds       *map[string]BuildResource      `json:"builds,omitempty"`
 	Containers   *map[string]ContainerResource  `json:"containers,omitempty"`
 	Pipelines    *map[string]PipelineResource   `json:"pipelines,omitempty"`
 	Repositories *map[string]RepositoryResource `json:"repositories,omitempty"`

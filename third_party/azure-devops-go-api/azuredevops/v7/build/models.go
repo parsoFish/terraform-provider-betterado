@@ -2258,6 +2258,8 @@ type TimelineRecord struct {
 	Order *int `json:"order,omitempty"`
 	// The ID of the record's parent.
 	ParentId *uuid.UUID `json:"parentId,omitempty"`
+	// The reference name of the record: the stage name a stage timeline is looked up by.
+	RefName *string `json:"refName,omitempty"`
 	// The current completion percentage.
 	PercentComplete  *int               `json:"percentComplete,omitempty"`
 	PreviousAttempts *[]TimelineAttempt `json:"previousAttempts,omitempty"`

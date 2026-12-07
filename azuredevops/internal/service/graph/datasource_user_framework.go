@@ -37,6 +37,14 @@ type userDataSourceModel struct {
 	OriginID      types.String `tfsdk:"origin_id"`
 	PrincipalName types.String `tfsdk:"principal_name"`
 	SubjectKind   types.String `tfsdk:"subject_kind"`
+	// DirectoryAlias, IsDeletedInOrigin, MetaType and LegacyDescriptor are null
+	// when the service leaves them out, as it does for a user that Entra ID does
+	// not back; UserID is the user's storage key.
+	DirectoryAlias    types.String `tfsdk:"directory_alias"`
+	IsDeletedInOrigin types.Bool   `tfsdk:"is_deleted_in_origin"`
+	MetaType          types.String `tfsdk:"meta_type"`
+	UserID            types.String `tfsdk:"user_id"`
+	LegacyDescriptor  types.String `tfsdk:"legacy_descriptor"`
 }
 
 func (d *userDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -82,6 +90,26 @@ func (d *userDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 			"subject_kind": schema.StringAttribute{
 				Computed:    true,
 				Description: "The subject kind (e.g. User).",
+			},
+			"directory_alias": schema.StringAttribute{
+				Computed:    true,
+				Description: "The directory alias of the user in its origin. Null when the service does not report one, as for a user that Entra ID does not back.",
+			},
+			"is_deleted_in_origin": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the user has been deleted in its origin (for example Entra ID). Null when the service does not report it.",
+			},
+			"meta_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The meta type of the user in its origin, such as member or guest. Null when the service does not report one.",
+			},
+			"user_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The storage key (UUID) of the user, the identifier other Azure DevOps APIs take for a user.",
+			},
+			"legacy_descriptor": schema.StringAttribute{
+				Computed:    true,
+				Description: "The legacy (identity) descriptor of the user, the form that surfaces such as betterado_feed_permission take as an identity. Null when the service does not report one.",
 			},
 		},
 	}
@@ -145,6 +173,23 @@ func (d *userDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	model.OriginID = strPtrToStringValue(user.OriginId)
 	model.DisplayName = strPtrToStringValue(user.DisplayName)
 	model.Domain = strPtrToStringValue(user.Domain)
+	model.DirectoryAlias = types.StringPointerValue(user.DirectoryAlias)
+	model.MetaType = types.StringPointerValue(user.MetaType)
+	model.LegacyDescriptor = types.StringPointerValue(user.LegacyDescriptor)
+	model.IsDeletedInOrigin = types.BoolPointerValue(user.IsDeletedInOrigin)
+
+	storageKey, err := d.client.GraphClient.GetStorageKey(d.client.Ctx, graphapi.GetStorageKeyArgs{
+		SubjectDescriptor: user.Descriptor,
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Read error",
+			fmt.Sprintf("Reading the storage key of user %s: %+v", descriptor, err))
+		return
+	}
+	model.UserID = types.StringNull()
+	if storageKey != nil && storageKey.Value != nil {
+		model.UserID = types.StringValue(storageKey.Value.String())
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }

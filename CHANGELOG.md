@@ -320,6 +320,72 @@ FEATURES:
 * **New Resource:** `betterado_servicehook_workplace_messaging_apps_http_request`
 * **New Resource:** `betterado_servicehook_zapier_send_notification`
 * **New Resource:** `betterado_servicehook_zendesk_create_private_comment`
+* New resource `betterado_service_principal` adds a Microsoft Entra service principal to the organization (`origin_id`, optional `service_principal_id` and `member_of`), imports by descriptor and disables it on destroy.
+* **New Resource:** `betterado_user` adds an existing Entra ID or Microsoft account identity to the organisation by `mail_address`, `principal_name` or `origin_id`, with `member_of` groups, an optional `user_id` storage key, `update_mapping` to map the user to another identity, and import by descriptor.
+* New data source `betterado_graph_members` reads graph members (descriptor, display name, origin, origin id, subject kind, domain, mail address, principal name, legacy descriptor and, for Entra-backed members, directory alias, deleted-in-origin flag and meta type) by descriptor, or lists them by scope and subject type.
+* **New Resource:** `betterado_graph_avatar` manages the custom avatar image of a subject (user, service principal or group), importable by subject descriptor.
+* **New Data Source:** `betterado_graph_avatar` reads a subject's avatar in the small, medium or large rendition, as base64 JSON or the raw png.
+* **New Data Source:** `betterado_graph_subject` resolves a set of graph descriptors to their subjects (users, groups, scopes, system subjects) in one batch, exposing descriptor, display_name, origin, origin_id, subject_kind and legacy_descriptor.
+* resource/betterado_group_membership: support import by group descriptor.
+* **New Data Source:** `betterado_graph_subjects` searches users and groups by name prefix, optionally within a scope and restricted to users or groups.
+* **New Data Source:** `betterado_service_principals` lists the service principals of an organisation or project scope (Entra-backed organisations only).
+* **New Data Source:** `betterado_membership_state` reports whether a subject is active.
+* new data source betterado_pipeline_authorization reads which pipelines are authorized to use a resource.
+* **New Data Source:** `betterado_check_rest_api` reads an Invoke REST API check by id or by its target resource.
+* **New Data Source:** `betterado_check_required_template` reads an existing required template check by id or by its target resource.
+* **New Data Source:** `betterado_check_branch_control` reads a branch control check by id or by the resource it is attached to.
+* New data source `betterado_check_approval` reads an approval check by id or by the resource it is placed on.
+* New data source `betterado_check_business_hours` reads a business hours check by id or by the resource it is placed on.
+* New data source `betterado_check_exclusive_lock` reads an exclusive lock check by id or by its target resource.
+* New resource and data source `betterado_check_task`: a task check with a caller-chosen task definition, inputs, linked variable group, retry interval and timeout.
+* New resource and data source `betterado_check_azure_function`: the Invoke Azure Function check.
+* New resource and data source `betterado_check_azure_monitor`: the Query Azure Monitor alerts check.
+* New resource and data source `betterado_check_evaluate_artifact`: the Evaluate artifact check (Rego policy over container image artifacts).
+* New resource and data source `betterado_pipeline_permissions`: the authoritative set of pipelines authorised to use a resource (all pipelines flag plus pipeline ids).
+* **New Data Source:** `betterado_check_configuration` reads one check configuration of any type by id
+* **New Data Source:** `betterado_check_configurations` lists every check configured on one resource
+* **New Data Source:** `betterado_check_configurations_query` lists the checks configured on several resources in one call
+* `betterado_pipeline`: import by `<project_id>/<pipeline_id>`.
+* `betterado_pipeline`: new `repo_type`, `repo_name` and `repo_service_connection_id` arguments (GitHub, GitHub Enterprise and Bitbucket repositories) and a computed `web_url`.
+* `betterado_pipeline` data source: look a pipeline up by `name` (and `folder`), read a past revision with `pipeline_version`, and read `configuration_path`, `repository_id`, `repository_type` and `web_url`.
+* New data source `betterado_pipeline_run_logs` lists the logs (id, timestamps, line count) of a pipeline run.
+* New data source `betterado_pipeline_run_log` reads the metadata of one log of a pipeline run.
+* New data source `betterado_pipeline_run_artifact` reads one named artifact of a pipeline run.
+* New data source `betterado_pipeline_detected_build_frameworks` reads the build frameworks the service detects in a repository.
+* New data source `betterado_pipeline_repository_configurations` reads the candidate YAML pipeline configurations of a repository branch.
+* **New Data Source:** `betterado_pipelines` lists the pipelines of a project (id, name, folder, revision), following the service's continuation token.
+* **New Data Source:** `betterado_pipeline_runs` lists the runs of a pipeline (id, name, state, result, created and finished dates).
+* **New Data Source:** `betterado_build_folder` reads a build folder by project and path, including its created/last-changed audit fields.
+* **New Data Source:** `betterado_build_artifacts` reads the artifacts of a build, or one by name
+* **New Data Source:** `betterado_build_changes` reads the changes of a build, or between two builds
+* **New Resource:** `betterado_build_definition_template` manages a custom build definition template
+* **New Data Source:** `betterado_build_definition_template` reads a built-in or custom build definition template by id or name
+* **New Resource:** `betterado_build_retention_lease` keeps a pipeline run from being deleted by retention
+* **New Data Source:** `betterado_build_retention_lease` finds retention leases by lease, build, owner or user
+* **New Resource:** `betterado_build_retention_settings` manages a project's run, artifact, pull request run and protected-branch retention settings
+* **New Data Source:** `betterado_build_retention_settings` reads a project's retention settings and their bounds
+* New resource `betterado_build_settings` manages the build retention settings of a project: the default and maximum retention policy day counts and minimums, and how long deleted builds are kept. Destroying it restores the previous values.
+* New data source `betterado_build_settings` reads the default and maximum retention policy of builds for a project or the organisation.
+* New data source `betterado_build` reads a run by ID or the latest run of a pipeline definition.
+* New data source `betterado_build_timeline` reads the stages, jobs and tasks of a run, or the records of one stage.
+* New data source `betterado_build_work_items` reads the work items linked to a run or between two runs.
+* New data source `betterado_build_attachments` reads the attachments of a run by type.
+* New data source `betterado_build_definition_revisions` reads the revision history of a build definition.
+* **New Data Source:** `betterado_build_definitions` lists the build definitions of a project, filtered by name, folder, repository, process type, task or YAML file name
+* **New Data Source:** `betterado_build_folders` lists the build folders of a project under a path
+* **New Data Source:** `betterado_build_information_nodes` reads the information nodes of a build
+* **New Data Source:** `betterado_build_logs` lists the logs of a build
+* **New Data Source:** `betterado_build_option_definitions` reads the catalogue of build options and their inputs
+* **New Data Source:** `betterado_build_pipeline_analysis` reads the pipeline failure analysis of a build (needs failure analysis enabled)
+* **New Data Source:** `betterado_build_run_properties` reads the properties of a build run.
+* **New Data Source:** `betterado_build_run_tags` reads the tags of a build run.
+* **New Data Source:** `betterado_build_source_providers` lists a project's source providers with their capabilities and triggers.
+* **New Data Source:** `betterado_build_source_repositories` lists the repositories a source provider exposes to a project.
+* **New Data Source:** `betterado_build_source_branches` lists the branches of a repository through a source provider.
+* **New Data Source:** `betterado_build_source_pull_request` reads a pull request through a source provider.
+* **New Data Source:** `betterado_build_tags` lists the tags in use on a project's builds.
+* **New Data Source:** `betterado_builds` lists a project's builds with filters (definitions, queues, build numbers, times, requester, reason, status, result, tags, branch, repository, top) and returns build number, status, result, source branch and version, queue, start and finish times, definition, requester, repository and tags.
+* **New Data Source:** `betterado_build_source_webhooks` lists the webhooks registered for a source-provider repository.
 
 ENHANCEMENTS:
 
@@ -515,6 +581,35 @@ ENHANCEMENTS:
 * betterado_workitemtrackingprocess_group: create and update now wait until the layout reflects the write instead of trusting the first read.
 * `betterado_repository_policy_check_credentials` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed`.
 * `betterado_serviceendpoint_nexus` and `betterado_serviceendpoint_octopusdeploy`: support `terraform import` by `<project>/<endpoint id>`
+* Data source `betterado_service_principal` can look a service principal up by `descriptor` as well as `display_name`, and exposes `service_principal_id`, `application_id`, `subject_kind`, `domain`, `principal_name`, `mail_address`, `directory_alias`, `is_deleted_in_origin`, `meta_type` and `legacy_descriptor`.
+* data source `betterado_user` exposes `directory_alias`, `is_deleted_in_origin`, `meta_type`, `user_id` (storage key) and `legacy_descriptor`.
+* data source `betterado_users` now returns `subject_kind`, `domain`, `directory_alias`, `is_deleted_in_origin`, `meta_type` and `legacy_descriptor` for each user.
+* data source `betterado_users` accepts `scope_descriptor` to list the users of a project or collection scope.
+* data source betterado_group_membership: new direction (down/up), container_descriptors and memberships attributes, and subject_descriptors to read several subjects at once; group_descriptor rejects an empty value.
+* data source `betterado_groups` now returns `description`, `subject_kind` and `is_deleted` for each group.
+* data source `betterado_groups` accepts an optional `subject_types` filter (for example `vssgp`, `aadgp`).
+* data source `betterado_descriptor` rejects a `storage_key` that is not a UUID at plan time.
+* betterado_pipeline_authorization accepts the resource types securefile and agentpool.
+* betterado_pipeline_authorization exports authorized_by and authorized_on, for all-pipelines and per-pipeline authorizations.
+* `betterado_check_rest_api`: new computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_rest_api`: schema validation restored for `project_id`, `target_resource_id`, `target_resource_type`, `display_name`, `connected_service_name_selector`, `connected_service_name`, `method`, `completion_event`, `retry_interval` and `timeout`.
+* `betterado_check_rest_api`: state after create and update is built from the service's write response, so a read that lags behind the write no longer produces an inconsistent result.
+* `betterado_check_required_template` gains `timeout` (optional) and the computed `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_required_template` validates `project_id` (UUID), `target_resource_id` (not blank), `target_resource_type`, at least one `required_template` block, `repository_type` and a non-empty `repository_name`, `repository_ref` and `template_path`.
+* `betterado_check_branch_control`: new computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_branch_control`: new optional attributes `linked_variable_group` and `retry_interval`.
+* `betterado_check_branch_control`: `project_id` must be a UUID, `target_resource_id` must not be blank, `target_resource_type` must be one of the six resource types, `timeout` must be between 1 and 2147483647 and `display_name` must not be empty.
+* `betterado_check_approval` gains `execution_order` (`anyOrder` or `inSequence`) and `blocked_approvers`.
+* `betterado_check_approval` gains the computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_approval` validates `project_id` and approvers as UUIDs, `target_resource_id` as non-blank, `target_resource_type` against the six resource types and `timeout` between 1 and 43200.
+* `betterado_check_business_hours` gains the optional `linked_variable_group` and `retry_interval` settings.
+* `betterado_check_business_hours` gains the computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_business_hours` validates `project_id` as a UUID, `target_resource_id` as non-blank, `target_resource_type` against the six resource types, `display_name` as non-empty and `timeout` between 1 and 2147483647.
+* `betterado_check_exclusive_lock` gains `lock_behavior` (`sequential` or `runLatest`) and the computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_exclusive_lock` validates `project_id` (UUID), `target_resource_id` (not blank), `target_resource_type` (one of the six resource types) and `timeout` (1 to 43200) at plan time.
+* `betterado_pipeline`: `yaml_path` can be changed without replacing the pipeline; `configuration_type` accepts every service value; a yaml pipeline without `yaml_path` or a repository is rejected at plan time.
+* data source betterado_pipeline_run now exposes pipeline_name, pipeline_folder, pipeline_revision, pipeline_web_url, web_url, final_yaml, tags, template_parameters, variables, resources_repositories, resources_pipelines, resources_containers, resources_builds and yaml_details.
+* `betterado_build_folder` exports the computed `created_by`, `created_on`, `last_changed_by` and `last_changed_date` attributes (the last-changed pair is null until the service reports it).
 
 BUG FIXES:
 
@@ -690,6 +785,27 @@ BUG FIXES:
 * betterado_workitemtrackingprocess_group: non-string contribution input values are kept (as JSON text) instead of being dropped on read, and controls without a contribution no longer fail with an inconsistent result after apply.
 * `betterado_repository_policy_check_credentials` builds its state from the write response instead of a read straight after the write.
 * `betterado_serviceendpoint_nexus` and `betterado_serviceendpoint_octopusdeploy`: a service endpoint deleted outside Terraform (404) is removed from state instead of failing the read
+* Data source `betterado_service_principal` binds a display name to the service principal of exactly that name before one that merely contains it, and reports the API error (and a missing subject descriptor) instead of only the descriptor.
+* data source `betterado_users` rejects `principal_name` combined with `origin` or `origin_id` at plan time instead of silently AND-ing the filters.
+* data source `betterado_users` no longer panics when the service returns an empty continuation token list.
+* resource/betterado_group_membership: a group deleted outside Terraform now removes the membership from state instead of leaving it unchanged.
+* The vendored Azure DevOps graph SDK's CreateServicePrincipal now accepts an originId creation context, so a service principal can be materialised from its Entra object id (groundwork for betterado_service_principal).
+* betterado_pipeline_authorization now detects an all-pipelines authorization revoked outside Terraform while other pipelines remain authorized, and no longer treats an empty pipelines list as a confirmed authorization.
+* betterado_resource_authorization builds its state from the write response (or a bounded poll), reports a revoked resource as authorized = false, returns read errors instead of blanking the id, and explains a refused revoke instead of failing with an inconsistent-result error.
+* `betterado_check_rest_api`: setting `success_criteria` with `completion_event = "Callback"` is now rejected at plan time instead of failing at apply with an inconsistent result.
+* `betterado_check_rest_api`: destroying a check that was already removed outside Terraform no longer fails.
+* `betterado_check_required_template` no longer fails to destroy a check that was already deleted outside Terraform, and builds its state from the write response rather than a read taken straight after it.
+* `betterado_check_branch_control`: destroying a check already removed outside Terraform no longer fails.
+* `betterado_check_branch_control`: `ignore_unknown_protection_status = true` without `verify_branch_protection = true` is rejected at plan time instead of failing with an inconsistent result after apply.
+* `betterado_check_branch_control`: state after create and update is built from the service's write response instead of a read that can return the previous revision.
+* `betterado_check_approval` no longer reads `requester_can_approve`, `instructions` and `minimum_required_approvers` as null after an import, and builds its state from the write's response instead of a read issued straight after the write.
+* `betterado_check_business_hours` no longer fails to destroy a check that was already removed, and builds its state from the write's response instead of a read issued straight after the write.
+* `betterado_check_exclusive_lock` no longer fails to destroy a check that was already deleted outside Terraform, and builds its state from the write response instead of a read that can be stale.
+* `betterado_pipeline`: updating the name or folder in place no longer fails with "The requested resource does not support http method 'PATCH'"; the update now goes through the pipeline's build definition and retries only on a revision conflict.
+* `betterado_pipeline`: `yaml_path` and `repo_id` are read back from the service, so out-of-band changes are detected and imported pipelines no longer force replacement.
+* `betterado_pipeline` data source: a pipeline that does not exist is now an error instead of an empty result.
+* `betterado_build_folder` `id` is now `<project_id>/<path>` instead of the project ID shared by every folder of a project; Read picks the folder named by `path` rather than the first folder returned for the subtree; Create and Update no longer trust a read issued straight after the write.
+* the vendored build SDK's `GetBuildProperties` returned nothing for every call; it now returns the properties collection.
 
 ## 2.0.1 (2026-07-11)
 

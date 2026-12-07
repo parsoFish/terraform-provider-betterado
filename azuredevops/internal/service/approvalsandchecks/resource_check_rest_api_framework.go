@@ -7,11 +7,13 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
@@ -56,19 +58,34 @@ func (r *RestAPIResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
+				Validators:    restAPIProjectIDValidators(),
 			},
 			"target_resource_id": schema.StringAttribute{
 				Required:      true,
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
+				Validators:    restAPINonBlankValidators(),
 			},
 			"target_resource_type": schema.StringAttribute{
 				Required:      true,
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
+				Validators:    restAPITargetResourceTypeValidators(),
 			},
-			"display_name":                    schema.StringAttribute{Required: true},
-			"connected_service_name_selector": schema.StringAttribute{Required: true},
-			"connected_service_name":          schema.StringAttribute{Required: true},
-			"method":                          schema.StringAttribute{Required: true},
+			"display_name": schema.StringAttribute{
+				Required:   true,
+				Validators: restAPINonEmptyValidators(),
+			},
+			"connected_service_name_selector": schema.StringAttribute{
+				Required:   true,
+				Validators: restAPIConnectedServiceSelectorValidators(),
+			},
+			"connected_service_name": schema.StringAttribute{
+				Required:   true,
+				Validators: restAPINonEmptyValidators(),
+			},
+			"method": schema.StringAttribute{
+				Required:   true,
+				Validators: restAPIMethodValidators(),
+			},
 			"body": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
@@ -80,9 +97,10 @@ func (r *RestAPIResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Default:  staticCheckString(""),
 			},
 			"retry_interval": schema.Int64Attribute{
-				Optional: true,
-				Computed: true,
-				Default:  staticCheckInt64(0),
+				Optional:   true,
+				Computed:   true,
+				Default:    staticCheckInt64(0),
+				Validators: restAPIRetryIntervalValidators(),
 			},
 			"success_criteria": schema.StringAttribute{
 				Optional: true,
@@ -100,18 +118,57 @@ func (r *RestAPIResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Default:  staticCheckString(""),
 			},
 			"completion_event": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  staticCheckString(string(CompleteEventValues.Callback)),
+				Optional:   true,
+				Computed:   true,
+				Default:    staticCheckString(string(CompleteEventValues.Callback)),
+				Validators: restAPICompletionEventValidators(),
 			},
 			"timeout": schema.Int64Attribute{
-				Optional: true,
-				Computed: true,
-				Default:  staticCheckInt64(1440),
+				Optional:   true,
+				Computed:   true,
+				Default:    staticCheckInt64(1440),
+				Validators: restAPITimeoutValidators(),
 			},
 			"version": schema.Int64Attribute{
 				Computed:      true,
 				PlanModifiers: []planmodifier.Int64{checkVersionPlanModifierFn()},
+			},
+			"target_resource_name": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name the service gives the target resource.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"check_type_name": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The name of the check type, assigned by the service.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"created_by": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the identity that configured the check.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"created_on": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The time the check was configured (RFC 3339, UTC).",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"modified_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that last modified the check.",
+			},
+			"modified_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The time the check was last modified (RFC 3339, UTC).",
+			},
+			"issue": schema.SingleNestedAttribute{
+				Computed:    true,
+				Description: "The error or warning the service reports for the check configuration; null when it reports none.",
+				Attributes: map[string]schema.Attribute{
+					"type":             schema.StringAttribute{Computed: true, Description: "The severity, `error` or `warning`."},
+					"message":          schema.StringAttribute{Computed: true, Description: "A description of the issue."},
+					"detailed_message": schema.StringAttribute{Computed: true, Description: "A more detailed description of the issue."},
+				},
 			},
 		},
 	}
@@ -135,6 +192,13 @@ type restAPIModel struct {
 	CompletionEvent              types.String `tfsdk:"completion_event"`
 	Timeout                      types.Int64  `tfsdk:"timeout"`
 	Version                      types.Int64  `tfsdk:"version"`
+	TargetResourceName           types.String `tfsdk:"target_resource_name"`
+	CheckTypeName                types.String `tfsdk:"check_type_name"`
+	CreatedBy                    types.String `tfsdk:"created_by"`
+	CreatedOn                    types.String `tfsdk:"created_on"`
+	ModifiedBy                   types.String `tfsdk:"modified_by"`
+	ModifiedOn                   types.String `tfsdk:"modified_on"`
+	Issue                        types.Object `tfsdk:"issue"`
 }
 
 func (r *RestAPIResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -155,9 +219,10 @@ func (r *RestAPIResource) Create(ctx context.Context, req resource.CreateRequest
 		resp.Diagnostics.AddError("Error creating REST API check", err.Error())
 		return
 	}
-	model.ID = types.StringValue(strconv.Itoa(*created.Id))
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
+	// The service can still serve the previous revision for a moment after a write, so the
+	// state is the plan completed with what the write itself returned, never a fresh read.
+	if err := restAPIApplyWriteResponse(&model, created); err != nil {
+		resp.Diagnostics.AddError("Error creating REST API check", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
@@ -198,15 +263,16 @@ func (r *RestAPIResource) Update(ctx context.Context, req resource.UpdateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
+	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
 		Project: converter.String(plan.ProjectID.ValueString()), Configuration: check, Id: check.Id,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating REST API check", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
+	// As in Create: build the state from the write's own response, not from a read.
+	if err := restAPIApplyWriteResponse(&plan, updated); err != nil {
+		resp.Diagnostics.AddError("Error updating REST API check", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -227,7 +293,9 @@ func (r *RestAPIResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(r.client.Ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 	}); err != nil {
-		resp.Diagnostics.AddError("Error deleting REST API check", err.Error())
+		if !utils.ResponseWasNotFound(err) {
+			resp.Diagnostics.AddError("Error deleting REST API check", err.Error())
+		}
 	}
 }
 
@@ -288,6 +356,11 @@ func expandRestAPIFW(model *restAPIModel) (*pipelineschecksextras.CheckConfigura
 		input["urlSuffix"] = v
 	}
 	completionEvent := model.CompletionEvent.ValueString()
+	// ValidateConfig rejects this at plan time; guard the write too, for values unknown then.
+	if msg := restAPISuccessCriteriaConflict(model.SuccessCriteria, model.CompletionEvent); msg != "" {
+		diags.AddAttributeError(path.Root("success_criteria"), "Invalid success_criteria", msg)
+		return nil, diags
+	}
 	input["waitForCompletion"] = "true"
 	if strings.EqualFold(completionEvent, string(CompleteEventValues.ApiResponse)) {
 		input["waitForCompletion"] = "false"
@@ -297,7 +370,7 @@ func expandRestAPIFW(model *restAPIModel) (*pipelineschecksextras.CheckConfigura
 	}
 	settings := map[string]interface{}{
 		"definitionRef": map[string]string{
-			"id":      "9c3e8943-130d-4c78-ac63-8af81df62dfb",
+			"id":      restAPIInvokeDefinitionID,
 			"name":    "InvokeRESTAPI",
 			"version": "1.220.0",
 		},
@@ -330,7 +403,11 @@ func expandRestAPIFW(model *restAPIModel) (*pipelineschecksextras.CheckConfigura
 }
 
 func flattenRestAPIFW(model *restAPIModel, check *pipelineschecksextras.CheckConfiguration) error {
+	if check.Id == nil {
+		return fmt.Errorf("the service returned a check configuration without an id")
+	}
 	model.ID = types.StringValue(strconv.Itoa(*check.Id))
+	restAPIApplyEnvelope(model, restAPIEnvelopeFromCheck(check))
 	if check.Resource != nil {
 		if check.Resource.Id != nil {
 			model.TargetResourceID = types.StringValue(*check.Resource.Id)

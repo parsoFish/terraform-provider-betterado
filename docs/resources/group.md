@@ -17,11 +17,21 @@ data "betterado_project" "example" {
   name = "MyProject"
 }
 
+# A parent group the new group joins when it is created.
+resource "betterado_group" "parent" {
+  scope        = data.betterado_project.example.id
+  display_name = "my-parent-group"
+}
+
 # Create a custom group scoped to a project.
 resource "betterado_group" "example" {
   scope        = data.betterado_project.example.id
   display_name = "my-custom-group"
   description  = "A custom group managed by Terraform."
+
+  # Only the groups listed here are managed; memberships the service adds on
+  # its own, and memberships managed by betterado_group_membership, are left alone.
+  member_of = [betterado_group.parent.descriptor]
 }
 
 output "group_descriptor" {
@@ -35,19 +45,30 @@ output "group_descriptor" {
 ### Optional
 
 - `description` (String) The description of the group.
-- `display_name` (String) The display name of the group.
-- `mail` (String) The mail address for the group when creating from an email address.
+- `descriptor` (String) The descriptor is the primary way to reference the graph subject while the system is running. It is assigned by the service; set it only to create the group under a descriptor you choose (vssgp. followed by the base64url encoding of a group SID), and changing it replaces the group.
+- `display_name` (String) The display name of the group. Conflicts with origin_id and mail.
+- `group_id` (String) The unique identifier for the group (storage key UUID). When set, the group is created with this storage key; changing it replaces the group.
+- `mail` (String) The mail address for the group when creating from an email address. Conflicts with origin_id, display_name, and scope.
+- `member_of` (Set of String) A set of descriptors of groups this group is a direct member of. The group joins them when it is created and the set is reconciled on update. Only the listed groups are managed: memberships the service adds on its own (such as Project Valid Users) and memberships managed by betterado_group_membership are left alone, and a group is not imported with a member_of.
 - `members` (Set of String) A set of descriptors of subjects (groups/users) to add as members.
-- `origin_id` (String) The OriginID for the group when creating from an external source.
+- `origin_id` (String) The OriginID for the group when creating from an external source. Conflicts with mail, display_name, and scope.
 - `scope` (String) The GUID (UUID) of the project that the group is scoped to. If not set, the group is global.
 
 ### Read-Only
 
-- `descriptor` (String) The descriptor is the primary way to reference the graph subject while the system is running.
 - `domain` (String) The domain of the group.
-- `group_id` (String) The unique identifier for the group (storage key UUID).
 - `id` (String) The ID of this resource.
+- `is_deleted` (Boolean) Whether the group has been deleted. A deleted group is removed from state on refresh, so this is false for every managed group.
 - `origin` (String) The identity store that is the origin for the group.
 - `principal_name` (String) The principal name of the group.
 - `subject_kind` (String) Subject kind of the group.
 - `url` (String) URL to the group entity.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# The import id is the descriptor of the group.
+terraform import betterado_group.example vssgp.Uy0xLTktMTU1MTM3NDI0NS0xMjM0NTY3ODkwLTExMTExMTExMTEtMjIyMjIyMjIyMi0zMzMzMzMzMzMzLTEtMS0xLTE
+```
