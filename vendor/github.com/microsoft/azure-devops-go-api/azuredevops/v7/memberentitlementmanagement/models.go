@@ -190,6 +190,10 @@ type LicenseSummaryData struct {
 	LicenseName *string `json:"licenseName,omitempty"`
 	// Type of MSDN License.
 	MsdnLicenseType *licensing.MsdnLicenseType `json:"msdnLicenseType,omitempty"`
+	// Type of GitHub license.
+	GitHubLicenseType *licensing.GitHubLicenseType `json:"gitHubLicenseType,omitempty"`
+	// Count of MSDN licenses that have expired.
+	MsdnExpired *int `json:"msdnExpired,omitempty"`
 	// Specifies the date when billing will charge for paid licenses
 	NextBillingDate *azuredevops.Time `json:"nextBillingDate,omitempty"`
 	// Source of the License.
@@ -343,9 +347,25 @@ type OperationResult struct {
 	Result *MemberEntitlement `json:"result,omitempty"`
 }
 
-// A page of users
+// A page of users. The service sends the entitlements twice, as the legacy Members array and as
+// Items, next to the token for the following page and the total number of matches.
 type PagedGraphMemberList struct {
 	Members *[]UserEntitlement `json:"members,omitempty"`
+	// Token for the next page; absent on the last page.
+	ContinuationToken *string `json:"continuationToken,omitempty"`
+	// Total number of entitlements that match the search; -1 when the service does not count.
+	TotalCount *int `json:"totalCount,omitempty"`
+	// The entitlements of this page (the same set as Members).
+	Items *[]UserEntitlement `json:"items,omitempty"`
+}
+
+// A page of member entitlements, as returned by the memberentitlements search.
+type PagedMemberEntitlement2List struct {
+	// Token for the next page; absent on the last page.
+	ContinuationToken *string `json:"continuationToken,omitempty"`
+	// Total number of entitlements that match the search.
+	TotalCount *int                  `json:"totalCount,omitempty"`
+	Items      *[]MemberEntitlement2 `json:"items,omitempty"`
 }
 
 // Relation between a project and the user's effective permissions in that project.

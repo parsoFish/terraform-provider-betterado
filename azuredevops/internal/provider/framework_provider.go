@@ -16,6 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/approvalsandchecks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/build"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/commerce"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/extension"
@@ -26,6 +27,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/identity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/licensing"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/location"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
@@ -331,6 +333,8 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		dashboard.NewDashboardResource,
 		identity.NewIdentityScopeResource,
 		identity.NewIdentityClaimsResource,
+		dashboard.NewDashboardWidgetResource,
+		dashboard.NewDashboardGroupResource,
 		extension.NewExtensionResource,
 		taskagent.NewTaskGroupResource,
 		release.NewReleaseDefinitionResource,
@@ -580,6 +584,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		taskagent.NewElasticPoolResource,
 		taskagent.NewVariableGroupResource,
 		taskagent.NewVariableGroupVariableResource,
+		licensing.NewExtensionAssignmentResource,
 		location.NewServiceDefinitionResource,
 		tfvc.NewBranchResource,
 		reporting.NewChartConfigurationResource,
@@ -596,7 +601,13 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
 		approvalsandchecks.NewApprovalDataSource,
+		dashboard.NewDashboardWidgetDataSource,
+		dashboard.NewDashboardsDataSource,
+		dashboard.NewDashboardWidgetsDataSource,
+		dashboard.NewDashboardWidgetTypeDataSource,
 		branch.NewMinReviewersDataSource,
+		dashboard.NewDashboardWidgetTypesDataSource,
+		memberentitlementmanagement.NewServicePrincipalEntitlementDataSource,
 		repository.NewFilePathPatternsDataSource,
 		policytype.NewPolicyConfigurationsDataSource,
 		policytype.NewPolicyTypeDataSource,
@@ -781,9 +792,15 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		graph.NewGroupMembershipDataSource,
 		graph.NewUserDataSource,
 		graph.NewUsersDataSource,
+		licensing.NewGroupEntitlementsDataSource,
+		licensing.NewGroupLicensingRuleDataSource,
+		licensing.NewGroupLicensingRulesDataSource,
+		licensing.NewAccountAssignedExtensionsDataSource,
+		licensing.NewAccountUsageDataSource,
 		graph.NewGroupsDataSource,
 		graph.NewServicePrincipalDataSource,
 		identity.NewIdentityDataSource,
+		memberentitlementmanagement.NewUserEntitlementDataSource,
 		graph.NewGraphMembersDataSource,
 		graph.NewGraphAvatarDataSource,
 		graph.NewGraphSubjectDataSource,
@@ -800,6 +817,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		identity.NewIdentityMemberOfDataSource,
 		identity.NewIdentityUsersDataSource,
 		identity.NewIdentityScopeIdentitiesDataSource,
+		dashboard.NewDashboardGroupDataSource,
 		workitemtracking.NewAreaDataSource,
 		workitemtracking.NewWorkItemDataSource,
 		workitemtracking.NewIterationDataSource,
@@ -852,6 +870,12 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		securityroles.NewSecurityRoleDefinitionsDataSource,
 		securityroles.NewSecurityRoleAssignmentsDataSource,
 		accounts.NewAccountsDataSource,
+		licensing.NewLicensingAccountEntitlementDataSource,
+		licensing.NewLicensingAccountEntitlementsDataSource,
+		commerce.NewCommercePackageDataSource,
+		commerce.NewCommerceOfferMetersDataSource,
+		commerce.NewCommerceOfferSubscriptionDataSource,
+		memberentitlementmanagement.NewGroupEntitlementMembersDataSource,
 		profile.NewProfileDataSource,
 		approvalsandchecks.NewRequiredTemplateDataSource,
 		branch.NewAutoReviewersDataSource,
@@ -881,8 +905,10 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		testplan.NewTestSuitesDataSource,
 		testplan.NewTestVariablesDataSource,
 		wiki.NewWikiPageDataSource,
+		pipelinesapproval.NewPipelineApprovalDataSource,
 		pipelinesapproval.NewPipelineApprovalsDataSource,
 		core.NewProjectDataSource,
+		dashboard.NewDashboardDataSource,
 		core.NewProjectPipelineSettingsDataSource,
 		core.NewProjectFeaturesDataSource,
 		core.NewProjectsDataSource,
@@ -960,6 +986,12 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		extensionmanagement.NewExtensionStatesDataSource,
 		extensionmanagement.NewExtensionScopesDataSource,
 		approvalsandchecks.NewBusinessHoursDataSource,
+		memberentitlementmanagement.NewGroupEntitlementDataSource,
+		memberentitlementmanagement.NewUserEntitlementsDataSource,
+		memberentitlementmanagement.NewMemberEntitlementsDataSource,
+		memberentitlementmanagement.NewUsersSummaryDataSource,
+		memberentitlementmanagement.NewLicensingExtensionStatusDataSource,
+		memberentitlementmanagement.NewLicensingUserExtensionEntitlementsDataSource,
 		advancedsecurity.NewOrganizationEnablementDataSource,
 		advancedsecurity.NewProjectEnablementDataSource,
 		advancedsecurity.NewRepositoryEnablementDataSource,

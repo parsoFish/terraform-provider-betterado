@@ -33,7 +33,7 @@ func TestPipelineApprovalsDataSource_Metadata(t *testing.T) {
 // required and computed attributes expected by AC1 and AC2:
 //   - id:              computed
 //   - project_id:      required
-//   - pipeline_run_id: required
+//   - pipeline_run_id: optional
 //   - approvals:       computed list containing id, status, comment, instructions, approved_by_id
 func TestPipelineApprovalsDataSource_Schema(t *testing.T) {
 	d := plpkg.NewPipelineApprovalsDataSource()
@@ -60,11 +60,11 @@ func TestPipelineApprovalsDataSource_Schema(t *testing.T) {
 	assert.True(t, projectID.IsRequired(), "project_id must be required")
 	assert.False(t, projectID.IsOptional(), "project_id must not be optional")
 
-	// pipeline_run_id — required.
+	// pipeline_run_id — optional filter: approvals can also be listed by approval IDs, assignee or state.
 	pipelineRunID, ok := attrs["pipeline_run_id"]
 	require.True(t, ok, "Schema must have 'pipeline_run_id' attribute")
-	assert.True(t, pipelineRunID.IsRequired(), "pipeline_run_id must be required")
-	assert.False(t, pipelineRunID.IsOptional(), "pipeline_run_id must not be optional")
+	assert.True(t, pipelineRunID.IsOptional(), "pipeline_run_id must be optional")
+	assert.False(t, pipelineRunID.IsRequired(), "pipeline_run_id must not be required")
 
 	// approvals — computed list.
 	approvalsRaw, ok := attrs["approvals"]
