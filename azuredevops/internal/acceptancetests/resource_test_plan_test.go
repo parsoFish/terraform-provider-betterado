@@ -69,6 +69,7 @@ func TestAccTestPlan_basic(t *testing.T) {
 // ── TestAccTestSuite_basic ─────────────────────────────────────────────────────
 
 func TestAccTestSuite_basic(t *testing.T) {
+	testSuiteRequireLicence(t)
 	name := testutils.GenerateResourceName()
 	tfPlan := "betterado_test_plan.suite_parent"
 	tfSuite := "betterado_test_suite.test"
@@ -84,10 +85,30 @@ func TestAccTestSuite_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfSuite, "name", name+"-suite"),
 					resource.TestCheckResourceAttrSet(tfSuite, "id"),
 					resource.TestCheckResourceAttrSet(tfPlan, "root_suite_id"),
+					resource.TestCheckResourceAttrPair(tfSuite, "parent_suite_id", tfPlan, "root_suite_id"),
+					resource.TestCheckResourceAttrSet(tfSuite, "revision"),
+					resource.TestCheckResourceAttrSet(tfSuite, "last_updated_by"),
+					resource.TestCheckResourceAttrSet(tfSuite, "last_updated_date"),
+					resource.TestCheckResourceAttrSet(tfSuite, "parent_suite_name"),
+					resource.TestCheckResourceAttrPair(tfSuite, "plan_name", tfPlan, "name"),
+					resource.TestCheckResourceAttr(tfSuite, "has_children", "false"),
+					resource.TestCheckResourceAttr(tfSuite, "children.#", "0"),
 					captureTestSuiteEvidence(tfSuite),
 				),
 			},
 			{Config: hclTestSuiteBasic(name), PlanOnly: true, ExpectNonEmptyPlan: false},
+			// Update: a rename, read back from the PATCH response.
+			{
+				Config: hclTestSuiteRenamed(name),
+				Check:  resource.TestCheckResourceAttr(tfSuite, "name", name+"-renamed"),
+			},
+			{Config: hclTestSuiteRenamed(name), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:      tfSuite,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: testSuiteImportID(tfSuite),
+			},
 		},
 	})
 }
@@ -282,19 +303,25 @@ func checkTestSuiteDestroyed(s *terraform.State) error {
 			return fmt.Errorf("test suite plan_id %q cannot be parsed: %v", planIDStr, err)
 		}
 
-		suite, err := clients.TestPlanClient.GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
-			Project: &projectID,
-			PlanId:  &planID,
-			SuiteId: &suiteID,
-		})
-		if err != nil {
-			if strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "not found") {
-				continue
+		// The service can still return a deleted suite for a few seconds.
+		if err := testutils.EventuallyGone(func() error {
+			suite, apiErr := clients.TestPlanClient.GetTestSuiteById(clients.Ctx, testplan.GetTestSuiteByIdArgs{
+				Project: &projectID,
+				PlanId:  &planID,
+				SuiteId: &suiteID,
+			})
+			if apiErr != nil {
+				if strings.Contains(apiErr.Error(), "404") || strings.Contains(apiErr.Error(), "not found") {
+					return nil
+				}
+				return fmt.Errorf("error reading test suite %d after destroy: %v", suiteID, apiErr)
 			}
-			return fmt.Errorf("error reading test suite %d after destroy: %v", suiteID, err)
-		}
-		if suite != nil {
-			return fmt.Errorf("test suite %d still exists after destroy", suiteID)
+			if suite != nil {
+				return fmt.Errorf("test suite %d still exists after destroy", suiteID)
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 
@@ -413,7 +440,7 @@ func captureTestPlanEvidence(tfNode string) resource.TestCheckFunc {
 
 // captureTestSuiteEvidence performs a live API GET of the created test suite
 // and persists the response as forge demo evidence before destroy.
-// Uses a per-type label ("acceptance-test-suite") so it never overwrites captures
+// Uses a per-type label ("acceptance-resource-test_suite") so it never overwrites captures
 // from other resource types. Errors from CaptureLiveEvidence are surfaced.
 func captureTestSuiteEvidence(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
@@ -449,7 +476,7 @@ func captureTestSuiteEvidence(tfNode string) resource.TestCheckFunc {
 		}
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		url := fmt.Sprintf("%s/%s/_apis/testplan/plans/%s/suites/%s?api-version=7.1", orgURL, projectID, planIDStr, suiteIDStr)
-		if err := testutils.CaptureLiveEvidence("acceptance-test-suite", url, suite); err != nil {
+		if err := testutils.CaptureLiveEvidence("acceptance-resource-test_suite", url, suite); err != nil {
 			return fmt.Errorf("captureTestSuiteEvidence: CaptureLiveEvidence: %w", err)
 		}
 		return nil
