@@ -531,6 +531,22 @@ FEATURES:
 * **New Data Source:** `betterado_task_group_revisions` reads the revision history of a task group
 * **New Resource:** `betterado_task_group_permissions` manages the permissions of a principal on a task group
 * **New Resource:** `betterado_variable_group_project_share` shares an existing variable group with another project
+* **New Data Source:** `betterado_connection_data` reads the organization connection data (instance and deployment ids, deployment type, authenticated and authorized identity, location service access mappings, last user access) with optional `connect_options` and `last_change_id64` inputs.
+* New resource `betterado_profile` manages settings of the signed-in identity's Azure DevOps profile (display name, e-mail address, country, contact preference, language, phone number, profile state); import with `me` or the profile GUID. Destroying it stops managing the profile and does not revert it.
+* **New Data Source:** `betterado_organization` reads the account-level organization record (Organizations/Me): id, name, type, status, preferred_region, preferred_geography, collections, date_created, last_updated, properties.
+* **New Resource:** `betterado_organization` adopts the account-level organization record (importable by id); it never creates, renames or deletes an organization and destroying it only removes it from state.
+* **New Resource:** `betterado_service_definition` manages a service definition of the organization's location service (needs the Write service definitions permission)
+* **New Data Source:** `betterado_service_definition` reads a service definition by service type and identifier, with `preview_fault_in`
+* **New Resource:** `betterado_profile_avatar` sets and resets a profile's avatar image (opt-in live verification only)
+* **New Data Source:** `betterado_profile_avatar` reads a profile's avatar (size and format selectable)
+* New data source `betterado_resource_areas` lists the resource areas of the Azure DevOps location service (id, name, location_url), from the organisation host or another service host (`host`), with the `organization_name`, `enterprise_name` and `host_id` filters.
+* **New Resource:** `betterado_organization_properties` manages custom properties of the Azure DevOps organization (scope `collection`) or of the parent organization record (scope `organization`), read back by name, with import by `<record id>/<name>,...`
+* **New Resource:** `betterado_collection` adopts the Azure DevOps organization the credentials belong to (renames it when `name` differs; destroy only removes it from state)
+* **New Resource:** `betterado_collection_avatar` sets the organization's avatar from a base64 image
+* **New Resource:** `betterado_collection_properties` manages keys in the organization's property bag
+* **New Data Source:** `betterado_collection_avatar` reads the organization's avatar
+* **New Data Source:** `betterado_resource_area` looks up one location-service resource area by id (and optionally host id) and exposes its name and location URL
+* **New Data Source:** `betterado_service_definitions` lists the location service's service definitions, optionally filtered by `service_type`
 
 ENHANCEMENTS:
 
@@ -807,6 +823,15 @@ ENHANCEMENTS:
 * `betterado_environment_resource_kubernetes` exposes computed `type`, `created_by`, `created_on`, `last_modified_by` and `last_modified_on`.
 * `betterado_variable_group_variable` gains `is_read_only`; the flag is written on create and update and read back.
 * `betterado_variable_group_variable` validates `project_id` (UUID), `variable_group_id` (numeric id) and `name` (not empty), and requires exactly one of `value` and `secret_value`, at plan time.
+* data source betterado_connection_data now also exposes properties, provider_display_name, resource_version, social_descriptor, subject_descriptor and unique_user_id on authenticated_user and authorized_user.
+* data source betterado_connection_data now also exposes location_service_data.default_access_mapping_moniker, last_change_id64, service_owner and service_definitions (the latter with connect_options = "IncludeServices").
+* data source betterado_profile now exposes core_revision, country_name, contact_with_offers, the core_attributes map (descriptor, revision, time_stamp, value per attribute) and application_container.
+* data source betterado_profile accepts details and core_attributes_filter to control which profile attributes the service returns.
+* `betterado_profile` data source gains `profile_id`, `profile_state`, `revision`, `time_stamp`, `unconfirmed_email_address`, `terms_of_service_version`, `terms_of_service_accept_date`, `avatar_base64`, `avatar_size`, `avatar_is_auto_generated` and `avatar_time_stamp`, and the request options `force_refresh`, `partition` and `with_attributes`.
+* `betterado_profile` data source `id` is validated to be `me` or a profile GUID.
+* data.betterado_client_config exposes date_created, last_updated, preferred_region, preferred_geography, properties and data of the organization collection.
+* data source `betterado_accounts`: `member_id` is validated as a UUID at plan time, and its description now says it is an identity ID, not a graph subject descriptor.
+* data source `betterado_accounts`: account fields the service omits are null instead of empty strings.
 
 BUG FIXES:
 
@@ -1043,6 +1068,16 @@ BUG FIXES:
 * `betterado_variable_group` accepts `variable` as blocks (`variable { ... }`), as the SDKv2 resource and the docs wrote it; configuration in block syntax was rejected at plan. The `variable = [{...}]` attribute syntax is no longer accepted; state is unchanged.
 * `betterado_variable_group` rejects a configuration with no `variable` block at plan.
 * Errors of Azure DevOps routes that answer {count, value: text} now carry the service message instead of only the status code.
+* data source betterado_profile reports an unknown profile as a clear "Profile not found" error instead of an opaque null-state failure, and no longer treats a 5xx that mentions 404 as not found.
+* data source betterado_profile keeps the configured id instead of overwriting it with the resolved GUID, escapes it in the request path, and derives the organisation VSSPS host from the organisation URL (dev.azure.com and visualstudio.com) with a bounded HTTP client.
+* `betterado_profile` data source: `avatar_url` is now computed-only and deprecated (it holds base64 image data, not a URL, and a configured value was silently overwritten); use `avatar_base64`.
+* data.betterado_client_config returns an error instead of panicking when the service response lacks the organization id or name, and no longer assumes the organization URL shape.
+* data.betterado_client_config sets owner_id, tenant_id and status to null instead of an empty string when the service omits them.
+* the organization metadata client reads Collections/Me from vssps.dev.azure.com with an api-version instead of the legacy visualstudio.com host; data.betterado_accounts uses the same client for its collection fallback.
+* data source `betterado_accounts`: when the accounts list cannot be read with the credential in use, the failures are no longer discarded; the single organization built from the organization record is returned with a warning that names the source and every earlier failure, and an error lists every cause when nothing answers.
+* data source `betterado_accounts`: organizations configured with a legacy `https://<org>.visualstudio.com` URL no longer skip every fallback; the VSSPS host is derived from the organization URL.
+* data source `betterado_accounts`: requests go through the provider connection (credentials, user agent, transport) instead of hand-rolled HTTP calls.
+* data source `betterado_accounts`: a `member_id` other than the signed-in member is no longer answered with the connection's organization when the accounts list is unreadable.
 
 ## 2.0.1 (2026-07-11)
 
