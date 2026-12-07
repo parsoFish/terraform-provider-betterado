@@ -74,17 +74,17 @@ func TestAccTeamBacklogConfigurationDataSource_default(t *testing.T) {
 	})
 }
 
-// TestAccTeamBacklogConfigurationDataSource_newTeam reads the backlog
-// configuration of a team the test creates, whose team settings are the
-// defaults of the process.
-func TestAccTeamBacklogConfigurationDataSource_newTeam(t *testing.T) {
+// TestAccTeamBacklogConfigurationDataSource_newTeamHasNoBacklogIteration reads
+// the backlog configuration of a team the test creates. Until a backlog
+// iteration is chosen for a team the service refuses the read (TF400497), and
+// the data source reports the refusal as an error rather than an empty result.
+func TestAccTeamBacklogConfigurationDataSource_newTeamHasNoBacklogIteration(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
 	projectID := ResolveFixtureProjectID(t)
 	teamName := testutils.GenerateResourceName()
 
-	node := "data.betterado_team_backlog_configuration.test"
 	config := fmt.Sprintf(`
 resource "betterado_team" "test" {
   project_id = %[1]q
@@ -103,20 +103,8 @@ data "betterado_team_backlog_configuration" "test" {
 		CheckDestroy:             checkTeamBacklogConfigurationTeamDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: config,
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrPair(node, "team_id", "betterado_team.test", "id"),
-					resource.TestCheckResourceAttr(node, "requirement_backlog.id", "Microsoft.RequirementCategory"),
-					resource.TestCheckResourceAttr(node, "task_backlog.id", "Microsoft.TaskCategory"),
-					resource.TestCheckResourceAttrSet(node, "bugs_behavior"),
-					resource.TestCheckResourceAttr(node, "work_item_type_mapped_states.#", "5"),
-					checkTeamBacklogConfigurationMatchesService(node),
-				),
-			},
-			{
-				Config:             config,
-				PlanOnly:           true,
-				ExpectNonEmptyPlan: false,
+				Config:      config,
+				ExpectError: regexp.MustCompile(`(?s)reading team backlog configuration.*TF400497`),
 			},
 		},
 	})
