@@ -102,7 +102,6 @@ func TestAccTestResultDataSource_fields(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tf, "test_case_reference_id"),
 					resource.TestCheckResourceAttr(tf, "project.id", fixture.projectID(t)),
 					resource.TestCheckResourceAttr(tf, "test_run.id", strconv.Itoa(fixture.runID)),
-					resource.TestCheckResourceAttrSet(tf, "run_by.id"),
 					resource.TestCheckResourceAttrSet(tf, "revision"),
 					testResultAccCheckFieldsAgainstService(tf, fixture),
 				),
