@@ -44,6 +44,12 @@ func TestAccTaskboardColumns_basic(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             taskboardColumnsAccCheckDestroyed,
 		Steps: []resource.TestStep{
+			// An order that is not the column's position is refused at plan time, before any write.
+			{
+				Config:      hclTaskboardColumnsAcc(teamID, taskboardColumnsAccShifted),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`Invalid taskboard column order`),
+			},
 			{
 				Config: hclTaskboardColumnsAcc(teamID, taskboardColumnsAccFirst),
 				Check: resource.ComposeTestCheckFunc(
@@ -96,12 +102,6 @@ func TestAccTaskboardColumns_basic(t *testing.T) {
 				Config:             hclTaskboardColumnsAcc(teamID, taskboardColumnsAccSecond),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
-			},
-			// An order that is not the column's position is refused at plan time, before any write.
-			{
-				Config:      hclTaskboardColumnsAcc(teamID, taskboardColumnsAccShifted),
-				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`Invalid taskboard column order`),
 			},
 			// Import by project_id/team_id.
 			{
