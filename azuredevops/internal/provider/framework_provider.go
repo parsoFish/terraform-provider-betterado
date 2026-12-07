@@ -42,6 +42,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/wiki"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtrackingprocess"
 )
@@ -323,6 +324,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 	return []func() resource.Resource{
 		dashboard.NewDashboardResource,
+		work.NewBoardCardRulesResource,
 		extension.NewExtensionResource,
 		taskagent.NewTaskGroupResource,
 		release.NewReleaseDefinitionResource,
@@ -788,6 +790,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		core.NewTeamDataSource,
 		core.NewTeamMembersDataSource,
 		core.NewTeamsDataSource,
+		work.NewBoardCardRulesDataSource,
 		branch.NewWorkItemLinkingDataSource,
 		wiki.NewWikiDataSource,
 		service.NewClientConfigDataSource,
