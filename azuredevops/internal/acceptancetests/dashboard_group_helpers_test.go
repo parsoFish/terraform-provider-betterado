@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -48,24 +49,37 @@ func dashboardGroupAccRead(s *terraform.State, node string) (*azdodashboard.Dash
 	return group, url, nil
 }
 
-// checkDashboardGroupDestroyed asserts the group is gone with its team.
+// dashboardGroupTeamListTop bounds the team list read by the destroy check (the shared project holds a few
+// hundred teams).
+const dashboardGroupTeamListTop = 1000
+
+// checkDashboardGroupDestroyed asserts the team that carries the group is gone. A group has no delete of its
+// own: it goes with its team. A GET of the group (or of the team by id) keeps answering for a deleted team,
+// so the project's team list is the authority, as it is for the team resource's own destroy check.
 func checkDashboardGroupDestroyed(s *terraform.State) error {
 	clients, err := dashboardGroupAccClient()
 	if err != nil {
 		return fmt.Errorf("getting client: %w", err)
 	}
 	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_dashboard_group" {
+		if res.Type != "betterado_team" {
 			continue
 		}
-		args := dashboardgroup.GetDashboardGroupArgs{
-			Project: converter.String(res.Primary.Attributes["project_id"]),
-			Team:    converter.String(res.Primary.Attributes["team_id"]),
-		}
-		// The group goes with its team, and the team's deletion lags behind the destroy.
+		projectID, teamID := res.Primary.Attributes["project_id"], res.Primary.ID
 		err := testutils.EventuallyGone(func() error {
-			if _, err := clients.DashboardGroupClient.GetDashboardGroup(clients.Ctx, args); err == nil {
-				return fmt.Errorf("the dashboard group of team %s should not exist", *args.Team)
+			teams, err := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+				ProjectId: converter.String(projectID),
+				Top:       converter.Int(dashboardGroupTeamListTop),
+			})
+			if err != nil {
+				return fmt.Errorf("listing the teams of project %s: %w", projectID, err)
+			}
+			if teams != nil {
+				for i := range *teams {
+					if t := &(*teams)[i]; t.Id != nil && strings.EqualFold(t.Id.String(), teamID) {
+						return fmt.Errorf("team %s should not exist: its dashboard group goes with it", teamID)
+					}
+				}
 			}
 			return nil
 		})
