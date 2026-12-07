@@ -10,7 +10,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"os"
 	"strconv"
 	"testing"
 
@@ -19,10 +18,6 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
-
-// collectionAvatarWriteOptIn gates the live write: it changes the organization's
-// avatar, which every member sees.
-const collectionAvatarWriteOptIn = "AZDO_TEST_ORG_WRITE_COLLECTION_AVATAR"
 
 func collectionAvatarTestImage(t testing.TB, c color.RGBA) []byte {
 	t.Helper()
@@ -48,21 +43,20 @@ resource "betterado_collection_avatar" "test" {
 }
 
 // TestAccCollectionAvatar_basic sets, updates, imports and resets the
-// organization's avatar. It writes something every member sees, so it skips
-// unless AZDO_TEST_ORG_WRITE_COLLECTION_AVATAR is set. When it runs it records the
-// avatar served before and puts it back in t.Cleanup, then reads it back.
+// organization's avatar. It writes something every member sees, which the
+// operator allows for the organization's logo only when the prior logo can be read
+// back as bytes: it records the avatar served before, puts it back in t.Cleanup
+// and reads it back, and it skips instead of writing when the prior avatar cannot
+// be read. It runs alone (LIVE_PARALLEL=1).
 func TestAccCollectionAvatar_basic(t *testing.T) {
-	if os.Getenv(collectionAvatarWriteOptIn) == "" {
-		t.Skipf("%s not set: setting the organization's avatar changes what every member sees", collectionAvatarWriteOptIn)
-	}
 	live := collectionLiveClient(t)
 	own, err := live.GetCollection(context.Background())
 	if err != nil {
 		t.Fatalf("reading the collection: %v", err)
 	}
 	prior, err := live.GetAvatar(context.Background(), own.ID)
-	if err != nil {
-		t.Fatalf("reading the current avatar: %v", err)
+	if err != nil || len(prior.Data) == 0 {
+		t.Skipf("the current organization avatar cannot be read back as bytes to restore (err=%v): not writing", err)
 	}
 	t.Cleanup(func() {
 		now, err := live.GetAvatar(context.Background(), own.ID)
