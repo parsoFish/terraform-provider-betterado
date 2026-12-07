@@ -311,12 +311,10 @@ resource "betterado_variable_group" "test" {
   project_id   = data.betterado_project.project.id
   name         = %q
   allow_access = true
-  variable = [
-    {
-      name  = "key1"
-      value = "value1"
-    },
-  ]
+  variable {
+    name  = "key1"
+    value = "value1"
+  }
 }
 
 data "betterado_security_namespace_token" "test" {
