@@ -123,6 +123,10 @@ const (
 	// poolLockWait bounds the wait for the lock itself.
 	poolClaimWait = 30 * time.Second
 	poolLockWait  = 3 * time.Minute
+	// poolGroupWait bounds the wait for the identity groups of a renamed project to be
+	// renamed too ("[<name>]\Readers"): a test that looks a group up by that name right
+	// after the create would not find it.
+	poolGroupWait = 3 * time.Minute
 )
 
 // poolFixtureNameRE is the sweeper's own fixture pattern: only a deleted project
@@ -200,6 +204,9 @@ type poolAPI interface {
 	// SoftDelete queues the deletion of the project. Only a project the pool has just
 	// restored and cannot use is ever passed to it.
 	SoftDelete(ctx context.Context, id uuid.UUID) error
+	// GroupNames returns the display names of the project's identity groups
+	// ("[<project name>]\<group>"), which follow a rename of the project with a lag.
+	GroupNames(ctx context.Context, projectID uuid.UUID) ([]string, error)
 	// ListLive returns the live projects whose name is a standing or a fixture name
 	// (never any other project), and the count of all live projects.
 	ListLive(ctx context.Context) (poolLiveProjects, error)
@@ -226,6 +233,8 @@ type poolOptions struct {
 	LeasePoll time.Duration
 	// ClaimWait bounds the read-back of a claim or a release, which the file lock is held for.
 	ClaimWait time.Duration
+	// GroupWait bounds the wait for a leased project's identity groups to carry its new name.
+	GroupWait time.Duration
 	// LockWait bounds the wait for the file lock.
 	LockWait time.Duration
 	// Intn picks a random index in [0, n).
@@ -249,6 +258,7 @@ func defaultPoolOptions() poolOptions {
 		LeasePoll:       poolLeasePollInterval,
 		ClaimWait:       poolClaimWait,
 		LockWait:        poolLockWait,
+		GroupWait:       poolGroupWait,
 		Intn:            rand.IntN, //nolint:gosec // a fixture choice, not a security decision
 	}
 }

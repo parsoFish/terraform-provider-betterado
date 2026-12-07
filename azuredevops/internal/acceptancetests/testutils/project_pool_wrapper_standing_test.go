@@ -292,3 +292,56 @@ func TestPoolWrapper_deleteRefusesABadIDAndReportsAFailedRelease(t *testing.T) {
 		t.Fatalf("diagnostics %v must carry the failure", resp.Diagnostics)
 	}
 }
+
+func TestPoolGroupsCarryName(t *testing.T) {
+	for _, c := range []struct {
+		label  string
+		groups []string
+		want   bool
+	}{
+		{"renamed", []string{`[test-acc-new]\Readers`, `[test-acc-new]\Contributors`}, true},
+		{"case differs", []string{`[TEST-ACC-NEW]\readers`}, true},
+		{"still the old name", []string{`[betterado-acc-pool-01]\Readers`}, false},
+		{"half renamed", []string{`[test-acc-new]\Readers`, `[betterado-acc-pool-01]\Contributors`}, false},
+		{"no groups", nil, false},
+		{"another project's groups", []string{`[Fabrikam]\Readers`}, false},
+	} {
+		if got := poolGroupsCarryName(c.groups, "test-acc-new", poolStandingName(1)); got != c.want {
+			t.Errorf("%s: %v, want %v", c.label, got, c.want)
+		}
+	}
+}
+
+func TestPoolWrapper_waitsForTheIdentityGroupsToCarryTheNewName(t *testing.T) {
+	api := newPoolFakeAPI()
+	ids := poolStandingTestRange(api, 1)
+	api.groupStale[ids[0]], api.groupStaleCalls[ids[0]] = poolStandingName(1), 3
+	wrapper := poolTestWrapper(t, api)
+	var groupsSeenAtBring int
+	wrapper.bring = func(ctx context.Context, req resource.CreateRequest, id uuid.UUID) (tfsdk.State, diag.Diagnostics) {
+		groupsSeenAtBring = api.groupStaleCalls[id]
+		return poolStandingFreshBring(t)(ctx, req, id)
+	}
+	resp := poolStandingCreate(t, wrapper, "test-acc-new0123456")
+	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 0 {
+		t.Fatalf("diagnostics: %v", resp.Diagnostics)
+	}
+	if groupsSeenAtBring != 0 {
+		t.Fatalf("the project was brought to the plan while its groups still carried the old name (%d stale reads left)", groupsSeenAtBring)
+	}
+}
+
+func TestPoolWrapper_warnsAndGoesOnWhenTheGroupsNeverFollow(t *testing.T) {
+	api := newPoolFakeAPI()
+	ids := poolStandingTestRange(api, 1)
+	api.groupStale[ids[0]], api.groupStaleCalls[ids[0]] = poolStandingName(1), 1<<30
+	wrapper := poolTestWrapper(t, api)
+	wrapper.bring = poolStandingFreshBring(t)
+	resp := poolStandingCreate(t, wrapper, "test-acc-new0123456")
+	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 1 {
+		t.Fatalf("diagnostics %v, want one warning and no error", resp.Diagnostics)
+	}
+	if api.nameOf(ids[0]) != "test-acc-new0123456" {
+		t.Fatal("the lease must stand")
+	}
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -187,4 +188,24 @@ func (a *sdkPoolAPI) RenameProject(ctx context.Context, id uuid.UUID, name strin
 		ProjectUpdate: &core.TeamProject{Name: &name},
 	})
 	return err
+}
+
+// GroupNames lists the display names of the project's identity groups. They are named
+// "[<project name>]\<group>" and follow a rename of the project only after a while.
+func (a *sdkPoolAPI) GroupNames(ctx context.Context, projectID uuid.UUID) ([]string, error) {
+	scope := projectID.String()
+	groups, err := a.client.IdentityClient.ListGroups(ctx, identity.ListGroupsArgs{ScopeIds: &scope})
+	if err != nil {
+		return nil, err
+	}
+	if groups == nil {
+		return nil, nil
+	}
+	out := make([]string, 0, len(*groups))
+	for _, group := range *groups {
+		if group.ProviderDisplayName != nil {
+			out = append(out, *group.ProviderDisplayName)
+		}
+	}
+	return out, nil
 }

@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -326,4 +327,45 @@ func poolTryRename(ctx context.Context, api poolAPI, lock *poolFileLock, id uuid
 		return "", fmt.Errorf("reading the release of %s back: %w", standingName, err)
 	}
 	return standingName, nil
+}
+
+// poolWaitGroupsRenamed waits until the project's identity groups are named after its new
+// name: some group carries "[<name>]\" and none carries "[<was>]\". A fresh project has
+// them at once, and a test may look a group up by that name straight after the create.
+func poolWaitGroupsRenamed(ctx context.Context, api poolAPI, id uuid.UUID, name, was string, opts poolOptions) error {
+	deadline := time.Now().Add(opts.GroupWait)
+	var lastErr error
+	for {
+		names, err := api.GroupNames(ctx, id)
+		if err != nil {
+			lastErr = err
+		} else if poolGroupsCarryName(names, name, was) {
+			return nil
+		} else {
+			lastErr = errors.New("the groups still carry the old name")
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("the identity groups of project %s do not carry the name %q within %s (last: %v)", id, name, opts.GroupWait, lastErr)
+		}
+		if err := poolSleep(ctx, opts.PollInterval); err != nil {
+			return err
+		}
+	}
+}
+
+// poolGroupsCarryName reports whether some group name starts with "[<name>]\" and none
+// starts with "[<was>]\" (case-insensitive, as the service compares them).
+func poolGroupsCarryName(groups []string, name, was string) bool {
+	newScope, oldScope := strings.ToLower("["+name+"]\\"), strings.ToLower("["+was+"]\\")
+	found := false
+	for _, group := range groups {
+		g := strings.ToLower(group)
+		switch {
+		case was != "" && strings.HasPrefix(g, oldScope):
+			return false
+		case strings.HasPrefix(g, newScope):
+			found = true
+		}
+	}
+	return found
 }

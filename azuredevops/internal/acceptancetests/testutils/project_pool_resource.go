@@ -314,6 +314,15 @@ func (r *poolProjectResource) poolServeOnce(ctx context.Context, api poolAPI, lo
 		return fail("project pool", err.Error())
 	}
 
+	// A renamed project's identity groups follow its name after a while. A group that is
+	// not renamed in time is the test's problem to see: warn and go on.
+	if err := poolWaitGroupsRenamed(ctx, api, picked.ID, picked.Name, picked.Was, r.opts); err != nil {
+		if ctx.Err() != nil {
+			return fail("project pool", err.Error())
+		}
+		resp.Diagnostics.AddWarning("project pool: identity groups not renamed", err.Error())
+	}
+
 	state, diags := r.bring(ctx, req, picked.ID)
 	resp.Diagnostics.Append(diags...)
 	if diags.HasError() {

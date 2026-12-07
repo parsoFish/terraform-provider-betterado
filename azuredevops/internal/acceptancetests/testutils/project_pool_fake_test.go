@@ -44,11 +44,16 @@ type poolFakeAPI struct {
 	projectRenameFails int
 	calls              []string // every mutating call, in order
 	// standing-range behaviour
-	listLiveErr  error
-	otherLive    int                  // live projects outside both patterns: counted, never listed
-	afterRename  map[uuid.UUID]string // another process renames the project right after ours
-	renamedIDs   []uuid.UUID          // every RenameProject call, by project
-	renameCallsN int
+	// groupStale makes the identity groups of a project carry the given name for the
+	// next groupStaleCalls[id] calls of GroupNames, as after a rename.
+	groupStale      map[uuid.UUID]string
+	groupStaleCalls map[uuid.UUID]int
+	groupNamesErr   error
+	listLiveErr     error
+	otherLive       int                  // live projects outside both patterns: counted, never listed
+	afterRename     map[uuid.UUID]string // another process renames the project right after ours
+	renamedIDs      []uuid.UUID          // every RenameProject call, by project
+	renameCallsN    int
 	// renameDelay makes every RenameProject call take this long; inFlight and maxInFlight
 	// count the calls running at once.
 	renameDelay           time.Duration
@@ -69,6 +74,8 @@ func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
 		getCalls:         map[uuid.UUID]int{},
 		projectRenameErr: map[uuid.UUID]error{},
 		afterRename:      map[uuid.UUID]string{},
+		groupStale:       map[uuid.UUID]string{},
+		groupStaleCalls:  map[uuid.UUID]int{},
 	}
 }
 
@@ -269,10 +276,31 @@ func poolTestOptions() poolOptions {
 		LeasePoll:    time.Millisecond,
 		ClaimWait:    40 * time.Millisecond,
 		LockWait:     5 * time.Second,
+		GroupWait:    40 * time.Millisecond,
 		Intn:         func(int) int { return 0 },
 	}
 }
 
 func poolTestProject(name string) poolProject {
 	return poolProject{ID: uuid.New(), Name: name}
+}
+
+// GroupNames reports the project's groups named after its name, or after groupStale[id]
+// while groupStaleCalls[id] is positive.
+func (f *poolFakeAPI) GroupNames(_ context.Context, id uuid.UUID) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.groupNamesErr != nil {
+		return nil, f.groupNamesErr
+	}
+	info, ok := f.live[id]
+	if !ok {
+		return nil, nil
+	}
+	name := info.Name
+	if f.groupStaleCalls[id] > 0 {
+		f.groupStaleCalls[id]--
+		name = f.groupStale[id]
+	}
+	return []string{"[" + name + "]\\Readers", "[" + name + "]\\Contributors"}, nil
 }
