@@ -21,6 +21,15 @@ resource "betterado_variable_group_variable" "example" {
   value             = "hello"
 }
 
+# A variable that pipelines cannot change at runtime.
+resource "betterado_variable_group_variable" "read_only_example" {
+  project_id        = var.project_id
+  variable_group_id = betterado_variable_group.example.id
+  name              = "MY_LOCKED_VAR"
+  value             = "fixed"
+  is_read_only      = true
+}
+
 # Add a secret variable to the same group.
 resource "betterado_variable_group_variable" "secret_example" {
   project_id        = var.project_id
@@ -34,10 +43,10 @@ resource "betterado_variable_group" "example" {
   name         = "my-variable-group"
   allow_access = true
 
-  variable = [{
+  variable {
     name  = "seed"
     value = "seed"
-  }]
+  }
 }
 
 variable "project_id" {
@@ -56,9 +65,19 @@ variable "project_id" {
 
 ### Optional
 
-- `secret_value` (String, Sensitive) The secret value of the variable. Conflicts with `value`.
-- `value` (String) The value of the variable. Conflicts with `secret_value`.
+- `is_read_only` (Boolean) If `true`, the variable cannot be changed at pipeline runtime. Defaults to `false`.
+- `secret_value` (String, Sensitive) The secret value of the variable. Exactly one of `value` and `secret_value` must be set.
+- `value` (String) The value of the variable. Exactly one of `value` and `secret_value` must be set.
 
 ### Read-Only
 
 - `id` (String) The ID of the variable group variable, in the format `project_id/variable_group_id/name`.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import a variable of a variable group, by <project_id>/<variable_group_id>/<variable_name>.
+terraform import betterado_variable_group_variable.example 00000000-0000-0000-0000-000000000000/42/MY_VAR
+```

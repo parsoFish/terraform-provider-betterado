@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -40,8 +42,15 @@ func TestAccDeploymentGroup_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "project_id"),
 					resource.TestCheckResourceAttrSet(tfNode, "pool_id"),
 					resource.TestCheckResourceAttr(tfNode, "description", ""),
+					checkDeploymentGroupComputedAttributes(tfNode),
 					captureDeploymentGroupEvidence(tfNode),
 				),
+				ExpectNonEmptyPlan: false,
+			},
+			// Idempotency: no perpetual diff from the computed attributes.
+			{
+				Config:             hclDeploymentGroupBasicFixture(deploymentGroupName),
+				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
@@ -49,6 +58,27 @@ func TestAccDeploymentGroup_basic(t *testing.T) {
 				ImportStateIdFunc: testutils.ComputeProjectQualifiedResourceImportID(tfNode),
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+// TestAccDeploymentGroup_validation verifies the plan-time validators the SDKv2 resource
+// carried: project_id must be a UUID and name must not be blank. Nothing is created.
+func TestAccDeploymentGroup_validation(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      hclDeploymentGroupLiteral("not-a-uuid", "web"),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`must be a valid UUID`),
+			},
+			{
+				Config:      hclDeploymentGroupLiteral("00000000-0000-0000-0000-000000000000", "   "),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`must not be empty or whitespace`),
 			},
 		},
 	})
@@ -84,7 +114,13 @@ func TestAccDeploymentGroup_update(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "name", deploymentGroupNameSecond),
 					resource.TestCheckResourceAttr(tfNode, "description", "Updated description"),
+					checkDeploymentGroupComputedAttributes(tfNode),
 				),
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config:             hclDeploymentGroupWithDescriptionFixture(deploymentGroupNameSecond, "Updated description"),
+				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
@@ -128,6 +164,8 @@ func TestAccDeploymentGroup_withPoolId(t *testing.T) {
 
 // checkDeploymentGroupDestroyedMux verifies that every deployment group referenced in the
 // state is gone after destroy. Uses GetDirectClient since we're using ProtoV6ProviderFactories.
+// The service can serve a deleted group for a few seconds, so the lookup is retried; only a
+// 404 counts as gone.
 func checkDeploymentGroupDestroyedMux(s *terraform.State) error {
 	clients, err := testutils.GetDirectClient()
 	if err != nil {
@@ -145,12 +183,39 @@ func checkDeploymentGroupDestroyedMux(s *terraform.State) error {
 		}
 		projectID := res.Primary.Attributes["project_id"]
 
-		if _, err := readDeploymentGroup(clients, projectID, deploymentGroupId); err == nil {
-			return fmt.Errorf("Deployment group ID %d should not exist", deploymentGroupId)
+		if err := testutils.EventuallyGone(func() error {
+			_, readErr := readDeploymentGroup(clients, projectID, deploymentGroupId)
+			if readErr == nil {
+				return fmt.Errorf("Deployment group ID %d should not exist", deploymentGroupId)
+			}
+			if !utils.ResponseWasNotFound(readErr) {
+				return fmt.Errorf("looking up deployment group %d: %v", deploymentGroupId, readErr)
+			}
+			return nil
+		}); err != nil {
+			return err
 		}
 	}
 
 	return nil
+}
+
+// checkDeploymentGroupComputedAttributes asserts the read-only attributes the service
+// reports for a fresh group: its project and deployment pool, and no tags (tags belong
+// to the targets, and a new group has none).
+func checkDeploymentGroupComputedAttributes(tfNode string) resource.TestCheckFunc {
+	return resource.ComposeTestCheckFunc(
+		resource.TestCheckResourceAttr(tfNode, "project_name", SharedFixtureProjectName),
+		resource.TestCheckResourceAttrSet(tfNode, "pool_name"),
+		resource.TestCheckResourceAttr(tfNode, "pool_is_hosted", "false"),
+		resource.TestCheckResourceAttr(tfNode, "pool_is_legacy", "false"),
+		resource.TestCheckResourceAttr(tfNode, "pool_type", "deployment"),
+		resource.TestCheckResourceAttrSet(tfNode, "pool_options"),
+		resource.TestCheckResourceAttrSet(tfNode, "pool_scope"),
+		resource.TestCheckResourceAttr(tfNode, "pool_size", "0"),
+		resource.TestCheckResourceAttr(tfNode, "machine_count", "0"),
+		resource.TestCheckResourceAttr(tfNode, "machine_tags.#", "0"),
+	)
 }
 
 // enableClassicPipelinesForFixtureProject enables classic pipeline creation for the
@@ -258,11 +323,18 @@ func enableClassicPipelinesForFixtureProject(t *testing.T) {
 		)
 	}
 
-	// ── 4. Canary check: try creating a minimal deployment group via the ADO SDK.
-	// This is the definitive test — the project-level read-back can show "false"
-	// even when an org-level policy blocks creation. If the canary fails with
-	// "classic pipelines are disabled", the setting is blocked at org level and
-	// we skip rather than fail with a cryptic error.
+	// ── 4. Canary check: see skipUnlessClassicDeploymentGroupsAllowed.
+	skipUnlessClassicDeploymentGroupsAllowed(t, azdoClients)
+}
+
+// skipUnlessClassicDeploymentGroupsAllowed tries to create a minimal deployment group in the
+// fixture project and delete it again. This is the definitive test: the project-level
+// read-back can show "false" even when an org-level policy blocks creation. If the canary
+// fails with "classic pipelines are disabled" the setting is blocked at org level and the
+// test skips rather than failing with a cryptic error.
+func skipUnlessClassicDeploymentGroupsAllowed(t *testing.T, azdoClients *client.AggregatedClient) {
+	t.Helper()
+	ctx := context.Background()
 	canaryName := "canary-dg-" + testutils.GenerateResourceName()
 	canaryDG, canaryErr := azdoClients.TaskAgentClient.AddDeploymentGroup(ctx, taskagent.AddDeploymentGroupArgs{
 		Project: converter.String(SharedFixtureProjectName),
@@ -272,20 +344,20 @@ func enableClassicPipelinesForFixtureProject(t *testing.T) {
 	})
 	if canaryErr != nil {
 		errStr := canaryErr.Error()
-		t.Logf("enableClassicPipelinesForFixtureProject: canary deployment group creation failed: %v", canaryErr)
+		t.Logf("skipUnlessClassicDeploymentGroupsAllowed: canary deployment group creation failed: %v", canaryErr)
 		if strings.Contains(strings.ToLower(errStr), "classic pipelines are disabled") {
-			t.Skip("enableClassicPipelinesForFixtureProject: org-level policy blocks classic deployment pipeline creation; skipping test")
+			t.Skip("skipUnlessClassicDeploymentGroupsAllowed: org-level policy blocks classic deployment pipeline creation; skipping test")
 		}
 		// Other errors: fatal so it's visible
-		t.Fatalf("enableClassicPipelinesForFixtureProject: unexpected canary failure: %v", canaryErr)
+		t.Fatalf("skipUnlessClassicDeploymentGroupsAllowed: unexpected canary failure: %v", canaryErr)
 	}
-	// Canary succeeded — delete it immediately before the test runs.
+	// Canary succeeded: delete it immediately before the test runs.
 	if canaryDG != nil && canaryDG.Id != nil {
 		if delErr := azdoClients.TaskAgentClient.DeleteDeploymentGroup(ctx, taskagent.DeleteDeploymentGroupArgs{
 			Project:           converter.String(SharedFixtureProjectName),
 			DeploymentGroupId: canaryDG.Id,
 		}); delErr != nil {
-			t.Logf("enableClassicPipelinesForFixtureProject: delete canary deployment group: %v (non-fatal)", delErr)
+			t.Logf("skipUnlessClassicDeploymentGroupsAllowed: delete canary deployment group: %v (non-fatal)", delErr)
 		}
 	}
 }
@@ -384,4 +456,15 @@ resource "betterado_deployment_group" "test" {
   pool_id    = betterado_deployment_group.pool_source.pool_id
 }
 `, deploymentGroupName, SharedFixtureProjectName)
+}
+
+// hclDeploymentGroupLiteral declares a deployment group with literal project_id and name,
+// for the plan-time validation test.
+func hclDeploymentGroupLiteral(projectID, name string) string {
+	return fmt.Sprintf(`
+resource "betterado_deployment_group" "test" {
+  project_id = %[1]q
+  name       = %[2]q
+}
+`, projectID, name)
 }

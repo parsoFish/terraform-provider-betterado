@@ -221,20 +221,18 @@ resource "betterado_variable_group" "vg" {
   name         = "%s"
   description  = "A sample variable group."
   allow_access = true
-  variable = [
-    {
-      name         = "key1"
-      secret_value = "value1"
-      is_secret    = true
-    },
-    {
-      name  = "key2"
-      value = "value2"
-    },
-    {
-      name = "key3"
-    },
-  ]
+  variable {
+    name         = "key1"
+    secret_value = "value1"
+    is_secret    = true
+  }
+  variable {
+    name  = "key2"
+    value = "value2"
+  }
+  variable {
+    name = "key3"
+  }
 }
 
 resource "betterado_check_branch_control" "test" {
