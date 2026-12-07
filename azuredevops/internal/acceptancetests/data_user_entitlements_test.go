@@ -66,8 +66,8 @@ func dataUserEntitlementsCheckAgainstAPI(dsNode string, args entitlementreads.Se
 		}
 		first := rows[0]
 		want := map[string]string{
-			"entitlements.0.id":                 converter.ToString(first.Id, ""),
-			"entitlements.0.date_created":       converter.ToString(first.DateCreated, ""),
+			"entitlements.0.id":           converter.ToString(first.Id, ""),
+			"entitlements.0.date_created": converter.ToString(first.DateCreated, ""),
 		}
 		if first.AccessLevel != nil {
 			want["entitlements.0.access_level.license_display_name"] = converter.ToString(first.AccessLevel.LicenseDisplayName, "")
