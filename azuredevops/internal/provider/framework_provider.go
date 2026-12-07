@@ -589,6 +589,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		servicehook.NewServicehookSubscriptionDataSource,
 		servicehook.NewServicehookSubscriptionsDataSource,
 		servicehook.NewServicehookSubscriptionDiagnosticsDataSource,
+		approvalsandchecks.NewExclusiveLockDataSource,
 		wiki.NewWikisDataSource,
 		wiki.NewWikiPagesDataSource,
 		serviceendpoint.NewServiceEndpointArgoCDDataSource,
