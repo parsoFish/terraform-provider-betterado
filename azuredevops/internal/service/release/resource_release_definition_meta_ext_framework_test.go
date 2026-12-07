@@ -641,3 +641,20 @@ func TestReleaseDefinitionCreate_failedFollowUpKeepsTheDefinitionInState(t *test
 	assert.Equal(t, "42", got.ID.ValueString())
 	assert.True(t, resp.State.Raw.IsFullyKnown())
 }
+
+// TestReleaseDefinitionSchema_commentRejectsEmpty: the service reads an empty comment back as none, so an empty
+// configured comment could never match and is rejected.
+func TestReleaseDefinitionSchema_commentRejectsEmpty(t *testing.T) {
+	ctx := context.Background()
+	_, schemaResp := releaseDefinitionMetaSchema(t)
+	comment, ok := schemaResp.Schema.Attributes["comment"].(schema.StringAttribute)
+	require.True(t, ok)
+	require.NotEmpty(t, comment.Validators)
+	for value, wantError := range map[string]bool{"": true, "retired": false} {
+		resp := validator.StringResponse{}
+		for _, v := range comment.Validators {
+			v.ValidateString(ctx, validator.StringRequest{ConfigValue: types.StringValue(value)}, &resp)
+		}
+		assert.Equal(t, wantError, resp.Diagnostics.HasError(), "comment %q", value)
+	}
+}

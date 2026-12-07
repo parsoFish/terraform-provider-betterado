@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -54,7 +55,8 @@ func releaseDefinitionIdentityAttribute(description string, stable bool) schema.
 func releaseDefinitionMetaAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"comment": schema.StringAttribute{
-			Optional: true,
+			Optional:   true,
+			Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
 			MarkdownDescription: "Comment recorded with the revision each save of the definition creates. Unset when the last save carried none. " +
 				"A save that changes something while this is unset records no comment.",
 		},
