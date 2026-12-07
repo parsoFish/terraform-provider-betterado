@@ -398,6 +398,48 @@ FEATURES:
 * **New Data Source:** `betterado_identity_scope_identities` lists every identity inside an identity scope such as a project
 * **New Data Source:** `betterado_identity_users` lists the user identity ids of a Microsoft Entra domain
 * **New Resource:** `betterado_identity_claims` creates or binds an organization identity from a claims source identity (destroy removes it from state only; the API has no delete)
+* **New Resource:** `betterado_advanced_security_organization_enablement`
+* **New Resource:** `betterado_advanced_security_project_enablement`
+* **New Resource:** `betterado_advanced_security_repository_enablement`
+* **New Data Source:** `betterado_advanced_security_organization_enablement`
+* **New Data Source:** `betterado_advanced_security_project_enablement`
+* **New Data Source:** `betterado_advanced_security_repository_enablement`
+* **New Data Source:** `betterado_file_containers`
+* **New Data Source:** `betterado_file_container_items`
+* **New Data Source:** `betterado_token_revocation_rules`
+* **New Resource:** `betterado_location_service_definition` (writing needs the service definitions write permission)
+* **New Data Source:** `betterado_location_service_definitions`
+* **New Resource:** `betterado_reporting_chart_configuration`
+* **New Resource:** `betterado_tfvc_branch`
+* **New Data Source:** `betterado_tfvc_branches`
+* **New Data Source:** `betterado_tfvc_changeset`
+* New resource `betterado_tfvc_file` manages a text file in a Team Foundation Version Control repository as add/edit/delete changesets.
+* New data source `betterado_tfvc_changesets` lists TFVC changesets by author, date, id range, path or explicit ids.
+* New data source `betterado_tfvc_item` reads a TFVC file or folder, its text content and the items below a folder.
+* New data source `betterado_tfvc_labels` lists TFVC labels and, optionally, the items of each.
+* New data source `betterado_tfvc_shelvesets` lists TFVC shelvesets with their changes and work items.
+* **New Data Source:** `betterado_pipeline_approval` reads one pipeline approval by project and ID, with its steps, history, permissions and the pipeline run it belongs to.
+* New data source `betterado_group_entitlement` reads a group entitlement by id (licence rule, rule status, last execution, project entitlements).
+* New data source betterado_service_principal_entitlement reads a service principal entitlement by id.
+* betterado_service_principal_entitlement gains project_entitlements (project_id, group_type, team_ids, with read-only project_name, group_display_name, team_names, assignment_source, project_permission_inherited) and msdn_license_type.
+* New data source `betterado_user_entitlement` reads a user entitlement by id, principal name or descriptor: licence, dates, identity fields, group assignments, project entitlements and the licensing account entitlement.
+* New data source betterado_licensing_account_entitlement reads the licence of one user by user_id, or of the calling identity with me = true.
+* New data source betterado_licensing_account_entitlements lists the licences of the organization, optionally narrowed with a filter.
+* New data source betterado_commerce_package reads the offer meter catalogue, the offer subscriptions and the configuration of the commerce package.
+* New data source betterado_commerce_offer_meters reads the meters route, by resource_names or as a listing.
+* New data source betterado_commerce_offer_subscription reads the offer subscription of one resource.
+* New data source betterado_group_entitlement_members reads the direct members of a group entitlement with their licence data.
+* **New Data Source:** `betterado_group_entitlements`
+* **New Data Source:** `betterado_group_licensing_rule`
+* **New Data Source:** `betterado_group_licensing_rules`
+* **New Data Source:** `betterado_licensing_account_assigned_extensions`
+* **New Data Source:** `betterado_licensing_account_usage`
+* **New Resource:** `betterado_licensing_extension_assignment`
+* **New Data Source:** `betterado_user_entitlements` searches user entitlements by filter, order and select, with licence, member, extension, group and project detail
+* **New Data Source:** `betterado_member_entitlements` searches member (user or service principal) entitlements by filter, order and select
+* **New Data Source:** `betterado_users_summary` reads the organisation-wide licence counts, default access level and group options
+* **New Data Source:** `betterado_licensing_extension_status` reads whether an extension is assigned to each user
+* **New Data Source:** `betterado_licensing_user_extension_entitlements` reads the extensions assigned to one user
 
 ENHANCEMENTS:
 
@@ -631,6 +673,20 @@ ENHANCEMENTS:
 * data source betterado_identity_groups exposes is_active, is_container, custom_display_name, master_id, meta_type_id, properties, resource_version, social_descriptor and unique_user_id on each group.
 * data source betterado_identity_groups gains query_membership (None, Direct, Expanded, ExpandedUp, ExpandedDown) and the computed member_ids, member_of and members per group.
 * data source betterado_identity_groups gains include_deleted, recurse and properties filters; project_id is validated as a UUID.
+* `betterado_pipeline_approval` can now be updated in place (a deferred approval can be approved or rejected; the service resolves an approval once, so a closed decision fails with the service message).
+* `betterado_pipeline_approval` accepts `status = "deferred"` with `deferred_to`, and `status = "pending"` with `reassign_to` to hand an approval to another approver; `assigned_approver` selects the step a decision is for.
+* `betterado_pipeline_approval` exports `created_on`, `last_modified_on`, `execution_order`, `min_required_approvers`, `blocked_approvers`, `instructions`, `permissions`, `pipeline` and `steps` (with per-step approvers, comment, status, history and timestamps).
+* `betterado_pipeline_approval` can be imported using `<project_id>/<approval_id>`; `approval_id`, `reassign_to` and `assigned_approver` are validated as UUIDs at plan time.
+* data.betterado_pipeline_approvals now lists approvals through the Azure DevOps SDK and filters by `approval_ids`, `assigned_to`, `state`, `top` and `expand`; `pipeline_run_id` is now optional and validated as a positive integer.
+* data.betterado_pipeline_approvals exposes `created_on`, `last_modified_on`, `execution_order`, `min_required_approvers`, `blocked_approvers`, `permissions`, `pipeline` and `steps` (actual and assigned approver, comment, deferred_to, initiated_on, last_modified_by/on, order, permissions, status, history) for each approval.
+* `betterado_group_entitlement` gains `description`, `msdn_license_type`, `rule_option`, `remove_group_membership` and `project_entitlements` (project, project group and team placement), and the read-only `subject_kind`, `domain`, `mail_address`, `is_deleted`, `assignment_source`, `license_display_name`, `license_status`, `license_status_message`, `status` and `last_executed`.
+* `betterado_group_entitlement` validates `account_license_type`, `licensing_source`, `msdn_license_type` and `rule_option` at plan time.
+* betterado_service_principal_entitlement exposes date_created, last_accessed_date, group_assignments, assignment_source, license_display_name, license_status, license_status_message, principal_name, subject_kind, domain, mail_address, directory_alias, is_deleted_in_origin, meta_type and application_id and github_license_type.
+* betterado_service_principal_entitlement validates account_license_type and licensing_source at plan time.
+* `betterado_user_entitlement` exposes `date_created`, `last_accessed_date`, `display_name`, `subject_kind`, `domain`, `mail_address`, `directory_alias`, `meta_type`, `is_deleted_in_origin`, `assignment_source`, `license_display_name`, `license_status`, `license_status_message`, `github_license_type` and `group_assignments` as read-only attributes.
+* `betterado_user_entitlement` exposes `account_entitlement` (rights level and reason, licensing origin, assignment, external sync and last update dates) as a read-only attribute.
+* `betterado_user_entitlement` accepts `msdn_license_type` and `project_entitlements` (project, project group and team placement).
+* `betterado_user_entitlement` rejects invalid `account_license_type`, `licensing_source` and `msdn_license_type` values at plan time.
 
 BUG FIXES:
 
@@ -832,6 +888,20 @@ BUG FIXES:
 * data source betterado_identity_group no longer panics when the service returns a group without a display name or without an id.
 * data source betterado_identity_groups id is derived from project_id instead of a new random value on every read.
 * data source betterado_identity_groups reads group identities in chunks of 50 ids and no longer dereferences a group listed without an id.
+* `betterado_pipeline_approval` now reads the approval with its steps expanded, so `comment` is refreshed from the deciding step and drift is detected; the state keeps the recorded decision while other approvers are still to act instead of failing with an inconsistent result.
+* data.betterado_pipeline_approvals `pipeline_run_id` now filters correctly (the service ignored the undocumented runId parameter and returned every approval of the project); `comment` is now read from the approval steps instead of always being empty; `approved_by_id`, `comment` and `instructions` are null rather than an empty string when unset.
+* `betterado_group_entitlement` updates the licence through `/licenseRule` (a group entitlement has no `accessLevel`) and waits for the service to reflect it.
+* `betterado_group_entitlement` no longer fails with an inconsistent result when `account_license_type` or `licensing_source` is configured as an alias or in mixed case (`basic`, `Express`, `Account`).
+* `betterado_group_entitlement` returns an error instead of panicking on an empty add or update result, fails the destroy when the service reports the delete failed, and refuses to import an id that does not exist.
+* The `betterado_group_entitlement` example no longer sets `origin` and `origin_id` together with `display_name`.
+* betterado_service_principal_entitlement no longer fails with 'inconsistent result after apply' for mixed-case or 'basic' license values.
+* importing a non-existent betterado_service_principal_entitlement now fails with 'Cannot import non-existent remote object'.
+* betterado_service_principal_entitlement builds state from the write response or polls until the write is visible instead of trusting an immediate read.
+* `betterado_user_entitlement` no longer fails with an inconsistent result when `account_license_type` is `basic`, and keeps the configured letter case of `principal_name`.
+* Changing `account_license_type` or `licensing_source` of `betterado_user_entitlement` updates the user in place instead of planning a replacement.
+* `betterado_user_entitlement` waits for the service to show a written licence or project placement before saving state, and reports an empty or failed add/update response instead of panicking.
+* Importing a `betterado_user_entitlement` that does not exist now fails with "Cannot import non-existent remote object".
+* `betterado_user_entitlement` accepts `account_license_type` and `licensing_source` in any letter case (for example `Express`, `earlyAdopter`) without a plan error, and keeps the configured spelling.
 
 ## 2.0.1 (2026-07-11)
 
