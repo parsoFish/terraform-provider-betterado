@@ -421,7 +421,7 @@ func TestReleaseDefinitionStage_staleReadAfterWriteKeepsThePlan(t *testing.T) {
 			apiRaw, err := api.ToTerraformValue(ctx)
 			require.NoError(t, err)
 			merged := stripUnknowns(mergePlanComputed(planRaw, apiRaw))
-			value, err := stageObjectType(t).ValueFromTerraform(ctx, merged)
+			value, err := releaseDefinitionStageParityObjectType(t).ValueFromTerraform(ctx, merged)
 			require.NoError(t, err)
 			got := value.(types.Object).Attributes()
 			assert.Equal(t, api.Attributes()["current_release_id"], got["current_release_id"])
@@ -436,7 +436,7 @@ func TestReleaseDefinitionStage_staleReadAfterWriteKeepsThePlan(t *testing.T) {
 	}
 }
 
-func stageObjectType(t *testing.T) attr.Type {
+func releaseDefinitionStageParityObjectType(t *testing.T) attr.Type {
 	t.Helper()
 	return types.ObjectType{AttrTypes: stageAttrTypes}
 }
