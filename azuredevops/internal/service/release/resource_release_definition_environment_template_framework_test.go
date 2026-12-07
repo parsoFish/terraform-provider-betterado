@@ -71,6 +71,7 @@ func releaseEnvTemplateWithAgentPhase(t *testing.T, env types.Object) types.Obje
 		"name":             types.StringValue("Agent job"),
 		"rank":             types.Int64Value(1),
 		"phase_type":       types.StringValue("agentBasedDeployment"),
+		"ref_name":         types.StringUnknown(),
 		"deployment_input": types.ListUnknown(types.ObjectType{AttrTypes: deploymentInputAttrTypes}),
 		"workflow_task":    types.ListValueMust(types.ObjectType{AttrTypes: workflowTaskAttrTypes}, nil),
 	})
