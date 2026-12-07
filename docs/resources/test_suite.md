@@ -3,12 +3,12 @@
 page_title: "betterado_test_suite Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages a test suite inside a test plan. Creating a test suite needs the Basic + Test Plans access level.
 ---
 
 # betterado_test_suite (Resource)
 
-
+Manages a test suite inside a test plan. Creating a test suite needs the Basic + Test Plans access level.
 
 ## Example Usage
 
@@ -18,12 +18,43 @@ resource "betterado_test_plan" "example" {
   name       = "Sprint 1 Test Plan"
 }
 
+resource "betterado_test_configuration" "chrome" {
+  project_id = var.project_id
+  name       = "Chrome"
+  values     = { "Browser" = "Chrome" }
+}
+
+# A static suite with default configurations and testers.
 resource "betterado_test_suite" "example" {
   project_id      = var.project_id
   plan_id         = betterado_test_plan.example.id
   parent_suite_id = betterado_test_plan.example.root_suite_id
   name            = "API Tests"
   suite_type      = "staticTestSuite"
+
+  inherit_default_configurations = false
+  default_configuration_ids      = [betterado_test_configuration.chrome.id]
+  default_testers                = [var.tester_identity_id]
+}
+
+# A dynamic suite is filled by a work item query.
+resource "betterado_test_suite" "dynamic" {
+  project_id      = var.project_id
+  plan_id         = betterado_test_plan.example.id
+  parent_suite_id = betterado_test_plan.example.root_suite_id
+  name            = "Open bugs"
+  suite_type      = "dynamicTestSuite"
+  query_string    = "SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] = 'Bug' AND [System.State] = 'Active'"
+}
+
+# A requirement suite holds the tests of one requirement work item.
+resource "betterado_test_suite" "requirement" {
+  project_id      = var.project_id
+  plan_id         = betterado_test_plan.example.id
+  parent_suite_id = betterado_test_plan.example.root_suite_id
+  name            = "Login requirement"
+  suite_type      = "requirementTestSuite"
+  requirement_id  = var.requirement_work_item_id
 }
 ```
 
@@ -32,16 +63,47 @@ resource "betterado_test_suite" "example" {
 
 ### Required
 
-- `name` (String)
-- `parent_suite_id` (String)
-- `plan_id` (String)
+- `name` (String) The name of the suite, 1 to 255 characters and not blank.
+- `parent_suite_id` (String) The ID of the suite this suite sits under. Changing it moves the suite in place.
+- `plan_id` (String) The ID of the test plan the suite belongs to.
 - `project_id` (String)
 - `suite_type` (String)
 
 ### Optional
 
-- `query_string` (String)
+- `default_configuration_ids` (Set of String) The IDs of the test configurations new test points of the suite use by default.
+- `default_testers` (Set of String) The IDs of the identities assigned as the suite's default testers.
+- `inherit_default_configurations` (Boolean) Whether the suite inherits the default configurations of its parent suite.
+- `query_string` (String) The work item query of a dynamicTestSuite. Required for that type and rejected for the others.
+- `requirement_id` (Number) The ID of the requirement work item a requirementTestSuite is built from. Required for that type and rejected for the others; changing it replaces the suite.
 
 ### Read-Only
 
+- `children` (Attributes List) The child suites of the suite, ordered by ID. (see [below for nested schema](#nestedatt--children))
+- `has_children` (Boolean) Whether the suite has child suites.
 - `id` (String) The ID of this resource.
+- `last_error` (String) The last error the service recorded for the suite, for example from populating a dynamic suite.
+- `last_populated_date` (String) When the suite was last populated, an RFC 3339 timestamp.
+- `last_updated_by` (String) The ID of the identity that last updated the suite.
+- `last_updated_date` (String) When the suite was last updated, an RFC 3339 timestamp.
+- `parent_suite_name` (String) The name of the parent suite.
+- `plan_name` (String) The name of the plan the suite belongs to.
+- `revision` (Number) The revision of the suite.
+
+<a id="nestedatt--children"></a>
+### Nested Schema for `children`
+
+Read-Only:
+
+- `id` (String) The ID of the child suite.
+- `name` (String) The name of the child suite.
+- `suite_type` (String) The type of the child suite.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# A test suite is imported by "<project_id>/<plan_id>/<suite_id>".
+terraform import betterado_test_suite.example 00000000-0000-0000-0000-000000000000/42/43
+```

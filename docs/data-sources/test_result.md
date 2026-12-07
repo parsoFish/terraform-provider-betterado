@@ -31,9 +31,373 @@ data "betterado_test_result" "example" {
 
 ### Read-Only
 
+- `afn_strip_id` (Number) Test attachment id of the action recording.
+- `area` (Attributes) Area path of the test. (see [below for nested schema](#nestedatt--area))
+- `associated_bugs` (Attributes List) Bugs linked to the test result. (see [below for nested schema](#nestedatt--associated_bugs))
+- `automated_test_id` (String) Id representing the test method in a dll.
+- `automated_test_name` (String) Fully qualified name of the executed test.
+- `automated_test_storage` (String) Container to which the test belongs.
+- `automated_test_type` (String) Type of automated test.
+- `automated_test_type_id` (String) Type id of automated test.
+- `build` (Attributes) Build associated with the test result. (see [below for nested schema](#nestedatt--build))
+- `build_reference` (Attributes) Detailed reference to the build associated with the test result. (see [below for nested schema](#nestedatt--build_reference))
+- `comment` (String) Comment on the test result.
+- `completed_date` (String) Time the test execution completed (RFC3339, UTC).
+- `computer_name` (String) Machine on which the test executed.
+- `configuration` (Attributes) Test configuration of the result. (see [below for nested schema](#nestedatt--configuration))
+- `created_date` (String) Time the test result was created (RFC3339, UTC).
+- `custom_fields` (Attributes List) Additional properties of the test result. (see [below for nested schema](#nestedatt--custom_fields))
 - `duration_in_ms` (Number)
 - `error_message` (String)
+- `failing_since` (Attributes) When the test started failing. (see [below for nested schema](#nestedatt--failing_since))
 - `failure_type` (String)
 - `id` (String) The ID of this resource.
+- `iteration_details` (Attributes List) Iteration details of a manual test result. (see [below for nested schema](#nestedatt--iteration_details))
+- `last_updated_by` (Attributes) Identity that last updated the test result. (see [below for nested schema](#nestedatt--last_updated_by))
+- `last_updated_date` (String) Time the test result was last updated (RFC3339, UTC).
 - `outcome` (String)
+- `owner` (Attributes) Owner of the test. (see [below for nested schema](#nestedatt--owner))
+- `priority` (Number) Priority of the test.
+- `project` (Attributes) Project the test result belongs to. (see [below for nested schema](#nestedatt--project))
+- `release` (Attributes) Release associated with the test result. (see [below for nested schema](#nestedatt--release))
+- `release_reference` (Attributes) Detailed reference to the release associated with the test result. (see [below for nested schema](#nestedatt--release_reference))
+- `reset_count` (Number) Number of times the result was reset.
+- `resolution_state` (String) Resolution state of the test result.
+- `resolution_state_id` (Number) Id of the resolution state.
+- `result_group_type` (String) Hierarchy type of the result (none, rerun, dataDriven, orderedTest, generic).
+- `revision` (Number) Revision number of the test result.
+- `run_by` (Attributes) Identity that ran the test. (see [below for nested schema](#nestedatt--run_by))
+- `stack_trace` (String) Stack trace of the failure.
+- `started_date` (String) Time the test execution started (RFC3339, UTC).
+- `state` (String) State of the test result.
+- `sub_results` (Attributes List) Sub results of the test result, the whole tree flattened depth first: a sub result names its parent in parent_id. (see [below for nested schema](#nestedatt--sub_results))
+- `test_case` (Attributes) Test case the result belongs to. (see [below for nested schema](#nestedatt--test_case))
+- `test_case_reference_id` (Number) Reference id of the test case.
+- `test_case_revision` (Number) Revision of the test case.
 - `test_case_title` (String)
+- `test_plan` (Attributes) Test plan the result belongs to. (see [below for nested schema](#nestedatt--test_plan))
+- `test_point` (Attributes) Test point the result belongs to. (see [below for nested schema](#nestedatt--test_point))
+- `test_run` (Attributes) Test run the result belongs to. (see [below for nested schema](#nestedatt--test_run))
+- `test_suite` (Attributes) Test suite the result belongs to. (see [below for nested schema](#nestedatt--test_suite))
+
+<a id="nestedatt--area"></a>
+### Nested Schema for `area`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--associated_bugs"></a>
+### Nested Schema for `associated_bugs`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--build"></a>
+### Nested Schema for `build`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--build_reference"></a>
+### Nested Schema for `build_reference`
+
+Read-Only:
+
+- `branch_name` (String) Branch name.
+- `build_system` (String) Build system.
+- `definition_id` (Number) Build definition id.
+- `id` (Number) Build id.
+- `number` (String) Build number.
+- `repository_id` (String) Repository id.
+- `uri` (String) Build URI.
+
+
+<a id="nestedatt--configuration"></a>
+### Nested Schema for `configuration`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--custom_fields"></a>
+### Nested Schema for `custom_fields`
+
+Read-Only:
+
+- `field_name` (String) Field name.
+- `value` (String) Field value; a non-string value is JSON-encoded.
+
+
+<a id="nestedatt--failing_since"></a>
+### Nested Schema for `failing_since`
+
+Read-Only:
+
+- `build` (Attributes) Build since which the test fails. (see [below for nested schema](#nestedatt--failing_since--build))
+- `date` (String) Time since failing (RFC3339, UTC).
+- `release` (Attributes) Release since which the test fails. (see [below for nested schema](#nestedatt--failing_since--release))
+
+<a id="nestedatt--failing_since--build"></a>
+### Nested Schema for `failing_since.build`
+
+Read-Only:
+
+- `branch_name` (String) Branch name.
+- `build_system` (String) Build system.
+- `definition_id` (Number) Build definition id.
+- `id` (Number) Build id.
+- `number` (String) Build number.
+- `repository_id` (String) Repository id.
+- `uri` (String) Build URI.
+
+
+<a id="nestedatt--failing_since--release"></a>
+### Nested Schema for `failing_since.release`
+
+Read-Only:
+
+- `attempt` (Number) Release attempt number.
+- `creation_date` (String) Release creation date (RFC3339, UTC).
+- `definition_id` (Number) Release definition id.
+- `environment_creation_date` (String) Environment creation date (RFC3339, UTC).
+- `environment_definition_id` (Number) Release environment definition id.
+- `environment_definition_name` (String) Release environment definition name.
+- `environment_id` (Number) Release environment id.
+- `environment_name` (String) Release environment name.
+- `id` (Number) Release id.
+- `name` (String) Release name.
+
+
+
+<a id="nestedatt--iteration_details"></a>
+### Nested Schema for `iteration_details`
+
+Read-Only:
+
+- `action_results` (Attributes List) Step results of the iteration. (see [below for nested schema](#nestedatt--iteration_details--action_results))
+- `attachments` (Attributes List) Attachments of the iteration. (see [below for nested schema](#nestedatt--iteration_details--attachments))
+- `comment` (String) Comment on the iteration result.
+- `completed_date` (String) Iteration completion time (RFC3339, UTC).
+- `duration_in_ms` (Number) Duration of the iteration in milliseconds.
+- `error_message` (String) Error message of the iteration.
+- `id` (Number) Iteration result id.
+- `outcome` (String) Outcome of the iteration.
+- `parameters` (Attributes List) Parameters of the iteration. (see [below for nested schema](#nestedatt--iteration_details--parameters))
+- `started_date` (String) Iteration start time (RFC3339, UTC).
+
+<a id="nestedatt--iteration_details--action_results"></a>
+### Nested Schema for `iteration_details.action_results`
+
+Read-Only:
+
+- `action_path` (String) Path identifier of the test step.
+- `comment` (String) Comment on the step.
+- `completed_date` (String) Step completion time (RFC3339, UTC).
+- `duration_in_ms` (Number) Duration of the step in milliseconds.
+- `error_message` (String) Error message of the step.
+- `iteration_id` (Number) Iteration id of the step result.
+- `outcome` (String) Outcome of the step.
+- `shared_step_id` (Number) Work item id of the shared step, if the step is shared.
+- `shared_step_revision` (Number) Revision of the shared step work item.
+- `started_date` (String) Step start time (RFC3339, UTC).
+- `step_identifier` (String) Step id within the test case.
+
+
+<a id="nestedatt--iteration_details--attachments"></a>
+### Nested Schema for `iteration_details.attachments`
+
+Read-Only:
+
+- `action_path` (String) Path identifier of the test step.
+- `id` (Number) Attachment id.
+- `iteration_id` (Number) Iteration id.
+- `name` (String) Attachment name.
+- `size` (Number) Attachment size in bytes.
+
+
+<a id="nestedatt--iteration_details--parameters"></a>
+### Nested Schema for `iteration_details.parameters`
+
+Read-Only:
+
+- `action_path` (String) Test step path where the parameter is referenced.
+- `iteration_id` (Number) Iteration id.
+- `parameter_name` (String) Parameter name.
+- `step_identifier` (String) Step id within the test case.
+- `value` (String) Parameter value.
+
+
+
+<a id="nestedatt--last_updated_by"></a>
+### Nested Schema for `last_updated_by`
+
+Read-Only:
+
+- `descriptor` (String) Graph descriptor of the identity.
+- `display_name` (String) Display name of the identity.
+- `id` (String) Identity id.
+- `unique_name` (String) Unique name (sign-in name) of the identity.
+
+
+<a id="nestedatt--owner"></a>
+### Nested Schema for `owner`
+
+Read-Only:
+
+- `descriptor` (String) Graph descriptor of the identity.
+- `display_name` (String) Display name of the identity.
+- `id` (String) Identity id.
+- `unique_name` (String) Unique name (sign-in name) of the identity.
+
+
+<a id="nestedatt--project"></a>
+### Nested Schema for `project`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--release"></a>
+### Nested Schema for `release`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--release_reference"></a>
+### Nested Schema for `release_reference`
+
+Read-Only:
+
+- `attempt` (Number) Release attempt number.
+- `creation_date` (String) Release creation date (RFC3339, UTC).
+- `definition_id` (Number) Release definition id.
+- `environment_creation_date` (String) Environment creation date (RFC3339, UTC).
+- `environment_definition_id` (Number) Release environment definition id.
+- `environment_definition_name` (String) Release environment definition name.
+- `environment_id` (Number) Release environment id.
+- `environment_name` (String) Release environment name.
+- `id` (Number) Release id.
+- `name` (String) Release name.
+
+
+<a id="nestedatt--run_by"></a>
+### Nested Schema for `run_by`
+
+Read-Only:
+
+- `descriptor` (String) Graph descriptor of the identity.
+- `display_name` (String) Display name of the identity.
+- `id` (String) Identity id.
+- `unique_name` (String) Unique name (sign-in name) of the identity.
+
+
+<a id="nestedatt--sub_results"></a>
+### Nested Schema for `sub_results`
+
+Read-Only:
+
+- `comment` (String) Comment on the sub result.
+- `completed_date` (String) Sub result completion time (RFC3339, UTC).
+- `computer_name` (String) Machine on which the sub result executed.
+- `configuration` (Attributes) Test configuration of the sub result. (see [below for nested schema](#nestedatt--sub_results--configuration))
+- `custom_fields` (Attributes List) Additional properties of the sub result. (see [below for nested schema](#nestedatt--sub_results--custom_fields))
+- `display_name` (String) Name of the sub result.
+- `duration_in_ms` (Number) Duration of the sub result in milliseconds.
+- `error_message` (String) Error message of the sub result.
+- `id` (Number) Id of the sub result.
+- `last_updated_date` (String) Time the sub result was last updated (RFC3339, UTC).
+- `outcome` (String) Outcome of the sub result.
+- `parent_id` (Number) Id of the immediate parent sub result; null for a sub result directly under the test result.
+- `result_group_type` (String) Hierarchy type of the sub result (none, rerun, dataDriven, orderedTest, generic).
+- `sequence_id` (Number) Index number of the sub result.
+- `stack_trace` (String) Stack trace of the sub result.
+- `started_date` (String) Sub result start time (RFC3339, UTC).
+- `test_result` (Attributes) Reference to the test result the sub result belongs to. (see [below for nested schema](#nestedatt--sub_results--test_result))
+
+<a id="nestedatt--sub_results--configuration"></a>
+### Nested Schema for `sub_results.configuration`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--sub_results--custom_fields"></a>
+### Nested Schema for `sub_results.custom_fields`
+
+Read-Only:
+
+- `field_name` (String) Field name.
+- `value` (String) Field value; a non-string value is JSON-encoded.
+
+
+<a id="nestedatt--sub_results--test_result"></a>
+### Nested Schema for `sub_results.test_result`
+
+Read-Only:
+
+- `result_id` (Number) Test result id.
+- `run_id` (Number) Test run id.
+
+
+
+<a id="nestedatt--test_case"></a>
+### Nested Schema for `test_case`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--test_plan"></a>
+### Nested Schema for `test_plan`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--test_point"></a>
+### Nested Schema for `test_point`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--test_run"></a>
+### Nested Schema for `test_run`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--test_suite"></a>
+### Nested Schema for `test_suite`
+
+Read-Only:
+
+- `id` (String) Identifier of the referenced resource.
+- `name` (String) Name of the referenced resource.
