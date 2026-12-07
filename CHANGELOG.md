@@ -355,6 +355,69 @@ FEATURES:
 * New data source `betterado_pipeline_repository_configurations` reads the candidate YAML pipeline configurations of a repository branch.
 * **New Data Source:** `betterado_pipelines` lists the pipelines of a project (id, name, folder, revision), following the service's continuation token.
 * **New Data Source:** `betterado_pipeline_runs` lists the runs of a pipeline (id, name, state, result, created and finished dates).
+* **New Data Source:** `betterado_build_folder` reads a build folder by project and path, including its created/last-changed audit fields.
+* **New Data Source:** `betterado_build_artifacts` reads the artifacts of a build, or one by name
+* **New Data Source:** `betterado_build_changes` reads the changes of a build, or between two builds
+* **New Resource:** `betterado_build_definition_template` manages a custom build definition template
+* **New Data Source:** `betterado_build_definition_template` reads a built-in or custom build definition template by id or name
+* **New Resource:** `betterado_build_retention_lease` keeps a pipeline run from being deleted by retention
+* **New Data Source:** `betterado_build_retention_lease` finds retention leases by lease, build, owner or user
+* **New Resource:** `betterado_build_retention_settings` manages a project's run, artifact, pull request run and protected-branch retention settings
+* **New Data Source:** `betterado_build_retention_settings` reads a project's retention settings and their bounds
+* New resource `betterado_build_settings` manages the build retention settings of a project: the default and maximum retention policy day counts and minimums, and how long deleted builds are kept. Destroying it restores the previous values.
+* New data source `betterado_build_settings` reads the default and maximum retention policy of builds for a project or the organisation.
+* New data source `betterado_build` reads a run by ID or the latest run of a pipeline definition.
+* New data source `betterado_build_timeline` reads the stages, jobs and tasks of a run, or the records of one stage.
+* New data source `betterado_build_work_items` reads the work items linked to a run or between two runs.
+* New data source `betterado_build_attachments` reads the attachments of a run by type.
+* New data source `betterado_build_definition_revisions` reads the revision history of a build definition.
+* **New Data Source:** `betterado_build_definitions` lists the build definitions of a project, filtered by name, folder, repository, process type, task or YAML file name
+* **New Data Source:** `betterado_build_folders` lists the build folders of a project under a path
+* **New Data Source:** `betterado_build_information_nodes` reads the information nodes of a build
+* **New Data Source:** `betterado_build_logs` lists the logs of a build
+* **New Data Source:** `betterado_build_option_definitions` reads the catalogue of build options and their inputs
+* **New Data Source:** `betterado_build_pipeline_analysis` reads the pipeline failure analysis of a build (needs failure analysis enabled)
+* **New Data Source:** `betterado_build_run_properties` reads the properties of a build run.
+* **New Data Source:** `betterado_build_run_tags` reads the tags of a build run.
+* **New Data Source:** `betterado_build_source_providers` lists a project's source providers with their capabilities and triggers.
+* **New Data Source:** `betterado_build_source_repositories` lists the repositories a source provider exposes to a project.
+* **New Data Source:** `betterado_build_source_branches` lists the branches of a repository through a source provider.
+* **New Data Source:** `betterado_build_source_pull_request` reads a pull request through a source provider.
+* **New Data Source:** `betterado_build_tags` lists the tags in use on a project's builds.
+* **New Data Source:** `betterado_builds` lists a project's builds with filters (definitions, queues, build numbers, times, requester, reason, status, result, tags, branch, repository, top) and returns build number, status, result, source branch and version, queue, start and finish times, definition, requester, repository and tags.
+* **New Data Source:** `betterado_build_source_webhooks` lists the webhooks registered for a source-provider repository.
+* **New Data Source:** `betterado_identity` reads one identity by id, descriptor, subject descriptor or social descriptor, with membership (`query_membership`), a property filter and the full identity record (`custom_display_name`, `is_active`, `is_container`, `member_ids`, `member_of`, `members`, `meta_type_id`, `properties`, `resource_version` and more).
+* **New Resource:** `betterado_identity` manages the custom display name and properties of an existing identity, through the single or the batch (`allow_metadata_update`) identity update; destroying it clears them; import by identity id.
+* **New Resource:** `betterado_identity_scope` manages an identity scope (create, rename in place, import by scope ID, delete)
+* **New Data Source:** `betterado_identity_scope` looks up an identity scope by ID or by name
+* **New Data Source:** `betterado_identities` looks up identities by identity id, descriptor, subject descriptor or social descriptor (Identity batch API), with optional `property_names`, `query_membership` and `include_restricted_visibility`.
+* **New Resource:** `betterado_identity_service` creates a framework identity (service, aggregate or imported identity). The service offers no delete route: destroying the resource removes it from state only and the identity stays in the organization.
+* **New Data Source:** `betterado_identity_snapshot` reads a snapshot of an identity scope (scopes, groups, identity IDs and memberships).
+* **New Data Source:** `betterado_identity_group_members` lists the members of an identity group, or checks one member, through the Identity (IMS) membership routes
+* **New Data Source:** `betterado_identity_member_of` lists the groups an identity belongs to, or checks one group, through the Identity (IMS) membership routes
+* **New Data Source:** `betterado_identity_scope_identities` lists every identity inside an identity scope such as a project
+* **New Data Source:** `betterado_identity_users` lists the user identity ids of a Microsoft Entra domain
+* **New Resource:** `betterado_identity_claims` creates or binds an organization identity from a claims source identity (destroy removes it from state only; the API has no delete)
+* **New Resource:** `betterado_advanced_security_organization_enablement`
+* **New Resource:** `betterado_advanced_security_project_enablement`
+* **New Resource:** `betterado_advanced_security_repository_enablement`
+* **New Data Source:** `betterado_advanced_security_organization_enablement`
+* **New Data Source:** `betterado_advanced_security_project_enablement`
+* **New Data Source:** `betterado_advanced_security_repository_enablement`
+* **New Data Source:** `betterado_file_containers`
+* **New Data Source:** `betterado_file_container_items`
+* **New Data Source:** `betterado_token_revocation_rules`
+* **New Resource:** `betterado_location_service_definition` (writing needs the service definitions write permission)
+* **New Data Source:** `betterado_location_service_definitions`
+* **New Resource:** `betterado_reporting_chart_configuration`
+* **New Resource:** `betterado_tfvc_branch`
+* **New Data Source:** `betterado_tfvc_branches`
+* **New Data Source:** `betterado_tfvc_changeset`
+* New resource `betterado_tfvc_file` manages a text file in a Team Foundation Version Control repository as add/edit/delete changesets.
+* New data source `betterado_tfvc_changesets` lists TFVC changesets by author, date, id range, path or explicit ids.
+* New data source `betterado_tfvc_item` reads a TFVC file or folder, its text content and the items below a folder.
+* New data source `betterado_tfvc_labels` lists TFVC labels and, optionally, the items of each.
+* New data source `betterado_tfvc_shelvesets` lists TFVC shelvesets with their changes and work items.
 
 ENHANCEMENTS:
 
@@ -578,6 +641,16 @@ ENHANCEMENTS:
 * `betterado_check_exclusive_lock` validates `project_id` (UUID), `target_resource_id` (not blank), `target_resource_type` (one of the six resource types) and `timeout` (1 to 43200) at plan time.
 * `betterado_pipeline`: `yaml_path` can be changed without replacing the pipeline; `configuration_type` accepts every service value; a yaml pipeline without `yaml_path` or a repository is rejected at plan time.
 * data source betterado_pipeline_run now exposes pipeline_name, pipeline_folder, pipeline_revision, pipeline_web_url, web_url, final_yaml, tags, template_parameters, variables, resources_repositories, resources_pipelines, resources_containers, resources_builds and yaml_details.
+* `betterado_build_folder` exports the computed `created_by`, `created_on`, `last_changed_by` and `last_changed_date` attributes (the last-changed pair is null until the service reports it).
+* `betterado_identity_user` data source now exposes provider_display_name, custom_display_name, is_active, is_container, master_id, member_ids, member_of, members, meta_type_id, properties, resource_version, social_descriptor and unique_user_id.
+* `betterado_identity_user` data source accepts query_membership, properties_filter, include_restricted_visibility and options, and search_filter LocalGroupName (search Azure DevOps groups only).
+* `betterado_identity_user` validates search_filter (General, AccountName, DisplayName, MailAddress, LocalGroupName) and rejects a blank name at plan time.
+* data source betterado_identity_group exposes provider_display_name, custom_display_name, is_active, is_container, master_id, meta_type_id, resource_version, social_descriptor, unique_user_id, member_ids, member_of, members and the properties bag.
+* data source betterado_identity_group accepts query_membership, include_deleted, recurse and property_names.
+* data source betterado_identity_group validates name (not blank) and project_id (UUID) at plan time.
+* data source betterado_identity_groups exposes is_active, is_container, custom_display_name, master_id, meta_type_id, properties, resource_version, social_descriptor and unique_user_id on each group.
+* data source betterado_identity_groups gains query_membership (None, Direct, Expanded, ExpandedUp, ExpandedDown) and the computed member_ids, member_of and members per group.
+* data source betterado_identity_groups gains include_deleted, recurse and properties filters; project_id is validated as a UUID.
 
 BUG FIXES:
 
@@ -772,6 +845,13 @@ BUG FIXES:
 * `betterado_pipeline`: updating the name or folder in place no longer fails with "The requested resource does not support http method 'PATCH'"; the update now goes through the pipeline's build definition and retries only on a revision conflict.
 * `betterado_pipeline`: `yaml_path` and `repo_id` are read back from the service, so out-of-band changes are detected and imported pipelines no longer force replacement.
 * `betterado_pipeline` data source: a pipeline that does not exist is now an error instead of an empty result.
+* `betterado_build_folder` `id` is now `<project_id>/<path>` instead of the project ID shared by every folder of a project; Read picks the folder named by `path` rather than the first folder returned for the subtree; Create and Update no longer trust a read issued straight after the write.
+* the vendored build SDK's `GetBuildProperties` returned nothing for every call; it now returns the properties collection.
+* `betterado_identity_user` no longer panics on an identity with missing or non-map properties or with no id.
+* `betterado_identity_user` selects the identity whose name equals the given name (case-insensitive) under every search_filter, including General, instead of the first partial or unrelated hit, and reports several matches as an error.
+* data source betterado_identity_group no longer panics when the service returns a group without a display name or without an id.
+* data source betterado_identity_groups id is derived from project_id instead of a new random value on every read.
+* data source betterado_identity_groups reads group identities in chunks of 50 ids and no longer dereferences a group listed without an id.
 
 ## 2.0.1 (2026-07-11)
 
