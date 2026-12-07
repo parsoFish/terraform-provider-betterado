@@ -845,6 +845,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		identity.NewIdentityScopeIdentitiesDataSource,
 		dashboard.NewDashboardGroupDataSource,
 		workitemtracking.NewAreaDataSource,
+		permissions.NewAreaPermissionsDataSource,
 		workitemtracking.NewWorkItemDataSource,
 		workitemtracking.NewIterationDataSource,
 		workitemtracking.NewWorkItemQueryDataSource,

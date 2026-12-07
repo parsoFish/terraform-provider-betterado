@@ -2,6 +2,7 @@ package utils
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -10,6 +11,10 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
+
+// ErrClassificationNodeNotFound is wrapped by the errors that say the node a token
+// is derived from does not exist (callers test it with errors.Is).
+var ErrClassificationNodeNotFound = errors.New("classification node not found")
 
 const aclClassificationNodeTokenPrefix = "vstfs:///Classification/Node/"
 
@@ -38,7 +43,7 @@ func CreateClassificationNodeSecurityToken(context context.Context, workItemTrac
 	if path != "" {
 		path = strings.TrimLeft(strings.TrimSpace(path), "/")
 		if path != "" && (rootClassificationNode.HasChildren == nil || !*rootClassificationNode.HasChildren) {
-			return "", fmt.Errorf("A path was specified but the root classification node has no children")
+			return "", fmt.Errorf("A path was specified but the root classification node has no children: %w", ErrClassificationNodeNotFound)
 		} else if path != "" {
 			// get the id for each classification in the provided path
 			// we do this by querying each path element
