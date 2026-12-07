@@ -63,6 +63,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmaintenance"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
@@ -146,6 +147,7 @@ type AggregatedClient struct {
 	UniversalPackagesClient       universalpackages.Client
 	GitExtrasClient               gitextras.Client
 	GitTemplatesClient            gittemplates.Client
+	PoolMaintenanceClient         poolmaintenance.Client
 	PoolMetadataClient            poolmetadata.Client
 	AgentCapabilitiesClient       agentcapabilities.Client
 	ProjectHistoryClient          projecthistory.Client
@@ -413,6 +415,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	gitExtrasClient := gitextras.NewClient(ctx, connection)
 
 	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
+	poolMaintenanceClient := poolmaintenance.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
 	agentCapabilitiesClient := agentcapabilities.NewClient(ctx, connection)
@@ -489,6 +492,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		UniversalPackagesClient:       universalPackagesClient,
 		GitExtrasClient:               gitExtrasClient,
 		GitTemplatesClient:            gitTemplatesClient,
+		PoolMaintenanceClient:         poolMaintenanceClient,
 		PoolMetadataClient:            poolMetadataClient,
 		OAuthConfigurationClient:      oauthConfigurationClient,
 		AgentCapabilitiesClient:       agentCapabilitiesClient,
