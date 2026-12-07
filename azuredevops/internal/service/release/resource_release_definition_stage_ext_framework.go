@@ -114,6 +114,43 @@ func releaseDefinitionApproverNameAttribute(description string) schema.Attribute
 	}
 }
 
+// releaseDefinitionApproverNotificationAttribute is the is_notification_on flag of an approval step.
+func releaseDefinitionApproverNotificationAttribute() schema.Attribute {
+	return schema.BoolAttribute{
+		Optional:            true,
+		Computed:            true,
+		Default:             staticBool(false),
+		MarkdownDescription: "Whether the approval notification is set for this approver (the service's isNotificationOn flag).",
+	}
+}
+
+// releaseDefinitionApprovalStepIDAttribute is the step_id of an approval step: the id the service gives the step.
+func releaseDefinitionApprovalStepIDAttribute() schema.Attribute {
+	return schema.Int64Attribute{
+		Computed: true,
+		MarkdownDescription: "Id the service assigns to the approval step. Read-only: the service may assign a new one whenever the " +
+			"definition is saved, so a plan shows it as known after apply whenever the stage changes.",
+	}
+}
+
+// releaseDefinitionGatesStepIDAttribute is the id of a pre or post deployment gates step.
+func releaseDefinitionGatesStepIDAttribute() schema.Attribute {
+	return schema.Int64Attribute{
+		Computed: true,
+		MarkdownDescription: "Id the service assigns to the gates step. Read-only: the service may assign a new one whenever the " +
+			"definition is saved, so a plan shows it as known after apply whenever the stage changes.",
+	}
+}
+
+// releaseDefinitionGateGeneratedAttribute is the is_generated flag of a gate.
+func releaseDefinitionGateGeneratedAttribute() schema.Attribute {
+	return schema.BoolAttribute{
+		Computed: true,
+		MarkdownDescription: "Whether the service generated the gate (an injected check) rather than the definition authoring it. " +
+			"Read-only; false for a gate written through Terraform.",
+	}
+}
+
 // releaseDefinitionConditionResultAttribute is stages[].condition[].result.
 func releaseDefinitionConditionResultAttribute() schema.Attribute {
 	return schema.BoolAttribute{

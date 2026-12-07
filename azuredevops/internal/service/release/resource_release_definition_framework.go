@@ -319,11 +319,13 @@ type approvalModel struct {
 
 // approverModel maps to releaseapi.ReleaseDefinitionApprovalStep.
 type approverModel struct {
-	ID          types.String `tfsdk:"id"`
-	IsAutomated types.Bool   `tfsdk:"is_automated"`
-	Rank        types.Int64  `tfsdk:"rank"`
-	DisplayName types.String `tfsdk:"display_name"`
-	UniqueName  types.String `tfsdk:"unique_name"`
+	ID               types.String `tfsdk:"id"`
+	IsAutomated      types.Bool   `tfsdk:"is_automated"`
+	IsNotificationOn types.Bool   `tfsdk:"is_notification_on"`
+	Rank             types.Int64  `tfsdk:"rank"`
+	DisplayName      types.String `tfsdk:"display_name"`
+	UniqueName       types.String `tfsdk:"unique_name"`
+	StepID           types.Int64  `tfsdk:"step_id"`
 }
 
 // approvalOptionsModel maps to releaseapi.ApprovalOptions.
@@ -338,8 +340,9 @@ type approvalOptionsModel struct {
 
 // deploymentGatesModel maps to releaseapi.ReleaseDefinitionGatesStep.
 type deploymentGatesModel struct {
-	GatesOptions types.List `tfsdk:"gates_options"`
-	Gate         types.List `tfsdk:"gate"`
+	ID           types.Int64 `tfsdk:"id"`
+	GatesOptions types.List  `tfsdk:"gates_options"`
+	Gate         types.List  `tfsdk:"gate"`
 }
 
 // gatesOptionsModel maps to releaseapi.ReleaseDefinitionGatesOptions.
@@ -374,7 +377,8 @@ type gateTaskModel struct {
 
 // gateModel maps to releaseapi.ReleaseDefinitionGate.
 type gateModel struct {
-	Task types.List `tfsdk:"task"`
+	Task        types.List `tfsdk:"task"`
+	IsGenerated types.Bool `tfsdk:"is_generated"`
 }
 
 // -------------------------------------------------------------------------
@@ -408,11 +412,13 @@ var retentionPolicyAttrTypes = map[string]attr.Type{
 }
 
 var approverAttrTypes = map[string]attr.Type{
-	"id":           types.StringType,
-	"is_automated": types.BoolType,
-	"rank":         types.Int64Type,
-	"display_name": types.StringType,
-	"unique_name":  types.StringType,
+	"id":                 types.StringType,
+	"is_automated":       types.BoolType,
+	"is_notification_on": types.BoolType,
+	"rank":               types.Int64Type,
+	"display_name":       types.StringType,
+	"unique_name":        types.StringType,
+	"step_id":            types.Int64Type,
 }
 
 var approvalOptionsAttrTypes = map[string]attr.Type{
@@ -501,10 +507,12 @@ var gateTaskAttrTypes = map[string]attr.Type{
 }
 
 var gateAttrTypes = map[string]attr.Type{
-	"task": types.ListType{ElemType: types.ObjectType{AttrTypes: gateTaskAttrTypes}},
+	"task":         types.ListType{ElemType: types.ObjectType{AttrTypes: gateTaskAttrTypes}},
+	"is_generated": types.BoolType,
 }
 
 var deploymentGatesAttrTypes = map[string]attr.Type{
+	"id":            types.Int64Type,
 	"gates_options": types.ListType{ElemType: types.ObjectType{AttrTypes: gatesOptionsAttrTypes}},
 	"gate":          types.ListType{ElemType: types.ObjectType{AttrTypes: gateAttrTypes}},
 }
@@ -1628,12 +1636,14 @@ func approvalNestedAttributes() map[string]schema.Attribute {
 						Default:             staticBool(false),
 						MarkdownDescription: "Whether this approval step is automated.",
 					},
+					"is_notification_on": releaseDefinitionApproverNotificationAttribute(),
 					"rank": schema.Int64Attribute{
 						Optional:            true,
 						Computed:            true,
 						Default:             staticInt64(1),
 						MarkdownDescription: "Execution order of this approver.",
 					},
+					"step_id":      releaseDefinitionApprovalStepIDAttribute(),
 					"display_name": releaseDefinitionApproverNameAttribute("Display name of the approver identity, as the service reports it."),
 					"unique_name":  releaseDefinitionApproverNameAttribute("Unique name of the approver identity (a sign-in name or a descriptor), as the service reports it."),
 				},
@@ -1693,6 +1703,7 @@ func approvalNestedAttributes() map[string]schema.Attribute {
 // deploymentGatesNestedAttributes returns the schema attributes for pre/post deployment gates.
 func deploymentGatesNestedAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
+		"id": releaseDefinitionGatesStepIDAttribute(),
 		"gates_options": schema.ListNestedAttribute{
 			Optional:            true,
 			Computed:            true,
@@ -1740,6 +1751,7 @@ func deploymentGatesNestedAttributes() map[string]schema.Attribute {
 			MarkdownDescription: "Individual gate definitions.",
 			NestedObject: schema.NestedAttributeObject{
 				Attributes: map[string]schema.Attribute{
+					"is_generated": releaseDefinitionGateGeneratedAttribute(),
 					"task": schema.ListNestedAttribute{
 						Optional:            true,
 						Computed:            true,
@@ -3002,8 +3014,9 @@ func expandApprovalsFramework(ctx context.Context, list types.List) (*releaseapi
 		for _, a := range approverModels {
 			rank := int(a.Rank.ValueInt64())
 			step := releaseapi.ReleaseDefinitionApprovalStep{
-				IsAutomated: converter.Bool(a.IsAutomated.ValueBool()),
-				Rank:        &rank,
+				IsAutomated:      converter.Bool(a.IsAutomated.ValueBool()),
+				IsNotificationOn: converter.Bool(a.IsNotificationOn.ValueBool()),
+				Rank:             &rank,
 			}
 			if !a.ID.IsNull() && !a.ID.IsUnknown() && a.ID.ValueString() != "" {
 				id := a.ID.ValueString()
@@ -3540,12 +3553,18 @@ func flattenApprovalsFramework(approvals *releaseapi.ReleaseDefinitionApprovals)
 				displayName = releaseDefinitionBindingStringValue(step.Approver.DisplayName)
 				uniqueName = releaseDefinitionBindingStringValue(step.Approver.UniqueName)
 			}
+			stepID := types.Int64Null()
+			if step.Id != nil {
+				stepID = types.Int64Value(int64(*step.Id))
+			}
 			obj, d := types.ObjectValue(approverAttrTypes, map[string]attr.Value{
-				"id":           types.StringValue(approverID),
-				"is_automated": types.BoolValue(converter.ToBool(step.IsAutomated, false)),
-				"rank":         types.Int64Value(rank),
-				"display_name": displayName,
-				"unique_name":  uniqueName,
+				"id":                 types.StringValue(approverID),
+				"is_automated":       types.BoolValue(converter.ToBool(step.IsAutomated, false)),
+				"is_notification_on": types.BoolValue(converter.ToBool(step.IsNotificationOn, false)),
+				"rank":               types.Int64Value(rank),
+				"display_name":       displayName,
+				"unique_name":        uniqueName,
+				"step_id":            stepID,
 			})
 			diags.Append(d...)
 			approverObjs = append(approverObjs, obj)
@@ -3645,7 +3664,8 @@ func flattenDeploymentGatesFramework(step *releaseapi.ReleaseDefinitionGatesStep
 			gateTaskList, d := flattenGateTasksFramework(g.Tasks)
 			diags.Append(d...)
 			gateObj, d := types.ObjectValue(gateAttrTypes, map[string]attr.Value{
-				"task": gateTaskList,
+				"task":         gateTaskList,
+				"is_generated": types.BoolValue(converter.ToBool(g.IsGenerated, false)),
 			})
 			diags.Append(d...)
 			gateObjs = append(gateObjs, gateObj)
@@ -3654,7 +3674,12 @@ func flattenDeploymentGatesFramework(step *releaseapi.ReleaseDefinitionGatesStep
 	gateList, d := types.ListValue(gateElemType, gateObjs)
 	diags.Append(d...)
 
+	gatesStepID := types.Int64Null()
+	if step.Id != nil {
+		gatesStepID = types.Int64Value(int64(*step.Id))
+	}
 	obj, d := types.ObjectValue(deploymentGatesAttrTypes, map[string]attr.Value{
+		"id":            gatesStepID,
 		"gates_options": optList,
 		"gate":          gateList,
 	})
