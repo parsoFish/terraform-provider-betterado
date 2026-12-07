@@ -3,12 +3,12 @@
 page_title: "betterado_collection Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the collection record of the Azure DevOps organization the provider's credentials belong to. Only that collection is addressable with a token, and an organization cannot be created or deleted with one: creating the resource adopts the organization (renaming it when name differs) and destroying it only removes it from state, never the organization. Renaming an organization changes its URL: update the provider's org_service_url before the next run.
+  Manages the collection record of the Azure DevOps organization the provider's credentials belong to. Only that collection is addressable with a token, and an organization cannot be created or deleted with one: creating the resource adopts the organization (renaming it when name differs, transferring its ownership when owner_id is set and differs) and destroying it only removes it from state, never the organization. Renaming an organization changes its URL: update the provider's org_service_url before the next run. Transferring ownership hands the organization to another identity: the credentials the provider runs with can lose their access.
 ---
 
 # betterado_collection (Resource)
 
-Manages the collection record of the Azure DevOps organization the provider's credentials belong to. Only that collection is addressable with a token, and an organization cannot be created or deleted with one: creating the resource adopts the organization (renaming it when `name` differs) and destroying it only removes it from state, never the organization. Renaming an organization changes its URL: update the provider's `org_service_url` before the next run.
+Manages the collection record of the Azure DevOps organization the provider's credentials belong to. Only that collection is addressable with a token, and an organization cannot be created or deleted with one: creating the resource adopts the organization (renaming it when `name` differs, transferring its ownership when `owner_id` is set and differs) and destroying it only removes it from state, never the organization. Renaming an organization changes its URL: update the provider's `org_service_url` before the next run. Transferring ownership hands the organization to another identity: the credentials the provider runs with can lose their access.
 
 ## Example Usage
 
@@ -19,6 +19,10 @@ data "betterado_client_config" "org" {}
 
 resource "betterado_collection" "example" {
   name = data.betterado_client_config.org.name
+
+  # Optional: set owner_id to another identity's id to transfer ownership of the
+  # organization to it. Left out, the current owner is kept.
+  # owner_id = "00000000-0000-0000-0000-000000000000"
 }
 ```
 
@@ -29,12 +33,15 @@ resource "betterado_collection" "example" {
 
 - `name` (String) The organization (collection) name. A different value renames the organization.
 
+### Optional
+
+- `owner_id` (String) The id (a UUID) of the collection owner. Left out, the current owner is kept and read back; a different value transfers ownership of the organization to that identity.
+
 ### Read-Only
 
 - `date_created` (String) When the collection was created.
 - `id` (String) The collection id.
 - `last_updated` (String) When the collection was last updated.
-- `owner_id` (String) The id of the collection owner.
 - `preferred_geography` (String) The preferred geography of the collection.
 - `preferred_region` (String) The preferred region of the collection.
 - `status` (String) The collection status, for example `enabled`.

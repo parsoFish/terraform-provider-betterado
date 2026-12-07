@@ -15,11 +15,13 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/accounts"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/approvalsandchecks"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/audit"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/collection"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/commerce"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/dashboard"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/delegatedauthorization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/extension"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/extensionmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/featuremanagement"
@@ -33,8 +35,12 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/locationlookup"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/oauthwhitelist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationaccount"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationpolicy"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/orgsettingsreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/personalaccesstokens"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelines"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelinesapproval"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/branch"
@@ -49,7 +55,9 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicedefinition"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicehook"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/settings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tenantpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tfvc"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tokenrevocation"
@@ -340,6 +348,10 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		dashboard.NewDashboardResource,
 		profile.NewProfileResource,
 		work.NewBoardCardSettingsResource,
+		organizationpolicy.NewOrganizationPolicyResource,
+		delegatedauthorization.NewOAuthHostAuthorizationResource,
+		settings.NewSettingsEntryResource,
+		tenantpolicy.NewTenantPolicyResource,
 		identity.NewIdentityScopeResource,
 		identity.NewIdentityClaimsResource,
 		dashboard.NewDashboardWidgetResource,
@@ -467,6 +479,8 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		serviceendpoint.NewServiceEndpointNpmResource,
 		serviceendpoint.NewServiceEndpointOctopusDeployResource,
 		serviceendpoint.NewServiceEndpointOAuthConfigurationResource,
+		delegatedauthorization.NewOAuthAppRegistrationResource,
+		audit.NewAuditStreamResource,
 		serviceendpoint.NewServiceEndpointOpenshiftResource,
 		serviceendpoint.NewServiceEndpointOCITerraformResource,
 		serviceendpoint.NewServiceEndpointPythonDownloadResource,
@@ -553,12 +567,16 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		permissions.NewServiceHookPermissionsResource,
 		permissions.NewTaggingPermissionsResource,
 		permissions.NewTaskGroupPermissionsResource,
+		permissions.NewTfvcPermissionsResource,
 		permissions.NewVariableGroupPermissionsResource,
 		permissions.NewSecureFilePermissionsResource,
 		permissions.NewWorkItemQueryPermissionsResource,
 		permissions.NewWorkItemTrackingProcessPermissionsResource,
 		permissions.NewProjectPermissionsResource,
 		security.NewSecurityPermissionsResource,
+		security.NewSecurityACLResource,
+		permissions.NewEnvironmentPermissionsResource,
+		permissions.NewAgentPoolPermissionsResource,
 		securityroles.NewSecurityRoleAssignmentResource,
 		testplan.NewTestPlanResource,
 		testplan.NewTestSuiteResource,
@@ -631,6 +649,8 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		collection.NewCollectionPropertiesResource,
 		work.NewTaskboardCardSettingsResource,
 		work.NewTaskboardCardRulesResource,
+		tokenrevocation.NewTokenRevocationRuleResource,
+		oauthwhitelist.NewOAuthWhitelistEntryResource,
 	}
 }
 
@@ -651,6 +671,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		memberentitlementmanagement.NewServicePrincipalEntitlementDataSource,
 		location.NewConnectionDataDataSource,
 		repository.NewFilePathPatternsDataSource,
+		permissions.NewProjectPermissionsDataSource,
 		policytype.NewPolicyConfigurationsDataSource,
 		policytype.NewPolicyTypeDataSource,
 		policytype.NewPolicyTypesDataSource,
@@ -704,6 +725,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		servicehook.NewServicehookNotificationsSummaryDataSource,
 		servicehook.NewServicehookPublisherDataSource,
 		servicehook.NewServicehookPublishersDataSource,
+		permissions.NewServiceHookPermissionsDataSource,
 		branch.NewStatusCheckDataSource,
 		featuremanagement.NewFeatureDataSource,
 		featuremanagement.NewFeatureAvailabilityFlagDataSource,
@@ -771,6 +793,8 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		serviceendpoint.NewServiceEndpointDockerhostDataSource,
 		serviceendpoint.NewServiceEndpointGitHubEnterpriseCloudDataSource,
 		serviceendpoint.NewServiceEndpointOAuthConfigurationDataSource,
+		delegatedauthorization.NewOAuthAppRegistrationDataSource,
+		audit.NewAuditStreamDataSource,
 		serviceendpoint.NewServiceEndpointOCITerraformDataSource,
 		serviceendpoint.NewServiceEndpointOAuthConfigurationsDataSource,
 		serviceendpoint.NewServiceEndpointPythonDownloadDataSource,
@@ -790,6 +814,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		feed.NewFeedViewDataSource,
 		feed.NewDeletedFeedsDataSource,
 		feed.NewFeedGlobalPermissionsDataSource,
+		permissions.NewTaggingPermissionsDataSource,
 		git.NewGitPullRequestDataSource,
 		git.NewGitRepositoryBranchDataSource,
 		git.NewGitRepositoryTagDataSource,
@@ -865,10 +890,13 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		identity.NewIdentityScopeIdentitiesDataSource,
 		dashboard.NewDashboardGroupDataSource,
 		workitemtracking.NewAreaDataSource,
+		permissions.NewAreaPermissionsDataSource,
 		workitemtracking.NewWorkItemDataSource,
 		workitemtracking.NewIterationDataSource,
+		permissions.NewIterationPermissionsDataSource,
 		workitemtracking.NewWorkItemQueryDataSource,
 		workitemtracking.NewWorkItemQueryFolderDataSource,
+		permissions.NewWorkItemQueryPermissionsDataSource,
 		workitemtracking.NewFieldDataSource,
 		workitemtracking.NewBoardsGithubConnectionReposDataSource,
 		workitemtracking.NewBoardsGithubConnectionsDataSource,
@@ -911,9 +939,17 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		pipelines.NewPipelineRepositoryConfigurationsDataSource,
 		pipelines.NewPipelineRunsDataSource,
 		pipelines.NewPipelinesDataSource,
+		permissions.NewServiceEndpointPermissionsDataSource,
+		permissions.NewBuildDefinitionPermissionsDataSource,
 		security.NewSecurityNamespaceDataSource,
 		security.NewSecurityNamespaceTokenDataSource,
 		security.NewSecurityNamespacesDataSource,
+		permissions.NewReleaseDefinitionPermissionsDataSource,
+		security.NewSecurityAccessControlListsDataSource,
+		permissions.NewLibraryPermissionsDataSource,
+		permissions.NewVariableGroupPermissionsDataSource,
+		security.NewSecurityPermissionDataSource,
+		security.NewPermissionsReportsDataSource,
 		securityroles.NewSecurityRoleDefinitionsDataSource,
 		securityroles.NewSecurityRoleAssignmentsDataSource,
 		accounts.NewAccountsDataSource,
@@ -1023,6 +1059,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		workitemtrackingprocess.NewSystemControlsDataSource,
 		workitemtrackingprocess.NewWorkItemTypeBehaviorsDataSource,
 		approvalsandchecks.NewBranchControlDataSource,
+		permissions.NewWorkItemTrackingProcessPermissionsDataSource,
 		taskagent.NewTaskGroupDataSource,
 		taskagent.NewAgentPoolDataSource,
 		taskagent.NewElasticPoolDataSource,
@@ -1099,6 +1136,20 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		filecontainer.NewFileContainersDataSource,
 		filecontainer.NewFileContainerItemsDataSource,
 		tokenrevocation.NewTokenRevocationRulesDataSource,
+		personalaccesstokens.NewPersonalAccessTokensDataSource,
+		delegatedauthorization.NewOAuthAuthorizationsDataSource,
+		organizationpolicy.NewOrganizationPolicyDataSource,
+		delegatedauthorization.NewOAuthHostAuthorizationDataSource,
+		audit.NewAuditActionsDataSource,
+		tenantpolicy.NewTenantPolicyDataSource,
+		orgsettingsreads.NewAuditStreamsDataSource,
+		orgsettingsreads.NewOAuthAppRegistrationsDataSource,
+		orgsettingsreads.NewEntraAppInfoDataSource,
+		orgsettingsreads.NewOrganizationPolicyInformationDataSource,
+		orgsettingsreads.NewTenantPolicyInformationDataSource,
+		oauthwhitelist.NewOAuthWhitelistEntriesDataSource,
+		organizationpolicy.NewOrganizationPoliciesDataSource,
+		settings.NewSettingsEntriesDataSource,
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,
@@ -1110,5 +1161,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		work.NewIterationCapacitiesDataSource,
 		work.NewDeliveryPlansDataSource,
 		work.NewTeamBacklogsDataSource,
+		permissions.NewGitPermissionsDataSource,
+		permissions.NewBuildFolderPermissionsDataSource,
 	}
 }

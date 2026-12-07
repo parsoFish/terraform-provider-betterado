@@ -46,14 +46,37 @@ resource "betterado_project_permissions" "example" {
 
 ### Required
 
-- `permissions` (Map of String) Map of permission bit names to `allow`, `deny`, or `notset` (lowercase). Values are stored and compared lowercase.
+- `permissions` (Map of String) Map of permission bit names to `allow`, `deny` or `notset`. The values are matched ignoring case and keep the spelling of the configuration.
 - `principal` (String) The group or user descriptor to assign permissions to.
 - `project_id` (String) The ID of the Azure DevOps project.
 
 ### Optional
 
-- `replace` (Boolean) If true (default), replaces existing ACEs for this principal. If false, merges.
+- `replace` (Boolean) If true (default), the entry of the principal on the project ends up holding exactly the permissions in `permissions`: every permission bit not named there is cleared. If false, only the named permissions change and the others are left as they are.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
+- `effective_permissions` (Map of String) For each permission named in `permissions`, the inheritance-resolved result (`allow`, `deny` or `notset`) the principal holds on the project.
 - `id` (String) The resource ID, formed as `<token>/<principal>`.
+- `inherit_permissions` (Boolean) Whether the project token inherits permissions from its parent. A property of the token, shared by every principal; it is changed with `betterado_security_acl`, not here.
+- `inherited_permissions` (Map of String) For each permission named in `permissions`, what the principal inherits from parent tokens (`allow`, `deny` or `notset`).
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# The id is "<project token>/<principal>": the project's ACL token followed by the
+# subject descriptor of the group or user. The token holds slashes; the principal is
+# what follows the last one. Every permission the entry sets is imported.
+terraform import betterado_project_permissions.example '$PROJECT:vstfs:///Classification/TeamProject/00000000-0000-0000-0000-000000000000/vssgp.Uy0xLTktMTIzNDU2'
+```

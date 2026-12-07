@@ -50,8 +50,8 @@ func TestAccReleaseDefinitionPermissionsFramework(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
-		CheckDestroy:             checkReleaseDefinitionFrameworkPermissionsDestroyed,
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkReleaseDefinitionPermissionsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -60,6 +60,9 @@ func TestAccReleaseDefinitionPermissionsFramework(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "principal"),
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "release_definition_id"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.%", "13"),
+					resource.TestCheckResourceAttrSet(tfNodeRoot, "inherit_permissions"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "effective_permissions.%", "13"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "inherited_permissions.%", "13"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "allow"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "deny"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "deny"),

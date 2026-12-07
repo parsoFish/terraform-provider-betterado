@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -21,12 +23,25 @@ import (
 )
 
 // Ensure interface compliance.
-var _ resource.Resource = &releaseDefinitionPermissionsFrameworkResource{}
+var (
+	_ resource.Resource                = &releaseDefinitionPermissionsFrameworkResource{}
+	_ resource.ResourceWithImportState = &releaseDefinitionPermissionsFrameworkResource{}
+)
+
+const (
+	// releaseDefinitionPermissionsDefaultTimeout bounds the wait for the service to
+	// reflect a write; the `timeouts` block overrides it.
+	releaseDefinitionPermissionsDefaultTimeout = 5 * time.Minute
+	// releaseDefinitionPermissionsPollInterval is the pause between two reads of the ACL.
+	releaseDefinitionPermissionsPollInterval = 3 * time.Second
+)
 
 // releaseDefinitionPermissionsFrameworkResource is the terraform-plugin-framework
 // implementation of betterado_release_definition_permissions.
 type releaseDefinitionPermissionsFrameworkResource struct {
 	client *client.AggregatedClient
+	// pollInterval overrides releaseDefinitionPermissionsPollInterval when non-zero.
+	pollInterval time.Duration
 }
 
 // NewReleaseDefinitionPermissionsResource returns a new framework resource for
@@ -38,12 +53,16 @@ func NewReleaseDefinitionPermissionsResource() resource.Resource {
 // ── Model ─────────────────────────────────────────────────────────────────────
 
 type releaseDefinitionPermissionsModel struct {
-	ID                  types.String `tfsdk:"id"`
-	ProjectID           types.String `tfsdk:"project_id"`
-	Principal           types.String `tfsdk:"principal"`
-	ReleaseDefinitionID types.Int64  `tfsdk:"release_definition_id"`
-	Permissions         types.Map    `tfsdk:"permissions"`
-	Replace             types.Bool   `tfsdk:"replace"`
+	ID                  types.String   `tfsdk:"id"`
+	ProjectID           types.String   `tfsdk:"project_id"`
+	Principal           types.String   `tfsdk:"principal"`
+	ReleaseDefinitionID types.Int64    `tfsdk:"release_definition_id"`
+	Permissions         types.Map      `tfsdk:"permissions"`
+	Replace             types.Bool     `tfsdk:"replace"`
+	InheritPermissions  types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePerms      types.Map      `tfsdk:"effective_permissions"`
+	InheritedPerms      types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts            timeouts.Value `tfsdk:"timeouts"`
 }
 
 // ── Metadata / Schema ─────────────────────────────────────────────────────────
@@ -52,7 +71,7 @@ func (r *releaseDefinitionPermissionsFrameworkResource) Metadata(_ context.Conte
 	resp.TypeName = req.ProviderTypeName + "_release_definition_permissions"
 }
 
-func (r *releaseDefinitionPermissionsFrameworkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *releaseDefinitionPermissionsFrameworkResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages release definition ACL permissions in Azure DevOps (ReleaseManagement2 security namespace).",
 		Attributes: map[string]schema.Attribute{
@@ -99,14 +118,41 @@ func (r *releaseDefinitionPermissionsFrameworkResource) Schema(_ context.Context
 			"permissions": schema.MapAttribute{
 				Required:    true,
 				ElementType: types.StringType,
-				Description: "Map of permission bit names to `allow`, `deny`, or `notset`.",
+				Description: "Map of permission bit names to `allow`, `deny`, or `notset`. The values are matched case-insensitively and kept as written.",
+				Validators: []validator.Map{
+					mapvalidator.ValueStringsAre(
+						stringvalidator.OneOfCaseInsensitive(
+							string(securityhelper.PermissionTypeValues.Allow),
+							string(securityhelper.PermissionTypeValues.Deny),
+							string(securityhelper.PermissionTypeValues.NotSet),
+						),
+					),
+				},
 			},
 			"replace": schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
 				Default:     rdpStaticBool(true),
-				Description: "If true (default), replaces existing ACEs for this principal. If false, merges.",
+				Description: "If true (default), the principal's entry on the token is replaced: permissions not listed in `permissions` are cleared. If false, the listed permissions are merged into the entry the principal already holds.",
 			},
+			"inherit_permissions": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the token inherits permissions from its parent. A property of the token, not of the principal; it is changed with `betterado_security_acl`.",
+			},
+			"effective_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The permissions listed in `permissions`, as the principal effectively holds them on the token once inheritance is resolved: `allow`, `deny` or `notset`.",
+			},
+			"inherited_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The permissions listed in `permissions`, as the principal inherits them from the parent token: `allow`, `deny` or `notset`.",
+			},
+			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
+				Create: true,
+				Update: true,
+			}),
 		},
 	}
 }
@@ -142,7 +188,13 @@ func (r *releaseDefinitionPermissionsFrameworkResource) Create(ctx context.Conte
 		return
 	}
 
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Create(ctx, releaseDefinitionPermissionsDefaultTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if err := r.applyPermissions(ctx, &model, timeout); err != nil {
 		resp.Diagnostics.AddError("Create error", err.Error())
 		return
 	}
@@ -170,40 +222,21 @@ func (r *releaseDefinitionPermissionsFrameworkResource) Read(ctx context.Context
 		return
 	}
 
-	principal := model.Principal.ValueString()
-	principalPermissions, err := sn.GetPrincipalPermissions(&[]string{principal})
+	info, err := sn.GetPrincipalACLInfo(&[]string{model.Principal.ValueString()})
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
 		return
 	}
-	if principalPermissions == nil {
+	if info == nil {
 		log.Printf("[INFO] Permissions for ACL token %q not found. Removing from state", sn.GetToken())
 		resp.State.RemoveResource(ctx)
 		return
 	}
 
-	// Filter returned permissions to only include keys the config declares.
-	configPerms := map[string]string{}
-	resp.Diagnostics.Append(model.Permissions.ElementsAs(ctx, &configPerms, false)...)
+	resp.Diagnostics.Append(releaseDefinitionPermissionsFlatten(ctx, &model, info)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-
-	filtered := map[string]string{}
-	for _, pp := range *principalPermissions {
-		for action, perm := range pp.Permissions {
-			if _, ok := configPerms[string(action)]; ok {
-				filtered[string(action)] = string(perm)
-			}
-		}
-	}
-
-	permMap, diags := types.MapValueFrom(ctx, types.StringType, filtered)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	model.Permissions = permMap
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -222,7 +255,13 @@ func (r *releaseDefinitionPermissionsFrameworkResource) Update(ctx context.Conte
 		return
 	}
 
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Update(ctx, releaseDefinitionPermissionsDefaultTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if err := r.applyPermissions(ctx, &model, timeout); err != nil {
 		resp.Diagnostics.AddError("Update error", err.Error())
 		return
 	}
@@ -286,10 +325,16 @@ func (r *releaseDefinitionPermissionsFrameworkResource) Delete(ctx context.Conte
 // The TokenCreatorFunc signature requires *schema.ResourceData but this framework
 // resource bypasses SDKv2 — we pass nil for d and capture the token via closure.
 func (r *releaseDefinitionPermissionsFrameworkResource) newSecurityNamespace(model *releaseDefinitionPermissionsModel) (*securityhelper.SecurityNamespace, error) {
+	return newReleaseDefinitionPermissionsNamespace(r.client, model)
+}
+
+// newReleaseDefinitionPermissionsNamespace is newSecurityNamespace for the resource and
+// the data source alike.
+func newReleaseDefinitionPermissionsNamespace(c *client.AggregatedClient, model *releaseDefinitionPermissionsModel) (*securityhelper.SecurityNamespace, error) {
 	token := buildReleaseDefinitionToken(model)
 	return securityhelper.NewSecurityNamespace(
 		nil,
-		r.client,
+		c,
 		securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
 		// TokenCreatorFunc — ignores *sdkschema.ResourceData (nil); returns captured token.
 		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
@@ -309,8 +354,11 @@ func buildReleaseDefinitionToken(model *releaseDefinitionPermissionsModel) strin
 	return fmt.Sprintf("%s/%d", model.ProjectID.ValueString(), model.ReleaseDefinitionID.ValueInt64())
 }
 
-// applyPermissions writes the permissions and waits for them to be synced.
-func (r *releaseDefinitionPermissionsFrameworkResource) applyPermissions(ctx context.Context, model *releaseDefinitionPermissionsModel) error {
+// applyPermissions writes the permissions, then reads the ACL until the service
+// reports what was written, and builds the state from that read. The service is
+// eventually consistent after a write, so a read issued straight after it can still
+// show the old entry. It fails with a clear error when the timeout passes first.
+func (r *releaseDefinitionPermissionsFrameworkResource) applyPermissions(ctx context.Context, model *releaseDefinitionPermissionsModel, timeout time.Duration) error {
 	sn, err := r.newSecurityNamespace(model)
 	if err != nil {
 		return fmt.Errorf("creating security namespace: %w", err)
@@ -332,6 +380,9 @@ func (r *releaseDefinitionPermissionsFrameworkResource) applyPermissions(ctx con
 	setPerm := []securityhelper.SetPrincipalPermission{
 		{
 			Replace: replace,
+			// A replace starts the entry from nothing, so permissions the config does
+			// not list are cleared, as they are by betterado_security_acl.
+			DropUnmanaged: replace,
 			PrincipalPermission: securityhelper.PrincipalPermission{
 				SubjectDescriptor: principal,
 				Permissions:       permMap,
@@ -343,38 +394,49 @@ func (r *releaseDefinitionPermissionsFrameworkResource) applyPermissions(ctx con
 		return fmt.Errorf("setting principal permissions: %w", err)
 	}
 
-	// Poll until the ACL is synced (mirrors SDKv2 wait logic).
-	deadline := time.Now().Add(60 * time.Minute)
-	for time.Now().Before(deadline) {
-		currentPerms, err := sn.GetPrincipalPermissions(&[]string{principal})
+	interval := r.pollInterval
+	if interval <= 0 {
+		interval = releaseDefinitionPermissionsPollInterval
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	for {
+		info, err := sn.GetPrincipalACLInfo(&[]string{principal})
 		if err != nil {
 			return fmt.Errorf("polling permissions: %w", err)
 		}
-		if currentPerms != nil && len(*currentPerms) == 1 {
-			synced := true
-			for key, want := range permMap {
-				got, ok := (*currentPerms)[0].Permissions[key]
-				if !ok || !strings.EqualFold(string(want), string(got)) {
-					synced = false
-					break
-				}
+		if releaseDefinitionPermissionsReflect(info, principal, permMap) {
+			if diags := releaseDefinitionPermissionsFlatten(ctx, model, info); diags.HasError() {
+				return fmt.Errorf("building state from the ACL: %s", diags.Errors()[0].Detail())
 			}
-			if synced {
-				break
-			}
+			// Set the resource ID: "<token>/<principal>"
+			model.ID = types.StringValue(fmt.Sprintf("%s/%s", sn.GetToken(), principal))
+			return nil
 		}
-		// Respect context cancellation during the poll.
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(5 * time.Second):
+		case <-waitCtx.Done():
+			return fmt.Errorf("timed out after %s waiting for the service to reflect the permissions written for principal %q on token %q: %w", timeout, principal, sn.GetToken(), waitCtx.Err())
+		case <-time.After(interval):
 		}
 	}
+}
 
-	// Set the resource ID: "<token>/<principal>"
-	token := buildReleaseDefinitionToken(model)
-	model.ID = types.StringValue(fmt.Sprintf("%s/%s", token, principal))
-	return nil
+// releaseDefinitionPermissionsReflect reports whether the principal's entry on the ACL
+// holds every permission in want (compared case-insensitively). A principal with no
+// entry on the token holds nothing, which reflects a want of only `notset`.
+func releaseDefinitionPermissionsReflect(info *securityhelper.ACLInfo, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType) bool {
+	entry, _ := releaseDefinitionPermissionsEntry(info, principal)
+	for key, w := range want {
+		got, found := entry.Explicit[key]
+		if !found {
+			got = securityhelper.PermissionTypeValues.NotSet
+		}
+		if !strings.EqualFold(string(w), string(got)) {
+			return false
+		}
+	}
+	return true
 }
 
 // ── Inline plan modifiers ─────────────────────────────────────────────────────

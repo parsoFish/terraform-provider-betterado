@@ -172,7 +172,11 @@ type PrincipalPermission struct {
 
 // SetPrincipalPermission sets permissions for a principal
 type SetPrincipalPermission struct {
-	Replace             bool
+	Replace bool
+	// DropUnmanaged starts the ACE from nothing, so bits the permission map does
+	// not name are cleared. Without it the ACE is seeded from the existing ACE and
+	// those bits survive. It only applies together with Replace.
+	DropUnmanaged       bool
 	PrincipalPermission PrincipalPermission
 }
 
@@ -232,6 +236,11 @@ func (sn *SecurityNamespace) GetActionDefinitions() (*map[string]security.Action
 
 		actionMap := map[string]security.ActionDefinition{}
 		for _, action := range *(*secns)[0].Actions {
+			// An action the service describes without a name or a bit cannot be
+			// evaluated against an ACE; skip it rather than dereference nil.
+			if action.Name == nil || action.Bit == nil {
+				continue
+			}
 			actionMap[*action.Name] = action
 		}
 		sn.actions = &actionMap
@@ -285,6 +294,9 @@ func (sn *SecurityNamespace) tryGetIdentitiesFromSubjects(principal *[]string) (
 	})
 	if err != nil {
 		return nil, err
+	}
+	if idlist == nil {
+		return &[]identity.Identity{}, nil
 	}
 
 	var emptyId identity.Identity
@@ -410,7 +422,7 @@ func (sn *SecurityNamespace) SetPrincipalPermissions(permissionList *[]SetPrinci
 		log.Printf("[TRACE] Checking ACE list for descriptor [%s]", subjectDescriptor)
 		var aceItem *security.AccessControlEntry
 		ace, update := aceMap[*desc.Descriptor]
-		if !update {
+		if !update || (principalPermissions.Replace && principalPermissions.DropUnmanaged) {
 			log.Printf("[TRACE] Creating new ACE for subject [%s]", subjectDescriptor)
 			aceItem = new(security.AccessControlEntry)
 			aceItem.Allow = new(int)
@@ -479,8 +491,13 @@ func (sn *SecurityNamespace) SetPrincipalPermissions(permissionList *[]SetPrinci
 	return nil
 }
 
-// GetPrincipalPermissions returns an array of PrincipalPermission for a Security Namespace token an a list of principals
+// GetPrincipalPermissions returns an array of PrincipalPermission for a Security Namespace token an a list of principals.
+// It returns nil when the token has no ACL. An ACL or ACE the service returns with null fields
+// (no ACE dictionary, an ACE without allow or deny bits) is read as holding no permissions.
 func (sn *SecurityNamespace) GetPrincipalPermissions(principal *[]string) (*[]PrincipalPermission, error) {
+	if principal == nil {
+		return nil, fmt.Errorf("principal is nil")
+	}
 	actions, err := sn.GetActionDefinitions()
 	if err != nil {
 		return nil, err
@@ -491,12 +508,17 @@ func (sn *SecurityNamespace) GetPrincipalPermissions(principal *[]string) (*[]Pr
 		return nil, err
 	}
 
+	idMap := map[string]identity.Identity{}
 	var descriptorList []string
-	linq.From(*idList).
-		SelectT(func(elem interface{}) string {
-			return *elem.(identity.Identity).Descriptor
-		}).
-		ToSlice(&descriptorList)
+	if idList != nil {
+		for _, id := range *idList {
+			if id.Descriptor == nil {
+				continue
+			}
+			descriptorList = append(descriptorList, *id.Descriptor)
+			idMap[*id.Descriptor] = id
+		}
+	}
 	acl, err := sn.GetAccessControlList(&descriptorList)
 	if err != nil {
 		return nil, err
@@ -504,15 +526,14 @@ func (sn *SecurityNamespace) GetPrincipalPermissions(principal *[]string) (*[]Pr
 	if acl == nil {
 		return nil, nil
 	}
-	idMap := map[string]identity.Identity{}
-	linq.From(*idList).
-		ToMapBy(&idMap,
-			func(item interface{}) interface{} { return *item.(identity.Identity).Descriptor },
-			func(item interface{}) interface{} { return item })
+	aces := map[string]security.AccessControlEntry{}
+	if acl.AcesDictionary != nil {
+		aces = *acl.AcesDictionary
+	}
 
 	// The descriptor from the ACL may be different from the original descriptor
 	// Try to get the ACL using the descriptor from the ACL and add it to the collection
-	for descriptor := range *acl.AcesDictionary {
+	for descriptor := range aces {
 		_, ok := idMap[descriptor]
 		if !ok {
 			identityDetails, err := sn.identityClient.ReadIdentities(sn.context, identity.ReadIdentitiesArgs{
@@ -521,12 +542,15 @@ func (sn *SecurityNamespace) GetPrincipalPermissions(principal *[]string) (*[]Pr
 			if err != nil {
 				return nil, fmt.Errorf("Unable to get identity details for descriptor [%s]", descriptor)
 			}
+			if identityDetails == nil || len(*identityDetails) == 0 {
+				return nil, fmt.Errorf("No identity details returned for descriptor [%s]", descriptor)
+			}
 			idMap[descriptor] = (*identityDetails)[0]
 		}
 	}
 
-	permissions := make([]PrincipalPermission, 0, len(*acl.AcesDictionary))
-	for descriptor, ace := range *acl.AcesDictionary {
+	permissions := make([]PrincipalPermission, 0, len(aces))
+	for descriptor, ace := range aces {
 		subject, ok := idMap[descriptor]
 		if !ok {
 			return nil, fmt.Errorf("INTERAL ERROR: identity map does not contain an item with key [%s]", descriptor)
@@ -535,15 +559,25 @@ func (sn *SecurityNamespace) GetPrincipalPermissions(principal *[]string) (*[]Pr
 			return nil, fmt.Errorf("Identity %s does not contain a subject descriptor value", descriptor)
 		}
 
+		allow, deny := 0, 0
+		if ace.Allow != nil {
+			allow = *ace.Allow
+		}
+		if ace.Deny != nil {
+			deny = *ace.Deny
+		}
 		subjectPerm := PrincipalPermission{
 			SubjectDescriptor: *subject.SubjectDescriptor,
 			Permissions:       map[ActionName]PermissionType{},
 		}
 		for actionName, actionDef := range *actions {
+			if actionDef.Bit == nil {
+				continue
+			}
 			switch {
-			case (*ace.Allow)&(*actionDef.Bit) != 0:
+			case allow&(*actionDef.Bit) != 0:
 				subjectPerm.Permissions[ActionName(actionName)] = PermissionTypeValues.Allow
-			case (*ace.Deny)&(*actionDef.Bit) != 0:
+			case deny&(*actionDef.Bit) != 0:
 				subjectPerm.Permissions[ActionName(actionName)] = PermissionTypeValues.Deny
 			default:
 				subjectPerm.Permissions[ActionName(actionName)] = PermissionTypeValues.NotSet
@@ -564,22 +598,24 @@ func (sn *SecurityNamespace) RemovePrincipalPermissions(principal *[]string) err
 	if err != nil {
 		return err
 	}
-	if acl == nil {
+	if acl == nil || acl.AcesDictionary == nil {
 		return nil
 	}
 
-	val := linq.From(*idList).
-		Where(func(i interface{}) bool {
-			_, ok := (*acl.AcesDictionary)[*i.(identity.Identity).Descriptor]
-			return ok
-		}).
-		Aggregate(func(r interface{}, i interface{}) interface{} {
-			desc := *i.(identity.Identity).Descriptor
-			if r.(string) == "" {
-				return desc
-			}
-			return r.(string) + "," + desc
-		}).(string)
+	var present []string
+	for _, id := range *idList {
+		if id.Descriptor == nil {
+			continue
+		}
+		if _, ok := (*acl.AcesDictionary)[*id.Descriptor]; ok {
+			present = append(present, *id.Descriptor)
+		}
+	}
+	if len(present) == 0 {
+		// none of the principals holds an ACE on this token: nothing to remove
+		return nil
+	}
+	val := strings.Join(present, ",")
 
 	log.Printf("[TRACE]RemovePrincipalPermissions: removing the following principals from the ACL %s", val)
 	bRet, err := sn.securityClient.RemoveAccessControlEntries(sn.context, security.RemoveAccessControlEntriesArgs{
@@ -590,7 +626,7 @@ func (sn *SecurityNamespace) RemovePrincipalPermissions(principal *[]string) err
 	if err != nil {
 		return err
 	}
-	if !(*bRet) {
+	if bRet == nil || !(*bRet) {
 		return fmt.Errorf("Failed to remove ACL entries for principals %s", val)
 	}
 	return nil
