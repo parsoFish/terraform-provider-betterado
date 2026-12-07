@@ -103,7 +103,8 @@ func TestUnitSecurityACLDataSource_ReadMapsListsAcesAndExtendedInfo(t *testing.T
 			assert.True(t, *a.IncludeExtendedInfo, "extended info defaults to on")
 			assert.Nil(t, a.Descriptors)
 			return securityACLSample(), nil
-		})
+		},
+	)
 
 	resp := securityACLRead(t, &client.AggregatedClient{SecurityClient: sec}, map[string]tftypes.Value{
 		"namespace_id": securityACLStr(securityACLTestNamespace),
@@ -159,7 +160,8 @@ func TestUnitSecurityACLDataSource_ExtendedInfoOffLeavesEffectiveBitsNull(t *tes
 					"d": {Descriptor: securityACLStrp("d"), Allow: securityACLIntp(3), Deny: securityACLIntp(0)},
 				},
 			}}, nil
-		})
+		},
+	)
 
 	resp := securityACLRead(t, &client.AggregatedClient{SecurityClient: sec}, map[string]tftypes.Value{
 		"namespace_id":          securityACLStr(securityACLTestNamespace),
@@ -190,13 +192,15 @@ func TestUnitSecurityACLDataSource_DescriptorsAreResolvedAndPassedThrough(t *tes
 			assert.Equal(t, "vssgp.Uy0xLTk", *a.SubjectDescriptors)
 			legacy := "Microsoft.TeamFoundation.Identity;S-1-9-1"
 			return &[]identity.Identity{{Descriptor: &legacy}}, nil
-		})
+		},
+	)
 	sec.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, a security.QueryAccessControlListsArgs) (*[]security.AccessControlList, error) {
 			require.NotNil(t, a.Descriptors)
 			assert.Equal(t, "Microsoft.TeamFoundation.Identity;S-1-9-1,Microsoft.TeamFoundation.Identity;S-1-9-7", *a.Descriptors)
 			return &[]security.AccessControlList{}, nil
-		})
+		},
+	)
 
 	resp := securityACLRead(t, &client.AggregatedClient{SecurityClient: sec, IdentityClient: idc}, map[string]tftypes.Value{
 		"namespace_id": securityACLStr(securityACLTestNamespace),
