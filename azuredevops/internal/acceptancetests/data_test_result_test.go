@@ -31,7 +31,7 @@ const testResultAccBuildEnv = "AZDO_TEST_BUILD_ID"
 
 // testResultAccDetails is the include list the data source sends: the check reads
 // the result back from the service with the same list.
-const testResultAccDetails = test.ResultDetails("iterations,workItems")
+const testResultAccDetails = test.ResultDetails("iterations,workItems,subResults")
 
 // testResultAccFixture is a test run with one result, created through the service
 // for the test (the provider has no resource for either) and removed when the test

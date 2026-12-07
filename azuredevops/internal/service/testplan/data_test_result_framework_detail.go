@@ -15,10 +15,10 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 )
 
-// testResultDetailsToInclude asks the service for the iteration details and the
-// linked work items (associated bugs) of a result: without it the API returns
-// only the core fields.
-const testResultDetailsToInclude = test.ResultDetails("iterations,workItems")
+// testResultDetailsToInclude asks the service for the iteration details, the
+// linked work items (associated bugs) and the sub results of a result: without
+// it the API returns only the core fields.
+const testResultDetailsToInclude = test.ResultDetails("iterations,workItems,subResults")
 
 // ── Nested attribute shapes of the betterado_test_result data source ─────────
 //

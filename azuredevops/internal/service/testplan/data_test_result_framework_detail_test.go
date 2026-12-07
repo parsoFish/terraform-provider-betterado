@@ -221,7 +221,7 @@ func TestUnitTestResultDetail_Read_setsDetailAttributes(t *testing.T) {
 	ds := &TestResultDataSource{client: clients}
 
 	projectID, runID, resultID := "proj", 10, 7
-	details := test.ResultDetails("iterations,workItems")
+	details := testResultDetailsToInclude
 	testClient.EXPECT().
 		GetTestResultById(clients.Ctx, test.GetTestResultByIdArgs{
 			Project: &projectID, RunId: &runID, TestCaseResultId: &resultID, DetailsToInclude: &details,
