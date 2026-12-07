@@ -110,6 +110,47 @@ func TestCollectionPropertiesReadWaitsOutAReplicaThatLacksTheKey(t *testing.T) {
 	require.Equal(t, map[string]string{"a": "1"}, collectionPropertiesTestGot(t, got))
 }
 
+func TestCollectionPropertiesReadWaitsOutAReplicaThatServesAnEmptyBagAfterAWrite(t *testing.T) {
+	f := newCollectionFake()
+	f.staleReads = 400 // many consecutive reads of a bag without the keys
+	f.queue(func() {
+		f.record.Properties["A"] = "1"
+		f.record.Properties["B"] = "2"
+	})
+	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1", "b": "2"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.False(t, resp.State.Raw.IsNull(), "a replica that still serves an empty bag does not remove a resource the write already confirmed")
+	require.Equal(t, map[string]string{"a": "1", "b": "2"}, collectionPropertiesTestGot(t, got))
+}
+
+func TestCollectionPropertiesReadWaitsOutAReplicaThatServesTheOldValue(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Properties = map[string]interface{}{"A": "old"}
+	f.staleReads = 5
+	f.queue(func() { f.record.Properties["A"] = "new" })
+	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "new"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, map[string]string{"a": "new"}, collectionPropertiesTestGot(t, got), "the refresh waits for the written value rather than reporting the old one as drift")
+}
+
+func TestCollectionPropertiesReadReportsValueDriftThatDoesNotClear(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Properties = map[string]interface{}{"A": "changed elsewhere"}
+	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1"}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, map[string]string{"a": "changed elsewhere"}, collectionPropertiesTestGot(t, got), "a value that stays different is drift")
+}
+
+func TestCollectionPropertiesReadAfterImportAcceptsAnyPresentValue(t *testing.T) {
+	f := newCollectionFake()
+	f.record.Properties = map[string]interface{}{"A": "served"}
+	f.staleReads = 1
+	f.queue(func() {})
+	resp, got := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": ""}))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	require.Equal(t, map[string]string{"a": "served"}, collectionPropertiesTestGot(t, got), "the import placeholder is replaced by the served value without waiting for a match")
+}
+
 func TestCollectionPropertiesReadRemovesWhenEveryKeyIsGone(t *testing.T) {
 	f := newCollectionFake()
 	resp, _ := collectionTestRead(t, resource.Resource(collectionPropertiesTestResource(f)), collectionPropertiesTestState(t, map[string]string{"a": "1"}))

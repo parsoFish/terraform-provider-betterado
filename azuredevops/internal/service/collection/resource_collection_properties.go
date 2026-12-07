@@ -167,12 +167,28 @@ func (r *collectionPropertiesResource) bag(ctx context.Context) (string, map[str
 }
 
 // collectionPropertiesConfirmTimeout bounds how long a refresh keeps reading
-// while managed keys are missing from the bag: the service answers from replicas
-// that lag a write by a few seconds, so a key absent in one read may be there in the next.
-const collectionPropertiesConfirmTimeout = 12 * time.Second
+// while the bag does not yet show what state records: the service answers from
+// replicas that lag a write, and a lagging replica was seen to serve a bag without
+// the keys for longer than twelve seconds after a write that had already been
+// confirmed. A key that stays absent for the whole window is gone.
+const collectionPropertiesConfirmTimeout = 60 * time.Second
 
-// confirmed reads the bag until every managed key is in it, or the confirm
-// window ends, and returns the last read. Keys still missing then are gone.
+// collectionPropertiesShown reports whether the bag shows every managed key with
+// the value state records. An empty recorded value is the placeholder an import
+// leaves, which any present value satisfies.
+func collectionPropertiesShown(bag, managed map[string]string) bool {
+	for k, want := range managed {
+		got, ok := bag[strings.ToLower(k)]
+		if !ok || (want != "" && got != want) {
+			return false
+		}
+	}
+	return true
+}
+
+// confirmed reads the bag until it shows every managed key at the value state
+// records, or the confirm window ends, and returns the last read. Keys still
+// missing then are gone, and values still different are drift.
 func (r *collectionPropertiesResource) confirmed(ctx context.Context, managed map[string]string) (string, map[string]string, error) {
 	cfg := r.settle.withDefaults()
 	if cfg.timeout > collectionPropertiesConfirmTimeout {
@@ -188,7 +204,7 @@ func (r *collectionPropertiesResource) confirmed(ctx context.Context, managed ma
 		if err != nil {
 			return "", nil, err
 		}
-		if len(collectionSubset(bag, managed)) == len(managed) {
+		if collectionPropertiesShown(bag, managed) {
 			return id, bag, nil
 		}
 		select {
