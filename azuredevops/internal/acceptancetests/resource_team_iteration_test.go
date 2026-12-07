@@ -246,3 +246,58 @@ resource "betterado_team_iteration" "test" {
 		},
 	})
 }
+
+// TestAccTeamIterationResource_several adds three iterations to one team in a single apply, as a
+// configuration that lists the sprints of a release does: Terraform creates them side by side,
+// and every one must be on the team afterwards.
+func TestAccTeamIterationResource_several(t *testing.T) {
+	names := []string{testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()}
+	base := time.Now().UTC().Truncate(24 * time.Hour).AddDate(6, 0, 0)
+	var iterations, memberships strings.Builder
+	for i, name := range names {
+		start := base.AddDate(0, 0, 14*i)
+		fmt.Fprintf(&iterations, `
+resource "betterado_iteration" "sprint%[1]d" {
+  project_id  = data.betterado_project.project.id
+  name        = %[2]q
+  start_date  = %[3]q
+  finish_date = %[4]q
+}
+`, i, name, start.Format(time.RFC3339), start.AddDate(0, 0, 13).Format(time.RFC3339))
+		fmt.Fprintf(&memberships, `
+resource "betterado_team_iteration" "sprint%[1]d" {
+  project_id   = data.betterado_project.project.id
+  team_id      = data.betterado_team.default.id
+  iteration_id = betterado_iteration.sprint%[1]d.id
+}
+`, i)
+	}
+	config := fmt.Sprintf(`
+data "betterado_project" "project" {
+  name = %[1]q
+}
+
+data "betterado_team" "default" {
+  project_id = data.betterado_project.project.id
+  name       = "%[1]s Team"
+}
+`, SharedFixtureProjectName) + iterations.String() + memberships.String()
+
+	checks := []resource.TestCheckFunc{}
+	for i, name := range names {
+		node := fmt.Sprintf("betterado_team_iteration.sprint%d", i)
+		checks = append(checks,
+			resource.TestCheckResourceAttr(node, "name", name),
+			teamIterationAccCheckLive(node, fmt.Sprintf("betterado_iteration.sprint%d", i), ""),
+		)
+	}
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             teamIterationAccCheckDestroyed,
+		Steps: []resource.TestStep{
+			{Config: config, Check: resource.ComposeTestCheckFunc(checks...)},
+			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
+		},
+	})
+}
