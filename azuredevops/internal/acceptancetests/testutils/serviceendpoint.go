@@ -41,9 +41,17 @@ func CheckServiceEndpointDestroyed(resourceType string) resource.TestCheckFunc {
 				continue
 			}
 
-			// indicates the resource exists - this should fail the test
-			if _, err := getSvcEndpointFromState(resource); err == nil {
-				return fmt.Errorf("Unexpectedly found a service endpoint that should have been deleted")
+			// The endpoint is gone when the lookup fails or answers with nothing: in a project
+			// that still exists (a pooled project is released, not deleted) a deleted endpoint
+			// is answered with an empty body and no error. The service can still return it for a
+			// few seconds after the delete.
+			if err := EventuallyGone(func() error {
+				if ep, err := getSvcEndpointFromState(resource); err == nil && ep != nil && ep.Id != nil {
+					return fmt.Errorf("Unexpectedly found a service endpoint that should have been deleted")
+				}
+				return nil
+			}); err != nil {
+				return err
 			}
 		}
 
