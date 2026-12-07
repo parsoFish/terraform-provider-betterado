@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -61,7 +62,7 @@ func (client *ClientImpl) GetApproval(ctx context.Context, args GetApprovalArgs)
 		queryParams.Add("$expand", string(*args.Expand))
 	}
 	locationId, _ := uuid.Parse("37794717-f36f-4d78-b2bf-4dc30d0cfbcd")
-	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.1", routeValues, queryParams, nil, "", "application/json", nil)
+	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.2-preview.2", routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -98,11 +99,20 @@ func (client *ClientImpl) QueryApprovals(ctx context.Context, args QueryApproval
 		listAsString := strings.Join((stringList)[:], ",")
 		queryParams.Add("approvalIds", listAsString)
 	}
+	if args.AssignedTo != nil && len(*args.AssignedTo) > 0 {
+		queryParams.Add("assignedTo", strings.Join(*args.AssignedTo, ","))
+	}
+	if args.State != nil {
+		queryParams.Add("state", string(*args.State))
+	}
+	if args.Top != nil {
+		queryParams.Add("top", strconv.Itoa(*args.Top))
+	}
 	if args.Expand != nil {
 		queryParams.Add("$expand", string(*args.Expand))
 	}
 	locationId, _ := uuid.Parse("37794717-f36f-4d78-b2bf-4dc30d0cfbcd")
-	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.1", routeValues, queryParams, nil, "", "application/json", nil)
+	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.2-preview.2", routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -118,6 +128,12 @@ type QueryApprovalsArgs struct {
 	Project *string
 	// (optional)
 	ApprovalIds *[]uuid.UUID
+	// (optional) Approvals assigned to these identities (ids, descriptors or e-mail addresses). api-version 7.2.
+	AssignedTo *[]string
+	// (optional) Only approvals in this state. api-version 7.2.
+	State *ApprovalStatus
+	// (optional) Maximum number of approvals to return. api-version 7.2.
+	Top *int
 	// (optional)
 	Expand *ApprovalDetailsExpandParameter
 }
@@ -138,7 +154,7 @@ func (client *ClientImpl) UpdateApprovals(ctx context.Context, args UpdateApprov
 		return nil, marshalErr
 	}
 	locationId, _ := uuid.Parse("37794717-f36f-4d78-b2bf-4dc30d0cfbcd")
-	resp, err := client.Client.Send(ctx, http.MethodPatch, locationId, "7.1-preview.1", routeValues, nil, bytes.NewReader(body), "application/json", "application/json", nil)
+	resp, err := client.Client.Send(ctx, http.MethodPatch, locationId, "7.2-preview.2", routeValues, nil, bytes.NewReader(body), "application/json", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}
