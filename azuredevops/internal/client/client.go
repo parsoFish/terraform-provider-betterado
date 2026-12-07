@@ -75,6 +75,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationaccount"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgsettingsreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
@@ -224,6 +225,10 @@ type AggregatedClient struct {
 	TestResultsClient          testresults.Client
 	TestRecycleBinClient       testrecyclebin.Client
 	TestExtensionFieldsClient  testextensionfields.Client
+	// OrgSettingsReadsClient reads the audit streams, the OAuth application
+	// registrations, the Entra app info and the policy information of the
+	// organisation.
+	OrgSettingsReadsClient orgsettingsreads.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -574,6 +579,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	}
 	testRecycleBinClient := testrecyclebin.NewClient(ctx, connection)
 	testExtensionFieldsClient := testextensionfields.NewClient(ctx, connection)
+	orgSettingsReadsClient := newOrgSettingsReadsClient(authProvider, organizationURL)
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
@@ -674,6 +680,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestResultsClient:             testResultsClient,
 		TestRecycleBinClient:          testRecycleBinClient,
 		TestExtensionFieldsClient:     testExtensionFieldsClient,
+		OrgSettingsReadsClient:        orgSettingsReadsClient,
 		Ctx:                           ctx,
 	}
 
