@@ -19,7 +19,7 @@ func TestAccDataReleaseDefinition_ById(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataReleaseDefinitionById(name, fixture),
@@ -52,7 +52,7 @@ func TestAccDataReleaseDefinition_ByName(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataReleaseDefinitionByName(name, fixture),
@@ -85,7 +85,7 @@ func TestAccDataReleaseDefinitions_List(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataReleaseDefinitionsList(name, fixture),
@@ -93,6 +93,9 @@ func TestAccDataReleaseDefinitions_List(t *testing.T) {
 					// The list reads every definition in the (shared) project, so
 					// assert it is non-empty rather than an exact count.
 					resource.TestCheckResourceAttrSet(tfDataNode, "release_definitions.0.id"),
+					resource.TestCheckResourceAttrSet(tfDataNode, "release_definitions.0.revision"),
+					resource.TestCheckResourceAttrSet(tfDataNode, "release_definitions.0.created_on"),
+					resource.TestCheckResourceAttrSet(tfDataNode, "release_definitions.0.is_deleted"),
 				),
 			},
 			// Idempotency: a re-plan must produce no diff.

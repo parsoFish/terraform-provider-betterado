@@ -646,6 +646,43 @@ FEATURES:
 * **New Data Source:** `betterado_delivery_plans` lists the delivery plans of a project.
 * **New Resource:** `betterado_taskboard_card_settings` sets the fields shown on a team's taskboard cards (write-only: the service offers no read, so there is no drift detection or import).
 * **New Resource:** `betterado_taskboard_card_rules` sets the card styling and tag colour rules of a team's taskboard (write-only: the service offers no read, so there is no drift detection or import).
+* betterado_release_definition: new triggers[].package_trigger block (alias) for package feed release triggers.
+* betterado_release_definition: new triggers[].cd_artifact_trigger[].trigger_conditions for tag filters and flags that differ per branch (mutually exclusive with branch_filters, tag_filter, use_build_definition_branch and create_release_on_build_tagging).
+* betterado_release_definition: new attributes comment, is_disabled, force_delete and properties.
+* betterado_release_definition: new computed attributes created_by, created_on, modified_by, modified_on, is_deleted, last_release_id, source and stages[].badge_url.
+* betterado_release_definition: workflow tasks and gate tasks gain ref_name, environment and override_inputs; gate tasks also gain continue_on_error and a computed check_config.
+* betterado_release_definition stages[].process_parameters[].data_source_binding manages the data source bindings of a stage's process parameters (data_source_name, endpoint_id, endpoint_url, headers, parameters and the callback and initial context templates).
+* betterado_release_definition: stages[].process_parameters[].source_definition[] (auth_key, endpoint, key_selector, selector, target) manages the source definitions of a stage's process parameters.
+* **New Resource:** `betterado_release_definition_environment_template` manages a reusable release stage template; the release service cannot change a template in place, so changing any argument replaces it
+* **New Data Source:** `betterado_release_definition_environment_template` reads a release stage template (built-in ones included) by id or name
+* **New Resource:** `betterado_release_settings` manages retain_build of the default release retention policy of a project (the one release retention or compliance setting the service lets a project change); the other values are exposed read-only
+* **New Data Source:** `betterado_release_settings` reads the release retention and compliance settings of a project
+* **New Resource:** `betterado_release_organization_pipeline_settings` (organization-wide release pipeline settings: `org_enforce_job_auth_scope`, computed `has_manage_pipeline_policies_permission`)
+* **New Data Source:** `betterado_release_organization_pipeline_settings`
+* New Resource: `betterado_release_folder_permissions` manages the permissions of a principal on a release folder.
+* New Data Source: `betterado_release_folders` lists the release folders of a project, optionally in `ascending` or `descending` order.
+* New Data Source: `betterado_release` reads one release with its status, definition, artifacts and stages.
+* New Data Source: `betterado_release_agent_artifacts` lists the agent artifact definitions of a release.
+* New Data Source: `betterado_release_approval_history` reads the approval record and history of a release approval step.
+* New data source `betterado_release_approvals` lists the release approval queue of a project with status, type, assignee, release and order filters.
+* New data source `betterado_release_artifact_types` lists the artifact types a release definition can use, with their inputs.
+* New data source `betterado_release_changes` lists the changes (commits) associated with a release.
+* New data source `betterado_release_definition_environment_templates` lists the release stage templates of a project.
+* New data source `betterado_release_definition_environments` lists the release definition stages that use a task group or carry given properties.
+* New data source `betterado_release_definition_source_branches` reads the source branches of a release definition's artifacts.
+* New data source `betterado_release_definition_tags` reads the tags in use on a project's release definitions, or those of one release definition.
+* New data source `betterado_release_deployment_resource` reads a deployment tracking record as JSON.
+* New data source `betterado_release_deployments` lists a project's release deployment history with optional filters.
+* New data source `betterado_release_environment` reads the state and deployment attempts of one stage of a release.
+* New data source `betterado_release_environment_tasks` lists the tasks that ran in a stage of a release.
+* **New Data Source:** `betterado_release_history`
+* **New Data Source:** `betterado_release_issues`
+* **New Data Source:** `betterado_release_manual_intervention`
+* **New Data Source:** `betterado_release_manual_interventions`
+* **New Data Source:** `betterado_release_tags`
+* **New Data Source:** `betterado_release_task_attachments`
+* **New Data Source:** `betterado_releases` lists the releases of a project with filters for definition, status, creator, creation time, artifact, tags and path
+* **New Data Source:** `betterado_release_work_items` reads the work items linked to a release
 
 ENHANCEMENTS:
 
@@ -974,6 +1011,26 @@ ENHANCEMENTS:
 * `betterado_delivery_plan` data source returns the description, criteria, markers, style settings, dates, revision and `modified_by`
 * `betterado_delivery_plan` gains `type` (Optional, forces a new resource) and `user_permissions` (Computed); the data source exposes both.
 * `betterado_taskboard_columns` rejects at plan time a column `order` that differs from the column's position in `columns` (the service numbers the columns from 0 in the order given)
+* betterado_release_definition: pull_request_trigger gains status_policy_name and code_repository_reference (system_type, repository_reference); schedule_trigger gains the computed job_id.
+* betterado_release_definition: artifact gains the computed is_retained and the writable definition_reference_names; artifact.type is validated against the artifact types the service serves (Build, Git, GitHub, TFVC, PackageManagement, GitHubRelease, AzureContainerRepository, DockerHub, Jenkins).
+* betterado_release_definition: deploy_phase gains ref_name; deployment_input gains image_id, artifacts_download_input (per-artifact selective download), and deployment_health_option, health_percent and tags for deployment group phases; parallel_execution and workflow_task gain continue_on_error; workflow_task gains the computed check_config.
+* betterado_release_definition: a definition configured with is_disabled = true is disabled right after creation (the service ignores the flag on create); a failure of that follow-up leaves the definition in state.
+* betterado_release_definition rejects at plan time a condition_type, phase_type, parallel_execution type, email_notification_type, environment trigger_type or approval execution_order the service does not accept, a queue_depth_count other than 0 or 1, an approval timeout_in_minutes outside 0..525600 and a workflow_task task_id that is not a UUID.
+* betterado_release_definition exposes the computed stages[].current_release_id, stages[].deploy_step_id, stages[].condition[].result and stages[].environment_trigger[].release_definition_id.
+* betterado_release_definition: stages[].process_parameters[].input[] gains aliases, group_name, help_markdown, label, options, properties, required, validation_expression, validation_message and visible_rule.
+* betterado_release_definition: stages[].process_parameters[].data_source_binding[] gains request_content, request_verb, result_selector, result_template and target.
+* betterado_release_definition: the approver of a stage approval exposes the computed display_name and unique_name the service reports.
+* betterado_release_definition: a stage name must not be empty, a stage rank must be at least 1, days_to_release must be 0-127 (1-127 for a stage schedule), start_hours 0-23 and start_minutes 0-59; invalid values are rejected at plan time.
+* `betterado_release_definition`: approvers gain `is_notification_on` (the approval notification flag) and a read-only `step_id`; pre and post deployment gates gain a read-only `id` and each gate a read-only `is_generated`.
+* `data.betterado_release_definition` now reads the whole definition: `artifact`, `stages` (with approvers, gates, phases and schedules), `triggers`, `variables`, `variable_groups`, `tags`, `comment`, `properties`, `revision`, `source`, `is_disabled`, `is_deleted`, `last_release_id`, `created_by`, `created_on`, `modified_by` and `modified_on`.
+* `data.betterado_release_definition` accepts `path` to look a name up within one folder, and a configured `path` that is not the folder of the definition found by id is an error.
+* data source `betterado_release_definitions` now reads every page of release definitions instead of silently truncating at the first page.
+* data source `betterado_release_definitions` lists revision, description, release_name_format, created_by, created_on, modified_by, modified_on, is_deleted, is_disabled, source, tags, last_release_id, environments, artifacts, triggers and variables for each definition.
+* data source `betterado_release_definitions` accepts top, continuation_token (with the computed next_continuation_token), query_order, expand, artifact_type, artifact_source_id, is_exact_name_match, tag_filter, property_filters, definition_id_filter, is_deleted and search_text_contains_folder_name.
+* betterado_release_folder resource and data source expose the computed created_by, created_on, last_changed_by and last_changed_date.
+* betterado_release_folder gains force_destroy (default false): destroying a folder that still holds release definitions is refused, listing them, because Azure DevOps deletes them with the folder.
+* `betterado_release_definition_history` exposes `api_version`, `changed_by_id` and `changed_by_unique_name` on each revision.
+* `betterado_release_definition_revision` now exposes the revision's name, path, description, release name format, source, created/modified metadata, tags, variable groups, stages, artifacts, variables and triggers as typed attributes next to `json_content`.
 
 BUG FIXES:
 
@@ -1273,6 +1330,15 @@ BUG FIXES:
 * `betterado_variable_group_permissions` with `replace = true` now clears permissions the configuration does not name, as `replace = true` does in `betterado_security_permissions`.
 * The shared permissions helper no longer panics when the service returns an ACL without an ACE dictionary or an ACE without allow or deny bits; such entries read as no permissions.
 * the vendored work SDK now carries `FieldSetting` members (field identifier, display format) and `Rule.Settings` style properties
+* betterado_release_definition: the cd_artifact_trigger tag_filter, use_build_definition_branch and create_release_on_build_tagging are applied to every branch filter, not only the first one.
+* betterado_release_definition: definition tags are written and read through the release definition tag route; the service ignores tags sent with the definition, so they were never stored and out-of-band changes were never detected.
+* betterado_release_definition: a definition deleted outside Terraform is removed from state on refresh instead of failing the run.
+* betterado_release_definition: stages[].environment_options.publish_deployment_status_to_devops_project_settings is deprecated and rejects true: the service has no such option, so true never took effect.
+* betterado_release_definition parallel_execution type documents none instead of noPar; the service turns noPar into none, so noPar could never read back.
+* `data.betterado_release_definition`: a lookup by name asks the service for an exact match and reads every page of the answer instead of only the first, so a name that is a prefix of other names or that exists in several folders is resolved correctly.
+* data source `betterado_release_definitions` no longer drops release definitions beyond the first page the service returns.
+* betterado_release_folder reads the folder at its exact path (a parent path no longer returns a child folder first); only a missing folder removes it from state, other read errors are reported; a folder already deleted no longer fails destroy.
+* the betterado_release_folder data source returns the folder at the exact requested path.
 
 ## 2.0.1 (2026-07-11)
 

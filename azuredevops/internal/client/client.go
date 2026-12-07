@@ -94,6 +94,14 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseenvtemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseinstancereads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseorgsettings"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasereads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseruntimereads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasesettings"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasetracking"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseworkitems"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securefiles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
@@ -168,6 +176,13 @@ type AggregatedClient struct {
 	ExtensionMgmtDataClient       extensionmgmtdata.Client
 	ExtensionMgmtReadsClient      extensionmgmtreads.Client
 	ReleaseClient                 release.Client
+	ReleaseEnvTemplateClient      releaseenvtemplate.Client // stage templates on the release (vsrm) host
+	ReleaseSettingsClient         releasesettings.Client
+	ReleaseInstanceReadsClient    releaseinstancereads.Client // agent artifacts and approval history of a release (vsrm host)
+	ReleaseReadsClient            releasereads.Client         // read-only release routes the SDK lacks (vsrm host)
+	ReleaseTrackingClient         releasetracking.Client      // release definition tags, source branches, deployment resources and environment tasks on the release (vsrm) host
+	ReleaseRuntimeReadsClient     releaseruntimereads.Client
+	ReleaseWorkItemsClient        releaseworkitems.Client // work items linked to a release (vsrm host)
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
@@ -209,6 +224,7 @@ type AggregatedClient struct {
 	ServiceHooksReleaseClient     servicehooks.Client // service hooks on the release (vsrm) host
 	Ctx                           context.Context
 	SecureFilesClient             securefiles.Client
+	ReleaseOrgSettingsClient      releaseorgsettings.Client // org release pipeline settings, on the release (vsrm) host
 	SecurityRolesClient           securityroles.Client
 	OrganizationAccountClient     organizationaccount.Client // Organizations/Me
 	TaskAgentLibraryClient        taskagentlibrary.Client
@@ -466,9 +482,45 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	// same reason as accounts above (deferred location-service discovery).
 	profileClient := &profile.ClientImpl{Client: *vssspsSdkClient}
 
+	releaseReadsClient, err := releasereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releasereads.NewClient failed.")
+		return nil, err
+	}
+
 	releaseClient, err := release.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): release.NewClient failed.")
+		return nil, err
+	}
+
+	releaseEnvTemplateClient, err := releaseenvtemplate.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseenvtemplate.NewClient failed.")
+		return nil, err
+	}
+
+	releaseSettingsClient, err := releasesettings.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releasesettings.NewClient failed.")
+		return nil, err
+	}
+
+	releaseInstanceReadsClient, err := releaseinstancereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseinstancereads.NewClient failed.")
+		return nil, err
+	}
+
+	releaseTrackingClient, err := releasetracking.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releasetracking.NewClient failed.")
+		return nil, err
+	}
+
+	releaseRuntimeReadsClient, err := releaseruntimereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseruntimereads.NewClient failed.")
 		return nil, err
 	}
 
@@ -553,6 +605,11 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		log.Printf("getAzdoClient(): newServiceHooksReleaseClient failed.")
 		return nil, err
 	}
+	releaseOrgSettingsClient, err := releaseorgsettings.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseorgsettings.NewClient failed.")
+		return nil, err
+	}
 	feedPackageStateClient := feedpackagestate.NewClient(connection)
 
 	secureFilesClient := securefiles.NewClient(ctx, connection)
@@ -591,6 +648,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
+	releaseWorkItemsClient := releaseworkitems.NewClient(connection)
 	permissionsReportClient := permissionsreport.NewClient(ctx, connection)
 	taggingClient := tagging.NewClient(ctx, connection)
 	packagePromotionClient := packagepromotion.NewClient(connection)
@@ -666,6 +724,13 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		PolicyClient:                  policyClient,
 		ProfileClient:                 profileClient,
 		ReleaseClient:                 releaseClient,
+		ReleaseEnvTemplateClient:      releaseEnvTemplateClient,
+		ReleaseSettingsClient:         releaseSettingsClient,
+		ReleaseInstanceReadsClient:    releaseInstanceReadsClient,
+		ReleaseReadsClient:            releaseReadsClient,
+		ReleaseTrackingClient:         releaseTrackingClient,
+		ReleaseRuntimeReadsClient:     releaseRuntimeReadsClient,
+		ReleaseWorkItemsClient:        releaseWorkItemsClient,
 		ServiceEndpointClient:         serviceEndpointClient,
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
@@ -702,6 +767,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ServiceHooksReleaseClient:     serviceHooksReleaseClient,
 		FeedPackageStateClient:        feedPackageStateClient,
 		SecureFilesClient:             secureFilesClient,
+		ReleaseOrgSettingsClient:      releaseOrgSettingsClient,
 		SecurityRolesClient:           securityRolesClient,
 		TaskAgentLibraryClient:        taskAgentLibraryClient,
 		FeedPackagesClient:            feedPackagesClient,
