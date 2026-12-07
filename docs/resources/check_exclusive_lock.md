@@ -27,6 +27,7 @@ resource "betterado_check_exclusive_lock" "example" {
   target_resource_id   = data.betterado_environment.example.id
   target_resource_type = "environment"
   timeout              = 43200
+  lock_behavior        = "runLatest"
 }
 ```
 
@@ -41,9 +42,35 @@ resource "betterado_check_exclusive_lock" "example" {
 
 ### Optional
 
+- `lock_behavior` (String) What happens to runs waiting for the lock: `sequential` queues every run, `runLatest` keeps only the latest. Defaults to `sequential`, which is what the service applies when none is set.
 - `timeout` (Number)
 
 ### Read-Only
 
+- `check_type_name` (String) The name of the check type, assigned by the service.
+- `created_by` (String) The display name of the identity that configured the check.
+- `created_on` (String) The time the check was configured (RFC 3339, UTC).
 - `id` (String) The ID of this resource.
+- `issue` (Attributes) The error or warning the service reports for the check configuration; null when it reports none. (see [below for nested schema](#nestedatt--issue))
+- `modified_by` (String) The display name of the identity that last modified the check.
+- `modified_on` (String) The time the check was last modified (RFC 3339, UTC).
+- `target_resource_name` (String) The display name the service gives the target resource.
 - `version` (Number)
+
+<a id="nestedatt--issue"></a>
+### Nested Schema for `issue`
+
+Read-Only:
+
+- `detailed_message` (String) A more detailed description of the issue.
+- `message` (String) A description of the issue.
+- `type` (String) The severity, `error` or `warning`.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID>/<check configuration ID>".
+terraform import betterado_check_exclusive_lock.example 00000000-0000-0000-0000-000000000000/42
+```
