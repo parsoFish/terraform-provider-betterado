@@ -41,6 +41,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tfvc"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tokenadmin"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -179,9 +180,11 @@ type AggregatedClient struct {
 	FileContainersClient filecontainers.Client
 	// TokenRevocationRulesClient talks to the vssps host of the organisation.
 	TokenRevocationRulesClient tokenrevocationrules.Client
-	LocationClient             location.Client
-	TfvcClient                 tfvc.Client
-	ReportingChartClient       reportingchart.Client
+	// TokenAdminClient lists the personal access tokens of a user on the vssps host.
+	TokenAdminClient     tokenadmin.Client
+	LocationClient       location.Client
+	TfvcClient           tfvc.Client
+	ReportingChartClient reportingchart.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -500,6 +503,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	buildRunExtrasClient := buildrunextras.NewClient(ctx, connection)
 	advancedSecurityClient := newAdvancedSecurityClient(authProvider, organizationURL)
 	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
+	tokenAdminClient := newTokenAdminClient(authProvider, organizationURL)
 	fileContainersClient := filecontainers.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
@@ -578,6 +582,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		AdvancedSecurityClient:        advancedSecurityClient,
 		FileContainersClient:          fileContainersClient,
 		TokenRevocationRulesClient:    tokenRevocationRulesClient,
+		TokenAdminClient:              tokenAdminClient,
 		LocationClient:                locationClient,
 		TfvcClient:                    tfvcClient,
 		ReportingChartClient:          reportingChartClient,
