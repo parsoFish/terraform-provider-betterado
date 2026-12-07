@@ -584,3 +584,5 @@ func TestDeliveryPlanResource_ImportState(t *testing.T) {
 		})
 	}
 }
+
+func deliveryPlanPtrTo[T any](v T) *T { return &v }

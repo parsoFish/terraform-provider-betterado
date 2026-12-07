@@ -342,5 +342,3 @@ func deliveryPlanTypeOf(model *deliveryPlanModel) *azwork.PlanType {
 	}
 	return &planType
 }
-
-func deliveryPlanPtrTo[T any](v T) *T { return &v }
