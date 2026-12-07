@@ -38,6 +38,9 @@ type vspsProfile struct {
 	EmailAddress         string                     `json:"emailAddress"`
 	PublicAlias          string                     `json:"publicAlias"`
 	CoreRevision         *int64                     `json:"coreRevision"`
+	Revision             *int64                     `json:"revision"`
+	TimeStamp            *string                    `json:"timeStamp"`
+	ProfileState         *string                    `json:"profileState"`
 	CoreAttributes       map[string]vspsProfileAttr `json:"coreAttributes"`
 	ApplicationContainer *vspsAttrContainer         `json:"applicationContainer"`
 }
@@ -121,6 +124,10 @@ func profileVsspsBaseURL(orgURL string) (string, error) {
 type profileRequestOptions struct {
 	Details        bool
 	CoreAttributes string
+	// ForceRefresh, Partition and WithAttributes are sent only when set.
+	ForceRefresh   *bool
+	Partition      string
+	WithAttributes *bool
 }
 
 // profileRequestURL builds the profile URL for id under the VSSPS base URL.
@@ -131,6 +138,15 @@ func profileRequestURL(baseURL, id string, opts profileRequestOptions) string {
 	if opts.CoreAttributes != "" {
 		q.Set("coreAttributes", opts.CoreAttributes)
 	}
+	if opts.ForceRefresh != nil {
+		q.Set("forceRefresh", strconv.FormatBool(*opts.ForceRefresh))
+	}
+	if opts.Partition != "" {
+		q.Set("partition", opts.Partition)
+	}
+	if opts.WithAttributes != nil {
+		q.Set("withAttributes", strconv.FormatBool(*opts.WithAttributes))
+	}
 	return strings.TrimRight(baseURL, "/") + "/_apis/profile/profiles/" + url.PathEscape(id) + "?" + q.Encode()
 }
 
@@ -139,17 +155,25 @@ func newProfileHTTPClient() *http.Client {
 	return &http.Client{Timeout: profileRequestTimeout}
 }
 
-// fetchProfile makes a direct REST call to the VSSPS profile endpoint and
-// returns the profile. It authenticates with the supplied Authorization header
-// value, bypassing the SDK's location-service discovery (an OPTIONS /_apis
-// probe that answers 401 for organisation-scoped tokens on VSSPS hosts).
-func fetchProfile(ctx context.Context, httpClient *http.Client, endpointURL, authHeader string) (*vspsProfile, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpointURL, nil)
+// profileDo sends one request to the VSSPS profile endpoint and returns the
+// response body of a 2xx answer; any other status is a profileAPIError. It
+// authenticates with the supplied Authorization header value, bypassing the
+// SDK's location-service discovery (an OPTIONS /_apis probe that answers 401
+// for organisation-scoped tokens on VSSPS hosts).
+func profileDo(ctx context.Context, httpClient *http.Client, method, endpointURL, authHeader string, payload []byte) ([]byte, error) {
+	var reqBody io.Reader
+	if payload != nil {
+		reqBody = bytes.NewReader(payload)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, method, endpointURL, reqBody)
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
 	httpReq.Header.Set("Authorization", authHeader)
 	httpReq.Header.Set("Accept", "application/json")
+	if payload != nil {
+		httpReq.Header.Set("Content-Type", "application/json")
+	}
 
 	httpResp, err := httpClient.Do(httpReq)
 	if err != nil {
@@ -165,7 +189,15 @@ func fetchProfile(ctx context.Context, httpClient *http.Client, endpointURL, aut
 	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
 		return nil, newProfileAPIError(httpResp.StatusCode, body)
 	}
+	return body, nil
+}
 
+// fetchProfile reads the profile at endpointURL.
+func fetchProfile(ctx context.Context, httpClient *http.Client, endpointURL, authHeader string) (*vspsProfile, error) {
+	body, err := profileDo(ctx, httpClient, http.MethodGet, endpointURL, authHeader, nil)
+	if err != nil {
+		return nil, err
+	}
 	var p vspsProfile
 	if err := json.Unmarshal(body, &p); err != nil {
 		return nil, fmt.Errorf("decoding response: %w", err)
@@ -192,4 +224,13 @@ func newProfileAPIError(status int, body []byte) *profileAPIError {
 	}
 	apiErr.Message = snippet
 	return apiErr
+}
+
+// profileResolveBaseURL returns override when set (unit tests), otherwise the
+// VSSPS base URL of the organisation.
+func profileResolveBaseURL(override, orgURL string) (string, error) {
+	if override != "" {
+		return override, nil
+	}
+	return profileVsspsBaseURL(orgURL)
 }
