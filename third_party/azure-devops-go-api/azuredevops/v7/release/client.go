@@ -34,6 +34,12 @@ type Client interface {
 	DeleteFolder(context.Context, DeleteFolderArgs) error
 	// [Preview API] Delete a release definition.
 	DeleteReleaseDefinition(context.Context, DeleteReleaseDefinitionArgs) error
+	// Add tags to a release definition.
+	AddDefinitionTags(context.Context, AddDefinitionTagsArgs) (*[]string, error)
+	// Remove a tag from a release definition.
+	DeleteDefinitionTag(context.Context, DeleteDefinitionTagArgs) (*[]string, error)
+	// Get the tags of a release definition.
+	GetDefinitionTags(context.Context, GetDefinitionTagsArgs) (*[]string, error)
 	// [Preview API] Get a list of approvals
 	GetApprovals(context.Context, GetApprovalsArgs) (*GetApprovalsResponseValue, error)
 	// [Preview API] Get release definition for a given definitionId and revision
