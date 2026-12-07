@@ -21,10 +21,44 @@ Manages an Azure DevOps Agent Pool.
 
 ### Optional
 
+- `agent_cloud_id` (Number) The ID of the agent cloud the pool is associated with.
 - `auto_provision` (Boolean) Setting this value to true will automatically provision Azure Pipelines agent pools.
+- `auto_size` (Boolean) Whether the pool autosizes itself based on the agent cloud provider settings. The service defaults it to true.
 - `auto_update` (Boolean) Setting this value to true will automatically update Azure Pipelines agents.
-- `pool_type` (String) Specifies whether the agent pool type is Automation or Deployment.
+- `metadata` (String) Free-text metadata stored with the pool (the pool metadata route).
+- `options` (String) Additional pool settings: `none`, `singleUseAgents` (agents are re-imaged after each job) or `singleUseAgents, preserveAgentOnJobFailure` (a failed job's agent is held for investigation). The service defaults it to `none`.
+- `pool_type` (String) Specifies whether the agent pool type is `automation` or `deployment` (matched case-insensitively). The API reports the value in lower case; the value you configure is kept as written. Changing it forces a new pool.
 
 ### Read-Only
 
+- `created_by` (Attributes) The identity that created the pool. (see [below for nested schema](#nestedatt--created_by))
+- `created_on` (String) The creation time of the pool (RFC 3339).
 - `id` (String) The ID of this resource.
+- `is_hosted` (Boolean) Whether the pool is managed by the service (Microsoft-hosted).
+- `is_legacy` (Boolean) Whether the pool is a legacy pool.
+- `owner` (Attributes) The owner (administrator) identity of the pool. (see [below for nested schema](#nestedatt--owner))
+- `properties` (Map of String) The server-managed property bag of the pool.
+- `scope` (String) The ID of the scope (host) the pool belongs to.
+- `size` (Number) The current number of agents in the pool.
+- `target_size` (Number) The target parallelism of a pool backed by a pool provider; null for regular pools.
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `descriptor` (String) The subject descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name (sign-in address or principal name).
+
+
+<a id="nestedatt--owner"></a>
+### Nested Schema for `owner`
+
+Read-Only:
+
+- `descriptor` (String) The subject descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name (sign-in address or principal name).

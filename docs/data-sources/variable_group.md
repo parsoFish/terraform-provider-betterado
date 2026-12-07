@@ -17,15 +17,25 @@ Use this data source to access information about an existing Variable Group with
 
 ### Required
 
-- `name` (String) The name of the variable group to look up.
 - `project_id` (String) The ID of the project.
+
+### Optional
+
+- `name` (String) The name of the variable group to look up. Exactly one of `variable_group_id` and `name` must be set.
+- `variable_group_id` (Number) The numeric ID of the variable group to look up. Exactly one of `variable_group_id` and `name` must be set.
 
 ### Read-Only
 
 - `allow_access` (Boolean) Whether this variable group is shared by all pipelines in the project.
+- `created_by` (String) The display name of the identity that created the variable group.
+- `created_on` (String) The time the variable group was created (RFC 3339).
 - `description` (String) The description of the variable group.
 - `id` (String) The ID of the variable group.
+- `is_shared` (Boolean) Whether the variable group is shared with other projects.
 - `key_vault` (Attributes List) A key_vault block if this variable group is backed by an Azure Key Vault. (see [below for nested schema](#nestedatt--key_vault))
+- `modified_by` (String) The display name of the identity that last modified the variable group.
+- `modified_on` (String) The time the variable group was last modified (RFC 3339).
+- `type` (String) The type of the variable group: `Vsts` or `AzureKeyVault`.
 - `variable` (Attributes List) One or more variable blocks. (see [below for nested schema](#nestedatt--variable))
 
 <a id="nestedatt--key_vault"></a>
@@ -33,6 +43,7 @@ Use this data source to access information about an existing Variable Group with
 
 Read-Only:
 
+- `last_refreshed_on` (String) The time the Key Vault secrets of this group were last refreshed (RFC 3339).
 - `name` (String) The name of the Azure Key Vault.
 - `service_endpoint_id` (String) The ID of the Azure RM service endpoint.
 
@@ -45,6 +56,7 @@ Read-Only:
 - `content_type` (String) The content type of the variable (for key vault variables).
 - `enabled` (Boolean) Whether the variable is enabled (for key vault variables).
 - `expires` (String) The expiry date of the variable (for key vault variables).
+- `is_read_only` (Boolean) If `true`, the variable cannot be changed at pipeline runtime.
 - `is_secret` (Boolean) If `true`, the variable is a secret.
 - `name` (String) The key or name of the variable.
 - `secret_value` (String, Sensitive) The secret value of the variable.

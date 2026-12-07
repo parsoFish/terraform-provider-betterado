@@ -279,8 +279,8 @@ func (client *ClientImpl) CreateServicePrincipal(ctx context.Context, args Creat
 
 // Arguments for the CreateServicePrincipal function
 type CreateServicePrincipalArgs struct {
-	// (required) The subset of the full graph service principal used to uniquely find the graph subject in an external provider.
-	CreationContext *GraphServicePrincipalCreationContext
+	// (required) The subset of the full graph service principal used to uniquely find the graph subject in an external provider: the AAD object id (originId) and optionally the storage key to give it.
+	CreationContext *GraphServicePrincipalOriginIdCreationContext
 	// (optional) A comma separated list of descriptors of groups you want the graph service principal to join
 	GroupDescriptors *[]string
 }
@@ -1090,7 +1090,7 @@ func (client *ClientImpl) UpdateUser(ctx context.Context, args UpdateUserArgs) (
 	}
 	routeValues["userDescriptor"] = *args.UserDescriptor
 
-	body, marshalErr := json.Marshal(*args.UpdateContext)
+	body, marshalErr := json.Marshal(args.UpdateContext)
 	if marshalErr != nil {
 		return nil, marshalErr
 	}
@@ -1107,8 +1107,10 @@ func (client *ClientImpl) UpdateUser(ctx context.Context, args UpdateUserArgs) (
 
 // Arguments for the UpdateUser function
 type UpdateUserArgs struct {
-	// (required) The subset of the full graph user used to uniquely find the graph subject in an external provider.
-	UpdateContext *GraphUserUpdateContext
+	// (required) The subset of the full graph user used to uniquely find the graph subject in an external provider:
+	// a *GraphUserOriginIdUpdateContext or a *GraphUserPrincipalNameUpdateContext. The base
+	// *GraphUserUpdateContext carries no identity to map to.
+	UpdateContext interface{}
 	// (required) The descriptor of the user to update
 	UserDescriptor *string
 }
