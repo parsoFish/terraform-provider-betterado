@@ -56,8 +56,8 @@ TF_CLI_CONFIG_FILE=/tmp/dev.tfrc terraform validate
 
 ## Refresh the evidence
 
-`./refresh-evidence.sh` (credentials from the repository's gitignored
-`secrets.env`) applies the configuration, asserts a clean re-plan, then GETs each
+`./refresh-evidence.sh` (credentials from the environment, or from the
+repository's gitignored `secrets.env`) applies the configuration, asserts a clean re-plan, then GETs each
 resource from the REST API into `evidence/`. Every response passes through
 `scrub-evidence.py` first (identities, `_links`, service URLs, organisation
 names and e-mail addresses are removed or replaced). Its tests:
@@ -66,3 +66,14 @@ leaves the resources in place; run `terraform destroy` when done.
 
 The acceptance suite (`azuredevops/internal/acceptancetests/`, `TF_ACC=1`) covers
 per-feature apply, read-back, idempotency and destroy.
+
+## Status
+
+- 2026-12-08: applied with a build of the 3.0.0 tree against a test organisation.
+  The release definition, its permissions and the folder were updated in place,
+  the re-plan showed no changes, and `evidence/` was refreshed.
+- State written by provider 0.2.0 cannot be read by 3.0.0 for
+  `betterado_release_definition` and `betterado_task_group`: remove those two
+  from the state (`terraform state rm`) and import them again
+  (`<project id>/<definition id>`, `<project id>/<task group id>`). State written
+  by 2.x is read as it is.

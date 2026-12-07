@@ -14,7 +14,7 @@
 resource "betterado_release_definition" "showcase" {
   project_id          = var.project_id
   name                = "betterado-standing-showcase"
-  description         = "Standing demo — every betterado_release_definition feature shipped in v0.2.0, applied live."
+  description         = "Standing demo: the release definition features of the betterado provider."
   release_name_format = "Release-$(rev:r)"
 
   variables = {
