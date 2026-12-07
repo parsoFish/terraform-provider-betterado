@@ -26,6 +26,8 @@ type AccessLevel struct {
 	LicenseDisplayName *string `json:"licenseDisplayName,omitempty"`
 	// Licensing Source (e.g. Account. MSDN etc.)
 	LicensingSource *LicensingSource `json:"licensingSource,omitempty"`
+	// Type of GitHub License (only Enterprise for now)
+	GitHubLicenseType *GitHubLicenseType `json:"gitHubLicenseType,omitempty"`
 	// Type of MSDN License (e.g. Visual Studio Professional, Visual Studio Enterprise etc.)
 	MsdnLicenseType *MsdnLicenseType `json:"msdnLicenseType,omitempty"`
 	// User status in the account
@@ -44,9 +46,15 @@ type AccountEntitlement struct {
 	AssignmentSource *AssignmentSource `json:"assignmentSource,omitempty"`
 	// Gets or sets the creation date of the user in this account
 	DateCreated *azuredevops.Time `json:"dateCreated,omitempty"`
+	// Date the entitlement was last synchronised from an external source (Entra ID, MSDN)
+	ExternalLastSyncDate *azuredevops.Time `json:"externalLastSyncDate,omitempty"`
 	// Gets or sets the date of the user last sign-in to this account
 	LastAccessedDate *azuredevops.Time `json:"lastAccessedDate,omitempty"`
-	License          *License          `json:"license,omitempty"`
+	// Date the entitlement was last changed
+	LastUpdated *azuredevops.Time `json:"lastUpdated,omitempty"`
+	// The license as the service names it, "<source>-<type>" (for example "Account-Express").
+	// The service serialises a License as this string, not as an object.
+	License *string `json:"license,omitempty"`
 	// Licensing origin
 	Origin *LicensingOrigin `json:"origin,omitempty"`
 	// The computed rights of this user in the account.
@@ -59,10 +67,17 @@ type AccountEntitlement struct {
 	UserId *uuid.UUID `json:"userId,omitempty"`
 }
 
+// A page of account entitlements, as returned by the entitlements search.
+type AccountEntitlementSearchResult struct {
+	// Token for the next page; absent on the last page.
+	ContinuationToken   *string               `json:"continuationToken,omitempty"`
+	AccountEntitlements *[]AccountEntitlement `json:"accountEntitlements,omitempty"`
+}
+
 // Model for updating an AccountEntitlement for a user, used for the Web API
 type AccountEntitlementUpdateModel struct {
-	// Gets or sets the license for the entitlement
-	License *License `json:"license,omitempty"`
+	// Gets or sets the license for the entitlement, as "<source>-<type>" (for example "Account-Express")
+	License *string `json:"license,omitempty"`
 }
 
 // Represents an Account license
@@ -84,6 +99,22 @@ type AccountLicenseExtensionUsage struct {
 	RemainingTrialDays     *int                                  `json:"remainingTrialDays,omitempty"`
 	TrialExpiryDate        *azuredevops.Time                     `json:"trialExpiryDate,omitempty"`
 	UsedCount              *int                                  `json:"usedCount,omitempty"`
+}
+
+// Usage of one license, as returned by the licensing usage route.
+type AccountLicenseUsage struct {
+	// Number of licenses that are disabled
+	DisabledCount *int `json:"disabledCount,omitempty"`
+	// The license this row counts
+	License *AccountUserLicense `json:"license,omitempty"`
+	// Number of licenses held by MSDN subscribers whose subscription has expired
+	MsdnExpiredCount *int `json:"msdnExpiredCount,omitempty"`
+	// Number of licenses provisioned but not yet in use
+	PendingProvisionedCount *int `json:"pendingProvisionedCount,omitempty"`
+	// Number of licenses provisioned
+	ProvisionedCount *int `json:"provisionedCount,omitempty"`
+	// Number of licenses in use
+	UsedCount *int `json:"usedCount,omitempty"`
 }
 
 type AccountLicenseType string
@@ -140,6 +171,14 @@ type ClientRightsContainer struct {
 	Token            *string `json:"token,omitempty"`
 }
 
+// How an extension is assigned to one user, as returned per user by the extension status route.
+type ExtensionAssignmentDetails struct {
+	// Whether the extension is assigned to the user (for example "assigned", "notAssigned")
+	AssignmentStatus *string `json:"assignmentStatus,omitempty"`
+	// Name of the collection the assignment comes from, when it comes from another one
+	SourceCollectionName *string `json:"sourceCollectionName,omitempty"`
+}
+
 // Model for assigning an extension to users, used for the Web API
 type ExtensionAssignment struct {
 	// Gets or sets the extension ID to assign.
@@ -160,6 +199,19 @@ type ExtensionSource struct {
 	ExtensionGalleryId *string `json:"extensionGalleryId,omitempty"`
 	// The licensing source of the extension. Account, Msdn, etc.
 	LicensingSource *LicensingSource `json:"licensingSource,omitempty"`
+}
+
+// Type of GitHub License (only Enterprise for now). To use the GitHubLicenseType, LicensingSource should be defined as 'gitHub' in the request body.
+type GitHubLicenseType string
+
+type gitHubLicenseTypeValuesType struct {
+	None       GitHubLicenseType
+	Enterprise GitHubLicenseType
+}
+
+var GitHubLicenseTypeValues = gitHubLicenseTypeValuesType{
+	None:       "none",
+	Enterprise: "enterprise",
 }
 
 // The base class for a specific license source and license
@@ -212,6 +264,7 @@ type licensingSourceValuesType struct {
 	Profile LicensingSource
 	Auto    LicensingSource
 	Trial   LicensingSource
+	GitHub  LicensingSource
 }
 
 var LicensingSourceValues = licensingSourceValuesType{
@@ -221,6 +274,7 @@ var LicensingSourceValues = licensingSourceValuesType{
 	Profile: "profile",
 	Auto:    "auto",
 	Trial:   "trial",
+	GitHub:  "gitHub",
 }
 
 // Represents an Msdn license
