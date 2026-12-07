@@ -47,7 +47,7 @@ func TestAccGroupMembership_overwrite(t *testing.T) {
 func overwriteEmpty(name string) string {
 	return fmt.Sprintf(`
 resource "betterado_project" "test" {
-  name = "acctest-%[1]s"
+  name = "%[1]s"
 }
 
 resource "betterado_group" "test" {
@@ -66,7 +66,7 @@ resource "betterado_group_membership" "test" {
 func overwriteWithMember(name string) string {
 	return fmt.Sprintf(`
 resource "betterado_project" "test" {
-  name = "acctest-%[1]s"
+  name = "%[1]s"
 }
 
 resource "betterado_group" "test" {

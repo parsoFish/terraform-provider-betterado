@@ -8,7 +8,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -33,15 +32,6 @@ type AreaDataSource struct {
 // NewAreaDataSource returns a new framework data source for betterado_area.
 func NewAreaDataSource() datasource.DataSource {
 	return &AreaDataSource{}
-}
-
-// classificationChildAttrTypes is the attribute type map for nested child nodes.
-var classificationChildAttrTypes = map[string]attr.Type{
-	"id":           types.StringType,
-	"name":         types.StringType,
-	"project_id":   types.StringType,
-	"path":         types.StringType,
-	"has_children": types.BoolType,
 }
 
 // areaDataModel is the tfsdk model for the betterado_area data source.
@@ -291,55 +281,4 @@ func classificationConvertNodePath(path *string) string {
 		}
 	}
 	return "/" + itemPath
-}
-
-// classificationFlattenChildrenFramework converts the ADO child node slice into
-// a types.List suitable for the framework model.
-func classificationFlattenChildrenFramework(projectID string, nodes *[]workitemtracking.WorkItemClassificationNode) (types.List, []error) {
-	childObjType := types.ObjectType{AttrTypes: classificationChildAttrTypes}
-	emptyList := types.ListValueMust(childObjType, []attr.Value{})
-
-	if nodes == nil || len(*nodes) == 0 {
-		return emptyList, nil
-	}
-
-	items := make([]attr.Value, 0, len(*nodes))
-	for _, n := range *nodes {
-		idStr := ""
-		if n.Identifier != nil {
-			idStr = n.Identifier.String()
-		}
-		nameStr := ""
-		if n.Name != nil {
-			nameStr = *n.Name
-		}
-		pathStr := classificationConvertNodePath(n.Path)
-		hasChildren := converter.ToBool(n.HasChildren, false)
-
-		obj, diag := types.ObjectValue(classificationChildAttrTypes, map[string]attr.Value{
-			"id":           types.StringValue(idStr),
-			"name":         types.StringValue(nameStr),
-			"project_id":   types.StringValue(projectID),
-			"path":         types.StringValue(pathStr),
-			"has_children": types.BoolValue(hasChildren),
-		})
-		if diag.HasError() {
-			var errs []error
-			for _, de := range diag {
-				errs = append(errs, fmt.Errorf("%s: %s", de.Summary(), de.Detail()))
-			}
-			return emptyList, errs
-		}
-		items = append(items, obj)
-	}
-
-	list, diag := types.ListValue(childObjType, items)
-	if diag.HasError() {
-		var errs []error
-		for _, de := range diag {
-			errs = append(errs, fmt.Errorf("%s: %s", de.Summary(), de.Detail()))
-		}
-		return emptyList, errs
-	}
-	return list, nil
 }
