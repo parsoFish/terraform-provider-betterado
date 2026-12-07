@@ -3,14 +3,16 @@
 package acceptancetests
 
 import (
+	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// A new team's task backlog holds Task and Bug, and the service refuses a
-// set that leaves a state of either unmapped.
+// The team's task backlog holds Task and Bug, and the service refuses a set
+// that leaves a state of either unmapped. The test is serial: the columns are a
+// singleton of the team.
 const (
 	taskboardColumnsAccFirst = `
     { name = "To Do", mappings = [{ work_item_type = "Task", state = "New" }, { work_item_type = "Bug", state = "New" }] },
@@ -23,14 +25,19 @@ const (
 )
 
 func TestAccTaskboardColumns_basic(t *testing.T) {
-	teamName, iterationName := testutils.GenerateResourceName(), testutils.GenerateResourceName()
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+	teamID := os.Getenv(taskboardColumnsAccTeamEnv)
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() {
+			testutils.PreCheck(t, nil)
+			if teamID == "" {
+				t.Skip(taskboardColumnsAccTeamEnv + " not set: the columns of a team cannot be reset, so the test writes only to a team the operator names")
+			}
+		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             taskboardColumnsAccCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTaskboardColumnsAcc(teamName, iterationName, taskboardColumnsAccFirst),
+				Config: hclTaskboardColumnsAcc(teamID, taskboardColumnsAccFirst),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(taskboardColumnsAccNode, "id"),
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "columns.#", "3"),
@@ -51,13 +58,13 @@ func TestAccTaskboardColumns_basic(t *testing.T) {
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             hclTaskboardColumnsAcc(teamName, iterationName, taskboardColumnsAccFirst),
+				Config:             hclTaskboardColumnsAcc(teamID, taskboardColumnsAccFirst),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			// Update in place: rename two columns.
 			{
-				Config: hclTaskboardColumnsAcc(teamName, iterationName, taskboardColumnsAccSecond),
+				Config: hclTaskboardColumnsAcc(teamID, taskboardColumnsAccSecond),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "columns.#", "3"),
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "columns.1.name", "In Progress"),
@@ -67,7 +74,7 @@ func TestAccTaskboardColumns_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclTaskboardColumnsAcc(teamName, iterationName, taskboardColumnsAccSecond),
+				Config:             hclTaskboardColumnsAcc(teamID, taskboardColumnsAccSecond),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},

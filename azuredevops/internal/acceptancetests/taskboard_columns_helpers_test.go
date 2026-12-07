@@ -14,7 +14,6 @@ import (
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -29,46 +28,44 @@ func taskboardColumnsAccClient() (*client.AggregatedClient, error) {
 	)
 }
 
-// taskboardColumnsAccBase creates a team of its own in the shared fixture
-// project and points the team's backlog at an iteration of its own: until a
-// team has a backlog iteration the service refuses to write its taskboard
-// columns (TF400497). The columns are a singleton per team, so the test never
-// touches the project's default team, and deleting the team removes them.
-func taskboardColumnsAccBase(teamName, iterationName string) string {
+// taskboardColumnsAccTeamEnv names the team the resource acceptance test writes
+// the columns of. The columns of a team cannot be returned to the process
+// defaults (the API has no delete and refuses fewer than two columns), and a team
+// the test creates cannot hold columns until it has a backlog iteration
+// (betterado_team_settings) and a team field (betterado_team_field_values), so
+// the test runs only against a team the operator names and accepts to have
+// customized.
+const taskboardColumnsAccTeamEnv = "AZDO_TEST_TASKBOARD_COLUMNS_TEAM_ID"
+
+// taskboardColumnsAccDefaultTeam looks up the shared fixture project and its default team.
+func taskboardColumnsAccDefaultTeam() string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
 }
 
-resource "betterado_team" "test" {
+data "betterado_team" "default" {
   project_id = data.betterado_project.project.id
-  name       = %[2]q
+  name       = "${data.betterado_project.project.name} Team"
+}
+`, SharedFixtureProjectName)
 }
 
-resource "betterado_iteration" "test" {
-  project_id = data.betterado_project.project.id
-  name       = %[3]q
+// hclTaskboardColumnsAcc writes the columns of the team named by teamID.
+func hclTaskboardColumnsAcc(teamID, columns string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "project" {
+  name = %[1]q
 }
 
-resource "betterado_team_settings" "test" {
-  project_id           = data.betterado_project.project.id
-  team_id              = betterado_team.test.id
-  backlog_iteration_id = betterado_iteration.test.id
-}
-`, SharedFixtureProjectName, teamName, iterationName)
-}
-
-func hclTaskboardColumnsAcc(teamName, iterationName, columns string) string {
-	return taskboardColumnsAccBase(teamName, iterationName) + fmt.Sprintf(`
 resource "betterado_taskboard_columns" "test" {
   project_id = data.betterado_project.project.id
-  team_id    = betterado_team.test.id
+  team_id    = %[2]q
   columns = [
-%s
+%[3]s
   ]
-  depends_on = [betterado_team_settings.test]
 }
-`, columns)
+`, SharedFixtureProjectName, teamID, columns)
 }
 
 // taskboardColumnsAccLive reads the columns behind a resource or data source node.
@@ -151,8 +148,9 @@ func taskboardColumnsAccEvidence(node string) resource.TestCheckFunc {
 	}
 }
 
-// taskboardColumnsAccCheckDestroyed asserts a destroyed resource cleared the
-// team's columns: the service answers an empty, uncustomized board.
+// taskboardColumnsAccCheckDestroyed asserts destroying the resource left the
+// team's columns readable. The API has no delete: the columns of a team stay
+// as last written, so there is nothing to wait to disappear.
 func taskboardColumnsAccCheckDestroyed(s *terraform.State) error {
 	clients, err := taskboardColumnsAccClient()
 	if err != nil {
@@ -169,15 +167,12 @@ func taskboardColumnsAccCheckDestroyed(s *terraform.State) error {
 		if err := testutils.EventuallyGone(func() error {
 			got, err := clients.WorkClient.GetColumns(context.Background(), args)
 			if err != nil {
-				if utils.ResponseWasNotFound(err) {
-					return nil
-				}
-				return err
+				return fmt.Errorf("reading the columns of team %s after the destroy: %w", *args.Team, err)
 			}
-			if got == nil || got.Columns == nil || len(*got.Columns) == 0 {
-				return nil
+			if got == nil {
+				return fmt.Errorf("the service returned no columns for team %s after the destroy", *args.Team)
 			}
-			return fmt.Errorf("team %s still holds %d taskboard columns", *args.Team, len(*got.Columns))
+			return nil
 		}); err != nil {
 			return err
 		}
