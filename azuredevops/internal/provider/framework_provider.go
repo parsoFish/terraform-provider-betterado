@@ -324,6 +324,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 	return []func() resource.Resource{
 		dashboard.NewDashboardResource,
 		identity.NewIdentityScopeResource,
+		identity.NewIdentityClaimsResource,
 		extension.NewExtensionResource,
 		taskagent.NewTaskGroupResource,
 		release.NewReleaseDefinitionResource,
@@ -717,6 +718,10 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		identity.NewIdentitiesDataSource,
 		identity.NewIdentityUserDataSource,
 		identity.NewIdentitySnapshotDataSource,
+		identity.NewIdentityGroupMembersDataSource,
+		identity.NewIdentityMemberOfDataSource,
+		identity.NewIdentityUsersDataSource,
+		identity.NewIdentityScopeIdentitiesDataSource,
 		workitemtracking.NewAreaDataSource,
 		workitemtracking.NewWorkItemDataSource,
 		workitemtracking.NewIterationDataSource,
