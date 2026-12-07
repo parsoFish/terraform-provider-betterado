@@ -1073,5 +1073,6 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		testplan.NewTestSuitesRecycleBinDataSource,
 		location.NewResourceAreasDataSource,
 		permissions.NewGitPermissionsDataSource,
+		permissions.NewBuildFolderPermissionsDataSource,
 	}
 }
