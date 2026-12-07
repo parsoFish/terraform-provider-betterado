@@ -2,11 +2,18 @@ package acceptancetests
 
 import (
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
+
+// serviceEndpointMavenAlreadyExistsError matches the service's duplicate-name refusal. The
+// terraform CLI wraps the message at a fixed width, so whitespace is matched loosely.
+func serviceEndpointMavenAlreadyExistsError(name string) *regexp.Regexp {
+	return regexp.MustCompile(fmt.Sprintf(`(?s)Service connection with name\s+%s\s+already\s+exists`, regexp.QuoteMeta(name)))
+}
 
 func TestAccServiceEndpointMaven_basic(t *testing.T) {
 	projectName := testutils.GenerateResourceName()
@@ -15,9 +22,9 @@ func TestAccServiceEndpointMaven_basic(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_maven"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointMavenResourceBasic(projectName, serviceEndpointName, t.Name()),
@@ -39,9 +46,9 @@ func TestAccServiceEndpointMaven_basic_usernamepassword(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_maven"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointMavenResourceBasicUsernamePassword(projectName, serviceEndpointName, t.Name()),
@@ -64,9 +71,9 @@ func TestAccServiceEndpointMaven_complete_token(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_maven"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointMavenResourceComplete(projectName, serviceEndpointName, description),
@@ -91,9 +98,9 @@ func TestAccServiceEndpointMaven_complete_usernamepassword(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_maven"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointMavenResourceCompleteUsernamePassword(projectName, serviceEndpointName, description),
@@ -120,9 +127,9 @@ func TestAccServiceEndpointMaven_update(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_maven"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointMavenResourceBasic(projectName, serviceEndpointNameFirst, t.Name()),
@@ -156,9 +163,9 @@ func TestAccServiceEndpointMaven_update_usernamepassword(t *testing.T) {
 	resourceType := "betterado_serviceendpoint_maven"
 	tfSvcEpNode := resourceType + ".test"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointMavenResourceBasicUsernamePassword(projectName, serviceEndpointNameFirst, t.Name()),
@@ -189,9 +196,9 @@ func TestAccServiceEndpointMaven_RequiresImportErrorStep(t *testing.T) {
 	tfSvcEpNode := resourceType + ".test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointMavenResourceBasic(projectName, serviceEndpointName, t.Name()),
@@ -201,7 +208,7 @@ func TestAccServiceEndpointMaven_RequiresImportErrorStep(t *testing.T) {
 			},
 			{
 				Config:      hclSvcEndpointMavenResourceRequiresImport(projectName, serviceEndpointName, t.Name()),
-				ExpectError: testutils.RequiresImportError(serviceEndpointName),
+				ExpectError: serviceEndpointMavenAlreadyExistsError(serviceEndpointName),
 			},
 		},
 	})
@@ -214,9 +221,9 @@ func TestAccServiceEndpointMaven_RequiresImportErrorStepUsernamePassword(t *test
 	tfSvcEpNode := resourceType + ".test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckServiceEndpointDestroyed(resourceType),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually(resourceType),
 		Steps: []resource.TestStep{
 			{
 				Config: hclSvcEndpointMavenResourceBasicUsernamePassword(projectName, serviceEndpointName, t.Name()),
@@ -226,7 +233,7 @@ func TestAccServiceEndpointMaven_RequiresImportErrorStepUsernamePassword(t *test
 			},
 			{
 				Config:      hclSvcEndpointMavenResourceRequiresImport(projectName, serviceEndpointName, t.Name()),
-				ExpectError: testutils.RequiresImportError(serviceEndpointName),
+				ExpectError: serviceEndpointMavenAlreadyExistsError(serviceEndpointName),
 			},
 		},
 	})

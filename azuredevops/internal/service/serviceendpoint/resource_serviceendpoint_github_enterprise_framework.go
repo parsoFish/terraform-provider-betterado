@@ -2,28 +2,41 @@ package serviceendpoint
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointGitHubEnterpriseResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointGitHubEnterpriseResource)(nil)
+	_ resource.Resource                     = (*ServiceEndpointGitHubEnterpriseResource)(nil)
+	_ resource.ResourceWithConfigure        = (*ServiceEndpointGitHubEnterpriseResource)(nil)
+	_ resource.ResourceWithImportState      = (*ServiceEndpointGitHubEnterpriseResource)(nil)
+	_ resource.ResourceWithConfigValidators = (*ServiceEndpointGitHubEnterpriseResource)(nil)
 )
+
+// serviceEndpointGitHubEnterpriseType is the Azure DevOps endpoint type of a GitHub Enterprise Server connection.
+const serviceEndpointGitHubEnterpriseType = "githubenterprise"
+
+// seGHEAcceptUntrustedCertsKey is the endpoint data key that carries accept_untrusted_certs.
+const seGHEAcceptUntrustedCertsKey = "acceptUntrustedCerts"
 
 // ── local plan modifier + default helpers ─────────────────────────────────────
 
@@ -143,10 +156,16 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Schema(_ context.Context, _ re
 					),
 				},
 			},
+			"accept_untrusted_certs": schema.BoolAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+				Description: "Accept untrusted TLS certificates of the server, for a GitHub Enterprise Server with a self-signed certificate.",
+			},
 			"personal_access_token": schema.StringAttribute{
 				Optional:    true,
 				Sensitive:   true,
-				Description: "The GitHub Enterprise personal access token.",
+				Description: "The GitHub Enterprise personal access token. Exactly one of personal_access_token, oauth_configuration_id or username (with password) must be set.",
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 					stringvalidator.ConflictsWith(path.MatchRoot("oauth_configuration_id")),
@@ -154,10 +173,27 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Schema(_ context.Context, _ re
 			},
 			"oauth_configuration_id": schema.StringAttribute{
 				Optional:    true,
-				Description: "The OAuth2 configuration ID.",
+				Description: "The OAuth2 configuration ID. Exactly one of personal_access_token, oauth_configuration_id or username (with password) must be set.",
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 					stringvalidator.ConflictsWith(path.MatchRoot("personal_access_token")),
+				},
+			},
+			"username": schema.StringAttribute{
+				Optional:    true,
+				Description: "The user name for basic (UsernamePassword) authentication. Requires password.",
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+					stringvalidator.AlsoRequires(path.MatchRoot("password")),
+				},
+			},
+			"password": schema.StringAttribute{
+				Optional:    true,
+				Sensitive:   true,
+				Description: "The password for basic (UsernamePassword) authentication. Never returned by the API, so it is not read back. Requires username.",
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+					stringvalidator.AlsoRequires(path.MatchRoot("username")),
 				},
 			},
 			"authorization": schema.MapAttribute{
@@ -166,6 +202,18 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Schema(_ context.Context, _ re
 				Description: "Specifies the authorization scheme.",
 			},
 		},
+	}
+}
+
+// ConfigValidators requires exactly one authentication method: a personal
+// access token, an OAuth configuration or a username (which requires password).
+func (r *ServiceEndpointGitHubEnterpriseResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
+	return []resource.ConfigValidator{
+		resourcevalidator.ExactlyOneOf(
+			path.MatchRoot("personal_access_token"),
+			path.MatchRoot("oauth_configuration_id"),
+			path.MatchRoot("username"),
+		),
 	}
 }
 
@@ -194,8 +242,11 @@ type serviceEndpointGitHubEnterpriseModel struct {
 	ServiceEndpointName  types.String `tfsdk:"service_endpoint_name"`
 	Description          types.String `tfsdk:"description"`
 	URL                  types.String `tfsdk:"url"`
+	AcceptUntrustedCerts types.Bool   `tfsdk:"accept_untrusted_certs"`
 	PersonalAccessToken  types.String `tfsdk:"personal_access_token"`
 	OAuthConfigurationID types.String `tfsdk:"oauth_configuration_id"`
+	Username             types.String `tfsdk:"username"`
+	Password             types.String `tfsdk:"password"`
 	Authorization        types.Map    `tfsdk:"authorization"`
 }
 
@@ -212,30 +263,10 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Create(ctx context.Context, re
 		return
 	}
 
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-	url := plan.URL.ValueString()
-
-	scheme, params := seGHEBuildAuth(plan)
-
-	endpoint := &serviceendpoint.ServiceEndpoint{
-		Name:        converter.String(name),
-		Owner:       converter.String("library"),
-		Description: converter.String(description),
-		Type:        converter.String("githubenterprise"),
-		Url:         converter.String(url),
-		Authorization: &serviceendpoint.EndpointAuthorization{
-			Parameters: &params,
-			Scheme:     converter.String(scheme),
-		},
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
-		},
+	endpoint, scheme, err := seGHEBuildEndpoint(plan, nil)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid GitHub Enterprise service endpoint configuration", err.Error())
+		return
 	}
 
 	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{
@@ -245,7 +276,13 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Create(ctx context.Context, re
 		resp.Diagnostics.AddError("Error creating service endpoint", err.Error())
 		return
 	}
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating service endpoint", "the API returned no endpoint ID")
+		return
+	}
 
+	// State is built from the plan and the write's own response, never from a
+	// read issued straight after the write: the service is eventually consistent.
 	plan.ID = types.StringValue(created.Id.String())
 	plan.Authorization = seGHEBuildAuthMap(ctx, scheme)
 
@@ -273,6 +310,10 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Read(ctx context.Context, req 
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -291,19 +332,44 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Read(ctx context.Context, req 
 		state.URL = types.StringValue(*ep.Url)
 	}
 
+	state.AcceptUntrustedCerts = types.BoolValue(false)
+	if ep.Data != nil {
+		if v, ok := (*ep.Data)[seGHEAcceptUntrustedCertsKey]; ok {
+			state.AcceptUntrustedCerts = types.BoolValue(strings.EqualFold(v, "true"))
+		}
+	}
+
 	scheme := ""
 	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
 		scheme = *ep.Authorization.Scheme
 	}
-	if scheme == "OAuth2" && ep.Authorization != nil && ep.Authorization.Parameters != nil {
-		if v, ok := (*ep.Authorization.Parameters)["ConfigurationId"]; ok {
-			state.OAuthConfigurationID = types.StringValue(v)
+	if ep.Authorization != nil && ep.Authorization.Parameters != nil {
+		params := *ep.Authorization.Parameters
+		switch scheme {
+		case "OAuth2":
+			if v, ok := params["ConfigurationId"]; ok {
+				state.OAuthConfigurationID = types.StringValue(v)
+			}
+		case "UsernamePassword":
+			// The password is never returned by the API: the state value is kept.
+			if v, ok := params["username"]; ok {
+				state.Username = types.StringValue(v)
+			}
 		}
 	}
 
 	state.Authorization = seGHEBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may
+// be given by name). The personal access token and the password are never returned by the API, so
+// they stay null after import.
+func (r *ServiceEndpointGitHubEnterpriseResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────
@@ -325,34 +391,13 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Update(ctx context.Context, re
 	}
 
 	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
-	name := plan.ServiceEndpointName.ValueString()
-	description := plan.Description.ValueString()
-	url := plan.URL.ValueString()
-
-	scheme, params := seGHEBuildAuth(plan)
-
-	endpoint := &serviceendpoint.ServiceEndpoint{
-		Id:          &endpointID,
-		Name:        converter.String(name),
-		Owner:       converter.String("library"),
-		Description: converter.String(description),
-		Type:        converter.String("githubenterprise"),
-		Url:         converter.String(url),
-		Authorization: &serviceendpoint.EndpointAuthorization{
-			Parameters: &params,
-			Scheme:     converter.String(scheme),
-		},
-		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
-			{
-				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
-				Name:             converter.String(name),
-				Description:      converter.String(description),
-			},
-		},
+	endpoint, scheme, err := seGHEBuildEndpoint(plan, &endpointID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid GitHub Enterprise service endpoint configuration", err.Error())
+		return
 	}
 
-	_, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
+	_, err = r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
 		Endpoint:   endpoint,
 		EndpointId: &endpointID,
 	})
@@ -394,19 +439,69 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Delete(ctx context.Context, re
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-func seGHEBuildAuth(m serviceEndpointGitHubEnterpriseModel) (scheme string, params map[string]string) {
-	if !m.OAuthConfigurationID.IsNull() && !m.OAuthConfigurationID.IsUnknown() && m.OAuthConfigurationID.ValueString() != "" {
+// seGHEBuildEndpoint builds the API body for the plan and returns it with the
+// authorization scheme. id is nil on create. An error means the plan names no
+// authentication method (the schema validators normally rule that out; the
+// values can still be unknown at plan time).
+func seGHEBuildEndpoint(plan serviceEndpointGitHubEnterpriseModel, id *uuid.UUID) (*serviceendpoint.ServiceEndpoint, string, error) {
+	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
+	if err != nil {
+		return nil, "", fmt.Errorf("project_id %q is not a UUID: %w", plan.ProjectID.ValueString(), err)
+	}
+	scheme, params, err := seGHEBuildAuth(plan)
+	if err != nil {
+		return nil, "", err
+	}
+	name := plan.ServiceEndpointName.ValueString()
+	description := plan.Description.ValueString()
+	data := map[string]string{
+		seGHEAcceptUntrustedCertsKey: fmt.Sprintf("%t", plan.AcceptUntrustedCerts.ValueBool()),
+	}
+
+	return &serviceendpoint.ServiceEndpoint{
+		Id:          id,
+		Name:        converter.String(name),
+		Owner:       converter.String("library"),
+		Description: converter.String(description),
+		Type:        converter.String(serviceEndpointGitHubEnterpriseType),
+		Url:         converter.String(plan.URL.ValueString()),
+		Data:        &data,
+		Authorization: &serviceendpoint.EndpointAuthorization{
+			Parameters: &params,
+			Scheme:     converter.String(scheme),
+		},
+		ServiceEndpointProjectReferences: &[]serviceendpoint.ServiceEndpointProjectReference{
+			{
+				ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
+				Name:             converter.String(name),
+				Description:      converter.String(description),
+			},
+		},
+	}, scheme, nil
+}
+
+func seGHEIsSet(v types.String) bool {
+	return !v.IsNull() && !v.IsUnknown() && v.ValueString() != ""
+}
+
+func seGHEBuildAuth(m serviceEndpointGitHubEnterpriseModel) (scheme string, params map[string]string, err error) {
+	switch {
+	case seGHEIsSet(m.OAuthConfigurationID):
 		return "OAuth2", map[string]string{
 			"ConfigurationId": m.OAuthConfigurationID.ValueString(),
 			"AccessToken":     "",
-		}
-	}
-	if !m.PersonalAccessToken.IsNull() && !m.PersonalAccessToken.IsUnknown() && m.PersonalAccessToken.ValueString() != "" {
+		}, nil
+	case seGHEIsSet(m.PersonalAccessToken):
 		return "Token", map[string]string{
 			"apitoken": m.PersonalAccessToken.ValueString(),
-		}
+		}, nil
+	case seGHEIsSet(m.Username) && seGHEIsSet(m.Password):
+		return "UsernamePassword", map[string]string{
+			"username": m.Username.ValueString(),
+			"password": m.Password.ValueString(),
+		}, nil
 	}
-	return "InstallationToken", map[string]string{}
+	return "", nil, errors.New("set one of personal_access_token, oauth_configuration_id, or username together with password")
 }
 
 func seGHEBuildAuthMap(ctx context.Context, scheme string) types.Map {

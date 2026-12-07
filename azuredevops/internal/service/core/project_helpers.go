@@ -9,8 +9,10 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
@@ -55,6 +58,53 @@ func pollOperationResult(clients *client.AggregatedClient, operationRef *operati
 	}
 }
 
+// projectOperationPollDelay and projectOperationPollInterval pace the polling of a
+// long-running project operation (variables so unit tests can shorten them).
+var (
+	projectOperationPollDelay    = 5 * time.Second
+	projectOperationPollInterval = 5 * time.Second
+)
+
+// waitForProjectOperation polls a queued project operation until it reaches a terminal
+// status or timeout passes. A failed or cancelled operation is an error carrying the
+// service's detailed message.
+func waitForProjectOperation(clients *client.AggregatedClient, operationRef *operations.OperationReference, timeout time.Duration) error {
+	stateConf := &retry.StateChangeConf{
+		ContinuousTargetOccurence: 1,
+		Delay:                     projectOperationPollDelay,
+		MinTimeout:                projectOperationPollInterval,
+		Timeout:                   timeout,
+		Pending: []string{
+			string(operations.OperationStatusValues.InProgress),
+			string(operations.OperationStatusValues.Queued),
+			string(operations.OperationStatusValues.NotSet),
+		},
+		Target: []string{
+			string(operations.OperationStatusValues.Failed),
+			string(operations.OperationStatusValues.Succeeded),
+			string(operations.OperationStatusValues.Cancelled),
+		},
+		Refresh: pollOperationResult(clients, operationRef),
+	}
+
+	result, err := stateConf.WaitForStateContext(clients.Ctx)
+	if err != nil {
+		return fmt.Errorf("waiting for the project operation: %w", err)
+	}
+	op, ok := result.(*operations.Operation)
+	if !ok || op.Status == nil {
+		return fmt.Errorf("the project operation returned no status")
+	}
+	if *op.Status != operations.OperationStatusValues.Succeeded {
+		message := ""
+		if op.DetailedMessage != nil {
+			message = *op.DetailedMessage
+		}
+		return fmt.Errorf("the project operation ended %s: %s", *op.Status, message)
+	}
+	return nil
+}
+
 // getProject polls the ADO API until a project with the given ID or name
 // becomes available, retrying up to timeout duration.
 func getProject(clients *client.AggregatedClient, projectID string, projectName string, timeout time.Duration) (*adocore.TeamProject, error) {
@@ -66,7 +116,7 @@ func getProject(clients *client.AggregatedClient, projectID string, projectName 
 	var project *adocore.TeamProject
 	stateConf := &retry.StateChangeConf{
 		ContinuousTargetOccurence: 1,
-		Delay:                     5 * time.Second,
+		Delay:                     projectOperationPollDelay,
 		MinTimeout:                20 * time.Second,
 		Timeout:                   timeout,
 		Pending:                   []string{"pending"},
@@ -122,8 +172,8 @@ func updateProject(clients *client.AggregatedClient, project *adocore.TeamProjec
 
 	stateConf := &retry.StateChangeConf{
 		ContinuousTargetOccurence: 1,
-		Delay:                     10 * time.Second,
-		MinTimeout:                10 * time.Second,
+		Delay:                     projectOperationPollDelay,
+		MinTimeout:                projectOperationPollInterval,
 		Timeout:                   timeout,
 		Pending: []string{
 			string(operations.OperationStatusValues.InProgress),
@@ -171,8 +221,8 @@ func deleteProject(clients *client.AggregatedClient, id string, timeout time.Dur
 
 	stateConf := &retry.StateChangeConf{
 		ContinuousTargetOccurence: 1,
-		Delay:                     10 * time.Second,
-		MinTimeout:                10 * time.Second,
+		Delay:                     projectOperationPollDelay,
+		MinTimeout:                projectOperationPollInterval,
 		Timeout:                   timeout,
 		Pending: []string{
 			string(operations.OperationStatusValues.InProgress),
@@ -227,7 +277,8 @@ func getProjectsForStateAndName(clients *client.AggregatedClient, projectState s
 // continuation token, returning the next token for pagination.
 func getProjectsWithContinuationToken(clients *client.AggregatedClient, projectState string, continuationToken string) ([]adocore.TeamProjectReference, string, error) {
 	args := adocore.GetProjectsArgs{
-		StateFilter: converter.ToPtr(adocore.ProjectState(projectState)),
+		StateFilter:            converter.ToPtr(adocore.ProjectState(projectState)),
+		GetDefaultTeamImageUrl: converter.Bool(true),
 	}
 	if continuationToken != "" {
 		token, err := strconv.Atoi(continuationToken)
@@ -286,33 +337,47 @@ var projectFeatureNameMapReverse = map[ProjectFeatureType]string{
 }
 
 // getProjectFeatureStates fetches the current enable/disable state for all
-// known ADO project features on the given project.
+// known ADO project features on the given project. The returned error wraps the
+// SDK error, so projectFeaturesWasNotFound can still recognise a missing project.
 func getProjectFeatureStates(ctx context.Context, fc featuremanagement.Client, projectID string) (*map[ProjectFeatureType]featuremanagement.ContributedFeatureEnabledValue, error) {
+	featureIDs := make([]string, 0, len(projectFeatureNameMap))
+	for id := range projectFeatureNameMap {
+		featureIDs = append(featureIDs, id)
+	}
+	sort.Strings(featureIDs)
+
 	states, err := fc.QueryFeatureStates(ctx, featuremanagement.QueryFeatureStatesArgs{
 		Query: &featuremanagement.ContributedFeatureStateQuery{
-			FeatureIds: &[]string{
-				"ms.vss-work.agile",
-				"ms.vss-code.version-control",
-				"ms.vss-build.pipelines",
-				"ms.vss-test-web.test",
-				"ms.azure-artifacts.feature",
-			},
+			FeatureIds: &featureIDs,
 			ScopeValues: &map[string]string{
 				"project": projectID,
 			},
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("Get project features error, project: %s, error: %+v", projectID, err)
+		return nil, fmt.Errorf("Get project features error, project: %s, error: %w", projectID, err)
+	}
+	if states == nil || states.FeatureStates == nil {
+		return nil, fmt.Errorf("Get project features error, project: %s: the service returned no feature states", projectID)
 	}
 
 	featureStates := make(map[ProjectFeatureType]featuremanagement.ContributedFeatureEnabledValue)
 	for k, v := range projectFeatureNameMap {
-		if state, ok := (*states.FeatureStates)[k]; ok {
+		if state, ok := (*states.FeatureStates)[k]; ok && state.State != nil {
 			featureStates[v] = *state.State
 		}
 	}
 	return &featureStates, nil
+}
+
+// projectFeaturesWasNotFound reports whether err (possibly wrapped) says the
+// project the feature states were requested for does not exist.
+func projectFeaturesWasNotFound(err error) bool {
+	var wrapped azuredevops.WrappedError
+	if errors.As(err, &wrapped) {
+		return utils.ResponseWasNotFound(wrapped)
+	}
+	return false
 }
 
 // ── Process template helpers ──────────────────────────────────────────────────

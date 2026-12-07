@@ -3,10 +3,14 @@ package core
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -41,7 +45,19 @@ type projectDataModel struct {
 	VersionControl    types.String `tfsdk:"version_control"`
 	WorkItemTemplate  types.String `tfsdk:"work_item_template"`
 	ProcessTemplateID types.String `tfsdk:"process_template_id"`
+
+	Abbreviation        types.String `tfsdk:"abbreviation"`
+	State               types.String `tfsdk:"state"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	LastUpdateTime      types.String `tfsdk:"last_update_time"`
+	DefaultTeamID       types.String `tfsdk:"default_team_id"`
+	DefaultTeamName     types.String `tfsdk:"default_team_name"`
+	WebURL              types.String `tfsdk:"web_url"`
+	DefaultTeamImageURL types.String `tfsdk:"default_team_image_url"`
 }
+
+// projectIDPattern matches a project id (a UUID).
+var projectIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
 
@@ -60,12 +76,19 @@ func (d *ProjectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"project_id": schema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
-				Description: "The project ID to look up. Conflicts with name.",
+				Description: "The project ID to look up. Exactly one of project_id and name must be set.",
+				Validators: []validator.String{
+					stringvalidator.ExactlyOneOf(path.MatchRoot("name")),
+					stringvalidator.RegexMatches(projectIDPattern, "must be a project id (a UUID)"),
+				},
 			},
 			"name": schema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
-				Description: "The project name to look up. Conflicts with project_id.",
+				Description: "The project name to look up. Exactly one of project_id and name must be set.",
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
 			},
 			"description": schema.StringAttribute{
 				Computed: true,
@@ -81,6 +104,38 @@ func (d *ProjectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			},
 			"process_template_id": schema.StringAttribute{
 				Computed: true,
+			},
+			"abbreviation": schema.StringAttribute{
+				Computed:    true,
+				Description: "The project abbreviation; empty when the project has none.",
+			},
+			"state": schema.StringAttribute{
+				Computed:    true,
+				Description: "The lifecycle state of the project, for example `wellFormed`.",
+			},
+			"revision": schema.Int64Attribute{
+				Computed:    true,
+				Description: "The project revision counter.",
+			},
+			"last_update_time": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the project was last updated, as an RFC 3339 timestamp.",
+			},
+			"default_team_id": schema.StringAttribute{
+				Computed:    true,
+				Description: "The id of the project's default team.",
+			},
+			"default_team_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the project's default team.",
+			},
+			"web_url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The URL of the project in the Azure DevOps portal.",
+			},
+			"default_team_image_url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The URL of the default team's image.",
 			},
 		},
 	}
@@ -167,6 +222,20 @@ func (d *ProjectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 			}
 		}
 	}
+
+	info, err := readProjectInfo(d.client, project)
+	if err != nil {
+		resp.Diagnostics.AddError("reading project details", err.Error())
+		return
+	}
+	model.Abbreviation = info.Abbreviation
+	model.State = info.State
+	model.Revision = info.Revision
+	model.LastUpdateTime = info.LastUpdateTime
+	model.DefaultTeamID = info.DefaultTeamID
+	model.DefaultTeamName = info.DefaultTeamName
+	model.WebURL = info.WebURL
+	model.DefaultTeamImageURL = info.DefaultTeamImageURL
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
@@ -42,6 +43,11 @@ type teamDataSourceModel struct {
 	Administrators types.Set    `tfsdk:"administrators"`
 	Members        types.Set    `tfsdk:"members"`
 	Descriptor     types.String `tfsdk:"descriptor"`
+
+	TeamID             types.String `tfsdk:"team_id"`
+	ProjectName        types.String `tfsdk:"project_name"`
+	IdentityURL        types.String `tfsdk:"identity_url"`
+	IdentityDescriptor types.String `tfsdk:"identity_descriptor"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -70,10 +76,23 @@ func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				},
 			},
 			"name": schema.StringAttribute{
-				Required:    true,
-				Description: "The name of the team.",
+				Optional:    true,
+				Computed:    true,
+				Description: "The name of the team. Exactly one of `name` or `team_id` must be set.",
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
+					stringvalidator.ExactlyOneOf(path.MatchRoot("team_id")),
+				},
+			},
+			"team_id": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The ID (GUID) of the team. Exactly one of `name` or `team_id` must be set.",
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(
+						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
+						"must be a valid UUID",
+					),
 				},
 			},
 			"description": schema.StringAttribute{
@@ -93,6 +112,18 @@ func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 			"descriptor": schema.StringAttribute{
 				Computed:    true,
 				Description: "The descriptor of the team.",
+			},
+			"project_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the project that owns the team.",
+			},
+			"identity_url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The REST URL of the team's identity object.",
+			},
+			"identity_descriptor": schema.StringAttribute{
+				Computed:    true,
+				Description: "The legacy identity descriptor of the team (Microsoft.TeamFoundation.Identity;S-1-9-...), as used by the identity and security APIs. The `descriptor` attribute is the graph subject descriptor.",
 			},
 		},
 	}
@@ -125,21 +156,27 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	}
 
 	projectID := model.ProjectID.ValueString()
-	teamName := model.Name.ValueString()
+	teamRef := teamLookupRef(model)
 
 	team, err := d.client.CoreClient.GetTeam(d.client.Ctx, adocore.GetTeamArgs{
-		ProjectId: converter.String(projectID),
-		TeamId:    converter.String(teamName),
+		ProjectId:      converter.String(projectID),
+		TeamId:         converter.String(teamRef),
+		ExpandIdentity: converter.Bool(true),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"reading team",
-			fmt.Sprintf("Get team %q: %v", teamName, err),
+			fmt.Sprintf("Get team %q: %v", teamRef, err),
 		)
+		return
+	}
+	if team == nil || team.Id == nil || team.Name == nil {
+		resp.Diagnostics.AddError("reading team", fmt.Sprintf("team %q: the service returned no id or name", teamRef))
 		return
 	}
 
 	model.ID = types.StringValue(team.Id.String())
+	model.TeamID = types.StringValue(team.Id.String())
 	model.Name = types.StringValue(*team.Name)
 	if team.Description != nil {
 		model.Description = types.StringValue(*team.Description)
@@ -185,5 +222,16 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	}
 	model.Descriptor = types.StringValue(*descriptor.Value)
 
+	model.ProjectName, model.IdentityURL, model.IdentityDescriptor = flattenTeamIdentityFields(team)
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// teamLookupRef returns what GetTeam is asked for: the team id when set,
+// otherwise the team name (the API accepts either).
+func teamLookupRef(model teamDataSourceModel) string {
+	if !model.TeamID.IsNull() && !model.TeamID.IsUnknown() && model.TeamID.ValueString() != "" {
+		return model.TeamID.ValueString()
+	}
+	return model.Name.ValueString()
 }

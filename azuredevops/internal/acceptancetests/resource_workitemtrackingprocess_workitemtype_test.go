@@ -66,18 +66,25 @@ func checkWorkItemTypeDestroyed(s *terraform.State) error {
 			referenceName := res.Primary.ID
 			processID := res.Primary.Attributes["process_id"]
 
-			_, err2 := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-				ProcessId:  converter.UUID(processID),
-				WitRefName: &referenceName,
-				Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.None,
+			err2 := testutils.EventuallyGone(func() error {
+				_, getErr := clients.WorkItemTrackingProcessClient.GetProcessWorkItemType(clients.Ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
+					ProcessId:  converter.UUID(processID),
+					WitRefName: &referenceName,
+					Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.None,
+				})
+				switch {
+				case getErr == nil:
+					return fmt.Errorf("work item type %s still exists after destroy", referenceName)
+				case utils.ResponseWasNotFound(getErr), utils.ResponseWasTypeKey(getErr, "ProcessWorkItemTypeNotFoundException"):
+					// The service answers HTTP 500 with this type key for a deleted work item type.
+					return nil
+				default:
+					return fmt.Errorf("error reading work item type %s after destroy: %v", referenceName, getErr)
+				}
 			})
 			if err2 != nil {
-				if utils.ResponseWasNotFound(err2) {
-					continue
-				}
-				return fmt.Errorf("error reading work item type %s after destroy: %v", referenceName, err2)
+				return err2
 			}
-			return fmt.Errorf("work item type %s still exists after destroy", referenceName)
 		}
 	}
 
@@ -192,6 +199,84 @@ func TestAccWorkitemtrackingprocessWorkItemType_CreateAndUpdate(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "icon"),
 					resource.TestCheckResourceAttrSet(tfNode, "reference_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "pages.#"),
+				),
+			},
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: getWorkItemTypeStateIdFunc(tfNode),
+			},
+		},
+	})
+}
+
+func TestAccWorkitemtrackingprocessWorkItemType_Computed(t *testing.T) {
+	workItemTypeName := testutils.GenerateWorkItemTypeName()
+	processName := testutils.GenerateResourceName()
+	tfNode := "betterado_workitemtrackingprocess_workitemtype.test"
+
+	computedChecks := resource.ComposeTestCheckFunc(
+		resource.TestCheckResourceAttr(tfNode, "customization", "custom"),
+		// pages: the fields the service returns for a new work item type's Details page, down to
+		// the controls. (visible, locked and the overridden flags are omitted by the service when false/unset.)
+		resource.TestCheckResourceAttrSet(tfNode, "pages.0.id"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.page_type", "custom"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.label", "Details"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.order", "0"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.inherited", "true"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.is_contribution", "false"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.id", "Section1"),
+		resource.TestCheckResourceAttrSet(tfNode, "pages.0.sections.0.groups.0.id"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.label", "Description"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.order", "0"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.visible", "true"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.inherited", "true"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.is_contribution", "false"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.controls.0.id", "System.Description"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.controls.0.control_type", "HtmlFieldControl"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.controls.0.order", "0"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.controls.0.visible", "true"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.controls.0.inherited", "true"),
+		resource.TestCheckResourceAttr(tfNode, "pages.0.sections.0.groups.0.controls.0.is_contribution", "false"),
+		// layout: the header controls and the extension list.
+		resource.TestCheckResourceAttr(tfNode, "layout.system_controls.0.id", "System.Title"),
+		resource.TestCheckResourceAttr(tfNode, "layout.system_controls.0.control_type", "FieldControl"),
+		resource.TestCheckResourceAttr(tfNode, "layout.system_controls.0.visible", "true"),
+		resource.TestCheckResourceAttr(tfNode, "layout.system_controls.0.read_only", "false"),
+		resource.TestCheckResourceAttr(tfNode, "layout.system_controls.0.watermark", "Enter title"),
+		resource.TestCheckResourceAttrSet(tfNode, "layout.extensions.#"),
+		// states and behaviors are lists the service always answers.
+		resource.TestCheckResourceAttrSet(tfNode, "states.#"),
+		resource.TestCheckResourceAttrSet(tfNode, "states.0.id"),
+		resource.TestCheckResourceAttrSet(tfNode, "states.0.name"),
+		resource.TestCheckResourceAttrSet(tfNode, "states.0.color"),
+		resource.TestCheckResourceAttrSet(tfNode, "states.0.state_category"),
+		resource.TestCheckResourceAttrSet(tfNode, "states.0.order"),
+		resource.TestCheckResourceAttrSet(tfNode, "states.0.customization_type"),
+		resource.TestCheckResourceAttrSet(tfNode, "behaviors.#"),
+		captureWorkItemTypeEvidence(tfNode),
+	)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkWorkItemTypeDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: basicWorkItemType(workItemTypeName, processName),
+				Check:  computedChecks,
+			},
+			{
+				Config:             basicWorkItemType(workItemTypeName, processName),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: disabledWorkItemType(workItemTypeName, processName),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "is_enabled", "false"),
+					computedChecks,
 				),
 			},
 			{

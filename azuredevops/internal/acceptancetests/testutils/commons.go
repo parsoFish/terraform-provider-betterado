@@ -3,10 +3,11 @@ package testutils
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
-	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -15,7 +16,6 @@ import (
 	azdosdk "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	internalprovider "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/provider"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -25,6 +25,32 @@ var provider = azuredevops.Provider()
 // GetProvider returns the azuredevops provider
 func GetProvider() *schema.Provider {
 	return provider
+}
+
+// providerMetaOnce guards the one-time population of the SDKv2 provider singleton's
+// Meta. The SDKv2 provider serves no resources and is never configured by a test
+// run, so without this every check helper that reads GetProvider().Meta() would
+// find nil. PreCheck fills it with a client built from the same credentials the
+// framework provider uses.
+var providerMetaOnce sync.Once
+
+func ensureProviderMeta(t *testing.T) {
+	t.Helper()
+	var metaErr error
+	providerMetaOnce.Do(func() {
+		c, err := GetDirectClient()
+		if err != nil {
+			metaErr = err
+			return
+		}
+		provider.SetMeta(c)
+	})
+	if metaErr != nil {
+		t.Fatalf("building the API client for check helpers: %v", metaErr)
+	}
+	if provider.Meta() == nil {
+		t.Fatalf("the API client for check helpers was not built (an earlier test's setup failed)")
+	}
 }
 
 // GetDirectClient builds an AggregatedClient directly from AZDO env vars.
@@ -56,10 +82,9 @@ func GetProviders() map[string]*schema.Provider {
 // GetMuxProviderFactories returns a ProtoV6ProviderFactories map that serves the
 // pure framework provider. The mux layer has been removed as part of the
 // mux-free cutover (WI-4); all resources are now served by the framework provider.
+// It is GetProviderFactories under its older name, project pool included.
 func GetMuxProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
-	return map[string]func() (tfprotov6.ProviderServer, error){
-		"betterado": providerserver.NewProtocol6WithError(internalprovider.NewFrameworkProvider("test")),
-	}
+	return GetProviderFactories()
 }
 
 // ComputeProjectQualifiedResourceImportID returns a function that can be used to construct an import ID of a resource
@@ -98,11 +123,35 @@ func PreCheck(t *testing.T, additionalEnvVars *[]string) {
 	if missing {
 		t.Fatalf("Live acceptance creds missing. Put AZDO_ORG_SERVICE_URL + AZDO_PERSONAL_ACCESS_TOKEN in secrets.env (the project's gitignored live-creds file, using these canonical names) or the shell env.")
 	}
+	ensureProviderMeta(t)
 }
 
-// GenerateResourceName generates a random name with a constant prefix, useful for acceptance tests
+// RunTagEnvVar names an optional environment variable holding a short tag that is
+// placed in every generated fixture name ("test-acc-<tag>-<random>"). Concurrent
+// acceptance runs against one organisation each set their own tag, so a run can
+// find, and remove, exactly the fixtures it left behind.
+const RunTagEnvVar = "AZDO_TEST_RUN_TAG"
+
+// fixtureNamePrefix is the constant prefix of every generated fixture name.
+const fixtureNamePrefix = "test-acc-"
+
+// runTagRE bounds the tag so tagged names stay short and unambiguous.
+var runTagRE = regexp.MustCompile(`^[a-z0-9]{1,8}$`)
+
+// GenerateResourceName generates a random name with a constant prefix, useful for
+// acceptance tests. When RunTagEnvVar is set the tag follows the prefix; a tag that
+// is not 1-8 lowercase alphanumerics is a setup error and panics rather than
+// producing names no cleanup would recognise.
 func GenerateResourceName() string {
-	return "test-acc-" + acctest.RandStringFromCharSet(10, acctest.CharSetAlphaNum)
+	random := acctest.RandStringFromCharSet(10, acctest.CharSetAlphaNum)
+	tag := os.Getenv(RunTagEnvVar)
+	if tag == "" {
+		return fixtureNamePrefix + random
+	}
+	if !runTagRE.MatchString(tag) {
+		panic(fmt.Sprintf("%s must be 1-8 lowercase letters or digits, got %q", RunTagEnvVar, tag))
+	}
+	return fixtureNamePrefix + tag + "-" + random
 }
 
 // CheckNestedKeyExistsWithValue checks if a property exists with a certain value in an instance state

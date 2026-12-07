@@ -7,14 +7,12 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	azwiki "github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -27,8 +25,9 @@ var pageLock = sync.Mutex{}
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*WikiPageResource)(nil)
-	_ resource.ResourceWithConfigure = (*WikiPageResource)(nil)
+	_ resource.Resource                = (*WikiPageResource)(nil)
+	_ resource.ResourceWithConfigure   = (*WikiPageResource)(nil)
+	_ resource.ResourceWithImportState = (*WikiPageResource)(nil)
 )
 
 // WikiPageResource is the terraform-plugin-framework implementation of betterado_wiki_page.
@@ -45,117 +44,6 @@ func NewWikiPageResource() resource.Resource {
 
 func (r *WikiPageResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_wiki_page"
-}
-
-// ── Schema validators ─────────────────────────────────────────────────────────
-
-// wikiPageUUIDValidator validates that a string is a valid UUID.
-type wikiPageUUIDValidator struct{}
-
-func (v wikiPageUUIDValidator) Description(_ context.Context) string {
-	return "value must be a valid UUID"
-}
-
-func (v wikiPageUUIDValidator) MarkdownDescription(_ context.Context) string {
-	return "value must be a valid UUID"
-}
-
-func (v wikiPageUUIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	val := req.ConfigValue.ValueString()
-	// Simple UUID validation: 8-4-4-4-12 hex groups.
-	parts := strings.Split(val, "-")
-	if len(parts) != 5 {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid UUID", fmt.Sprintf("%q is not a valid UUID", val))
-		return
-	}
-	lens := []int{8, 4, 4, 4, 12}
-	for i, p := range parts {
-		if len(p) != lens[i] {
-			resp.Diagnostics.AddAttributeError(req.Path, "Invalid UUID", fmt.Sprintf("%q is not a valid UUID", val))
-			return
-		}
-		for _, c := range p {
-			if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
-				resp.Diagnostics.AddAttributeError(req.Path, "Invalid UUID", fmt.Sprintf("%q is not a valid UUID", val))
-				return
-			}
-		}
-	}
-}
-
-// wikiPageNotEmptyValidator validates that a string is not empty.
-type wikiPageNotEmptyValidator struct{}
-
-func (v wikiPageNotEmptyValidator) Description(_ context.Context) string {
-	return "value must not be empty"
-}
-
-func (v wikiPageNotEmptyValidator) MarkdownDescription(_ context.Context) string {
-	return "value must not be empty"
-}
-
-func (v wikiPageNotEmptyValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if req.ConfigValue.ValueString() == "" {
-		resp.Diagnostics.AddAttributeError(req.Path, "Empty value", "value must not be empty")
-	}
-}
-
-// ── Schema ────────────────────────────────────────────────────────────────────
-
-func (r *WikiPageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					wikiUseStateForUnknown(),
-				},
-			},
-			"project_id": schema.StringAttribute{
-				Required: true,
-				Validators: []validator.String{
-					wikiPageUUIDValidator{},
-				},
-				PlanModifiers: []planmodifier.String{
-					wikiRequiresReplace(),
-				},
-			},
-			"wiki_id": schema.StringAttribute{
-				Required: true,
-				Validators: []validator.String{
-					wikiPageUUIDValidator{},
-				},
-				PlanModifiers: []planmodifier.String{
-					wikiRequiresReplace(),
-				},
-			},
-			"path": schema.StringAttribute{
-				Required: true,
-				Validators: []validator.String{
-					wikiPageNotEmptyValidator{},
-				},
-			},
-			"content": schema.StringAttribute{
-				Required: true,
-			},
-			"version": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					wikiUseStateForUnknown(),
-				},
-			},
-			"etag": schema.StringAttribute{
-				Computed: true,
-			},
-		},
-	}
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -179,13 +67,46 @@ func (r *WikiPageResource) Configure(_ context.Context, req resource.ConfigureRe
 
 // wikiPageModel is the Terraform state model for betterado_wiki_page.
 type wikiPageModel struct {
-	ID        types.String `tfsdk:"id"`
-	ProjectID types.String `tfsdk:"project_id"`
-	WikiID    types.String `tfsdk:"wiki_id"`
-	Path      types.String `tfsdk:"path"`
-	Content   types.String `tfsdk:"content"`
-	Version   types.String `tfsdk:"version"`
-	ETag      types.String `tfsdk:"etag"`
+	ID              types.String `tfsdk:"id"`
+	ProjectID       types.String `tfsdk:"project_id"`
+	WikiID          types.String `tfsdk:"wiki_id"`
+	Path            types.String `tfsdk:"path"`
+	Content         types.String `tfsdk:"content"`
+	Version         types.String `tfsdk:"version"`
+	Comment         types.String `tfsdk:"comment"`
+	Order           types.Int64  `tfsdk:"order"`
+	ETag            types.String `tfsdk:"etag"`
+	GitItemPath     types.String `tfsdk:"git_item_path"`
+	IsParentPage    types.Bool   `tfsdk:"is_parent_page"`
+	IsNonConformant types.Bool   `tfsdk:"is_non_conformant"`
+	RemoteURL       types.String `tfsdk:"remote_url"`
+}
+
+// address builds the page address from the model. The page id is zero until
+// the page exists.
+func (m *wikiPageModel) address() (wikiPageAddress, error) {
+	a := wikiPageAddress{
+		ProjectID: m.ProjectID.ValueString(),
+		WikiID:    m.WikiID.ValueString(),
+		Path:      m.Path.ValueString(),
+		Version:   m.Version.ValueString(),
+	}
+	if !m.ID.IsNull() && !m.ID.IsUnknown() && m.ID.ValueString() != "" {
+		id, err := parseWikiPageID(m.ID)
+		if err != nil {
+			return a, err
+		}
+		a.PageID = id
+	}
+	return a, nil
+}
+
+// plannedOrder returns the sibling position the configuration asks for, or nil.
+func (m *wikiPageModel) plannedOrder() *int {
+	if m.Order.IsNull() || m.Order.IsUnknown() {
+		return nil
+	}
+	return converter.Int(int(m.Order.ValueInt64()))
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
@@ -200,33 +121,54 @@ func (r *WikiPageResource) Create(ctx context.Context, req resource.CreateReques
 	pageLock.Lock()
 	defer pageLock.Unlock()
 
-	createArgs := azwiki.CreateOrUpdatePageArgs{
+	// For code wikis the ADO API requires a versionDescriptor (branch reference).
+	// When the caller supplies a version, include it; otherwise omit and let ADO
+	// use the published branch (project wikis do not take a descriptor).
+	version := ""
+	if !model.Version.IsNull() && !model.Version.IsUnknown() {
+		version = model.Version.ValueString()
+	}
+	result, err := r.client.WikiClient.CreateOrUpdatePage(r.client.Ctx, azwiki.CreateOrUpdatePageArgs{
 		Parameters: &azwiki.WikiPageCreateOrUpdateParameters{
 			Content: converter.String(model.Content.ValueString()),
 		},
-		Project:        converter.String(model.ProjectID.ValueString()),
-		WikiIdentifier: converter.String(model.WikiID.ValueString()),
-		Path:           converter.String(model.Path.ValueString()),
+		Project:           converter.String(model.ProjectID.ValueString()),
+		WikiIdentifier:    converter.String(model.WikiID.ValueString()),
+		Path:              converter.String(model.Path.ValueString()),
+		Comment:           optionalString(model.Comment),
+		VersionDescriptor: wikiVersionDescriptor(version),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating wiki page", err.Error())
+		return
 	}
-	// For code wikis the ADO API requires a versionDescriptor (branch reference).
-	// When the caller supplies a version, include it; otherwise omit and let ADO
-	// use the default branch (project wikis do not require a descriptor).
-	if !model.Version.IsNull() && !model.Version.IsUnknown() && model.Version.ValueString() != "" {
-		vt := git.GitVersionTypeValues.Branch
-		createArgs.VersionDescriptor = &git.GitVersionDescriptor{
-			VersionType: &vt,
-			Version:     converter.String(model.Version.ValueString()),
-		}
+	if result == nil || result.Page == nil || result.Page.Id == nil {
+		resp.Diagnostics.AddError("Error creating wiki page", "the API response carries no page id")
+		return
 	}
+	model.ID = types.StringValue(strconv.Itoa(*result.Page.Id))
+	model.Version = types.StringValue(version)
 
-	result, err := r.client.WikiClient.CreateOrUpdatePage(r.client.Ctx, createArgs)
+	addr, err := model.address()
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating wiki page", err.Error())
 		return
 	}
 
-	model.ID = types.StringValue(strconv.Itoa(*result.Page.Id))
-	r.flattenPage(result, &model)
+	// A new page is appended after its siblings; move it when a position is asked for.
+	if order := model.plannedOrder(); order != nil {
+		if err := moveWikiPage(r.client.Ctx, r.client.WikiClient, addr, addr.Path, order, optionalString(model.Comment)); err != nil {
+			resp.Diagnostics.AddError("Error ordering wiki page", err.Error())
+			return
+		}
+	}
+
+	page, err := readWikiPage(r.client.Ctx, r.client.WikiClient, addr)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading wiki page after create", err.Error())
+		return
+	}
+	flattenWikiPage(page, &model)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -237,17 +179,15 @@ func (r *WikiPageResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	result, err := r.client.WikiClient.GetPage(r.client.Ctx, azwiki.GetPageArgs{
-		Project:        converter.String(model.ProjectID.ValueString()),
-		WikiIdentifier: converter.String(model.WikiID.ValueString()),
-		Path:           converter.String(model.Path.ValueString()),
-		IncludeContent: converter.Bool(true),
-	})
+	addr, err := model.address()
 	if err != nil {
-		// If page not found, remove from state.
-		if strings.Contains(err.Error(), "WikiPageNotFoundException") ||
-			strings.Contains(err.Error(), "does not exist") ||
-			strings.Contains(err.Error(), "404") {
+		resp.Diagnostics.AddError("Error reading wiki page", err.Error())
+		return
+	}
+
+	result, err := readWikiPage(r.client.Ctx, r.client.WikiClient, addr)
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -255,60 +195,68 @@ func (r *WikiPageResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
-	r.flattenPage(result, &model)
+	flattenWikiPage(result, &model)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
 func (r *WikiPageResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan wikiPageModel
+	var plan, state wikiPageModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	var state wikiPageModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	id, err := strconv.Atoi(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Parse wiki page ID", fmt.Sprintf("Parse wiki page ID: %s. Error: %+v", state.ID.ValueString(), err))
-		return
-	}
-
-	pageLock.Lock()
-	defer pageLock.Unlock()
-
-	_, err = r.client.WikiClient.UpdatePageById(r.client.Ctx, azwiki.UpdatePageByIdArgs{
-		Parameters: &azwiki.WikiPageCreateOrUpdateParameters{
-			Content: converter.String(plan.Content.ValueString()),
-		},
-		Id:             &id,
-		Project:        converter.String(state.ProjectID.ValueString()),
-		WikiIdentifier: converter.String(state.WikiID.ValueString()),
-		Version:        converter.String(state.ETag.ValueString()),
-	})
+	addr, err := state.address()
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating wiki page", err.Error())
 		return
 	}
+	comment := optionalString(plan.Comment)
 
-	// Read back the updated state.
-	result, err := r.client.WikiClient.GetPage(r.client.Ctx, azwiki.GetPageArgs{
-		Project:        converter.String(state.ProjectID.ValueString()),
-		WikiIdentifier: converter.String(state.WikiID.ValueString()),
-		Path:           converter.String(plan.Path.ValueString()),
-		IncludeContent: converter.Bool(true),
-	})
+	pageLock.Lock()
+	defer pageLock.Unlock()
+
+	etag := state.ETag.ValueString()
+	newPath := plan.Path.ValueString()
+	order := plan.plannedOrder()
+	pathChanged := newPath != addr.Path
+	orderChanged := order != nil && (state.Order.IsNull() || int64(*order) != state.Order.ValueInt64())
+
+	if pathChanged || orderChanged {
+		if !orderChanged {
+			order = nil
+		}
+		if err := moveWikiPage(r.client.Ctx, r.client.WikiClient, addr, newPath, order, comment); err != nil {
+			resp.Diagnostics.AddError("Error moving wiki page", err.Error())
+			return
+		}
+		addr.Path = newPath
+		// A move changes the page version: take the new ETag before editing the content.
+		moved, err := readWikiPage(r.client.Ctx, r.client.WikiClient, addr)
+		if err != nil {
+			resp.Diagnostics.AddError("Error reading wiki page after move", err.Error())
+			return
+		}
+		etag = wikiPageETag(moved)
+	}
+
+	if plan.Content.ValueString() != state.Content.ValueString() {
+		if err := updateWikiPageContent(r.client.Ctx, r.client.WikiClient, addr, plan.Content.ValueString(), etag, comment); err != nil {
+			resp.Diagnostics.AddError("Error updating wiki page", err.Error())
+			return
+		}
+	}
+
+	result, err := readWikiPage(r.client.Ctx, r.client.WikiClient, addr)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading wiki page after update", err.Error())
 		return
 	}
 
 	plan.ID = state.ID
-	r.flattenPage(result, &plan)
+	plan.Version = state.Version
+	flattenWikiPage(result, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -319,36 +267,75 @@ func (r *WikiPageResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 
-	id, err := strconv.Atoi(model.ID.ValueString())
+	addr, err := model.address()
 	if err != nil {
-		resp.Diagnostics.AddError("Parse wiki page ID", fmt.Sprintf("Parse wiki page ID: %s. Error: %+v", model.ID.ValueString(), err))
+		resp.Diagnostics.AddError("Error deleting wiki page", err.Error())
 		return
 	}
 
 	pageLock.Lock()
 	defer pageLock.Unlock()
 
-	_, err = r.client.WikiClient.DeletePageById(r.client.Ctx, azwiki.DeletePageByIdArgs{
-		Project:        converter.String(model.ProjectID.ValueString()),
-		WikiIdentifier: converter.String(model.WikiID.ValueString()),
-		Id:             &id,
-	})
-	if err != nil {
-		if !strings.Contains(err.Error(), "WikiPageNotFoundException") &&
-			!strings.Contains(err.Error(), "does not exist") &&
-			!strings.Contains(err.Error(), "404") {
+	if err := deleteWikiPage(r.client.Ctx, r.client.WikiClient, addr, optionalString(model.Comment)); err != nil {
+		if !utils.ResponseWasNotFound(err) {
 			resp.Diagnostics.AddError("Error deleting wiki page", err.Error())
 		}
 	}
 }
 
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing page by "<project_id>/<wiki_id>/<page_id>".
+func (r *WikiPageResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	projectID, wikiID, pageID, err := parseWikiPageImportID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import ID", err.Error())
+		return
+	}
+
+	// A code wiki page is addressed by its branch: take it from the wiki.
+	version := ""
+	wikiResp, err := r.client.WikiClient.GetWiki(r.client.Ctx, azwiki.GetWikiArgs{
+		Project:        converter.String(projectID),
+		WikiIdentifier: converter.String(wikiID),
+	})
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading wiki before import", err.Error())
+		return
+	}
+	if wikiResp != nil && wikiResp.Type != nil && *wikiResp.Type == azwiki.WikiTypeValues.CodeWiki &&
+		wikiResp.Versions != nil && len(*wikiResp.Versions) > 0 && (*wikiResp.Versions)[0].Version != nil {
+		version = *(*wikiResp.Versions)[0].Version
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("wiki_id"), wikiID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), strconv.Itoa(pageID))...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("version"), version)...)
+}
+
+// parseWikiPageImportID splits and validates "<project_id>/<wiki_id>/<page_id>".
+func parseWikiPageImportID(id string) (projectID, wikiID string, pageID int, err error) {
+	parts := strings.Split(id, "/")
+	if len(parts) != 3 {
+		return "", "", 0, fmt.Errorf("expected <project_id>/<wiki_id>/<page_id>, got %q", id)
+	}
+	if !wikiPageUUIDPattern.MatchString(parts[0]) || !wikiPageUUIDPattern.MatchString(parts[1]) {
+		return "", "", 0, fmt.Errorf("project_id and wiki_id must be UUIDs, got %q", id)
+	}
+	pageID, convErr := strconv.Atoi(parts[2])
+	if convErr != nil || pageID <= 0 {
+		return "", "", 0, fmt.Errorf("page_id must be a positive integer, got %q", parts[2])
+	}
+	return parts[0], parts[1], pageID, nil
+}
+
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
-// flattenPage maps an API wiki page response into the state model.
-func (r *WikiPageResource) flattenPage(result *azwiki.WikiPageResponse, model *wikiPageModel) {
-	if result.ETag != nil && len(*result.ETag) > 0 {
-		etagValue := strings.Trim(strings.Join(*result.ETag, " "), `\"`)
-		model.ETag = types.StringValue(etagValue)
+// flattenWikiPage maps an API wiki page response into the state model.
+func flattenWikiPage(result *azwiki.WikiPageResponse, model *wikiPageModel) {
+	if etag := wikiPageETag(result); etag != "" {
+		model.ETag = types.StringValue(etag)
 	} else if model.ETag.IsNull() || model.ETag.IsUnknown() {
 		model.ETag = types.StringValue("")
 	}
@@ -359,15 +346,26 @@ func (r *WikiPageResource) flattenPage(result *azwiki.WikiPageResponse, model *w
 		model.Version = types.StringValue("")
 	}
 
-	if result.Page != nil {
-		if result.Page.Content != nil {
-			model.Content = types.StringValue(*result.Page.Content)
-		}
-		if result.Page.Path != nil {
-			model.Path = types.StringValue(*result.Page.Path)
-		}
-		if result.Page.Id != nil {
-			model.ID = types.StringValue(strconv.Itoa(*result.Page.Id))
-		}
+	page := result.Page
+	if page == nil {
+		return
 	}
+	if page.Content != nil {
+		model.Content = types.StringValue(*page.Content)
+	}
+	if page.Path != nil {
+		model.Path = types.StringValue(*page.Path)
+	}
+	if page.Id != nil {
+		model.ID = types.StringValue(strconv.Itoa(*page.Id))
+	}
+	if page.Order != nil {
+		model.Order = types.Int64Value(int64(*page.Order))
+	} else if model.Order.IsUnknown() {
+		model.Order = types.Int64Null()
+	}
+	model.GitItemPath = types.StringPointerValue(page.GitItemPath)
+	model.IsParentPage = boolFromPtr(page.IsParentPage)
+	model.IsNonConformant = boolFromPtr(page.IsNonConformant)
+	model.RemoteURL = types.StringPointerValue(page.RemoteUrl)
 }

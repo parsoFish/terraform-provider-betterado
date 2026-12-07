@@ -1,6 +1,10 @@
 package securityroles
 
-import "github.com/google/uuid"
+import (
+	"errors"
+
+	"github.com/google/uuid"
+)
 
 type SetRoleAssignmentPayload struct {
 	UserID   *uuid.UUID `json:"userId"`
@@ -29,3 +33,7 @@ type SecurityRoleAssignment struct {
 	Access            *string                 `json:"access"`
 	AccessDisplayName *string                 `json:"accessDisplayName"`
 }
+
+// ErrAssignmentNotFound is returned by GetSecurityRoleAssignment when the
+// resource has no role assignment for the requested identity.
+var ErrAssignmentNotFound = errors.New("security role assignment not found")

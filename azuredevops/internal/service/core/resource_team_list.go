@@ -1,0 +1,59 @@
+package core
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+)
+
+// teamListPageSize is how many teams one call of the project's team list asks for.
+const teamListPageSize = 1000
+
+// errTeamNotListed means the project's team list does not hold the team. The
+// list is the authority on whether a team exists and what it is called: a GET
+// by id can keep answering with a deleted team, or with a team's previous name
+// and description, for minutes after the change.
+var errTeamNotListed = errors.New("the team is not in the project's team list")
+
+// findListedTeam returns the entry of teamID in the team list of projectID, or
+// errTeamNotListed when the list does not hold it.
+func findListedTeam(clients *client.AggregatedClient, projectID, teamID string) (*adocore.WebApiTeam, error) {
+	for skip := 0; ; skip += teamListPageSize {
+		page, err := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+			ProjectId:      converter.String(projectID),
+			Mine:           converter.Bool(false),
+			Top:            converter.Int(teamListPageSize),
+			Skip:           converter.Int(skip),
+			ExpandIdentity: converter.Bool(false),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("listing the teams of project %s: %w", projectID, err)
+		}
+		if page == nil {
+			break
+		}
+		for i := range *page {
+			if listed := &(*page)[i]; listed.Id != nil && strings.EqualFold(listed.Id.String(), teamID) {
+				return listed, nil
+			}
+		}
+		if len(*page) < teamListPageSize {
+			break
+		}
+	}
+	return nil, fmt.Errorf("team %s in project %s: %w", teamID, projectID, errTeamNotListed)
+}
+
+// applyListedTeam sets the name and description of model from a listed team.
+func applyListedTeam(model *teamModel, listed *adocore.WebApiTeam) {
+	model.Name = types.StringPointerValue(listed.Name)
+	model.Description = types.StringValue("")
+	if listed.Description != nil {
+		model.Description = types.StringValue(*listed.Description)
+	}
+}

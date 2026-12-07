@@ -3,12 +3,12 @@
 page_title: "betterado_wiki_page Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages a page in an Azure DevOps wiki (project wiki or code wiki).
 ---
 
 # betterado_wiki_page (Resource)
 
-
+Manages a page in an Azure DevOps wiki (project wiki or code wiki).
 
 ## Example Usage
 
@@ -28,6 +28,8 @@ resource "betterado_wiki_page" "example" {
   wiki_id    = betterado_wiki.example.id
   path       = "/MyPage"
   content    = "# My Page\n\nThis is the content of my wiki page."
+  comment    = "Add MyPage"
+  order      = 0
 }
 ```
 
@@ -36,16 +38,31 @@ resource "betterado_wiki_page" "example" {
 
 ### Required
 
-- `content` (String)
-- `path` (String)
-- `project_id` (String)
-- `wiki_id` (String)
+- `content` (String) The markdown content of the page.
+- `path` (String) The path of the page, for example `/Parent/Child`. Changing it moves the page in place and keeps its ID.
+- `project_id` (String) The ID of the project that holds the wiki. Changing this forces a new resource.
+- `wiki_id` (String) The ID of the wiki that holds the page. Changing this forces a new resource.
 
 ### Optional
 
-- `etag` (String)
-- `version` (String)
+- `comment` (String) The commit comment recorded for each create, edit, move or delete of the page. It is not returned by the API, so it is never refreshed from it.
+- `order` (Number) The position of the page among its siblings (zero based). When set, the page is moved to that position. When unset, the position the server assigns is tracked.
+- `version` (String) The branch of a code wiki the page lives on. When set, the page is read, written, moved and deleted by path on that branch. Leave it unset for a project wiki. Changing it forces a new resource.
 
 ### Read-Only
 
-- `id` (String) The ID of this resource.
+- `etag` (String) The ETag (version) of the page as last returned by the API.
+- `git_item_path` (String) The path of the git item that backs the page in the wiki repository.
+- `id` (String) The numeric ID of the wiki page.
+- `is_non_conformant` (Boolean) True when the page name or its entry in the order file violates the wiki naming rules.
+- `is_parent_page` (Boolean) True when the page has sub-pages.
+- `remote_url` (String) The URL of the page in the Azure DevOps web portal.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Wiki pages are imported using the projectID/wikiID/pageID format.
+terraform import betterado_wiki_page.example 00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000001/12
+```

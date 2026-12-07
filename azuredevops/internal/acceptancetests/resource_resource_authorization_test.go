@@ -21,7 +21,7 @@ func TestAccResourceAuthorization_CRUD(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, &[]string{"AZDO_GITHUB_SERVICE_CONNECTION_PAT"})
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf("%s\n%s", serviceEndpointHCL, authedHCL),
@@ -55,8 +55,8 @@ func TestAccResourceAuthorization_Definition_CRUD(t *testing.T) {
 
 	tfAuthNode := "betterado_resource_authorization.auth"
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: fmt.Sprintf("%s\n%s\n%s", buildDefinitionDHCL, variableGroupHCL, authedHCL),

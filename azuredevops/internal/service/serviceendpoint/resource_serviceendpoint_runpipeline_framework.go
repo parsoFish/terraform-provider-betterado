@@ -3,6 +3,8 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -12,13 +14,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointRunPipelineResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointRunPipelineResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointRunPipelineResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointRunPipelineResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointRunPipelineResource)(nil)
 )
 
 type seRunPipelineRequiresReplaceModifier struct{}
@@ -265,6 +269,10 @@ func (r *ServiceEndpointRunPipelineResource) Read(ctx context.Context, req resou
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -279,6 +287,9 @@ func (r *ServiceEndpointRunPipelineResource) Read(ctx context.Context, req resou
 	if ep.Description != nil {
 		state.Description = types.StringValue(*ep.Description)
 	}
+	if org := seRunPipelineOrganizationFromURL(ep.Url); org != "" {
+		state.OrganizationName = types.StringValue(org)
+	}
 
 	scheme := ""
 	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
@@ -287,6 +298,15 @@ func (r *ServiceEndpointRunPipelineResource) Read(ctx context.Context, req resou
 	state.Authorization = seRunPipelineBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The personal access token is never returned by the API: after an import the first
+// apply sends it from the configuration.
+func (r *ServiceEndpointRunPipelineResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 func (r *ServiceEndpointRunPipelineResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -385,4 +405,21 @@ func seRunPipelineBuildAuthMap(ctx context.Context, scheme string) types.Map {
 	elems := map[string]string{"scheme": scheme}
 	m, _ := types.MapValueFrom(ctx, types.StringType, elems)
 	return m
+}
+
+// seRunPipelineOrganizationFromURL returns the organization name of a service endpoint URL of the form
+// https://dev.azure.com/<organization>, empty when the URL has no such path.
+func seRunPipelineOrganizationFromURL(raw *string) string {
+	if raw == nil {
+		return ""
+	}
+	u, err := url.Parse(*raw)
+	if err != nil {
+		return ""
+	}
+	org := strings.Trim(u.Path, "/")
+	if strings.Contains(org, "/") {
+		return ""
+	}
+	return org
 }

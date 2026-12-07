@@ -32,9 +32,9 @@ func TestAccServiceEndpointPermissions_SetPermissions(t *testing.T) {
 	tfNodeServiceEndpoint := "betterado_serviceendpoint_permissions.serviceendpoint-permissions"
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -103,9 +103,9 @@ func TestAccServiceEndpointPermissions_UpdatePermissions(t *testing.T) {
 	tfNodeServiceEndpoint := "betterado_serviceendpoint_permissions.serviceendpoint-permissions"
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		Providers:    testutils.GetProviders(),
-		CheckDestroy: testutils.CheckProjectDestroyed,
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config1,

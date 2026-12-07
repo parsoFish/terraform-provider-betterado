@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -22,6 +23,12 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
+
+// teamDescriptionMaxLength is the longest team description the service accepts.
+const teamDescriptionMaxLength = 256
+
+// teamNotBlankRegexp matches any string holding at least one non-space character.
+var teamNotBlankRegexp = regexp.MustCompile(`\S`)
 
 // Compile-time interface checks.
 var (
@@ -49,6 +56,10 @@ type teamModel struct {
 	Administrators types.Set    `tfsdk:"administrators"`
 	Members        types.Set    `tfsdk:"members"`
 	Descriptor     types.String `tfsdk:"descriptor"`
+
+	ProjectName        types.String `tfsdk:"project_name"`
+	IdentityURL        types.String `tfsdk:"identity_url"`
+	IdentityDescriptor types.String `tfsdk:"identity_descriptor"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -88,7 +99,7 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 					stringvalidator.RegexMatches(
-						regexp.MustCompile(`\S`),
+						teamNotBlankRegexp,
 						"must not be whitespace-only",
 					),
 				},
@@ -96,7 +107,10 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"description": schema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
-				Description: "The description of the team.",
+				Description: "The description of the team. At most 256 characters.",
+				Validators: []validator.String{
+					stringvalidator.LengthAtMost(teamDescriptionMaxLength),
+				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
@@ -109,6 +123,7 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Validators: []validator.Set{
 					setvalidator.ValueStringsAre(
 						stringvalidator.LengthAtLeast(1),
+						stringvalidator.RegexMatches(teamNotBlankRegexp, "must not be whitespace-only"),
 					),
 				},
 				PlanModifiers: []planmodifier.Set{
@@ -123,6 +138,7 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Validators: []validator.Set{
 					setvalidator.ValueStringsAre(
 						stringvalidator.LengthAtLeast(1),
+						stringvalidator.RegexMatches(teamNotBlankRegexp, "must not be whitespace-only"),
 					),
 				},
 				PlanModifiers: []planmodifier.Set{
@@ -132,6 +148,27 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"descriptor": schema.StringAttribute{
 				Computed:    true,
 				Description: "The descriptor of the team (for use in permission references).",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"project_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The name of the project that owns the team.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"identity_url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The REST URL of the team's identity object.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"identity_descriptor": schema.StringAttribute{
+				Computed:    true,
+				Description: "The legacy identity descriptor of the team (Microsoft.TeamFoundation.Identity;S-1-9-...), as used by the identity and security APIs. The `descriptor` attribute is the graph subject descriptor.",
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
@@ -165,6 +202,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	planned := model
 
 	projectID := model.ProjectID.ValueString()
 	teamData := adocore.WebApiTeam{
@@ -206,7 +244,8 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 		}
 	}
 
-	if err := r.readTeamIntoModel(ctx, &model); err != nil {
+	written := teamWrittenFromResponse(team, true, true, planned)
+	if err := r.settleTeam(ctx, &model, written, planned); err != nil {
 		resp.Diagnostics.AddError("reading team after create", err.Error())
 		return
 	}
@@ -221,7 +260,7 @@ func (r *TeamResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 
 	if err := r.readTeamIntoModel(ctx, &model); err != nil {
-		if utils.ResponseWasNotFound(err) {
+		if utils.ResponseWasNotFound(err) || errors.Is(err, errTeamNotListed) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -245,13 +284,15 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 
 	teamData := adocore.WebApiTeam{}
 	needsUpdate := false
+	renamed := !plan.Name.Equal(state.Name)
+	redescribed := !plan.Description.Equal(state.Description)
 
-	if !plan.Name.Equal(state.Name) {
+	if renamed {
 		name := plan.Name.ValueString()
 		teamData.Name = &name
 		needsUpdate = true
 	}
-	if !plan.Description.Equal(state.Description) {
+	if redescribed {
 		desc := plan.Description.ValueString()
 		teamData.Description = &desc
 		needsUpdate = true
@@ -299,7 +340,11 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		}
 	}
 
-	if err := r.readTeamIntoModel(ctx, &plan); err != nil {
+	written := teamWrittenFromResponse(team, renamed, redescribed, plan)
+	if !needsUpdate {
+		written = teamWritten{Name: plan.Name, Description: plan.Description}
+	}
+	if err := r.settleTeam(ctx, &plan, written, plan); err != nil {
 		resp.Diagnostics.AddError("reading team after update", err.Error())
 		return
 	}
@@ -362,7 +407,7 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	team, err := r.client.CoreClient.GetTeam(r.client.Ctx, adocore.GetTeamArgs{
 		ProjectId:      &projectID,
 		TeamId:         &teamID,
-		ExpandIdentity: converter.Bool(false),
+		ExpandIdentity: converter.Bool(true),
 	})
 	if err != nil {
 		return err
@@ -371,12 +416,13 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 		return fmt.Errorf("team %s not found in project %s", teamID, projectID)
 	}
 
-	model.Name = types.StringValue(*team.Name)
-	if team.Description != nil {
-		model.Description = types.StringValue(*team.Description)
-	} else {
-		model.Description = types.StringValue("")
+	// Name and description come from the team list: the GET above can still
+	// serve the previous ones for minutes after a rename.
+	listed, err := findListedTeam(r.client, projectID, teamID)
+	if err != nil {
+		return err
 	}
+	applyListedTeam(model, listed)
 
 	// Members.
 	membersSet, err := getTeamMembers(r.client, team)
@@ -413,5 +459,21 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	}
 	model.Descriptor = types.StringValue(*descriptor.Value)
 
+	model.ProjectName, model.IdentityURL, model.IdentityDescriptor = flattenTeamIdentityFields(team)
+
 	return nil
+}
+
+// flattenTeamIdentityFields returns the owning project name, the identity URL
+// and the legacy identity descriptor of a team. A value the service did not
+// return is null. The identity descriptor is only present when the team was
+// read with expandIdentity=true.
+func flattenTeamIdentityFields(team *adocore.WebApiTeam) (projectName, identityURL, identityDescriptor types.String) {
+	projectName = types.StringPointerValue(team.ProjectName)
+	identityURL = types.StringPointerValue(team.IdentityUrl)
+	identityDescriptor = types.StringNull()
+	if team.Identity != nil {
+		identityDescriptor = types.StringPointerValue(team.Identity.Descriptor)
+	}
+	return projectName, identityURL, identityDescriptor
 }

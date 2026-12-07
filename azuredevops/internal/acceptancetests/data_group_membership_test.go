@@ -14,8 +14,8 @@ func TestAccGroupMembershipData_basic(t *testing.T) {
 	tfNode := "data.betterado_group_membership.test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataMemberShipBasic(projectName, groupName),

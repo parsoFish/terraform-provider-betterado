@@ -1,3 +1,5 @@
+//go:build (all || data_serviceendpoint_sonarcloud) && !exclude_data_serviceendpoint_sonarcloud
+
 package acceptancetests
 
 import (
@@ -8,44 +10,69 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
+// TestAccServiceEndpointSonarCloud_dataSource reads a SonarCloud connection by
+// ID and by name and compares every attribute with the resource. The connection
+// type is contributed by a marketplace extension the live organisation does not
+// have, so the test runs only where the operator confirms the extension is
+// installed.
 func TestAccServiceEndpointSonarCloud_dataSource(t *testing.T) {
+	requireSvcEpExtensionEnv(t, "AZDO_TEST_SONARCLOUD_EXTENSION", "sonarcloud")
 	name := testutils.GenerateResourceName()
+	description := testutils.GenerateResourceName()
 
-	tfNode := "data.betterado_serviceendpoint_sonarcloud.test"
+	node := "betterado_serviceendpoint_sonarcloud.test"
+	dsByID := "data.betterado_serviceendpoint_sonarcloud.by_id"
+	dsByName := "data.betterado_serviceendpoint_sonarcloud.by_name"
+
+	// The lookup by name is eventually consistent: the data sources are added in a step after the create.
+	created := hclServiceEndpointSonarCloudDataSource(name, description, "")
+	withDataSources := hclServiceEndpointSonarCloudDataSource(name, description, `
+data "betterado_serviceendpoint_sonarcloud" "by_id" {
+  project_id          = betterado_serviceendpoint_sonarcloud.test.project_id
+  service_endpoint_id = betterado_serviceendpoint_sonarcloud.test.id
+}
+
+data "betterado_serviceendpoint_sonarcloud" "by_name" {
+  project_id            = data.betterado_project.test.name
+  service_endpoint_name = betterado_serviceendpoint_sonarcloud.test.service_endpoint_name
+}
+`)
+
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSvcEpGoneEventually("betterado_serviceendpoint_sonarcloud"),
 		Steps: []resource.TestStep{
 			{
-				Config: hclServiceEndpointSonarCloudDataSource(name),
+				Config: created,
+			},
+			{
+				Config: withDataSources,
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(tfNode, "service_endpoint_name", name),
-					resource.TestCheckResourceAttrSet(tfNode, "service_endpoint_name"),
+					resource.TestCheckResourceAttrPair(dsByID, "service_endpoint_id", node, "id"),
+					resource.TestCheckResourceAttr(dsByID, "service_endpoint_name", name),
+					resource.TestCheckResourceAttr(dsByID, "description", description),
+					resource.TestCheckResourceAttr(dsByID, "url", "https://sonarcloud.io"),
+					resource.TestCheckResourceAttrPair(dsByName, "service_endpoint_id", node, "id"),
+					resource.TestCheckResourceAttr(dsByName, "description", description),
+					resource.TestCheckResourceAttr(dsByName, "url", "https://sonarcloud.io"),
 				),
 			},
 		},
 	})
 }
 
-func hclServiceEndpointSonarCloudDataSource(name string) string {
+func hclServiceEndpointSonarCloudDataSource(name, description, extra string) string {
 	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name               = "%[1]s"
-  visibility         = "private"
-  version_control    = "Git"
-  work_item_template = "Agile"
+data "betterado_project" "test" {
+  name = %[1]q
 }
 
 resource "betterado_serviceendpoint_sonarcloud" "test" {
-  project_id            = betterado_project.test.id
-  service_endpoint_name = "%[1]s"
+  project_id            = data.betterado_project.test.id
+  service_endpoint_name = %[2]q
+  description           = %[3]q
   token                 = "0000000000000000000000000000000000000000"
-  description           = "Managed by Terraform"
 }
-
-data "betterado_serviceendpoint_sonarcloud" "test" {
-  project_id            = betterado_project.test.id
-  service_endpoint_name = betterado_serviceendpoint_sonarcloud.test.service_endpoint_name
-}
-`, name)
+%[4]s`, SharedFixtureProjectName, name, description, extra)
 }

@@ -15,7 +15,7 @@ func TestAccPipelineAuthorization_allPipeline_queue(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAllPipelineAuthQueue(testutils.GenerateResourceName()),
@@ -34,7 +34,7 @@ func TestAccPipelineAuthorization_pipeline_queue(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclPipelineAuthQueue(testutils.GenerateResourceName()),
@@ -53,7 +53,7 @@ func TestAccPipelineAuthorization_multiPipeline_queue(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclMultiPipelineAuthQueue(testutils.GenerateResourceName()),
@@ -72,7 +72,7 @@ func TestAccPipelineAuthorization_allPipelineWithPipeline_queue(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAllPipelineWithPipoelineAuthQueue(testutils.GenerateResourceName()),
@@ -91,7 +91,7 @@ func TestAccPipelineAuthorization_allPipeline_environment(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAllPipelineAuthEnvironment(testutils.GenerateResourceName()),
@@ -110,7 +110,7 @@ func TestAccPipelineAuthorization_pipeline_environment(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclPipelineAuthEnvironment(testutils.GenerateResourceName()),
@@ -129,7 +129,7 @@ func TestAccPipelineAuthorization_allPipeline_variableGroup(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAllPipelineAuthVariableGroup(testutils.GenerateResourceName()),
@@ -148,7 +148,7 @@ func TestAccPipelineAuthorization_pipeline_variableGroup(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclPipelineAuthVariableGroup(testutils.GenerateResourceName()),
@@ -167,7 +167,7 @@ func TestAccPipelineAuthorization_allPipeline_endpoint(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAllPipelineAuthEndpoint(testutils.GenerateResourceName()),
@@ -186,7 +186,7 @@ func TestAccPipelineAuthorization_pipeline_endpoint(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclPipelineAuthEndpoint(testutils.GenerateResourceName()),
@@ -205,7 +205,7 @@ func TestAccPipelineAuthorization_allPipeline_repository(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclAllPipelineAuthRepository(testutils.GenerateResourceName()),
@@ -224,7 +224,7 @@ func TestAccPipelineAuthorization_pipeline_repository(t *testing.T) {
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclPipelineAuthRepository(testutils.GenerateResourceName()),
@@ -243,7 +243,7 @@ func TestAccPipelineAuthorization_pipeline_cross_project_repository(t *testing.T
 		PreCheck: func() {
 			testutils.PreCheck(t, nil)
 		},
-		Providers: testutils.GetProviders(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclPipelineAuthCrossProjectRepository(testutils.GenerateResourceName()),
@@ -278,8 +278,8 @@ func TestAccPipelineAuthorization_queue_import(t *testing.T) {
 	resourceName := "betterado_pipeline_authorization.import_test"
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:  func() { testutils.PreCheck(t, nil) },
-		Providers: testutils.GetProviders(),
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclPipelineAuthorizationQueueConfig(testutils.GenerateResourceName()),

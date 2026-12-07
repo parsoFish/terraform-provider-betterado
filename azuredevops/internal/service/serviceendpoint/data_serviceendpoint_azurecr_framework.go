@@ -3,13 +3,10 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
-	"strings"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
@@ -46,6 +43,9 @@ type serviceEndpointAzureCRDataModel struct {
 	AzSpnRolePermissions                types.String `tfsdk:"az_spn_role_permissions"`
 	ServicePrincipalID                  types.String `tfsdk:"service_principal_id"`
 	ServiceEndpointAuthenticationScheme types.String `tfsdk:"service_endpoint_authentication_scheme"`
+	Description                         types.String `tfsdk:"description"`
+	WorkloadIdentityFederationIssuer    types.String `tfsdk:"workload_identity_federation_issuer"`
+	WorkloadIdentityFederationSubject   types.String `tfsdk:"workload_identity_federation_subject"`
 }
 
 func (d *ServiceEndpointAzureCRDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -69,6 +69,18 @@ func (d *ServiceEndpointAzureCRDataSource) Schema(_ context.Context, _ datasourc
 				Optional:    true,
 				Computed:    true,
 				Description: "The service endpoint name.",
+			},
+			"description": schema.StringAttribute{
+				Computed:    true,
+				Description: "The service endpoint description.",
+			},
+			"workload_identity_federation_issuer": schema.StringAttribute{
+				Computed:    true,
+				Description: "The issuer of the workload identity federation service principal.",
+			},
+			"workload_identity_federation_subject": schema.StringAttribute{
+				Computed:    true,
+				Description: "The subject of the workload identity federation service principal.",
 			},
 			"azurecr_spn_tenantid": schema.StringAttribute{
 				Computed:    true,
@@ -142,47 +154,12 @@ func (d *ServiceEndpointAzureCRDataSource) Read(ctx context.Context, req datasou
 		return
 	}
 
-	projectID := config.ProjectID.ValueString()
-
-	var ep *serviceendpoint.ServiceEndpoint
-	var lookupErr error
-
-	// Lookup by ID if provided, otherwise by name.
-	if !config.ServiceEndpointID.IsNull() && !config.ServiceEndpointID.IsUnknown() && config.ServiceEndpointID.ValueString() != "" {
-		endpointID, err := uuid.Parse(config.ServiceEndpointID.ValueString())
-		if err != nil {
-			resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
-			return
-		}
-		ep, lookupErr = d.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
-			EndpointId: &endpointID,
-			Project:    &projectID,
-		})
-	} else {
-		name := config.ServiceEndpointName.ValueString()
-		eps, err := d.client.ServiceEndpointClient.GetServiceEndpointsByNames(ctx, serviceendpoint.GetServiceEndpointsByNamesArgs{
-			Project:       &projectID,
-			EndpointNames: &[]string{name},
-		})
-		if err != nil {
-			resp.Diagnostics.AddError("Error looking up service endpoint by name", err.Error())
-			return
-		}
-		if eps == nil || len(*eps) == 0 {
-			resp.Diagnostics.AddError("Service endpoint not found",
-				fmt.Sprintf("No service endpoint with name %q found in project %q", name, projectID))
-			return
-		}
-		ep = &(*eps)[0]
-		lookupErr = nil
-	}
-
-	if lookupErr != nil {
-		resp.Diagnostics.AddError("Error reading service endpoint", lookupErr.Error())
-		return
-	}
-	if ep == nil || ep.Id == nil {
-		resp.Diagnostics.AddError("Service endpoint not found", "The service endpoint was not found.")
+	// A connection whose credentials the service could not validate is flagged failed and left out
+	// of a lookup by name unless asked for: it is still the connection the configuration names.
+	ep, err := lookupServiceEndpoint(ctx, d.client, config.ProjectID.ValueString(),
+		config.ServiceEndpointID, config.ServiceEndpointName, azureCRServiceEndpointType, true)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
 
@@ -191,23 +168,33 @@ func (d *ServiceEndpointAzureCRDataSource) Read(ctx context.Context, req datasou
 		config.ServiceEndpointName = types.StringValue(*ep.Name)
 	}
 
+	if ep.Description != nil {
+		config.Description = types.StringValue(*ep.Description)
+	}
+
 	if ep.Authorization != nil && ep.Authorization.Scheme != nil {
 		config.ServiceEndpointAuthenticationScheme = types.StringValue(*ep.Authorization.Scheme)
 	}
 
 	if ep.Authorization != nil && ep.Authorization.Parameters != nil {
 		params := *ep.Authorization.Parameters
-		if v, ok := params["tenantId"]; ok {
+		if v, ok := seAzureCRLookup(params, "tenantId"); ok {
 			config.AzureCRSpnTenantID = types.StringValue(v)
 		}
-		if v, ok := params["serviceprincipalid"]; ok {
+		if v, ok := seAzureCRLookup(params, "serviceprincipalid"); ok {
 			config.ServicePrincipalID = types.StringValue(v)
 		}
-		if scopeVal, ok := params["scope"]; ok {
-			s := strings.Split(scopeVal, "/")
-			if len(s) >= 9 {
-				config.ResourceGroup = types.StringValue(s[4])
-				config.AzureCRName = types.StringValue(s[8])
+		if v, ok := seAzureCRLookup(params, "workloadIdentityFederationIssuer"); ok {
+			config.WorkloadIdentityFederationIssuer = types.StringValue(v)
+		}
+		if v, ok := seAzureCRLookup(params, "workloadIdentityFederationSubject"); ok {
+			config.WorkloadIdentityFederationSubject = types.StringValue(v)
+		}
+		if scopeVal, ok := seAzureCRLookup(params, "scope"); ok {
+			resourceGroup, registryName := seAzureCRParseScope(scopeVal)
+			config.ResourceGroup = types.StringValue(resourceGroup)
+			if registryName != "" {
+				config.AzureCRName = types.StringValue(registryName)
 			}
 		}
 	}

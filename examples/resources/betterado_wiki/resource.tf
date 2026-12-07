@@ -26,3 +26,27 @@ resource "betterado_wiki" "code_wiki" {
   type          = "codeWiki"
   mapped_path   = "/"
 }
+
+# Example: code wiki published from several branches
+resource "betterado_git_repository" "multi_branch" {
+  project_id = data.betterado_project.example.id
+  name       = "MyMultiBranchWikiRepo"
+  initialization {
+    init_type = "Clean"
+  }
+}
+
+resource "betterado_git_repository_branch" "docs" {
+  repository_id = betterado_git_repository.multi_branch.id
+  name          = "docs"
+  ref_branch    = "master"
+}
+
+resource "betterado_wiki" "multi_branch" {
+  project_id    = data.betterado_project.example.id
+  repository_id = betterado_git_repository.multi_branch.id
+  name          = "MyMultiBranchWiki"
+  type          = "codeWiki"
+  mapped_path   = "/"
+  versions      = ["master", betterado_git_repository_branch.docs.name]
+}

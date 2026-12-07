@@ -16,6 +16,13 @@ Manages the installation of an Azure DevOps Marketplace extension at the organiz
 resource "betterado_extension_install" "example" {
   publisher_id = "ms-securitydevops"
   extension_id = "microsoft-security-devops-azdevops"
+
+  # Optional: set `version` to pin a release, `disabled` to keep the extension
+  # installed but switched off,
+  # and record why it is uninstalled when the resource is destroyed.
+  disabled              = false
+  uninstall_reason      = "Replaced by a pipeline task"
+  uninstall_reason_code = "other"
 }
 ```
 
@@ -29,9 +36,82 @@ resource "betterado_extension_install" "example" {
 
 ### Optional
 
-- `disabled` (Boolean) Whether the extension is disabled. Defaults to false.
+- `disabled` (Boolean) Whether the extension is disabled. Defaults to false. When unset, the current state of the extension is kept.
+- `uninstall_reason` (String) The reason sent to the service when the extension is uninstalled on destroy. It is not read back from the service.
+- `uninstall_reason_code` (String) The reason code sent to the service when the extension is uninstalled on destroy. It is not read back from the service.
 - `version` (String) The version of the extension to install. If omitted, the latest version is installed.
 
 ### Read-Only
 
+- `base_uri` (String) The base URI the relative URIs defined in the extension resolve against.
+- `demands` (List of String) The explicit demands the extension declares.
+- `event_callbacks` (Attributes) The endpoints the extension manifest registers for extension lifecycle events. Each value is the callback URI, or null when the extension declares none. (see [below for nested schema](#nestedatt--event_callbacks))
+- `extension_name` (String) The display name of the extension.
+- `fallback_base_uri` (String) The secondary location used as base for relative URIs defined in the extension.
+- `files` (Attributes List) The asset files of the installed extension version. (see [below for nested schema](#nestedatt--files))
+- `flags` (String) The extension-level flags, for example `builtIn` or `trusted`, comma separated. Null when none are set.
 - `id` (String) The ID of this resource.
+- `install_state_flags` (String) All installation state flags, comma separated, for example `none`, `disabled` or `multiVersion`. `disabled` is also surfaced as the disabled attribute.
+- `install_state_installation_issues` (Attributes List) The warnings and errors found when the extension was installed. Empty when there are none. (see [below for nested schema](#nestedatt--install_state_installation_issues))
+- `install_state_last_updated` (String) When the installation was last updated (RFC 3339).
+- `language` (String) The language culture name set by the Marketplace.
+- `last_published` (String) When the extension was last published to the Marketplace (RFC 3339).
+- `last_version_check` (String) When the service last checked for a newer version of the extension (RFC 3339).
+- `licensing` (Attributes List) The contributions whose licensing behaviour deviates from the default. (see [below for nested schema](#nestedatt--licensing))
+- `manifest_version` (Number) The version of the extension manifest format.
+- `marketplace_base_uri` (String) The Marketplace CDN base URI of the installed extension version.
+- `publisher_name` (String) The display name of the publisher.
+- `registration_id` (String) The unique registration id of the extension, shared by all of its versions.
+- `restricted_to` (List of String) The default user claims that restrict the visibility of the extension's contributions.
+- `scope` (List of String) The OAuth scopes the extension declares.
+- `service_instance_type` (String) The service instance type (GUID) that must be available to the organization for the extension to be installed.
+
+<a id="nestedatt--event_callbacks"></a>
+### Nested Schema for `event_callbacks`
+
+Read-Only:
+
+- `post_disable` (String) Called after the extension is disabled.
+- `post_enable` (String) Called after the extension is enabled.
+- `post_install` (String) Called after the extension is installed.
+- `post_uninstall` (String) Called after the extension is uninstalled.
+- `post_update` (String) Called after the extension is updated.
+- `pre_install` (String) Called before the extension is installed.
+- `version_check` (String) Called to determine the version of a multi-version extension.
+
+
+<a id="nestedatt--files"></a>
+### Nested Schema for `files`
+
+Read-Only:
+
+- `asset_type` (String) The asset type, for example `Microsoft.VisualStudio.Services.Icons.Default`.
+- `source` (String) The URL the asset is served from.
+
+
+<a id="nestedatt--install_state_installation_issues"></a>
+### Nested Schema for `install_state_installation_issues`
+
+Read-Only:
+
+- `message` (String) The issue message.
+- `source` (String) The source of the issue, for example `Demands`.
+- `type` (String) The issue type: `warning` or `error`.
+
+
+<a id="nestedatt--licensing"></a>
+### Nested Schema for `licensing`
+
+Read-Only:
+
+- `behavior` (String) How the contribution is included: `onlyIfLicensed`, `onlyIfUnlicensed` or `alwaysInclude`.
+- `id` (String) The fully qualified contribution id.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import an installed extension by "<publisher_id>/<extension_id>".
+terraform import betterado_extension_install.example ms-securitydevops/microsoft-security-devops-azdevops
+```

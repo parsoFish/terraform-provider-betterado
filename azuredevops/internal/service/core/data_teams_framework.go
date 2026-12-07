@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/ahmetb/go-linq"
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
@@ -39,17 +39,23 @@ type teamsDataSourceModel struct {
 	ID        types.String `tfsdk:"id"`
 	ProjectID types.String `tfsdk:"project_id"`
 	Top       types.Int64  `tfsdk:"top"`
+	Skip      types.Int64  `tfsdk:"skip"`
+	Mine      types.Bool   `tfsdk:"mine"`
 	Teams     types.List   `tfsdk:"teams"`
 }
 
 // teamItemAttrTypes defines the object attribute types for a single team entry.
 var teamItemAttrTypes = map[string]attr.Type{
-	"id":             types.StringType,
-	"project_id":     types.StringType,
-	"name":           types.StringType,
-	"description":    types.StringType,
-	"administrators": types.SetType{ElemType: types.StringType},
-	"members":        types.SetType{ElemType: types.StringType},
+	"id":                  types.StringType,
+	"project_id":          types.StringType,
+	"name":                types.StringType,
+	"description":         types.StringType,
+	"descriptor":          types.StringType,
+	"project_name":        types.StringType,
+	"identity_url":        types.StringType,
+	"identity_descriptor": types.StringType,
+	"administrators":      types.SetType{ElemType: types.StringType},
+	"members":             types.SetType{ElemType: types.StringType},
 }
 
 // teamItemObject is the Go struct that maps to the team list element object.
@@ -58,8 +64,13 @@ type teamItemObject struct {
 	ProjectID      types.String `tfsdk:"project_id"`
 	Name           types.String `tfsdk:"name"`
 	Description    types.String `tfsdk:"description"`
+	Descriptor     types.String `tfsdk:"descriptor"`
 	Administrators types.Set    `tfsdk:"administrators"`
 	Members        types.Set    `tfsdk:"members"`
+
+	ProjectName        types.String `tfsdk:"project_name"`
+	IdentityURL        types.String `tfsdk:"identity_url"`
+	IdentityDescriptor types.String `tfsdk:"identity_descriptor"`
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -79,7 +90,7 @@ func (d *TeamsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 			},
 			"project_id": schema.StringAttribute{
 				Optional:    true,
-				Description: "UUID of the project; if omitted all projects are queried.",
+				Description: "UUID of the project; if omitted the teams of every project in the organisation are listed in a single call.",
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(
 						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
@@ -89,8 +100,17 @@ func (d *TeamsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 			},
 			"top": schema.Int64Attribute{
 				Optional:    true,
-				Computed:    true,
-				Description: "Maximum number of teams to return per project.",
+				Description: "Maximum number of teams to return. When omitted every team is returned.",
+				Validators:  []validator.Int64{int64validator.AtLeast(1)},
+			},
+			"skip": schema.Int64Attribute{
+				Optional:    true,
+				Description: "Number of teams to skip before the first one returned.",
+				Validators:  []validator.Int64{int64validator.AtLeast(0)},
+			},
+			"mine": schema.BoolAttribute{
+				Optional:    true,
+				Description: "When true only the teams the caller is a member of are returned; otherwise every team the caller can read.",
 			},
 			"teams": schema.ListNestedAttribute{
 				Computed: true,
@@ -100,6 +120,22 @@ func (d *TeamsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 						"project_id":  schema.StringAttribute{Computed: true},
 						"name":        schema.StringAttribute{Computed: true},
 						"description": schema.StringAttribute{Computed: true},
+						"descriptor": schema.StringAttribute{
+							Computed:    true,
+							Description: "The graph subject descriptor of the team.",
+						},
+						"project_name": schema.StringAttribute{
+							Computed:    true,
+							Description: "The name of the project that owns the team.",
+						},
+						"identity_url": schema.StringAttribute{
+							Computed:    true,
+							Description: "The REST URL of the team's identity object.",
+						},
+						"identity_descriptor": schema.StringAttribute{
+							Computed:    true,
+							Description: "The legacy identity descriptor of the team (Microsoft.TeamFoundation.Identity;S-1-9-...), as used by the identity and security APIs. The `descriptor` attribute is the graph subject descriptor.",
+						},
 						"administrators": schema.SetAttribute{
 							Computed:    true,
 							ElementType: types.StringType,
@@ -141,104 +177,55 @@ func (d *TeamsDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		return
 	}
 
-	top := 100
+	listReq := teamsListRequest{Mine: model.Mine.ValueBool(), Skip: int(model.Skip.ValueInt64())}
+	if !model.ProjectID.IsNull() && !model.ProjectID.IsUnknown() {
+		listReq.ProjectID = model.ProjectID.ValueString()
+	}
 	if !model.Top.IsNull() && !model.Top.IsUnknown() {
-		top = int(model.Top.ValueInt64())
+		listReq.Top = converter.Int(int(model.Top.ValueInt64()))
 	}
 
-	var projectIDList []string
-	if !model.ProjectID.IsNull() && !model.ProjectID.IsUnknown() {
-		projectIDList = []string{model.ProjectID.ValueString()}
-	} else {
-		projectList, err := getProjectsForStateAndName(d.client, string(adocore.ProjectStateValues.All), "")
-		if err != nil {
-			resp.Diagnostics.AddError("listing projects", err.Error())
-			return
-		}
-		linq.From(projectList).
-			Select(func(e interface{}) interface{} {
-				return e.(adocore.TeamProjectReference).Id.String()
-			}).
-			ToSlice(&projectIDList)
+	teamList, err := listTeamsForDataSource(d.client, listReq)
+	if err != nil {
+		resp.Diagnostics.AddError("listing teams", err.Error())
+		return
 	}
 
 	teamObjType := types.ObjectType{AttrTypes: teamItemAttrTypes}
-	teamObjs := make([]attr.Value, 0)
-
-	for _, projectID := range projectIDList {
-		teamList, err := d.client.CoreClient.GetTeams(d.client.Ctx, adocore.GetTeamsArgs{
-			ProjectId:      converter.String(projectID),
-			Mine:           converter.Bool(false),
-			Top:            converter.Int(top),
-			ExpandIdentity: converter.Bool(false),
-		})
-		if err != nil {
-			resp.Diagnostics.AddError(fmt.Sprintf("listing teams for project %s", projectID), err.Error())
+	teamObjs := make([]attr.Value, 0, len(teamList))
+	for i := range teamList {
+		team := &teamList[i]
+		if team.Id == nil {
+			resp.Diagnostics.AddError("listing teams", "the service returned a team without an id")
 			return
 		}
-		if teamList == nil || len(*teamList) == 0 {
-			continue
+
+		membersSet, err := getTeamMembers(d.client, team)
+		if err != nil {
+			resp.Diagnostics.AddError("reading team members", err.Error())
+			return
+		}
+		adminsSet, err := getTeamAdministrators(nil, d.client, team)
+		if err != nil {
+			resp.Diagnostics.AddError("reading team administrators", err.Error())
+			return
+		}
+		descriptor, err := d.client.GraphClient.GetDescriptor(d.client.Ctx, graph.GetDescriptorArgs{StorageKey: team.Id})
+		if err != nil {
+			resp.Diagnostics.AddError("reading team descriptor", fmt.Sprintf("team %s: %v", team.Id, err))
+			return
+		}
+		if descriptor == nil || descriptor.Value == nil {
+			resp.Diagnostics.AddError("reading team descriptor", fmt.Sprintf("team %s: the service returned no descriptor", team.Id))
+			return
 		}
 
-		for i := range *teamList {
-			team := &(*teamList)[i]
-
-			membersSet, err := getTeamMembers(d.client, team)
-			if err != nil {
-				resp.Diagnostics.AddError("reading team members", err.Error())
-				return
-			}
-			memberList := membersSet.List()
-			memberStrings := make([]string, len(memberList))
-			for j, m := range memberList {
-				memberStrings[j] = m.(string)
-			}
-			membersVal, _ := types.SetValueFrom(ctx, types.StringType, memberStrings)
-
-			adminsSet, err := getTeamAdministrators(nil, d.client, team)
-			if err != nil {
-				resp.Diagnostics.AddError("reading team administrators", err.Error())
-				return
-			}
-			adminList := adminsSet.List()
-			adminStrings := make([]string, len(adminList))
-			for j, a := range adminList {
-				adminStrings[j] = a.(string)
-			}
-			adminsVal, _ := types.SetValueFrom(ctx, types.StringType, adminStrings)
-
-			item := teamItemObject{
-				Members:        membersVal,
-				Administrators: adminsVal,
-			}
-			if team.Id != nil {
-				item.ID = types.StringValue(team.Id.String())
-			} else {
-				item.ID = types.StringValue("")
-			}
-			if team.ProjectId != nil {
-				item.ProjectID = types.StringValue(team.ProjectId.String())
-			} else {
-				item.ProjectID = types.StringValue("")
-			}
-			if team.Name != nil {
-				item.Name = types.StringValue(*team.Name)
-			} else {
-				item.Name = types.StringValue("")
-			}
-			if team.Description != nil {
-				item.Description = types.StringValue(*team.Description)
-			} else {
-				item.Description = types.StringValue("")
-			}
-
-			obj, diags := types.ObjectValueFrom(ctx, teamItemAttrTypes, item)
-			resp.Diagnostics.Append(diags...)
-			if resp.Diagnostics.HasError() {
-				return
-			}
-			teamObjs = append(teamObjs, obj)
+		obj, diags := flattenTeamsDataSourceItem(ctx, team, *descriptor.Value, teamsDataSourceStrings(membersSet.List()), teamsDataSourceStrings(adminsSet.List()))
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
 		}
+		teamObjs = append(teamObjs, obj)
 	}
 
 	teamsVal, diags := types.ListValueFrom(ctx, teamObjType, teamObjs)
@@ -248,7 +235,6 @@ func (d *TeamsDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	}
 
 	model.Teams = teamsVal
-	model.Top = types.Int64Value(int64(top))
 	model.ID = types.StringValue("teams")
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)

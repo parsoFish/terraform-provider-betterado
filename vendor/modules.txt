@@ -243,6 +243,10 @@ github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault
 github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier
 github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults
 github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default
+github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier
+github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier
+github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier
+github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier
 github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier
 github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier
 github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault
@@ -253,6 +257,10 @@ github.com/hashicorp/terraform-plugin-framework/statestore/schema
 github.com/hashicorp/terraform-plugin-framework/tfsdk
 github.com/hashicorp/terraform-plugin-framework/types
 github.com/hashicorp/terraform-plugin-framework/types/basetypes
+# github.com/hashicorp/terraform-plugin-framework-timeouts v0.7.0
+## explicit; go 1.24.0
+github.com/hashicorp/terraform-plugin-framework-timeouts/internal/validators
+github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts
 # github.com/hashicorp/terraform-plugin-framework-validators v0.19.0
 ## explicit; go 1.24.0
 github.com/hashicorp/terraform-plugin-framework-validators/boolvalidator
@@ -366,6 +374,7 @@ github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/distributedtaskcommon
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/elastic
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/featureavailability
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/forminput
@@ -375,9 +384,13 @@ github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensingrule
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/maven
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/npm
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/nuget
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/packagingshared
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinepermissions
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinesapproval
@@ -385,6 +398,7 @@ github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelineschecks
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinestaskcheck
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/profile
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/pypiapi
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/release
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/security
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint
@@ -393,10 +407,13 @@ github.com/microsoft/azure-devops-go-api/azuredevops/v7/system
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/test
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/universal
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/upackpackaging
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking
 github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess
+github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate
 # github.com/mitchellh/copystructure v1.2.0
 ## explicit; go 1.15
 github.com/mitchellh/copystructure

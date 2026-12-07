@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -216,7 +215,7 @@ func (d *securityRoleDefinitionsDataSource) Read(ctx context.Context, req dataso
 		return
 	}
 
-	config.ID = types.StringValue("secroledefs-" + uuid.New().String())
+	config.ID = types.StringValue("secroledefs-" + scope)
 	config.Definitions = definitionsSet
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
