@@ -22,14 +22,13 @@ const (
 	testResultAccFieldsPriority         = 1
 	testResultAccFieldsStackTrace       = "at Betterado.Acc.Login() in Login.cs:line 42"
 	testResultAccFieldsRevision         = 3
-	testResultAccFieldsReferenceID      = 4242
 	testResultAccFieldsCaseTitleSuffix  = "-fields"
 	testResultAccFieldsSubResultOutcome = "Failed"
 )
 
 // testResultAccFieldsAdd adds a second result to the fixture's run that sets the
 // fields the plain fixture leaves at their defaults: priority, stack trace, the
-// started date, the test case revision and reference id and a rerun group with two
+// started date, the test case revision and a rerun group with two
 // sub results. It returns a copy of the fixture pointing at the new result.
 func testResultAccFieldsAdd(t *testing.T, base *testResultAccFixture) *testResultAccFixture {
 	t.Helper()
@@ -68,7 +67,6 @@ func testResultAccFieldsAdd(t *testing.T, base *testResultAccFixture) *testResul
 			CompletedDate:        &completed,
 			Owner:                &webapi.IdentityRef{Id: &f.ownerID},
 			TestCaseRevision:     converter.Int(testResultAccFieldsRevision),
-			TestCaseReferenceId:  converter.Int(testResultAccFieldsReferenceID),
 			ResultGroupType:      &group,
 			SubResults:           &subResults,
 		}},
@@ -100,7 +98,8 @@ func TestAccTestResultDataSource_fields(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "state", "Completed"),
 					resource.TestCheckResourceAttrSet(tf, "started_date"),
 					resource.TestCheckResourceAttr(tf, "test_case_revision", strconv.Itoa(testResultAccFieldsRevision)),
-					resource.TestCheckResourceAttr(tf, "test_case_reference_id", strconv.Itoa(testResultAccFieldsReferenceID)),
+					// The service assigns the test case reference id itself and ignores the one sent.
+					resource.TestCheckResourceAttrSet(tf, "test_case_reference_id"),
 					resource.TestCheckResourceAttr(tf, "project.id", fixture.projectID(t)),
 					resource.TestCheckResourceAttr(tf, "test_run.id", strconv.Itoa(fixture.runID)),
 					resource.TestCheckResourceAttrSet(tf, "run_by.id"),
