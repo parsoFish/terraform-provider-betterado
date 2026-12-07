@@ -2,7 +2,6 @@ package work
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"time"
@@ -30,7 +29,9 @@ var (
 var deliveryPlansUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // DeliveryPlansDataSource implements the betterado_delivery_plans data source: the
-// delivery plans (timeline views) of a project. Read-only.
+// delivery plans (timeline views) of a project. Read-only. The service's list
+// carries each plan's summary only, never its properties (teams, card settings,
+// styles), so the data source exposes the summary.
 type DeliveryPlansDataSource struct {
 	client *client.AggregatedClient
 }
@@ -47,18 +48,17 @@ type deliveryPlansModel struct {
 }
 
 type deliveryPlansPlanModel struct {
-	ID                  types.String `tfsdk:"id"`
-	Name                types.String `tfsdk:"name"`
-	Type                types.String `tfsdk:"type"`
-	Description         types.String `tfsdk:"description"`
-	Revision            types.Int64  `tfsdk:"revision"`
-	CreatedDate         types.String `tfsdk:"created_date"`
-	ModifiedDate        types.String `tfsdk:"modified_date"`
-	LastAccessed        types.String `tfsdk:"last_accessed"`
-	CreatedBy           types.Object `tfsdk:"created_by"`
-	ModifiedBy          types.Object `tfsdk:"modified_by"`
-	UserPermissions     types.String `tfsdk:"user_permissions"`
-	TeamBacklogMappings types.List   `tfsdk:"team_backlog_mappings"`
+	ID              types.String `tfsdk:"id"`
+	Name            types.String `tfsdk:"name"`
+	Type            types.String `tfsdk:"type"`
+	Description     types.String `tfsdk:"description"`
+	Revision        types.Int64  `tfsdk:"revision"`
+	CreatedDate     types.String `tfsdk:"created_date"`
+	ModifiedDate    types.String `tfsdk:"modified_date"`
+	LastAccessed    types.String `tfsdk:"last_accessed"`
+	CreatedBy       types.Object `tfsdk:"created_by"`
+	ModifiedBy      types.Object `tfsdk:"modified_by"`
+	UserPermissions types.String `tfsdk:"user_permissions"`
 }
 
 type deliveryPlansIdentityModel struct {
@@ -66,27 +66,20 @@ type deliveryPlansIdentityModel struct {
 	DisplayName types.String `tfsdk:"display_name"`
 }
 
-type deliveryPlansMappingModel struct {
-	TeamID                types.String `tfsdk:"team_id"`
-	CategoryReferenceName types.String `tfsdk:"category_reference_name"`
-}
-
 var (
 	deliveryPlansIdentityAttrTypes = map[string]attr.Type{"id": types.StringType, "display_name": types.StringType}
-	deliveryPlansMappingAttrTypes  = map[string]attr.Type{"team_id": types.StringType, "category_reference_name": types.StringType}
 	deliveryPlansPlanAttrTypes     = map[string]attr.Type{
-		"id":                    types.StringType,
-		"name":                  types.StringType,
-		"type":                  types.StringType,
-		"description":           types.StringType,
-		"revision":              types.Int64Type,
-		"created_date":          types.StringType,
-		"modified_date":         types.StringType,
-		"last_accessed":         types.StringType,
-		"created_by":            types.ObjectType{AttrTypes: deliveryPlansIdentityAttrTypes},
-		"modified_by":           types.ObjectType{AttrTypes: deliveryPlansIdentityAttrTypes},
-		"user_permissions":      types.StringType,
-		"team_backlog_mappings": types.ListType{ElemType: types.ObjectType{AttrTypes: deliveryPlansMappingAttrTypes}},
+		"id":               types.StringType,
+		"name":             types.StringType,
+		"type":             types.StringType,
+		"description":      types.StringType,
+		"revision":         types.Int64Type,
+		"created_date":     types.StringType,
+		"modified_date":    types.StringType,
+		"last_accessed":    types.StringType,
+		"created_by":       types.ObjectType{AttrTypes: deliveryPlansIdentityAttrTypes},
+		"modified_by":      types.ObjectType{AttrTypes: deliveryPlansIdentityAttrTypes},
+		"user_permissions": types.StringType,
 	}
 )
 
@@ -135,16 +128,6 @@ func (d *DeliveryPlansDataSource) Schema(_ context.Context, _ datasource.SchemaR
 							Attributes:  identity,
 						},
 						"user_permissions": schema.StringAttribute{Computed: true, Description: "What the calling identity may do with the plan: `none`, `allPermissions` or the permitted flags joined by commas (`view`, `edit`, `delete`, `manage`)."},
-						"team_backlog_mappings": schema.ListNestedAttribute{
-							Computed:    true,
-							Description: "The teams of the plan and the backlog level shown for each.",
-							NestedObject: schema.NestedAttributeObject{
-								Attributes: map[string]schema.Attribute{
-									"team_id":                 schema.StringAttribute{Computed: true, Description: "The ID of the team."},
-									"category_reference_name": schema.StringAttribute{Computed: true, Description: "The reference name of the backlog level category, for example `Microsoft.FeatureCategory`."},
-								},
-							},
-						},
 					},
 				},
 			},
@@ -246,12 +229,6 @@ func deliveryPlansFlattenPlan(ctx context.Context, plan adowork.Plan) (deliveryP
 	out.ModifiedBy, d = deliveryPlansIdentity(ctx, plan.ModifiedByIdentity)
 	diags.Append(d...)
 
-	mappings, err := deliveryPlansMappings(plan.Properties)
-	if err != nil {
-		diags.AddError("reading delivery plans", fmt.Sprintf("plan %q: %v", converter.ToString(plan.Name, ""), err))
-	}
-	out.TeamBacklogMappings, d = types.ListValueFrom(ctx, types.ObjectType{AttrTypes: deliveryPlansMappingAttrTypes}, mappings)
-	diags.Append(d...)
 	return out, diags
 }
 
@@ -270,34 +247,4 @@ func deliveryPlansIdentity(ctx context.Context, ref *webapi.IdentityRef) (types.
 		ID:          types.StringPointerValue(ref.Id),
 		DisplayName: types.StringPointerValue(ref.DisplayName),
 	})
-}
-
-// deliveryPlansMappings reads the team backlog mappings out of a plan's
-// free-form properties value. Only that one key is interpreted. A plan with no
-// properties has no mappings; a value of an unexpected shape is an error.
-func deliveryPlansMappings(properties interface{}) ([]deliveryPlansMappingModel, error) {
-	out := []deliveryPlansMappingModel{}
-	if properties == nil {
-		return out, nil
-	}
-	raw, err := json.Marshal(properties)
-	if err != nil {
-		return out, fmt.Errorf("encoding the plan properties: %w", err)
-	}
-	var props struct {
-		TeamBacklogMappings []struct {
-			TeamID                string `json:"teamId"`
-			CategoryReferenceName string `json:"categoryReferenceName"`
-		} `json:"teamBacklogMappings"`
-	}
-	if err := json.Unmarshal(raw, &props); err != nil {
-		return out, fmt.Errorf("the plan properties are not an object with teamBacklogMappings: %w", err)
-	}
-	for _, m := range props.TeamBacklogMappings {
-		out = append(out, deliveryPlansMappingModel{
-			TeamID:                types.StringValue(m.TeamID),
-			CategoryReferenceName: types.StringValue(m.CategoryReferenceName),
-		})
-	}
-	return out, nil
 }

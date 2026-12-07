@@ -9,7 +9,10 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 const taskboardCardSettingsTF = "betterado_taskboard_card_settings.test"
@@ -24,6 +27,63 @@ resource "betterado_taskboard_card_settings" "test" {
   ]
 }
 `, cards)
+}
+
+// taskboardCardSettingsPrepareTeam gives the team the test created the backlog
+// iteration and the team field (area path) of the fixture project's default team.
+// Until a team has both the service refuses its taskboard card settings
+// (TF400497, TF400499), and nothing else on the trunk sets them. It writes to the
+// team of this test only, which is destroyed with the test.
+func taskboardCardSettingsPrepareTeam(tfNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
+		}
+		project := rs.Primary.Attributes["project_id"]
+		defaults, err := clients.WorkClient.GetTeamSettings(clients.Ctx, adowork.GetTeamSettingsArgs{
+			Project: converter.String(project),
+			Team:    converter.String(SharedFixtureProjectName + " Team"),
+		})
+		if err != nil {
+			return fmt.Errorf("reading the settings of the default team: %w", err)
+		}
+		if defaults == nil || defaults.BacklogIteration == nil || defaults.BacklogIteration.Id == nil {
+			return fmt.Errorf("the default team of the fixture project has no backlog iteration")
+		}
+		_, err = clients.WorkClient.UpdateTeamSettings(clients.Ctx, adowork.UpdateTeamSettingsArgs{
+			TeamSettingsPatch: &adowork.TeamSettingsPatch{BacklogIteration: defaults.BacklogIteration.Id},
+			Project:           converter.String(project),
+			Team:              converter.String(rs.Primary.ID),
+		})
+		if err != nil {
+			return fmt.Errorf("choosing the backlog iteration of team %s: %w", rs.Primary.ID, err)
+		}
+
+		fields, err := clients.WorkClient.GetTeamFieldValues(clients.Ctx, adowork.GetTeamFieldValuesArgs{
+			Project: converter.String(project),
+			Team:    converter.String(SharedFixtureProjectName + " Team"),
+		})
+		if err != nil {
+			return fmt.Errorf("reading the team field of the default team: %w", err)
+		}
+		if fields == nil || fields.DefaultValue == nil || fields.Values == nil {
+			return fmt.Errorf("the default team of the fixture project has no team field values")
+		}
+		_, err = clients.WorkClient.UpdateTeamFieldValues(clients.Ctx, adowork.UpdateTeamFieldValuesArgs{
+			Patch:   &adowork.TeamFieldValuesPatch{DefaultValue: fields.DefaultValue, Values: fields.Values},
+			Project: converter.String(project),
+			Team:    converter.String(rs.Primary.ID),
+		})
+		if err != nil {
+			return fmt.Errorf("choosing the team field of team %s: %w", rs.Primary.ID, err)
+		}
+		return nil
+	}
 }
 
 // TestAccTaskboardCardSettings_basic sets the fields of the taskboard cards of a
@@ -54,6 +114,11 @@ func TestAccTaskboardCardSettings_basic(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             taskboardCardCheckTeamDestroyed,
 		Steps: []resource.TestStep{
+			{
+				// The team first, so it can be given a backlog iteration and a team field.
+				Config: taskboardCardTeamHCL(teamName),
+				Check:  taskboardCardSettingsPrepareTeam("betterado_team.test"),
+			},
 			{
 				Config: taskboardCardSettingsHCL(teamName, first),
 				Check: resource.ComposeTestCheckFunc(

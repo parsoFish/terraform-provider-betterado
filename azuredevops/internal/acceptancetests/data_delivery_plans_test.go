@@ -83,7 +83,7 @@ data "betterado_delivery_plans" "test" {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(deliveryPlansTF, "id", projectID),
-					checkDeliveryPlansListsPlan(planName, planID, team.Id.String()),
+					checkDeliveryPlansListsPlan(planName, planID),
 				),
 			},
 			{
@@ -98,7 +98,7 @@ data "betterado_delivery_plans" "test" {
 // checkDeliveryPlansListsPlan asserts the plan appears in the data source with
 // the attributes the service holds for it, and captures the service's answer as
 // live evidence.
-func checkDeliveryPlansListsPlan(name, id, teamID string) resource.TestCheckFunc {
+func checkDeliveryPlansListsPlan(name, id string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[deliveryPlansTF]
 		if !ok {
@@ -127,13 +127,10 @@ func checkDeliveryPlansListsPlan(name, id, teamID string) resource.TestCheckFunc
 				continue
 			}
 			want := map[string]string{
-				"id":                              id,
-				"type":                            "deliveryTimelineView",
-				"description":                     "created by the delivery plans data source test",
-				"revision":                        strconv.Itoa(converter.ToInt(live.Revision, -1)),
-				"team_backlog_mappings.#":         "1",
-				"team_backlog_mappings.0.team_id": teamID,
-				"team_backlog_mappings.0.category_reference_name": "Microsoft.FeatureCategory",
+				"id":          id,
+				"type":        "deliveryTimelineView",
+				"description": "created by the delivery plans data source test",
+				"revision":    strconv.Itoa(converter.ToInt(live.Revision, -1)),
 			}
 			for key, w := range want {
 				if got := attrs[prefix+key]; got != w {

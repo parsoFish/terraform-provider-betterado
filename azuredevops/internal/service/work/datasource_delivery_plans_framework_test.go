@@ -4,7 +4,6 @@ package work
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -30,7 +29,6 @@ import (
 const (
 	deliveryPlansTestProjectID = "6ddb680c-093d-4953-9561-2266eb7af800"
 	deliveryPlansTestPlanID    = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-	deliveryPlansTestTeamID    = "11111111-2222-3333-4444-555555555555"
 )
 
 func deliveryPlansTestSchema(t *testing.T) dsschema.Schema {
@@ -61,8 +59,6 @@ func deliveryPlansTestPlans(t *testing.T) *[]adowork.Plan {
 	planID := uuid.MustParse(deliveryPlansTestPlanID)
 	planType := adowork.PlanTypeValues.DeliveryTimelineView
 	permissions := adowork.PlanUserPermissions("view, edit")
-	var properties interface{}
-	require.NoError(t, json.Unmarshal([]byte(`{"teamBacklogMappings":[{"teamId":"`+deliveryPlansTestTeamID+`","categoryReferenceName":"Microsoft.FeatureCategory"}],"cardSettings":{}}`), &properties))
 	return &[]adowork.Plan{
 		{
 			Id:                 &planID,
@@ -75,7 +71,6 @@ func deliveryPlansTestPlans(t *testing.T) *[]adowork.Plan {
 			CreatedByIdentity:  &webapi.IdentityRef{Id: converter.String("user-1"), DisplayName: converter.String("Fabrikam Planner")},
 			ModifiedByIdentity: &webapi.IdentityRef{Id: converter.String("user-2"), DisplayName: converter.String("Contoso Editor")},
 			UserPermissions:    &permissions,
-			Properties:         properties,
 		},
 		{Name: converter.String("Bare")},
 	}
@@ -128,12 +123,6 @@ func TestDeliveryPlansDataSource_Read_FlattensEveryPlan(t *testing.T) {
 	require.False(t, roadmap.ModifiedBy.As(context.Background(), &by, basetypes.ObjectAsOptions{}).HasError())
 	assert.Equal(t, "Contoso Editor", by.DisplayName.ValueString())
 
-	var mappings []deliveryPlansMappingModel
-	require.False(t, roadmap.TeamBacklogMappings.ElementsAs(context.Background(), &mappings, false).HasError())
-	require.Len(t, mappings, 1)
-	assert.Equal(t, deliveryPlansTestTeamID, mappings[0].TeamID.ValueString())
-	assert.Equal(t, "Microsoft.FeatureCategory", mappings[0].CategoryReferenceName.ValueString())
-
 	bare := plans[1]
 	assert.Equal(t, "Bare", bare.Name.ValueString())
 	assert.True(t, bare.ID.IsNull())
@@ -142,8 +131,6 @@ func TestDeliveryPlansDataSource_Read_FlattensEveryPlan(t *testing.T) {
 	assert.True(t, bare.CreatedDate.IsNull())
 	assert.True(t, bare.CreatedBy.IsNull())
 	assert.True(t, bare.UserPermissions.IsNull())
-	assert.False(t, bare.TeamBacklogMappings.IsNull())
-	assert.Empty(t, bare.TeamBacklogMappings.Elements())
 }
 
 func TestDeliveryPlansDataSource_Read_NoPlansIsAnEmptyList(t *testing.T) {
@@ -175,16 +162,4 @@ func TestDeliveryPlansDataSource_Read_APIErrorIsADiagnostic(t *testing.T) {
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "TF401019")
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), deliveryPlansTestProjectID)
-}
-
-func TestDeliveryPlansDataSource_Read_MalformedPropertiesIsADiagnostic(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	mock.EXPECT().GetPlans(gomock.Any(), gomock.Any()).Return(&[]adowork.Plan{
-		{Name: converter.String("Broken"), Properties: "not an object"},
-	}, nil)
-
-	resp := deliveryPlansTestRead(t, mock)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "Broken")
 }
