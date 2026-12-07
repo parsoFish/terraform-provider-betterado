@@ -33,12 +33,20 @@ func teamIterationCapacityAccClient() (*client.AggregatedClient, error) {
 	)
 }
 
-// teamIterationCapacityAccBase creates a team of its own in the shared fixture
-// project, with the owner of the token (the one member of the project's default
-// team) as its member, and looks up one of the project's iterations. A team of
-// its own keeps this test off the default team's capacities, which other tests
-// write.
-func teamIterationCapacityAccBase(teamName, iteration string) string {
+// teamIterationCapacityAccDay returns a day of the two-week sprint the tests
+// create, as an RFC 3339 timestamp at midnight UTC. The sprint lies five years
+// ahead, so it can never become the default team's current iteration.
+func teamIterationCapacityAccDay(offset int) string {
+	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(5, 0, 0)
+	return start.AddDate(0, 0, offset).Format(time.RFC3339)
+}
+
+// teamIterationCapacityAccBase creates a sprint of its own and adds it to the
+// default team of the shared fixture project, whose one member is the owner of
+// the token. A team created by the test cannot be used instead: the service
+// refuses an iteration for a team without a backlog iteration. A sprint of its
+// own keeps the test off the iterations whose capacities other tests write.
+func teamIterationCapacityAccBase(sprintName string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
@@ -54,38 +62,33 @@ data "betterado_team_members" "default" {
   team_id    = data.betterado_team.default.id
 }
 
-data "betterado_iteration" "sprint" {
-  project_id     = data.betterado_project.project.id
-  path           = %[3]q
-  fetch_children = false
+resource "betterado_iteration" "sprint" {
+  project_id  = data.betterado_project.project.id
+  name        = %[2]q
+  start_date  = %[3]q
+  finish_date = %[4]q
 }
 
-resource "betterado_team" "test" {
-  project_id = data.betterado_project.project.id
-  name       = %[2]q
+resource "betterado_team_iteration" "sprint" {
+  project_id   = data.betterado_project.project.id
+  team_id      = data.betterado_team.default.id
+  iteration_id = betterado_iteration.sprint.id
+}
+`, SharedFixtureProjectName, sprintName, teamIterationCapacityAccDay(0), teamIterationCapacityAccDay(13))
 }
 
-resource "betterado_team_members" "test" {
-  project_id = data.betterado_project.project.id
-  team_id    = betterado_team.test.id
-  members    = [data.betterado_team_members.default.members[0].descriptor]
-}
-`, SharedFixtureProjectName, teamName, iteration)
-}
-
-func hclTeamIterationCapacityAcc(teamName, iteration, members string) string {
-	return teamIterationCapacityAccBase(teamName, iteration) + fmt.Sprintf(`
+func hclTeamIterationCapacityAcc(sprintName, members string) string {
+	return teamIterationCapacityAccBase(sprintName) + fmt.Sprintf(`
 resource "betterado_team_iteration_capacity" "test" {
   project_id   = data.betterado_project.project.id
-  team_id      = betterado_team.test.id
-  iteration_id = data.betterado_iteration.sprint.id
+  team_id      = data.betterado_team.default.id
+  iteration_id = betterado_team_iteration.sprint.iteration_id
   team_members = [
     {
       team_member_id = data.betterado_team_members.default.members[0].id
 %s
     },
   ]
-  depends_on = [betterado_team_members.test]
 }
 `, members)
 }

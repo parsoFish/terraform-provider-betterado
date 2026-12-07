@@ -12,16 +12,16 @@ import (
 const teamIterationCapacityAccDataNode = "data.betterado_team_iteration_capacity.test"
 
 func TestAccTeamIterationCapacity_dataSource(t *testing.T) {
-	teamName := testutils.GenerateResourceName()
-	config := hclTeamIterationCapacityAcc(teamName, "Iteration 3", `
+	sprintName := testutils.GenerateResourceName()
+	config := hclTeamIterationCapacityAcc(sprintName, `
       activities = [
         { name = "Development", capacity_per_day = 6 },
         { name = "Design", capacity_per_day = 1.5 },
       ]`) + `
 data "betterado_team_iteration_capacity" "test" {
   project_id   = data.betterado_project.project.id
-  team_id      = betterado_team.test.id
-  iteration_id = data.betterado_iteration.sprint.id
+  team_id      = data.betterado_team.default.id
+  iteration_id = betterado_team_iteration.sprint.iteration_id
   depends_on   = [betterado_team_iteration_capacity.test]
 }
 `
