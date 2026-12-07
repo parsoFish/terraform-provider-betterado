@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/oauthwhitelist"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tenantpolicy"
@@ -93,7 +94,24 @@ func TestAccOrgSettingsAuditSDK_ReadRoutes(t *testing.T) {
 		require.NotNil(t, collectionId)
 		avatar, err := client.GetCollectionAvatar(ctx, organization.GetCollectionAvatarArgs{CollectionId: collectionId})
 		require.NoError(t, err)
+		require.GreaterOrEqual(t, len(avatar), 4, "the avatar has at least the PNG signature")
 		assert.Equal(t, []byte("\x89PNG"), avatar[:4], "the avatar of the organisation is a PNG image")
+	})
+
+	t.Run("delegated authorization", func(t *testing.T) {
+		client := delegatedauthorization.NewClient(connection)
+		registrations, err := client.GetRegistrations(ctx)
+		require.NoError(t, err)
+		require.NotNil(t, registrations)
+		_ = testutils.CaptureLiveEvidence("acceptance-sdk-delegated-registrations", "GET _apis/DelegatedAuth/Registration", map[string]int{"registrations": len(*registrations)})
+
+		unknown := uuid.New()
+		_, err = client.GetRegistration(ctx, delegatedauthorization.GetRegistrationArgs{RegistrationId: &unknown})
+		assert.True(t, azuredevops.IsNotFound(err), "a registration that does not exist is a 404: %v", err)
+
+		authorizations, err := client.GetAuthorizations(ctx, delegatedauthorization.GetAuthorizationsArgs{UserId: &unknown})
+		require.NoError(t, err)
+		assert.NotNil(t, authorizations)
 	})
 
 	t.Run("token admin", func(t *testing.T) {
