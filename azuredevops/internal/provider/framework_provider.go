@@ -42,6 +42,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/wiki"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtrackingprocess"
 )
@@ -781,6 +782,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		core.NewTeamsDataSource,
 		branch.NewWorkItemLinkingDataSource,
 		wiki.NewWikiDataSource,
+		work.NewTeamBacklogDataSource,
 		service.NewClientConfigDataSource,
 		workitemtrackingprocess.NewProcessDataSource,
 		workitemtrackingprocess.NewProcessesDataSource,
