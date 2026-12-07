@@ -65,6 +65,42 @@ type Client interface {
 	// UpdateProperties PATCHes the property bag of the record id with a JSON Patch
 	// document.
 	UpdateProperties(ctx context.Context, organizationName string, scope Scope, id string, operations []PropertyPatchOperation) error
+
+	// GetCurrentOrganization reads Organizations/me: the account the signed-in
+	// user belongs to, with the collections (the organisations) it holds.
+	GetCurrentOrganization(ctx context.Context) (*Account, error)
+
+	// CreateCollection creates an organisation (POST Collections). It is a
+	// billable, irreversible act and is never made against the live test organisation.
+	CreateCollection(ctx context.Context, args CreateCollectionArgs) (*Organization, error)
+	// UpdateCollection changes the name or the owner of a collection (PATCH Collections/{id}).
+	UpdateCollection(ctx context.Context, args UpdateCollectionArgs) (*Organization, error)
+	// DeleteCollection deletes a collection (DELETE Collections/{id}).
+	DeleteCollection(ctx context.Context, args DeleteCollectionArgs) error
+
+	// UpdateCollectionProperties adds, replaces and removes properties of a
+	// collection (PATCH Collections/{id}/Properties; GET answers 405). The
+	// properties are read from the "properties" field of the collection.
+	UpdateCollectionProperties(ctx context.Context, args UpdateCollectionPropertiesArgs) error
+	// UpdateOrganizationProperties does the same for the account (PATCH Organizations/{id}/Properties).
+	UpdateOrganizationProperties(ctx context.Context, args UpdateOrganizationPropertiesArgs) error
+
+	// GetCollectionAvatar reads the avatar of a collection (GET Collections/{id}/Avatar
+	// answers the PNG image; the id must be the collection's real id, "me" is refused with 400).
+	GetCollectionAvatar(ctx context.Context, args GetCollectionAvatarArgs) ([]byte, error)
+	// SetCollectionAvatar replaces the avatar with an image (PUT Collections/{id}/Avatar).
+	SetCollectionAvatar(ctx context.Context, args SetCollectionAvatarArgs) error
+	// DeleteCollectionAvatar removes the avatar (DELETE Collections/{id}/Avatar).
+	DeleteCollectionAvatar(ctx context.Context, args DeleteCollectionAvatarArgs) error
+
+	// GetOrganizationLogo reads the logo of the account (GET Organizations/{id}/Logo).
+	// The route answered 404 ("controller not found") to every GET read live, with the
+	// account id and with "me", so the read path is unconfirmed.
+	GetOrganizationLogo(ctx context.Context, args GetOrganizationLogoArgs) ([]byte, error)
+	// SetOrganizationLogo replaces the logo with an image (PUT Organizations/{id}/Logo).
+	SetOrganizationLogo(ctx context.Context, args SetOrganizationLogoArgs) error
+	// DeleteOrganizationLogo removes the logo (DELETE Organizations/{id}/Logo).
+	DeleteOrganizationLogo(ctx context.Context, args DeleteOrganizationLogoArgs) error
 }
 
 type ClientImpl struct {
@@ -75,15 +111,21 @@ type ClientImpl struct {
 	baseURLErr error
 	// APIBaseURL replaces the organization-scoped VSSPS root (tests only).
 	APIBaseURL string
+	// Vssps is bound to the vssps host of the organisation and VsspsUrl is its base URL.
+	Vssps    azuredevops.Client
+	VsspsUrl string
 }
 
 func NewClient(ctx context.Context, connection *azuredevops.Connection) Client {
 	client := connection.GetClientByUrl(connection.BaseUrl)
 	baseURL, err := organizationVsspsBaseURL(connection.BaseUrl)
+	vssps, vsspsUrl := connection.GetVsspsClient()
 	return &ClientImpl{
 		Client:     *client,
 		BaseURL:    baseURL,
 		baseURLErr: err,
+		Vssps:      *vssps,
+		VsspsUrl:   vsspsUrl,
 	}
 }
 
