@@ -388,7 +388,12 @@ type FieldReference struct {
 	Url *string `json:"url,omitempty"`
 }
 
+// A field shown on a board card.
 type FieldSetting struct {
+	// How an identity field is shown, for example AvatarAndFullName. Absent for other fields.
+	DisplayFormat *string `json:"displayFormat,omitempty"`
+	// Reference name of the field shown on the card, for example System.Title.
+	FieldIdentifier *string `json:"fieldIdentifier,omitempty"`
 }
 
 type FieldType string
