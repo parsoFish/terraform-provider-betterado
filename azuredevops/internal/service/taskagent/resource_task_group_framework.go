@@ -4,15 +4,18 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
@@ -124,12 +127,19 @@ var (
 	_ resource.Resource                 = (*TaskGroupResource)(nil)
 	_ resource.ResourceWithConfigure    = (*TaskGroupResource)(nil)
 	_ resource.ResourceWithUpgradeState = (*TaskGroupResource)(nil)
+	_ resource.ResourceWithImportState  = (*TaskGroupResource)(nil)
+	_ resource.ResourceWithModifyPlan   = (*TaskGroupResource)(nil)
 )
 
 // TaskGroupResource is the terraform-plugin-framework implementation of
 // betterado_task_group.
 type TaskGroupResource struct {
 	client *client.AggregatedClient
+
+	// visibleTimeout and visibleInterval override the wait for a new task group
+	// to become visible; tests set them, zero means the defaults.
+	visibleTimeout  time.Duration
+	visibleInterval time.Duration
 }
 
 // NewTaskGroupResource returns a new resource.Resource for betterado_task_group.
@@ -141,199 +151,6 @@ func NewTaskGroupResource() resource.Resource {
 
 func (r *TaskGroupResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = "betterado_task_group"
-}
-
-// ── Schema ────────────────────────────────────────────────────────────────────
-
-func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Version: 1,
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					useStateForUnknown(),
-				},
-			},
-			// ── Top-level scalars ──────────────────────────────────────────
-			"project_id": schema.StringAttribute{
-				Required: true,
-				PlanModifiers: []planmodifier.String{
-					requiresReplace(),
-				},
-			},
-			"name": schema.StringAttribute{
-				Required: true,
-			},
-			"friendly_name": schema.StringAttribute{
-				Required: true,
-			},
-			"description": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  defaultString(""),
-			},
-			"category": schema.StringAttribute{
-				Required: true,
-			},
-			"author": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  defaultString(""),
-			},
-			"icon_url": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  defaultString(""),
-			},
-			"instance_name_format": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  defaultString(""),
-			},
-			"runs_on": schema.ListAttribute{
-				ElementType: types.StringType,
-				Optional:    true,
-				Computed:    true,
-			},
-			// ── Computed ──────────────────────────────────────────────────
-			"revision": schema.Int64Attribute{
-				Computed: true,
-			},
-			"definition_type": schema.StringAttribute{
-				Computed: true,
-			},
-			// ── Nested: version ───────────────────────────────────────────
-			"version": schema.ListNestedAttribute{
-				Optional: true,
-				Computed: true,
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"major": schema.Int64Attribute{Required: true},
-						"minor": schema.Int64Attribute{Required: true},
-						"patch": schema.Int64Attribute{Required: true},
-						"is_test": schema.BoolAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultBool(false),
-						},
-					},
-				},
-			},
-			// ── Nested: input ─────────────────────────────────────────────
-			"input": schema.ListNestedAttribute{
-				Optional: true,
-				Computed: true,
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"name":  schema.StringAttribute{Required: true},
-						"label": schema.StringAttribute{Required: true},
-						"type": schema.StringAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultString("string"),
-						},
-						"default_value": schema.StringAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultString(""),
-						},
-						"required": schema.BoolAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultBool(false),
-						},
-						"help_markdown": schema.StringAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultString(""),
-						},
-						"group_name": schema.StringAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultString(""),
-						},
-						"options": schema.MapAttribute{
-							ElementType: types.StringType,
-							Optional:    true,
-							Computed:    true,
-						},
-						"visible_rule": schema.StringAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultString(""),
-						},
-						"properties": schema.MapAttribute{
-							ElementType: types.StringType,
-							Optional:    true,
-							Computed:    true,
-						},
-						"aliases": schema.ListAttribute{
-							ElementType: types.StringType,
-							Optional:    true,
-							Computed:    true,
-						},
-					},
-				},
-			},
-			// ── Nested: task ──────────────────────────────────────────────
-			"task": schema.ListNestedAttribute{
-				Required: true,
-				NestedObject: schema.NestedAttributeObject{
-					Attributes: map[string]schema.Attribute{
-						"display_name": schema.StringAttribute{Required: true},
-						"task_id":      schema.StringAttribute{Required: true},
-						"task_version": schema.StringAttribute{Required: true},
-						"task_definition_type": schema.StringAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultString("task"),
-						},
-						"enabled": schema.BoolAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultBool(true),
-						},
-						"always_run": schema.BoolAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultBool(false),
-						},
-						"continue_on_error": schema.BoolAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultBool(false),
-						},
-						"condition": schema.StringAttribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultString("succeeded()"),
-						},
-						"timeout_in_minutes": schema.Int64Attribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultInt64(0),
-						},
-						"retry_count_on_task_failure": schema.Int64Attribute{
-							Optional: true,
-							Computed: true,
-							Default:  defaultInt64(0),
-						},
-						"inputs": schema.MapAttribute{
-							ElementType: types.StringType,
-							Optional:    true,
-							Computed:    true,
-						},
-						"environment": schema.MapAttribute{
-							ElementType: types.StringType,
-							Optional:    true,
-							Computed:    true,
-						},
-					},
-				},
-			},
-		},
-	}
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -372,19 +189,45 @@ type taskGroupModel struct {
 	Version            types.List   `tfsdk:"version"`
 	Input              types.List   `tfsdk:"input"`
 	Task               types.List   `tfsdk:"task"`
+
+	Comment                types.String `tfsdk:"comment"`
+	DeleteComment          types.String `tfsdk:"delete_comment"`
+	CreatedBy              types.String `tfsdk:"created_by"`
+	CreatedOn              types.String `tfsdk:"created_on"`
+	ModifiedBy             types.String `tfsdk:"modified_by"`
+	ModifiedOn             types.String `tfsdk:"modified_on"`
+	Deleted                types.Bool   `tfsdk:"deleted"`
+	Deprecated             types.Bool   `tfsdk:"deprecated"`
+	Disabled               types.Bool   `tfsdk:"disabled"`
+	ContentsUploaded       types.Bool   `tfsdk:"contents_uploaded"`
+	ContributionIdentifier types.String `tfsdk:"contribution_identifier"`
+	ContributionVersion    types.String `tfsdk:"contribution_version"`
+	HelpMarkdown           types.String `tfsdk:"help_markdown"`
+	HelpURL                types.String `tfsdk:"help_url"`
+	HostType               types.String `tfsdk:"host_type"`
+	MinimumAgentVersion    types.String `tfsdk:"minimum_agent_version"`
+	AgentExecution         types.String `tfsdk:"agent_execution"`
+	Execution              types.String `tfsdk:"execution"`
+	Demands                types.String `tfsdk:"demands"`
+	Groups                 types.String `tfsdk:"groups"`
+	DataSourceBindings     types.String `tfsdk:"data_source_bindings"`
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
+// Create adds the task group and builds state from the service's own response:
+// a read issued straight after the write can still show the previous state.
+// The create call has no comment parameter, so a configured comment is recorded
+// with a follow-up update of the new group.
 func (r *TaskGroupResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var model taskGroupModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
+	var plan taskGroupModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	projectID := model.ProjectID.ValueString()
-	createParam, diags := expandTaskGroupFrameworkCreate(ctx, &model)
+	projectID := plan.ProjectID.ValueString()
+	createParam, diags := expandTaskGroupFrameworkCreate(ctx, &plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -398,12 +241,38 @@ func (r *TaskGroupResource) Create(ctx context.Context, req resource.CreateReque
 		resp.Diagnostics.AddError("Error creating task group", err.Error())
 		return
 	}
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating task group", "the service returned no task group")
+		return
+	}
 
-	tgIDStr := created.Id.String()
-	model.ID = types.StringValue(tgIDStr)
+	model := plan
+	resp.Diagnostics.Append(flattenTaskGroupResource(ctx, &model, created)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// State is saved before the comment update: if that fails the group exists
+	// and is tainted rather than orphaned.
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	if resp.Diagnostics.HasError() || !taskGroupHasComment(plan.Comment) {
+		return
+	}
 
-	readDiags := r.readIntoModel(ctx, &model, projectID, tgIDStr)
-	resp.Diagnostics.Append(readDiags...)
+	// The create call has no comment, and the plan may leave version, input and
+	// runs_on unknown: the follow-up update is built from the group as created.
+	followUp := model
+	followUp.Comment = plan.Comment
+	updateParam, diags := expandTaskGroupFrameworkUpdate(ctx, &followUp)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	updated, err := r.putNewTaskGroup(ctx, projectID, *created.Id, updateParam, created.Revision)
+	if err != nil {
+		resp.Diagnostics.AddError("Error recording the task group comment", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(flattenTaskGroupResource(ctx, &model, updated)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -435,6 +304,7 @@ func (r *TaskGroupResource) Read(ctx context.Context, req resource.ReadRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
+// Update writes the task group and builds state from the service's response.
 func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan taskGroupModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -448,59 +318,123 @@ func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
-	tgIDStr := stateModel.ID.ValueString()
-	tgID, err := uuid.Parse(tgIDStr)
+	// delete_comment is only ever sent on delete: changing it alone must not
+	// write a new revision of the task group.
+	if taskGroupOnlyDeleteCommentChanged(&plan, &stateModel) {
+		stateModel.DeleteComment = plan.DeleteComment
+		resp.Diagnostics.Append(resp.State.Set(ctx, &stateModel)...)
+		return
+	}
+
+	tgID, err := uuid.Parse(stateModel.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid task group ID", err.Error())
 		return
 	}
 	projectID := plan.ProjectID.ValueString()
 
+	// version, input and runs_on are Optional and Computed: when the
+	// configuration omits them the plan may leave them unknown, and an update
+	// that left them out would drop them from the group.
+	if plan.Version.IsUnknown() {
+		plan.Version = stateModel.Version
+	}
+	if plan.Input.IsUnknown() {
+		plan.Input = stateModel.Input
+	}
+	if plan.RunsOn.IsUnknown() {
+		plan.RunsOn = stateModel.RunsOn
+	}
+
 	updateParam, diags := expandTaskGroupFrameworkUpdate(ctx, &plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	updateParam.Id = &tgID
+	var revision *int
 	if !stateModel.Revision.IsNull() && !stateModel.Revision.IsUnknown() {
 		rev := int(stateModel.Revision.ValueInt64())
-		updateParam.Revision = &rev
+		revision = &rev
 	}
 
-	_, err = r.client.TaskAgentClient.UpdateTaskGroup(r.client.Ctx, taskagent.UpdateTaskGroupArgs{
-		TaskGroup:   updateParam,
-		Project:     &projectID,
-		TaskGroupId: &tgID,
-	})
+	updated, err := r.putTaskGroup(projectID, tgID, updateParam, revision)
 	if err != nil {
-		// On stale-revision (HTTP 400 with "revision" in error) try once more.
-		if utils.ResponseWasStatusCode(err, 400) && strings.Contains(err.Error(), "revision") {
-			freshGroups, rerr := r.client.TaskAgentClient.GetTaskGroups(r.client.Ctx, taskagent.GetTaskGroupsArgs{
-				Project:     &projectID,
-				TaskGroupId: &tgID,
-			})
-			if rerr == nil && freshGroups != nil && len(*freshGroups) > 0 {
-				updateParam.Revision = (*freshGroups)[0].Revision
-				_, err = r.client.TaskAgentClient.UpdateTaskGroup(r.client.Ctx, taskagent.UpdateTaskGroupArgs{
-					TaskGroup:   updateParam,
-					Project:     &projectID,
-					TaskGroupId: &tgID,
-				})
-			}
-		}
-		if err != nil {
-			resp.Diagnostics.AddError("Error updating task group", err.Error())
-			return
-		}
+		resp.Diagnostics.AddError("Error updating task group", err.Error())
+		return
 	}
 
 	plan.ID = stateModel.ID
-	readDiags := r.readIntoModel(ctx, &plan, projectID, tgIDStr)
-	resp.Diagnostics.Append(readDiags...)
+	resp.Diagnostics.Append(flattenTaskGroupResource(ctx, &plan, updated)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// putTaskGroup updates a task group at the given revision and returns the
+// service's response. A stale revision (HTTP 400 naming the revision) is
+// retried once against the revision the service holds now.
+func (r *TaskGroupResource) putTaskGroup(projectID string, tgID uuid.UUID, param *taskagent.TaskGroupUpdateParameter, revision *int) (*taskagent.TaskGroup, error) {
+	param.Id = &tgID
+	param.Revision = revision
+	put := func() (*taskagent.TaskGroup, error) {
+		return r.client.TaskAgentClient.UpdateTaskGroup(r.client.Ctx, taskagent.UpdateTaskGroupArgs{
+			TaskGroup:   param,
+			Project:     &projectID,
+			TaskGroupId: &tgID,
+		})
+	}
+
+	updated, err := put()
+	if err != nil && utils.ResponseWasStatusCode(err, 400) && strings.Contains(err.Error(), "revision") {
+		fresh, rerr := r.client.TaskAgentClient.GetTaskGroups(r.client.Ctx, taskagent.GetTaskGroupsArgs{
+			Project:     &projectID,
+			TaskGroupId: &tgID,
+		})
+		if rerr == nil && fresh != nil && len(*fresh) > 0 {
+			param.Revision = (*fresh)[0].Revision
+			updated, err = put()
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		return nil, fmt.Errorf("the service returned no task group")
+	}
+	return updated, nil
+}
+
+// Bounds for waiting until a task group that was just created can be updated.
+const (
+	taskGroupVisibleTimeout  = 60 * time.Second
+	taskGroupVisibleInterval = 2 * time.Second
+)
+
+// putNewTaskGroup updates a task group created moments ago. The service is
+// eventually consistent: for a short while the update answers "not found" for
+// a group it just created, so a 404 is retried until the group is visible, the
+// timeout passes or the context ends.
+func (r *TaskGroupResource) putNewTaskGroup(ctx context.Context, projectID string, tgID uuid.UUID, param *taskagent.TaskGroupUpdateParameter, revision *int) (*taskagent.TaskGroup, error) {
+	timeout, interval := taskGroupVisibleTimeout, taskGroupVisibleInterval
+	if r.visibleTimeout > 0 {
+		timeout, interval = r.visibleTimeout, r.visibleInterval
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		updated, err := r.putTaskGroup(projectID, tgID, param, revision)
+		if err == nil || !utils.ResponseWasNotFound(err) {
+			return updated, err
+		}
+		if !time.Now().Before(deadline) {
+			return nil, fmt.Errorf("task group %s was still not visible after %s: %w", tgID, timeout, err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(interval):
+		}
+	}
 }
 
 func (r *TaskGroupResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -517,12 +451,145 @@ func (r *TaskGroupResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 	projectID := model.ProjectID.ValueString()
 
-	err = r.client.TaskAgentClient.DeleteTaskGroup(r.client.Ctx, taskagent.DeleteTaskGroupArgs{
+	args := taskagent.DeleteTaskGroupArgs{
 		Project:     &projectID,
 		TaskGroupId: &tgID,
-	})
-	if err != nil {
+	}
+	if taskGroupHasComment(model.DeleteComment) {
+		args.Comment = converter.String(model.DeleteComment.ValueString())
+	}
+	if err = r.client.TaskAgentClient.DeleteTaskGroup(r.client.Ctx, args); err != nil {
 		resp.Diagnostics.AddError("Error deleting task group", err.Error())
+	}
+}
+
+// ImportState imports a task group by "<project id or name>/<task group id>".
+func (r *TaskGroupResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	parts := splitImportID(req.ID)
+	if len(parts) != 2 || parts[0] == "" {
+		resp.Diagnostics.AddError("Invalid import ID",
+			fmt.Sprintf("Expected <project id or name>/<task group id>, got %q", req.ID))
+		return
+	}
+	tgID, err := uuid.Parse(parts[1])
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import ID",
+			fmt.Sprintf("The task group id %q is not a UUID: %s", parts[1], err))
+		return
+	}
+
+	projectID := parts[0]
+	if _, perr := uuid.Parse(projectID); perr != nil {
+		project, gerr := r.client.CoreClient.GetProject(r.client.Ctx, core.GetProjectArgs{ProjectId: &projectID})
+		if gerr != nil {
+			resp.Diagnostics.AddError("Error resolving the project", gerr.Error())
+			return
+		}
+		if project == nil || project.Id == nil {
+			resp.Diagnostics.AddError("Error resolving the project", fmt.Sprintf("project %q was not found", projectID))
+			return
+		}
+		projectID = project.Id.String()
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), tgID.String())...)
+}
+
+// ModifyPlan keeps a task group whose configuration did not change out of the
+// plan. Terraform proposes a null for an unset Optional+Computed nested list
+// (version, input), and the framework then marks every unset computed
+// attribute unknown, so a configuration that leaves version out would show an
+// update on every plan. When nothing but delete_comment differs from the
+// state, the plan is the state with the new delete_comment.
+func (r *TaskGroupResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	var plan, state taskGroupModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || !taskGroupOnlyDeleteCommentChanged(&plan, &state) {
+		return
+	}
+	state.DeleteComment = plan.DeleteComment
+	resp.Diagnostics.Append(resp.Plan.Set(ctx, &state)...)
+}
+
+// taskGroupHasComment reports whether an optional comment carries text.
+func taskGroupHasComment(v types.String) bool {
+	return !v.IsNull() && !v.IsUnknown() && v.ValueString() != ""
+}
+
+// taskGroupOnlyDeleteCommentChanged reports whether the plan differs from the
+// state in delete_comment alone. Unknown planned values (computed attributes
+// the framework could not carry over) count as unchanged.
+func taskGroupOnlyDeleteCommentChanged(plan, state *taskGroupModel) bool {
+	same := func(p, s attr.Value) bool {
+		pv, perr := p.ToTerraformValue(context.Background())
+		sv, serr := s.ToTerraformValue(context.Background())
+		return perr == nil && serr == nil && taskGroupEqualIgnoringUnknown(pv, sv)
+	}
+	return same(plan.ProjectID, state.ProjectID) &&
+		same(plan.Name, state.Name) &&
+		same(plan.FriendlyName, state.FriendlyName) &&
+		same(plan.Description, state.Description) &&
+		same(plan.Category, state.Category) &&
+		same(plan.Author, state.Author) &&
+		same(plan.IconURL, state.IconURL) &&
+		same(plan.InstanceNameFormat, state.InstanceNameFormat) &&
+		same(plan.RunsOn, state.RunsOn) &&
+		same(plan.Version, state.Version) &&
+		same(plan.Input, state.Input) &&
+		same(plan.Task, state.Task) &&
+		same(plan.Comment, state.Comment)
+}
+
+// taskGroupEqualIgnoringUnknown compares a planned value with the stored one,
+// skipping every part of the plan that is still unknown.
+func taskGroupEqualIgnoringUnknown(planned, stored tftypes.Value) bool {
+	if !planned.IsKnown() {
+		return true
+	}
+	if planned.IsNull() || stored.IsNull() || !stored.IsKnown() {
+		return planned.IsNull() == stored.IsNull() && stored.IsKnown()
+	}
+	switch {
+	case planned.Type().Is(tftypes.Object{}):
+		var p, s map[string]tftypes.Value
+		if planned.As(&p) != nil || stored.As(&s) != nil || len(p) != len(s) {
+			return false
+		}
+		for k, pv := range p {
+			if sv, ok := s[k]; !ok || !taskGroupEqualIgnoringUnknown(pv, sv) {
+				return false
+			}
+		}
+		return true
+	case planned.Type().Is(tftypes.Map{}):
+		var p, s map[string]tftypes.Value
+		if planned.As(&p) != nil || stored.As(&s) != nil || len(p) != len(s) {
+			return false
+		}
+		for k, pv := range p {
+			if sv, ok := s[k]; !ok || !taskGroupEqualIgnoringUnknown(pv, sv) {
+				return false
+			}
+		}
+		return true
+	case planned.Type().Is(tftypes.List{}):
+		var p, s []tftypes.Value
+		if planned.As(&p) != nil || stored.As(&s) != nil || len(p) != len(s) {
+			return false
+		}
+		for i := range p {
+			if !taskGroupEqualIgnoringUnknown(p[i], s[i]) {
+				return false
+			}
+		}
+		return true
+	default:
+		return planned.Equal(stored)
 	}
 }
 
@@ -557,462 +624,7 @@ func (r *TaskGroupResource) readIntoModel(ctx context.Context, model *taskGroupM
 	}
 
 	tg := (*taskGroups)[0]
-	diags.Append(flattenTaskGroupFramework(ctx, model, &tg)...)
-	return diags
-}
-
-// ── Nested state models ───────────────────────────────────────────────────────
-
-// versionModel is the state model for the version block.
-type versionModel struct {
-	Major  types.Int64 `tfsdk:"major"`
-	Minor  types.Int64 `tfsdk:"minor"`
-	Patch  types.Int64 `tfsdk:"patch"`
-	IsTest types.Bool  `tfsdk:"is_test"`
-}
-
-// inputModel is the state model for an input block.
-type inputModel struct {
-	Name         types.String `tfsdk:"name"`
-	Label        types.String `tfsdk:"label"`
-	Type         types.String `tfsdk:"type"`
-	DefaultValue types.String `tfsdk:"default_value"`
-	Required     types.Bool   `tfsdk:"required"`
-	HelpMarkdown types.String `tfsdk:"help_markdown"`
-	GroupName    types.String `tfsdk:"group_name"`
-	Options      types.Map    `tfsdk:"options"`
-	VisibleRule  types.String `tfsdk:"visible_rule"`
-	Properties   types.Map    `tfsdk:"properties"`
-	Aliases      types.List   `tfsdk:"aliases"`
-}
-
-// taskStepModel is the state model for a task step block.
-type taskStepModel struct {
-	DisplayName             types.String `tfsdk:"display_name"`
-	TaskID                  types.String `tfsdk:"task_id"`
-	TaskVersion             types.String `tfsdk:"task_version"`
-	TaskDefinitionType      types.String `tfsdk:"task_definition_type"`
-	Enabled                 types.Bool   `tfsdk:"enabled"`
-	AlwaysRun               types.Bool   `tfsdk:"always_run"`
-	ContinueOnError         types.Bool   `tfsdk:"continue_on_error"`
-	Condition               types.String `tfsdk:"condition"`
-	TimeoutInMinutes        types.Int64  `tfsdk:"timeout_in_minutes"`
-	RetryCountOnTaskFailure types.Int64  `tfsdk:"retry_count_on_task_failure"`
-	Inputs                  types.Map    `tfsdk:"inputs"`
-	Environment             types.Map    `tfsdk:"environment"`
-}
-
-// ── AttrType maps ─────────────────────────────────────────────────────────────
-
-func versionAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"major":   types.Int64Type,
-		"minor":   types.Int64Type,
-		"patch":   types.Int64Type,
-		"is_test": types.BoolType,
-	}
-}
-
-func inputAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"name":          types.StringType,
-		"label":         types.StringType,
-		"type":          types.StringType,
-		"default_value": types.StringType,
-		"required":      types.BoolType,
-		"help_markdown": types.StringType,
-		"group_name":    types.StringType,
-		"options":       types.MapType{ElemType: types.StringType},
-		"visible_rule":  types.StringType,
-		"properties":    types.MapType{ElemType: types.StringType},
-		"aliases":       types.ListType{ElemType: types.StringType},
-	}
-}
-
-func taskAttrTypes() map[string]attr.Type {
-	return map[string]attr.Type{
-		"display_name":                types.StringType,
-		"task_id":                     types.StringType,
-		"task_version":                types.StringType,
-		"task_definition_type":        types.StringType,
-		"enabled":                     types.BoolType,
-		"always_run":                  types.BoolType,
-		"continue_on_error":           types.BoolType,
-		"condition":                   types.StringType,
-		"timeout_in_minutes":          types.Int64Type,
-		"retry_count_on_task_failure": types.Int64Type,
-		"inputs":                      types.MapType{ElemType: types.StringType},
-		"environment":                 types.MapType{ElemType: types.StringType},
-	}
-}
-
-// ── Expand ────────────────────────────────────────────────────────────────────
-
-func expandTaskGroupFrameworkCreate(ctx context.Context, model *taskGroupModel) (*taskagent.TaskGroupCreateParameter, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	param := &taskagent.TaskGroupCreateParameter{
-		Name:               converter.String(model.Name.ValueString()),
-		FriendlyName:       converter.String(model.FriendlyName.ValueString()),
-		Category:           converter.String(model.Category.ValueString()),
-		Description:        converter.String(model.Description.ValueString()),
-		Author:             converter.String(model.Author.ValueString()),
-		IconUrl:            converter.String(model.IconURL.ValueString()),
-		InstanceNameFormat: converter.String(model.InstanceNameFormat.ValueString()),
-	}
-
-	if !model.RunsOn.IsNull() && !model.RunsOn.IsUnknown() {
-		var runsOnList []types.String
-		diags.Append(model.RunsOn.ElementsAs(ctx, &runsOnList, false)...)
-		runsOn := make([]string, len(runsOnList))
-		for i, s := range runsOnList {
-			runsOn[i] = s.ValueString()
-		}
-		param.RunsOn = &runsOn
-	}
-
-	if !model.Version.IsNull() && !model.Version.IsUnknown() {
-		versionParam, d := expandVersionFramework(ctx, model.Version)
-		diags.Append(d...)
-		param.Version = versionParam
-	}
-
-	if !model.Input.IsNull() && !model.Input.IsUnknown() {
-		inputs, d := expandInputsFramework(ctx, model.Input)
-		diags.Append(d...)
-		param.Inputs = &inputs
-	}
-
-	if !model.Task.IsNull() && !model.Task.IsUnknown() {
-		tasks, d := expandTasksFramework(ctx, model.Task)
-		diags.Append(d...)
-		param.Tasks = &tasks
-	}
-
-	return param, diags
-}
-
-func expandTaskGroupFrameworkUpdate(ctx context.Context, model *taskGroupModel) (*taskagent.TaskGroupUpdateParameter, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
-	param := &taskagent.TaskGroupUpdateParameter{
-		Name:               converter.String(model.Name.ValueString()),
-		FriendlyName:       converter.String(model.FriendlyName.ValueString()),
-		Category:           converter.String(model.Category.ValueString()),
-		Description:        converter.String(model.Description.ValueString()),
-		Author:             converter.String(model.Author.ValueString()),
-		IconUrl:            converter.String(model.IconURL.ValueString()),
-		InstanceNameFormat: converter.String(model.InstanceNameFormat.ValueString()),
-	}
-
-	if !model.RunsOn.IsNull() && !model.RunsOn.IsUnknown() {
-		var runsOnList []types.String
-		diags.Append(model.RunsOn.ElementsAs(ctx, &runsOnList, false)...)
-		runsOn := make([]string, len(runsOnList))
-		for i, s := range runsOnList {
-			runsOn[i] = s.ValueString()
-		}
-		param.RunsOn = &runsOn
-	}
-
-	if !model.Version.IsNull() && !model.Version.IsUnknown() {
-		versionParam, d := expandVersionFramework(ctx, model.Version)
-		diags.Append(d...)
-		param.Version = versionParam
-	}
-
-	if !model.Input.IsNull() && !model.Input.IsUnknown() {
-		inputs, d := expandInputsFramework(ctx, model.Input)
-		diags.Append(d...)
-		param.Inputs = &inputs
-	}
-
-	if !model.Task.IsNull() && !model.Task.IsUnknown() {
-		tasks, d := expandTasksFramework(ctx, model.Task)
-		diags.Append(d...)
-		param.Tasks = &tasks
-	}
-
-	return param, diags
-}
-
-func expandVersionFramework(ctx context.Context, vList types.List) (*taskagent.TaskVersion, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	var versions []versionModel
-	diags.Append(vList.ElementsAs(ctx, &versions, false)...)
-	if diags.HasError() || len(versions) == 0 {
-		return nil, diags
-	}
-	v := versions[0]
-	major := int(v.Major.ValueInt64())
-	minor := int(v.Minor.ValueInt64())
-	patch := int(v.Patch.ValueInt64())
-	return &taskagent.TaskVersion{
-		Major:  &major,
-		Minor:  &minor,
-		Patch:  &patch,
-		IsTest: converter.Bool(v.IsTest.ValueBool()),
-	}, diags
-}
-
-func expandInputsFramework(ctx context.Context, iList types.List) ([]taskagent.TaskInputDefinition, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	var models []inputModel
-	diags.Append(iList.ElementsAs(ctx, &models, false)...)
-
-	result := make([]taskagent.TaskInputDefinition, len(models))
-	for i, m := range models {
-		inp := taskagent.TaskInputDefinition{
-			Name:         converter.String(m.Name.ValueString()),
-			Label:        converter.String(m.Label.ValueString()),
-			Type:         converter.String(m.Type.ValueString()),
-			DefaultValue: converter.String(m.DefaultValue.ValueString()),
-			Required:     converter.Bool(m.Required.ValueBool()),
-			HelpMarkDown: converter.String(m.HelpMarkdown.ValueString()),
-			GroupName:    converter.String(m.GroupName.ValueString()),
-			VisibleRule:  converter.String(m.VisibleRule.ValueString()),
-		}
-
-		if !m.Options.IsNull() && !m.Options.IsUnknown() {
-			var opts map[string]string
-			diags.Append(m.Options.ElementsAs(ctx, &opts, false)...)
-			inp.Options = &opts
-		}
-		if !m.Properties.IsNull() && !m.Properties.IsUnknown() {
-			var props map[string]string
-			diags.Append(m.Properties.ElementsAs(ctx, &props, false)...)
-			inp.Properties = &props
-		}
-		if !m.Aliases.IsNull() && !m.Aliases.IsUnknown() {
-			var aliases []types.String
-			diags.Append(m.Aliases.ElementsAs(ctx, &aliases, false)...)
-			al := make([]string, len(aliases))
-			for j, a := range aliases {
-				al[j] = a.ValueString()
-			}
-			inp.Aliases = &al
-		}
-
-		result[i] = inp
-	}
-	return result, diags
-}
-
-func expandTasksFramework(ctx context.Context, tList types.List) ([]taskagent.TaskGroupStep, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	var models []taskStepModel
-	diags.Append(tList.ElementsAs(ctx, &models, false)...)
-
-	result := make([]taskagent.TaskGroupStep, len(models))
-	for i, m := range models {
-		taskID, err := uuid.Parse(m.TaskID.ValueString())
-		if err != nil {
-			diags.AddError("Invalid task_id", fmt.Sprintf("task[%d].task_id is not a valid UUID: %s", i, err.Error()))
-			continue
-		}
-		timeout := int(m.TimeoutInMinutes.ValueInt64())
-		retry := int(m.RetryCountOnTaskFailure.ValueInt64())
-
-		step := taskagent.TaskGroupStep{
-			DisplayName:     converter.String(m.DisplayName.ValueString()),
-			Enabled:         converter.Bool(m.Enabled.ValueBool()),
-			AlwaysRun:       converter.Bool(m.AlwaysRun.ValueBool()),
-			ContinueOnError: converter.Bool(m.ContinueOnError.ValueBool()),
-			Condition:       converter.String(m.Condition.ValueString()),
-			Task: &taskagent.TaskDefinitionReference{
-				Id:             &taskID,
-				VersionSpec:    converter.String(m.TaskVersion.ValueString()),
-				DefinitionType: converter.String(m.TaskDefinitionType.ValueString()),
-			},
-		}
-		if timeout > 0 {
-			step.TimeoutInMinutes = &timeout
-		}
-		if retry > 0 {
-			step.RetryCountOnTaskFailure = &retry
-		}
-
-		if !m.Inputs.IsNull() && !m.Inputs.IsUnknown() {
-			var inputs map[string]string
-			diags.Append(m.Inputs.ElementsAs(ctx, &inputs, false)...)
-			step.Inputs = &inputs
-		}
-		if !m.Environment.IsNull() && !m.Environment.IsUnknown() {
-			var env map[string]string
-			diags.Append(m.Environment.ElementsAs(ctx, &env, false)...)
-			step.Environment = &env
-		}
-
-		result[i] = step
-	}
-	return result, diags
-}
-
-// ── Flatten ───────────────────────────────────────────────────────────────────
-
-func flattenTaskGroupFramework(ctx context.Context, model *taskGroupModel, tg *taskagent.TaskGroup) diag.Diagnostics {
-	var diags diag.Diagnostics
-
-	model.ID = types.StringValue(tg.Id.String())
-	model.Name = types.StringValue(converter.ToString(tg.Name, ""))
-	model.FriendlyName = types.StringValue(converter.ToString(tg.FriendlyName, ""))
-	model.Description = types.StringValue(converter.ToString(tg.Description, ""))
-	model.Category = types.StringValue(converter.ToString(tg.Category, ""))
-	model.Author = types.StringValue(converter.ToString(tg.Author, ""))
-	model.IconURL = types.StringValue(converter.ToString(tg.IconUrl, ""))
-	model.InstanceNameFormat = types.StringValue(converter.ToString(tg.InstanceNameFormat, ""))
-	model.DefinitionType = types.StringValue(converter.ToString(tg.DefinitionType, ""))
-
-	if tg.Revision != nil {
-		model.Revision = types.Int64Value(int64(*tg.Revision))
-	} else {
-		model.Revision = types.Int64Value(0)
-	}
-
-	// runs_on
-	if tg.RunsOn != nil {
-		elems := make([]types.String, len(*tg.RunsOn))
-		for i, s := range *tg.RunsOn {
-			elems[i] = types.StringValue(s)
-		}
-		listVal, d := types.ListValueFrom(ctx, types.StringType, elems)
-		diags.Append(d...)
-		model.RunsOn = listVal
-	} else {
-		listVal, d := types.ListValueFrom(ctx, types.StringType, []types.String{})
-		diags.Append(d...)
-		model.RunsOn = listVal
-	}
-
-	// version
-	if tg.Version != nil {
-		major := int64(converter.ToInt(tg.Version.Major, 0))
-		minor := int64(converter.ToInt(tg.Version.Minor, 0))
-		patch := int64(converter.ToInt(tg.Version.Patch, 0))
-		isTest := converter.ToBool(tg.Version.IsTest, false)
-		vObj := versionModel{
-			Major:  types.Int64Value(major),
-			Minor:  types.Int64Value(minor),
-			Patch:  types.Int64Value(patch),
-			IsTest: types.BoolValue(isTest),
-		}
-		listVal, d := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: versionAttrTypes()}, []versionModel{vObj})
-		diags.Append(d...)
-		model.Version = listVal
-	} else {
-		listVal, d := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: versionAttrTypes()}, []versionModel{})
-		diags.Append(d...)
-		model.Version = listVal
-	}
-
-	// input
-	if tg.Inputs != nil && len(*tg.Inputs) > 0 {
-		inputModels := make([]inputModel, len(*tg.Inputs))
-		for i, inp := range *tg.Inputs {
-			m := inputModel{
-				Name:         types.StringValue(converter.ToString(inp.Name, "")),
-				Label:        types.StringValue(converter.ToString(inp.Label, "")),
-				Type:         types.StringValue(converter.ToString(inp.Type, "string")),
-				DefaultValue: types.StringValue(converter.ToString(inp.DefaultValue, "")),
-				Required:     types.BoolValue(converter.ToBool(inp.Required, false)),
-				HelpMarkdown: types.StringValue(converter.ToString(inp.HelpMarkDown, "")),
-				GroupName:    types.StringValue(converter.ToString(inp.GroupName, "")),
-				VisibleRule:  types.StringValue(converter.ToString(inp.VisibleRule, "")),
-			}
-			if inp.Options != nil {
-				optsMap, d := types.MapValueFrom(ctx, types.StringType, *inp.Options)
-				diags.Append(d...)
-				m.Options = optsMap
-			} else {
-				optsMap, d := types.MapValueFrom(ctx, types.StringType, map[string]string{})
-				diags.Append(d...)
-				m.Options = optsMap
-			}
-			if inp.Properties != nil {
-				propsMap, d := types.MapValueFrom(ctx, types.StringType, *inp.Properties)
-				diags.Append(d...)
-				m.Properties = propsMap
-			} else {
-				propsMap, d := types.MapValueFrom(ctx, types.StringType, map[string]string{})
-				diags.Append(d...)
-				m.Properties = propsMap
-			}
-			if inp.Aliases != nil {
-				alElems := make([]types.String, len(*inp.Aliases))
-				for j, a := range *inp.Aliases {
-					alElems[j] = types.StringValue(a)
-				}
-				alList, d := types.ListValueFrom(ctx, types.StringType, alElems)
-				diags.Append(d...)
-				m.Aliases = alList
-			} else {
-				alList, d := types.ListValueFrom(ctx, types.StringType, []types.String{})
-				diags.Append(d...)
-				m.Aliases = alList
-			}
-			inputModels[i] = m
-		}
-		listVal, d := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: inputAttrTypes()}, inputModels)
-		diags.Append(d...)
-		model.Input = listVal
-	} else {
-		listVal, d := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: inputAttrTypes()}, []inputModel{})
-		diags.Append(d...)
-		model.Input = listVal
-	}
-
-	// task
-	if tg.Tasks != nil && len(*tg.Tasks) > 0 {
-		taskModels := make([]taskStepModel, len(*tg.Tasks))
-		for i, step := range *tg.Tasks {
-			m := taskStepModel{
-				DisplayName:             types.StringValue(converter.ToString(step.DisplayName, "")),
-				Enabled:                 types.BoolValue(converter.ToBool(step.Enabled, true)),
-				AlwaysRun:               types.BoolValue(converter.ToBool(step.AlwaysRun, false)),
-				ContinueOnError:         types.BoolValue(converter.ToBool(step.ContinueOnError, false)),
-				Condition:               types.StringValue(converter.ToString(step.Condition, "succeeded()")),
-				TimeoutInMinutes:        types.Int64Value(int64(converter.ToInt(step.TimeoutInMinutes, 0))),
-				RetryCountOnTaskFailure: types.Int64Value(int64(converter.ToInt(step.RetryCountOnTaskFailure, 0))),
-				TaskID:                  types.StringValue(""),
-				TaskVersion:             types.StringValue(""),
-				TaskDefinitionType:      types.StringValue("task"),
-			}
-			if step.Task != nil {
-				if step.Task.Id != nil {
-					m.TaskID = types.StringValue(step.Task.Id.String())
-				}
-				m.TaskVersion = types.StringValue(converter.ToString(step.Task.VersionSpec, ""))
-				m.TaskDefinitionType = types.StringValue(converter.ToString(step.Task.DefinitionType, "task"))
-			}
-			if step.Inputs != nil {
-				inputsMap, d := types.MapValueFrom(ctx, types.StringType, *step.Inputs)
-				diags.Append(d...)
-				m.Inputs = inputsMap
-			} else {
-				inputsMap, d := types.MapValueFrom(ctx, types.StringType, map[string]string{})
-				diags.Append(d...)
-				m.Inputs = inputsMap
-			}
-			if step.Environment != nil {
-				envMap, d := types.MapValueFrom(ctx, types.StringType, *step.Environment)
-				diags.Append(d...)
-				m.Environment = envMap
-			} else {
-				envMap, d := types.MapValueFrom(ctx, types.StringType, map[string]string{})
-				diags.Append(d...)
-				m.Environment = envMap
-			}
-			taskModels[i] = m
-		}
-		listVal, d := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: taskAttrTypes()}, taskModels)
-		diags.Append(d...)
-		model.Task = listVal
-	} else {
-		listVal, d := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: taskAttrTypes()}, []taskStepModel{})
-		diags.Append(d...)
-		model.Task = listVal
-	}
-
+	diags.Append(flattenTaskGroupResource(ctx, model, &tg)...)
 	return diags
 }
 

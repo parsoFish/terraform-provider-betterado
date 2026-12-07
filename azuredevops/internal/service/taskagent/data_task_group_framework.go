@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -46,6 +47,27 @@ type taskGroupDataModel struct {
 	Version            types.List   `tfsdk:"version"`
 	Input              types.List   `tfsdk:"input"`
 	Task               types.List   `tfsdk:"task"`
+
+	Comment                types.String `tfsdk:"comment"`
+	CreatedBy              types.String `tfsdk:"created_by"`
+	CreatedOn              types.String `tfsdk:"created_on"`
+	ModifiedBy             types.String `tfsdk:"modified_by"`
+	ModifiedOn             types.String `tfsdk:"modified_on"`
+	Deleted                types.Bool   `tfsdk:"deleted"`
+	Deprecated             types.Bool   `tfsdk:"deprecated"`
+	Disabled               types.Bool   `tfsdk:"disabled"`
+	ContentsUploaded       types.Bool   `tfsdk:"contents_uploaded"`
+	ContributionIdentifier types.String `tfsdk:"contribution_identifier"`
+	ContributionVersion    types.String `tfsdk:"contribution_version"`
+	HelpMarkdown           types.String `tfsdk:"help_markdown"`
+	HelpURL                types.String `tfsdk:"help_url"`
+	HostType               types.String `tfsdk:"host_type"`
+	MinimumAgentVersion    types.String `tfsdk:"minimum_agent_version"`
+	AgentExecution         types.String `tfsdk:"agent_execution"`
+	Execution              types.String `tfsdk:"execution"`
+	Demands                types.String `tfsdk:"demands"`
+	Groups                 types.String `tfsdk:"groups"`
+	DataSourceBindings     types.String `tfsdk:"data_source_bindings"`
 }
 
 func (d *TaskGroupDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -59,6 +81,7 @@ func (d *TaskGroupDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID (UUID) of the task group.",
+				Validators:  []validator.String{taskGroupUUIDString()},
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
@@ -142,8 +165,96 @@ func (d *TaskGroupDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 							ElementType: types.StringType,
 							Computed:    true,
 						},
+						"validation": schema.SingleNestedAttribute{
+							Computed:    true,
+							Description: "The validation rule for the input value, null when none is set.",
+							Attributes: map[string]schema.Attribute{
+								"expression": schema.StringAttribute{Computed: true},
+								"message":    schema.StringAttribute{Computed: true},
+							},
+						},
 					},
 				},
+			},
+			"comment": schema.StringAttribute{
+				Computed:    true,
+				Description: "The comment recorded with the latest revision of the task group; empty when none was recorded.",
+			},
+			"created_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that created the task group.",
+			},
+			"created_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The RFC 3339 timestamp at which the task group was created.",
+			},
+			"modified_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that last modified the task group.",
+			},
+			"modified_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The RFC 3339 timestamp at which the task group was last modified.",
+			},
+			"deleted": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the service marks the task group as soft-deleted.",
+			},
+			"deprecated": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the task group is flagged as deprecated.",
+			},
+			"disabled": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the task group is flagged as disabled.",
+			},
+			"contents_uploaded": schema.BoolAttribute{
+				Computed:    true,
+				Description: "The service's contents-uploaded flag; false when the service omits it.",
+			},
+			"contribution_identifier": schema.StringAttribute{
+				Computed:    true,
+				Description: "The contribution identifier; empty when the service omits it.",
+			},
+			"contribution_version": schema.StringAttribute{
+				Computed:    true,
+				Description: "The contribution version; empty when the service omits it.",
+			},
+			"help_markdown": schema.StringAttribute{
+				Computed:    true,
+				Description: "The help text of the task group in markdown; empty when the service omits it.",
+			},
+			"help_url": schema.StringAttribute{
+				Computed:    true,
+				Description: "The help URL of the task group; empty when the service omits it.",
+			},
+			"host_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The host type of the task group; empty when the service omits it.",
+			},
+			"minimum_agent_version": schema.StringAttribute{
+				Computed:    true,
+				Description: "The minimum agent version the task group needs; empty when the service omits it.",
+			},
+			"agent_execution": schema.StringAttribute{
+				Computed:    true,
+				Description: "The agent execution block as a JSON document; empty when the service omits it.",
+			},
+			"execution": schema.StringAttribute{
+				Computed:    true,
+				Description: "The execution block as a JSON document; empty when the service omits it.",
+			},
+			"demands": schema.StringAttribute{
+				Computed:    true,
+				Description: "The agent demands the service derived from the tasks as a JSON document; empty when the service omits it.",
+			},
+			"groups": schema.StringAttribute{
+				Computed:    true,
+				Description: "The input groups as a JSON document; empty when the service omits it.",
+			},
+			"data_source_bindings": schema.StringAttribute{
+				Computed:    true,
+				Description: "The data source bindings as a JSON document; empty when the service omits it.",
 			},
 			"task": schema.ListNestedAttribute{
 				Computed:    true,
@@ -267,6 +378,13 @@ func (d *TaskGroupDataSource) Read(ctx context.Context, req datasource.ReadReque
 	model.Version = bridge.Version
 	model.Input = bridge.Input
 	model.Task = bridge.Task
+
+	extras, extraDiags := taskGroupExtrasFrom(&tg)
+	resp.Diagnostics.Append(extraDiags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	extras.applyToData(&model)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
