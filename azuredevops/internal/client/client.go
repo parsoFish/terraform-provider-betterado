@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/accounts"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/cix"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/elastic"
@@ -51,6 +52,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphavatar"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphmembers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -90,9 +93,11 @@ type AggregatedClient struct {
 	DashboardClient               dashboard.Client
 	DashboardClientExtra          dashboardextras.Client
 	PipelinesClient               pipelines.Client
+	CixClient                     cix.Client
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
 	OAuthConfigurationListClient  oauthconfigurationlist.Client
+	GraphAvatarClient             graphavatar.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
 	ProjectPropertiesClient       projectproperties.Client
@@ -145,6 +150,7 @@ type AggregatedClient struct {
 	CargoClient                   cargo.Client
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
+	GraphMembersClient            graphmembers.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -284,6 +290,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	graphAvatarClient, err := graphavatar.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): graphavatar.NewClient failed.")
+		return nil, err
+	}
+
 	memberentitlementmanagementClient, err := memberentitlementmanagement.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): memberentitlementmanagement.NewClient failed.")
@@ -406,6 +418,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 	witColorIconClient := witcoloricon.NewClient(ctx, connection)
 
+	graphMembersClient, err := graphmembers.NewAreaClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): graphmembers.NewAreaClient failed.")
+		return nil, err
+	}
+
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
@@ -422,10 +440,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
 		OAuthConfigurationListClient:  oauthConfigurationListClient,
+		GraphAvatarClient:             graphAvatarClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
+		CixClient:                     cix.NewClient(ctx, connection),
 		PipelinesChecksClient:         pipelinesChecksClient,
 		PipelinePermissionsClient:     pipelinepermissionsClient,
 		PipelinesChecksClientExtras:   pipelinesChecksClientExtras,
@@ -468,6 +488,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		CargoClient:                   cargoClient,
 		PackageUpstreamingClient:      packageUpstreamingClient,
 		WitColorIconClient:            witColorIconClient,
+		GraphMembersClient:            graphMembersClient,
 		Ctx:                           ctx,
 	}
 
