@@ -664,6 +664,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		feed.NewFeedViewDataSource,
 		feed.NewDeletedFeedsDataSource,
 		feed.NewFeedGlobalPermissionsDataSource,
+		permissions.NewTaggingPermissionsDataSource,
 		git.NewGitPullRequestDataSource,
 		git.NewGitRepositoryBranchDataSource,
 		git.NewGitRepositoryTagDataSource,
