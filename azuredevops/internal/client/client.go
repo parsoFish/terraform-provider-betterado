@@ -97,6 +97,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseenvtemplate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseinstancereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseorgsettings"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasesettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securefiles"
@@ -175,6 +176,7 @@ type AggregatedClient struct {
 	ReleaseEnvTemplateClient      releaseenvtemplate.Client // stage templates on the release (vsrm) host
 	ReleaseSettingsClient         releasesettings.Client
 	ReleaseInstanceReadsClient    releaseinstancereads.Client // agent artifacts and approval history of a release (vsrm host)
+	ReleaseReadsClient            releasereads.Client         // read-only release routes the SDK lacks (vsrm host)
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
@@ -474,6 +476,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	// same reason as accounts above (deferred location-service discovery).
 	profileClient := &profile.ClientImpl{Client: *vssspsSdkClient}
 
+	releaseReadsClient, err := releasereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releasereads.NewClient failed.")
+		return nil, err
+	}
+
 	releaseClient, err := release.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): release.NewClient failed.")
@@ -700,6 +708,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ReleaseEnvTemplateClient:      releaseEnvTemplateClient,
 		ReleaseSettingsClient:         releaseSettingsClient,
 		ReleaseInstanceReadsClient:    releaseInstanceReadsClient,
+		ReleaseReadsClient:            releaseReadsClient,
 		ServiceEndpointClient:         serviceEndpointClient,
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,

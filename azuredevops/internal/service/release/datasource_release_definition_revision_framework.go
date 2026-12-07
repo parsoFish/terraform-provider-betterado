@@ -35,6 +35,9 @@ type releaseDefinitionRevisionDataModel struct {
 	ReleaseDefinitionID types.Int64  `tfsdk:"release_definition_id"`
 	Revision            types.Int64  `tfsdk:"revision"`
 	JSONContent         types.String `tfsdk:"json_content"`
+
+	// The typed view of the revision, decoded from json_content.
+	releaseRevisionTypedModel
 }
 
 func (d *releaseDefinitionRevisionDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -43,7 +46,7 @@ func (d *releaseDefinitionRevisionDataSource) Metadata(_ context.Context, req da
 
 func (d *releaseDefinitionRevisionDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Reads a specific revision of a release definition from Azure DevOps.",
+		Description: "Reads a specific revision of a release definition from Azure DevOps: its raw JSON and a typed view of its stages, artifacts, variables and triggers.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -66,6 +69,9 @@ func (d *releaseDefinitionRevisionDataSource) Schema(_ context.Context, _ dataso
 				Description: "The JSON content of the release definition at the specified revision.",
 			},
 		},
+	}
+	for name, attribute := range releaseRevisionTypedAttributes() {
+		resp.Schema.Attributes[name] = attribute
 	}
 }
 
@@ -117,8 +123,20 @@ func (d *releaseDefinitionRevisionDataSource) Read(ctx context.Context, req data
 		return
 	}
 
+	def, err := decodeReleaseRevision(raw)
+	if err != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("release definition revision (def: %d, rev: %d): %+v", defID, rev, err))
+		return
+	}
+	typed, err := flattenReleaseRevision(def)
+	if err != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("release definition revision (def: %d, rev: %d): %+v", defID, rev, err))
+		return
+	}
+
 	model.ID = types.StringValue(fmt.Sprintf("%s-%d-%d", projectID, defID, rev))
 	model.JSONContent = types.StringValue(string(raw))
+	model.releaseRevisionTypedModel = typed
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
