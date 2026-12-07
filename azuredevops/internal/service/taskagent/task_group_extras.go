@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -38,6 +40,22 @@ type taskGroupExtras struct {
 	MinimumAgentVersion    types.String
 	ModifiedBy             types.String
 	ModifiedOn             types.String
+	OutputVariables        types.String
+	Owner                  types.String
+	PackageLocation        types.String
+	PackageType            types.String
+	ParentDefinitionID     types.String
+	PostJobExecution       types.String
+	PreJobExecution        types.String
+	Preview                types.Bool
+	ReleaseNotes           types.String
+	Restrictions           types.String
+	Satisfies              types.List
+	ServerOwned            types.Bool
+	ShowEnvironmentVars    types.Bool
+	SourceDefinitions      types.String
+	SourceLocation         types.String
+	Visibility             types.List
 }
 
 // taskGroupExtrasFrom reads the read-only attributes from an API task group.
@@ -70,12 +88,28 @@ func taskGroupExtrasFrom(tg *taskagent.TaskGroup) (taskGroupExtras, diag.Diagnos
 		MinimumAgentVersion:    types.StringValue(converter.ToString(tg.MinimumAgentVersion, "")),
 		ModifiedBy:             types.StringValue(taskGroupIdentityName(tg.ModifiedBy)),
 		ModifiedOn:             types.StringValue(taskGroupTimestamp(tg.ModifiedOn)),
+		Owner:                  types.StringValue(converter.ToString(tg.Owner, "")),
+		PackageLocation:        types.StringValue(converter.ToString(tg.PackageLocation, "")),
+		PackageType:            types.StringValue(converter.ToString(tg.PackageType, "")),
+		ParentDefinitionID:     types.StringValue(taskGroupIDString(tg.ParentDefinitionId)),
+		Preview:                types.BoolValue(converter.ToBool(tg.Preview, false)),
+		ReleaseNotes:           types.StringValue(converter.ToString(tg.ReleaseNotes, "")),
+		ServerOwned:            types.BoolValue(converter.ToBool(tg.ServerOwned, false)),
+		ShowEnvironmentVars:    types.BoolValue(converter.ToBool(tg.ShowEnvironmentVariables, false)),
+		SourceLocation:         types.StringValue(converter.ToString(tg.SourceLocation, "")),
+		Satisfies:              taskGroupStringList(tg.Satisfies),
+		Visibility:             taskGroupStringList(tg.Visibility),
 	}
 	extras.AgentExecution = jsonOf("agent_execution", tg.AgentExecution != nil, tg.AgentExecution)
 	extras.DataSourceBindings = jsonOf("data_source_bindings", tg.DataSourceBindings != nil, tg.DataSourceBindings)
 	extras.Demands = jsonOf("demands", tg.Demands != nil, tg.Demands)
 	extras.Execution = jsonOf("execution", tg.Execution != nil, tg.Execution)
 	extras.Groups = jsonOf("groups", tg.Groups != nil, tg.Groups)
+	extras.OutputVariables = jsonOf("output_variables", tg.OutputVariables != nil, tg.OutputVariables)
+	extras.PostJobExecution = jsonOf("post_job_execution", tg.PostJobExecution != nil, tg.PostJobExecution)
+	extras.PreJobExecution = jsonOf("pre_job_execution", tg.PreJobExecution != nil, tg.PreJobExecution)
+	extras.Restrictions = jsonOf("restrictions", tg.Restrictions != nil, tg.Restrictions)
+	extras.SourceDefinitions = jsonOf("source_definitions", tg.SourceDefinitions != nil, tg.SourceDefinitions)
 	return extras, diags
 }
 
@@ -86,6 +120,25 @@ func taskGroupJSONString(v interface{}) (string, error) {
 		return "", fmt.Errorf("marshal: %w", err)
 	}
 	return string(b), nil
+}
+
+// taskGroupStringList is a list of strings, empty when the service sends none.
+func taskGroupStringList(values *[]string) types.List {
+	elems := []attr.Value{}
+	if values != nil {
+		for _, v := range *values {
+			elems = append(elems, types.StringValue(v))
+		}
+	}
+	return types.ListValueMust(types.StringType, elems)
+}
+
+// taskGroupIDString is the string form of an optional id, "" when absent.
+func taskGroupIDString(id *uuid.UUID) string {
+	if id == nil {
+		return ""
+	}
+	return id.String()
 }
 
 // taskGroupIdentityName is the display name of an identity, "" when absent.
@@ -126,6 +179,22 @@ func (e taskGroupExtras) applyTo(m *taskGroupModel) {
 	m.MinimumAgentVersion = e.MinimumAgentVersion
 	m.ModifiedBy = e.ModifiedBy
 	m.ModifiedOn = e.ModifiedOn
+	m.OutputVariables = e.OutputVariables
+	m.Owner = e.Owner
+	m.PackageLocation = e.PackageLocation
+	m.PackageType = e.PackageType
+	m.ParentDefinitionID = e.ParentDefinitionID
+	m.PostJobExecution = e.PostJobExecution
+	m.PreJobExecution = e.PreJobExecution
+	m.Preview = e.Preview
+	m.ReleaseNotes = e.ReleaseNotes
+	m.Restrictions = e.Restrictions
+	m.Satisfies = e.Satisfies
+	m.ServerOwned = e.ServerOwned
+	m.SourceDefinitions = e.SourceDefinitions
+	m.SourceLocation = e.SourceLocation
+	m.Visibility = e.Visibility
+	m.ShowEnvironmentVars = e.ShowEnvironmentVars
 }
 
 // applyToData copies the read-only attributes onto the data source model.
@@ -150,4 +219,20 @@ func (e taskGroupExtras) applyToData(m *taskGroupDataModel) {
 	m.MinimumAgentVersion = e.MinimumAgentVersion
 	m.ModifiedBy = e.ModifiedBy
 	m.ModifiedOn = e.ModifiedOn
+	m.OutputVariables = e.OutputVariables
+	m.Owner = e.Owner
+	m.PackageLocation = e.PackageLocation
+	m.PackageType = e.PackageType
+	m.ParentDefinitionID = e.ParentDefinitionID
+	m.PostJobExecution = e.PostJobExecution
+	m.PreJobExecution = e.PreJobExecution
+	m.Preview = e.Preview
+	m.ReleaseNotes = e.ReleaseNotes
+	m.Restrictions = e.Restrictions
+	m.Satisfies = e.Satisfies
+	m.ServerOwned = e.ServerOwned
+	m.SourceDefinitions = e.SourceDefinitions
+	m.SourceLocation = e.SourceLocation
+	m.Visibility = e.Visibility
+	m.ShowEnvironmentVars = e.ShowEnvironmentVars
 }

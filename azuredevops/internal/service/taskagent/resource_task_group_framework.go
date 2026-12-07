@@ -192,6 +192,7 @@ type taskGroupModel struct {
 
 	Comment                types.String `tfsdk:"comment"`
 	DeleteComment          types.String `tfsdk:"delete_comment"`
+	DisablePriorVersions   types.Bool   `tfsdk:"disable_prior_versions"`
 	CreatedBy              types.String `tfsdk:"created_by"`
 	CreatedOn              types.String `tfsdk:"created_on"`
 	ModifiedBy             types.String `tfsdk:"modified_by"`
@@ -211,6 +212,22 @@ type taskGroupModel struct {
 	Demands                types.String `tfsdk:"demands"`
 	Groups                 types.String `tfsdk:"groups"`
 	DataSourceBindings     types.String `tfsdk:"data_source_bindings"`
+	OutputVariables        types.String `tfsdk:"output_variables"`
+	Owner                  types.String `tfsdk:"owner"`
+	PackageLocation        types.String `tfsdk:"package_location"`
+	PackageType            types.String `tfsdk:"package_type"`
+	ParentDefinitionID     types.String `tfsdk:"parent_definition_id"`
+	PostJobExecution       types.String `tfsdk:"post_job_execution"`
+	PreJobExecution        types.String `tfsdk:"pre_job_execution"`
+	Preview                types.Bool   `tfsdk:"preview"`
+	ReleaseNotes           types.String `tfsdk:"release_notes"`
+	Restrictions           types.String `tfsdk:"restrictions"`
+	Satisfies              types.List   `tfsdk:"satisfies"`
+	ServerOwned            types.Bool   `tfsdk:"server_owned"`
+	ShowEnvironmentVars    types.Bool   `tfsdk:"show_environment_variables"`
+	SourceDefinitions      types.String `tfsdk:"source_definitions"`
+	SourceLocation         types.String `tfsdk:"source_location"`
+	Visibility             types.List   `tfsdk:"visibility"`
 }
 
 // ── CRUD ──────────────────────────────────────────────────────────────────────
@@ -318,20 +335,31 @@ func (r *TaskGroupResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
-	// delete_comment is only ever sent on delete: changing it alone must not
-	// write a new revision of the task group.
-	if taskGroupOnlyDeleteCommentChanged(&plan, &stateModel) {
-		stateModel.DeleteComment = plan.DeleteComment
-		resp.Diagnostics.Append(resp.State.Set(ctx, &stateModel)...)
-		return
-	}
-
 	tgID, err := uuid.Parse(stateModel.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid task group ID", err.Error())
 		return
 	}
 	projectID := plan.ProjectID.ValueString()
+
+	// delete_comment and disable_prior_versions are only ever sent with a delete
+	// or a publish: changing them alone must not write a new revision.
+	publish := taskGroupPublishWanted(plan.Preview, stateModel.Preview)
+	if taskGroupContentUnchanged(&plan, &stateModel) {
+		stateModel.DeleteComment = plan.DeleteComment
+		stateModel.DisablePriorVersions = plan.DisablePriorVersions
+		if publish {
+			r.publishIntoState(ctx, projectID, tgID, &stateModel, resp)
+			return
+		}
+		resp.Diagnostics.Append(resp.State.Set(ctx, &stateModel)...)
+		return
+	}
+	if publish {
+		resp.Diagnostics.AddAttributeError(path.Root("preview"), "Publish and change in one apply",
+			"A preview task group is published as it stands: apply the change to the task group first, then set preview to false.")
+		return
+	}
 
 	// version, input and runs_on are Optional and Computed: when the
 	// configuration omits them the plan may leave them unknown, and an update
@@ -500,19 +528,25 @@ func (r *TaskGroupResource) ImportState(ctx context.Context, req resource.Import
 // plan. Terraform proposes a null for an unset Optional+Computed nested list
 // (version, input), and the framework then marks every unset computed
 // attribute unknown, so a configuration that leaves version out would show an
-// update on every plan. When nothing but delete_comment differs from the
-// state, the plan is the state with the new delete_comment.
+// update on every plan. When nothing but delete_comment and disable_prior_versions
+// differs from the state, the plan is the state with their new values.
 func (r *TaskGroupResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+	if req.Plan.Raw.IsNull() {
 		return
 	}
 	var plan, state taskGroupModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	if req.State.Raw.IsNull() {
+		taskGroupRejectPreviewOn(&plan, nil, resp)
+		return
+	}
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() || !taskGroupOnlyDeleteCommentChanged(&plan, &state) {
+	taskGroupRejectPreviewOn(&plan, &state, resp)
+	if resp.Diagnostics.HasError() || !taskGroupContentUnchanged(&plan, &state) || taskGroupPublishWanted(plan.Preview, state.Preview) {
 		return
 	}
 	state.DeleteComment = plan.DeleteComment
+	state.DisablePriorVersions = plan.DisablePriorVersions
 	resp.Diagnostics.Append(resp.Plan.Set(ctx, &state)...)
 }
 
@@ -521,10 +555,10 @@ func taskGroupHasComment(v types.String) bool {
 	return !v.IsNull() && !v.IsUnknown() && v.ValueString() != ""
 }
 
-// taskGroupOnlyDeleteCommentChanged reports whether the plan differs from the
-// state in delete_comment alone. Unknown planned values (computed attributes
-// the framework could not carry over) count as unchanged.
-func taskGroupOnlyDeleteCommentChanged(plan, state *taskGroupModel) bool {
+// taskGroupContentUnchanged reports whether the plan leaves everything that is
+// written to the service as the state has it. Unknown planned values (computed
+// attributes the framework could not carry over) count as unchanged.
+func taskGroupContentUnchanged(plan, state *taskGroupModel) bool {
 	same := func(p, s attr.Value) bool {
 		pv, perr := p.ToTerraformValue(context.Background())
 		sv, serr := s.ToTerraformValue(context.Background())
@@ -542,7 +576,8 @@ func taskGroupOnlyDeleteCommentChanged(plan, state *taskGroupModel) bool {
 		same(plan.Version, state.Version) &&
 		same(plan.Input, state.Input) &&
 		same(plan.Task, state.Task) &&
-		same(plan.Comment, state.Comment)
+		same(plan.Comment, state.Comment) &&
+		same(plan.ParentDefinitionID, state.ParentDefinitionID)
 }
 
 // taskGroupEqualIgnoringUnknown compares a planned value with the stored one,

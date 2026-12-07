@@ -72,7 +72,7 @@ func taskGroupParityModel(t *testing.T, name string) taskGroupModel {
 	require.False(t, d.HasError(), "%v", d)
 	unknownStr := types.StringUnknown()
 	unknownBool := types.BoolUnknown()
-	return taskGroupModel{
+	m := taskGroupModel{
 		ID: types.StringUnknown(), ProjectID: types.StringValue(uuid.New().String()),
 		Name: types.StringValue(name), FriendlyName: types.StringValue(name), Category: types.StringValue("Build"),
 		Description: types.StringValue(""), Author: types.StringValue(""), IconURL: types.StringValue(""),
@@ -90,6 +90,8 @@ func taskGroupParityModel(t *testing.T, name string) taskGroupModel {
 		AgentExecution: unknownStr, Execution: unknownStr, Demands: unknownStr, Groups: unknownStr,
 		DataSourceBindings: unknownStr,
 	}
+	taskGroupUnknownExtras(&m)
+	return m
 }
 
 func taskGroupParityAPI(id uuid.UUID, name string, revision int) *taskagent.TaskGroup {

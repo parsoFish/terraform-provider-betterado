@@ -3,8 +3,11 @@ package taskagent
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -26,13 +29,15 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			// ── Top-level scalars ──────────────────────────────────────────
 			"project_id": schema.StringAttribute{
-				Required: true,
+				Required:   true,
+				Validators: []validator.String{taskGroupUUIDString()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
 			},
 			"name": schema.StringAttribute{
-				Required: true,
+				Required:   true,
+				Validators: []validator.String{taskGroupNotBlank()},
 			},
 			"friendly_name": schema.StringAttribute{
 				Required:   true,
@@ -164,16 +169,98 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Computed:    true,
 				Description: "The data source bindings as a JSON document; empty when the service omits it.",
 			},
+			"output_variables": schema.StringAttribute{
+				Computed:    true,
+				Description: "The output variables of the task group as a JSON document; empty when the service omits it.",
+			},
+			"owner": schema.StringAttribute{
+				Computed:    true,
+				Description: "The owner of the task group; empty when the service omits it.",
+			},
+			"package_location": schema.StringAttribute{
+				Computed:    true,
+				Description: "The package location of the task group; empty when the service omits it.",
+			},
+			"package_type": schema.StringAttribute{
+				Computed:    true,
+				Description: "The package type of the task group; empty when the service omits it.",
+			},
+			"parent_definition_id": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "The id of the task group this one is a draft of; empty when it is not a draft. " +
+					"Set it to create the group as a draft of that task group; changing it replaces the group.",
+				Validators: []validator.String{taskGroupUUIDString()},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplaceIfConfigured(),
+				},
+			},
+			"post_job_execution": schema.StringAttribute{
+				Computed:    true,
+				Description: "The post-job execution block as a JSON document; empty when the service omits it.",
+			},
+			"pre_job_execution": schema.StringAttribute{
+				Computed:    true,
+				Description: "The pre-job execution block as a JSON document; empty when the service omits it.",
+			},
+			"preview": schema.BoolAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "Whether the task group is held as a preview version; false when the service omits it. " +
+					"Setting it to false publishes a preview version; it cannot be set to true.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			},
+			"disable_prior_versions": schema.BoolAttribute{
+				Optional: true,
+				Description: "Whether publishing a preview (setting preview to false) disables the earlier versions of the " +
+					"task group. Only sent with the publish; the service does not keep it, so it is not read back.",
+			},
+			"release_notes": schema.StringAttribute{
+				Computed:    true,
+				Description: "The release notes of the task group; empty when the service omits it.",
+			},
+			"restrictions": schema.StringAttribute{
+				Computed:    true,
+				Description: "The task restrictions as a JSON document; empty when the service omits it.",
+			},
+			"satisfies": schema.ListAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The capabilities the task group satisfies; empty when the service sends none.",
+			},
+			"server_owned": schema.BoolAttribute{
+				Computed:    true,
+				Description: "The service's server-owned flag; false when the service omits it.",
+			},
+			"show_environment_variables": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the task group shows environment variables; false when the service omits it.",
+			},
+			"source_definitions": schema.StringAttribute{
+				Computed:    true,
+				Description: "The source definitions as a JSON document; empty when the service omits it.",
+			},
+			"source_location": schema.StringAttribute{
+				Computed:    true,
+				Description: "The source location of the task group; empty when the service omits it.",
+			},
+			"visibility": schema.ListAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "Where the task group is visible; empty when the service sends none.",
+			},
 			// ── Nested: version ───────────────────────────────────────────
 			"version": schema.ListNestedAttribute{
 				Optional:      true,
 				Computed:      true,
+				Validators:    []validator.List{listvalidator.SizeBetween(1, 1)},
 				PlanModifiers: []planmodifier.List{listplanmodifier.UseStateForUnknown()},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"major": schema.Int64Attribute{Required: true},
-						"minor": schema.Int64Attribute{Required: true},
-						"patch": schema.Int64Attribute{Required: true},
+						"major": schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(0)}},
+						"minor": schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(0)}},
+						"patch": schema.Int64Attribute{Required: true, Validators: []validator.Int64{int64validator.AtLeast(0)}},
 						"is_test": schema.BoolAttribute{
 							Optional: true,
 							Computed: true,
@@ -261,12 +348,13 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			},
 			// ── Nested: task ──────────────────────────────────────────────
 			"task": schema.ListNestedAttribute{
-				Required: true,
+				Required:   true,
+				Validators: []validator.List{listvalidator.SizeAtLeast(1)},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
-						"display_name": schema.StringAttribute{Required: true},
-						"task_id":      schema.StringAttribute{Required: true},
-						"task_version": schema.StringAttribute{Required: true},
+						"display_name": schema.StringAttribute{Required: true, Validators: []validator.String{taskGroupNotBlank()}},
+						"task_id":      schema.StringAttribute{Required: true, Validators: []validator.String{taskGroupUUIDString()}},
+						"task_version": schema.StringAttribute{Required: true, Validators: []validator.String{taskGroupNotBlank()}},
 						"task_definition_type": schema.StringAttribute{
 							Optional: true,
 							Computed: true,
