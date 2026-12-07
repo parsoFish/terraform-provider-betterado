@@ -1,3 +1,5 @@
+//go:build (all || resource_release_definition_permissions) && !exclude_resource_release_definition_permissions
+
 package acceptancetests
 
 import (
@@ -24,8 +26,8 @@ func TestAccReleaseDefinitionPermissions_SetPermissions(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
-		CheckDestroy:             checkReleaseDefinitionDestroyed,
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkReleaseDefinitionPermissionsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -34,10 +36,10 @@ func TestAccReleaseDefinitionPermissions_SetPermissions(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "principal"),
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "release_definition_id"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.%", "4"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "notset"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.CreateReleases", "deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "NotSet"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.CreateReleases", "Deny"),
 				),
 			},
 			{
@@ -68,8 +70,8 @@ func TestAccReleaseDefinitionPermissions_UpdatePermissions(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
-		CheckDestroy:             checkReleaseDefinitionDestroyed,
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkReleaseDefinitionPermissionsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config1,
@@ -78,10 +80,10 @@ func TestAccReleaseDefinitionPermissions_UpdatePermissions(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "principal"),
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "release_definition_id"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.%", "4"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "notset"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.CreateReleases", "deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "NotSet"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.CreateReleases", "Deny"),
 				),
 			},
 			{
@@ -97,10 +99,10 @@ func TestAccReleaseDefinitionPermissions_UpdatePermissions(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "principal"),
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "release_definition_id"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.%", "4"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.CreateReleases", "notset"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.CreateReleases", "NotSet"),
 				),
 			},
 			{
@@ -135,8 +137,8 @@ func TestAccReleaseDefinitionPermissions_AllWritablePermissions(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
-		CheckDestroy:             checkReleaseDefinitionDestroyed,
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkReleaseDefinitionPermissionsDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -145,18 +147,18 @@ func TestAccReleaseDefinitionPermissions_AllWritablePermissions(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "principal"),
 					resource.TestCheckResourceAttrSet(tfNodeRoot, "release_definition_id"),
 					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.%", "12"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageReleaseSettings", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleaseDefinition", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseDefinition", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleaseDefinition", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageReleaseApprovers", "notset"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.CreateReleases", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageReleases", "allow"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.AdministerReleasePermissions", "deny"),
-					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageDeployments", "allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleases", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseEnvironment", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleases", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageReleaseSettings", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ViewReleaseDefinition", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.EditReleaseDefinition", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.DeleteReleaseDefinition", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageReleaseApprovers", "NotSet"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.CreateReleases", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageReleases", "Allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.AdministerReleasePermissions", "Deny"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "permissions.ManageDeployments", "Allow"),
 					captureReleaseDefinitionPermissionsEvidence(tfNodeRoot),
 				),
 			},
