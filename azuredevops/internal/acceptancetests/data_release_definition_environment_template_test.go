@@ -20,6 +20,7 @@ func TestAccReleaseDefinitionEnvironmentTemplateDataSource_byIDAndName(t *testin
 		byID    = "data.betterado_release_definition_environment_template.by_id"
 		byName  = "data.betterado_release_definition_environment_template.by_name"
 		builtIn = "data.betterado_release_definition_environment_template.built_in"
+		appSvc  = "data.betterado_release_definition_environment_template.app_service"
 	)
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -43,6 +44,10 @@ func TestAccReleaseDefinitionEnvironmentTemplateDataSource_byIDAndName(t *testin
 					resource.TestCheckResourceAttr(builtIn, "id", "00000000-0000-0000-0000-000000000000"),
 					resource.TestCheckResourceAttr(builtIn, "category", "Empty"),
 					resource.TestCheckResourceAttr(builtIn, "can_delete", "false"),
+					resource.TestCheckResourceAttr(appSvc, "category", "Deployment"),
+					resource.TestCheckResourceAttr(appSvc, "icon_task_id", "497d490f-eea7-4f2b-ab94-48d9c1acdcb1"),
+					resource.TestCheckResourceAttr(appSvc, "can_delete", "false"),
+					resource.TestCheckResourceAttrSet(appSvc, "icon_uri"),
 				),
 			},
 			{
@@ -68,6 +73,11 @@ data "betterado_release_definition_environment_template" "by_name" {
 data "betterado_release_definition_environment_template" "built_in" {
   project_id = data.betterado_project.project.id
   name       = "Empty job"
+}
+
+data "betterado_release_definition_environment_template" "app_service" {
+  project_id = data.betterado_project.project.id
+  name       = "Azure App Service deployment"
 }
 `
 }
