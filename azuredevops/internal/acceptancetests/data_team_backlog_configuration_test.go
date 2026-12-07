@@ -8,10 +8,12 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -70,6 +72,90 @@ func TestAccTeamBacklogConfigurationDataSource_default(t *testing.T) {
 			},
 		},
 	})
+}
+
+// TestAccTeamBacklogConfigurationDataSource_newTeam reads the backlog
+// configuration of a team the test creates, whose team settings are the
+// defaults of the process.
+func TestAccTeamBacklogConfigurationDataSource_newTeam(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests skipped unless TF_ACC is set")
+	}
+	projectID := ResolveFixtureProjectID(t)
+	teamName := testutils.GenerateResourceName()
+
+	node := "data.betterado_team_backlog_configuration.test"
+	config := fmt.Sprintf(`
+resource "betterado_team" "test" {
+  project_id = %[1]q
+  name       = %[2]q
+}
+
+data "betterado_team_backlog_configuration" "test" {
+  project_id = betterado_team.test.project_id
+  team_id    = betterado_team.test.id
+}
+`, projectID, teamName)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkTeamBacklogConfigurationTeamDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrPair(node, "team_id", "betterado_team.test", "id"),
+					resource.TestCheckResourceAttr(node, "requirement_backlog.id", "Microsoft.RequirementCategory"),
+					resource.TestCheckResourceAttr(node, "task_backlog.id", "Microsoft.TaskCategory"),
+					resource.TestCheckResourceAttrSet(node, "bugs_behavior"),
+					resource.TestCheckResourceAttr(node, "work_item_type_mapped_states.#", "5"),
+					checkTeamBacklogConfigurationMatchesService(node),
+				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+// checkTeamBacklogConfigurationTeamDestroyed asserts through the API that the
+// team of the test is gone from the project's team list.
+func checkTeamBacklogConfigurationTeamDestroyed(s *terraform.State) error {
+	clients, err := testutils.GetDirectClient()
+	if err != nil {
+		return fmt.Errorf("building the client: %w", err)
+	}
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "betterado_team" {
+			continue
+		}
+		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.ID
+		err := testutils.EventuallyGone(func() error {
+			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+				ProjectId: converter.String(projectID),
+				Top:       converter.Int(1000),
+			})
+			if listErr != nil {
+				return fmt.Errorf("listing the teams of project %s: %w", projectID, listErr)
+			}
+			if teams != nil {
+				for _, team := range *teams {
+					if team.Id != nil && strings.EqualFold(team.Id.String(), teamID) {
+						return fmt.Errorf("team %s is still listed in project %s", teamID, projectID)
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func hclTeamBacklogConfiguration(projectID string) string {
