@@ -1967,6 +1967,8 @@ type ReleaseDefinition struct {
 	Environments *[]ReleaseDefinitionEnvironment `json:"environments,omitempty"`
 	// Whether release definition is deleted.
 	IsDeleted *bool `json:"isDeleted,omitempty"`
+	// Whether release definition is disabled (API 7.2).
+	IsDisabled *bool `json:"isDisabled,omitempty"`
 	// Gets the reference of last release.
 	LastRelease *ReleaseReference `json:"lastRelease,omitempty"`
 	// Gets or sets the identity who modified.
