@@ -264,7 +264,7 @@ func (d *identityGroupsDataSource) Read(ctx context.Context, req datasource.Read
 				grp = identityGroupsFillFromListing(grp, listedGroup)
 			}
 		}
-		item, diags := identityGroupFlatten(ctx, grp)
+		item, diags := identityGroupsItemFlatten(ctx, grp)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return

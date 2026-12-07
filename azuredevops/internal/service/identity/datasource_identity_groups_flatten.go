@@ -144,9 +144,9 @@ func identityGroupsPropertyText(value interface{}) (string, error) {
 	}
 }
 
-// identityGroupFlatten maps one identity returned by the service to the item
+// identityGroupsItemFlatten maps one identity returned by the service to the item
 // model of the groups set.
-func identityGroupFlatten(ctx context.Context, grp identity.Identity) (identityGroupItemModel, diag.Diagnostics) {
+func identityGroupsItemFlatten(ctx context.Context, grp identity.Identity) (identityGroupItemModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	item := identityGroupItemModel{
 		Name:              identityGroupsStringOrEmpty(grp.ProviderDisplayName),
