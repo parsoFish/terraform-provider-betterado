@@ -101,6 +101,8 @@ type stageModel struct {
 	Owner               types.String `tfsdk:"owner"`
 	StageID             types.Int64  `tfsdk:"id"`
 	BadgeURL            types.String `tfsdk:"badge_url"`
+	CurrentReleaseID    types.Int64  `tfsdk:"current_release_id"`
+	DeployStepID        types.Int64  `tfsdk:"deploy_step_id"`
 }
 
 // variableValueModel is the nested-attribute value object for a single variable entry.
@@ -238,6 +240,7 @@ type conditionModel struct {
 	ConditionType types.String `tfsdk:"condition_type"`
 	Name          types.String `tfsdk:"name"`
 	Value         types.String `tfsdk:"value"`
+	Result        types.Bool   `tfsdk:"result"`
 }
 
 // environmentOptionsModel maps to releaseapi.EnvironmentOptions.
@@ -270,6 +273,7 @@ type executionPolicyModel struct {
 // environmentTriggerModel maps releaseapi.EnvironmentTrigger.
 type environmentTriggerModel struct {
 	DefinitionEnvironmentID types.Int64  `tfsdk:"definition_environment_id"`
+	ReleaseDefinitionID     types.Int64  `tfsdk:"release_definition_id"`
 	TriggerType             types.String `tfsdk:"trigger_type"`
 	TriggerContent          types.String `tfsdk:"trigger_content"`
 }
@@ -285,7 +289,8 @@ type stageScheduleModel struct {
 
 // processParametersModel maps distributedtaskcommon.ProcessParameters.
 type processParametersModel struct {
-	Input types.List `tfsdk:"input"`
+	Input             types.List `tfsdk:"input"`
+	DataSourceBinding types.List `tfsdk:"data_source_binding"`
 }
 
 // processParameterInputModel maps distributedtaskcommon.TaskInputDefinitionBase.
@@ -367,6 +372,7 @@ var conditionAttrTypes = map[string]attr.Type{
 	"condition_type": types.StringType,
 	"name":           types.StringType,
 	"value":          types.StringType,
+	"result":         types.BoolType,
 }
 
 var environmentOptionsAttrTypes = map[string]attr.Type{
@@ -511,6 +517,7 @@ var executionPolicyAttrTypes = map[string]attr.Type{
 
 var environmentTriggerAttrTypes = map[string]attr.Type{
 	"definition_environment_id": types.Int64Type,
+	"release_definition_id":     types.Int64Type,
 	"trigger_type":              types.StringType,
 	"trigger_content":           types.StringType,
 }
@@ -530,7 +537,8 @@ var processParameterInputAttrTypes = map[string]attr.Type{
 }
 
 var processParametersAttrTypes = map[string]attr.Type{
-	"input": types.ListType{ElemType: types.ObjectType{AttrTypes: processParameterInputAttrTypes}},
+	"input":               types.ListType{ElemType: types.ObjectType{AttrTypes: processParameterInputAttrTypes}},
+	"data_source_binding": types.ListType{ElemType: types.ObjectType{AttrTypes: releaseDefinitionDataSourceBindingAttrTypes}},
 }
 
 // artifactAttrTypes is the attr.Type map for a single artifact list element.
@@ -621,6 +629,8 @@ var stageAttrTypes = map[string]attr.Type{
 	"owner":                 types.StringType,
 	"id":                    types.Int64Type,
 	"badge_url":             types.StringType,
+	"current_release_id":    types.Int64Type,
+	"deploy_step_id":        types.Int64Type,
 }
 
 // -------------------------------------------------------------------------
@@ -1010,6 +1020,7 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 								Attributes: map[string]schema.Attribute{
 									"condition_type": schema.StringAttribute{
 										Required:            true,
+										Validators:          releaseDefinitionOneOfValidator(releaseDefinitionConditionTypes),
 										MarkdownDescription: "Type of condition: event, environmentState, artifact, undefined.",
 									},
 									"name": schema.StringAttribute{
@@ -1022,6 +1033,7 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										Default:             staticString(""),
 										MarkdownDescription: "Condition value expression.",
 									},
+									"result": releaseDefinitionConditionResultAttribute(),
 								},
 							},
 						},
@@ -1036,6 +1048,7 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										Optional:            true,
 										Computed:            true,
 										Default:             staticString("OnlyOnFailure"),
+										Validators:          releaseDefinitionOneOfValidator(releaseDefinitionEmailNotificationTypes),
 										MarkdownDescription: "When to send email notifications: OnlyOnFailure, Always, Never.",
 									},
 									"email_recipients": schema.StringAttribute{
@@ -1203,7 +1216,8 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										Optional:            true,
 										Computed:            true,
 										Default:             staticInt64(0),
-										MarkdownDescription: "Max queue depth (0 = unlimited).",
+										Validators:          releaseDefinitionQueueDepthValidators(),
+										MarkdownDescription: "Number of releases that may wait for the stage: 0 queues every release, 1 keeps only the latest.",
 									},
 								},
 							},
@@ -1220,10 +1234,12 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										Computed:            true,
 										MarkdownDescription: "ID of the source environment for this trigger (ADO-assigned when not set).",
 									},
+									"release_definition_id": releaseDefinitionEnvironmentTriggerDefinitionAttribute(),
 									"trigger_type": schema.StringAttribute{
 										Optional:            true,
 										Computed:            true,
 										Default:             staticString(""),
+										Validators:          releaseDefinitionOneOfValidator(releaseDefinitionEnvironmentTriggerTypes),
 										MarkdownDescription: "Trigger type: rollbackRedeploy, deploymentGroupRedeploy, undefined.",
 									},
 									"trigger_content": schema.StringAttribute{
@@ -1307,6 +1323,7 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 											},
 										},
 									},
+									"data_source_binding": releaseDefinitionDataSourceBindingAttribute(),
 								},
 							},
 						},
@@ -1328,7 +1345,9 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 							PlanModifiers:       []planmodifier.Int64{useStateForUnknownInt64Modifier()},
 							MarkdownDescription: "ADO-assigned ID of this stage.",
 						},
-						"badge_url": releaseDefinitionStageBadgeURLAttribute(),
+						"badge_url":          releaseDefinitionStageBadgeURLAttribute(),
+						"current_release_id": releaseDefinitionStageCurrentReleaseAttribute(),
+						"deploy_step_id":     releaseDefinitionStageDeployStepAttribute(),
 					},
 				},
 			},
@@ -1665,12 +1684,14 @@ func approvalNestedAttributes() map[string]schema.Attribute {
 						Optional:            true,
 						Computed:            true,
 						Default:             staticInt64(0),
-						MarkdownDescription: "Timeout in minutes (0 = no timeout).",
+						Validators:          releaseDefinitionApprovalTimeoutValidators(),
+						MarkdownDescription: "Timeout in minutes, 0 to 525600 (365 days); 0 = no timeout.",
 					},
 					"execution_order": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
 						Default:             staticString("beforeGates"),
+						Validators:          releaseDefinitionOneOfValidator(releaseDefinitionApprovalExecutionOrders),
 						MarkdownDescription: "Order of approval execution relative to gates: beforeGates, afterSuccessfulGates, afterGatesAlways.",
 					},
 					"auto_triggered_and_previous_environment_approved_can_be_skipped": schema.BoolAttribute{
@@ -1779,7 +1800,8 @@ func deployPhaseNestedAttributes() map[string]schema.Attribute {
 			Optional:            true,
 			Computed:            true,
 			Default:             staticString("agentBasedDeployment"),
-			MarkdownDescription: "Type of the deploy phase: agentBasedDeployment, runOnServer, machineGroupBasedDeployment.",
+			Validators:          releaseDefinitionOneOfValidator(releaseDefinitionPhaseTypes),
+			MarkdownDescription: "Type of the deploy phase: agentBasedDeployment, runOnServer, machineGroupBasedDeployment, deploymentGates.",
 		},
 		"deployment_input": schema.ListNestedAttribute{
 			Optional:            true,
@@ -1868,7 +1890,8 @@ func deploymentInputNestedAttributes() map[string]schema.Attribute {
 					"type": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
-						MarkdownDescription: "Parallel execution type: noPar, multiConfiguration, multiMachine.",
+						Validators:          releaseDefinitionOneOfValidator(releaseDefinitionParallelExecutionTypes),
+						MarkdownDescription: "Parallel execution type: none, multiConfiguration, multiMachine.",
 					},
 					"max_number_of_agents": schema.Int64Attribute{
 						Optional:            true,
@@ -1925,6 +1948,7 @@ func workflowTaskBaseAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"task_id": schema.StringAttribute{
 			Required:            true,
+			Validators:          releaseDefinitionTaskIDValidators(),
 			MarkdownDescription: "UUID of the task definition.",
 		},
 		"display_name": schema.StringAttribute{
@@ -2639,6 +2663,11 @@ func expandStagesFramework(ctx context.Context, stagesList types.List) ([]releas
 						pp.Inputs = &inputs
 					}
 				}
+				bindings, err := releaseDefinitionExpandDataSourceBindings(ctx, pm.DataSourceBinding)
+				if err != nil {
+					return nil, fmt.Errorf("process_parameters: %w", err)
+				}
+				pp.DataSourceBindings = bindings
 				env.ProcessParameters = pp
 			}
 		}
@@ -3300,6 +3329,8 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 			"owner":                 types.StringValue(ownerStr),
 			"id":                    types.Int64Value(stageID),
 			"badge_url":             badgeURL,
+			"current_release_id":    releaseDefinitionStageCurrentReleaseID(env.CurrentRelease),
+			"deploy_step_id":        releaseDefinitionStageDeployStepID(env.DeployStep),
 		})
 		diags.Append(d...)
 		stageObjects = append(stageObjects, stageObj)
@@ -3403,10 +3434,15 @@ func flattenConditionsFramework(conditions *[]releaseapi.Condition) (types.List,
 		if c.Value != nil {
 			val = *c.Value
 		}
+		result := types.BoolNull()
+		if c.Result != nil {
+			result = types.BoolValue(*c.Result)
+		}
 		obj, d := types.ObjectValue(conditionAttrTypes, map[string]attr.Value{
 			"condition_type": types.StringValue(ct),
 			"name":           types.StringValue(name),
 			"value":          types.StringValue(val),
+			"result":         result,
 		})
 		diags.Append(d...)
 		objs = append(objs, obj)
@@ -3754,6 +3790,10 @@ func flattenEnvironmentTriggersFramework(triggers *[]releaseapi.EnvironmentTrigg
 		if t.DefinitionEnvironmentId != nil {
 			defEnvID = int64(*t.DefinitionEnvironmentId)
 		}
+		releaseDefID := types.Int64Null()
+		if t.ReleaseDefinitionId != nil {
+			releaseDefID = types.Int64Value(int64(*t.ReleaseDefinitionId))
+		}
 		trigType := ""
 		if t.TriggerType != nil {
 			trigType = string(*t.TriggerType)
@@ -3764,6 +3804,7 @@ func flattenEnvironmentTriggersFramework(triggers *[]releaseapi.EnvironmentTrigg
 		}
 		obj, d := types.ObjectValue(environmentTriggerAttrTypes, map[string]attr.Value{
 			"definition_environment_id": types.Int64Value(defEnvID),
+			"release_definition_id":     releaseDefID,
 			"trigger_type":              types.StringValue(trigType),
 			"trigger_content":           types.StringValue(trigContent),
 		})
@@ -3857,8 +3898,12 @@ func flattenProcessParametersFramework(pp *distributedtaskcommon.ProcessParamete
 	inputList, d := types.ListValue(inputElemType, inputObjs)
 	diags.Append(d...)
 
+	bindingList, d := releaseDefinitionFlattenDataSourceBindings(pp.DataSourceBindings)
+	diags.Append(d...)
+
 	obj, d := types.ObjectValue(processParametersAttrTypes, map[string]attr.Value{
-		"input": inputList,
+		"input":               inputList,
+		"data_source_binding": bindingList,
 	})
 	diags.Append(d...)
 	list, d := types.ListValue(elemType, []attr.Value{obj})
