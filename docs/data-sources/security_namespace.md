@@ -38,7 +38,17 @@ output "project_namespace_actions" {
 ### Read-Only
 
 - `actions` (Attributes List) Available actions (permissions) in this namespace. (see [below for nested schema](#nestedatt--actions))
+- `dataspace_category` (String) The dataspace category that describes where the security information of this namespace is stored.
 - `display_name` (String) The display name of the security namespace.
+- `element_length` (Number) The length security tokens of this namespace are split on to determine their elements, or -1 when they are not split.
+- `extension_type` (String) The type of the extension loaded from the plugins directory to extend this namespace.
+- `is_remotable` (Boolean) Whether the namespace is remotable, allowing another service to proxy it.
+- `read_permission` (Number) The permission bits a user needs in order to read security data of this namespace.
+- `separator_value` (String) The character security tokens of this namespace are split on to determine their elements.
+- `structure_value` (Number) Information about the structure of the security namespace, as the service reports it.
+- `system_bit_mask` (Number) The permission bits reserved by the system store.
+- `use_token_translator` (Boolean) Whether the security service expects a token translator plugin for this namespace.
+- `write_permission` (Number) The permission bits a user needs in order to modify security data of this namespace.
 
 <a id="nestedatt--actions"></a>
 ### Nested Schema for `actions`
@@ -48,3 +58,4 @@ Read-Only:
 - `bit` (Number) The bit value for this permission.
 - `display_name` (String) The display name of the action/permission.
 - `name` (String) The name of the action/permission.
+- `namespace_id` (String) The ID of the namespace this action belongs to.

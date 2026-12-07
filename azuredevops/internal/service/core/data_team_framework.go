@@ -175,14 +175,18 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 		return
 	}
 
+	// Name and description come from the project's team list, as in the
+	// resource: the GET above can still serve the previous ones for minutes
+	// after a rename.
+	listed, err := findListedTeam(d.client, projectID, team.Id.String())
+	if err != nil {
+		resp.Diagnostics.AddError("reading team", fmt.Sprintf("team %q: %v", teamRef, err))
+		return
+	}
+
 	model.ID = types.StringValue(team.Id.String())
 	model.TeamID = types.StringValue(team.Id.String())
-	model.Name = types.StringValue(*team.Name)
-	if team.Description != nil {
-		model.Description = types.StringValue(*team.Description)
-	} else {
-		model.Description = types.StringValue("")
-	}
+	model.Name, model.Description = listedTeamNameAndDescription(listed)
 
 	// Members.
 	membersSet, err := getTeamMembers(d.client, team)

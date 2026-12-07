@@ -12,10 +12,10 @@ resource "betterado_variable_group" "example" {
   description  = "Example variable group"
   allow_access = true
 
-  variable {
+  variable = [{
     name  = "EXAMPLE_VAR"
     value = "example-value"
-  }
+  }]
 }
 
 data "betterado_group" "example" {
@@ -30,9 +30,14 @@ resource "betterado_variable_group_permissions" "example" {
   replace           = false
 
   permissions = {
-    View         = "allow"
-    Use          = "allow"
-    Administer   = "deny"
-    Create       = "deny"
+    View       = "allow"
+    Use        = "allow"
+    Administer = "deny"
+    Create     = "deny"
   }
+}
+
+# What the principal ends up with, and what it inherits, once applied.
+output "effective_permissions" {
+  value = betterado_variable_group_permissions.example.effective_permissions
 }

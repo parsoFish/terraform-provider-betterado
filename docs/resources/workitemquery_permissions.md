@@ -3,42 +3,48 @@
 page_title: "betterado_workitemquery_permissions Resource - betterado"
 subcategory: ""
 description: |-
-  Manages work item query ACL permissions in Azure DevOps.
+  Manages the permissions of one principal on a work item query folder (or on the project's query root) in Azure DevOps.
 ---
 
 # betterado_workitemquery_permissions (Resource)
 
-Manages work item query ACL permissions in Azure DevOps.
+Manages the permissions of one principal on a work item query folder (or on the project's query root) in Azure DevOps.
 
 ## Example Usage
 
 ```terraform
-resource "betterado_project" "example" {
-  name               = "Example Project"
-  description        = "Managed by Terraform"
-  visibility         = "private"
-  version_control    = "Git"
-  work_item_template = "Agile"
+data "betterado_project" "example" {
+  name = "Example Project"
 }
 
-data "betterado_group" "example" {
-  project_id = betterado_project.example.id
-  name       = "[Example Project]\\Readers"
+data "betterado_group" "readers" {
+  project_id = data.betterado_project.example.id
+  name       = "Readers"
 }
 
+# Permissions of one group on the "Shared Queries" root. Leave `path` out for the
+# project's query root, or name a folder below Shared Queries ("Team/Reports").
 resource "betterado_workitemquery_permissions" "example" {
-  project_id = betterado_project.example.id
+  project_id = data.betterado_project.example.id
   path       = "/"
-  principal  = data.betterado_group.example.descriptor
-  replace    = false
+  principal  = data.betterado_group.readers.descriptor
+
+  # `replace = true` (the default) clears every permission not named below.
+  # With `false` the named ones are merged into the group's existing entry.
+  replace = false
 
   permissions = {
-    Read            = "allow"
-    Write           = "deny"
-    Delete          = "deny"
+    Read              = "allow"
+    Contribute        = "deny"
+    Delete            = "deny"
     ManagePermissions = "deny"
-    Contribute      = "deny"
   }
+}
+
+# Computed from the service: whether the folder inherits permissions, and what
+# the group inherits and effectively holds there.
+output "readers_can_read" {
+  value = betterado_workitemquery_permissions.example.effective_permissions["Read"] == "allow"
 }
 ```
 
@@ -47,15 +53,44 @@ resource "betterado_workitemquery_permissions" "example" {
 
 ### Required
 
-- `permissions` (Map of String)
-- `principal` (String)
-- `project_id` (String)
+- `permissions` (Map of String) The permissions to set, by name: each is `allow`, `deny` or `notset` (any case; the case written in the configuration is kept).
+- `principal` (String) The subject descriptor of the user or group.
+- `project_id` (String) The ID of the project.
 
 ### Optional
 
-- `path` (String)
-- `replace` (Boolean)
+- `path` (String) The path of the query folder below `Shared Queries` (`/` is `Shared Queries` itself). Without it the permissions are set on the project's query root.
+- `replace` (Boolean) With `true` (the default) the principal's entry on the query folder is replaced: permissions not named in `permissions` are cleared. With `false` the named permissions are merged into the existing entry and every other permission is left as it is.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
-- `id` (String) The ID of this resource.
+- `effective_permissions` (Map of String) The explicit and inherited permissions combined, as the service resolves them: every permission of the namespace mapped to `allow`, `deny` or `notset`. Null when the service sends no extended information.
+- `id` (String) `<acl token>/<principal>`; the token holds slashes, the principal descriptor none.
+- `inherit_permissions` (Boolean) Whether the ACL of the query folder inherits permissions from its parent. It is a property of the folder, not of the principal; `betterado_security_acl` changes it. Null when the folder has no ACL.
+- `inherited_permissions` (Map of String) The permissions the principal inherits from parent folders: every permission of the namespace mapped to `allow`, `deny` or `notset`. Null when the service sends no extended information.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID>/<principal descriptor>" for the project's query root, or by
+# "<project ID>/<folder path>/<principal descriptor>" for a folder below Shared Queries.
+# Every permission the entry sets (allow or deny) is adopted into `permissions`,
+# in lower case.
+terraform import betterado_workitemquery_permissions.example 00000000-0000-0000-0000-000000000000/vssgp.Uy0xLTktMTIzNDU2
+terraform import betterado_workitemquery_permissions.folder 00000000-0000-0000-0000-000000000000/Team/Reports/vssgp.Uy0xLTktMTIzNDU2
+
+# The resource ID ("<ACL token>/<principal descriptor>") works too; this is the only
+# way to import the permissions on Shared Queries itself.
+terraform import betterado_workitemquery_permissions.shared '$/00000000-0000-0000-0000-000000000000/11111111-1111-1111-1111-111111111111/vssgp.Uy0xLTktMTIzNDU2'
+```

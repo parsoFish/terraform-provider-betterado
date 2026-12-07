@@ -1,7 +1,7 @@
 // Shared by the group, graph subject and service principal tests: this file carries the union of their build
 // tags, so a build without them (the lint in CI) does not see unused helpers.
 //
-//go:build all || data_descriptor || data_graph_subject || data_graph_subjects || data_group || data_groups || data_membership_state || data_service_principals || resource_group || resource_service_principal
+//go:build all || data_descriptor || data_storage_key || data_graph_subject || data_graph_subjects || data_group || data_groups || data_membership_state || data_service_principals || resource_group || resource_service_principal
 
 package acceptancetests
 

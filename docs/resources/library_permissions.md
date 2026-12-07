@@ -35,8 +35,7 @@ resource "betterado_library_permissions" "example" {
     View   = "allow"
     Use    = "allow"
     Create = "deny"
-    Delete = "deny"
-    Manage = "deny"
+    Owner  = "deny"
   }
 }
 ```
@@ -46,14 +45,36 @@ resource "betterado_library_permissions" "example" {
 
 ### Required
 
-- `permissions` (Map of String)
+- `permissions` (Map of String) Permission name to `allow`, `deny` or `notset` (any letter case).
 - `principal` (String)
 - `project_id` (String)
 
 ### Optional
 
-- `replace` (Boolean)
+- `replace` (Boolean) When true (the default) permissions the principal holds on the library that `permissions` does not name are cleared; when false they are kept and only the named ones change.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
-- `id` (String) The ID of this resource.
+- `effective_permissions` (Map of String) The permissions the principal ends up with on the library (explicit and inherited, combined): every permission of the namespace mapped to `allow`, `deny` or `notset`.
+- `id` (String) `<acl token>/<principal>`, for example `Library/<project id>/<principal descriptor>`; it is also the import ID.
+- `inherit_permissions` (Boolean) Whether the ACL of the library token inherits permissions from its parent token. It is a property of the token, not of the principal; manage it with `betterado_security_acl`.
+- `inherited_permissions` (Map of String) The permissions the principal inherits from parent tokens: every permission of the namespace mapped to `allow`, `deny` or `notset`.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "Library/<project ID>/<principal descriptor>". Every permission the
+# ACE sets (allow or deny) is adopted into `permissions`.
+terraform import betterado_library_permissions.example Library/00000000-0000-0000-0000-000000000000/vssgp.Uy0xLTktMTIzNDU2
+```

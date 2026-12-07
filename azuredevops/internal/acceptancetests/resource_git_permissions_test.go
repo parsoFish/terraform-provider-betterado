@@ -1,7 +1,10 @@
+//go:build (all || resource_git_permissions) && !exclude_resource_git_permissions
+
 package acceptancetests
 
 import (
 	"fmt"
+	"os"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -18,7 +21,7 @@ func TestAccGitPermissions_projectGroup(t *testing.T) {
 	tfNode := "betterado_git_permissions.test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -40,7 +43,7 @@ func TestAccGitPermissions_organizationGroup(t *testing.T) {
 	tfNode := "betterado_git_permissions.test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -57,17 +60,20 @@ func TestAccGitPermissions_organizationGroup(t *testing.T) {
 }
 
 func TestAccGitPermissions_user(t *testing.T) {
+	userEmail := os.Getenv("AZDO_TEST_AAD_USER_EMAIL")
+	if userEmail == "" {
+		t.Skip("Skip test due to AZDO_TEST_AAD_USER_EMAIL not set: it adds a user entitlement to the organisation")
+	}
 	projectName := testutils.GenerateResourceName()
-	userName := testutils.GenerateResourceName()
 
 	tfNode := "betterado_git_permissions.test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclGitPermissionsCustomUser(projectName, userName),
+				Config: hclGitPermissionsCustomUser(projectName, userEmail),
 				Check: resource.ComposeTestCheckFunc(
 					CheckGitPermissionProjectExists(projectName),
 					resource.TestCheckResourceAttrSet(tfNode, "project_id"),
@@ -85,7 +91,7 @@ func TestAccGitPermissions_builtinUser(t *testing.T) {
 	tfNode := "betterado_git_permissions.test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
@@ -170,14 +176,14 @@ resource "betterado_git_permissions" "test" {
 }`, projectName)
 }
 
-func hclGitPermissionsCustomUser(projectName, userName string) string {
+func hclGitPermissionsCustomUser(projectName, userEmail string) string {
 	return fmt.Sprintf(`
 resource "betterado_project" "test" {
   name = "%s"
 }
 
 resource "betterado_user_entitlement" "test" {
-  principal_name = "%s@adtest.com"
+  principal_name = "%s"
 }
 
 resource "betterado_git_permissions" "test" {
@@ -188,7 +194,7 @@ resource "betterado_git_permissions" "test" {
     DeleteRepository = "Deny"
     RenameRepository = "NotSet"
   }
-}`, projectName, userName)
+}`, projectName, userEmail)
 }
 
 func hclGitPermissionsBuiltinUser(projectName string) string {

@@ -16,15 +16,27 @@ queue, approve, and manage the release.
 
 ### Required
 
-- `permissions` (Map of String) Map of permission bit names to `allow`, `deny`, or `notset`.
+- `permissions` (Map of String) Map of permission bit names to `allow`, `deny`, or `notset`. The values are matched case-insensitively and kept as written.
 - `principal` (String) The group or user descriptor to assign permissions to.
 - `project_id` (String) The ID of the Azure DevOps project.
 
 ### Optional
 
 - `release_definition_id` (Number) The ID of the release definition. If omitted, permissions apply at project level.
-- `replace` (Boolean) If true (default), replaces existing ACEs for this principal. If false, merges.
+- `replace` (Boolean) If true (default), the principal's entry on the token is replaced: permissions not listed in `permissions` are cleared. If false, the listed permissions are merged into the entry the principal already holds.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
+- `effective_permissions` (Map of String) The permissions listed in `permissions`, as the principal effectively holds them on the token once inheritance is resolved: `allow`, `deny` or `notset`.
 - `id` (String) The resource ID, formed as `<token>/<principal>`.
+- `inherit_permissions` (Boolean) Whether the token inherits permissions from its parent. A property of the token, not of the principal; it is changed with `betterado_security_acl`.
+- `inherited_permissions` (Map of String) The permissions listed in `permissions`, as the principal inherits them from the parent token: `allow`, `deny` or `notset`.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
