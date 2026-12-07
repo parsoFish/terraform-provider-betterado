@@ -13,30 +13,47 @@ Manages build definition ACL permissions in Azure DevOps.
 ## Example Usage
 
 ```terraform
-resource "betterado_project" "example" {
-  name               = "Example Project"
-  description        = "Managed by Terraform"
-  visibility         = "private"
-  version_control    = "Git"
-  work_item_template = "Agile"
+data "betterado_project" "example" {
+  name = "Example Project"
 }
 
 data "betterado_group" "example" {
-  project_id = betterado_project.example.id
-  name       = "[Example Project]\\Readers"
+  project_id = data.betterado_project.example.id
+  name       = "Readers"
 }
 
+resource "betterado_build_definition" "example" {
+  project_id      = data.betterado_project.example.id
+  name            = "Example Pipeline"
+  agent_pool_name = "Azure Pipelines"
+
+  repository {
+    repo_type   = "GitHub"
+    repo_id     = "example-org/example-repo"
+    branch_name = "refs/heads/main"
+    yml_path    = "azure-pipelines.yml"
+  }
+}
+
+# Permission values are case-insensitive. With `replace = true` (the default) the
+# permissions the group holds on this pipeline and `permissions` does not name are
+# cleared; with `replace = false` they are kept.
 resource "betterado_build_definition_permissions" "example" {
-  project_id = betterado_project.example.id
-  principal  = data.betterado_group.example.descriptor
-  replace    = false
+  project_id          = data.betterado_project.example.id
+  build_definition_id = betterado_build_definition.example.id
+  principal           = data.betterado_group.example.descriptor
+  replace             = false
 
   permissions = {
-    ViewBuilds       = "allow"
-    EditBuildDefinition = "deny"
-    DeleteBuilds     = "deny"
-    QueueBuilds      = "allow"
+    ViewBuilds   = "allow"
+    QueueBuilds  = "allow"
+    DeleteBuilds = "deny"
   }
+}
+
+# What the group ends up with, and whether the token inherits from its parent.
+output "can_view_builds" {
+  value = betterado_build_definition_permissions.example.effective_permissions["ViewBuilds"] == "allow"
 }
 ```
 
@@ -46,14 +63,38 @@ resource "betterado_build_definition_permissions" "example" {
 ### Required
 
 - `build_definition_id` (String)
-- `permissions` (Map of String)
+- `permissions` (Map of String) Permission name to `allow`, `deny` or `notset` (any letter case).
 - `principal` (String)
 - `project_id` (String)
 
 ### Optional
 
-- `replace` (Boolean)
+- `replace` (Boolean) When true (the default) permissions the principal holds on this token that `permissions` does not name are cleared; when false they are kept and only the named ones change.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
-- `id` (String) The ID of this resource.
+- `effective_permissions` (Map of String) The permissions the principal ends up with on this token (explicit and inherited, combined): every permission of the namespace mapped to `allow`, `deny` or `notset`.
+- `id` (String) `<acl token>/<principal>`; the token is `<project id>/[<folder>/]<build definition id>`.
+- `inherit_permissions` (Boolean) Whether the ACL of this token inherits permissions from its parent token. It is a property of the token, not of the principal; manage it with `betterado_security_acl`.
+- `inherited_permissions` (Map of String) The permissions the principal inherits from parent tokens: every permission of the namespace mapped to `allow`, `deny` or `notset`.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<ACL token>/<principal descriptor>". The token is
+# "<project ID>/<build definition ID>", or "<project ID>/<folder>/<build definition ID>"
+# for a pipeline in a folder (folders separated by "/"). Every permission the ACE
+# sets (allow or deny) is adopted into `permissions`.
+terraform import betterado_build_definition_permissions.example 00000000-0000-0000-0000-000000000000/12/vssgp.Uy0xLTktMTIzNDU2
+```
