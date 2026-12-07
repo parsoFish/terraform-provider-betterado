@@ -39,3 +39,21 @@ func TestFrameworkProvider_HasMemberentitlement06LicensingDataSources(t *testing
 		require.True(t, registered[name], "framework provider must register the %s data source", name)
 	}
 }
+
+// TestFrameworkProvider_HasMemberentitlement06ExtensionAssignmentResource asserts that the
+// licensing extension assignment resource is registered.
+func TestFrameworkProvider_HasMemberentitlement06ExtensionAssignmentResource(t *testing.T) {
+	p := frameworkprovider.NewFrameworkProvider("test")
+	prov, ok := p.(interface {
+		Resources(context.Context) []func() resource.Resource
+	})
+	require.True(t, ok, "framework provider must implement Resources()")
+
+	registered := map[string]bool{}
+	for _, factory := range prov.Resources(context.Background()) {
+		var metaResp resource.MetadataResponse
+		factory().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
+		registered[metaResp.TypeName] = true
+	}
+	require.True(t, registered["betterado_licensing_extension_assignment"], "framework provider must register the betterado_licensing_extension_assignment resource")
+}
