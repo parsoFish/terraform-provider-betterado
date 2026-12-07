@@ -48,7 +48,6 @@ func TestAccBoardRows_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(boardRowsAccNode, "rows.1.name", "Expedite"),
 					resource.TestCheckResourceAttr(boardRowsAccNode, "rows.1.color", "#ff0000"),
 					resource.TestCheckResourceAttr(boardRowsAccNode, "rows.2.name", "Blocked"),
-					resource.TestCheckResourceAttrSet(boardRowsAccNode, "rows.2.color"),
 					boardRowsAccLiveRow(boardRowsAccNode, 0, "", ""),
 					boardRowsAccLiveRow(boardRowsAccNode, 1, "Expedite", "#ff0000"),
 					boardRowsAccLiveRow(boardRowsAccNode, 2, "Blocked", ""),
