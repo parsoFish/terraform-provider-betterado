@@ -298,6 +298,8 @@ resource "betterado_board_card_rules" "test" {
 
 // checkBoardCardRulesMatchService compares the state with the rules the service
 // holds for the board, rule by rule, and captures the response as live evidence.
+// The service is eventually consistent after a write, so a mismatch is checked
+// again for a while before it fails the step.
 func checkBoardCardRulesMatchService(tfNode string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[tfNode]
@@ -305,79 +307,90 @@ func checkBoardCardRulesMatchService(tfNode string) resource.TestCheckFunc {
 			return fmt.Errorf("resource %s not found in state", tfNode)
 		}
 		attrs := rs.Primary.Attributes
-		got, err := getBoardCardRulesLive(attrs["project_id"], attrs["team_id"], attrs["board"])
-		if err != nil {
-			return err
-		}
-		url := fmt.Sprintf("%s/%s/%s/_apis/work/boards/%s/cardrulesettings?api-version=7.1-preview.2",
-			os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"], attrs["team_id"], attrs["board"])
-		_ = testutils.CaptureLiveEvidence("acceptance-resource-board-card-rules", url, got)
-
-		byKind := map[string][]adowork.Rule{}
-		if got.Rules != nil {
-			byKind = *got.Rules
-		}
-		total := 0
-		for _, rules := range byKind {
-			total += len(rules)
-		}
-		if attrs["rules.#"] != strconv.Itoa(total) {
-			return fmt.Errorf("state holds %s rules, the service holds %d", attrs["rules.#"], total)
-		}
-		seen := map[string]int{}
-		for i := 0; i < total; i++ {
-			p := fmt.Sprintf("rules.%d.", i)
-			kind := attrs[p+"kind"]
-			idx := seen[kind]
-			seen[kind]++
-			if idx >= len(byKind[kind]) {
-				return fmt.Errorf("state rule %d is the %dth of kind %q, the service holds %d", i, idx+1, kind, len(byKind[kind]))
+		captured := false
+		return testutils.EventuallyGone(func() error {
+			got, err := getBoardCardRulesLive(attrs["project_id"], attrs["team_id"], attrs["board"])
+			if err != nil {
+				return err
 			}
-			rule := byKind[kind][idx]
-			if converter.ToString(rule.Name, "") != attrs[p+"name"] {
-				return fmt.Errorf("%sname is %q, the service says %q", p, attrs[p+"name"], converter.ToString(rule.Name, ""))
+			if !captured {
+				captured = true
+				url := fmt.Sprintf("%s/%s/%s/_apis/work/boards/%s/cardrulesettings?api-version=7.1-preview.2",
+					os.Getenv("AZDO_ORG_SERVICE_URL"), attrs["project_id"], attrs["team_id"], attrs["board"])
+				_ = testutils.CaptureLiveEvidence("acceptance-resource-board-card-rules", url, got)
 			}
-			if !strings.EqualFold(converter.ToString(rule.IsEnabled, ""), attrs[p+"is_enabled"]) {
-				return fmt.Errorf("%sis_enabled is %q, the service says %q", p, attrs[p+"is_enabled"], converter.ToString(rule.IsEnabled, ""))
-			}
-			if !strings.EqualFold(converter.ToString(rule.Filter, ""), attrs[p+"filter"]) {
-				return fmt.Errorf("%sfilter is %q, the service says %q", p, attrs[p+"filter"], converter.ToString(rule.Filter, ""))
-			}
-			nClauses := 0
-			if rule.Clauses != nil {
-				nClauses = len(*rule.Clauses)
-			}
-			if attrs[p+"clauses.#"] != strconv.Itoa(nClauses) {
-				return fmt.Errorf("%sclauses.# is %q, the service holds %d", p, attrs[p+"clauses.#"], nClauses)
-			}
-			for j := 0; j < nClauses; j++ {
-				c := (*rule.Clauses)[j]
-				cp := fmt.Sprintf("%sclauses.%d.", p, j)
-				if converter.ToString(c.FieldName, "") != attrs[cp+"field_name"] ||
-					converter.ToString(c.LogicalOperator, "") != attrs[cp+"logical_operator"] ||
-					converter.ToString(c.Operator, "") != attrs[cp+"operator"] ||
-					converter.ToString(c.Value, "") != attrs[cp+"value"] {
-					return fmt.Errorf("%s differs from the service's clause %+v", cp, c)
-				}
-				if c.Index != nil && strconv.Itoa(*c.Index) != attrs[cp+"index"] {
-					return fmt.Errorf("%sindex is %q, the service says %d", cp, attrs[cp+"index"], *c.Index)
-				}
-			}
-			nSettings := 0
-			if rule.Settings != nil {
-				nSettings = len(*rule.Settings)
-				for k, v := range *rule.Settings {
-					if attrs[p+"settings."+k] != v {
-						return fmt.Errorf("%ssettings.%s is %q, the service says %q", p, k, attrs[p+"settings."+k], v)
-					}
-				}
-			}
-			if attrs[p+"settings.%"] != strconv.Itoa(nSettings) {
-				return fmt.Errorf("%ssettings.%% is %q, the service holds %d", p, attrs[p+"settings.%"], nSettings)
-			}
-		}
-		return nil
+			return boardCardRulesDiffFromService(attrs, got)
+		})
 	}
+}
+
+// boardCardRulesDiffFromService returns the first difference between the state
+// attributes of a rules resource or data source and the service's answer.
+func boardCardRulesDiffFromService(attrs map[string]string, got *adowork.BoardCardRuleSettings) error {
+	byKind := map[string][]adowork.Rule{}
+	if got.Rules != nil {
+		byKind = *got.Rules
+	}
+	total := 0
+	for _, rules := range byKind {
+		total += len(rules)
+	}
+	if attrs["rules.#"] != strconv.Itoa(total) {
+		return fmt.Errorf("state holds %s rules, the service holds %d", attrs["rules.#"], total)
+	}
+	seen := map[string]int{}
+	for i := 0; i < total; i++ {
+		p := fmt.Sprintf("rules.%d.", i)
+		kind := attrs[p+"kind"]
+		idx := seen[kind]
+		seen[kind]++
+		if idx >= len(byKind[kind]) {
+			return fmt.Errorf("state rule %d is the %dth of kind %q, the service holds %d", i, idx+1, kind, len(byKind[kind]))
+		}
+		rule := byKind[kind][idx]
+		if converter.ToString(rule.Name, "") != attrs[p+"name"] {
+			return fmt.Errorf("%sname is %q, the service says %q", p, attrs[p+"name"], converter.ToString(rule.Name, ""))
+		}
+		if !strings.EqualFold(converter.ToString(rule.IsEnabled, ""), attrs[p+"is_enabled"]) {
+			return fmt.Errorf("%sis_enabled is %q, the service says %q", p, attrs[p+"is_enabled"], converter.ToString(rule.IsEnabled, ""))
+		}
+		if !strings.EqualFold(converter.ToString(rule.Filter, ""), attrs[p+"filter"]) {
+			return fmt.Errorf("%sfilter is %q, the service says %q", p, attrs[p+"filter"], converter.ToString(rule.Filter, ""))
+		}
+		nClauses := 0
+		if rule.Clauses != nil {
+			nClauses = len(*rule.Clauses)
+		}
+		if attrs[p+"clauses.#"] != strconv.Itoa(nClauses) {
+			return fmt.Errorf("%sclauses.# is %q, the service holds %d", p, attrs[p+"clauses.#"], nClauses)
+		}
+		for j := 0; j < nClauses; j++ {
+			c := (*rule.Clauses)[j]
+			cp := fmt.Sprintf("%sclauses.%d.", p, j)
+			if converter.ToString(c.FieldName, "") != attrs[cp+"field_name"] ||
+				converter.ToString(c.LogicalOperator, "") != attrs[cp+"logical_operator"] ||
+				converter.ToString(c.Operator, "") != attrs[cp+"operator"] ||
+				converter.ToString(c.Value, "") != attrs[cp+"value"] {
+				return fmt.Errorf("%s differs from the service's clause %+v", cp, c)
+			}
+			if c.Index != nil && strconv.Itoa(*c.Index) != attrs[cp+"index"] {
+				return fmt.Errorf("%sindex is %q, the service says %d", cp, attrs[cp+"index"], *c.Index)
+			}
+		}
+		nSettings := 0
+		if rule.Settings != nil {
+			nSettings = len(*rule.Settings)
+			for k, v := range *rule.Settings {
+				if attrs[p+"settings."+k] != v {
+					return fmt.Errorf("%ssettings.%s is %q, the service says %q", p, k, attrs[p+"settings."+k], v)
+				}
+			}
+		}
+		if attrs[p+"settings.%"] != strconv.Itoa(nSettings) {
+			return fmt.Errorf("%ssettings.%% is %q, the service holds %d", p, attrs[p+"settings.%"], nSettings)
+		}
+	}
+	return nil
 }
 
 func getBoardCardRulesLive(projectID, teamID, board string) (*adowork.BoardCardRuleSettings, error) {
