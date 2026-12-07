@@ -231,16 +231,16 @@ func sp20AccTokenFromResource(resourceType string) func(s *terraform.State) (str
 }
 
 // sp20AccHclPermissions renders a permissions map as HCL attribute lines in a
-// stable order.
+// stable order, for the body of a permissions = { } block.
 func sp20AccHclPermissions(perms map[string]string) string {
 	names := make([]string, 0, len(perms))
 	for name := range perms {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	var b strings.Builder
+	lines := make([]string, 0, len(names))
 	for _, name := range names {
-		fmt.Fprintf(&b, "    %s = %q\n", name, perms[name])
+		lines = append(lines, fmt.Sprintf("%s = %q", name, perms[name]))
 	}
-	return b.String()
+	return strings.Join(lines, "\n    ")
 }

@@ -124,7 +124,8 @@ resource "betterado_agent_pool_permissions" "test" {
   agent_pool_id = betterado_agent_pool.test.id
   principal     = betterado_group.principal.descriptor
   permissions = {
-%[2]s  }
+    %[2]s
+  }
 }
 `, poolName, sp20AccHclPermissions(perms))
 }
@@ -148,7 +149,8 @@ resource "betterado_agent_pool_permissions" "test" {
   queue_id   = betterado_agent_queue.test.id
   principal  = betterado_group.principal.descriptor
   permissions = {
-%[2]s  }
+    %[2]s
+  }
 }
 `, poolName, sp20AccHclPermissions(perms))
 }

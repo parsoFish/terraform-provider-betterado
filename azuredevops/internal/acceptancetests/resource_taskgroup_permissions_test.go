@@ -94,7 +94,8 @@ resource "betterado_taskgroup_permissions" "test" {
   task_group_id = betterado_task_group.test.id
   principal     = betterado_group.principal.descriptor
   permissions = {
-%[2]s  }
+    %[2]s
+  }
 }
 `, tgName, sp20AccHclPermissions(perms))
 }

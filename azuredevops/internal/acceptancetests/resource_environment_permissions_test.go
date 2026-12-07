@@ -136,7 +136,8 @@ resource "betterado_environment_permissions" "test" {
   environment_id = betterado_environment.test.id
   principal      = betterado_group.principal.descriptor
   permissions = {
-%[2]s  }
+    %[2]s
+  }
 }
 `, envName, sp20AccHclPermissions(perms))
 }
@@ -147,7 +148,8 @@ resource "betterado_environment_permissions" "test" {
   project_id = data.betterado_project.fixture.id
   principal  = betterado_group.principal.descriptor
   permissions = {
-%[1]s  }
+    %[1]s
+  }
 }
 `, sp20AccHclPermissions(perms))
 }
