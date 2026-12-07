@@ -72,17 +72,20 @@ func settingsEntryAccCheckLive(tfNode string, want interface{}) resource.TestChe
 		}
 		key := rs.Primary.Attributes["key"]
 		scopeName, scopeValue := rs.Primary.Attributes["scope_name"], rs.Primary.Attributes["scope_value"]
-		got, found, err := settingsEntryAccRead(clients, scopeName, scopeValue, key)
-		if err != nil {
-			return fmt.Errorf("reading settings entry %s: %w", key, err)
-		}
-		if !found {
-			return fmt.Errorf("settings entry %s not found in the service", key)
-		}
-		if !reflect.DeepEqual(got, want) {
-			return fmt.Errorf("settings entry %s holds %#v, want %#v", key, got, want)
-		}
-		return nil
+		// The service can still answer with the previous value for a moment after a write.
+		return testutils.EventuallyGone(func() error {
+			got, found, err := settingsEntryAccRead(clients, scopeName, scopeValue, key)
+			if err != nil {
+				return fmt.Errorf("reading settings entry %s: %w", key, err)
+			}
+			if !found {
+				return fmt.Errorf("settings entry %s not found in the service", key)
+			}
+			if !reflect.DeepEqual(got, want) {
+				return fmt.Errorf("settings entry %s holds %#v, want %#v", key, got, want)
+			}
+			return nil
+		})
 	}
 }
 

@@ -15,6 +15,11 @@ import (
 var (
 	settingsEntryPollInterval = time.Second
 	settingsEntryPollTimeout  = 60 * time.Second
+
+	// settingsEntryStableReads is how many reads in a row must agree before a
+	// write counts as visible: the service has answered with the new value once
+	// and the old one on the next read.
+	settingsEntryStableReads = 3
 )
 
 // settingsEntryAddress names one entry: the scope it lives in and its key.
@@ -114,17 +119,24 @@ func settingsEntryRemove(ctx context.Context, c adosettings.Client, a settingsEn
 	return nil
 }
 
-// settingsEntryAwait polls the entry until check accepts what is read, the
-// timeout passes or ctx ends. check receives found=false for a missing entry.
+// settingsEntryAwait polls the entry until check has accepted settingsEntryStableReads
+// reads in a row, the timeout passes or ctx ends. check receives found=false for a
+// missing entry.
 func settingsEntryAwait(ctx context.Context, c adosettings.Client, a settingsEntryAddress, what string, check func(value interface{}, found bool) bool) error {
 	deadline := time.Now().Add(settingsEntryPollTimeout)
+	accepted := 0
 	for {
 		value, found, err := settingsEntryGet(ctx, c, a)
 		if err != nil {
 			return err
 		}
 		if check(value, found) {
-			return nil
+			accepted++
+			if accepted >= settingsEntryStableReads {
+				return nil
+			}
+		} else {
+			accepted = 0
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("settings entry %q still did not %s after %s", a.key, what, settingsEntryPollTimeout)

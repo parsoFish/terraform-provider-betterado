@@ -228,7 +228,33 @@ func TestSettingsEntryCreateWaitsForStaleRead(t *testing.T) {
 	fake.staleReads = 3
 	resp, _ := settingsEntryTestCreate(t, settingsEntryTestResource(fake), settingsEntryTestModel("Contoso/Flag", `true`))
 	require.False(t, resp.Diagnostics.HasError(), resp.Diagnostics)
-	assert.GreaterOrEqual(t, fake.reads, 5, "one check before the write and at least four polls after")
+	assert.GreaterOrEqual(t, fake.reads, 1+3+settingsEntryStableReads, "one check before the write, three stale polls and a stable run")
+}
+
+// A read that shows the new value once and the old value on the next read is not yet visible.
+func TestSettingsEntryAwaitNeedsStableReads(t *testing.T) {
+	settingsEntryFastPolling(t)
+	fake := newSettingsEntryFake()
+	fake.entries["host|Flag"] = "new"
+	calls := 0
+	flapping := &settingsEntryFlapClient{settingsEntryFakeClient: fake, flap: func() bool { calls++; return calls == 2 }}
+	addr := settingsEntryAddress{userScope: "host", key: "Flag"}
+	err := settingsEntryAwait(context.Background(), flapping, addr, "show new", func(v interface{}, found bool) bool { return found && v == "new" })
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, calls, 2+settingsEntryStableReads, "the flap restarts the count")
+}
+
+// settingsEntryFlapClient answers one read with an empty store when flap says so.
+type settingsEntryFlapClient struct {
+	*settingsEntryFakeClient
+	flap func() bool
+}
+
+func (c *settingsEntryFlapClient) GetEntries(ctx context.Context, a adosettings.GetEntriesArgs) (*map[string]interface{}, error) {
+	if c.flap() {
+		return &map[string]interface{}{}, nil
+	}
+	return c.settingsEntryFakeClient.GetEntries(ctx, a)
 }
 
 func TestSettingsEntryCreateTimesOutWhenReadStaysStale(t *testing.T) {
