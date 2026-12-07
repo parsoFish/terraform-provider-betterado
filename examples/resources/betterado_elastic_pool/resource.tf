@@ -31,4 +31,13 @@ resource "betterado_elastic_pool" "example" {
   time_to_live_minutes   = 30
   auto_provision         = false
   auto_update            = true
+
+  os_type              = "linux"
+  orchestration_type   = "uniform"
+  max_saved_node_count = 1
+
+  # Create a queue for the pool in this project, and authorize every pipeline to use the pool.
+  # Both are fixed when the pool is created: changing either replaces the pool.
+  project_id              = betterado_project.example.id
+  authorize_all_pipelines = true
 }
