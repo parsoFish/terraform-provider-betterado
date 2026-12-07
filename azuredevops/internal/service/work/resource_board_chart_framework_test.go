@@ -137,7 +137,8 @@ func TestBoardChartResource_Create_SendsEveryKeyAndBuildsStateFromTheResponse(t 
 				boardChartKeyStartDate: boardChartTestStart, boardChartKeyHideIn: true, boardChartKeyHideOut: false,
 			}, *args.Chart.Settings)
 			return boardChartTestAPIChart(boardChartTestStart, true, false), nil
-		})
+		},
+	)
 	// The write's own response shows the settings, so nothing is read back.
 
 	r := boardChartTestResource(mock)
@@ -163,7 +164,8 @@ func TestBoardChartResource_Create_WithoutStartDateSendsNull(t *testing.T) {
 			assert.True(t, present, "startDate must be sent so a removed date is cleared")
 			assert.Nil(t, v)
 			return boardChartTestAPIChart(nil, false, false), nil
-		})
+		},
+	)
 	r := boardChartTestResource(mock)
 	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(nil, false, false))}, resp)
@@ -188,7 +190,8 @@ func TestBoardChartResource_Create_WaitsForAStaleRead(t *testing.T) {
 				return boardChartTestAPIChart(nil, false, false), nil
 			}
 			return boardChartTestAPIChart(boardChartTestStart, true, true), nil
-		}).AnyTimes()
+		},
+	).AnyTimes()
 
 	r := boardChartTestResource(mock)
 	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
@@ -308,7 +311,8 @@ func TestBoardChartResource_Update_ClearsTheStartDate(t *testing.T) {
 			assert.Nil(t, (*args.Chart.Settings)[boardChartKeyStartDate])
 			assert.Equal(t, false, (*args.Chart.Settings)[boardChartKeyHideOut])
 			return boardChartTestAPIChart(nil, true, false), nil
-		})
+		},
+	)
 	r := boardChartTestResource(mock)
 	resp := &resource.UpdateResponse{State: boardChartTestState(t, boardChartTestStored(nil, false, false))}
 	plan := boardChartTestModel(nil, true, false)
@@ -330,7 +334,8 @@ func TestBoardChartResource_Delete_PutsTheDefaultsBack(t *testing.T) {
 				boardChartKeyStartDate: nil, boardChartKeyHideIn: false, boardChartKeyHideOut: false,
 			}, *args.Chart.Settings)
 			return boardChartTestAPIChart(nil, false, false), nil
-		})
+		},
+	)
 	start := boardChartTestStart
 	resp := &resource.DeleteResponse{}
 	boardChartTestResource(mock).Delete(context.Background(),

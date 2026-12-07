@@ -76,7 +76,8 @@ func TestBoardColumnSuggestedValuesDataSource_Read_Project(t *testing.T) {
 			require.NotNil(t, args.Project)
 			assert.Equal(t, boardChartTestProject, *args.Project)
 			return &[]work.BoardSuggestedValue{{Name: converter.String("Active")}, {Name: converter.String("Closed")}, {Name: converter.String("New")}}, nil
-		})
+		},
+	)
 	resp := boardColumnSuggestedValuesTestRead(t, mock, types.StringValue(boardChartTestProject))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, []string{"Active", "Closed", "New"}, boardColumnSuggestedValuesTestNames(t, resp))
@@ -92,7 +93,8 @@ func TestBoardColumnSuggestedValuesDataSource_Read_OrganizationWhenNoProject(t *
 		func(_ context.Context, args work.GetColumnSuggestedValuesArgs) (*[]work.BoardSuggestedValue, error) {
 			assert.Nil(t, args.Project)
 			return &[]work.BoardSuggestedValue{}, nil
-		})
+		},
+	)
 	resp := boardColumnSuggestedValuesTestRead(t, mock, types.StringNull())
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Empty(t, boardColumnSuggestedValuesTestNames(t, resp))

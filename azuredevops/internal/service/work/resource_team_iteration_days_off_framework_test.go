@@ -153,7 +153,8 @@ func TestTeamIterationDaysOffResource_Create_SendsTheWholeListSortedAndBuildsSta
 			assert.Equal(t, "2026-12-24T00:00:00Z", first.Start.Time.UTC().Format(time.RFC3339))
 			assert.Equal(t, "2026-12-26T00:00:00Z", first.End.Time.UTC().Format(time.RFC3339))
 			return teamIterationDaysOffTestAPI(t, teamIterationDaysOffTestChristmas, teamIterationDaysOffTestNewYear), nil
-		})
+		},
+	)
 	r := teamIterationDaysOffTestResource(mock)
 	resp := &resource.CreateResponse{State: teamIterationDaysOffTestEmpty(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
@@ -178,7 +179,8 @@ func TestTeamIterationDaysOffResource_Create_WaitsForAStaleRead(t *testing.T) {
 				return teamIterationDaysOffTestAPI(t), nil
 			}
 			return teamIterationDaysOffTestAPI(t, teamIterationDaysOffTestChristmas), nil
-		}).AnyTimes()
+		},
+	).AnyTimes()
 	r := teamIterationDaysOffTestResource(mock)
 	resp := &resource.CreateResponse{State: teamIterationDaysOffTestEmpty(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
@@ -222,7 +224,8 @@ func TestTeamIterationDaysOffResource_Update_EmptySetSendsAnEmptyList(t *testing
 			require.NotNil(t, args.DaysOffPatch.DaysOff, "an empty list is sent, so the days off are cleared")
 			assert.Empty(t, *args.DaysOffPatch.DaysOff)
 			return teamIterationDaysOffTestAPI(t), nil
-		})
+		},
+	)
 	r := teamIterationDaysOffTestResource(mock)
 	resp := &resource.UpdateResponse{State: teamIterationDaysOffTestState(t, teamIterationDaysOffTestModel(t, teamIterationDaysOffTestStoredID(), teamIterationDaysOffTestChristmas))}
 	r.Update(context.Background(), resource.UpdateRequest{Plan: teamIterationDaysOffTestPlan(t,
@@ -235,7 +238,8 @@ func TestTeamIterationDaysOffResource_Read(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
 	mock.EXPECT().GetTeamDaysOff(gomock.Any(), gomock.Any()).Return(
-		teamIterationDaysOffTestAPI(t, teamIterationDaysOffTestNewYear, teamIterationDaysOffTestChristmas), nil)
+		teamIterationDaysOffTestAPI(t, teamIterationDaysOffTestNewYear, teamIterationDaysOffTestChristmas), nil,
+	)
 	r := teamIterationDaysOffTestResource(mock)
 	prior := teamIterationDaysOffTestModel(t, teamIterationDaysOffTestStoredID())
 	resp := &resource.ReadResponse{State: teamIterationDaysOffTestState(t, prior)}
@@ -266,10 +270,12 @@ func TestTeamIterationDaysOffResource_Delete_ClearsTheList(t *testing.T) {
 			require.NotNil(t, args.DaysOffPatch.DaysOff)
 			assert.Empty(t, *args.DaysOffPatch.DaysOff)
 			return teamIterationDaysOffTestAPI(t), nil
-		})
+		},
+	)
 	resp := &resource.DeleteResponse{}
 	teamIterationDaysOffTestResource(mock).Delete(context.Background(), resource.DeleteRequest{
-		State: teamIterationDaysOffTestState(t, teamIterationDaysOffTestModel(t, teamIterationDaysOffTestStoredID(), teamIterationDaysOffTestChristmas))}, resp)
+		State: teamIterationDaysOffTestState(t, teamIterationDaysOffTestModel(t, teamIterationDaysOffTestStoredID(), teamIterationDaysOffTestChristmas)),
+	}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
@@ -280,7 +286,8 @@ func TestTeamIterationDaysOffResource_Delete_NotFoundIsFine_OtherErrorsAreNot(t 
 		mock.EXPECT().UpdateTeamDaysOff(gomock.Any(), gomock.Any()).Return(nil, teamIterationDaysOffTestHTTPError(status))
 		resp := &resource.DeleteResponse{}
 		teamIterationDaysOffTestResource(mock).Delete(context.Background(), resource.DeleteRequest{
-			State: teamIterationDaysOffTestState(t, teamIterationDaysOffTestModel(t, teamIterationDaysOffTestStoredID(), teamIterationDaysOffTestChristmas))}, resp)
+			State: teamIterationDaysOffTestState(t, teamIterationDaysOffTestModel(t, teamIterationDaysOffTestStoredID(), teamIterationDaysOffTestChristmas)),
+		}, resp)
 		assert.Equal(t, wantErr, resp.Diagnostics.HasError(), "status %d", status)
 	}
 }
