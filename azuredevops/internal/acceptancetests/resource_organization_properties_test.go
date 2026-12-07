@@ -79,12 +79,25 @@ func organizationPropertiesAccFixtureName(name string) bool {
 	return strings.HasPrefix(lower, "test-acc-") || strings.HasPrefix(lower, "test_acc_")
 }
 
+// organizationPropertiesAccServiceOwnedName reports whether a property name is
+// owned by the service (SystemProperty.*, such as CreationVerification): the
+// service changes these by itself, so the restore check leaves them out.
+func organizationPropertiesAccServiceOwnedName(name string) bool {
+	return strings.HasPrefix(strings.ToLower(name), "systemproperty.")
+}
+
+// organizationPropertiesAccIgnoredName reports whether the restore check leaves
+// a name out: another run's fixture, or a property the service maintains.
+func organizationPropertiesAccIgnoredName(name string) bool {
+	return organizationPropertiesAccFixtureName(name) || organizationPropertiesAccServiceOwnedName(name)
+}
+
 // organizationPropertiesAccChangedNames lists the names whose value differs
-// between two bags, never the values, leaving out fixture names.
+// between two bags, never the values, leaving out fixture and service-owned names.
 func organizationPropertiesAccChangedNames(before, after map[string]string) []string {
 	var changed []string
 	for k, v := range before {
-		if organizationPropertiesAccFixtureName(k) {
+		if organizationPropertiesAccIgnoredName(k) {
 			continue
 		}
 		if got, ok := after[k]; !ok || got != v {
@@ -92,7 +105,7 @@ func organizationPropertiesAccChangedNames(before, after map[string]string) []st
 		}
 	}
 	for k := range after {
-		if organizationPropertiesAccFixtureName(k) {
+		if organizationPropertiesAccIgnoredName(k) {
 			continue
 		}
 		if _, ok := before[k]; !ok {
@@ -109,6 +122,35 @@ func TestAccOrganizationProperties_organization(t *testing.T) {
 
 func TestAccOrganizationProperties_collection(t *testing.T) {
 	organizationPropertiesAccRun(t, organization.ScopeCollection)
+}
+
+// TestOrganizationPropertiesAccChangedNames holds the whole-bag restore filter:
+// fixture and service-owned names never count as changed, anything else does.
+func TestOrganizationPropertiesAccChangedNames(t *testing.T) {
+	before := map[string]string{
+		"Keep.Same":                           "1",
+		"Keep.Moved":                          "1",
+		"Keep.Removed":                        "1",
+		"SystemProperty.CreationVerification": "10",
+		"systemproperty.Other":                "a",
+		"Test-acc-aaaa":                       "x",
+	}
+	after := map[string]string{
+		"Keep.Same":                           "1",
+		"Keep.Moved":                          "2",
+		"Keep.Added":                          "1",
+		"SystemProperty.CreationVerification": "11",
+		"SystemProperty.New":                  "z",
+		"test_acc_bbbb":                       "y",
+	}
+	got := organizationPropertiesAccChangedNames(before, after)
+	want := []string{"Keep.Added", "Keep.Moved", "Keep.Removed"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("changed names = %v, want %v", got, want)
+	}
+	if got := organizationPropertiesAccChangedNames(before, before); len(got) != 0 {
+		t.Fatalf("identical bags reported changes: %v", got)
+	}
 }
 
 // organizationPropertiesAccRun sets two properties under test-acc names on the
