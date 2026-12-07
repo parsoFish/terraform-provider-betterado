@@ -15,6 +15,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/accounts"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/approvalsandchecks"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/audit"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/commerce"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/core"
@@ -445,6 +446,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		serviceendpoint.NewServiceEndpointNpmResource,
 		serviceendpoint.NewServiceEndpointOctopusDeployResource,
 		serviceendpoint.NewServiceEndpointOAuthConfigurationResource,
+		audit.NewAuditStreamResource,
 		serviceendpoint.NewServiceEndpointOpenshiftResource,
 		serviceendpoint.NewServiceEndpointOCITerraformResource,
 		serviceendpoint.NewServiceEndpointPythonDownloadResource,
@@ -720,6 +722,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		serviceendpoint.NewServiceEndpointDockerhostDataSource,
 		serviceendpoint.NewServiceEndpointGitHubEnterpriseCloudDataSource,
 		serviceendpoint.NewServiceEndpointOAuthConfigurationDataSource,
+		audit.NewAuditStreamDataSource,
 		serviceendpoint.NewServiceEndpointOCITerraformDataSource,
 		serviceendpoint.NewServiceEndpointOAuthConfigurationsDataSource,
 		serviceendpoint.NewServiceEndpointPythonDownloadDataSource,
