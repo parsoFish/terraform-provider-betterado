@@ -29,6 +29,25 @@ resource "betterado_serviceendpoint_github" "oauth_example" {
   description            = "GitHub connection via OAuth"
 }
 
+# The same PAT connection, with the auth_personal block. Leave
+# personal_access_token out to take the token from the
+# AZDO_GITHUB_SERVICE_CONNECTION_PAT environment variable.
+resource "betterado_serviceendpoint_github" "block_example" {
+  project_id            = var.project_id
+  service_endpoint_name = "my-github-pat-block"
+
+  auth_personal {
+    personal_access_token = var.github_pat
+  }
+}
+
+# GitHub App (Azure Pipelines) connection.
+resource "betterado_serviceendpoint_github" "app_example" {
+  project_id            = var.project_id
+  service_endpoint_name = "my-github-app"
+  installation_name     = "my-github-account"
+}
+
 variable "project_id" {
   type = string
 }
@@ -52,11 +71,108 @@ variable "oauth_configuration_id" {
 
 ### Optional
 
+- `app_configuration_id` (String) The authentication configuration ID of the GitHub App installation. Only valid together with installation_name.
+- `auth_oauth` (Block List) OAuth authentication, as a block. Equivalent to the oauth_configuration_id attribute. (see [below for nested schema](#nestedblock--auth_oauth))
+- `auth_personal` (Block List) Personal access token authentication, as a block. Equivalent to the personal_access_token attribute. When personal_access_token is left out, the AZDO_GITHUB_SERVICE_CONNECTION_PAT environment variable supplies the token. (see [below for nested schema](#nestedblock--auth_personal))
 - `description` (String) The Service Endpoint description.
+- `installation_name` (String) The name of the GitHub account the Azure Pipelines GitHub App is installed on. Selects GitHub App (InstallationToken) authentication.
+- `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `oauth_configuration_id` (String) The OAuth configuration ID. Required when using OAuth authentication.
+- `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
 - `personal_access_token` (String, Sensitive) The GitHub personal access token. Required when using PAT authentication.
+- `service_management_reference` (String) The Service Tree ID of the service the endpoint belongs to.
 
 ### Read-Only
 
 - `authorization` (Map of String) Specifies the authorization scheme.
+- `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
+- `creation_date` (String) When the service endpoint was created (RFC 3339).
+- `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.
 - `id` (String) The ID of the service endpoint.
+- `is_outdated` (Boolean) Whether the service connection is outdated and needs to be re-authorized or migrated.
+- `is_ready` (Boolean) Whether the service endpoint is ready for use. Create and update wait for it to become ready.
+- `is_shared` (Boolean) Whether the service endpoint is shared with other projects.
+- `modification_date` (String) When the service endpoint was last modified (RFC 3339). Null until the endpoint has been modified.
+- `modified_by` (Attributes) The identity that last modified the service endpoint. Null until the endpoint has been modified. (see [below for nested schema](#nestedatt--modified_by))
+- `operation_status` (Attributes) The state and status message of the last create or delete operation. Null unless the service reports one. (see [below for nested schema](#nestedatt--operation_status))
+- `readers_group` (Attributes) The readers group of the service endpoint, usable as a role assignment principal. May be null. (see [below for nested schema](#nestedatt--readers_group))
+- `service_endpoint_project_references` (Attributes List) Every project the service endpoint is shared into, with its name and description there. (see [below for nested schema](#nestedatt--service_endpoint_project_references))
+
+<a id="nestedblock--auth_oauth"></a>
+### Nested Schema for `auth_oauth`
+
+Required:
+
+- `oauth_configuration_id` (String) The OAuth configuration ID.
+
+
+<a id="nestedblock--auth_personal"></a>
+### Nested Schema for `auth_personal`
+
+Optional:
+
+- `personal_access_token` (String, Sensitive) The GitHub personal access token.
+
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--modified_by"></a>
+### Nested Schema for `modified_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--operation_status"></a>
+### Nested Schema for `operation_status`
+
+Read-Only:
+
+- `state` (String) The operation state.
+- `status_message` (String) The operation status message.
+
+
+<a id="nestedatt--readers_group"></a>
+### Nested Schema for `readers_group`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--service_endpoint_project_references"></a>
+### Nested Schema for `service_endpoint_project_references`
+
+Read-Only:
+
+- `description` (String) The service endpoint description in that project.
+- `name` (String) The service endpoint name in that project.
+- `project_id` (String) The project ID.
+- `project_name` (String) The project name.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID or name>/<service endpoint ID>". The token is never
+# returned by the API, so the first plan after import shows it as a change
+# unless it matches the configuration.
+terraform import betterado_serviceendpoint_github.pat_example 00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000001
+```

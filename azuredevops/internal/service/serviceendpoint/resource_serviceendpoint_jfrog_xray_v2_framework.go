@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointJFrogXRayV2Resource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointJFrogXRayV2Resource)(nil)
+	_ resource.Resource                = (*ServiceEndpointJFrogXRayV2Resource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointJFrogXRayV2Resource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointJFrogXRayV2Resource)(nil)
 )
 
 type seJFrogXRayV2RequiresReplaceModifier struct{}
@@ -267,6 +269,10 @@ func (r *ServiceEndpointJFrogXRayV2Resource) Read(ctx context.Context, req resou
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -291,6 +297,14 @@ func (r *ServiceEndpointJFrogXRayV2Resource) Read(ctx context.Context, req resou
 	}
 	state.Authorization = seJFrogXRayV2BuildAuthMap(ctx, scheme)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The access token and the password are never returned by the API, so the
+// authentication blocks stay empty after import; the first plan shows them as a change until
+// the configuration's secrets are applied.
+func (r *ServiceEndpointJFrogXRayV2Resource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
 }
 
 func (r *ServiceEndpointJFrogXRayV2Resource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

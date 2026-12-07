@@ -12,13 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointCheckMarxOneResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointCheckMarxOneResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointCheckMarxOneResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointCheckMarxOneResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointCheckMarxOneResource)(nil)
 )
 
 // ── local plan modifier + default helpers ─────────────────────────────────────
@@ -272,6 +274,10 @@ func (r *ServiceEndpointCheckMarxOneResource) Read(ctx context.Context, req reso
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -307,6 +313,14 @@ func (r *ServiceEndpointCheckMarxOneResource) Read(ctx context.Context, req reso
 	state.Authorization = seCheckMarxOneBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ── ImportState ───────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). api_key and client_secret are never returned by the API; authorization_url has an empty-string schema default, so it starts at that default.
+func (r *ServiceEndpointCheckMarxOneResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, map[string]string{"authorization_url": ""})
 }
 
 // ── Update ────────────────────────────────────────────────────────────────────

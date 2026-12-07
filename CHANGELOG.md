@@ -90,6 +90,261 @@ FEATURES:
 * **New Data Source:** `betterado_workitemtrackingprocess_fields` lists the fields of a work item type
 * **New Data Source:** `betterado_workitemtrackingprocess_system_controls` lists the edited system controls of a work item type in a process.
 * **New Data Source:** `betterado_workitemtrackingprocess_workitemtype_behaviors` lists the backlog behaviors a work item type of a process is associated with.
+* **New Resource:** `betterado_git_pull_request` manages a pull request: source and target branch, title, description, draft state, status (active, abandoned, completed), auto-complete, completion options, labels; destroying it abandons the pull request; computed artifact_id, created_by, creation_date, closed_by, closed_date, commit_ids, has_multiple_merge_bases, last_merge_commit_id.
+* **New Data Source:** `betterado_git_pull_request` reads a pull request by repository and ID, or by ID alone, with its labels, work items, properties, merge fields and reviewers.
+* `betterado_git_repository_file` resource: new `content_base64` (binary files) and `content_template` (create from a gitignore/readme server template); `content` is now optional (exactly one of the three).
+* `betterado_git_repository_file` data source: new `commit_id` input to read a file at a commit; `commit_id` is also the resolved commit when branch or tag is used.
+* New data source `betterado_git_repository_branch` reads one branch: tip commit, lock state, creator and commit statuses.
+* `betterado_git_repository_branch` gains `is_locked` (lock or unlock a branch in place; a locked branch is unlocked before it is deleted) and the computed `locked_by`, `creator`, `statuses`, `last_commit_comment`, `last_commit_author` and `last_commit_committer`.
+* **New Resource:** `betterado_git_repository_tag` manages a lightweight or annotated tag of a Git repository
+* **New Data Source:** `betterado_git_repository_tag` reads a tag of a Git repository and the commit it resolves to
+* **New Data Source:** `betterado_git_commit`
+* **New Data Source:** `betterado_git_commit_changes`
+* **New Data Source:** `betterado_git_commit_statuses`
+* **New Resource:** `betterado_git_repository_limited_ref_criteria`
+* **New Data Source:** `betterado_git_repository_limited_ref_criteria`
+* **New Data Source:** `betterado_git_repository_forks`
+* **New Data Source:** `betterado_git_repository_items`
+* **New Data Source:** `betterado_git_repository_refs`
+* **New Data Source:** `betterado_git_repository_tree`
+* **New Data Source:** `betterado_git_templates`
+* New resource `betterado_feed_package_version_promotion` promotes an npm, NuGet, Maven, PyPI or Universal package version into an Artifacts feed view; the service cannot remove a version from a view, so destroying the resource leaves the version in the view.
+* New data source `betterado_feed_retention_policy` reads the retention policy of an Artifacts feed.
+* **New Resource:** `betterado_feed_view`
+* **New Data Source:** `betterado_feed_view`
+* **New Data Source:** `betterado_deleted_feeds`
+* **New Resource:** `betterado_feed_global_permission`
+* **New Data Source:** `betterado_feed_global_permissions`
+* **New Resource:** `betterado_feed_package_upstreaming_behavior` (npm, NuGet, Maven, PyPI, Cargo)
+* **New Data Source:** `betterado_feed_package_upstreaming_behavior`
+* **New Resource:** `betterado_feed_cargo_package_version_yank`
+* New data source `betterado_feed_ids` listing the id, name and project of every Artifacts feed in the organisation or a project.
+* New data source `betterado_feed_package` reading one feed package by id, or by name and protocol, with its versions and view membership.
+* New data sources `betterado_feed_npm_package_version`, `betterado_feed_nuget_package_version` and `betterado_feed_maven_package_version` reading protocol-specific package version state (deprecation, listing, deletion dates, upstream source chain).
+* New resource `betterado_feed_npm_package_dist_tag` managing an npm dist-tag of a package version in a feed.
+* **New Resource:** `betterado_feed_package_version_deprecation` (set, change and remove the deprecation message of an npm package version in an Artifacts feed)
+* **New Resource:** `betterado_feed_package_version_listing` (list or unlist a NuGet package version in an Artifacts feed)
+* **New Data Source:** `betterado_feed_packages` (list the packages of an Artifacts feed)
+* **New Data Source:** `betterado_feed_package_versions` (list the versions of a package in an Artifacts feed)
+* **New Data Source:** `betterado_feed_package_version` (read one package version by id or version string)
+* **New Data Source:** `betterado_feed_package_version_provenance` (read where a package version came from)
+* New data source `betterado_feed_permissions` lists the permissions set on an Artifacts feed.
+* New data source `betterado_feed_pypi_package_version` reads the PyPI-specific state of a package version (deletion dates, source chain).
+* New data sources `betterado_feed_recycle_bin_package`, `betterado_feed_recycle_bin_package_version` and `betterado_feed_recycle_bin_package_versions` read deleted packages and versions from a feed's recycle bin, including their scheduled permanent deletion date.
+* **New Data Source:** `betterado_feeds` lists the Azure Artifacts feeds of a project or of the organisation, optionally filtered by the caller's role
+* **New Data Source:** `betterado_feed_views` lists the views of a feed, including the Local, Prerelease and Release views
+* **New Data Source:** `betterado_feed_recycle_bin_packages` lists the packages in a feed's recycle bin
+* **New Data Source:** `betterado_feed_universal_package_metadata` reads the manifest id, super-root id and size of a Universal Package version
+* **New Data Source:** `betterado_feed_universal_package_version` reads a Universal Package version with its deletion dates
+* data source betterado_workitem reads an existing work item by id.
+* betterado_workitem gains assigned_to, a relation set (related, child, successor, hyperlink and artifact links), an attachment set (file uploads), destroy_on_delete, bypass_rules and suppress_notifications.
+* **New Data Source**: `betterado_workitemquery` reads a work item query by id or path.
+* New data source `betterado_workitemquery_folder` reads a work item query folder by id or path, including its children.
+* **New Resource:** `betterado_area` manages an area (classification node): create, rename and move in place, delete (work items are reclassified to the root area), import by `<project_id>/<area path>`.
+* **New Resource:** `betterado_iteration` manages an iteration (sprint path) with optional `start_date` and `finish_date`; rename and move keep the same node; import by `<project_id>/<path>`.
+* New data source `betterado_workitemtracking_field` reads a work item field (built-in or custom) by reference name.
+* **New Resource:** `betterado_workitem_tag` renames and deletes a work item tag definition (create adopts the tag a work item produced)
+* **New Data Source:** `betterado_workitem_tag` reads a work item tag definition by name or ID
+* **New Resource:** `betterado_workitem_template` manages a team work item template (name, description, work item type, field defaults)
+* **New Data Source:** `betterado_workitem_template` reads a team work item template by ID
+* **New Data Source:** `betterado_classification_nodes` reads a project's root classification nodes or nodes by integer ID
+* **New Data Source:** `betterado_workitem_artifact_link_types` reads the outbound artifact link types of work item tracking
+* **New Data Source:** `betterado_boards_github_connections` lists the Azure Boards GitHub connections of a project
+* **New Data Source:** `betterado_boards_github_connection_repos` lists the repositories attached to an Azure Boards GitHub connection
+* **New Resource:** `betterado_boards_github_connection_repos` attaches GitHub repositories to an Azure Boards GitHub connection
+* **New Data Source:** `betterado_workitem_icons`
+* **New Data Source:** `betterado_workitem_recyclebin`
+* **New Data Source:** `betterado_workitem_relation_types`
+* **New Data Source:** `betterado_workitem_tags`
+* **New Data Source:** `betterado_workitem_templates`
+* **New Data Source:** `betterado_workitem_type`
+* New data source `betterado_workitem_types` lists the work item types of a project.
+* New data sources `betterado_workitem_type_categories` and `betterado_workitem_type_category` read the work item type categories of a project.
+* New data source `betterado_workitem_type_states` reads the states, colours and categories of a work item type.
+* New data source `betterado_workitem_type_fields` reads the fields of a work item type with required flag, help text, default value, allowed values and dependent fields.
+* New data source `betterado_workitem_type_colors_icons` reads the colours, icons and state colours of every work item type of a project.
+* **New Data Source:** `betterado_workitemqueries` lists the work item query hierarchy of a project, searches queries by name, or reads queries by id
+* **New Data Source:** `betterado_workitems` reads work items by id, by WIQL or by a saved query
+* **New Data Source:** `betterado_workitemtracking_fields` lists the work item fields of the organization or a project
+* **New Data Source:** `betterado_workitemtracking_field_allowed_values` reads the allowed values of a field for a work item type
+* `betterado_notification_subscription` can be imported by subscription id.
+* New data source `betterado_notification_event_type` reads one notification event type (category, publisher, roles, supported scopes, fields with their operators and values).
+* **New Data Source:** `betterado_notification_subscription_templates` reads the subscription templates Azure DevOps defines: filter, event type, criteria and the embedded event type details.
+* **New Resource:** `betterado_notification_subscription_diagnostics` manages the delivery and evaluation tracing switches of a notification subscription
+* **New Data Source:** `betterado_notification_subscription_diagnostics` reads the tracing settings of a notification subscription
+* **New Data Source:** `betterado_notification_subscriptions` lists notification subscriptions by subscriber (`target_id`), ids, query flags, or `condition` blocks (event type, filter type, flags, scope, subscriber, subscription id), returning every subscription with its channel, filter, criteria and status
+* **New Resource:** `betterado_notification_subscriber` manages the default notification delivery preference and preferred email address of a user or group; destroying it restores the settings found when Terraform first managed it.
+* **New Data Source:** `betterado_notification_subscriber` reads the delivery preference, preferred email address and flags of a user or group.
+* New resource `betterado_notification_subscription_user_settings` opts a user in or out of a shared (team or default) notification subscription.
+* New data source `betterado_notification_subscription_user_settings` reads whether a user is opted out of a shared notification subscription.
+* New resource `betterado_notification_settings` manages the organisation-wide default group delivery preference.
+* New data source `betterado_notification_settings` reads the organisation-wide notification settings.
+* New data source `betterado_notification_event_types` lists notification event types, optionally for one publisher.
+* `betterado_extension_install` supports import by `<publisher_id>/<extension_id>`.
+* New data source `betterado_extension` reads an installed extension (built-in extensions included) by publisher and extension id.
+* **New Resource:** `betterado_extension_data_document` manages a document in the data store of an installed extension.
+* **New Data Source:** `betterado_extension_data_document` reads one document of an extension's data store.
+* **New Data Source:** `betterado_extension_data_collection` lists the documents of an extension data-store collection.
+* **New Data Source:** `betterado_extension_audit_log` reads the install and update history of an extension.
+* **New Data Source:** `betterado_extension_authorization` reads the OAuth scopes an installed extension is authorised for.
+* **New Data Source:** `betterado_extension_policy` reads the extension install and request permission of a user.
+* **New Data Source:** `betterado_extension_requests` lists extension requests, optionally for one extension.
+* **New Data Source:** `betterado_extensions` lists the extensions installed in the organisation, with filters for disabled extensions, errors, installation issues and asset types
+* **New Data Source:** `betterado_extension_states` lists the state (version, flags, last update, last version check, installation issues) of every installed extension
+* **New Data Source:** `betterado_extension_scopes` reads the scopes (value, title, description) an extension requests, by extension id or by publisher, extension name and version
+* New data source `betterado_feature` reads the definition of a contributed feature: name, description, default state, scopes, tags, order, rules, listeners and properties.
+* resource betterado_feature_flag can now manage a feature at the organization scope: omit scope_name and scope_value.
+* data source betterado_feature_flag can now read a feature's organization-wide state: omit scope_name and scope_value.
+* resource betterado_feature_flag supports import, by <feature_id>/project/<project_id> or <feature_id> for the organization scope, and exposes a computed id.
+* New resource `betterado_feature_availability_flag` sets the explicit state (On, Off or Undefined) of a service feature flag, optionally for one user or also at application level; import by flag name.
+* New data source `betterado_feature_availability_flag` reads a service feature flag's explicit and effective state, optionally for a user (`user_email` or `user_id`).
+* **New Data Source:** `betterado_feature_states` reads the effective state of several Feature Management features in one query (plain, default-scope and named-scope routes).
+* New data source `betterado_features` lists the contributed feature definitions, optionally only those that target one contribution (`target_contribution_id`).
+* New data source `betterado_feature_availability_flags` lists the service feature availability flags and their states, optionally for one user (`user_email`).
+* `betterado_servicehook_webhook_tfs`: new `business_justification` argument and computed `action_description`, `event_description`, `created_date` and `created_by` attributes.
+* `betterado_servicehook_webhook_tfs`: new `status` argument (`enabled` or `disabledByUser`; a subscription the service put on probation or disabled shows as a change back to the configured value), new `team_id` and `subscriber_id` arguments, and new computed `tfs_subscription_id`, `modified_date`, `modified_by`, `subscriber`, `probation_retries` and `last_probation_retry_date` attributes.
+* `betterado_servicehook_storage_queue_pipelines` supports the `job_state_changed_event`, `approval_pending_event`, `approval_completed_event` and `check_updated_event` blocks.
+* **New Resource:** `betterado_servicehook_subscription` manages a service hooks subscription for any publisher, event type, consumer and consumer action, with `publisher_inputs`, `consumer_inputs`, write-only `sensitive_consumer_inputs`, `status` and `resource_version`; subscriptions of the `rm`, `azurecontainerregistry` and `dockerhub` publishers are served through the release host automatically.
+* **New Data Source:** `betterado_servicehook_subscription` reads one service hooks subscription by id.
+* New resource `betterado_servicehook_subscription_diagnostics` manages the delivery tracing and evaluation tracing diagnostic settings of a service hook subscription (delivery results are reported read-only: the service rejects writes to them); destroying it switches both tracing settings off.
+* New data source `betterado_servicehook_subscription_diagnostics` reads the diagnostic settings of a service hook subscription.
+* resource/betterado_serviceendpoint_azurerm: support `terraform import` by `<project_id>/<service_endpoint_id>`.
+* resource/betterado_serviceendpoint_azurerm: add the `PublishProfile` authentication scheme with `publish_profile` and `resource_id`.
+* resource/betterado_serviceendpoint_azurerm: add the Azure Machine Learning workspace scope (`azurerm_ml_workspace_name`, `azurerm_ml_workspace_location`).
+* `betterado_serviceendpoint_generic_v2` supports `terraform import` (`<project id or name>/<service endpoint id>`).
+* `betterado_serviceendpoint_generic_v2` adds `shared_project_ids` to share the service connection with other projects.
+* New data source `betterado_serviceendpoint_kubernetes` reads a Kubernetes service connection by ID or name.
+* `betterado_serviceendpoint_kubernetes` supports `terraform import` (`<project id or name>/<service endpoint id>`); secrets are not returned by the API.
+* betterado_serviceendpoint_bitbucket supports the Token scheme (`email` and write-only `api_token`) and the OAuth2 scheme (`oauth_configuration_id`).
+* betterado_serviceendpoint_bitbucket can be imported by `<project id or name>/<service endpoint id>`.
+* `betterado_serviceendpoint_github` can be imported with `terraform import betterado_serviceendpoint_github.<name> <project id or name>/<endpoint id>`.
+* **New Data Source:** `betterado_serviceendpoint_github_enterprise`
+* New data source betterado_serviceendpoint_servicefabric reads a Service Fabric service connection by id or name.
+* betterado_serviceendpoint_servicefabric supports terraform import (<project id or name>/<service endpoint id>); certificates and passwords are write-only and are not read back.
+* **New Data Source:** `betterado_serviceendpoint_externaltfs`
+* **New Data Source:** `betterado_serviceendpoint_maven`
+* Added the betterado_serviceendpoint_npm resource (it was lost in the framework port): url plus an access_token, or a username and password, with import.
+* **New Data Source:** `betterado_serviceendpoint_nuget`
+* `betterado_serviceendpoint_argocd` and `betterado_serviceendpoint_aws` data sources, reading an endpoint by `service_endpoint_id` or `service_endpoint_name`.
+* `betterado_serviceendpoint_argocd` and `betterado_serviceendpoint_aws` can be imported with `<project id or name>/<service endpoint id>`.
+* New data source `betterado_serviceendpoint_azure_service_bus`.
+* New data source `betterado_serviceendpoint_gcp_terraform` reads a GCP Terraform service connection by ID or name.
+* New data source `betterado_serviceendpoint_generic_git` reads a Generic Git service connection by ID or name.
+* New data sources betterado_serviceendpoint_jfrog_artifactory_v2 and betterado_serviceendpoint_jfrog_distribution_v2 read an existing JFrog service connection by ID or name.
+* new data sources betterado_serviceendpoint_jfrog_platform_v2 and betterado_serviceendpoint_jfrog_xray_v2 read an existing JFrog Platform or Xray service connection by id or name.
+* New data sources `betterado_serviceendpoint_openshift` and `betterado_serviceendpoint_runpipeline` read an existing endpoint by ID or name.
+* **New Resource:** `betterado_serviceendpoint_sonarcloud` (framework port; the SonarCloud marketplace extension must be installed in the organization)
+* **New Data Source:** `betterado_serviceendpoint_snyk` (the Snyk marketplace extension must be installed in the organization)
+* **New Data Source:** `betterado_serviceendpoint_sonarqube`
+* **New Data Source:** `betterado_serviceendpoint_ssh`
+* **New Data Source:** `betterado_serviceendpoint_visualstudiomarketplace`
+* **New Data Source:** `betterado_serviceendpoint_artifactory`
+* **New Data Source:** `betterado_serviceendpoint_azuredevops` (deprecated, like its resource)
+* New data sources betterado_serviceendpoint_black_duck, betterado_serviceendpoint_checkmarx_one and betterado_serviceendpoint_checkmarx_sast look up a service connection by ID or name.
+* New data sources betterado_serviceendpoint_gitlab, betterado_serviceendpoint_incomingwebhook and betterado_serviceendpoint_jenkins.
+* **New Resource and Data Source:** `betterado_serviceendpoint_appcenter` (Visual Studio App Center service connection)
+* **New Resource and Data Source:** `betterado_serviceendpoint_aws_terraform` (AWS for Terraform service connection, needs the extension that contributes the endpoint type)
+* **New Resource and Data Source:** `betterado_serviceendpoint_azure_classic` (Azure Classic service connection, user name and password or management certificate)
+* **New Resource and Data Source:** `betterado_serviceendpoint_azuredevops_workload_identity` (Azure DevOps service connection with workload identity federation, type workloadidentityuser)
+* **New Resource and Data Source:** `betterado_serviceendpoint_cargo` (Cargo registry service connection, token or user name and password)
+* **New Resource and Data Source:** `betterado_serviceendpoint_oauth_configuration` manages an organisation-level OAuth configuration (client id and secret) for GitHub-style service connections; only the name updates in place, the other attributes replace it
+* **New Resource and Data Source:** `betterado_serviceendpoint_chef` manages a Chef service connection (url, node name, client key)
+* **New Resource and Data Source:** `betterado_serviceendpoint_dockerhost` manages a Docker Host service connection (url, CA certificate, client certificate, client key)
+* **New Resource and Data Source:** `betterado_serviceendpoint_github_enterprise_cloud` manages a GitHub Enterprise Cloud with data residency service connection authorized through an OAuth configuration
+* **New Resource and Data Source:** `betterado_serviceendpoint_oci_terraform` manages an OCI for Terraform service connection (user, tenancy, region, fingerprint, private key); needs the extension contributing the endpoint type
+* New resources `betterado_serviceendpoint_python_download`, `betterado_serviceendpoint_python_upload` and `betterado_serviceendpoint_subversion`, with import, and data sources of the same names to read an existing connection by id or name.
+* New resource `betterado_serviceendpoint_share` shares an existing service connection into another project; destroying it removes the connection from that project only.
+* New data source `betterado_serviceendpoint_types` lists the service connection types the organisation serves with their authentication schemes and inputs, filterable by type and scheme.
+* New data source `betterado_serviceendpoint_oauth_configurations` lists the organisation's OAuth configurations, filterable by endpoint type and action.
+* **New Data Source:** `betterado_serviceendpoints` lists the service endpoints of a project, filtered by type, owner, authorization scheme, id, failed state or action.
+* **New Resource:** `betterado_git_pull_request_reviewer` manages a reviewer of a pull request: `is_required`, `is_flagged`, `has_declined`, with the read-only `vote`, `voted_for`, `display_name`, `descriptor` and `is_deleted_in_origin`.
+* New Data Source: `betterado_git_commits` searches the commit history of a repository by branch, tag or commit, path, author, committer and date range.
+* New Data Source: `betterado_git_deleted_repositories` lists the deleted repositories of a project, or only those in the recycle bin.
+* New Data Source: `betterado_git_merge_bases` reads the merge base commits of two commits.
+* New Data Source: `betterado_git_pull_request_iterations` reads the iterations of a pull request with, on request, their commits and file changes.
+* New Data Source: `betterado_git_pull_request_reviewers` reads the reviewers of a pull request with their votes.
+* New Resource: `betterado_git_pull_request_iteration_status` manages a status reported on one iteration of a pull request.
+* New Resource: betterado_git_pull_request_status
+* New Data Source: betterado_git_pull_request_statuses
+* New Data Source: betterado_git_pull_requests
+* New Data Source: betterado_git_pushes
+* New Data Source: betterado_git_repository_blob
+* New Data Source: betterado_git_repository_branches
+* New resources `betterado_repository_policy_secrets_scanning` and `betterado_repository_policy_secrets_scanning_alt` manage the two Secrets scanning restriction policy types.
+* New data sources `betterado_repository_policy_secrets_scanning` and `betterado_repository_policy_secrets_scanning_alt` read a secrets scanning policy configuration.
+* New data source `betterado_policy_configuration` reads any policy configuration of a project, with its settings as JSON.
+* New data sources `betterado_policy_configuration_revision` and `betterado_policy_configuration_revisions` read one revision, or the revision history, of a policy configuration.
+* betterado_workitemtrackingprocess_group: new optional `contribution`, `is_contribution` and `height` arguments for extension (contribution) groups, and computed `inherited` and `overridden` attributes.
+* New resource `betterado_branch_policy_copilot_code_review` and data source of the same name manage and read the Automatic Copilot code review branch policy.
+* New resource `betterado_branch_policy_proof_of_presence` and data source of the same name manage and read the Proof Of Presence branch policy (needs an organization connected to an Entra tenant).
+* **New Data Source:** `betterado_serviceendpoint_nexus`
+* **New Data Source:** `betterado_serviceendpoint_octopusdeploy`
+* **New Data Source:** `betterado_servicehook_publishers` lists the service hooks publishers with their event types and input descriptors, optionally filtered by `publisher_ids` and `publisher_inputs`
+* **New Resource:** `betterado_servicehook_appveyor_trigger_build`
+* **New Resource:** `betterado_servicehook_azuqua_post_event_to_flo`
+* **New Resource:** `betterado_servicehook_azure_app_service_deploy_web_app`
+* **New Resource:** `betterado_servicehook_azure_service_bus_service_bus_notification_hub_send`
+* **New Resource:** `betterado_servicehook_azure_service_bus_service_bus_queue_send`
+* **New Resource:** `betterado_servicehook_azure_service_bus_service_bus_topic_send` manages a service hooks subscription that sends a message to an Azure Service Bus topic, with typed `connection_string` (sensitive), `topic_name`, `bypass_serializer`, `resource_details_to_send`, `messages_to_send` and `detailed_messages_to_send`.
+* **New Resource:** `betterado_servicehook_bamboo_queue_build` manages a service hooks subscription that queues a Bamboo plan build on `git.push`, `build.complete` or `tfvc.checkin`, with typed `server_base_url`, `username`, `password` (sensitive) and `plan_name`.
+* **New Data Source:** `betterado_servicehook_consumers` lists the service hooks consumers with their authentication type, input descriptors and actions.
+* **New Data Source:** `betterado_servicehook_consumer` reads one service hooks consumer with its input descriptors and actions.
+* **New Data Source:** `betterado_servicehook_consumer_actions` lists the actions of a service hooks consumer with their supported event types, resource versions and input descriptors.
+* **New Data Source:** `betterado_servicehook_consumer_action` reads one action of a service hooks consumer.
+* **New Resource:** `betterado_servicehook_datadog_post_event_in_datadog`
+* **New Resource:** `betterado_servicehook_grafana_add_annotation`
+* **New Resource:** `betterado_servicehook_jenkins_trigger_generic_build`
+* **New Resource:** `betterado_servicehook_jenkins_trigger_git_build`
+* **New Data Source:** `betterado_servicehook_event_type`
+* **New Data Source:** `betterado_servicehook_event_types`
+* **New Resource:** `betterado_servicehook_mobile_center_send_notification`
+* **New Resource:** `betterado_servicehook_myget_publish_package`
+* **New Resource:** `betterado_servicehook_myget_trigger_build`
+* **New Data Source:** `betterado_servicehook_notification` reads one delivery record (notification) of a service hooks subscription
+* **New Data Source:** `betterado_servicehook_notifications` lists the delivery history of a service hooks subscription, filtered by status and result
+* **New Data Source:** `betterado_servicehook_notifications_summary` runs the service hooks notifications query: result counts per subscription and the matched notifications
+* **New Resource:** `betterado_servicehook_slack_post_message_to_channel`
+* **New Resource:** `betterado_servicehook_office365_post_message_to_group`
+* **New Resource:** `betterado_servicehook_teams_post_message_to_team`
+* **New Resource:** `betterado_servicehook_trello_create_card`
+* **New Data Source:** `betterado_servicehook_publisher`
+* **New Data Source:** `betterado_servicehook_subscriptions`
+* **New Resource:** `betterado_servicehook_trello_create_list`
+* **New Resource:** `betterado_servicehook_uservoice_send_linked_work_item_event`
+* **New Resource:** `betterado_servicehook_vso_simulate_acr_push`
+* **New Resource:** `betterado_servicehook_vso_simulate_build_completion`
+* **New Resource:** `betterado_servicehook_vso_simulate_code_push`
+* **New Resource:** `betterado_servicehook_vso_simulate_comment`
+* **New Resource:** `betterado_servicehook_vso_simulate_docker_push`
+* **New Resource:** `betterado_servicehook_vso_simulate_pull_request`
+* **New Resource:** `betterado_servicehook_workplace_messaging_apps_http_request`
+* **New Resource:** `betterado_servicehook_zapier_send_notification`
+* **New Resource:** `betterado_servicehook_zendesk_create_private_comment`
+* New resource `betterado_service_principal` adds a Microsoft Entra service principal to the organization (`origin_id`, optional `service_principal_id` and `member_of`), imports by descriptor and disables it on destroy.
+* **New Resource:** `betterado_user` adds an existing Entra ID or Microsoft account identity to the organisation by `mail_address`, `principal_name` or `origin_id`, with `member_of` groups, an optional `user_id` storage key, `update_mapping` to map the user to another identity, and import by descriptor.
+* New data source `betterado_graph_members` reads graph members (descriptor, display name, origin, origin id, subject kind, domain, mail address, principal name, legacy descriptor and, for Entra-backed members, directory alias, deleted-in-origin flag and meta type) by descriptor, or lists them by scope and subject type.
+* **New Resource:** `betterado_graph_avatar` manages the custom avatar image of a subject (user, service principal or group), importable by subject descriptor.
+* **New Data Source:** `betterado_graph_avatar` reads a subject's avatar in the small, medium or large rendition, as base64 JSON or the raw png.
+* **New Data Source:** `betterado_graph_subject` resolves a set of graph descriptors to their subjects (users, groups, scopes, system subjects) in one batch, exposing descriptor, display_name, origin, origin_id, subject_kind and legacy_descriptor.
+* resource/betterado_group_membership: support import by group descriptor.
+* **New Data Source:** `betterado_graph_subjects` searches users and groups by name prefix, optionally within a scope and restricted to users or groups.
+* **New Data Source:** `betterado_service_principals` lists the service principals of an organisation or project scope (Entra-backed organisations only).
+* **New Data Source:** `betterado_membership_state` reports whether a subject is active.
+* new data source betterado_pipeline_authorization reads which pipelines are authorized to use a resource.
+* **New Data Source:** `betterado_check_rest_api` reads an Invoke REST API check by id or by its target resource.
+* **New Data Source:** `betterado_check_required_template` reads an existing required template check by id or by its target resource.
+* **New Data Source:** `betterado_check_branch_control` reads a branch control check by id or by the resource it is attached to.
+* New data source `betterado_check_approval` reads an approval check by id or by the resource it is placed on.
+* New data source `betterado_check_business_hours` reads a business hours check by id or by the resource it is placed on.
+* New data source `betterado_check_exclusive_lock` reads an exclusive lock check by id or by its target resource.
+* New resource and data source `betterado_check_task`: a task check with a caller-chosen task definition, inputs, linked variable group, retry interval and timeout.
+* New resource and data source `betterado_check_azure_function`: the Invoke Azure Function check.
+* New resource and data source `betterado_check_azure_monitor`: the Query Azure Monitor alerts check.
+* New resource and data source `betterado_check_evaluate_artifact`: the Evaluate artifact check (Rego policy over container image artifacts).
+* New resource and data source `betterado_pipeline_permissions`: the authoritative set of pipelines authorised to use a resource (all pipelines flag plus pipeline ids).
+* **New Data Source:** `betterado_check_configuration` reads one check configuration of any type by id
+* **New Data Source:** `betterado_check_configurations` lists every check configured on one resource
+* **New Data Source:** `betterado_check_configurations_query` lists the checks configured on several resources in one call
 
 ENHANCEMENTS:
 
@@ -179,6 +434,138 @@ ENHANCEMENTS:
 * `betterado_workitemtrackingprocess_inherited_state` now exposes the computed attributes `color`, `state_category`, `order` and `customization_type`.
 * `betterado_workitemtrackingprocess_state` exposes the computed `customization_type` and `hidden` attributes
 * `betterado_workitemtrackingprocess_workitemtypes` data source returns `behaviors`, `states` and `layout` for every work item type
+* `betterado_git_pull_request` gains `source_repository_id` (pull request from a fork), `merge_options`, `properties` and `work_item_ids`.
+* `betterado_git_pull_request` gains the computed `merge_status`, `last_merge_source_commit_id`, `last_merge_target_commit_id`, `merge_failure_type`, `merge_failure_message`, `supports_iterations` and `reviewers`.
+* `betterado_git_pull_request` changing `target_branch` now retargets the pull request in place instead of replacing it.
+* `betterado_git_repository_file` resource: new computed `commit_id`, `object_id`, `original_object_id`, `is_symlink`, `is_folder`, `git_object_type`, `content_metadata`, `last_change_commit_id`, `author_date`, `author_image_url`, `committer_date`, `committer_image_url`.
+* `betterado_git_repository_file` data source: new computed `content_base64`, `author_name`, `author_email`, `author_date`, `committer_name`, `committer_email`, `committer_date`, `object_id`, `original_object_id`, `is_folder`, `is_symlink`, `git_object_type`, `content_metadata`, `last_change_commit_id`.
+* `betterado_git_repository_file`: `file` and `branch` are validated at plan time (`branch` must be a full `refs/heads/...` ref); the data source validates exactly one of `branch`, `tag`, `commit_id` at plan time.
+* `betterado_git_repository_branch` rejects at plan time conflicting `ref_branch`/`ref_tag`/`ref_commit_id`, a `ref_commit_id` that is not a 40 character SHA-1, and a `name` with the `refs/heads/` prefix; create and update now wait until the service serves the written branch and lock.
+* data source betterado_git_repositories lists is_fork, parent_repository_id, is_in_maintenance, valid_remote_urls and project_name for each repository, and takes include_all_urls to have the service return every clone URL.
+* `betterado_feed` gains `description`, `badges_enabled`, `hide_deleted_package_versions`, `upstream_enabled`, `is_enabled`, `default_view_id`, `allow_upstream_name_conflict` and an `upstream_source` list (replaces the whole list; `[]` removes every source).
+* `betterado_feed` exports the computed `capabilities`, `deleted_date`, `fully_qualified_id`, `fully_qualified_name`, `is_read_only`, `permanent_deleted_date`, `project_name`, `project_visibility`, `scheduled_permanent_delete_date`, `upstream_enabled_changed_date`, `view`, `view_id` and `view_name`.
+* `betterado_feed` validates the feed name at plan time (at most 64 characters, no whitespace, no leading underscore or period, no trailing period, none of the characters the service rejects).
+* `betterado_feed` `upstream_source` elements gain `id`, `display_location`, `status`, `status_details` (computed) and the optional `internal_upstream_collection_id`, `internal_upstream_feed_id`, `internal_upstream_project_id`, `internal_upstream_view_id`, `service_endpoint_id` and `service_endpoint_project_id`.
+* `data.betterado_feed` exports `description`, `badges_enabled`, `hide_deleted_package_versions`, `is_enabled`, `is_read_only`, `capabilities`, `default_view_id`, `fully_qualified_id`, `fully_qualified_name`, `deleted_date` and `permanent_deleted_date`.
+* data source betterado_feed exposes project_name, project_visibility, upstream_enabled, upstream_enabled_changed_date, scheduled_permanent_delete_date and the upstream_source list (id, name, protocol, location, display_location, upstream_source_type, the internal_upstream_* and service_endpoint_* references, status, status_details, deleted_date).
+* data source betterado_feed read through a view (name = "<feed>@<view>") fills view, view_id and view_name.
+* `betterado_feed_permission` exposes the computed attribute `is_inherited_role`.
+* `betterado_feed_retention_policy` builds state from the write response (polling a bounded, stale-tolerant read when needed), tolerates an already-deleted policy on destroy, and validates import IDs as `<feedId>` or `<projectId>/<feedId>` UUIDs.
+* betterado_workitem exposes the server-computed reason, created_by, created_date, changed_by, changed_date, comment_count, rev, comment_version_ref, state_change_date, revised_date, authorized_as, authorized_date, watermark, team_project, area_id, iteration_id, the read-only board_column, board_lane and board_column_done, and a fields map of the whole server field bag; relations gains the link attributes.
+* betterado_workitem builds state from the create and update response instead of a follow-up read.
+* betterado_workitem validates additional_fields_json as a JSON object and each tag (no semicolon, trimmed, case-insensitively unique).
+* `betterado_workitemquery`: import by `<project_id>/<query_id>`; `wiql`, `parent_id` and `area` are now read back, so imported queries and queries edited or moved in the portal are detected.
+* `betterado_workitemquery`: new read-only attributes `columns`, `sort_columns`, `query_type`, `query_recursion_option`, `filter_options`, `clauses`, `link_clauses`, `source_clauses`, `target_clauses`, `is_invalid_syntax`, `created_by`, `created_date`, `last_modified_by`, `last_modified_date`, `last_executed_by`, `last_executed_date`.
+* `betterado_workitemquery`: `wiql` is validated against the service at plan time.
+* `betterado_workitemquery`: new `is_deleted` argument (only `false`) restores a query that was deleted outside Terraform.
+* `betterado_workitemquery`: changing `parent_id` or `area` moves the query in place instead of replacing it.
+* `betterado_workitemquery_folder` renames (`name`) and moves (`parent_id`, `area`) a folder in place, keeping its id and the queries inside it, instead of destroying and recreating it.
+* `betterado_workitemquery_folder` can be imported with `<project_id>/<folder_id>`, and `parent_id`/`area` are refreshed from the server path so a folder moved in the portal is detected.
+* `betterado_workitemquery_folder` exposes `path`, `is_public`, `has_children`, `children`, `created_by`, `created_date`, `last_modified_by`, `last_modified_date` and `is_deleted`; a folder soft-deleted outside Terraform is restored (with its descendants) on the next apply.
+* data source `betterado_area` exposes `node_id`, `structure_type` and `attributes`, and each child exposes `node_id` and `attributes`.
+* data source `betterado_area` accepts `depth` to read the whole tree below an area; `children` lists every descendant depth first.
+* data source `betterado_iteration` exposes `attributes` (start and finish dates), `node_id` and `structure_type`, and each child carries `node_id` and `attributes`.
+* data source `betterado_iteration` gains `depth` to fetch descendants to any level; `children` then lists every descendant depth first.
+* `betterado_workitemtracking_field` gains `is_deleted` (computed; a field found soft-deleted is restored on the next apply) and an optional `project_id` that the create request is sent under.
+* `betterado_workitemtracking_field` is built from the create and update responses instead of a read straight after the write, and import accepts `<project_id>/<reference_name>`.
+* betterado_notification_subscription: new attributes description, channel_use_custom_address, admin_settings (block_user_opt_out) and read-only diagnostics.
+* betterado_notification_subscription: Create and Update build state from the service's write response.
+* `betterado_notification_subscription` gains writable `status` (`enabled` or `disabled`) and `status_message`.
+* `betterado_notification_subscription` `project_id` is now optional; omitting it scopes the subscription to the whole organization.
+* `betterado_notification_subscription` exposes computed `flags`, `permissions`, `modified_date`, `scope_name`, `extended_properties`, `subscriber_descriptor`, `subscriber_display_name`, `last_modified_by_id`, `last_modified_by_display_name`, `last_modified_by_descriptor`, `last_modified_by_is_deleted_in_origin` and the `diagnostics.evaluation_tracing_*` window and counters; the data source gains the same values.
+* `betterado_notification_subscription` `filter_type` is validated: only `Expression` can be created.
+* `betterado_notification_subscription` gains `filter_clause` and `filter_group` to describe the expression criteria as structured clauses and groups, and a computed `filter_max_group_level`; the service derives group levels and the maximum, so `filter_group[].level` and `filter_max_group_level` are read-only.
+* `betterado_notification_subscription` supports `filter_type` `Actor` with `filter_inclusions` and `filter_exclusions`, and `filter_type` `Artifact` (follow a work item) with `filter_artifact_id` and `filter_artifact_type`; the computed `filter_artifact_uri` reports the artifact URI the service fills in (it cannot be set: the service refuses a write by URI).
+* `betterado_notification_subscription` exposes computed `subscriber_is_deleted_in_origin` and `user_settings.opted_out`.
+* `betterado_notification_subscription` validates `subscriber_id` as an identity UUID.
+* the `betterado_notification_subscription` data source accepts `query_flags` and exposes the filter roles, artifact, structured criteria, `subscriber_is_deleted_in_origin` and `user_settings`.
+* `betterado_extension_install` exports `extension_name`, `publisher_name`, `scope`, `base_uri`, `fallback_base_uri`, `marketplace_base_uri`, `demands`, `event_callbacks`, `files`, `flags`, `language`, `licensing`, `manifest_version`, `restricted_to`, `service_instance_type`, `last_published`, `registration_id`, `install_state_last_updated`, `install_state_installation_issues`, `install_state_flags` and `last_version_check`.
+* `betterado_extension_install` accepts `uninstall_reason` and `uninstall_reason_code`, sent to the service when the extension is uninstalled.
+* `betterado_extension` now exports the installed extension's manifest and install state: `base_uri`, `fallback_base_uri`, `marketplace_base_uri`, `demands`, `event_callbacks`, `files`, `flags`, `language`, `licensing`, `manifest_version`, `restricted_to`, `service_instance_type`, `last_published`, `registration_id`, `install_state_last_updated`, `install_state_installation_issues`, `install_state_flags` and `last_version_check`.
+* `betterado_extension` accepts `uninstall_reason` and `uninstall_reason_code`, sent to the service when the extension is uninstalled.
+* `betterado_extension` rejects an empty or whitespace-only `publisher_id` or `extension_id` at plan time.
+* `betterado_feature` accepts `service_host` to read a feature definition that only another service host of the organization serves (vsrm, feeds, vssps, vsaex, extmgmt, auditservice).
+* resource betterado_feature_flag accepts change_reason and change_reason_code, recorded by the service when the state is set.
+* betterado_feature_flag validates scope_name (only project) and scope_value (a project id) at plan time, and requires both or neither.
+* `betterado_servicehook_webhook_tfs`: validate `repository_id` as a UUID, `build_status`, `merge_result` and `notification_type` against the service's allowed values, `basic_auth_username` and `basic_auth_password` (no whitespace, at most 256 characters) and `http_headers` names and values.
+* `betterado_servicehook_webhook_tfs`: validate `repository_id` as a UUID on `repository_deleted`, `repository_forked`, `repository_renamed` and `repository_status_changed`, `tfvc_checkin.path` (must start with `$/`, none of `& < > ' "`) and `work_item_commented.comment_pattern` (a non-whitespace character, none of `& < > ' "`, at most 1024 characters) at plan time.
+* `betterado_servicehook_storage_queue_pipelines` adds `status`, `resource_version`, `resource_details_to_send`, `messages_to_send`, `detailed_messages_to_send`, `business_justification`, `team_id` and `subscriber_id`.
+* `betterado_servicehook_storage_queue_pipelines` exposes the computed `created_by`, `created_date`, `modified_by`, `modified_date`, `event_description`, `action_description`, `probation_retries` and `last_probation_retry_date`.
+* resource/betterado_serviceendpoint_azurerm: add `role`, `access_token`, `access_token_fetching_method` and `obo_authorization` for automatically created service principals.
+* resource/betterado_serviceendpoint_azurerm: expose computed `app_object_id`, `spn_object_id`, `az_spn_role_assignment_id`, `az_spn_role_permissions`, `identity_type`, `scope_level`, `creation_mode`, `is_draft`, `revert_scheme_deadline` and `workload_identity_federation_issuer_type`.
+* data-source/betterado_serviceendpoint_azurerm: add `description`.
+* betterado_serviceendpoint_* resources and data sources: new computed attributes is_ready, is_shared, is_outdated, created_by, modified_by, readers_group, operation_status, creation_date, modification_date, service_endpoint_project_references and data.
+* betterado_serviceendpoint_* resources: new optional attributes owner, is_disabled and service_management_reference.
+* betterado_serviceendpoint_azurerm and betterado_serviceendpoint_azurecr: new optional attribute delete_service_principal, which also deletes the service principal Azure DevOps created in automatic mode.
+* betterado_serviceendpoint_* resources: create and update wait until the service endpoint is ready and report a failed operation status as an error.
+* `betterado_serviceendpoint_generic_v2` and its data source expose the computed `is_ready`, `is_shared`, `owner` and `created_by`; the data source also exposes `shared_project_ids` and `parameters` (the same map as `data`).
+* `betterado_serviceendpoint_generic_v2` `server_url` accepts any URL scheme (for example `ssh://`, `svn://`, `tcp:`), not only http and https.
+* `betterado_serviceendpoint_generic_v2` data source requires exactly one of `id` and `name` at plan time and marks `authorization_parameters` sensitive.
+* `betterado_serviceendpoint_kubernetes` exposes `azure_subscription.spn_id`, `spn_key`, `spn_creation_method`, `azure_access_token`, `azure_access_token_fetching_method`, `create_namespace`, `create_or_reuse_namespace` and `operation_type`, and `service_account.is_created_from_secret_yaml`.
+* `betterado_serviceendpoint_kubernetes` exposes the computed `service_account_name`, `secret_name` and `role_binding_name` the service records when it provisions a service account.
+* `betterado_serviceendpoint_kubernetes` validates `authorization_type` and requires the matching `azure_subscription`, `kubeconfig` or `service_account` block at plan time.
+* betterado_serviceendpoint_bitbucket `username` and `password` are now optional (the legacy scheme is withdrawn by Azure DevOps in June 2026); exactly one complete credential set is required.
+* betterado_serviceendpoint_bitbucket exposes the computed `display_name` and `avatar_url` of the owning Bitbucket account.
+* the betterado_serviceendpoint_bitbucket data source exposes `username` and `description`.
+* `betterado_serviceendpoint_github` accepts the `auth_personal` and `auth_oauth` block syntax (alongside the existing `personal_access_token` and `oauth_configuration_id` attributes); an `auth_personal` block without a token takes it from `AZDO_GITHUB_SERVICE_CONNECTION_PAT`.
+* `betterado_serviceendpoint_github` supports GitHub App (Azure Pipelines) authentication with the new `installation_name` and `app_configuration_id` attributes.
+* the `betterado_serviceendpoint_github` data source exposes `description`, `authorization` and `oauth_configuration_id`.
+* `betterado_serviceendpoint_github_enterprise`: support import by `<project id or name>/<service endpoint id>`
+* `betterado_serviceendpoint_github_enterprise`: add `username` and `password` for basic authentication
+* `betterado_serviceendpoint_github_enterprise`: add `accept_untrusted_certs`
+* betterado_serviceendpoint_servicefabric validates at plan time that exactly one authentication block is set, that server_certificate_lookup is Thumbprint or CommonName, and that the thumbprint or common name matching the lookup is set (and the other is not).
+* betterado_serviceendpoint_servicefabric now reflects the server certificate lookup, thumbprint, common name, username, unsecured and cluster_spn the service holds, so changes made outside Terraform show as drift.
+* `betterado_serviceendpoint_externaltfs`: supports `terraform import` (`<project id or name>/<service endpoint id>`)
+* `betterado_serviceendpoint_externaltfs`: new `auth_basic` block (`username`, `password`) for the UsernamePassword scheme; exactly one of `auth_personal` and `auth_basic` is required
+* `betterado_serviceendpoint_maven`: support `terraform import` by `<project id or name>/<service endpoint id>`
+* `betterado_serviceendpoint_maven`: a configuration without exactly one `authentication_token` or `authentication_basic` block is rejected at validate time instead of at apply
+* The betterado_serviceendpoint_npm data source exposes description and authorization, looks up only npm endpoints, and requires exactly one of service_endpoint_id or service_endpoint_name.
+* `betterado_serviceendpoint_nuget`: support `terraform import` by `<project id or name>/<service endpoint id>`
+* `betterado_serviceendpoint_nuget`: exactly one of `api_key`, `personal_access_token` or `username` (with `password`) is now required, and is validated at plan time
+* `betterado_serviceendpoint_azure_service_bus` and `betterado_serviceendpoint_dockerregistry` can be imported as `<project id or name>/<service endpoint id>`.
+* The `betterado_serviceendpoint_dockerregistry` data source exposes `description`.
+* `betterado_serviceendpoint_gcp_terraform` and `betterado_serviceendpoint_generic_git` can be imported by `<project id or name>/<service endpoint id>`.
+* betterado_serviceendpoint_jfrog_artifactory_v2 and betterado_serviceendpoint_jfrog_distribution_v2 can be imported with <project id or name>/<service endpoint id>; the token and password stay write-only.
+* betterado_serviceendpoint_jfrog_platform_v2 and betterado_serviceendpoint_jfrog_xray_v2 can be imported with <project id or name>/<service endpoint id>.
+* `betterado_serviceendpoint_openshift` and `betterado_serviceendpoint_runpipeline` support `terraform import` with `<project id or name>/<service endpoint id>`.
+* `betterado_serviceendpoint_snyk`: import by `<project id or name>/<service endpoint id>` (the API token is not returned and shows as a change on the first plan)
+* `data.betterado_serviceendpoint_sonarcloud`: new computed attributes `description` and `url`
+* `betterado_serviceendpoint_sonarqube`: support `terraform import` by `<project id or name>/<service endpoint id>`
+* `betterado_serviceendpoint_ssh`: support `terraform import` by `<project id or name>/<service endpoint id>`
+* resource/betterado_serviceendpoint_visualstudiomarketplace: support `terraform import` by `<project id or name>/<service endpoint id>`
+* resource/betterado_serviceendpoint_artifactory: support `terraform import` by `<project id or name>/<service endpoint id>`
+* resource/betterado_serviceendpoint_azuredevops: support `terraform import` by `<project id or name>/<service endpoint id>`
+* betterado_serviceendpoint_black_duck, betterado_serviceendpoint_checkmarx_one and betterado_serviceendpoint_checkmarx_sast can be imported with <project id or name>/<service endpoint id> (secrets are write-only and stay in configuration).
+* betterado_serviceendpoint_gitlab, betterado_serviceendpoint_incomingwebhook and betterado_serviceendpoint_jenkins support terraform import by <project id or name>/<service endpoint id>.
+* betterado_workitemtrackingprocess_group: create and update now wait until the layout reflects the write instead of trusting the first read.
+* `betterado_repository_policy_check_credentials` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed`.
+* `betterado_serviceendpoint_nexus` and `betterado_serviceendpoint_octopusdeploy`: support `terraform import` by `<project>/<endpoint id>`
+* Data source `betterado_service_principal` can look a service principal up by `descriptor` as well as `display_name`, and exposes `service_principal_id`, `application_id`, `subject_kind`, `domain`, `principal_name`, `mail_address`, `directory_alias`, `is_deleted_in_origin`, `meta_type` and `legacy_descriptor`.
+* data source `betterado_user` exposes `directory_alias`, `is_deleted_in_origin`, `meta_type`, `user_id` (storage key) and `legacy_descriptor`.
+* data source `betterado_users` now returns `subject_kind`, `domain`, `directory_alias`, `is_deleted_in_origin`, `meta_type` and `legacy_descriptor` for each user.
+* data source `betterado_users` accepts `scope_descriptor` to list the users of a project or collection scope.
+* data source betterado_group_membership: new direction (down/up), container_descriptors and memberships attributes, and subject_descriptors to read several subjects at once; group_descriptor rejects an empty value.
+* data source `betterado_groups` now returns `description`, `subject_kind` and `is_deleted` for each group.
+* data source `betterado_groups` accepts an optional `subject_types` filter (for example `vssgp`, `aadgp`).
+* data source `betterado_descriptor` rejects a `storage_key` that is not a UUID at plan time.
+* betterado_pipeline_authorization accepts the resource types securefile and agentpool.
+* betterado_pipeline_authorization exports authorized_by and authorized_on, for all-pipelines and per-pipeline authorizations.
+* `betterado_check_rest_api`: new computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_rest_api`: schema validation restored for `project_id`, `target_resource_id`, `target_resource_type`, `display_name`, `connected_service_name_selector`, `connected_service_name`, `method`, `completion_event`, `retry_interval` and `timeout`.
+* `betterado_check_rest_api`: state after create and update is built from the service's write response, so a read that lags behind the write no longer produces an inconsistent result.
+* `betterado_check_required_template` gains `timeout` (optional) and the computed `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_required_template` validates `project_id` (UUID), `target_resource_id` (not blank), `target_resource_type`, at least one `required_template` block, `repository_type` and a non-empty `repository_name`, `repository_ref` and `template_path`.
+* `betterado_check_branch_control`: new computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_branch_control`: new optional attributes `linked_variable_group` and `retry_interval`.
+* `betterado_check_branch_control`: `project_id` must be a UUID, `target_resource_id` must not be blank, `target_resource_type` must be one of the six resource types, `timeout` must be between 1 and 2147483647 and `display_name` must not be empty.
+* `betterado_check_approval` gains `execution_order` (`anyOrder` or `inSequence`) and `blocked_approvers`.
+* `betterado_check_approval` gains the computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_approval` validates `project_id` and approvers as UUIDs, `target_resource_id` as non-blank, `target_resource_type` against the six resource types and `timeout` between 1 and 43200.
+* `betterado_check_business_hours` gains the optional `linked_variable_group` and `retry_interval` settings.
+* `betterado_check_business_hours` gains the computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_business_hours` validates `project_id` as a UUID, `target_resource_id` as non-blank, `target_resource_type` against the six resource types, `display_name` as non-empty and `timeout` between 1 and 2147483647.
+* `betterado_check_exclusive_lock` gains `lock_behavior` (`sequential` or `runLatest`) and the computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
+* `betterado_check_exclusive_lock` validates `project_id` (UUID), `target_resource_id` (not blank), `target_resource_type` (one of the six resource types) and `timeout` (1 to 43200) at plan time.
 
 BUG FIXES:
 
@@ -277,6 +664,99 @@ BUG FIXES:
 * `betterado_workitemtrackingprocess_control` keeps non-string contribution input values (booleans, numbers, objects) instead of dropping them on read.
 * `betterado_workitemtrackingprocess_control` waits for the layout to show an update before building state.
 * work item type `states[*].hidden` reads `false` instead of null for a visible state
+* `betterado_git_repository_file`: updating the content no longer fails with 'inconsistent result after apply' on `commit_message`; state after create/update is built from the pushed commit instead of a possibly stale branch read.
+* `betterado_git_repository_file`: destroy succeeds when the repository, branch or file was already removed outside Terraform; author, committer and message are read from the commit that last changed the file, not the branch head.
+* `betterado_git_repository_branch` no longer fails with 'Update not supported' when a `ref_branch`, `ref_tag` or `ref_commit_id` is configured on a branch that was imported (the ref is recorded in state).
+* data source betterado_git_repositories with a name filter and no project no longer returns every repository when none matches the name; it returns an empty list.
+* `betterado_feed` now renames in place instead of destroying and recreating the feed (and soft-deleting its packages), and `update` sends the changed fields instead of an empty request.
+* `data.betterado_feed` now fails with "Feed not found" when the feed does not exist instead of returning an empty data source.
+* `betterado_feed_permission` id is now derived (`<feed_id>/<identity_descriptor>`, with the project id prefixed for project feeds) instead of a random value, so an imported resource has an id; legacy ids are migrated on the next refresh.
+* `betterado_feed_permission` no longer reads an inherited role back as the directly set role, no longer treats an inherited role as an existing permission on create, and waits for the written role to be visible before saving state.
+* `betterado_feed_retention_policy` no longer drops itself from state on a transient or authorisation error during refresh; it is removed only when the feed or its policy no longer exists.
+* betterado_workitem changes the work item type in place instead of destroying and recreating the work item.
+* betterado_workitem no longer panics or builds a wrong parent link for organization URLs other than https://dev.azure.com/<org>, and no longer ignores invalid additional_fields_json on create.
+* betterado_workitem detects a parent link, description, assignee, tags or additional field removed outside Terraform.
+* betterado_workitem removes several links in one update without shifting indexes, and an explicitly empty description reads back as empty.
+* `betterado_workitemquery`: destroying a query that is already gone no longer fails; create and update wait for the service to reflect the write; a configured `is_public` the service does not honour (it is derived from the area) is reported with a clear error.
+* `betterado_workitemquery_folder` no longer fails on destroy when the folder is already gone.
+* data source `betterado_iteration` accepts a `path` with a leading slash, and "/" for the root iteration.
+* `betterado_workitemtracking_field` `is_picklist_suggested` now forces a new field when changed, is rejected at plan without `picklist_id`, and a value the service ignores is reported clearly instead of as an inconsistent result after apply.
+* `betterado_workitemtracking_field` delete no longer treats VS402806/VS402805 (a work item type still referencing the field) as 'already gone', which left the field behind after a successful destroy; it retries and then reports the error.
+* betterado_notification_subscription: channel_address is now sent to the service and read back; it was silently dropped and the plan value echoed.
+* betterado_notification_subscription: filter_criteria is now sent to the service and read back; it was silently ignored.
+* betterado_notification_subscription: changing subscriber_id or subscription_type now replaces the subscription instead of failing with an inconsistent result.
+* betterado_notification_subscription: a non-UUID project_id is rejected at validation instead of being replaced with the nil UUID, and an unconfigured provider now fails every operation instead of skipping it.
+* betterado_notification_subscription: channel_type now accepts only EmailHtml, EmailPlaintext, User and Group, the channel types the service accepts.
+* the `betterado_notification_subscription` data source reports the real `channel_address` and `filter_criteria` (null when the service reports none) instead of empty strings, and fails with an error on a missing subscription or an unconfigured provider instead of returning an empty result.
+* Reading a notification event type that has fields no longer fails on the numeric `subscriptionFieldType` the service returns.
+* notification SDK: the subscription filter now carries criteria, inclusions, exclusions and artifact fields, and the subscription channel carries address and useCustomAddress; they were dropped on send and read.
+* `betterado_extension_install` now applies `disabled = true` on create instead of failing with 'inconsistent result after apply'.
+* `betterado_extension_install` no longer re-enables an extension that was disabled outside Terraform when `disabled` is unset in configuration; flag lists such as `builtIn, disabled` are parsed correctly.
+* `betterado_extension_install` builds its state from a read that is polled until it shows the written version and disabled flag, and treats an already-uninstalled extension as destroyed.
+* `betterado_extension` no longer drops the extension from state on an authentication, server or network error while reading; only a 404 does, any other error is reported.
+* `betterado_extension` waits for the service to show the installed version and disabled state before it saves state, and keeps the extension in state when a step after the install fails so that destroy uninstalls it.
+* `betterado_extension` recognises the `disabled` state flag when the service lists it with other flags, and fails with a clear message when a `version` other than the installed latest one is requested (the service always installs the latest published version).
+* betterado_feature_flag reason is now computed only (a configured value was an inconsistent-result error) on the resource and the data source.
+* betterado_feature_flag no longer fails with 'Feature flag not found after create' on the service's stale reads: Create, Update and Delete wait until the state is served consistently and re-issue a write that was dropped.
+* betterado_feature_flag scope_name 'host' and an empty scope_value, which the descriptions advertised but the service rejects, are no longer documented and are rejected at plan time.
+* `betterado_servicehook_webhook_tfs`: `links_changed` on `work_item_created` and `work_item_updated` is now sent to the service and read back instead of failing with an inconsistent result.
+* `betterado_servicehook_webhook_tfs`: an empty `repository_created {}` block no longer fails with an inconsistent result; the nested `project_id` of `repository_created`, `service_connection_created` and `service_connection_updated` is no longer sent as a publisher input, always equals the top-level `project_id`, and a different value is rejected at plan time.
+* `betterado_servicehook_webhook_tfs`: a configuration with no event block is now rejected at plan time (exactly one is required).
+* `betterado_servicehook_webhook_tfs`: `http_headers` values keep leading and trailing spaces on read, and basic auth, headers or an imported password removed outside Terraform are detected as drift.
+* `betterado_servicehook_storage_queue_pipelines` now requires exactly one event block instead of sending an empty event type when none is set, and validates `queue_name`, `account_name`, `visi_timeout` and `ttl` against the service limits at plan time.
+* `betterado_servicehook_storage_queue_pipelines` keeps `account_key` null after an import instead of an empty string.
+* resource/betterado_serviceendpoint_azurerm: `features { validate = true }` now tests the connection after create and update instead of being ignored.
+* resource/betterado_serviceendpoint_azurerm: a deleted service endpoint (404) is removed from state on refresh, and `service_endpoint_authentication_scheme` is read back from the service.
+* betterado_serviceendpoint_* resources: create and update no longer report success when the service reports a failed operation status (for example betterado_serviceendpoint_azurerm with the `PublishProfile` scheme or betterado_serviceendpoint_kubernetes with `AzureSubscription` authorization and credentials the service rejects); the apply now fails with the service's message and the endpoint is tainted. Behaviour change for configurations that used placeholder credentials.
+* `betterado_serviceendpoint_generic_v2` refreshes `authorization_parameters` (non-secret keys) and `parameters` from the service, so changes made outside Terraform are detected; a resource without `parameters` no longer fails with an unknown value after apply.
+* `betterado_serviceendpoint_generic_v2` Read treats a 404 as deleted outside Terraform, and Create and Update build state from the write response instead of a read straight after the write.
+* `betterado_serviceendpoint_kubernetes` no longer replaces a non-default `azure_subscription` `namespace`, `cluster_admin` or `azure_environment` with its default when planning.
+* `betterado_serviceendpoint_kubernetes` Read now reflects the API (drift in the blocks is detected, a deleted endpoint is removed from state, other errors are reported), and changing an `azure_subscription` value the service cannot update replaces the endpoint instead of failing the update.
+* `betterado_serviceendpoint_kubernetes` create waits for the service to finish verifying the new endpoint, so an update applied straight afterwards is no longer overwritten by the service; a failed verification is reported as a warning.
+* betterado_serviceendpoint_bitbucket removes the resource from state when the endpoint was deleted outside Terraform and returns an error instead of panicking on a malformed ID.
+* `betterado_serviceendpoint_github` now requires exactly one way of authenticating instead of silently creating an endpoint with an empty GitHub App scheme, and no longer panics on a malformed project or endpoint ID.
+* `betterado_serviceendpoint_github` removes itself from state when the endpoint was deleted outside Terraform (404 on read).
+* `betterado_serviceendpoint_github_enterprise`: a configuration with no authentication method is rejected at plan time instead of creating an endpoint with an unsupported InstallationToken scheme
+* `betterado_serviceendpoint_github_enterprise`: an endpoint deleted outside Terraform is removed from state on refresh instead of failing
+* betterado_serviceendpoint_servicefabric removes the resource from state when the service connection was deleted outside Terraform instead of failing the refresh.
+* `betterado_serviceendpoint_externaltfs`: `auth_personal` is a block again (`auth_personal { ... }`), as documented; the framework port had made it a nested attribute, so the documented configuration was rejected
+* `betterado_serviceendpoint_externaltfs`: a service endpoint deleted outside Terraform is removed from state instead of failing the refresh
+* `betterado_serviceendpoint_maven`: a service endpoint deleted outside Terraform is removed from state on refresh instead of failing the read
+* `betterado_serviceendpoint_nuget`: a service endpoint deleted outside Terraform is removed from state instead of failing the read
+* `betterado_serviceendpoint_argocd` and `betterado_serviceendpoint_aws` are removed from state when the endpoint was deleted outside Terraform instead of failing the refresh.
+* `betterado_serviceendpoint_azure_service_bus` and `betterado_serviceendpoint_dockerregistry` are removed from state when the endpoint was deleted outside Terraform, instead of failing the read.
+* `betterado_serviceendpoint_gcp_terraform` and `betterado_serviceendpoint_generic_git` are removed from state when the endpoint was deleted outside Terraform (HTTP 404 on read) instead of failing the plan.
+* betterado_serviceendpoint_jfrog_artifactory_v2 and betterado_serviceendpoint_jfrog_distribution_v2 are removed from state when the endpoint was deleted outside Terraform, instead of failing the refresh.
+* betterado_serviceendpoint_jfrog_platform_v2 and betterado_serviceendpoint_jfrog_xray_v2 are removed from state when the service connection was deleted outside Terraform, instead of failing the refresh.
+* `betterado_serviceendpoint_openshift` and `betterado_serviceendpoint_runpipeline` are removed from state when the endpoint was deleted outside Terraform instead of failing the refresh.
+* `betterado_serviceendpoint_openshift` now reads `accept_untrusted_certs` and `certificate_authority_file` back from the API, and `betterado_serviceendpoint_runpipeline` reads `organization_name`.
+* `betterado_serviceendpoint_snyk`: a service endpoint deleted outside Terraform is removed from state on refresh instead of failing the read
+* `betterado_serviceendpoint_sonarqube`, `betterado_serviceendpoint_ssh`: a service endpoint deleted outside Terraform is removed from state on refresh instead of failing the read
+* resource/betterado_serviceendpoint_visualstudiomarketplace, betterado_serviceendpoint_artifactory, betterado_serviceendpoint_azuredevops: a service endpoint deleted outside Terraform is removed from state on refresh instead of failing with an error
+* betterado_serviceendpoint_black_duck, betterado_serviceendpoint_checkmarx_one and betterado_serviceendpoint_checkmarx_sast are removed from state when the service connection was deleted outside Terraform instead of failing the refresh.
+* betterado_serviceendpoint_gitlab, betterado_serviceendpoint_incomingwebhook and betterado_serviceendpoint_jenkins are removed from state when the endpoint was deleted outside Terraform instead of failing on refresh.
+* Branch policy resources no longer panic when the service returns a policy scope entry that is not a JSON object; the read reports an error instead.
+* betterado_workitemtrackingprocess_group: a failed read (anything other than not-found) is reported as an error instead of silently removing the group from state.
+* betterado_workitemtrackingprocess_group: changing the `control` list now replaces the group (the group update API cannot change controls) instead of being ignored or failing the post-apply consistency check.
+* betterado_workitemtrackingprocess_group: non-string contribution input values are kept (as JSON text) instead of being dropped on read, and controls without a contribution no longer fail with an inconsistent result after apply.
+* `betterado_repository_policy_check_credentials` builds its state from the write response instead of a read straight after the write.
+* `betterado_serviceendpoint_nexus` and `betterado_serviceendpoint_octopusdeploy`: a service endpoint deleted outside Terraform (404) is removed from state instead of failing the read
+* Data source `betterado_service_principal` binds a display name to the service principal of exactly that name before one that merely contains it, and reports the API error (and a missing subject descriptor) instead of only the descriptor.
+* data source `betterado_users` rejects `principal_name` combined with `origin` or `origin_id` at plan time instead of silently AND-ing the filters.
+* data source `betterado_users` no longer panics when the service returns an empty continuation token list.
+* resource/betterado_group_membership: a group deleted outside Terraform now removes the membership from state instead of leaving it unchanged.
+* The vendored Azure DevOps graph SDK's CreateServicePrincipal now accepts an originId creation context, so a service principal can be materialised from its Entra object id (groundwork for betterado_service_principal).
+* betterado_pipeline_authorization now detects an all-pipelines authorization revoked outside Terraform while other pipelines remain authorized, and no longer treats an empty pipelines list as a confirmed authorization.
+* betterado_resource_authorization builds its state from the write response (or a bounded poll), reports a revoked resource as authorized = false, returns read errors instead of blanking the id, and explains a refused revoke instead of failing with an inconsistent-result error.
+* `betterado_check_rest_api`: setting `success_criteria` with `completion_event = "Callback"` is now rejected at plan time instead of failing at apply with an inconsistent result.
+* `betterado_check_rest_api`: destroying a check that was already removed outside Terraform no longer fails.
+* `betterado_check_required_template` no longer fails to destroy a check that was already deleted outside Terraform, and builds its state from the write response rather than a read taken straight after it.
+* `betterado_check_branch_control`: destroying a check already removed outside Terraform no longer fails.
+* `betterado_check_branch_control`: `ignore_unknown_protection_status = true` without `verify_branch_protection = true` is rejected at plan time instead of failing with an inconsistent result after apply.
+* `betterado_check_branch_control`: state after create and update is built from the service's write response instead of a read that can return the previous revision.
+* `betterado_check_approval` no longer reads `requester_can_approve`, `instructions` and `minimum_required_approvers` as null after an import, and builds its state from the write's response instead of a read issued straight after the write.
+* `betterado_check_business_hours` no longer fails to destroy a check that was already removed, and builds its state from the write's response instead of a read issued straight after the write.
+* `betterado_check_exclusive_lock` no longer fails to destroy a check that was already deleted outside Terraform, and builds its state from the write response instead of a read that can be stale.
 
 ## 2.0.1 (2026-07-11)
 

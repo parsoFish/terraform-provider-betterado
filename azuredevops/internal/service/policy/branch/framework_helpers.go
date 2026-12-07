@@ -137,7 +137,12 @@ func flattenScopesFramework(ctx context.Context, raw map[string]interface{}) (ty
 
 	models := make([]scopeModel, len(scopesSlice))
 	for i, s := range scopesSlice {
-		sm := s.(map[string]interface{})
+		sm, ok := s.(map[string]interface{})
+		if !ok {
+			diags.AddError("Unexpected policy scope entry",
+				fmt.Sprintf("the service returned scope entry %d as %T, expected a JSON object", i, s))
+			return types.ListNull(elemType), diags
+		}
 		var repoID, repoRef, matchType string
 		if v, ok := sm["repositoryId"]; ok && v != nil {
 			repoID = fmt.Sprintf("%v", v)

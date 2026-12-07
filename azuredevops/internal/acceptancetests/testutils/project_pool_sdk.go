@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -40,7 +41,11 @@ func (a *sdkPoolAPI) ListDeleted(ctx context.Context) ([]poolProject, error) {
 			if ref.Id == nil || ref.Name == nil {
 				continue
 			}
-			out = append(out, poolProject{ID: *ref.Id, Name: *ref.Name})
+			project := poolProject{ID: *ref.Id, Name: *ref.Name}
+			if ref.LastUpdateTime != nil {
+				project.LastUpdate = ref.LastUpdateTime.Time
+			}
+			out = append(out, project)
 		}
 		if resp.ContinuationToken == "" {
 			return out, nil
@@ -52,6 +57,39 @@ func (a *sdkPoolAPI) ListDeleted(ctx context.Context) ([]poolProject, error) {
 		token = &next
 	}
 	return nil, fmt.Errorf("the deleted-project list did not end after %d pages", poolMaxListPages)
+}
+
+// ListLive walks the list of wellFormed projects and keeps only those whose name is a
+// standing or a fixture name: no other project's name leaves this function.
+func (a *sdkPoolAPI) ListLive(ctx context.Context) (poolLiveProjects, error) {
+	var out poolLiveProjects
+	var token *int
+	for page := 0; page < poolMaxListPages; page++ {
+		resp, err := a.client.CoreClient.GetProjects(ctx, core.GetProjectsArgs{
+			StateFilter:       converter.ToPtr(core.ProjectStateValues.WellFormed),
+			Top:               converter.Int(poolListPageSize),
+			ContinuationToken: token,
+		})
+		if err != nil {
+			return poolLiveProjects{}, err
+		}
+		for _, ref := range resp.Value {
+			out.Total++
+			if ref.Id == nil || ref.Name == nil || !isPoolManagedName(*ref.Name) {
+				continue
+			}
+			out.Managed = append(out.Managed, poolProject{ID: *ref.Id, Name: *ref.Name})
+		}
+		if resp.ContinuationToken == "" {
+			return out, nil
+		}
+		next, err := strconv.Atoi(resp.ContinuationToken)
+		if err != nil {
+			return poolLiveProjects{}, fmt.Errorf("continuation token %q: %w", resp.ContinuationToken, err)
+		}
+		token = &next
+	}
+	return poolLiveProjects{}, fmt.Errorf("the live-project list did not end after %d pages", poolMaxListPages)
 }
 
 func (a *sdkPoolAPI) Restore(ctx context.Context, id uuid.UUID, name string) error {
@@ -133,4 +171,41 @@ func (a *sdkPoolAPI) ListTeams(ctx context.Context, projectID uuid.UUID) ([]pool
 		}
 	}
 	return nil, fmt.Errorf("the team list did not end after %d pages", poolMaxListPages)
+}
+
+func (a *sdkPoolAPI) RestoreOnly(ctx context.Context, id uuid.UUID) error {
+	state := core.ProjectStateValues.WellFormed
+	_, err := a.client.CoreClient.UpdateProject(ctx, core.UpdateProjectArgs{
+		ProjectId:     &id,
+		ProjectUpdate: &core.TeamProject{State: &state},
+	})
+	return err
+}
+
+func (a *sdkPoolAPI) RenameProject(ctx context.Context, id uuid.UUID, name string) error {
+	_, err := a.client.CoreClient.UpdateProject(ctx, core.UpdateProjectArgs{
+		ProjectId:     &id,
+		ProjectUpdate: &core.TeamProject{Name: &name},
+	})
+	return err
+}
+
+// GroupNames lists the display names of the project's identity groups. They are named
+// "[<project name>]\<group>" and follow a rename of the project only after a while.
+func (a *sdkPoolAPI) GroupNames(ctx context.Context, projectID uuid.UUID) ([]string, error) {
+	scope := projectID.String()
+	groups, err := a.client.IdentityClient.ListGroups(ctx, identity.ListGroupsArgs{ScopeIds: &scope})
+	if err != nil {
+		return nil, err
+	}
+	if groups == nil {
+		return nil, nil
+	}
+	out := make([]string, 0, len(*groups))
+	for _, group := range *groups {
+		if group.ProviderDisplayName != nil {
+			out = append(out, *group.ProviderDisplayName)
+		}
+	}
+	return out, nil
 }

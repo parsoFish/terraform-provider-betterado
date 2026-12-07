@@ -236,38 +236,44 @@ func gitRepositoryRead(clients *client.AggregatedClient, repoID string, repoName
 // ---------------------------------------------------------------------------
 
 // getGitRepositoriesByNameAndProject returns repositories filtered by optional name inside a project.
-// When both name and projectID are non-empty it uses gitRepositoryRead for an exact lookup;
-// otherwise it lists all repos (respecting includeHidden) and optionally filters by name.
-func getGitRepositoriesByNameAndProject(clients *client.AggregatedClient, name string, projectID string, includeHidden bool) (*[]git.GitRepository, error) {
-	var repos *[]git.GitRepository
-	var err error
-
-	if name != "" && projectID != "" {
+// When both name and projectID are non-empty and includeAllURLs is false it uses gitRepositoryRead
+// for an exact lookup; otherwise it lists repositories (respecting includeHidden and includeAllURLs)
+// and filters by name case-insensitively. The single-repository route has no includeAllUrls input, so
+// asking for all URLs takes the list route; a lookup by name and project still finds a disabled
+// repository there because hidden ones are then included, as the exact lookup's fallback does.
+func getGitRepositoriesByNameAndProject(clients *client.AggregatedClient, name string, projectID string, includeHidden bool, includeAllURLs bool) (*[]git.GitRepository, error) {
+	if name != "" && projectID != "" && !includeAllURLs {
 		repo, err := gitRepositoryRead(clients, "", name, projectID)
 		if err != nil {
 			return nil, err
 		}
-		if repo != nil {
-			repos = &[]git.GitRepository{*repo}
+		if repo == nil {
+			return nil, nil
 		}
-	} else {
-		repos, err = clients.GitReposClient.GetRepositories(clients.Ctx, git.GetRepositoriesArgs{
-			Project:       converter.String(projectID),
-			IncludeHidden: converter.Bool(includeHidden),
-		})
-		if err != nil {
-			return nil, err
-		}
-		if name != "" {
-			for _, repo := range *repos {
-				if strings.EqualFold(*repo.Name, name) {
-					repos = &[]git.GitRepository{repo}
-					break
-				}
-			}
+		return &[]git.GitRepository{*repo}, nil
+	}
+
+	if name != "" && projectID != "" {
+		includeHidden = true
+	}
+	repos, err := clients.GitReposClient.GetRepositories(clients.Ctx, git.GetRepositoriesArgs{
+		Project:        converter.String(projectID),
+		IncludeHidden:  converter.Bool(includeHidden),
+		IncludeAllUrls: converter.Bool(includeAllURLs),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if repos == nil || name == "" {
+		return repos, nil
+	}
+	matches := []git.GitRepository{}
+	for _, repo := range *repos {
+		if repo.Name != nil && strings.EqualFold(*repo.Name, name) {
+			matches = append(matches, repo)
 		}
 	}
-	return repos, nil
+	return &matches, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -317,24 +323,6 @@ func checkRepositoryFileExists(c *client.AggregatedClient, repoId, file, branch 
 		},
 	})
 	return err
-}
-
-// getLastCommitId returns the most recent commit ID on the given branch.
-func getLastCommitId(c *client.AggregatedClient, repoId, branch string) (string, error) {
-	ctx := context.Background()
-	commits, err := c.GitReposClient.GetCommits(ctx, git.GetCommitsArgs{
-		RepositoryId: &repoId,
-		Top:          converter.Int(1),
-		SearchCriteria: &git.GitQueryCommitsCriteria{
-			ItemVersion: &git.GitVersionDescriptor{
-				Version: converter.String(shortBranchName(branch)),
-			},
-		},
-	})
-	if err != nil {
-		return "", err
-	}
-	return *(*commits)[0].CommitId, nil
 }
 
 // shortTagName removes the refs/tags/ prefix.
