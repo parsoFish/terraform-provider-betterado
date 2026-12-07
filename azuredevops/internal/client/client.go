@@ -101,6 +101,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseruntimereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasesettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasetracking"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseworkitems"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securefiles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
@@ -181,6 +182,7 @@ type AggregatedClient struct {
 	ReleaseReadsClient            releasereads.Client         // read-only release routes the SDK lacks (vsrm host)
 	ReleaseTrackingClient         releasetracking.Client      // release definition tags, source branches, deployment resources and environment tasks on the release (vsrm) host
 	ReleaseRuntimeReadsClient     releaseruntimereads.Client
+	ReleaseWorkItemsClient        releaseworkitems.Client // work items linked to a release (vsrm host)
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
@@ -646,6 +648,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
+	releaseWorkItemsClient := releaseworkitems.NewClient(connection)
 	permissionsReportClient := permissionsreport.NewClient(ctx, connection)
 	taggingClient := tagging.NewClient(ctx, connection)
 	packagePromotionClient := packagepromotion.NewClient(connection)
@@ -727,6 +730,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ReleaseReadsClient:            releaseReadsClient,
 		ReleaseTrackingClient:         releaseTrackingClient,
 		ReleaseRuntimeReadsClient:     releaseRuntimeReadsClient,
+		ReleaseWorkItemsClient:        releaseWorkItemsClient,
 		ServiceEndpointClient:         serviceEndpointClient,
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
