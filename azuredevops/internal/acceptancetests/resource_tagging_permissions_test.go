@@ -232,6 +232,14 @@ func TestAccTaggingPermissions_replace(t *testing.T) {
 					checkTaggingPermissionsLive(taggingPermissionsNode, map[string]string{"Update": "allow", "Delete": "deny"}, true),
 				),
 			},
+			// back to replace with Update named: Delete is cleared, and the permission left
+			// is one the configuration manages, so the destroy that follows removes it.
+			{
+				Config: replace,
+				Check: resource.ComposeTestCheckFunc(
+					checkTaggingPermissionsLive(taggingPermissionsNode, map[string]string{"Update": "allow"}, true),
+				),
+			},
 		},
 	})
 }
