@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -64,6 +66,17 @@ type releaseDefinitionModel struct {
 	VariableGroups    types.List   `tfsdk:"variable_groups"`
 	Artifact          types.List   `tfsdk:"artifact"`
 	Triggers          types.List   `tfsdk:"triggers"`
+	Comment           types.String `tfsdk:"comment"`
+	IsDisabled        types.Bool   `tfsdk:"is_disabled"`
+	ForceDelete       types.Bool   `tfsdk:"force_delete"`
+	Properties        types.Map    `tfsdk:"properties"`
+	CreatedBy         types.Object `tfsdk:"created_by"`
+	CreatedOn         types.String `tfsdk:"created_on"`
+	ModifiedBy        types.Object `tfsdk:"modified_by"`
+	ModifiedOn        types.String `tfsdk:"modified_on"`
+	IsDeleted         types.Bool   `tfsdk:"is_deleted"`
+	LastReleaseID     types.Int64  `tfsdk:"last_release_id"`
+	Source            types.String `tfsdk:"source"`
 }
 
 // stageModel maps to a single ReleaseDefinitionEnvironment.
@@ -87,6 +100,7 @@ type stageModel struct {
 	Properties          types.Map    `tfsdk:"properties"`
 	Owner               types.String `tfsdk:"owner"`
 	StageID             types.Int64  `tfsdk:"id"`
+	BadgeURL            types.String `tfsdk:"badge_url"`
 }
 
 // variableValueModel is the nested-attribute value object for a single variable entry.
@@ -214,6 +228,9 @@ type workflowTaskModel struct {
 	DefinitionType          types.String `tfsdk:"definition_type"`
 	ContinueOnError         types.Bool   `tfsdk:"continue_on_error"`
 	CheckConfig             types.Object `tfsdk:"check_config"`
+	RefName                 types.String `tfsdk:"ref_name"`
+	Environment             types.Map    `tfsdk:"environment"`
+	OverrideInputs          types.Map    `tfsdk:"override_inputs"`
 }
 
 // conditionModel maps to releaseapi.Condition.
@@ -330,6 +347,11 @@ type gateTaskModel struct {
 	RetryCountOnTaskFailure types.Int64  `tfsdk:"retry_count_on_task_failure"`
 	Inputs                  types.Map    `tfsdk:"inputs"`
 	DefinitionType          types.String `tfsdk:"definition_type"`
+	ContinueOnError         types.Bool   `tfsdk:"continue_on_error"`
+	CheckConfig             types.Object `tfsdk:"check_config"`
+	RefName                 types.String `tfsdk:"ref_name"`
+	Environment             types.Map    `tfsdk:"environment"`
+	OverrideInputs          types.Map    `tfsdk:"override_inputs"`
 }
 
 // gateModel maps to releaseapi.ReleaseDefinitionGate.
@@ -433,6 +455,9 @@ var workflowTaskAttrTypes = map[string]attr.Type{
 	"definition_type":             types.StringType,
 	"continue_on_error":           types.BoolType,
 	"check_config":                types.ObjectType{AttrTypes: releaseDefinitionCheckConfigAttrTypes},
+	"ref_name":                    types.StringType,
+	"environment":                 releaseDefinitionTaskStringMapType,
+	"override_inputs":             releaseDefinitionTaskStringMapType,
 }
 
 // gateTaskAttrTypes mirrors workflowTaskAttrTypes — gate tasks share the same API shape.
@@ -447,6 +472,11 @@ var gateTaskAttrTypes = map[string]attr.Type{
 	"retry_count_on_task_failure": types.Int64Type,
 	"inputs":                      types.MapType{ElemType: types.StringType},
 	"definition_type":             types.StringType,
+	"continue_on_error":           types.BoolType,
+	"check_config":                types.ObjectType{AttrTypes: releaseDefinitionCheckConfigAttrTypes},
+	"ref_name":                    types.StringType,
+	"environment":                 releaseDefinitionTaskStringMapType,
+	"override_inputs":             releaseDefinitionTaskStringMapType,
 }
 
 var gateAttrTypes = map[string]attr.Type{
@@ -590,6 +620,7 @@ var stageAttrTypes = map[string]attr.Type{
 	"properties":            types.MapType{ElemType: types.StringType},
 	"owner":                 types.StringType,
 	"id":                    types.Int64Type,
+	"badge_url":             types.StringType,
 }
 
 // -------------------------------------------------------------------------
@@ -1055,10 +1086,13 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 										MarkdownDescription: "Whether pull request deployments are enabled for this stage.",
 									},
 									"publish_deployment_status_to_devops_project_settings": schema.BoolAttribute{
-										Optional:            true,
-										Computed:            true,
-										Default:             staticBool(false),
-										MarkdownDescription: "Whether to publish deployment status to the project settings page.",
+										Optional:           true,
+										Computed:           true,
+										Default:            staticBool(false),
+										DeprecationMessage: "The service has no such option: nothing is sent or read for it and only `false` is accepted. Use publish_deployment_status.",
+										Validators:         releaseDefinitionProjectSettingsStatusValidators(),
+										MarkdownDescription: "Deprecated: the service has no option to publish deployment status to the project settings page, so only `false` " +
+											"is accepted. Use `publish_deployment_status` to publish the status to the build.",
 									},
 								},
 							},
@@ -1294,6 +1328,7 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 							PlanModifiers:       []planmodifier.Int64{useStateForUnknownInt64Modifier()},
 							MarkdownDescription: "ADO-assigned ID of this stage.",
 						},
+						"badge_url": releaseDefinitionStageBadgeURLAttribute(),
 					},
 				},
 			},
@@ -1546,6 +1581,7 @@ func (r *releaseDefinitionFrameworkResource) Schema(_ context.Context, _ resourc
 			},
 		},
 	}
+	resp.Schema.Attributes = releaseDefinitionMergeAttributes(resp.Schema.Attributes, releaseDefinitionMetaAttributes())
 }
 
 // variableValueNestedAttributes returns the schema attributes for a single variable value nested object.
@@ -1881,6 +1917,11 @@ func deploymentInputNestedAttributes() map[string]schema.Attribute {
 
 // workflowTaskNestedAttributes returns schema attributes for a workflow_task block.
 func workflowTaskNestedAttributes() map[string]schema.Attribute {
+	return releaseDefinitionMergeAttributes(workflowTaskBaseAttributes(), releaseDefinitionTaskExtraAttributes())
+}
+
+// workflowTaskBaseAttributes are the deploy phase task attributes of the original schema.
+func workflowTaskBaseAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"task_id": schema.StringAttribute{
 			Required:            true,
@@ -1953,6 +1994,14 @@ func workflowTaskNestedAttributes() map[string]schema.Attribute {
 // gateTaskNestedAttributes returns schema attributes for a task within a gate block.
 // Mirrors workflowTaskNestedAttributes but kept separate for gate-task customisation.
 func gateTaskNestedAttributes() map[string]schema.Attribute {
+	return releaseDefinitionMergeAttributes(
+		releaseDefinitionMergeAttributes(gateTaskBaseAttributes(), releaseDefinitionTaskExtraAttributes()),
+		releaseDefinitionGateTaskExtraAttributes(),
+	)
+}
+
+// gateTaskBaseAttributes are the gate task attributes of the original schema.
+func gateTaskBaseAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"task_id": schema.StringAttribute{
 			Required:            true,
@@ -2064,18 +2113,45 @@ func (r *releaseDefinitionFrameworkResource) Create(ctx context.Context, req res
 	}
 
 	model.ID = types.StringValue(strconv.Itoa(*created.Id))
+	plannedTags := model.Tags // the flatten below overwrites it
 	resp.Diagnostics.Append(flattenReleaseDefinitionFramework(ctx, created, projectID, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	// Plan-faithful result: every configured (plan-known) attribute is kept exactly
 	// as planned; only server-assigned computed values (unknown in the plan) come
 	// from the flattened API response. See mergePlanComputed.
-	resp.State.Raw = stripUnknowns(mergePlanComputed(req.Plan.Raw, resp.State.Raw))
+	saveState := func() {
+		resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		resp.State.Raw = stripUnknowns(mergePlanComputed(req.Plan.Raw, resp.State.Raw))
+	}
+	// The definition exists from here on: record it before the follow-up writes, so that one of them
+	// failing leaves it in state (Terraform taints it) rather than orphaned on the service.
+	saveState()
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	// The service ignores isDisabled and the tags on create: they are written by a save and on the tag route.
+	saved, err := releaseDefinitionEnsureDisabled(ctx, r.client.ReleaseClient, def, projectID, created)
+	if err != nil {
+		resp.Diagnostics.AddError("Create error", fmt.Sprintf("disabling release definition (ID: %d): %s", *created.Id, err))
+		return
+	}
+	if saved != created {
+		resp.Diagnostics.Append(flattenReleaseDefinitionFramework(ctx, saved, projectID, &model)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+	resp.Diagnostics.Append(r.syncTags(ctx, projectID, *created.Id, &model, plannedTags)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	saveState()
 }
 
 func (r *releaseDefinitionFrameworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -2102,11 +2178,21 @@ func (r *releaseDefinitionFrameworkResource) Read(ctx context.Context, req resou
 		DefinitionId: &defID,
 	})
 	if err != nil {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
+			// Deleted outside Terraform.
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading release definition (ID: %d): %s", defID, err))
 		return
 	}
 
 	resp.Diagnostics.Append(flattenReleaseDefinitionFramework(ctx, def, projectID, &model)...)
+	// The definition does not carry its tags: read them from their own route, whatever the state holds.
+	resp.Diagnostics.Append(r.syncTags(ctx, projectID, defID, &model, types.SetNull(types.StringType))...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -2152,7 +2238,12 @@ func (r *releaseDefinitionFrameworkResource) Update(ctx context.Context, req res
 		return
 	}
 
+	plannedTags := model.Tags // the flatten below overwrites it
 	resp.Diagnostics.Append(flattenReleaseDefinitionFramework(ctx, updated, projectID, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.syncTags(ctx, projectID, defID, &model, plannedTags)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -2185,10 +2276,7 @@ func (r *releaseDefinitionFrameworkResource) Delete(ctx context.Context, req res
 	}
 	projectID := model.ProjectID.ValueString()
 
-	if err := r.client.ReleaseClient.DeleteReleaseDefinition(r.client.Ctx, releaseapi.DeleteReleaseDefinitionArgs{
-		Project:      &projectID,
-		DefinitionId: &defID,
-	}); err != nil {
+	if err := r.client.ReleaseClient.DeleteReleaseDefinition(r.client.Ctx, releaseDefinitionDeleteArgs(&model, projectID, defID)); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting release definition (ID: %d): %s", defID, err))
 	}
 }
@@ -2224,6 +2312,9 @@ func (r *releaseDefinitionFrameworkResource) ImportState(ctx context.Context, re
 		VariableGroups:    types.ListNull(types.Int64Type),
 		Artifact:          types.ListNull(types.ObjectType{AttrTypes: artifactAttrTypes}),
 		Triggers:          types.ListNull(types.ObjectType{AttrTypes: triggerAttrTypes}),
+		Properties:        types.MapNull(types.StringType),
+		CreatedBy:         types.ObjectNull(releaseDefinitionIdentityAttrTypes),
+		ModifiedBy:        types.ObjectNull(releaseDefinitionIdentityAttrTypes),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -2328,6 +2419,10 @@ func expandReleaseDefinitionFramework(ctx context.Context, model *releaseDefinit
 			return nil, projectID, fmt.Errorf("expanding triggers: %w", err)
 		}
 		def.Triggers = &triggers
+	}
+
+	if err := releaseDefinitionApplyMeta(ctx, model, def); err != nil {
+		return nil, projectID, err
 	}
 
 	// Definition-level tags
@@ -2627,7 +2722,10 @@ func expandDeployPhasesFramework(ctx context.Context, list types.List) ([]interf
 				return nil, fmt.Errorf("decoding workflow_task: %s", d)
 			}
 			if len(taskModels) > 0 {
-				tasks := expandWorkflowTasksFramework(ctx, taskModels)
+				tasks, err := expandWorkflowTasksFramework(ctx, taskModels)
+				if err != nil {
+					return nil, fmt.Errorf("deploy_phase %q: %w", phaseName, err)
+				}
 				phaseRaw["workflowTasks"] = tasks
 			}
 		}
@@ -2718,7 +2816,7 @@ func expandParallelExecutionFramework(ctx context.Context, m parallelExecutionMo
 }
 
 // expandWorkflowTasksFramework converts []workflowTaskModel to []releaseapi.WorkflowTask.
-func expandWorkflowTasksFramework(ctx context.Context, models []workflowTaskModel) []releaseapi.WorkflowTask {
+func expandWorkflowTasksFramework(ctx context.Context, models []workflowTaskModel) ([]releaseapi.WorkflowTask, error) {
 	tasks := make([]releaseapi.WorkflowTask, 0, len(models))
 	for _, m := range models {
 		timeout := int(m.TimeoutInMinutes.ValueInt64())
@@ -2750,14 +2848,17 @@ func expandWorkflowTasksFramework(ctx context.Context, models []workflowTaskMode
 				task.Inputs = &inputMap
 			}
 		}
+		if err := releaseDefinitionApplyTaskExtras(ctx, &task, m.RefName, m.Environment, m.OverrideInputs); err != nil {
+			return nil, err
+		}
 
 		tasks = append(tasks, task)
 	}
-	return tasks
+	return tasks, nil
 }
 
 // expandGateTasksFramework converts []gateTaskModel to []releaseapi.WorkflowTask for a gate.
-func expandGateTasksFramework(ctx context.Context, models []gateTaskModel) []releaseapi.WorkflowTask {
+func expandGateTasksFramework(ctx context.Context, models []gateTaskModel) ([]releaseapi.WorkflowTask, error) {
 	tasks := make([]releaseapi.WorkflowTask, 0, len(models))
 	for _, m := range models {
 		timeout := int(m.TimeoutInMinutes.ValueInt64())
@@ -2767,6 +2868,7 @@ func expandGateTasksFramework(ctx context.Context, models []gateTaskModel) []rel
 			Version:                 converter.String(m.VersionSpec.ValueString()),
 			Enabled:                 converter.Bool(m.Enabled.ValueBool()),
 			AlwaysRun:               converter.Bool(m.AlwaysRun.ValueBool()),
+			ContinueOnError:         converter.Bool(m.ContinueOnError.ValueBool()),
 			Condition:               converter.String(m.Condition.ValueString()),
 			TimeoutInMinutes:        &timeout,
 			RetryCountOnTaskFailure: &retryCount,
@@ -2785,9 +2887,12 @@ func expandGateTasksFramework(ctx context.Context, models []gateTaskModel) []rel
 				task.Inputs = &inputMap
 			}
 		}
+		if err := releaseDefinitionApplyTaskExtras(ctx, &task, m.RefName, m.Environment, m.OverrideInputs); err != nil {
+			return nil, err
+		}
 		tasks = append(tasks, task)
 	}
-	return tasks
+	return tasks, nil
 }
 
 func expandConditionsFramework(ctx context.Context, list types.List) ([]releaseapi.Condition, error) {
@@ -2957,7 +3062,10 @@ func expandDeploymentGatesFramework(ctx context.Context, list types.List) (*rele
 			if !g.Task.IsNull() && !g.Task.IsUnknown() {
 				var taskModels []gateTaskModel
 				if d := g.Task.ElementsAs(ctx, &taskModels, false); !d.HasError() && len(taskModels) > 0 {
-					wfTasks := expandGateTasksFramework(ctx, taskModels)
+					wfTasks, err := expandGateTasksFramework(ctx, taskModels)
+					if err != nil {
+						return nil, fmt.Errorf("gate task: %w", err)
+					}
 					gate.Tasks = &wfTasks
 				}
 			}
@@ -3034,6 +3142,8 @@ func flattenReleaseDefinitionFramework(ctx context.Context, def *releaseapi.Rele
 	defTriggers, d := flattenTriggersFramework(ctx, def.Triggers)
 	diags.Append(d...)
 	model.Triggers = defTriggers
+
+	diags.Append(releaseDefinitionFlattenMeta(ctx, def, model)...)
 
 	// Definition-level tags. ADO's CreateReleaseDefinition response does not echo
 	// tags even though it persists them, so when the API returns none, preserve
@@ -3149,6 +3259,11 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 			ownerStr = *env.Owner.Id
 		}
 
+		badgeURL := types.StringNull()
+		if env.BadgeUrl != nil && *env.BadgeUrl != "" {
+			badgeURL = types.StringValue(*env.BadgeUrl)
+		}
+
 		// Stage ID
 		stageID := int64(0)
 		if env.Id != nil {
@@ -3184,6 +3299,7 @@ func flattenStagesFramework(ctx context.Context, envs []releaseapi.ReleaseDefini
 			"properties":            stageProps,
 			"owner":                 types.StringValue(ownerStr),
 			"id":                    types.Int64Value(stageID),
+			"badge_url":             badgeURL,
 		})
 		diags.Append(d...)
 		stageObjects = append(stageObjects, stageObj)
@@ -3567,6 +3683,12 @@ func flattenGateTasksFramework(tasks *[]releaseapi.WorkflowTask) (types.List, di
 		}
 		inputsTF, d := types.MapValue(types.StringType, inputsMap)
 		diags.Append(d...)
+		environmentTF, d := releaseDefinitionTaskStringMapValue(t.Environment)
+		diags.Append(d...)
+		overrideInputsTF, d := releaseDefinitionTaskStringMapValue(t.OverrideInputs)
+		diags.Append(d...)
+		checkConfig, d := releaseDefinitionGateTaskCheckConfig(t.CheckConfig)
+		diags.Append(d...)
 
 		taskObj, d := types.ObjectValue(gateTaskAttrTypes, map[string]attr.Value{
 			"task_id":                     types.StringValue(taskID),
@@ -3579,6 +3701,11 @@ func flattenGateTasksFramework(tasks *[]releaseapi.WorkflowTask) (types.List, di
 			"retry_count_on_task_failure": types.Int64Value(retryCount),
 			"inputs":                      inputsTF,
 			"definition_type":             types.StringValue(definitionType),
+			"continue_on_error":           types.BoolValue(converter.ToBool(t.ContinueOnError, false)),
+			"check_config":                checkConfig,
+			"ref_name":                    releaseDefinitionTaskRefNameValue(t.RefName),
+			"environment":                 environmentTF,
+			"override_inputs":             overrideInputsTF,
 		})
 		diags.Append(d...)
 		taskObjs = append(taskObjs, taskObj)
@@ -4081,6 +4208,14 @@ func flattenWorkflowTasksFramework(_ context.Context, raw interface{}) (types.Li
 		continueOnError, _ := taskMap["continueOnError"].(bool)
 		checkConfig, d := releaseDefinitionFlattenCheckConfig(taskMap["checkConfig"])
 		diags.Append(d...)
+		refName := types.StringNull()
+		if v, ok := taskMap["refName"].(string); ok && v != "" {
+			refName = types.StringValue(v)
+		}
+		environmentTF, d := releaseDefinitionTaskRawStringMapValue(taskMap["environment"])
+		diags.Append(d...)
+		overrideInputsTF, d := releaseDefinitionTaskRawStringMapValue(taskMap["overrideInputs"])
+		diags.Append(d...)
 
 		taskObj, d := types.ObjectValue(workflowTaskAttrTypes, map[string]attr.Value{
 			"task_id":                     types.StringValue(taskID),
@@ -4095,6 +4230,9 @@ func flattenWorkflowTasksFramework(_ context.Context, raw interface{}) (types.Li
 			"definition_type":             types.StringValue(definitionType),
 			"continue_on_error":           types.BoolValue(continueOnError),
 			"check_config":                checkConfig,
+			"ref_name":                    refName,
+			"environment":                 environmentTF,
+			"override_inputs":             overrideInputsTF,
 		})
 		diags.Append(d...)
 		taskObjs = append(taskObjs, taskObj)

@@ -111,6 +111,9 @@ func buildDeployPhaseList(t *testing.T,
 		"definition_type":             types.StringValue("task"),
 		"continue_on_error":           types.BoolValue(false),
 		"check_config":                types.ObjectNull(releaseDefinitionCheckConfigAttrTypes),
+		"ref_name":                    types.StringNull(),
+		"environment":                 types.MapNull(types.StringType),
+		"override_inputs":             types.MapNull(types.StringType),
 	})
 	require.False(t, diags.HasError(), "build task object: %s", diags)
 

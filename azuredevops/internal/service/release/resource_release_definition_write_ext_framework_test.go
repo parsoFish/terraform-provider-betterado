@@ -100,6 +100,17 @@ func TestReleaseDefinitionCreate_keepsPlannedValuesOnStaleResponse(t *testing.T)
 		VariableGroups:    types.ListUnknown(types.Int64Type),
 		Artifact:          types.ListUnknown(types.ObjectType{AttrTypes: artifactAttrTypes}),
 		Triggers:          types.ListUnknown(types.ObjectType{AttrTypes: triggerAttrTypes}),
+		Properties:        types.MapUnknown(types.StringType),
+		CreatedBy:         types.ObjectUnknown(releaseDefinitionIdentityAttrTypes),
+		ModifiedBy:        types.ObjectUnknown(releaseDefinitionIdentityAttrTypes),
+		Comment:           types.StringNull(),
+		IsDisabled:        types.BoolValue(false),
+		ForceDelete:       types.BoolNull(),
+		CreatedOn:         types.StringUnknown(),
+		ModifiedOn:        types.StringUnknown(),
+		IsDeleted:         types.BoolUnknown(),
+		LastReleaseID:     types.Int64Unknown(),
+		Source:            types.StringUnknown(),
 	}
 
 	r := &releaseDefinitionFrameworkResource{}
@@ -131,6 +142,7 @@ func TestReleaseDefinitionCreate_keepsPlannedValuesOnStaleResponse(t *testing.T)
 			}, nil
 		},
 	)
+	mockRelease.EXPECT().GetDefinitionTags(gomock.Any(), gomock.Any()).Return(&[]string{}, nil)
 	r.client = &client.AggregatedClient{ReleaseClient: mockRelease, Ctx: ctx}
 
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(ctx), nil)}}

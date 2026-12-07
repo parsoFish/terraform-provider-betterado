@@ -1967,6 +1967,8 @@ type ReleaseDefinition struct {
 	Environments *[]ReleaseDefinitionEnvironment `json:"environments,omitempty"`
 	// Whether release definition is deleted.
 	IsDeleted *bool `json:"isDeleted,omitempty"`
+	// Whether the release definition is disabled (API 7.2; a disabled definition is read with includeDisabled).
+	IsDisabled *bool `json:"isDisabled,omitempty"`
 	// Gets the reference of last release.
 	LastRelease *ReleaseReference `json:"lastRelease,omitempty"`
 	// Gets or sets the identity who modified.
@@ -3116,6 +3118,8 @@ type VariableValue struct {
 type WorkflowTask struct {
 	// Gets or sets as the task always run or not.
 	AlwaysRun *bool `json:"alwaysRun,omitempty"`
+	// Reference to the approvals-and-checks configuration that injected the task (API 7.2); read-only.
+	CheckConfig *WorkflowTaskCheckConfig `json:"checkConfig,omitempty"`
 	// Gets or sets the task condition.
 	Condition *string `json:"condition,omitempty"`
 	// Gets or sets as the task continue run on error or not.
@@ -3141,6 +3145,18 @@ type WorkflowTask struct {
 	// Gets or sets the task timeout.
 	TimeoutInMinutes *int `json:"timeoutInMinutes,omitempty"`
 	// Gets or sets the version of the task.
+	Version *string `json:"version,omitempty"`
+}
+
+// WorkflowTaskCheckConfig is the reference an injected check leaves on a workflow task (API 7.2).
+type WorkflowTaskCheckConfig struct {
+	// Id of the check configuration.
+	Id *string `json:"id,omitempty"`
+	// Name of the protected resource.
+	ResourceName *string `json:"resourceName,omitempty"`
+	// Type of the protected resource.
+	ResourceType *string `json:"resourceType,omitempty"`
+	// Version of the check configuration.
 	Version *string `json:"version,omitempty"`
 }
 
