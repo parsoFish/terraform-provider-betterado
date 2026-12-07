@@ -49,6 +49,8 @@ type poolFakeAPI struct {
 	groupStale      map[uuid.UUID]string
 	groupStaleCalls map[uuid.UUID]int
 	groupNamesErr   error
+	// restoreSilently: the restore call succeeds but the project never shows up live.
+	restoreSilently map[uuid.UUID]bool
 	listLiveErr     error
 	otherLive       int                  // live projects outside both patterns: counted, never listed
 	afterRename     map[uuid.UUID]string // another process renames the project right after ours
@@ -74,6 +76,7 @@ func newPoolFakeAPI(deleted ...poolProject) *poolFakeAPI {
 		getCalls:         map[uuid.UUID]int{},
 		projectRenameErr: map[uuid.UUID]error{},
 		afterRename:      map[uuid.UUID]string{},
+		restoreSilently:  map[uuid.UUID]bool{},
 		groupStale:       map[uuid.UUID]string{},
 		groupStaleCalls:  map[uuid.UUID]int{},
 	}
@@ -207,6 +210,9 @@ func (f *poolFakeAPI) restoreLocked(id uuid.UUID, name string) error {
 	if f.hideDefault {
 		info.DefaultTeamID, info.DefaultTeamName = "", ""
 	}
+	if f.restoreSilently[id] {
+		return nil
+	}
 	f.live[id] = info
 	return nil
 }
@@ -275,7 +281,7 @@ func poolTestOptions() poolOptions {
 		LeaseWait:    60 * time.Millisecond,
 		LeasePoll:    time.Millisecond,
 		ClaimWait:    40 * time.Millisecond,
-		LockWait:     5 * time.Second,
+		ClaimPoll:    time.Millisecond,
 		GroupWait:    40 * time.Millisecond,
 		Intn:         func(int) int { return 0 },
 	}

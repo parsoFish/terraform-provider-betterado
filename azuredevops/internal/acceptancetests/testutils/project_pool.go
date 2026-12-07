@@ -34,13 +34,19 @@ package testutils
 // deleted by the real Delete: it never was a standing project.
 //
 // Mutual exclusion. Up to about 30 test processes use one organisation at once on
-// this machine. Picking and claiming a standing project, and picking a free standing
-// name on release, happen under a flock on one lock file per organisation in the state
-// directory (AZDO_TEST_PROJECT_POOL_STATE; unset, a fixed directory under
-// os.UserCacheDir()), held only for the pick, the rename and its read-back, never
-// across a test. A claim another process won shows in the read-back and the next free
-// project is tried. Runs from several machines at once are not supported: a flock is
-// local, so two machines could claim the same project.
+// this machine. Claiming a standing project (check, rename, read-back) and picking a free
+// standing name on release happen under a flock on one lock file per organisation,
+// held only for that, never across a test. The lock file is always
+// os.UserCacheDir()/betterado-acc-pool/standing-<hash of the organisation url>.lock,
+// whatever AZDO_TEST_PROJECT_POOL_STATE says, so two runs that differ on that variable
+// still exclude each other. A busy lock is waited for until the lease's own deadline
+// (opts.LeaseWait, 10 minutes), on lease and on release; the list of live projects is
+// read outside the lock on a lease and the project is checked again under it. A claim
+// another process won shows in the read-back and the next free project is tried. A claim
+// abandoned after its rename was sent (the read-back timed out) is undone once by rename
+// back to the standing name, and a restore whose wait failed is put back once; a failure
+// is logged with the project id. Runs from several machines at once are not supported: a
+// flock is local, so two machines could claim the same project.
 //
 // Capabilities. A standing project keeps the version control and process template it
 // was created with. The pool serves Git with Agile (or either unset) and anything else
@@ -49,7 +55,8 @@ package testutils
 // Recovery. A test process that dies leaves its leased project live under the generated
 // name test-acc-<tag>-xxxxxxxxxx. ReleaseTaggedProjects (TestAccProjectPoolRelease)
 // returns every such project of a run tag to the range by rename, and ProjectPoolStatus
-// (TestAccProjectPoolStatus) logs the range in counts.
+// (TestAccProjectPoolStatus) logs the range in counts. The sweeper, with the pool on,
+// returns a live fixture-named project to the range the same way instead of deleting it.
 //
 // A soft-deleted project can be restored without using a new slot (PATCH
 // {org}/_apis/projects/{id} with {"state":"wellFormed"}), then renamed (PATCH with
@@ -59,7 +66,7 @@ package testutils
 // With AZDO_TEST_PROJECT_POOL_STATE set, the pool also appends the ids it rejected
 // (with the time) and the ids it served to two files there ("rejected", "served"; see
 // project_pool_state.go): for 30 minutes later processes do not pick a rejected id.
-// Unset, those two files are neither read nor written (the lock file always is).
+// Unset, those two files are neither read nor written.
 //
 // Safety: only projects whose name matches the standing pattern or the fixture pattern
 // (the sweeper's own, poolFixtureNameRE) are ever renamed or restored by this code, and
@@ -119,10 +126,11 @@ const (
 	// project is leased; poolLeasePollInterval is how often it looks again.
 	poolLeaseBudget       = 10 * time.Minute
 	poolLeasePollInterval = 5 * time.Second
-	// poolClaimWait bounds the read-back of a rename done under the file lock;
-	// poolLockWait bounds the wait for the lock itself.
+	// poolClaimWait bounds the read-back of a rename done under the file lock and
+	// poolClaimPoll is how often it looks: short, to keep the lock held briefly. The wait
+	// for the lock itself is bounded by poolLeaseBudget.
 	poolClaimWait = 30 * time.Second
-	poolLockWait  = 3 * time.Minute
+	poolClaimPoll = 500 * time.Millisecond
 	// poolGroupWait bounds the wait for the identity groups of a renamed project to be
 	// renamed too ("[<name>]\Readers"): a test that looks a group up by that name right
 	// after the create would not find it.
@@ -235,8 +243,8 @@ type poolOptions struct {
 	ClaimWait time.Duration
 	// GroupWait bounds the wait for a leased project's identity groups to carry its new name.
 	GroupWait time.Duration
-	// LockWait bounds the wait for the file lock.
-	LockWait time.Duration
+	// ClaimPoll is how often the read-back of a rename done under the file lock looks again.
+	ClaimPoll time.Duration
 	// Intn picks a random index in [0, n).
 	Intn func(n int) int
 	// Preferred holds ids to try before any other candidate (the fixtures served
@@ -257,7 +265,7 @@ func defaultPoolOptions() poolOptions {
 		LeaseWait:       poolLeaseBudget,
 		LeasePoll:       poolLeasePollInterval,
 		ClaimWait:       poolClaimWait,
-		LockWait:        poolLockWait,
+		ClaimPoll:       poolClaimPoll,
 		GroupWait:       poolGroupWait,
 		Intn:            rand.IntN, //nolint:gosec // a fixture choice, not a security decision
 	}
@@ -447,7 +455,12 @@ func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name str
 		return poolProject{}, fmt.Errorf("restore call: %w", err)
 	}
 	if _, err := poolWaitWellFormed(ctx, api, pick.ID, pick.Name, opts); err != nil {
-		return poolProject{}, err
+		if errors.Is(err, errPoolTaken) {
+			return poolProject{}, err
+		}
+		// The restore was sent and the project never showed up wellFormed under its name
+		// (or the context ended): it may be live now. One bounded attempt to put it back.
+		return poolProject{}, poolPutBack(api, pick.ID, opts, err)
 	}
 	if err := poolWaitDefaultTeam(ctx, api, pick.ID, opts); err != nil {
 		if ctx.Err() != nil {
@@ -492,6 +505,8 @@ func poolPutBack(api poolAPI, id uuid.UUID, opts poolOptions, cause error) error
 	ctx, cancel := context.WithTimeout(context.Background(), opts.DeleteWait+opts.PollInterval)
 	defer cancel()
 	if err := poolSoftDeleteRestored(ctx, api, id, opts); err != nil {
+		log.Printf("[pool] project %s was restored by this process and could not be put back: %v; it may be live under its old fixture name "+
+			"(TestAccProjectPoolStatus counts leased projects; TestAccProjectPoolRelease returns those of a run tag)", id, err)
 		return errors.Join(cause, err)
 	}
 	return cause

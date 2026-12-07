@@ -103,19 +103,18 @@ func TestPoolFileLock_refusesWhatItCannotLock(t *testing.T) {
 	}
 }
 
-func TestPoolStandingDir(t *testing.T) {
-	t.Setenv(ProjectPoolStateEnvVar, "/somewhere/pool-state")
-	if dir, err := poolStandingDir(); err != nil || dir != "/somewhere/pool-state" {
-		t.Fatalf("with the variable: %q, %v", dir, err)
-	}
-	t.Setenv(ProjectPoolStateEnvVar, "")
+func TestPoolLockDir_isOneFixedPerUserDirectory(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", "/cache")
 	t.Setenv("HOME", "/home/nobody")
-	dir, err := poolStandingDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if dir != filepath.Join("/cache", poolDefaultStateDirName) {
-		t.Fatalf("default dir = %q, want one fixed directory under the user cache directory", dir)
+	want := filepath.Join("/cache", poolDefaultStateDirName)
+	for _, state := range []string{"", "/somewhere/pool-state", "/elsewhere/other-state"} {
+		t.Setenv(ProjectPoolStateEnvVar, state)
+		dir, err := poolLockDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dir != want {
+			t.Fatalf("%s=%q: lock dir %q, want %q: two runs that differ on the state directory must share one lock", ProjectPoolStateEnvVar, state, dir, want)
+		}
 	}
 }

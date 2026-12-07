@@ -261,6 +261,7 @@ func TestPoolConcurrentLeasesNeverShareAProject(t *testing.T) {
 	poolStandingTestRange(api, 12)
 	lock := poolStandingTestLock(t)
 	opts := poolTestOptions()
+	opts.LeaseWait = 30 * time.Second      // it bounds the wait for the lock
 	opts.Intn = func(int) int { return 0 } // every worker wants the same project first
 
 	const workers = 12
@@ -397,6 +398,7 @@ func TestPoolReleasesAndLeasesNeverRenameAtOnce(t *testing.T) {
 	lock := poolStandingTestLock(t)
 	opts := poolTestOptions()
 	opts.RenameWait = 2 * time.Second
+	opts.LeaseWait = 30 * time.Second // it bounds the wait for the lock
 
 	var wg sync.WaitGroup
 	for i, id := range leased {

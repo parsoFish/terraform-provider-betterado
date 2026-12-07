@@ -48,7 +48,7 @@ func (r *poolProjectResource) poolFileLockFor() (*poolFileLock, error) {
 	if r.client == nil {
 		return nil, errors.New("project pool: the provider was not configured: no organisation for the standing-range lock")
 	}
-	dir, err := poolStandingDir()
+	dir, err := poolLockDir()
 	if err != nil {
 		return nil, err
 	}
@@ -71,13 +71,18 @@ func (r *poolProjectResource) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if poolIsRealCreated(id) || poolUnservableReason(versionControl, template) != "" {
-		r.deleteReal(ctx, req, resp)
-		return
-	}
 	projectID, err := uuid.Parse(id)
 	if err != nil {
 		resp.Diagnostics.AddError("project pool", fmt.Sprintf("the project id %q in the state is not a UUID: %v", id, err))
+		return
+	}
+	if r.client == nil {
+		resp.Diagnostics.AddError("project pool", "the provider was not configured: no API client to release a project with")
+		return
+	}
+	api := r.newAPI(r.client)
+	if poolIsRealCreated(id) || poolUnservableReason(versionControl, template) != "" {
+		r.poolDeleteReal(ctx, api, projectID, req, resp)
 		return
 	}
 	lock, err := r.poolFileLockFor()
@@ -85,15 +90,32 @@ func (r *poolProjectResource) Delete(ctx context.Context, req resource.DeleteReq
 		resp.Diagnostics.AddError("project pool", err.Error())
 		return
 	}
-	if r.client == nil {
-		resp.Diagnostics.AddError("project pool", "the provider was not configured: no API client to release a project with")
-		return
-	}
-	if _, err := poolReleaseStanding(ctx, r.newAPI(r.client), lock, projectID, r.opts); err != nil {
+	if _, err := poolReleaseStanding(ctx, api, lock, projectID, r.opts); err != nil {
 		if errors.Is(err, errPoolForeignName) {
 			resp.Diagnostics.AddWarning("project pool left the project as it is", err.Error())
 			return
 		}
 		resp.Diagnostics.AddError("project pool", err.Error())
 	}
+}
+
+// poolDeleteReal runs the real Delete for a project the real Create made, but only while
+// the project still carries a fixture or a standing name: the wrapper never deletes a
+// project named anything else (it is left, with a warning), and one that is already gone
+// needs no delete.
+func (r *poolProjectResource) poolDeleteReal(ctx context.Context, api poolAPI, id uuid.UUID, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	info, err := api.Get(ctx, id)
+	if err != nil {
+		resp.Diagnostics.AddError("project pool", fmt.Sprintf("reading project %s before its delete: %v", id, err))
+		return
+	}
+	if info == nil {
+		return
+	}
+	if !isPoolManagedName(info.Name) {
+		resp.Diagnostics.AddWarning("project pool left the project as it is",
+			fmt.Sprintf("project %s: %v (the wrapper deletes nothing it does not recognise by name)", id, errPoolForeignName))
+		return
+	}
+	r.deleteReal(ctx, req, resp)
 }
