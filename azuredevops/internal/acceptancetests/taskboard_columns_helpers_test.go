@@ -107,6 +107,30 @@ func taskboardColumnsAccLiveNames(node string, want ...string) resource.TestChec
 	}
 }
 
+// taskboardColumnsAccLiveOrders asserts the service holds exactly these column
+// orders, in board order, whatever Terraform's state says.
+func taskboardColumnsAccLiveOrders(node string, want ...int) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		got, err := taskboardColumnsAccLive(s, node)
+		if err != nil {
+			return err
+		}
+		have := []int{}
+		if got != nil && got.Columns != nil {
+			for _, c := range *got.Columns {
+				if c.Order == nil {
+					return fmt.Errorf("the service returned a column without an order")
+				}
+				have = append(have, *c.Order)
+			}
+		}
+		if fmt.Sprint(have) != fmt.Sprint(want) {
+			return fmt.Errorf("the service holds the taskboard column orders %v, want %v", have, want)
+		}
+		return nil
+	}
+}
+
 // taskboardColumnsAccLiveMapping asserts the service maps state of workItemType into the named column.
 func taskboardColumnsAccLiveMapping(node, column, workItemType, state string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
