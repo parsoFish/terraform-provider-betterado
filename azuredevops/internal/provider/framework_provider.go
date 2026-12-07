@@ -558,6 +558,7 @@ func (p *BetteradoFrameworkProvider) DataSources(_ context.Context) []func() dat
 
 func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		approvalsandchecks.NewApprovalDataSource,
 		branch.NewMinReviewersDataSource,
 		repository.NewFilePathPatternsDataSource,
 		policytype.NewPolicyConfigurationsDataSource,
