@@ -1,107 +1,83 @@
-# betterado v0.2.0 — Standing Feature Showcase
+# betterado standing showcase
 
-> The permanent demonstration of everything the 2026-06 release-pipeline capstone
-> added to `terraform-provider-betterado`. Every snippet below is from the
-> applyable config in this directory, validated against the built v0.2.0 provider.
+The configuration in this folder was written for provider v0.2.0 and converted to
+the 3.0.0 syntax. The snippets below come from it.
 
-`terraform-provider-betterado` is the **only** Terraform provider that manages
-Azure DevOps **classic release pipelines** — upstream `microsoft/terraform-provider-azuredevops`
-ships none. v0.2.0 took that surface from "exists" to "complete."
+## 1. Stages, and the 3.0.0 syntax
 
----
-
-## ① The headline — `environment` → `stages`
-
-A release pipeline is a sequence of *stages*. The provider used to call them
-`environment` (the raw REST name). v0.2.0 renames the block to the term the
-product UI uses. Breaking, no alias.
+A release pipeline is a sequence of stages (the REST API calls them
+environments). Up to 0.2.0 `stages` and the other nested collections were
+blocks. Since 2.0.0 the provider is built on terraform-plugin-framework and they
+are attributes:
 
 ```diff
-- environment {
-+ stages {
+- stages {
++ stages = [{
     name = "Production"
-    rank = 1
+    rank = 2
     ...
-  }
+- }
++ }]
 ```
 
-See `release-definition.tf` — two stages, `Staging` → `Production`, chained by an
-`environmentState` condition.
+Other renames: `variable { name = "X" … }` is now `variables = { X = { … } }`;
+a task's `name` is `display_name` and its `version` is `version_spec`;
+`environment_options.auto_link_work_items` is `auto_link_workitems`;
+`branch_filter { include = [...] }` is `branch_filters = [...]`.
 
----
+`release-definition.tf` has two stages, `Staging` then `Production`, chained by
+an `environmentState` condition.
 
-## ② Coverage gaps closed
+## 2. Features exercised
 
-Every net-new resource was audited against the ADO REST API (gap matrices live in
-`docs/`). Each writable gap below is now implemented and exercised in this demo:
+| Feature | Where |
+|---|---|
+| `container_image_trigger` | `triggers = [{ container_image_trigger = [{ … }] }]` |
+| `cd_artifact_trigger` tag filter + `create_release_on_build_tagging` | same block |
+| `schedule_trigger` | same block; needs a `ReleaseStarted` condition on the first stage |
+| `workflow_task.timeout_in_minutes` + `retry_count_on_task_failure` | Staging "Deploy artifacts" task |
+| `pre_deployment_gates` / `post_deployment_gates` | Staging, a Query Work Items gate |
+| `deployment_input.parallel_execution` | Staging agent phase |
 
-| Feature | What it unlocks | Where in the demo |
-|---|---|---|
-| `container_image_trigger` | Release on a new container image tag | `triggers { container_image_trigger { … } }` |
-| `cd_artifact_trigger` tag filters + `create_release_on_build_tagging` | Release only on tagged/filtered builds | `triggers { cd_artifact_trigger { tag_filter … } }` |
-| `schedule_trigger` / `source_repo_trigger` | Time- and repo-driven releases | `triggers { schedule_trigger / source_repo_trigger }` |
-| `workflow_task.timeout_in_minutes` + `retry_count_on_task_failure` | Per-task timeout + retry | Staging "Deploy artifacts" task |
-| `pre_deployment_gates` / `post_deployment_gates` | Automated approval gates (REST/poll) | both stages |
-| `deployment_input.override_inputs` | Phase-level task-input overrides | Staging deploy phase |
-| `deployment_input.parallel_execution` | Matrix / multi-config fan-out | Staging deploy phase |
-| `environment_trigger` | Rollback / redeploy triggers | proven by `TestAccReleaseDefinition_environmentConfig` (omitted from this multi-stage config — see note in `release-definition.tf`) |
+`environment_trigger`, `source_repo_trigger` and `deployment_input.override_inputs`
+are not in the configuration. `TestAccReleaseDefinition_environmentConfig` covers
+`environment_trigger`; the note in `release-definition.tf` gives the reason.
 
 ```hcl
-triggers {
-  container_image_trigger {
-    artifact_alias = "_ci"
+triggers = [{
+  container_image_trigger = [{
+    artifact_alias = "_build"
     label          = "latest"
-  }
-}
+  }]
+}]
 
-workflow_task {
-  name                        = "Deploy artifacts"
+workflow_task = [{
+  display_name                = "Deploy artifacts"
   timeout_in_minutes          = 15
   retry_count_on_task_failure = 2
   # …
-}
+}]
 ```
 
----
+## 3. The resources
 
-## ③ The four release-surface resources
+- `betterado_release_definition`: stages, deploy phases (deployment input and
+  workflow tasks), approvals, conditions, gates, options, policies, artifacts,
+  triggers, variables.
+- `betterado_release_folder`: a folder for pipelines.
+- `betterado_release_definition_permissions`: all 13 writable ReleaseManagement
+  keys, by action name (`ViewReleaseDefinition`, `ManageReleaseSettings`, …).
+- `betterado_task_group`: reusable steps with input metadata (`icon_url`,
+  `visible_rule`, `properties`, `aliases`).
+- `betterado_workitemquery` (in `prereqs.tf`): the query the gates reference.
 
-- **`betterado_release_definition`** — the deeply-nested pipeline (stages →
-  deploy_phases → deployment_input + workflow_tasks; approvals; conditions; gates;
-  options; policies; artifacts; triggers; variables + groups). The demo sets a
-  non-default value on essentially every field.
-- **`betterado_release_folder`** — organises pipelines into a folder tree.
-- **`betterado_release_definition_permissions`** — **all 13** writable bits of the
-  ReleaseManagement namespace, keyed by the real action names (`ViewReleaseDefinition`,
-  `ManageReleaseSettings`, `ManageReleases`, …). Applied and idempotent in the standing
-  demo — every key round-trips.
-- **`betterado_task_group`** — reusable steps, with the v0.2.0 input metadata
-  (`icon_url`, `visible_rule`, `properties`, `aliases`).
+## 4. Checking it
 
----
+| Check | How |
+|---|---|
+| Schema | `terraform validate` against a provider built from the 3.0.0 source, offline |
+| Apply and idempotency | `./refresh-evidence.sh` applies, then re-plans and fails on any diff |
+| REST evidence | `evidence/*.json`, written by the same script after `scrub-evidence.py` |
 
-## ④ How it's proven
-
-This config is **standing live** in the `betterado-standing-demo` ADO project
-(release definition id 2). The captured REST evidence is in `evidence/`.
-
-| Gate | Status | How |
-|---|---|---|
-| Schema correctness | ✅ proven, creds-free | `terraform validate` against the built v0.2.0 provider |
-| Live apply | ✅ proven | `terraform apply` → 5 resources created against real ADO |
-| Idempotency (round-trip) | ✅ proven | post-apply `terraform plan` = **No changes** (no perpetual diff) |
-| REST evidence | ✅ captured | `evidence/release-definition.json` — a real `vsrm` API `GET`; persisted: stages [Staging, Production], triggers [artifactSource, containerImage, schedule], a preDeploy gate, agent+agentless phases, task `timeoutInMinutes=15`, a metaTask |
-
-Re-capture any time with `./refresh-evidence.sh`. The resources are left **standing**
-for portal review; `terraform destroy` tears them down on your go-ahead.
-
----
-
-## ⑤ Known limitation (by decision)
-
-`stages` and the other nested collections use **block** syntax (`stages { … }`),
-not assignable arrays (`stages = [ { … } ]`). The SDKv2 `ConfigMode:Attr` route to
-arrays was tried and reverted — it forces consumers to null-fill every nested
-attribute at every level (worse ergonomics, the opposite of the goal). Clean
-array-with-optional syntax requires a holistic migration to the
-terraform-plugin-framework, tracked in `roadmap.md` § Future.
+Credentials come from `AZDO_ORG_SERVICE_URL` and `AZDO_PERSONAL_ACCESS_TOKEN`
+in the environment; see `README.md`.

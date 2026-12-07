@@ -1,8 +1,8 @@
 # Copy to terraform.tfvars and fill in real values from your Azure DevOps org.
 # (terraform.tfvars is gitignored — never commit real org values.)
+# The organisation URL and the token do not go here: export
+# AZDO_ORG_SERVICE_URL and AZDO_PERSONAL_ACCESS_TOKEN in the environment.
 
-ado_org_url             = "https://dev.azure.com/your-org"
-ado_pat                 = "your-personal-access-token" # Release read/write/manage
 project_id              = "00000000-0000-0000-0000-000000000000"
 project_name            = "YourProject"
 queue_id                = 1   # an agent pool queue in the project
