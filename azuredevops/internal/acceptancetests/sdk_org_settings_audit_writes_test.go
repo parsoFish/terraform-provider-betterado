@@ -14,7 +14,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/oauthwhitelist"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tenantpolicy"
@@ -331,4 +333,120 @@ func TestAccOrgSettingsAuditSDK_WriteOrganizationLogo(t *testing.T) {
 	changed, err := client.GetOrganizationLogo(ctx, organization.GetOrganizationLogoArgs{OrganizationId: account.Id})
 	require.NoError(t, err)
 	assert.NotEqual(t, prior, changed, "the logo read back after the write")
+}
+
+// orgSettingsAuditDelegatedRegistration is the registration the delegated
+// authorization write tests create: a generated name, an example redirect URI
+// and the narrowest scope.
+func orgSettingsAuditDelegatedRegistration() *delegatedauthorization.Registration {
+	name := testutils.GenerateResourceName()
+	clientType := delegatedauthorization.ClientTypeValues.Confidential
+	redirectUris := []string{"https://example.com/" + name}
+	scopes := "vso.profile"
+	return &delegatedauthorization.Registration{
+		RegistrationName:        &name,
+		RegistrationDescription: &name,
+		ClientType:              &clientType,
+		RedirectUris:            &redirectUris,
+		Scopes:                  &scopes,
+	}
+}
+
+// orgSettingsAuditCreateDelegatedRegistration creates a registration and removes
+// it in cleanup, reading the registration list back after the removal. The
+// registration's secret in the answer is never printed or stored.
+func orgSettingsAuditCreateDelegatedRegistration(t *testing.T, ctx context.Context, client delegatedauthorization.Client) *delegatedauthorization.Registration {
+	t.Helper()
+	created, err := client.CreateRegistration(ctx, delegatedauthorization.CreateRegistrationArgs{Registration: orgSettingsAuditDelegatedRegistration()})
+	require.NoError(t, err)
+	require.NotNil(t, created)
+	require.NotNil(t, created.RegistrationId, "the service answers the registration with its id")
+	registrationId := *created.RegistrationId
+	t.Cleanup(func() {
+		if err := client.DeleteRegistration(ctx, delegatedauthorization.DeleteRegistrationArgs{RegistrationId: &registrationId}); err != nil {
+			t.Errorf("removing the registration %s: %v", registrationId, err)
+			return
+		}
+		listed, err := client.GetRegistrations(ctx)
+		require.NoError(t, err)
+		for _, registration := range *listed {
+			if registration.RegistrationId != nil {
+				assert.NotEqual(t, registrationId, *registration.RegistrationId, "the registration list read back after the removal")
+			}
+		}
+	})
+	return created
+}
+
+// AZDO_TEST_ORG_WRITE_DELEGATED_AUTH opts in to the registration writes of the
+// DelegatedAuth client: a registration is created under a generated name, read
+// back, updated (its description) and removed in cleanup, and the list is read
+// back after the removal. Any non-empty value opts in. The registration is an
+// application that could get into the organisation, so the variable is never
+// set by an agent.
+func TestAccOrgSettingsAuditSDK_WriteDelegatedAuthRegistration(t *testing.T) {
+	orgSettingsAuditWriteOptIn(t, "DELEGATED_AUTH")
+	connection := orgSettingsAuditSDKConnection(t)
+	ctx := context.Background()
+	client := delegatedauthorization.NewClient(connection)
+
+	created := orgSettingsAuditCreateDelegatedRegistration(t, ctx, client)
+	read, err := client.GetRegistration(ctx, delegatedauthorization.GetRegistrationArgs{RegistrationId: created.RegistrationId})
+	require.NoError(t, err)
+	require.NotNil(t, read)
+	require.NotNil(t, read.RegistrationName)
+	assert.Equal(t, *created.RegistrationName, *read.RegistrationName, "the registration read back after the create")
+
+	updated := *read
+	description := testutils.GenerateResourceName()
+	updated.RegistrationDescription = &description
+	updated.Secret = nil
+	_, err = client.UpdateRegistration(ctx, delegatedauthorization.UpdateRegistrationArgs{Registration: &updated})
+	require.NoError(t, err)
+	reread, err := client.GetRegistration(ctx, delegatedauthorization.GetRegistrationArgs{RegistrationId: created.RegistrationId})
+	require.NoError(t, err)
+	require.NotNil(t, reread)
+	require.NotNil(t, reread.RegistrationDescription)
+	assert.Equal(t, description, *reread.RegistrationDescription, "the registration read back after the update")
+}
+
+// AZDO_TEST_ORG_WRITE_DELEGATED_AUTH also opts in to the host authorization
+// writes: a registration the test creates is authorized for the organisation's
+// host, read back, and the authorization and the registration are removed in
+// cleanup. Any non-empty value opts in.
+func TestAccOrgSettingsAuditSDK_WriteDelegatedAuthHostAuthorization(t *testing.T) {
+	orgSettingsAuditWriteOptIn(t, "DELEGATED_AUTH")
+	connection := orgSettingsAuditSDKConnection(t)
+	ctx := context.Background()
+	client := delegatedauthorization.NewClient(connection)
+	collectionId, _ := orgSettingsAuditCollectionId(t, ctx, organization.NewClient(ctx, connection))
+	hostId, err := uuid.Parse(collectionId)
+	require.NoError(t, err)
+
+	created := orgSettingsAuditCreateDelegatedRegistration(t, ctx, client)
+	registrationId := *created.RegistrationId
+	// Registered first, so it is cleaned up after the authorization below (cleanups run last in, first out).
+	t.Cleanup(func() {
+		if err := client.DeleteHostAuthorization(ctx, delegatedauthorization.DeleteHostAuthorizationArgs{RegistrationId: &registrationId, HostId: &hostId}); err != nil {
+			t.Errorf("removing the host authorization of %s: %v", registrationId, err)
+			return
+		}
+		after, err := client.GetHostAuthorization(ctx, delegatedauthorization.GetHostAuthorizationArgs{HostId: &hostId, RegistrationId: &registrationId})
+		require.NoError(t, err)
+		if after != nil && after.IsValid != nil {
+			assert.False(t, *after.IsValid, "the host authorization read back after the removal")
+		}
+	})
+
+	decision, err := client.AuthorizeHost(ctx, delegatedauthorization.AuthorizeHostArgs{RegistrationId: &registrationId, HostId: &hostId})
+	require.NoError(t, err)
+	if decision != nil && decision.HasError != nil {
+		require.False(t, *decision.HasError, "the service accepted the host authorization")
+	}
+	authorized, err := client.GetHostAuthorization(ctx, delegatedauthorization.GetHostAuthorizationArgs{HostId: &hostId, RegistrationId: &registrationId})
+	require.NoError(t, err)
+	require.NotNil(t, authorized, "the host authorization read back after the write")
+	if authorized.RegistrationId != nil {
+		assert.Equal(t, registrationId, *authorized.RegistrationId)
+	}
 }
