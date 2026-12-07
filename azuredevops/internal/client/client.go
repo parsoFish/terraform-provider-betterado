@@ -71,6 +71,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
@@ -184,6 +185,7 @@ type AggregatedClient struct {
 	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
 	OAuthConfigurationClient      oauthconfiguration.Client
+	OrgPolicyValuesClient         organizationpolicy.Client
 	CargoClient                   cargo.Client
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
@@ -508,6 +510,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
+	orgPolicyValuesClient := organizationpolicy.NewClient(connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
@@ -612,6 +615,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GitTemplatesClient:            gitTemplatesClient,
 		PoolMetadataClient:            poolMetadataClient,
 		OAuthConfigurationClient:      oauthConfigurationClient,
+		OrgPolicyValuesClient:         orgPolicyValuesClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
