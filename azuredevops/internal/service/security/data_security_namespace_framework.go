@@ -54,19 +54,13 @@ type securityNamespaceModel struct {
 }
 
 // securityNamespaceActionAttrTypes is the element type of the singular data
-// source's actions list. It is the plural data source's actionAttrTypes plus
-// the namespace the action belongs to.
+// source's actions list: an action's name, display name and bit, plus the
+// namespace the action belongs to.
 var securityNamespaceActionAttrTypes = map[string]attr.Type{
 	"name":         types.StringType,
 	"display_name": types.StringType,
 	"bit":          types.Int64Type,
 	"namespace_id": types.StringType,
-}
-
-var actionAttrTypes = map[string]attr.Type{
-	"name":         types.StringType,
-	"display_name": types.StringType,
-	"bit":          types.Int64Type,
 }
 
 // ── Metadata / Schema ─────────────────────────────────────────────────────────

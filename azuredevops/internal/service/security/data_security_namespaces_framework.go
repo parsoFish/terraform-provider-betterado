@@ -36,7 +36,7 @@ type securityNamespacesModel struct {
 }
 
 // securityNamespacesActionAttrTypes is the plural data source's action object. It
-// extends the singular data source's actionAttrTypes with the owning namespace id.
+// carries an action's name, display name and bit with the owning namespace id.
 var securityNamespacesActionAttrTypes = map[string]attr.Type{
 	"name":         types.StringType,
 	"display_name": types.StringType,
