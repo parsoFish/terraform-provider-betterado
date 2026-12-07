@@ -266,7 +266,7 @@ func (r *BoardCardRulesResource) settle(ctx context.Context, project, team, boar
 	defer deadline.Stop()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	last := ""
+	var last string
 	for {
 		got, err := r.client.WorkClient.GetBoardCardRuleSettings(r.client.Ctx, adowork.GetBoardCardRuleSettingsArgs{
 			Project: converter.String(project),
