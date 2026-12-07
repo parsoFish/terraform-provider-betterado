@@ -220,6 +220,32 @@ func sfpActionBits(clients *client.AggregatedClient) (map[string]int, error) {
 // destroy check can look for its ACE after the group itself is gone.
 type sfpIdentityDescriptors struct{ descriptor string }
 
+const (
+	sfpLiveTimeout  = 90 * time.Second
+	sfpLiveInterval = 3 * time.Second
+)
+
+// sfpCompare compares the allow and deny bits of an ACE with the expected action values.
+func sfpCompare(ace sfpACE, bits map[string]int, want map[string]string) error {
+	for action, value := range want {
+		bit, ok := bits[action]
+		if !ok {
+			return fmt.Errorf("the Library namespace has no action %q", action)
+		}
+		got := "notset"
+		switch {
+		case ace.allow&bit != 0:
+			got = "allow"
+		case ace.deny&bit != 0:
+			got = "deny"
+		}
+		if got != value {
+			return fmt.Errorf("action %s reads %s on the live ACL, want %s", action, got, value)
+		}
+	}
+	return nil
+}
+
 // sfpCheckLive compares the ACE of the group on the secure file with the expected actions.
 func sfpCheckLive(tfNode, projectID, fileID string, want map[string]string, remember *sfpIdentityDescriptors) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
@@ -239,32 +265,30 @@ func sfpCheckLive(tfNode, projectID, fileID string, want map[string]string, reme
 		descriptor := *(*identities)[0].Descriptor
 		remember.descriptor = descriptor
 
-		ace, err := sfpReadACE(clients, projectID, fileID, descriptor)
-		if err != nil {
-			return fmt.Errorf("reading the ACL of the secure file: %v", err)
-		}
-		if !ace.found {
-			return fmt.Errorf("the secure file has no ACE for %s", descriptor)
-		}
 		bits, err := sfpActionBits(clients)
 		if err != nil {
 			return err
 		}
-		for action, value := range want {
-			bit, ok := bits[action]
-			if !ok {
-				return fmt.Errorf("the Library namespace has no action %q", action)
-			}
-			got := "notset"
+		// The ACL read lags a write by a few seconds: compare until it matches or the wait runs out.
+		var ace sfpACE
+		deadline := time.Now().Add(sfpLiveTimeout)
+		for {
+			ace, err = sfpReadACE(clients, projectID, fileID, descriptor)
 			switch {
-			case ace.allow&bit != 0:
-				got = "allow"
-			case ace.deny&bit != 0:
-				got = "deny"
+			case err != nil:
+				err = fmt.Errorf("reading the ACL of the secure file: %v", err)
+			case !ace.found:
+				err = fmt.Errorf("the secure file has no ACE for %s", descriptor)
+			default:
+				err = sfpCompare(ace, bits, want)
 			}
-			if got != value {
-				return fmt.Errorf("action %s reads %s on the live ACL, want %s", action, got, value)
+			if err == nil || !time.Now().Before(deadline) {
+				break
 			}
+			time.Sleep(sfpLiveInterval)
+		}
+		if err != nil {
+			return err
 		}
 		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=Library/%s/SecureFile/%s&api-version=7.1",
 			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), securityhelper.SecurityNamespaceIDValues.Library, projectID, fileID)
