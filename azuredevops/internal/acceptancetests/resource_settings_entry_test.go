@@ -268,22 +268,22 @@ func TestAccSettingsEntry_validation(t *testing.T) {
 			{
 				Config:      hclSettingsEntryHost(key, `"null"`),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`must not be null`),
+				ExpectError: regexp.MustCompile(`(?s)must\s+not\s+be\s+null`),
 			},
 			{
 				Config:      hclSettingsEntryHost(key+"//Extra", `"1"`),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`none empty`),
+				ExpectError: regexp.MustCompile(`(?s)none\s+empty`),
 			},
 			{
 				Config:      hclSettingsEntryHost("Pipelines/General/Settings", `"{}"`),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`owned by betterado_project_pipeline_settings`),
+				ExpectError: regexp.MustCompile(`(?s)owned\s+by\s+betterado_project_pipeline_settings`),
 			},
 			{
 				Config:      hclSettingsEntryUserScope(key, "me"),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`user_scope value must be one of`),
+				ExpectError: regexp.MustCompile(`(?s)value\s+must\s+be\s+one\s+of`),
 			},
 			{
 				Config:      hclSettingsEntryScopeNameOnly(key),
