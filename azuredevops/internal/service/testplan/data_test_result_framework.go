@@ -70,6 +70,9 @@ func (d *TestResultDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 			},
 		},
 	}
+	for name, attribute := range testResultDetailAttributes() {
+		resp.Schema.Attributes[name] = attribute
+	}
 }
 
 // ── Configure ─────────────────────────────────────────────────────────────────
@@ -102,6 +105,29 @@ type testResultDataModel struct {
 	DurationInMs  types.Int64  `tfsdk:"duration_in_ms"`
 	FailureType   types.String `tfsdk:"failure_type"`
 	ErrorMessage  types.String `tfsdk:"error_message"`
+
+	// Detail attributes (data_test_result_framework_detail.go).
+	AfnStripID           types.Int64  `tfsdk:"afn_strip_id"`
+	Area                 types.Object `tfsdk:"area"`
+	AssociatedBugs       types.List   `tfsdk:"associated_bugs"`
+	AutomatedTestID      types.String `tfsdk:"automated_test_id"`
+	AutomatedTestName    types.String `tfsdk:"automated_test_name"`
+	AutomatedTestStorage types.String `tfsdk:"automated_test_storage"`
+	AutomatedTestType    types.String `tfsdk:"automated_test_type"`
+	AutomatedTestTypeID  types.String `tfsdk:"automated_test_type_id"`
+	Build                types.Object `tfsdk:"build"`
+	BuildReference       types.Object `tfsdk:"build_reference"`
+	Comment              types.String `tfsdk:"comment"`
+	CompletedDate        types.String `tfsdk:"completed_date"`
+	ComputerName         types.String `tfsdk:"computer_name"`
+	Configuration        types.Object `tfsdk:"configuration"`
+	CreatedDate          types.String `tfsdk:"created_date"`
+	CustomFields         types.List   `tfsdk:"custom_fields"`
+	FailingSince         types.Object `tfsdk:"failing_since"`
+	IterationDetails     types.List   `tfsdk:"iteration_details"`
+	LastUpdatedBy        types.Object `tfsdk:"last_updated_by"`
+	LastUpdatedDate      types.String `tfsdk:"last_updated_date"`
+	Owner                types.Object `tfsdk:"owner"`
 }
 
 // ── Read ──────────────────────────────────────────────────────────────────────
@@ -125,10 +151,12 @@ func (d *TestResultDataSource) Read(ctx context.Context, req datasource.ReadRequ
 		return
 	}
 
+	details := testResultDetailsToInclude
 	result, err := d.client.TestClient.GetTestResultById(d.client.Ctx, test.GetTestResultByIdArgs{
 		Project:          &projectID,
 		RunId:            &runID,
 		TestCaseResultId: &resultID,
+		DetailsToInclude: &details,
 	})
 	if err != nil {
 		if isNotFound(err) {
@@ -147,6 +175,10 @@ func (d *TestResultDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	}
 
 	flattenTestResultData(&model, result)
+	resp.Diagnostics.Append(testResultFlattenDetail(ctx, &model, result)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
