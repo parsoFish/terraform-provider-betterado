@@ -338,6 +338,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		release.NewReleaseDefinitionResource,
 		release.NewReleaseFolderResource,
 		permissions.NewReleaseDefinitionPermissionsResource,
+		permissions.NewReleaseFolderPermissionsResource,
 		build.NewBuildFolderResource,
 		build.NewBuildDefinitionResource,
 		build.NewBuildSettingsResource,
