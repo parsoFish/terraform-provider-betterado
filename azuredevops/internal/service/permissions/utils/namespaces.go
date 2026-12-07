@@ -172,7 +172,11 @@ type PrincipalPermission struct {
 
 // SetPrincipalPermission sets permissions for a principal
 type SetPrincipalPermission struct {
-	Replace             bool
+	Replace bool
+	// DiscardExisting starts the written ACE from an empty one instead of the ACE the
+	// principal already holds, so the bits the caller does not name are cleared. The
+	// zero value keeps every existing caller's behaviour: the existing ACE is the seed.
+	DiscardExisting     bool
 	PrincipalPermission PrincipalPermission
 }
 
@@ -410,7 +414,7 @@ func (sn *SecurityNamespace) SetPrincipalPermissions(permissionList *[]SetPrinci
 		log.Printf("[TRACE] Checking ACE list for descriptor [%s]", subjectDescriptor)
 		var aceItem *security.AccessControlEntry
 		ace, update := aceMap[*desc.Descriptor]
-		if !update {
+		if !update || principalPermissions.DiscardExisting {
 			log.Printf("[TRACE] Creating new ACE for subject [%s]", subjectDescriptor)
 			aceItem = new(security.AccessControlEntry)
 			aceItem.Allow = new(int)
