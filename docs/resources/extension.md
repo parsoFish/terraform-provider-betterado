@@ -3,12 +3,12 @@
 page_title: "betterado_extension Resource - betterado"
 subcategory: ""
 description: |-
-  Manages an Azure DevOps Extension installation. betterado_extension_install manages the same installed extension: declare only one of the two resources for an extension.
+  Manages an Azure DevOps Extension installation. This is the preferred resource for an installed extension; betterado_extension_install manages the same installed extension: declare only one of the two resources for an extension.
 ---
 
 # betterado_extension (Resource)
 
-Manages an Azure DevOps Extension installation. `betterado_extension_install` manages the same installed extension: declare only one of the two resources for an extension.
+Manages an Azure DevOps Extension installation. This is the preferred resource for an installed extension; `betterado_extension_install` manages the same installed extension: declare only one of the two resources for an extension.
 
 ## Example Usage
 

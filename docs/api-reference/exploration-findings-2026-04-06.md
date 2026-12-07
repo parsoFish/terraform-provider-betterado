@@ -2,7 +2,7 @@
 
 ## Method
 
-Live API exploration against `davidgparsonson/DPLife` using browser-based fetch calls to `vsrm.dev.azure.com`. Created a multi-stage definition (ID 4) with manual approvals, gates, demands, environmentOptions, and workflow tasks, then read it back and compared input vs output.
+Live API exploration against a live Azure DevOps organisation using browser-based fetch calls to `vsrm.dev.azure.com`. Created a multi-stage definition (ID 4) with manual approvals, gates, demands, environmentOptions, and workflow tasks, then read it back and compared input vs output.
 
 ## Key Behavioral Findings
 

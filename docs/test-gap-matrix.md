@@ -1,3 +1,7 @@
+<!-- parity-pointer:start -->
+> **Superseded 2026-12-07.** The verified status of every row in this area is in [`test-parity.md`](./test-parity.md), derived from source and from each item's implementation. The tables below are the earlier derivation, kept for their field-level notes.
+<!-- parity-pointer:end -->
+
 # ADO Test REST API v7.1 — Gap Matrix
 
 > **Initiative:** `INIT-2026-07-01-new-api-test`

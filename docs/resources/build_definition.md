@@ -40,10 +40,10 @@ resource "betterado_variable_group" "example" {
   name         = "My Pipeline Variables"
   allow_access = true
 
-  variable = [{
+  variable {
     name  = "environment"
     value = "production"
-  }]
+  }
 }
 
 resource "betterado_build_definition" "example" {

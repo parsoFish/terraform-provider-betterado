@@ -1,5 +1,5 @@
 data "betterado_workitemtrackingprocess_process" "example" {
-  name = "Agile"
+  id = "00000000-0000-0000-0000-000000000000" # process ID (UUID)
 }
 
 data "betterado_group" "example" {

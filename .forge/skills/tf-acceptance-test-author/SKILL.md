@@ -10,8 +10,8 @@ tier: sonnet
 ## Purpose
 
 The merge decision for a live-ADO change must be backed by a real acceptance test,
-not an offline mock. An offline gomock gate is blind to live-only failures (e.g.
-`ConfigMode: SchemaConfigModeAttr` making nested attributes required at apply).
+not an offline mock. An offline gomock gate is blind to live-only failures (e.g. a
+field the API normalises or returns extra keys for, which only shows on apply and re-plan).
 This skill authors the `TestAcc*` test that proves the change against the real org.
 
 ## When to use
@@ -24,9 +24,11 @@ This skill authors the `TestAcc*` test that proves the change against the real o
 
 Tests live in `azuredevops/internal/acceptancetests/`. Each test:
 
-1. **PreCheck** — `testutils.PreCheck(t, nil)` (asserts `TF_ACC`,
-   `AZDO_ORG_SERVICE_URL`, `AZDO_PERSONAL_ACCESS_TOKEN`; a missing var is a
-   `t.Fatal`, never a silent skip).
+1. **PreCheck + provider** — `PreCheck: func() { testutils.PreCheck(t, nil) }` (loads
+   `secrets.env`, asserts `AZDO_ORG_SERVICE_URL`, `AZDO_PERSONAL_ACCESS_TOKEN`; a
+   missing var is a `t.Fatal`; without `TF_ACC` the test skips) and
+   `ProtoV6ProviderFactories: testutils.GetProviderFactories()`. Name fixtures with
+   `testutils.GenerateResourceName()`.
 2. **Non-default fixture** — write the HCL config with NON-default values (a UUID
    name prefix, explicit retention, explicit approvals) so the read-back asserts
    real round-tripping, not schema defaults.
@@ -39,7 +41,22 @@ Tests live in `azuredevops/internal/acceptancetests/`. Each test:
    resource supports import.
 6. **Clean destroy** — a `CheckDestroy` that confirms the object is gone (404 ⇒
    deleted). `t.Cleanup` / `CheckDestroy` tear down on success AND failure so a
-   killed run doesn't leak the fixture (`make sweep` is the backstop).
+   killed run doesn't leak the fixture (`make sweep` is the backstop for projects).
+
+## Projects and licences (rules live in `AGENTS.md`, Fixture discipline)
+
+- No test creates or deletes a project. Project-level fixtures go in the shared project
+  `betterado-standing-demo` (`SharedReleaseFixture`, `SharedFixtureProjectID`,
+  `ResolveFixtureProjectID`). A test that needs its own project declares
+  `resource "betterado_project"`; with `AZDO_TEST_PROJECT_POOL=1` it leases a standing
+  project, which is not pristine (state a destroy does not reset survives between leases).
+  Tests of the project resource use `GetProviderFactoriesNoPool()` and skip with
+  `testutils.PoolSkipMessage` when the pool is on.
+- A test that would add a user, group or service principal entitlement, or needs a paid
+  access level, skips unless the opt-in variable is set (`AZDO_TEST_AAD_USER_EMAIL`,
+  `AZDO_TEST_AAD_GROUP_ID`, `AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID`,
+  `AZDO_TEST_TESTPLAN_LICENCE`, `AZDO_TEST_ADVSEC_BILLING_OK`); copy the `t.Skip` from
+  `resource_group_entitlement_test.go` / `resource_user_entitlement_test.go`.
 
 ## Live evidence (mandatory for the demo)
 
@@ -63,14 +80,17 @@ checkpoints, so per-type labels lose nothing. For release resources, build the
   evidence URL from the right client.
 - Stale-revision update returns HTTP 400 (not 409) — `InvalidRequestException`,
   "old copy of the release pipeline". Update must re-read + retry once.
-- 404 in Read ⇒ `d.SetId("")` + nil, never an error (external delete).
-- Only `_test.go` files carry a `//go:build` tag; the production `.go` carries none.
-- `provider_test.go`'s resource-count list must include any new resource.
+- 404 in Read ⇒ `resp.State.RemoveResource(ctx)`, never an error (external delete).
+- Test files carry `//go:build all || <area>`; CI lints with no tags, so a helper used only
+  by tagged tests must live in a file carrying the union of its callers' tags, or lint
+  reports it `unused` (see `group_helpers_test.go`).
+- A new resource/data source needs a registration test beside the
+  `azuredevops/internal/provider/framework_provider_*_test.go` ones.
 
 ## Run
 
 `TF_ACC=1 go test -tags all -run TestAcc<Name> ./azuredevops/internal/acceptancetests/...`
-(the serve env sets `TF_ACC` + creds from `secrets.env`).
+(`PreCheck` loads creds from `secrets.env`).
 
 ## Done when
 

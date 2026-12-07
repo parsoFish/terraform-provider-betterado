@@ -2,7 +2,7 @@
 
 ## Source
 
-Live API exploration against `davidgparsonson/DPLife` on 2026-04-06.
+Live API exploration against a live Azure DevOps organisation on 2026-04-06.
 Created, updated, and deleted a task group via `dev.azure.com/_apis/distributedtask/taskgroups`.
 
 ## API Endpoint

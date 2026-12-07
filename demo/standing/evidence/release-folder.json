@@ -1,25 +1,175 @@
 {
-    "count": 1,
-    "value": [
-        {
-            "path": "\\betterado-standing-demo",
-            "description": "Folder holding the standing-demo release pipelines.",
-            "createdOn": "2026-06-18T21:52:42.88Z",
-            "createdBy": {
-                "displayName": "david.g.parsonson",
-                "url": "https://spsprodeau1.vssps.visualstudio.com/Aee02cedd-46a6-4ca2-8dd1-0081378e2b51/_apis/Identities/49e26c2f-ec33-6e72-b494-dedb0aee09e1",
-                "_links": {
-                    "avatar": {
-                        "href": "https://dev.azure.com/davidgparsonson/_apis/GraphProfile/MemberAvatars/msa.NDllMjZjMmYtZWMzMy03ZTcyLWI0OTQtZGVkYjBhZWUwOWUx"
-                    }
-                },
-                "id": "49e26c2f-ec33-6e72-b494-dedb0aee09e1",
-                "uniqueName": "david.g.parsonson@gmail.com",
-                "imageUrl": "https://dev.azure.com/davidgparsonson/_apis/GraphProfile/MemberAvatars/msa.NDllMjZjMmYtZWMzMy03ZTcyLWI0OTQtZGVkYjBhZWUwOWUx",
-                "descriptor": "msa.NDllMjZjMmYtZWMzMy03ZTcyLWI0OTQtZGVkYjBhZWUwOWUx"
-            },
-            "lastChangedDate": "0001-01-01T00:00:00",
-            "lastChangedBy": null
-        }
-    ]
+  "count": 17,
+  "value": [
+    {
+      "path": "\\",
+      "description": null,
+      "createdOn": "2026-06-12T13:12:54.45Z",
+      "createdBy": null,
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\betterado-standing-demo",
+      "description": "Folder holding the standing-demo release pipelines.",
+      "createdOn": "2026-06-18T21:52:42.88Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "2026-12-07T14:01:48.74Z",
+      "lastChangedBy": {
+        "displayName": "<redacted>"
+      }
+    },
+    {
+      "path": "\\fixtures",
+      "description": null,
+      "createdOn": "2026-06-20T08:34:05.577Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-grl-y4oinnjqrb-a",
+      "description": null,
+      "createdOn": "2026-12-07T13:52:20.873Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-grl-y4oinnjqrb-b",
+      "description": null,
+      "createdOn": "2026-12-07T13:52:20.783Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-l19d-7n8rc1d3pn-a",
+      "description": null,
+      "createdOn": "2026-12-07T13:39:38.05Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-l19d-7n8rc1d3pn-b",
+      "description": null,
+      "createdOn": "2026-12-07T13:39:37.973Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150e-376d2f9g4h-a",
+      "description": null,
+      "createdOn": "2026-12-07T13:23:14.723Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150e-376d2f9g4h-b",
+      "description": null,
+      "createdOn": "2026-12-07T13:23:14.66Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150e-md9989l3rs-a",
+      "description": null,
+      "createdOn": "2026-12-07T13:19:22.08Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150e-md9989l3rs-b",
+      "description": null,
+      "createdOn": "2026-12-07T13:19:21.973Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150e-yly8nk3iu4-a",
+      "description": null,
+      "createdOn": "2026-12-07T13:18:58.91Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150e-yly8nk3iu4-b",
+      "description": null,
+      "createdOn": "2026-12-07T13:18:58.827Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150er-6qpa8mfski-a",
+      "description": null,
+      "createdOn": "2026-12-07T13:30:01.357Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150er-6qpa8mfski-b",
+      "description": null,
+      "createdOn": "2026-12-07T13:30:01.25Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150er-tbe89ul2pa-a",
+      "description": null,
+      "createdOn": "2026-12-07T13:26:17.673Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    },
+    {
+      "path": "\\test-acc-p150er-tbe89ul2pa-b",
+      "description": null,
+      "createdOn": "2026-12-07T13:26:17.61Z",
+      "createdBy": {
+        "displayName": "<redacted>"
+      },
+      "lastChangedDate": "0001-01-01T00:00:00",
+      "lastChangedBy": null
+    }
+  ]
 }

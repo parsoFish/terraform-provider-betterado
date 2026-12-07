@@ -14,7 +14,7 @@ Reads the permissions of a principal on a work item tracking process: the ones s
 
 ```terraform
 data "betterado_workitemtrackingprocess_process" "example" {
-  name = "Agile"
+  id = "00000000-0000-0000-0000-000000000000" # process ID (UUID)
 }
 
 data "betterado_group" "example" {

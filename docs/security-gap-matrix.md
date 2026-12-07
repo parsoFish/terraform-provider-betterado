@@ -1,3 +1,7 @@
+<!-- parity-pointer:start -->
+> **Superseded 2026-12-07.** The verified status of every row in this area is in [`security-permissions-parity.md`](./security-permissions-parity.md), derived from source and from each item's implementation. The tables below are the earlier derivation, kept for their field-level notes.
+<!-- parity-pointer:end -->
+
 # Security Package Gap Matrix
 
 > **Initiative:** `INIT-2026-07-01-migrate-framework-security-permissions`
