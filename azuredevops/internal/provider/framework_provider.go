@@ -36,6 +36,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationaccount"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/personalaccesstokens"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelines"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelinesapproval"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/branch"
@@ -1063,6 +1064,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		filecontainer.NewFileContainersDataSource,
 		filecontainer.NewFileContainerItemsDataSource,
 		tokenrevocation.NewTokenRevocationRulesDataSource,
+		personalaccesstokens.NewPersonalAccessTokensDataSource,
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,

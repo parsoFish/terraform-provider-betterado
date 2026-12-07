@@ -42,6 +42,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testresults"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tfvc"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tokenadmin"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
@@ -220,12 +221,14 @@ type AggregatedClient struct {
 	FileContainersClient filecontainers.Client
 	// TokenRevocationRulesClient talks to the vssps host of the organisation.
 	TokenRevocationRulesClient tokenrevocationrules.Client
-	LocationClient             location.Client
-	TfvcClient                 tfvc.Client
-	ReportingChartClient       reportingchart.Client
-	TestResultsClient          testresults.Client
-	TestRecycleBinClient       testrecyclebin.Client
-	TestExtensionFieldsClient  testextensionfields.Client
+	// TokenAdminClient lists the personal access tokens of a user on the vssps host.
+	TokenAdminClient          tokenadmin.Client
+	LocationClient            location.Client
+	TfvcClient                tfvc.Client
+	ReportingChartClient      reportingchart.Client
+	TestResultsClient         testresults.Client
+	TestRecycleBinClient      testrecyclebin.Client
+	TestExtensionFieldsClient testextensionfields.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -568,6 +571,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	buildRunExtrasClient := buildrunextras.NewClient(ctx, connection)
 	advancedSecurityClient := newAdvancedSecurityClient(authProvider, organizationURL)
 	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
+	tokenAdminClient := newTokenAdminClient(authProvider, organizationURL)
 	fileContainersClient := filecontainers.NewClient(ctx, connection)
 
 	testResultsClient, err := testresults.NewClient(ctx, connection)
@@ -673,6 +677,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		AdvancedSecurityClient:        advancedSecurityClient,
 		FileContainersClient:          fileContainersClient,
 		TokenRevocationRulesClient:    tokenRevocationRulesClient,
+		TokenAdminClient:              tokenAdminClient,
 		TfvcClient:                    tfvcClient,
 		ReportingChartClient:          reportingChartClient,
 		TestResultsClient:             testResultsClient,
