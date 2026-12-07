@@ -139,7 +139,7 @@ func TestBoardChartResource_Create_SendsEveryKeyAndBuildsStateFromTheResponse(t 
 			return boardChartTestAPIChart(boardChartTestStart, true, false), nil
 		},
 	)
-	// The write's own response shows the settings, so nothing is read back.
+	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(boardChartTestStart, true, false), nil).AnyTimes()
 
 	r := boardChartTestResource(mock)
 	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
@@ -166,6 +166,7 @@ func TestBoardChartResource_Create_WithoutStartDateSendsNull(t *testing.T) {
 			return boardChartTestAPIChart(nil, false, false), nil
 		},
 	)
+	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(nil, false, false), nil).AnyTimes()
 	r := boardChartTestResource(mock)
 	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(nil, false, false))}, resp)
@@ -203,6 +204,31 @@ func TestBoardChartResource_Create_WaitsForAStaleRead(t *testing.T) {
 	assert.Equal(t, boardChartTestStart, got.StartDate.ValueString())
 	assert.True(t, got.HideIncomingColumn.ValueBool())
 	assert.True(t, got.HideOutgoingColumn.ValueBool())
+}
+
+// A write whose own response is right is still not trusted until a read agrees, so the reads
+// that follow (the refresh and the plan of the next step) do not see the old settings.
+func TestBoardChartResource_Create_WaitsForAReadEvenWhenTheResponseIsRight(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	start := boardChartTestStart
+	mock.EXPECT().UpdateBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(boardChartTestStart, true, false), nil)
+	gets := 0
+	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ work.GetBoardChartArgs) (*work.BoardChart, error) {
+			gets++
+			if gets < 2 {
+				return boardChartTestAPIChart(nil, false, false), nil
+			}
+			return boardChartTestAPIChart(boardChartTestStart, true, false), nil
+		},
+	).AnyTimes()
+
+	r := boardChartTestResource(mock)
+	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
+	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, true, false))}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, 2, gets)
 }
 
 func TestBoardChartResource_Create_TimesOutWhenReadsStayStale(t *testing.T) {
@@ -313,6 +339,7 @@ func TestBoardChartResource_Update_ClearsTheStartDate(t *testing.T) {
 			return boardChartTestAPIChart(nil, true, false), nil
 		},
 	)
+	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(nil, true, false), nil).AnyTimes()
 	r := boardChartTestResource(mock)
 	resp := &resource.UpdateResponse{State: boardChartTestState(t, boardChartTestStored(nil, false, false))}
 	plan := boardChartTestModel(nil, true, false)

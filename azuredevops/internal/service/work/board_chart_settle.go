@@ -13,7 +13,7 @@ type boardChartSettleConfig struct {
 	interval time.Duration
 }
 
-var boardChartDefaultSettle = boardChartSettleConfig{timeout: 60 * time.Second, interval: 2 * time.Second}
+var boardChartDefaultSettle = boardChartSettleConfig{timeout: 60 * time.Second, interval: time.Second}
 
 // boardChartPoll calls check until it reports done, returns its error at once, or gives
 // up when the timeout passes or the context ends. what names the thing waited for.

@@ -221,9 +221,9 @@ func (r *TeamIterationDaysOffResource) ImportState(ctx context.Context, req reso
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("iteration_id"), iterationID)...)
 }
 
-// apply writes the planned list and returns the state it produces. The state is built from
-// the write's own response; when that does not show the list yet (the service is eventually
-// consistent), the days off are read until they do, within the settle bound.
+// apply writes the planned list and returns the state it produces. The service is eventually
+// consistent after a write, so the days off are read until they show the list (within the settle
+// bound) before the state is built, and the reads that follow agree with it.
 func (r *TeamIterationDaysOffResource) apply(ctx context.Context, plan teamIterationDaysOffModel, action string) (teamIterationDaysOffModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	want, wantDiags := teamIterationDaysOffFromSet(ctx, plan.DaysOff)
@@ -236,24 +236,22 @@ func (r *TeamIterationDaysOffResource) apply(ctx context.Context, plan teamItera
 		diags.AddError(action, err.Error())
 		return teamIterationDaysOffModel{}, diags
 	}
-	got, parseErr := teamIterationDaysOffFromAPI(written)
-	if parseErr != nil || !teamIterationDaysOffEqual(got, want) {
-		pollErr := boardChartPoll(ctx, r.settle, "the days off to show the new list", func(ctx context.Context) (bool, error) {
-			seenResp, getErr := r.getDaysOff(ctx, plan)
-			if getErr != nil {
-				return false, getErr
-			}
-			seen, readable := teamIterationDaysOffIfReadable(seenResp)
-			if !readable {
-				return false, nil
-			}
-			got = seen
-			return teamIterationDaysOffEqual(seen, want), nil
-		})
-		if pollErr != nil {
-			diags.AddError(action, pollErr.Error())
-			return teamIterationDaysOffModel{}, diags
+	got, _ := teamIterationDaysOffIfReadable(written)
+	pollErr := boardChartPoll(ctx, r.settle, "the days off to show the new list", func(ctx context.Context) (bool, error) {
+		seenResp, getErr := r.getDaysOff(ctx, plan)
+		if getErr != nil {
+			return false, getErr
 		}
+		seen, readable := teamIterationDaysOffIfReadable(seenResp)
+		if !readable {
+			return false, nil
+		}
+		got = seen
+		return teamIterationDaysOffEqual(seen, want), nil
+	})
+	if pollErr != nil {
+		diags.AddError(action, pollErr.Error())
+		return teamIterationDaysOffModel{}, diags
 	}
 	set, setDiags := teamIterationDaysOffToSet(got)
 	diags.Append(setDiags...)

@@ -155,6 +155,9 @@ func TestTeamIterationDaysOffResource_Create_SendsTheWholeListSortedAndBuildsSta
 			return teamIterationDaysOffTestAPI(t, teamIterationDaysOffTestChristmas, teamIterationDaysOffTestNewYear), nil
 		},
 	)
+	mock.EXPECT().GetTeamDaysOff(gomock.Any(), gomock.Any()).Return(
+		teamIterationDaysOffTestAPI(t, teamIterationDaysOffTestChristmas, teamIterationDaysOffTestNewYear), nil,
+	).AnyTimes()
 	r := teamIterationDaysOffTestResource(mock)
 	resp := &resource.CreateResponse{State: teamIterationDaysOffTestEmpty(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
@@ -188,6 +191,29 @@ func TestTeamIterationDaysOffResource_Create_WaitsForAStaleRead(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, 3, gets)
 	assert.Equal(t, []teamIterationDaysOffTestRange{teamIterationDaysOffTestChristmas}, teamIterationDaysOffTestRanges(t, resp.State))
+}
+
+// A write whose own response is right is still not trusted until a read agrees.
+func TestTeamIterationDaysOffResource_Create_WaitsForAReadEvenWhenTheResponseIsRight(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	mock.EXPECT().UpdateTeamDaysOff(gomock.Any(), gomock.Any()).Return(teamIterationDaysOffTestAPI(t, teamIterationDaysOffTestChristmas), nil)
+	gets := 0
+	mock.EXPECT().GetTeamDaysOff(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ work.GetTeamDaysOffArgs) (*work.TeamSettingsDaysOff, error) {
+			gets++
+			if gets < 2 {
+				return teamIterationDaysOffTestAPI(t), nil
+			}
+			return teamIterationDaysOffTestAPI(t, teamIterationDaysOffTestChristmas), nil
+		},
+	).AnyTimes()
+	r := teamIterationDaysOffTestResource(mock)
+	resp := &resource.CreateResponse{State: teamIterationDaysOffTestEmpty(t)}
+	r.Create(context.Background(), resource.CreateRequest{Plan: teamIterationDaysOffTestPlan(t,
+		teamIterationDaysOffTestModel(t, types.StringUnknown(), teamIterationDaysOffTestChristmas))}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, 2, gets)
 }
 
 func TestTeamIterationDaysOffResource_Create_TimesOutWhenReadsStayStale(t *testing.T) {
@@ -226,6 +252,7 @@ func TestTeamIterationDaysOffResource_Update_EmptySetSendsAnEmptyList(t *testing
 			return teamIterationDaysOffTestAPI(t), nil
 		},
 	)
+	mock.EXPECT().GetTeamDaysOff(gomock.Any(), gomock.Any()).Return(teamIterationDaysOffTestAPI(t), nil).AnyTimes()
 	r := teamIterationDaysOffTestResource(mock)
 	resp := &resource.UpdateResponse{State: teamIterationDaysOffTestState(t, teamIterationDaysOffTestModel(t, teamIterationDaysOffTestStoredID(), teamIterationDaysOffTestChristmas))}
 	r.Update(context.Background(), resource.UpdateRequest{Plan: teamIterationDaysOffTestPlan(t,

@@ -196,9 +196,10 @@ func (r *BoardChartResource) ImportState(ctx context.Context, req resource.Impor
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("name"), name)...)
 }
 
-// apply writes the planned settings and returns the state they produce. The state is built
-// from the write's own response; when that does not show what was written yet (the service is
-// eventually consistent), the chart is read until it does, within the settle bound.
+// apply writes the planned settings and returns the state they produce. The service is
+// eventually consistent after a write, so the chart is read until it shows what was written
+// (within the settle bound) before the state is built, and the reads that follow agree with it.
+// The write's own response is the state when it is the only thing that shows the settings.
 func (r *BoardChartResource) apply(ctx context.Context, plan boardChartModel) (boardChartModel, error) {
 	want, err := boardChartSettingsFromModel(plan)
 	if err != nil {
@@ -208,23 +209,21 @@ func (r *BoardChartResource) apply(ctx context.Context, plan boardChartModel) (b
 	if err != nil {
 		return boardChartModel{}, err
 	}
-	got, parseErr := boardChartSettingsFromAPI(written)
-	if parseErr != nil || !got.equal(want) {
-		pollErr := boardChartPoll(ctx, r.settle, "the board chart to show the new settings", func(ctx context.Context) (bool, error) {
-			chart, getErr := r.getChart(ctx, plan)
-			if getErr != nil {
-				return false, getErr
-			}
-			seen, readable := boardChartSettingsIfReadable(chart)
-			if !readable {
-				return false, nil
-			}
-			got = seen
-			return seen.equal(want), nil
-		})
-		if pollErr != nil {
-			return boardChartModel{}, pollErr
+	got, _ := boardChartSettingsIfReadable(written)
+	pollErr := boardChartPoll(ctx, r.settle, "the board chart to show the new settings", func(ctx context.Context) (bool, error) {
+		chart, getErr := r.getChart(ctx, plan)
+		if getErr != nil {
+			return false, getErr
 		}
+		seen, readable := boardChartSettingsIfReadable(chart)
+		if !readable {
+			return false, nil
+		}
+		got = seen
+		return seen.equal(want), nil
+	})
+	if pollErr != nil {
+		return boardChartModel{}, pollErr
 	}
 	plan.ID = types.StringValue(boardChartResourceID(plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString(), plan.Name.ValueString()))
 	return boardChartApplySettings(plan, got), nil
