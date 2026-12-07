@@ -48,6 +48,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tfvc"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tokenrevocation"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/wiki"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtrackingprocess"
 )
@@ -479,6 +480,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		workitemtracking.NewWorkItemQueryFolderResource,
 		workitemtracking.NewIterationResource,
 		workitemtracking.NewBoardsGithubConnectionReposResource,
+		work.NewBoardColumnsResource,
 		workitemtracking.NewWorkItemTemplateResource,
 		workitemtracking.NewWorkItemTagResource,
 		notification.NewNotificationSubscriptionResource,
@@ -800,6 +802,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		workitemtracking.NewFieldDataSource,
 		workitemtracking.NewBoardsGithubConnectionReposDataSource,
 		workitemtracking.NewBoardsGithubConnectionsDataSource,
+		work.NewBoardColumnsDataSource,
 		workitemtracking.NewWorkItemArtifactLinkTypesDataSource,
 		workitemtracking.NewClassificationNodesDataSource,
 		workitemtracking.NewWorkItemTemplateDataSource,
