@@ -29,11 +29,11 @@ A release definition is a nested tree — map each layer's API shape separately:
 
 - `stages` (API: environments) → `deploy_phases` → `deployment_input` +
   `workflow_tasks` (task and `metaTask`/task-group references).
-- `pre/post_deploy_approvals` (+ approval `options`).
-- `deployment_gate`s (sampling interval, stabilization window, gate functions).
-- `conditions`, `environment_options`, execution + retention `policies`.
+- `pre_deploy_approval` / `post_deploy_approval` (+ `approval_options`).
+- `pre_deployment_gates` / `post_deployment_gates` (`gates_options`, `gate` tasks).
+- `condition`, `environment_options`, `execution_policy`, `retention_policy`.
 - `artifacts` (+ `definition_reference` — returns extra computed keys; the flatten
-  must filter to user-set keys or you get a perpetual diff).
+  (`flattenArtifactsFramework`) must drop them or you get a perpetual diff).
 - definition- and environment-level `variables` (incl. secrets) + `variable_groups`.
 - triggers: artifact, schedule, CD artifact, source repo, environment,
   `container_image_trigger`.
@@ -58,7 +58,7 @@ A release definition is a nested tree — map each layer's API shape separately:
 - Stale-revision update ⇒ HTTP 400 (`InvalidRequestException`, "old copy of the
   release pipeline"); re-read for the current revision and retry once.
 - `definition_reference` and other computed sub-objects return keys not in user
-  config — filter in flatten to avoid a perpetual diff.
+  config — drop them in flatten (`apiComputedArtifactKeys`) to avoid a perpetual diff.
 
 ## Done when
 

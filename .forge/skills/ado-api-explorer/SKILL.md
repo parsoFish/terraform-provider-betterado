@@ -16,7 +16,8 @@ Systematically discover, test, and document Azure DevOps REST API endpoints. Use
 These environment variables must be set:
 - `AZDO_ORG_SERVICE_URL` — e.g., `https://dev.azure.com/myorg`
 - `AZDO_PERSONAL_ACCESS_TOKEN` — PAT with appropriate scopes
-- `AZDO_TEST_PROJECT` — Project name for testing
+- `AZDO_TEST_PROJECT` — Project name for testing: use the shared standing project
+  `betterado-standing-demo`. Never create or delete a project to explore an API (see `AGENTS.md`).
 
 ## Workflow
 
@@ -31,7 +32,7 @@ Identify the API area and specific questions:
 
 ### Step 2: Use the CLI Helper
 
-The `scripts/ado-api.sh` script provides a convenient wrapper:
+The `scripts/ado-api.sh` script provides a convenient wrapper (release host `vsrm.dev.azure.com` only):
 
 ```bash
 # List release definitions
@@ -41,10 +42,10 @@ The `scripts/ado-api.sh` script provides a convenient wrapper:
 ./scripts/ado-api.sh GET "release/definitions/1?expand=environments,artifacts,triggers"
 
 # Create a release definition
-./scripts/ado-api.sh POST "release/definitions" --body @examples/minimal-definition.json
+./scripts/ado-api.sh POST "release/definitions" --body @examples/release_definition/minimal.json
 
 # Update a definition (PUT requires full object + revision)
-./scripts/ado-api.sh PUT "release/definitions/1" --body @examples/updated-definition.json
+./scripts/ado-api.sh PUT "release/definitions/1" --body @updated-definition.json
 
 # Delete a definition
 ./scripts/ado-api.sh DELETE "release/definitions/1"
@@ -89,17 +90,17 @@ For each tested endpoint, record:
 |--------|-----------|----------|
 | 400 | Missing name | {"message": "..."} |
 | 404 | Invalid ID | {"message": "..."} |
-| 409 | Wrong revision | {"message": "..."} |
+| 400 | Wrong revision (`InvalidRequestException`, "old copy of the release pipeline") | {"message": "..."} |
 ```
 
 ### Step 5: Generate Terraform Schema Implications
 
 Based on API behavior, determine:
 - Required vs Optional vs Computed attributes
-- ForceNew attributes (which changes require recreation?)
+- Attributes that require replacement (`RequiresReplace` plan modifier)
 - Default values (what does the API default if not provided?)
 - Sensitive attributes (secrets that aren't returned on read)
-- DiffSuppressFunc needs (are there fields the API normalizes?)
+- Plan normalisation needs (are there fields the API normalizes or returns extra computed keys for?)
 
 ## Testing Patterns
 
