@@ -285,6 +285,9 @@ func (client *ClientImpl) GetServiceEndpoints(ctx context.Context, args GetServi
 	if args.IncludeDetails != nil {
 		queryParams.Add("includeDetails", strconv.FormatBool(*args.IncludeDetails))
 	}
+	if args.ActionFilter != nil {
+		queryParams.Add("actionFilter", string(*args.ActionFilter))
+	}
 	locationId, _ := uuid.Parse("e85f1c62-adfc-4b74-b618-11a150fb195e")
 	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.4", routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
@@ -312,6 +315,8 @@ type GetServiceEndpointsArgs struct {
 	IncludeFailed *bool
 	// (optional) Flag to include more details for service endpoints. This is for internal use only and the flag will be treated as false for all other requests
 	IncludeDetails *bool
+	// (optional) Action filter for the service connection. It specifies the action which can be performed on the service connection.
+	ActionFilter *ServiceEndpointActionFilter
 }
 
 // [Preview API] Get the service endpoints by name.

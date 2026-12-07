@@ -52,6 +52,10 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphavatar"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphmembers"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packagepromotion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
@@ -92,6 +96,8 @@ type AggregatedClient struct {
 	PipelinesClient               pipelines.Client
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
+	OAuthConfigurationListClient  oauthconfigurationlist.Client
+	GraphAvatarClient             graphavatar.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
 	ProjectPropertiesClient       projectproperties.Client
@@ -140,9 +146,11 @@ type AggregatedClient struct {
 	TaggingClient                 tagging.Client
 	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
+	OAuthConfigurationClient      oauthconfiguration.Client
 	CargoClient                   cargo.Client
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
+	GraphMembersClient            graphmembers.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -288,6 +296,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	graphAvatarClient, err := graphavatar.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): graphavatar.NewClient failed.")
+		return nil, err
+	}
+
 	memberentitlementmanagementClient, err := memberentitlementmanagement.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): memberentitlementmanagement.NewClient failed.")
@@ -380,6 +394,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	serviceHooksClient := servicehooks.NewClient(ctx, connection)
 
+	oauthConfigurationListClient := oauthconfigurationlist.NewClient(ctx, connection)
 	serviceHooksReleaseClient, err := newServiceHooksReleaseClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): newServiceHooksReleaseClient failed.")
@@ -399,6 +414,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
+	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
@@ -407,6 +423,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 	witColorIconClient := witcoloricon.NewClient(ctx, connection)
+
+	graphMembersClient, err := graphmembers.NewAreaClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): graphmembers.NewAreaClient failed.")
+		return nil, err
+	}
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
@@ -424,6 +446,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ExtensionMgmtReadsClient:      extensionMgmtReadsClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
+		OAuthConfigurationListClient:  oauthConfigurationListClient,
+		GraphAvatarClient:             graphAvatarClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
@@ -461,6 +485,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GitExtrasClient:               gitExtrasClient,
 		GitTemplatesClient:            gitTemplatesClient,
 		PoolMetadataClient:            poolMetadataClient,
+		OAuthConfigurationClient:      oauthConfigurationClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
@@ -469,6 +494,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		CargoClient:                   cargoClient,
 		PackageUpstreamingClient:      packageUpstreamingClient,
 		WitColorIconClient:            witColorIconClient,
+		GraphMembersClient:            graphMembersClient,
 		Ctx:                           ctx,
 	}
 

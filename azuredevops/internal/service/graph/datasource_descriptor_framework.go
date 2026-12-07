@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	graphapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -48,6 +49,7 @@ func (d *descriptorDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 			"storage_key": schema.StringAttribute{
 				Required:    true,
 				Description: "The storage key (UUID) of the Azure DevOps object.",
+				Validators:  []validator.String{uuidString()},
 			},
 			"descriptor": schema.StringAttribute{
 				Computed:    true,
@@ -96,6 +98,11 @@ func (d *descriptorDataSource) Read(ctx context.Context, req datasource.ReadRequ
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading descriptor for storage key %q: %s", storageKey, err))
+		return
+	}
+
+	if descriptor == nil || descriptor.Value == nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("no descriptor returned for storage key %q", storageKey))
 		return
 	}
 

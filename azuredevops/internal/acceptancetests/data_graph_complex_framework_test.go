@@ -146,6 +146,11 @@ func TestAccServicePrincipalDataSource_Framework_Read(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "display_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "origin"),
 					resource.TestCheckResourceAttrSet(tfNode, "origin_id"),
+					resource.TestCheckResourceAttrSet(tfNode, "service_principal_id"),
+					resource.TestCheckResourceAttrSet(tfNode, "subject_kind"),
+					resource.TestCheckResourceAttrSet(tfNode, "domain"),
+					resource.TestCheckResourceAttrSet(tfNode, "principal_name"),
+					resource.TestCheckResourceAttrSet(tfNode, "application_id"),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

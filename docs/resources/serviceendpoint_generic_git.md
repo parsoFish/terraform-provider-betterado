@@ -13,13 +13,17 @@ Manages a Generic Git Service Connection within Azure DevOps.
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Example Project"
+}
+
 resource "betterado_serviceendpoint_generic_git" "example" {
-  project_id            = betterado_project.example.id
-  service_endpoint_name = "Example Generic Git Service Connection"
-  description           = "Managed by Terraform"
-  repository_url        = "https://github.com/example/repo.git"
-  username              = "myuser"
-  password              = "mypassword"
+  project_id              = betterado_project.example.id
+  service_endpoint_name   = "Example Generic Git Service Connection"
+  description             = "Managed by Terraform"
+  repository_url          = "https://github.com/example/repo.git"
+  username                = "myuser"
+  password                = "mypassword"
   enable_pipelines_access = true
 }
 ```
@@ -37,10 +41,87 @@ resource "betterado_serviceendpoint_generic_git" "example" {
 
 - `description` (String) The Service Endpoint description.
 - `enable_pipelines_access` (Boolean) A value indicating whether or not to attempt accessing this git server from Azure Pipelines.
+- `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
+- `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
 - `password` (String, Sensitive) The password or token key to use for the GenericGit git service connection.
+- `service_management_reference` (String) The Service Tree ID of the service the endpoint belongs to.
 - `username` (String) The username to use for the GenericGit service git connection.
 
 ### Read-Only
 
 - `authorization` (Map of String) Specifies the authorization scheme and parameters.
+- `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
+- `creation_date` (String) When the service endpoint was created (RFC 3339).
+- `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.
 - `id` (String) The ID of the service endpoint.
+- `is_outdated` (Boolean) Whether the service connection is outdated and needs to be re-authorized or migrated.
+- `is_ready` (Boolean) Whether the service endpoint is ready for use. Create and update wait for it to become ready.
+- `is_shared` (Boolean) Whether the service endpoint is shared with other projects.
+- `modification_date` (String) When the service endpoint was last modified (RFC 3339). Null until the endpoint has been modified.
+- `modified_by` (Attributes) The identity that last modified the service endpoint. Null until the endpoint has been modified. (see [below for nested schema](#nestedatt--modified_by))
+- `operation_status` (Attributes) The state and status message of the last create or delete operation. Null unless the service reports one. (see [below for nested schema](#nestedatt--operation_status))
+- `readers_group` (Attributes) The readers group of the service endpoint, usable as a role assignment principal. May be null. (see [below for nested schema](#nestedatt--readers_group))
+- `service_endpoint_project_references` (Attributes List) Every project the service endpoint is shared into, with its name and description there. (see [below for nested schema](#nestedatt--service_endpoint_project_references))
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--modified_by"></a>
+### Nested Schema for `modified_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--operation_status"></a>
+### Nested Schema for `operation_status`
+
+Read-Only:
+
+- `state` (String) The operation state.
+- `status_message` (String) The operation status message.
+
+
+<a id="nestedatt--readers_group"></a>
+### Nested Schema for `readers_group`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--service_endpoint_project_references"></a>
+### Nested Schema for `service_endpoint_project_references`
+
+Read-Only:
+
+- `description` (String) The service endpoint description in that project.
+- `name` (String) The service endpoint name in that project.
+- `project_id` (String) The project ID.
+- `project_name` (String) The project name.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID or name>/<service endpoint ID>". Secrets are never
+# returned by the API; the first plan after import shows the write-only
+# password as a change unless it matches the configuration.
+terraform import betterado_serviceendpoint_generic_git.example 00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000001
+```
