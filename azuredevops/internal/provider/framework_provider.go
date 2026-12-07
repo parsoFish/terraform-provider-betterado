@@ -54,6 +54,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tfvc"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tokenrevocation"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/wiki"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtrackingprocess"
 )
@@ -410,6 +411,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		advancedsecurity.NewRepositoryEnablementResource,
 		tfvc.NewTfvcFileResource,
 		servicedefinition.NewServiceDefinitionResource,
+		work.NewDeliveryPlanResource,
 		serviceendpoint.NewServiceEndpointArgoCDResource,
 		serviceendpoint.NewServiceEndpointArtifactoryResource,
 		serviceendpoint.NewServiceEndpointAppCenterResource,
@@ -961,6 +963,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		tfvc.NewTfvcItemDataSource,
 		tfvc.NewTfvcLabelsDataSource,
 		tfvc.NewTfvcShelvesetsDataSource,
+		work.NewDeliveryPlanDataSource,
 		service.NewClientConfigDataSource,
 		workitemtrackingprocess.NewProcessDataSource,
 		workitemtrackingprocess.NewProcessesDataSource,
