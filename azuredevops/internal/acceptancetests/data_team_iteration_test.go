@@ -11,19 +11,18 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// TestAccTeamIterationDataSource_basic reads an iteration a new team has added and compares
+// TestAccTeamIterationDataSource_basic reads an iteration the fixture project's default team has added and compares
 // each attribute with the service.
 func TestAccTeamIterationDataSource_basic(t *testing.T) {
-	teamName := testutils.GenerateResourceName()
 	futureName := testutils.GenerateResourceName()
-	currentName := testutils.GenerateResourceName()
-	future, current := teamIterationAccDates()
+	pastName := testutils.GenerateResourceName()
+	future, past := teamIterationAccDates()
 	tf := "data.betterado_team_iteration.test"
-	config := teamIterationAccFixture(teamName, futureName, currentName, future, current) + `
+	config := teamIterationAccFixture(futureName, pastName, future, past) + `
 resource "betterado_team_iteration" "test" {
   project_id   = data.betterado_project.project.id
-  team_id      = betterado_team.test.id
-  iteration_id = betterado_iteration.current.id
+  team_id      = data.betterado_team.default.id
+  iteration_id = betterado_iteration.future.id
 }
 
 data "betterado_team_iteration" "test" {
@@ -42,12 +41,12 @@ data "betterado_team_iteration" "test" {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tf, "id"),
-					resource.TestCheckResourceAttrPair(tf, "iteration_id", "betterado_iteration.current", "id"),
-					resource.TestCheckResourceAttr(tf, "name", currentName),
+					resource.TestCheckResourceAttrPair(tf, "iteration_id", "betterado_iteration.future", "id"),
+					resource.TestCheckResourceAttr(tf, "name", futureName),
 					resource.TestCheckResourceAttrSet(tf, "path"),
-					resource.TestCheckResourceAttr(tf, "start_date", current[0]),
-					resource.TestCheckResourceAttr(tf, "finish_date", current[1]),
-					resource.TestCheckResourceAttr(tf, "time_frame", "current"),
+					resource.TestCheckResourceAttr(tf, "start_date", future[0]),
+					resource.TestCheckResourceAttr(tf, "finish_date", future[1]),
+					resource.TestCheckResourceAttr(tf, "time_frame", "future"),
 					func(s *terraform.State) error {
 						ds, ok := s.RootModule().Resources[tf]
 						if !ok {

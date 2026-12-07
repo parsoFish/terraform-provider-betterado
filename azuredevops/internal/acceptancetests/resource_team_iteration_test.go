@@ -14,11 +14,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-func teamIterationAccResourceConfig(teamName, futureName, currentName string, future, current [2]string, iteration string) string {
-	return teamIterationAccFixture(teamName, futureName, currentName, future, current) + fmt.Sprintf(`
+func teamIterationAccResourceConfig(futureName, pastName string, future, past [2]string, iteration string) string {
+	return teamIterationAccFixture(futureName, pastName, future, past) + fmt.Sprintf(`
 resource "betterado_team_iteration" "test" {
   project_id   = data.betterado_project.project.id
-  team_id      = betterado_team.test.id
+  team_id      = data.betterado_team.default.id
   iteration_id = betterado_iteration.%s.id
 }
 `, iteration)
@@ -76,14 +76,13 @@ func teamIterationAccImportID(tfNode string) resource.ImportStateIdFunc {
 	}
 }
 
-// TestAccTeamIterationResource_basic adds a dated iteration that lies in the future to a new
-// team and asserts what the team sees, then replaces it with an iteration that spans today
-// (every argument forces a new resource) and asserts the time frame follows, and imports it.
+// TestAccTeamIterationResource_basic adds a dated iteration that lies in the future to the fixture
+// project's default team and asserts what the team sees, then replaces it with an iteration in the past (every
+// argument forces a new resource) and asserts the dates and the time frame follow, and imports it.
 func TestAccTeamIterationResource_basic(t *testing.T) {
-	teamName := testutils.GenerateResourceName()
 	futureName := testutils.GenerateResourceName()
-	currentName := testutils.GenerateResourceName()
-	future, current := teamIterationAccDates()
+	pastName := testutils.GenerateResourceName()
+	future, past := teamIterationAccDates()
 	tf := "betterado_team_iteration.test"
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -92,10 +91,10 @@ func TestAccTeamIterationResource_basic(t *testing.T) {
 		CheckDestroy:             teamIterationAccCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: teamIterationAccResourceConfig(teamName, futureName, currentName, future, current, "future"),
+				Config: teamIterationAccResourceConfig(futureName, pastName, future, past, "future"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tf, "id"),
-					resource.TestCheckResourceAttrPair(tf, "team_id", "betterado_team.test", "id"),
+					resource.TestCheckResourceAttrPair(tf, "team_id", "data.betterado_team.default", "id"),
 					resource.TestCheckResourceAttrPair(tf, "iteration_id", "betterado_iteration.future", "id"),
 					resource.TestCheckResourceAttr(tf, "name", futureName),
 					resource.TestCheckResourceAttrSet(tf, "path"),
@@ -106,26 +105,26 @@ func TestAccTeamIterationResource_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             teamIterationAccResourceConfig(teamName, futureName, currentName, future, current, "future"),
+				Config:             teamIterationAccResourceConfig(futureName, pastName, future, past, "future"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: teamIterationAccResourceConfig(teamName, futureName, currentName, future, current, "current"),
+				Config: teamIterationAccResourceConfig(futureName, pastName, future, past, "past"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(tf, plancheck.ResourceActionReplace)},
 				},
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrPair(tf, "iteration_id", "betterado_iteration.current", "id"),
-					resource.TestCheckResourceAttr(tf, "name", currentName),
-					resource.TestCheckResourceAttr(tf, "start_date", current[0]),
-					resource.TestCheckResourceAttr(tf, "finish_date", current[1]),
-					resource.TestCheckResourceAttr(tf, "time_frame", "current"),
-					teamIterationAccCheckLive(tf, "betterado_iteration.current", "current"),
+					resource.TestCheckResourceAttrPair(tf, "iteration_id", "betterado_iteration.past", "id"),
+					resource.TestCheckResourceAttr(tf, "name", pastName),
+					resource.TestCheckResourceAttr(tf, "start_date", past[0]),
+					resource.TestCheckResourceAttr(tf, "finish_date", past[1]),
+					resource.TestCheckResourceAttr(tf, "time_frame", "past"),
+					teamIterationAccCheckLive(tf, "betterado_iteration.past", "past"),
 				),
 			},
 			{
-				Config:             teamIterationAccResourceConfig(teamName, futureName, currentName, future, current, "current"),
+				Config:             teamIterationAccResourceConfig(futureName, pastName, future, past, "past"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -142,7 +141,6 @@ func TestAccTeamIterationResource_basic(t *testing.T) {
 // TestAccTeamIterationResource_undated adds an iteration that has no dates: the team inherits
 // none, so the dates are null, and the service still computes a time frame for it.
 func TestAccTeamIterationResource_undated(t *testing.T) {
-	teamName := testutils.GenerateResourceName()
 	iterationName := testutils.GenerateResourceName()
 	tf := "betterado_team_iteration.test"
 	config := fmt.Sprintf(`
@@ -150,22 +148,22 @@ data "betterado_project" "project" {
   name = %[1]q
 }
 
-resource "betterado_team" "test" {
+data "betterado_team" "default" {
   project_id = data.betterado_project.project.id
-  name       = %[2]q
+  name       = "%[1]s Team"
 }
 
 resource "betterado_iteration" "test" {
   project_id = data.betterado_project.project.id
-  name       = %[3]q
+  name       = %[2]q
 }
 
 resource "betterado_team_iteration" "test" {
   project_id   = data.betterado_project.project.id
-  team_id      = betterado_team.test.id
+  team_id      = data.betterado_team.default.id
   iteration_id = betterado_iteration.test.id
 }
-`, SharedFixtureProjectName, teamName, iterationName)
+`, SharedFixtureProjectName, iterationName)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },

@@ -48,7 +48,9 @@ func (r *TeamIterationResource) Schema(_ context.Context, _ resource.SchemaReque
 		Description: "Adds an iteration to the iterations of a team, so the team plans its sprint in it. The iteration " +
 			"itself is a classification node of the project (see `betterado_iteration`); removing this resource takes it " +
 			"off the team and leaves the node. The service has nothing to change on a team iteration, so every " +
-			"argument forces a new resource.",
+			"argument forces a new resource. The team needs a backlog iteration first, and the iteration must lie under it: " +
+			"a team that was just created has none, and the service refuses with TF400497 until one is set " +
+			"(`backlog_iteration_id` of `betterado_team_settings`).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,

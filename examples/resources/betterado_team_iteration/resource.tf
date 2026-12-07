@@ -2,9 +2,12 @@ data "betterado_project" "example" {
   name = "MyProject"
 }
 
-resource "betterado_team" "example" {
+# The team needs a backlog iteration before it can take iterations; the project's default
+# team has one. A team created with betterado_team has none until betterado_team_settings
+# sets backlog_iteration_id.
+data "betterado_team" "example" {
   project_id = data.betterado_project.example.id
-  name       = "Platform"
+  name       = "MyProject Team"
 }
 
 resource "betterado_iteration" "example" {
@@ -18,6 +21,6 @@ resource "betterado_iteration" "example" {
 # iteration node; removing this resource takes the iteration off the team and keeps the node.
 resource "betterado_team_iteration" "example" {
   project_id   = data.betterado_project.example.id
-  team_id      = betterado_team.example.id
+  team_id      = data.betterado_team.example.id
   iteration_id = betterado_iteration.example.id
 }

@@ -16,44 +16,47 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// teamIterationAccFixture is the team and the dated iterations the team iteration tests share.
-// The team and the iterations are new, so no other test shares them. The first iteration lies
-// far in the future and the second spans today, so the service computes two time frames.
-func teamIterationAccFixture(teamName, futureName, currentName string, future, current [2]string) string {
+// teamIterationAccFixture is the dated iterations the team iteration tests add to the fixture
+// project's default team. A new team cannot take an iteration (the service answers TF400497
+// until the team has a backlog iteration), and the default team has one. The iterations are new
+// and removed from the team by the test. The first lies far in the future and the second in the
+// past, so the service computes two time frames, and neither can become the team's current
+// iteration: the default team's settings stay as they are.
+func teamIterationAccFixture(futureName, pastName string, future, past [2]string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
 }
 
-resource "betterado_team" "test" {
+data "betterado_team" "default" {
   project_id = data.betterado_project.project.id
-  name       = %[2]q
+  name       = "%[1]s Team"
 }
 
 resource "betterado_iteration" "future" {
   project_id  = data.betterado_project.project.id
-  name        = %[3]q
-  start_date  = %[5]q
-  finish_date = %[6]q
+  name        = %[2]q
+  start_date  = %[4]q
+  finish_date = %[5]q
 }
 
-resource "betterado_iteration" "current" {
+resource "betterado_iteration" "past" {
   project_id  = data.betterado_project.project.id
-  name        = %[4]q
-  start_date  = %[7]q
-  finish_date = %[8]q
+  name        = %[3]q
+  start_date  = %[6]q
+  finish_date = %[7]q
 }
-`, SharedFixtureProjectName, teamName, futureName, currentName, future[0], future[1], current[0], current[1])
+`, SharedFixtureProjectName, futureName, pastName, future[0], future[1], past[0], past[1])
 }
 
 // teamIterationAccDates returns the dates of a sprint that lies in the future and of one that
-// spans today, as RFC 3339 timestamps at midnight UTC.
-func teamIterationAccDates() (future, current [2]string) {
+// lies in the past, as RFC 3339 timestamps at midnight UTC.
+func teamIterationAccDates() (future, past [2]string) {
 	day := func(t time.Time) string { return t.UTC().Truncate(24 * time.Hour).Format(time.RFC3339) }
 	now := time.Now()
 	future = [2]string{day(now.AddDate(5, 0, 0)), day(now.AddDate(5, 0, 13))}
-	current = [2]string{day(now.AddDate(0, 0, -3)), day(now.AddDate(0, 0, 10))}
-	return future, current
+	past = [2]string{day(now.AddDate(-5, 0, 0)), day(now.AddDate(-5, 0, 13))}
+	return future, past
 }
 
 // teamIterationAccLive reads the team iteration the resource address holds straight from the API.
