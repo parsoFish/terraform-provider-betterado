@@ -142,7 +142,7 @@ func TestAccVariableGroupPermissions_import(t *testing.T) {
 				ResourceName:  variableGroupPermissionsAccNode,
 				ImportState:   true,
 				ImportStateId: "Library/not-a-project/VariableGroup/1/vssgp.Uy0xLTktMTIzNDU2",
-				ExpectError:   regexp.MustCompile(`not a UUID`),
+				ExpectError:   regexp.MustCompile(`not\s+a\s+UUID`),
 			},
 		},
 	})
