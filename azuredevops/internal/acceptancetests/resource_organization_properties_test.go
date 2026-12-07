@@ -124,9 +124,9 @@ func TestAccOrganizationProperties_collection(t *testing.T) {
 	organizationPropertiesAccRun(t, organization.ScopeCollection)
 }
 
-// TestOrganizationPropertiesAccChangedNames holds the whole-bag restore filter:
+// TestAccOrganizationProperties_restoreFilter holds the whole-bag restore filter:
 // fixture and service-owned names never count as changed, anything else does.
-func TestOrganizationPropertiesAccChangedNames(t *testing.T) {
+func TestAccOrganizationProperties_restoreFilter(t *testing.T) {
 	before := map[string]string{
 		"Keep.Same":                           "1",
 		"Keep.Moved":                          "1",
