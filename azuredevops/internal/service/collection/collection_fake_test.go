@@ -33,12 +33,18 @@ type collectionFake struct {
 	renameResponds bool
 	getErr         error
 	renameErr      error
+	ownerErr       error
+	ownerResponds  bool
 	avatarErr      error
 	setErr         error
 	deleteErr      error
 	patchErr       error
 
 	renames      []string
+	transfers    []string
+	wroteOwner   string
+	wroteName    string
+	calls        []string
 	avatarSets   [][]byte
 	avatarDelete int
 	patches      [][]orgcollection.PropertyPatchOperation
@@ -104,10 +110,35 @@ func (f *collectionFake) RenameCollection(_ context.Context, _, name string) (*o
 		return nil, f.renameErr
 	}
 	f.renames = append(f.renames, name)
+	f.calls = append(f.calls, "rename")
+	f.wroteName = name
 	f.queue(func() { f.record.Name = name })
 	if f.renameResponds {
+		// The service's answer carries everything written so far, as the service's own state.
 		c := f.record
 		c.Name = name
+		if f.wroteOwner != "" {
+			c.Owner = f.wroteOwner
+		}
+		return &c, nil
+	}
+	return nil, nil
+}
+
+func (f *collectionFake) TransferOwnership(_ context.Context, _, ownerID string) (*orgcollection.Collection, error) {
+	if f.ownerErr != nil {
+		return nil, f.ownerErr
+	}
+	f.transfers = append(f.transfers, ownerID)
+	f.calls = append(f.calls, "transfer")
+	f.wroteOwner = ownerID
+	f.queue(func() { f.record.Owner = ownerID })
+	if f.ownerResponds {
+		c := f.record
+		c.Owner = ownerID
+		if f.wroteName != "" {
+			c.Name = f.wroteName
+		}
 		return &c, nil
 	}
 	return nil, nil
