@@ -13,4 +13,8 @@ resource "betterado_check_branch_control" "example" {
   target_resource_type = "environment"
   display_name         = "Branch Control Check"
   allowed_branches     = "refs/heads/main, refs/heads/release/*"
+
+  verify_branch_protection         = true
+  ignore_unknown_protection_status = true
+  retry_interval                   = 5
 }
