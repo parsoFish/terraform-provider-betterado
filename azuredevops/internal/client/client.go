@@ -71,6 +71,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphmembers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/groupentitlementmembers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/licensingreads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthappregistration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -134,6 +135,7 @@ type AggregatedClient struct {
 	CixClient                     cix.Client
 	GitReposClient                git.Client
 	GraphClient                   graph.Client
+	OAuthAppRegistrationClient    oauthappregistration.Client
 	OAuthConfigurationListClient  oauthconfigurationlist.Client
 	GraphAvatarClient             graphavatar.Client
 	OperationsClient              operations.Client
@@ -541,6 +543,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	agentCapabilitiesClient := agentcapabilities.NewClient(ctx, connection)
 	agentPackagesClient := agentpackages.NewClient(ctx, connection)
 	environmentVMClient := environmentvm.NewClient(ctx, connection)
+	oauthAppRegistrationClient := oauthappregistration.NewClient(connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
@@ -595,6 +598,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ExtensionMgmtReadsClient:      extensionMgmtReadsClient,
 		GitReposClient:                gitReposClient,
 		GraphClient:                   graphClient,
+		OAuthAppRegistrationClient:    oauthAppRegistrationClient,
 		OAuthConfigurationListClient:  oauthConfigurationListClient,
 		GraphAvatarClient:             graphAvatarClient,
 		OperationsClient:              operationsClient,
