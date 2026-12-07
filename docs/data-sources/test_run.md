@@ -3,12 +3,12 @@
 page_title: "betterado_test_run Data Source - betterado"
 subcategory: ""
 description: |-
-  
+  Reads a test run by id. Test runs are created by pipelines and test tooling, not by Terraform.
 ---
 
 # betterado_test_run (Data Source)
 
-
+Reads a test run by id. Test runs are created by pipelines and test tooling, not by Terraform.
 
 ## Example Usage
 
@@ -24,16 +24,251 @@ data "betterado_test_run" "example" {
 
 ### Required
 
-- `project_id` (String)
-- `run_id` (String)
+- `project_id` (String) The project id or name.
+- `run_id` (String) The numeric id of the test run.
 
 ### Read-Only
 
-- `completed_date` (String)
-- `failed_tests` (Number)
-- `id` (String) The ID of this resource.
-- `name` (String)
-- `passed_tests` (Number)
-- `started_date` (String)
-- `state` (String)
-- `total_tests` (Number)
+- `build` (Attributes) Build associated with the run. (see [below for nested schema](#nestedatt--build))
+- `build_configuration` (Attributes) Build configuration details of the run. (see [below for nested schema](#nestedatt--build_configuration))
+- `comment` (String) Comments entered by those analysing the run.
+- `completed_date` (String) Completion time of the run (RFC 3339, UTC).
+- `controller` (String) Test run controller.
+- `created_date` (String) Creation time of the run (RFC 3339, UTC).
+- `custom_fields` (Attributes List) Custom fields of the run. A value that is not a string is rendered as JSON. (see [below for nested schema](#nestedatt--custom_fields))
+- `drop_location` (String) Drop location of the run.
+- `dtl_aut_environment` (Attributes) Lab Management automation environment. Null on Azure DevOps Services. (see [below for nested schema](#nestedatt--dtl_aut_environment))
+- `dtl_environment` (Attributes) Lab Management test environment. Null on Azure DevOps Services. (see [below for nested schema](#nestedatt--dtl_environment))
+- `dtl_environment_creation_details` (Attributes) Lab Management environment creation details. Null on Azure DevOps Services. (see [below for nested schema](#nestedatt--dtl_environment_creation_details))
+- `due_date` (String) Due time of the run (RFC 3339, UTC).
+- `error_message` (String) Error message associated with the run.
+- `failed_tests` (Number) Number of failed tests in the run: the sum of the run statistics whose outcome is Failed.
+- `filter` (Attributes) Filter used for discovering the tests of the run. (see [below for nested schema](#nestedatt--filter))
+- `id` (String) The run id.
+- `incomplete_tests` (Number) Number of incomplete tests.
+- `is_automated` (Boolean) True when the run is automated.
+- `iteration` (String) The iteration (path) the run belongs to.
+- `last_updated_by` (Attributes) Identity that last updated the run. (see [below for nested schema](#nestedatt--last_updated_by))
+- `last_updated_date` (String) Time the run was last updated (RFC 3339, UTC).
+- `name` (String) Name of the test run.
+- `not_applicable_tests` (Number) Number of not-applicable tests.
+- `owner` (Attributes) Owner of the run. (see [below for nested schema](#nestedatt--owner))
+- `passed_tests` (Number) Number of passed tests in the run.
+- `phase` (String) Phase of the run.
+- `pipeline_reference` (Attributes) The pipeline instance the run belongs to. (see [below for nested schema](#nestedatt--pipeline_reference))
+- `plan` (Attributes) Test plan associated with the run. (see [below for nested schema](#nestedatt--plan))
+- `post_process_state` (String) Post-process state of the run.
+- `project` (Attributes) Project of the run. (see [below for nested schema](#nestedatt--project))
+- `release` (Attributes) Classic release the run belongs to. (see [below for nested schema](#nestedatt--release))
+- `release_environment_uri` (String) URI of the release environment associated with the run.
+- `release_uri` (String) URI of the release associated with the run.
+- `revision` (Number) Revision of the run.
+- `run_statistics` (Attributes List) Result counts of the run, by outcome. (see [below for nested schema](#nestedatt--run_statistics))
+- `started_date` (String) Start time of the run (RFC 3339, UTC).
+- `state` (String) State of the run: Unspecified, NotStarted, InProgress, Completed, Waiting, Aborted or NeedsInvestigation.
+- `substate` (String) Substate of the run.
+- `tags` (List of String) Names of the tags attached to the run.
+- `test_message_log_id` (Number) Id of the test message log.
+- `test_settings` (Attributes) Test settings associated with the run. (see [below for nested schema](#nestedatt--test_settings))
+- `total_tests` (Number) Total tests in the run.
+- `unanalyzed_tests` (Number) Number of tests with a failed outcome that are not yet analysed.
+- `web_access_url` (String) Web access URL of the run.
+
+<a id="nestedatt--build"></a>
+### Nested Schema for `build`
+
+Read-Only:
+
+- `id` (String) Id of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--build_configuration"></a>
+### Nested Schema for `build_configuration`
+
+Read-Only:
+
+- `branch_name` (String) Branch the build was generated for.
+- `build_definition_id` (Number) Id of the build definition.
+- `build_system` (String) Build system.
+- `creation_date` (String) Build creation time (RFC 3339, UTC).
+- `flavor` (String) Build flavor, for example Release or Debug.
+- `id` (Number) Id of the build configuration.
+- `number` (String) Build number.
+- `platform` (String) Build platform.
+- `project` (Attributes) Project of the build configuration. (see [below for nested schema](#nestedatt--build_configuration--project))
+- `repository_guid` (String) Repository GUID of the build.
+- `repository_type` (String) Repository type, for example TfsGit.
+- `source_version` (String) Source version the build was triggered for.
+- `target_branch_name` (String) Target branch name.
+- `uri` (String) Build URI.
+
+<a id="nestedatt--build_configuration--project"></a>
+### Nested Schema for `build_configuration.project`
+
+Read-Only:
+
+- `id` (String) Id of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+
+<a id="nestedatt--custom_fields"></a>
+### Nested Schema for `custom_fields`
+
+Read-Only:
+
+- `field_name` (String) Field name.
+- `value` (String) Field value; a value that is not a string is rendered as JSON.
+
+
+<a id="nestedatt--dtl_aut_environment"></a>
+### Nested Schema for `dtl_aut_environment`
+
+Read-Only:
+
+- `id` (String) Id of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--dtl_environment"></a>
+### Nested Schema for `dtl_environment`
+
+Read-Only:
+
+- `id` (String) Id of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--dtl_environment_creation_details"></a>
+### Nested Schema for `dtl_environment_creation_details`
+
+Read-Only:
+
+- `csm_content` (String) Content of the Azure Resource Manager template.
+- `csm_parameters` (String) Parameters of the Azure Resource Manager template.
+- `subscription_name` (String) Name of the Azure subscription.
+
+
+<a id="nestedatt--filter"></a>
+### Nested Schema for `filter`
+
+Read-Only:
+
+- `source_filter` (String) Filter for the test case sources (test containers).
+- `test_case_filter` (String) Filter for the test cases.
+
+
+<a id="nestedatt--last_updated_by"></a>
+### Nested Schema for `last_updated_by`
+
+Read-Only:
+
+- `descriptor` (String) Descriptor of the identity.
+- `display_name` (String) Display name of the identity.
+- `id` (String) Id of the identity.
+- `unique_name` (String) Unique name (sign-in address) of the identity.
+
+
+<a id="nestedatt--owner"></a>
+### Nested Schema for `owner`
+
+Read-Only:
+
+- `descriptor` (String) Descriptor of the identity.
+- `display_name` (String) Display name of the identity.
+- `id` (String) Id of the identity.
+- `unique_name` (String) Unique name (sign-in address) of the identity.
+
+
+<a id="nestedatt--pipeline_reference"></a>
+### Nested Schema for `pipeline_reference`
+
+Read-Only:
+
+- `job_reference` (Attributes) Reference of the job. (see [below for nested schema](#nestedatt--pipeline_reference--job_reference))
+- `phase_reference` (Attributes) Reference of the phase. (see [below for nested schema](#nestedatt--pipeline_reference--phase_reference))
+- `pipeline_id` (Number) Id of the pipeline.
+- `stage_reference` (Attributes) Reference of the stage. (see [below for nested schema](#nestedatt--pipeline_reference--stage_reference))
+
+<a id="nestedatt--pipeline_reference--job_reference"></a>
+### Nested Schema for `pipeline_reference.job_reference`
+
+Read-Only:
+
+- `attempt` (Number) Attempt number.
+- `job_name` (String) Name.
+
+
+<a id="nestedatt--pipeline_reference--phase_reference"></a>
+### Nested Schema for `pipeline_reference.phase_reference`
+
+Read-Only:
+
+- `attempt` (Number) Attempt number.
+- `phase_name` (String) Name.
+
+
+<a id="nestedatt--pipeline_reference--stage_reference"></a>
+### Nested Schema for `pipeline_reference.stage_reference`
+
+Read-Only:
+
+- `attempt` (Number) Attempt number.
+- `stage_name` (String) Name.
+
+
+
+<a id="nestedatt--plan"></a>
+### Nested Schema for `plan`
+
+Read-Only:
+
+- `id` (String) Id of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--project"></a>
+### Nested Schema for `project`
+
+Read-Only:
+
+- `id` (String) Id of the referenced resource.
+- `name` (String) Name of the referenced resource.
+
+
+<a id="nestedatt--release"></a>
+### Nested Schema for `release`
+
+Read-Only:
+
+- `attempt` (Number) Release attempt number.
+- `creation_date` (String) Release creation time (RFC 3339, UTC).
+- `definition_id` (Number) Release definition id.
+- `environment_creation_date` (String) Environment creation time (RFC 3339, UTC).
+- `environment_definition_id` (Number) Release environment definition id.
+- `environment_definition_name` (String) Release environment definition name.
+- `environment_id` (Number) Release environment id.
+- `environment_name` (String) Release environment name.
+- `id` (Number) Release id.
+- `name` (String) Release name.
+
+
+<a id="nestedatt--run_statistics"></a>
+### Nested Schema for `run_statistics`
+
+Read-Only:
+
+- `count` (Number) Number of results with this outcome.
+- `outcome` (String) Result outcome, for example Passed or Failed.
+- `resolution_state_name` (String) Resolution state name of the results.
+- `state` (String) State of the run the statistic was taken in.
+
+
+<a id="nestedatt--test_settings"></a>
+### Nested Schema for `test_settings`
+
+Read-Only:
+
+- `id` (String) Id of the referenced resource.
+- `name` (String) Name of the referenced resource.

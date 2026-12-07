@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -41,38 +40,8 @@ func (d *TestRunDataSource) Metadata(_ context.Context, _ datasource.MetadataReq
 
 func (d *TestRunDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed: true,
-			},
-			"project_id": schema.StringAttribute{
-				Required: true,
-			},
-			"run_id": schema.StringAttribute{
-				Required: true,
-			},
-			"name": schema.StringAttribute{
-				Computed: true,
-			},
-			"state": schema.StringAttribute{
-				Computed: true,
-			},
-			"total_tests": schema.Int64Attribute{
-				Computed: true,
-			},
-			"passed_tests": schema.Int64Attribute{
-				Computed: true,
-			},
-			"failed_tests": schema.Int64Attribute{
-				Computed: true,
-			},
-			"started_date": schema.StringAttribute{
-				Computed: true,
-			},
-			"completed_date": schema.StringAttribute{
-				Computed: true,
-			},
-		},
+		Description: "Reads a test run by id. Test runs are created by pipelines and test tooling, not by Terraform.",
+		Attributes:  testRunDataSchemaAttributes(),
 	}
 }
 
@@ -97,16 +66,52 @@ func (d *TestRunDataSource) Configure(_ context.Context, req datasource.Configur
 
 // testRunDataModel is the Terraform state model for the betterado_test_run data source.
 type testRunDataModel struct {
-	ID            types.String `tfsdk:"id"`
-	ProjectID     types.String `tfsdk:"project_id"`
-	RunID         types.String `tfsdk:"run_id"`
-	Name          types.String `tfsdk:"name"`
-	State         types.String `tfsdk:"state"`
-	TotalTests    types.Int64  `tfsdk:"total_tests"`
-	PassedTests   types.Int64  `tfsdk:"passed_tests"`
-	FailedTests   types.Int64  `tfsdk:"failed_tests"`
-	StartedDate   types.String `tfsdk:"started_date"`
-	CompletedDate types.String `tfsdk:"completed_date"`
+	ID                            types.String `tfsdk:"id"`
+	ProjectID                     types.String `tfsdk:"project_id"`
+	RunID                         types.String `tfsdk:"run_id"`
+	Name                          types.String `tfsdk:"name"`
+	State                         types.String `tfsdk:"state"`
+	TotalTests                    types.Int64  `tfsdk:"total_tests"`
+	PassedTests                   types.Int64  `tfsdk:"passed_tests"`
+	FailedTests                   types.Int64  `tfsdk:"failed_tests"`
+	StartedDate                   types.String `tfsdk:"started_date"`
+	CompletedDate                 types.String `tfsdk:"completed_date"`
+	Build                         types.Object `tfsdk:"build"`
+	BuildConfiguration            types.Object `tfsdk:"build_configuration"`
+	Comment                       types.String `tfsdk:"comment"`
+	Controller                    types.String `tfsdk:"controller"`
+	CreatedDate                   types.String `tfsdk:"created_date"`
+	CustomFields                  types.List   `tfsdk:"custom_fields"`
+	DropLocation                  types.String `tfsdk:"drop_location"`
+	DtlAutEnvironment             types.Object `tfsdk:"dtl_aut_environment"`
+	DtlEnvironment                types.Object `tfsdk:"dtl_environment"`
+	DtlEnvironmentCreationDetails types.Object `tfsdk:"dtl_environment_creation_details"`
+	DueDate                       types.String `tfsdk:"due_date"`
+	ErrorMessage                  types.String `tfsdk:"error_message"`
+	Filter                        types.Object `tfsdk:"filter"`
+	IncompleteTests               types.Int64  `tfsdk:"incomplete_tests"`
+	IsAutomated                   types.Bool   `tfsdk:"is_automated"`
+	Iteration                     types.String `tfsdk:"iteration"`
+	LastUpdatedBy                 types.Object `tfsdk:"last_updated_by"`
+	LastUpdatedDate               types.String `tfsdk:"last_updated_date"`
+	NotApplicableTests            types.Int64  `tfsdk:"not_applicable_tests"`
+	Owner                         types.Object `tfsdk:"owner"`
+	Phase                         types.String `tfsdk:"phase"`
+	PipelineReference             types.Object `tfsdk:"pipeline_reference"`
+	Plan                          types.Object `tfsdk:"plan"`
+	PostProcessState              types.String `tfsdk:"post_process_state"`
+	Project                       types.Object `tfsdk:"project"`
+	Release                       types.Object `tfsdk:"release"`
+	ReleaseEnvironmentURI         types.String `tfsdk:"release_environment_uri"`
+	ReleaseURI                    types.String `tfsdk:"release_uri"`
+	Revision                      types.Int64  `tfsdk:"revision"`
+	RunStatistics                 types.List   `tfsdk:"run_statistics"`
+	Substate                      types.String `tfsdk:"substate"`
+	Tags                          types.List   `tfsdk:"tags"`
+	TestMessageLogID              types.Int64  `tfsdk:"test_message_log_id"`
+	TestSettings                  types.Object `tfsdk:"test_settings"`
+	UnanalyzedTests               types.Int64  `tfsdk:"unanalyzed_tests"`
+	WebAccessURL                  types.String `tfsdk:"web_access_url"`
 }
 
 // ── Read ──────────────────────────────────────────────────────────────────────
@@ -145,51 +150,9 @@ func (d *TestRunDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
-	flattenTestRunData(&model, run)
+	resp.Diagnostics.Append(flattenTestRunData(&model, run)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-// flattenTestRunData maps API response → data source state model.
-func flattenTestRunData(model *testRunDataModel, run *test.TestRun) {
-	if run.Id != nil {
-		model.ID = types.StringValue(strconv.Itoa(*run.Id))
-		model.RunID = types.StringValue(strconv.Itoa(*run.Id))
-	}
-	if run.Name != nil {
-		model.Name = types.StringValue(*run.Name)
-	} else {
-		model.Name = types.StringValue("")
-	}
-	if run.State != nil {
-		model.State = types.StringValue(*run.State)
-	} else {
-		model.State = types.StringValue("")
-	}
-	if run.TotalTests != nil {
-		model.TotalTests = types.Int64Value(int64(*run.TotalTests))
-	} else {
-		model.TotalTests = types.Int64Value(0)
-	}
-	if run.PassedTests != nil {
-		model.PassedTests = types.Int64Value(int64(*run.PassedTests))
-	} else {
-		model.PassedTests = types.Int64Value(0)
-	}
-	// FailedTests is UnanalyzedTests in the API (failed = unanalyzed / failed tests count).
-	// The API does not have a direct FailedTests field; use UnanalyzedTests as the closest proxy.
-	if run.UnanalyzedTests != nil {
-		model.FailedTests = types.Int64Value(int64(*run.UnanalyzedTests))
-	} else {
-		model.FailedTests = types.Int64Value(0)
-	}
-	if run.StartedDate != nil && !run.StartedDate.Time.IsZero() {
-		model.StartedDate = types.StringValue(run.StartedDate.Time.UTC().Format(time.RFC3339))
-	} else {
-		model.StartedDate = types.StringValue("")
-	}
-	if run.CompletedDate != nil && !run.CompletedDate.Time.IsZero() {
-		model.CompletedDate = types.StringValue(run.CompletedDate.Time.UTC().Format(time.RFC3339))
-	} else {
-		model.CompletedDate = types.StringValue("")
-	}
 }
