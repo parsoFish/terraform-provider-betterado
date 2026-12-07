@@ -10,6 +10,9 @@ import (
 	"os"
 	"regexp"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 const (
@@ -47,7 +50,7 @@ func ReleaseTaggedProjects(ctx context.Context, logf func(format string, args ..
 	if err != nil {
 		return 0, fmt.Errorf("project pool: building the client: %w", err)
 	}
-	dir, err := poolStandingDir()
+	dir, err := poolLockDir()
 	if err != nil {
 		return 0, err
 	}
@@ -58,6 +61,21 @@ func ReleaseTaggedProjects(ctx context.Context, logf func(format string, args ..
 	ctx, cancel := context.WithTimeout(ctx, poolRecoverTimeout)
 	defer cancel()
 	return poolReleaseTagged(ctx, &sdkPoolAPI{client: c}, lock, tag, defaultPoolOptions(), logf)
+}
+
+// ReleaseProjectToPool returns one leased project to the standing range by rename and
+// returns the standing name it now carries. The sweeper uses it, with the pool on, in
+// place of a delete. A project whose name is not a fixture's is refused untouched.
+func ReleaseProjectToPool(ctx context.Context, c *client.AggregatedClient, id uuid.UUID) (string, error) {
+	dir, err := poolLockDir()
+	if err != nil {
+		return "", err
+	}
+	lock, err := newPoolFileLock(dir, c.OrganizationURL)
+	if err != nil {
+		return "", err
+	}
+	return poolReleaseStanding(ctx, &sdkPoolAPI{client: c}, lock, id, defaultPoolOptions())
 }
 
 func poolReleaseTagged(ctx context.Context, api poolAPI, lock *poolFileLock, tag string, opts poolOptions, logf func(format string, args ...any)) (int, error) {
