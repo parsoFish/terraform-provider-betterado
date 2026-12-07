@@ -32,6 +32,11 @@ type releaseFolderDataModel struct {
 	ProjectID   types.String `tfsdk:"project_id"`
 	Path        types.String `tfsdk:"path"`
 	Description types.String `tfsdk:"description"`
+
+	CreatedBy       types.String `tfsdk:"created_by"`
+	CreatedOn       types.String `tfsdk:"created_on"`
+	LastChangedBy   types.String `tfsdk:"last_changed_by"`
+	LastChangedDate types.String `tfsdk:"last_changed_date"`
 }
 
 func (d *releaseFolderDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -57,6 +62,22 @@ func (d *releaseFolderDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"description": schema.StringAttribute{
 				Computed:    true,
 				Description: "The description of the release folder.",
+			},
+			"created_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that created the folder; empty when the service reports none.",
+			},
+			"created_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The time the folder was created (RFC 3339, UTC).",
+			},
+			"last_changed_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that last changed the folder; empty until the folder is changed.",
+			},
+			"last_changed_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "The time the folder was last changed (RFC 3339, UTC); empty until the folder is changed.",
 			},
 		},
 	}
@@ -100,12 +121,13 @@ func (d *releaseFolderDataSource) Read(ctx context.Context, req datasource.ReadR
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading release folder (path: %s): %s", path, err))
 		return
 	}
-	if folders == nil || len(*folders) == 0 {
+	// GetFolders is a prefix query: pick the folder at exactly this path.
+	folder := releaseFolderFindExact(folders, path)
+	if folder == nil {
 		resp.Diagnostics.AddError("Not found", fmt.Sprintf("release folder not found: path %q in project %s", path, projectID))
 		return
 	}
 
-	folder := (*folders)[0]
 	model.ID = types.StringValue(*folder.Path)
 	model.Path = types.StringValue(*folder.Path)
 	if folder.Description != nil {
@@ -113,6 +135,9 @@ func (d *releaseFolderDataSource) Read(ctx context.Context, req datasource.ReadR
 	} else {
 		model.Description = types.StringValue("")
 	}
+	meta := releaseFolderMetaFromAPI(folder)
+	model.CreatedBy, model.CreatedOn = meta.CreatedBy, meta.CreatedOn
+	model.LastChangedBy, model.LastChangedDate = meta.LastChangedBy, meta.LastChangedDate
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }

@@ -26,7 +26,7 @@ func TestAccDataReleaseFolder_Basic(t *testing.T) {
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
 			{
 				Config: hclDataReleaseFolderBasic(name, fixture),
@@ -34,6 +34,11 @@ func TestAccDataReleaseFolder_Basic(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfDataNode, "description",
 						tfResNode, "description"),
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "created_by", tfResNode, "created_by"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "created_on", tfResNode, "created_on"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "last_changed_by", tfResNode, "last_changed_by"),
+					resource.TestCheckResourceAttrPair(tfDataNode, "last_changed_date", tfResNode, "last_changed_date"),
+					resource.TestCheckResourceAttrSet(tfDataNode, "created_by"),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.

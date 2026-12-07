@@ -30,11 +30,14 @@ func NewReleaseDefinitionHistoryDataSource() datasource.DataSource {
 
 // releaseRevisionItem is one element in the revisions list.
 type releaseRevisionItem struct {
-	Revision    types.Int64  `tfsdk:"revision"`
-	ChangedBy   types.String `tfsdk:"changed_by"`
-	ChangedDate types.String `tfsdk:"changed_date"`
-	ChangeType  types.String `tfsdk:"change_type"`
-	Comment     types.String `tfsdk:"comment"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	APIVersion          types.String `tfsdk:"api_version"`
+	ChangedBy           types.String `tfsdk:"changed_by"`
+	ChangedByID         types.String `tfsdk:"changed_by_id"`
+	ChangedByUniqueName types.String `tfsdk:"changed_by_unique_name"`
+	ChangedDate         types.String `tfsdk:"changed_date"`
+	ChangeType          types.String `tfsdk:"change_type"`
+	Comment             types.String `tfsdk:"comment"`
 }
 
 // releaseDefinitionHistoryDataModel is the tfsdk model for the data source.
@@ -74,9 +77,21 @@ func (d *releaseDefinitionHistoryDataSource) Schema(_ context.Context, _ datasou
 							Computed:    true,
 							Description: "The revision number.",
 						},
+						"api_version": schema.StringAttribute{
+							Computed:    true,
+							Description: "The api-version of the revision object.",
+						},
 						"changed_by": schema.StringAttribute{
 							Computed:    true,
 							Description: "The display name of the user who made the change.",
+						},
+						"changed_by_id": schema.StringAttribute{
+							Computed:    true,
+							Description: "The identity ID of the user who made the change.",
+						},
+						"changed_by_unique_name": schema.StringAttribute{
+							Computed:    true,
+							Description: "The unique name (sign-in name) of the user who made the change.",
 						},
 						"changed_date": schema.StringAttribute{
 							Computed:    true,
@@ -140,17 +155,31 @@ func (d *releaseDefinitionHistoryDataSource) Read(ctx context.Context, req datas
 	if revisions != nil {
 		for _, rev := range *revisions {
 			item := releaseRevisionItem{
-				Revision:    types.Int64Value(0),
-				ChangedBy:   types.StringValue(""),
-				ChangedDate: types.StringValue(""),
-				ChangeType:  types.StringValue(""),
-				Comment:     types.StringValue(""),
+				Revision:            types.Int64Value(0),
+				APIVersion:          types.StringValue(""),
+				ChangedBy:           types.StringValue(""),
+				ChangedByID:         types.StringValue(""),
+				ChangedByUniqueName: types.StringValue(""),
+				ChangedDate:         types.StringValue(""),
+				ChangeType:          types.StringValue(""),
+				Comment:             types.StringValue(""),
+			}
+			if rev.ApiVersion != nil {
+				item.APIVersion = types.StringValue(*rev.ApiVersion)
 			}
 			if rev.Revision != nil {
 				item.Revision = types.Int64Value(int64(*rev.Revision))
 			}
-			if rev.ChangedBy != nil && rev.ChangedBy.DisplayName != nil {
-				item.ChangedBy = types.StringValue(*rev.ChangedBy.DisplayName)
+			if rev.ChangedBy != nil {
+				if rev.ChangedBy.DisplayName != nil {
+					item.ChangedBy = types.StringValue(*rev.ChangedBy.DisplayName)
+				}
+				if rev.ChangedBy.Id != nil {
+					item.ChangedByID = types.StringValue(*rev.ChangedBy.Id)
+				}
+				if rev.ChangedBy.UniqueName != nil {
+					item.ChangedByUniqueName = types.StringValue(*rev.ChangedBy.UniqueName)
+				}
 			}
 			if rev.ChangedDate != nil {
 				item.ChangedDate = types.StringValue(rev.ChangedDate.Time.Format(time.RFC3339))
