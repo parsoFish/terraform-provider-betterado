@@ -48,6 +48,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/coreextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/environmentvm"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtdata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmgmtreads"
@@ -154,6 +155,7 @@ type AggregatedClient struct {
 	PoolMetadataClient            poolmetadata.Client
 	AgentCapabilitiesClient       agentcapabilities.Client
 	AgentPackagesClient           agentpackages.Client
+	EnvironmentVMClient           environmentvm.Client
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
 	PackagePromotionClient        packagepromotion.Client
@@ -425,6 +427,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
 	agentCapabilitiesClient := agentcapabilities.NewClient(ctx, connection)
 	agentPackagesClient := agentpackages.NewClient(ctx, connection)
+	environmentVMClient := environmentvm.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
 
 	projectHistoryClient := projecthistory.NewClient(ctx, connection)
@@ -504,6 +507,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		OAuthConfigurationClient:      oauthConfigurationClient,
 		AgentCapabilitiesClient:       agentCapabilitiesClient,
 		AgentPackagesClient:           agentPackagesClient,
+		EnvironmentVMClient:           environmentVMClient,
 		CoreExtrasClient:              coreExtrasClient,
 		ProjectHistoryClient:          projectHistoryClient,
 		TaggingClient:                 taggingClient,
