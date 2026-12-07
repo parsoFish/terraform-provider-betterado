@@ -25,10 +25,19 @@ func TestAccSecurityPermissionDataSource_environmentEntry(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             sp20AccCheckACEGone(sp20EnvironmentNamespace, sp20AccTokenFromResource("betterado_environment_permissions"), &legacy),
 		Steps: []resource.TestStep{
+			// The entry is written first and read in a later step: a read issued
+			// straight after the write can still be served the old entry.
 			{
-				Config: hclSecurityPermissionData(envName, groupName),
+				Config: hclSecurityPermissionData(envName, groupName, false),
 				Check: resource.ComposeTestCheckFunc(
 					sp20AccRememberLegacyDescriptor("betterado_group.principal", &legacy),
+					sp20AccCheckServerPermissions("betterado_environment_permissions.test", sp20EnvironmentNamespace, "acceptance-data-security-permission-setup",
+						map[string]string{"View": "allow", "Use": "allow", "ManageHistory": "deny"}),
+				),
+			},
+			{
+				Config: hclSecurityPermissionData(envName, groupName, true),
+				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(ds, "namespace_id", sp20EnvironmentNamespace),
 					resource.TestCheckResourceAttrPair(ds, "principal", "betterado_group.principal", "descriptor"),
 					resource.TestCheckResourceAttrSet(ds, "id"),
@@ -49,7 +58,17 @@ func TestAccSecurityPermissionDataSource_environmentEntry(t *testing.T) {
 	})
 }
 
-func hclSecurityPermissionData(envName, groupName string) string {
+func hclSecurityPermissionData(envName, groupName string, withData bool) string {
+	dataSource := ""
+	if withData {
+		dataSource = fmt.Sprintf(`
+data "betterado_security_permission" "test" {
+  namespace_id = %q
+  token        = "Environments/${data.betterado_project.fixture.id}/${betterado_environment.test.id}"
+  principal    = betterado_group.principal.descriptor
+}
+`, sp20EnvironmentNamespace)
+	}
 	return hclEnvironmentPermissionsFixture(groupName) + fmt.Sprintf(`
 resource "betterado_environment" "test" {
   project_id = data.betterado_project.fixture.id
@@ -66,12 +85,6 @@ resource "betterado_environment_permissions" "test" {
     ManageHistory = "deny"
   }
 }
-
-data "betterado_security_permission" "test" {
-  namespace_id = %[2]q
-  token        = "Environments/${data.betterado_project.fixture.id}/${betterado_environment.test.id}"
-  principal    = betterado_group.principal.descriptor
-  depends_on   = [betterado_environment_permissions.test]
-}
-`, envName, sp20EnvironmentNamespace)
+%[2]s
+`, envName, dataSource)
 }

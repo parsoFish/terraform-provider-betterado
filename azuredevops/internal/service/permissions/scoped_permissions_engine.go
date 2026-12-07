@@ -23,6 +23,9 @@ import (
 var (
 	scopedPermissionsPollTimeout  = 3 * time.Minute
 	scopedPermissionsPollInterval = 2 * time.Second
+	// Reads are served by replicas that do not all see a write at the same time:
+	// a read that matches is followed by another before the write is trusted.
+	scopedPermissionsConfirmations = 2
 )
 
 // scopedPermissionsTarget names one principal's ACE on one token of a namespace.
@@ -83,18 +86,23 @@ func scopedPermissionsApply(ctx context.Context, c *client.AggregatedClient, t s
 // scopedPermissionsWait polls until every wanted action reads back as wanted.
 func scopedPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType) error {
 	deadline := time.Now().Add(scopedPermissionsPollTimeout)
-	var lastDiff string
+	matched := 0
 	for {
 		current, found, err := scopedPermissionsReadAll(sn, principal)
 		if err != nil {
 			return fmt.Errorf("polling permissions: %w", err)
 		}
-		lastDiff = scopedPermissionsDiff(want, current, found)
-		if lastDiff == "" {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("permissions did not read back as written within %s: %s", scopedPermissionsPollTimeout, lastDiff)
+		diff := scopedPermissionsDiff(want, current, found)
+		if diff == "" {
+			matched++
+			if matched >= scopedPermissionsConfirmations {
+				return nil
+			}
+		} else {
+			matched = 0
+			if time.Now().After(deadline) {
+				return fmt.Errorf("permissions did not read back as written within %s: %s", scopedPermissionsPollTimeout, diff)
+			}
 		}
 		select {
 		case <-ctx.Done():

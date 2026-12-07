@@ -121,6 +121,15 @@ func sp20AccTokenOfID(id string) (token, principal string, err error) {
 // notset there, and records the response as live evidence.
 func sp20AccCheckServerPermissions(tfNode, namespace, evidenceLabel string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
+		// Reads are served by replicas that do not all see a write at once: look again for a while.
+		return testutils.EventuallyGone(func() error {
+			return sp20AccServerPermissionsOnce(s, tfNode, namespace, evidenceLabel, want)
+		})
+	}
+}
+
+func sp20AccServerPermissionsOnce(s *terraform.State, tfNode, namespace, evidenceLabel string, want map[string]string) error {
+	{
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
 			return fmt.Errorf("resource %s not found in state", tfNode)

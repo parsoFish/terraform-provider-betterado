@@ -37,6 +37,9 @@ var (
 	// the read until it reflects the write. Variables so the unit tests can shorten them.
 	securityACLPollTimeout  = 3 * time.Minute
 	securityACLPollInterval = 2 * time.Second
+	// Reads are served by replicas that do not all see a write at the same time:
+	// a read that matches is followed by another before the write is trusted.
+	securityACLConfirmations = 2
 )
 
 // securityACLResource is the terraform-plugin-framework implementation of
@@ -251,16 +254,22 @@ func securityACLEmpty(s securityACLSnapshot, found bool) bool {
 // wait polls fetch until done accepts the result, a clear error on timeout.
 func (r *securityACLResource) wait(ctx context.Context, namespaceID uuid.UUID, token, what string, done func(securityACLSnapshot, bool) bool) error {
 	deadline := time.Now().Add(securityACLPollTimeout)
+	matched := 0
 	for {
 		snap, found, err := r.fetch(namespaceID, token)
 		if err != nil {
 			return fmt.Errorf("polling the ACL: %w", err)
 		}
 		if done(snap, found) {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("the ACL of token %q did not %s within %s", token, what, securityACLPollTimeout)
+			matched++
+			if matched >= securityACLConfirmations {
+				return nil
+			}
+		} else {
+			matched = 0
+			if time.Now().After(deadline) {
+				return fmt.Errorf("the ACL of token %q did not %s within %s", token, what, securityACLPollTimeout)
+			}
 		}
 		select {
 		case <-ctx.Done():

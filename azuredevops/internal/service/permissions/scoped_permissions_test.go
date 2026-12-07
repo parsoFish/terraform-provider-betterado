@@ -159,6 +159,33 @@ func TestScopedPermissions_Create_StateFromAPollThatWaitsForTheReadToCatchUp(t *
 	assert.Equal(t, "Environments/"+scopedTestProject+"/7/"+scopedTestPrincipal, id.ValueString())
 }
 
+func TestScopedPermissions_Create_ASingleMatchingReadIsNotTrusted(t *testing.T) {
+	scopedTestFastPolling(t, 5*time.Second)
+	mk := scopedTestSetup(t)
+	calls := 0
+	// replicas disagree: match, stale, match, match
+	answers := []bool{true, false, true, true}
+	mk.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, _ security.QueryAccessControlListsArgs) (*[]security.AccessControlList, error) {
+			defer func() { calls++ }()
+			// the first query belongs to the write itself (it loads the current ACL)
+			if calls == 0 || (calls-1 < len(answers) && !answers[calls-1]) {
+				return scopedTestACL(0, 0), nil
+			}
+			return scopedTestACL(1, 0), nil
+		},
+	).AnyTimes()
+	mk.security.EXPECT().SetAccessControlEntries(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlEntry{}, nil)
+
+	r, plan, state := scopedTestResource(t, mk.client)
+	require.False(t, plan.Set(context.Background(), scopedTestModel(t, "", map[string]string{"View": "allow"})).HasError())
+	resp := &resource.CreateResponse{State: state}
+	r.Create(context.Background(), resource.CreateRequest{Plan: plan}, resp)
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.GreaterOrEqual(t, calls, 5, "the first matching read was followed by a stale one, so two more matches were needed")
+}
+
 func TestScopedPermissions_Update_PollTimeoutIsAClearError(t *testing.T) {
 	scopedTestFastPolling(t, 30*time.Millisecond)
 	mk := scopedTestSetup(t)

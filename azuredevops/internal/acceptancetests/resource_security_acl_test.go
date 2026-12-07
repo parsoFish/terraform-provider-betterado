@@ -121,6 +121,13 @@ resource "betterado_security_acl" "test" {
 // and asserts the inheritance flag and the number of entries holding a bit.
 func sp20AccCheckACLLive(tfNode string, inherit bool, entries int) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
+		// Reads are served by replicas that do not all see a write at once: look again for a while.
+		return testutils.EventuallyGone(func() error { return sp20AccACLLiveOnce(s, tfNode, inherit, entries) })
+	}
+}
+
+func sp20AccACLLiveOnce(s *terraform.State, tfNode string, inherit bool, entries int) error {
+	{
 		res, ok := s.RootModule().Resources[tfNode]
 		if !ok {
 			return fmt.Errorf("resource %s not found in state", tfNode)
