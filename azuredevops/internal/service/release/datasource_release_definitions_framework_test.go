@@ -117,7 +117,7 @@ func TestReleaseDefinitionsDataSource_Read_Flattens(t *testing.T) {
 	def.Tags = &[]string{"b", "a"}
 	def.LastRelease = &releaseapi.ReleaseReference{Id: converter.Int(99)}
 	def.Environments = &[]releaseapi.ReleaseDefinitionEnvironment{{Id: converter.Int(15), Name: converter.String("Staging"), Rank: converter.Int(1)}}
-	def.Artifacts = &[]releaseapi.Artifact{{Alias: converter.String("_build"), Type: converter.String("Build"), IsPrimary: converter.Bool(true), SourceId: converter.String("p:79")}}
+	def.Artifacts = &[]releaseapi.Artifact{{Alias: converter.String("_build"), Type: converter.String("Build"), IsPrimary: converter.Bool(true)}}
 	def.Triggers = &[]interface{}{
 		map[string]interface{}{"triggerType": "artifactSource", "artifactAlias": "_build"},
 		map[string]interface{}{"triggerType": "schedule"},
@@ -159,7 +159,6 @@ func TestReleaseDefinitionsDataSource_Read_Flattens(t *testing.T) {
 	assert.Equal(t, "_build", item.Artifacts[0].Alias.ValueString())
 	assert.Equal(t, "Build", item.Artifacts[0].Type.ValueString())
 	assert.True(t, item.Artifacts[0].IsPrimary.ValueBool())
-	assert.Equal(t, "p:79", item.Artifacts[0].SourceID.ValueString())
 	require.Len(t, item.Triggers, 2)
 	assert.Equal(t, "artifactSource", item.Triggers[0].TriggerType.ValueString())
 	assert.Equal(t, "schedule", item.Triggers[1].TriggerType.ValueString())

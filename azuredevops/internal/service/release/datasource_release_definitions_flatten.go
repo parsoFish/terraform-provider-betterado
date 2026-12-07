@@ -24,7 +24,6 @@ type releaseDefinitionArtifactItem struct {
 	Alias     types.String `tfsdk:"alias"`
 	Type      types.String `tfsdk:"type"`
 	IsPrimary types.Bool   `tfsdk:"is_primary"`
-	SourceID  types.String `tfsdk:"source_id"`
 }
 
 // releaseDefinitionTriggerItem is one trigger of a listed release definition.
@@ -150,7 +149,6 @@ func flattenReleaseDefinitionItem(def releaseapi.ReleaseDefinition) (releaseDefi
 				Alias:     types.StringPointerValue(art.Alias),
 				Type:      types.StringPointerValue(art.Type),
 				IsPrimary: types.BoolPointerValue(art.IsPrimary),
-				SourceID:  types.StringPointerValue(art.SourceId),
 			})
 		}
 	}

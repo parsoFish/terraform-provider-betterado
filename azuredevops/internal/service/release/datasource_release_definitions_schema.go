@@ -206,7 +206,6 @@ func (d *releaseDefinitionsDataSource) Schema(_ context.Context, _ datasource.Sc
 									"alias":      schema.StringAttribute{Computed: true, Description: "The alias of the artifact source."},
 									"type":       schema.StringAttribute{Computed: true, Description: "The artifact type, for example Build or Git."},
 									"is_primary": schema.BoolAttribute{Computed: true, Description: "Whether this is the primary artifact source."},
-									"source_id":  schema.StringAttribute{Computed: true, Description: "The id of the artifact source."},
 								},
 							},
 						},

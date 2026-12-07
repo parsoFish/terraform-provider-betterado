@@ -139,7 +139,6 @@ func TestAccDataReleaseDefinitionsList_attributes(t *testing.T) {
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.artifacts.0.alias", "_build"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.artifacts.0.type", "Build"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.artifacts.0.is_primary", "true"),
-					resource.TestCheckResourceAttrSet(releaseDefinitionsListNode, "release_definitions.0.artifacts.0.source_id"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.%", "2"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.APP_VERSION.value", "1.0.0"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.SIGNING_KEY.is_secret", "true"),
