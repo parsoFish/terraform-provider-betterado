@@ -31,8 +31,8 @@ type releaseReadsAccRelease struct {
 // releaseReadsAccStartRelease creates, in the shared fixture project, a release definition with
 // one stage that starts when the release is created and waits for a pre-deployment approval by a
 // project group, then creates a release of it. The stage has an agentless job, so no agent is
-// needed: the release stops at the approval. Both are removed in t.Cleanup (the release is
-// abandoned first, then the definition is force-deleted).
+// needed: the release stops at the approval. The definition is force-deleted in t.Cleanup, which
+// removes the release with it.
 func releaseReadsAccStartRelease(t *testing.T) releaseReadsAccRelease {
 	t.Helper()
 	projectID := SharedFixtureProjectID(t)
@@ -94,17 +94,6 @@ func releaseReadsAccStartRelease(t *testing.T) releaseReadsAccRelease {
 		t.Fatalf("release reads fixture: creating the release: %v", err)
 	}
 	relID := *rel.Id
-	t.Cleanup(func() {
-		abandoned := releaseapi.ReleaseStatusValues.Abandoned
-		if _, err := clients.ReleaseClient.UpdateRelease(clients.Ctx, releaseapi.UpdateReleaseArgs{
-			Project:   &projectID,
-			ReleaseId: &relID,
-			Release:   &releaseapi.Release{Id: &relID, Status: &abandoned},
-		}); err != nil {
-			t.Logf("release reads fixture cleanup: abandoning release %d: %v", relID, err)
-		}
-	})
-
 	deadline := time.Now().Add(releaseReadsAccTimeout)
 	for {
 		approvals, err := clients.ReleaseClient.GetApprovals(clients.Ctx, releaseapi.GetApprovalsArgs{
