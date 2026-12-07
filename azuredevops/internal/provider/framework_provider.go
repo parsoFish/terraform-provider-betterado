@@ -843,5 +843,10 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		extensionmanagement.NewExtensionsDataSource,
 		extensionmanagement.NewExtensionStatesDataSource,
 		extensionmanagement.NewExtensionScopesDataSource,
+		memberentitlementmanagement.NewUserEntitlementsDataSource,
+		memberentitlementmanagement.NewMemberEntitlementsDataSource,
+		memberentitlementmanagement.NewUsersSummaryDataSource,
+		memberentitlementmanagement.NewLicensingExtensionStatusDataSource,
+		memberentitlementmanagement.NewLicensingUserExtensionEntitlementsDataSource,
 	}
 }
