@@ -571,6 +571,39 @@ FEATURES:
 * **New Data Source:** `betterado_oauth_whitelist_entries` lists the entries of the organization's OAuth whitelist.
 * **New Data Source:** `betterado_organization_policies` reads the values of several organization policies in one data source.
 * **New Data Source:** `betterado_settings_entries` lists the settings entries shared by all users, organization-wide or in a named scope such as a project.
+* `data.betterado_security_namespaces` accepts `local_only` to list only the organization's local security namespaces.
+* `betterado_security_permissions` can now be imported using `<namespace_id>/<token>/<principal>`; every permission the principal has allowed or denied on the token is adopted.
+* **New Data Source:** `betterado_git_permissions` reads a principal's explicit, inherited and effective Git permissions on a project, repository or branch.
+* New data source `betterado_serviceendpoint_permissions` reads a principal's explicit, inherited and effective service endpoint permissions.
+* `betterado_serviceendpoint_permissions` can be imported with `<acl token>/<principal descriptor>`.
+* New data source `betterado_workitemtrackingprocess_process_permissions` reads a principal's explicit, inherited and effective permissions on a process.
+* New data source `betterado_area_permissions` reads a principal's explicit, inherited and effective permissions on an area.
+* `betterado_area_permissions` can be imported with `<project id>/<principal>` or `<project id>/<area path>/<principal>`.
+* Added the `betterado_build_definition_permissions` data source, reading a principal's explicit, inherited and effective permissions on a build definition.
+* `betterado_build_definition_permissions` can now be imported (`<acl token>/<principal descriptor>`).
+* New data source `betterado_build_folder_permissions` reads the explicit, inherited and effective permissions of a principal on a build folder.
+* `betterado_build_folder_permissions` can be imported (`<acl token>/<principal descriptor>`), adopting every permission the ACE sets.
+* **New Data Source** `betterado_iteration_permissions`: reads the explicit, inherited and effective permissions of a principal on an iteration.
+* `betterado_iteration_permissions` supports `terraform import` by `<project id>[/<iteration path>]/<principal descriptor>`.
+* New data source `betterado_release_definition_permissions` reads the permissions, effective permissions and inherited permissions a principal holds on a release definition.
+* `betterado_release_definition_permissions` can be imported with `<project id>[/<release definition id>]/<principal descriptor>`.
+* **New Data Source:** `betterado_security_access_control_lists` lists the access control lists of a security namespace (token, inherit_permissions, and per-identity allow/deny/effective/inherited bit masks), with optional token, descriptors, include_extended_info and recurse arguments.
+* **New Data Source:** `betterado_servicehook_permissions`
+* **New Data Source:** `betterado_tagging_permissions` reads the explicit, effective and inherited tagging permissions a principal holds on a project (or the organisation root).
+* `betterado_tagging_permissions` can be imported with `<token>/<principal descriptor>` (for example `/<project id>/<descriptor>`).
+* **New Data Source**: `betterado_workitemquery_permissions` reads a principal's explicit, inherited and effective permissions on a work item query folder or the query root.
+* `betterado_workitemquery_permissions` supports `terraform import` (`<project id>[/<path>]/<principal>` or the resource ID).
+* New data source `betterado_library_permissions` reads a principal's library permissions: explicit, inherited and effective.
+* `betterado_library_permissions` can be imported with `Library/<project id>/<principal descriptor>`.
+* **New Data Source:** `betterado_project_permissions`
+* New data source `betterado_variable_group_permissions` reads the explicit, inherited and effective permissions of a principal on a variable group.
+* New resource `betterado_environment_permissions` manages a user's or group's permissions on one pipeline environment or on every environment of a project.
+* New resource `betterado_agent_pool_permissions` manages a user's or group's permissions on an agent pool, or on one or all agent queues of a project.
+* New resource `betterado_taskgroup_permissions` manages a user's or group's permissions on one task group or on every task group of a project.
+* New resource `betterado_security_acl` manages the whole access control list of a security token: inherit_permissions and the complete set of entries.
+* New data source `betterado_security_permission` reads one principal's access control entry on a token: explicit, effective and inherited permissions.
+* New data source `betterado_permissions_reports` lists the organisation's permissions reports, or reads one by id.
+* New resource `betterado_tfvc_permissions` manages the permissions of a principal on a path of a project's TFVC repository (VersionControlItems namespace), with import.
 
 ENHANCEMENTS:
 
@@ -857,6 +890,42 @@ ENHANCEMENTS:
 * data source `betterado_accounts`: `member_id` is validated as a UUID at plan time, and its description now says it is an identity ID, not a graph subject descriptor.
 * data source `betterado_accounts`: account fields the service omits are null instead of empty strings.
 * `betterado_collection` now accepts an optional `owner_id` to transfer ownership of the organization (the write shape is not yet confirmed against a live transfer).
+* data.betterado_security_namespace_token: token templates for the AccountAdminSecurity, BoardsExternalIntegration, DashboardsPrivileges, DistributedTask, Environment, Identity, Library, MetaTask, Plan, ReleaseManagement, UtilizationPermissions, VersionControlItems, WorkItemTrackingAdministration, WorkItemTrackingProvision and Workspaces namespaces.
+* data.betterado_security_namespace_token: exactly one of namespace_id and namespace_name is validated at plan time, and namespace_name is matched case-insensitively (a name shared by two namespaces resolves to the one with a token template).
+* `betterado_security_namespace` data source: new computed attributes `dataspace_category`, `element_length`, `extension_type`, `is_remotable`, `read_permission`, `separator_value`, `structure_value`, `system_bit_mask`, `use_token_translator`, `write_permission` and `actions[].namespace_id`.
+* `data.betterado_security_namespaces` exposes `dataspace_category`, `element_length`, `extension_type`, `is_remotable`, `read_permission`, `separator_value`, `structure_value`, `system_bit_mask`, `use_token_translator` and `write_permission` on each namespace, and `namespace_id` on each action.
+* `betterado_security_permissions` exposes the computed `inherit_permissions`, `effective_permissions` and `inherited_permissions` attributes.
+* `betterado_security_permissions` accepts a `timeouts` block for create, update and delete (default 5 minutes).
+* `betterado_security_permissions` validates `permissions` values at plan time and accepts them in any case (`Allow`, `DENY`).
+* `betterado_git_permissions` supports import (`<acl token>/<principal descriptor>`).
+* `betterado_git_permissions` exposes the computed `inherit_permissions`, `effective_permissions` and `inherited_permissions` attributes and a `timeouts` block (create, update) for the post-write sync wait.
+* `betterado_git_permissions` validates `permissions` values (allow, deny, notset in any letter case) and `branch_name` (requires `repository_id`) at plan time; `main` and `refs/heads/main` no longer force a replacement.
+* `betterado_serviceendpoint_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and accepts a `timeouts` block for create and update.
+* `betterado_serviceendpoint_permissions` accepts permission values in any letter case and rejects values other than allow, deny and notset at plan time.
+* `betterado_workitemtrackingprocess_process_permissions` exposes computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, supports `terraform import` (`<acl token>/<principal descriptor>`), and has a `timeouts` block for create and update (default 10 minutes).
+* `betterado_workitemtrackingprocess_process_permissions` validates `permissions` values (`allow`, `deny`, `notset`) case-insensitively at plan time.
+* `betterado_area_permissions` exposes computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and a `timeouts` block (create, update) bounding the wait for the service.
+* `betterado_area_permissions` accepts permission values in any letter case and keeps the configured case, so `Allow` no longer produces a permanent diff.
+* `betterado_build_definition_permissions` exposes computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and has a `timeouts` block for create and update.
+* `betterado_build_definition_permissions` accepts permission values in any letter case and rejects values other than allow, deny or notset at plan time.
+* `betterado_build_folder_permissions` exposes the computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`.
+* `betterado_build_folder_permissions` accepts a `timeouts` block (create, update) that bounds the wait for the service to report the written permissions.
+* `betterado_build_folder_permissions` validates `permissions` values (`allow`, `deny`, `notset`) in any letter case at plan time.
+* `betterado_iteration_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and accepts a `timeouts` block for create and update.
+* `betterado_iteration_permissions` `permissions` values are validated (`allow`, `deny`, `notset`) and compared case-insensitively, so `Allow` no longer produces a permanent diff.
+* `betterado_release_definition_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and accepts a `timeouts` block (create, update; default 5 minutes).
+* `betterado_release_definition_permissions` validates permission values as allow, deny or notset in any case and keeps the case as written.
+* `betterado_servicehook_permissions`: add `inherit_permissions`, `effective_permissions` and `inherited_permissions` computed attributes and a `timeouts` block (create, update)
+* `betterado_servicehook_permissions`: support `terraform import` with `<PublisherSecurity[/project id]>/<principal descriptor>`
+* `betterado_tagging_permissions` exposes the computed `inherit_permissions`, `effective_permissions` and `inherited_permissions` attributes and a `timeouts` block (create, update; default 5 minutes).
+* `betterado_tagging_permissions` validates `permissions` values as allow, deny or notset in any letter case at plan time and keeps the case as written.
+* `betterado_workitemquery_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and a `timeouts` block for create and update.
+* `betterado_library_permissions` exposes computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, and a `timeouts` block (create, update) for the sync wait.
+* `betterado_library_permissions` validates permission values (`allow`, `deny`, `notset`, any letter case) at plan time and no longer diffs on mixed-case values.
+* resource/betterado_project_permissions: add computed `inherit_permissions`, `effective_permissions` and `inherited_permissions`, a `timeouts` block for the permission sync wait, and import by `<project token>/<principal>`
+* resource/betterado_project_permissions: `permissions` values are validated as `allow`, `deny` or `notset` ignoring case
+* `betterado_variable_group_permissions` exposes `inherit_permissions`, `effective_permissions` and `inherited_permissions`, supports `terraform import` (ID `Library/<project id>/VariableGroup/<variable group id>/<principal descriptor>`) and has a `timeouts` block (create, update; default 10 minutes).
+* `betterado_variable_group_permissions` accepts `allow`, `deny` and `notset` in any letter case and no longer shows a permanent diff for `Allow`; other values are rejected at plan time.
 
 BUG FIXES:
 
@@ -1103,6 +1172,58 @@ BUG FIXES:
 * data source `betterado_accounts`: organizations configured with a legacy `https://<org>.visualstudio.com` URL no longer skip every fallback; the VSSPS host is derived from the organization URL.
 * data source `betterado_accounts`: requests go through the provider connection (credentials, user agent, transport) instead of hand-rolled HTTP calls.
 * data source `betterado_accounts`: a `member_id` other than the signed-in member is no longer answered with the connection's organization when the accounts list is unreadable.
+* data.betterado_security_namespace_token: the ServiceEndpoints namespace now builds the endpoints/{project_id}[/{service_endpoint_id}] token instead of always failing.
+* data.betterado_security_namespace_token: a missing required identifier (for example project_id) is now an error instead of a malformed token.
+* `betterado_security_namespace` data source: looking a namespace up by a name that more than one namespace carries now fails with the candidate ids instead of silently returning the first match.
+* `betterado_security_namespace` data source: exactly one of `id` and `name` must be set; setting both or neither is rejected at validation.
+* `betterado_security_permissions` fails with a clear error when the service has not served a write or a delete within the timeout, instead of reporting success.
+* `betterado_security_permissions` waits for the written permissions to be served on consecutive reads, fixing an intermittent non-empty plan right after apply.
+* `betterado_security_permissions` with only `notset` permissions is no longer recreated on every plan.
+* `betterado_security_permissions` no longer drops the resource from state, or skips the removal on destroy, when the principal lookup fails for a reason other than the principal not existing.
+* `betterado_git_permissions` no longer shows a permanent diff when permission values are written with capital letters such as `Allow`.
+* `betterado_git_permissions` with `replace = true` now clears permissions the configuration does not name, as the generic security resource does.
+* `betterado_git_permissions` now fails with a timeout error instead of reporting success when the service never reports the written permissions.
+* `betterado_serviceendpoint_permissions` with `replace = true` now clears permissions the configuration does not name.
+* `betterado_serviceendpoint_permissions` fails with an error naming the unsynced permissions when the service does not report the written permissions in time, instead of returning success.
+* `betterado_workitemtrackingprocess_process_permissions` no longer shows a permanent diff when values are written as `Allow` or `DENY`.
+* `betterado_workitemtrackingprocess_process_permissions` now fails with a clear timeout error instead of reporting success when the service never shows the written permissions.
+* `betterado_workitemtrackingprocess_process_permissions` with `replace = true` now clears permissions the configuration does not name, as the generic permissions resource does.
+* `betterado_workitemtrackingprocess_process_permissions` is removed from state, and destroys cleanly, when its process was deleted outside Terraform.
+* `betterado_area_permissions` with `replace = true` now clears permissions the configuration does not name, as documented.
+* `betterado_area_permissions` fails with a clear error when the service never reports the written permissions, instead of reporting success.
+* `betterado_area_permissions` is removed from state on refresh, and destroys cleanly, when its area was deleted outside Terraform.
+* `betterado_build_definition_permissions` with `replace = true` now clears permissions the configuration does not name.
+* `betterado_build_definition_permissions` no longer reports success when the service does not report the written permissions within the timeout; it fails with the permissions that did not appear.
+* `betterado_build_definition_permissions` leaves state on refresh, and destroys cleanly, when its build definition was deleted outside Terraform.
+* `betterado_build_definition_permissions` keeps the permission value case from the configuration in state, and recomputes its id when the definition moves to another folder.
+* `betterado_build_folder_permissions` no longer diffs forever when permission values are not lower case.
+* `betterado_build_folder_permissions` with `replace = true` now clears permissions the configuration does not name; `replace = false` keeps them.
+* `betterado_build_folder_permissions` no longer succeeds silently when the service never reports the written permissions; it fails after the timeout naming them.
+* `betterado_build_folder_permissions` is removed from state, instead of failing Read and Delete, when its build folder was deleted outside Terraform.
+* `betterado_iteration_permissions` with `replace = true` now clears permissions the configuration does not name instead of preserving them.
+* `betterado_iteration_permissions` no longer reports success when the service never reflects the written permissions; it fails after the timeout with the permissions that did not converge.
+* `betterado_iteration_permissions` is removed from state on refresh (and deleted cleanly) when its iteration was deleted outside Terraform.
+* `betterado_release_definition_permissions` with `replace = true` (the default) now clears permissions the configuration does not list, as `betterado_security_acl` does.
+* `betterado_release_definition_permissions` fails with a clear error when the service does not reflect a write within the timeout instead of waiting up to an hour and reporting success.
+* `betterado_release_definition_permissions` no longer shows a permanent diff when a value is written as Allow, Deny or NotSet.
+* `betterado_servicehook_permissions`: permission values are validated as allow, deny or notset in any letter case and no longer diff forever when configured in mixed case
+* `betterado_servicehook_permissions`: Create and Update fail with a clear error when the service does not report the written permissions within the timeout instead of succeeding silently
+* `betterado_servicehook_permissions`: `replace = true` now clears permissions the principal holds that `permissions` does not name
+* `betterado_tagging_permissions` no longer shows a permanent diff when permission values are written as Allow, Deny or NotSet.
+* `betterado_tagging_permissions` with `replace = true` (the default) now clears permissions the configuration does not name.
+* `betterado_tagging_permissions` fails with a clear error when the service does not reflect a write within the timeout instead of waiting up to an hour and reporting success.
+* `betterado_workitemquery_permissions` accepts `allow`, `deny` and `notset` in any letter case (other values are rejected at plan time) and no longer shows a permanent diff for mixed-case values.
+* `betterado_workitemquery_permissions` fails with a clear error instead of reporting success when the service never shows the written permissions.
+* `betterado_workitemquery_permissions` with `replace = true` now clears permissions the configuration does not name.
+* `betterado_workitemquery_permissions` is removed from state, and destroyed without error, when its query folder was deleted outside Terraform.
+* `betterado_library_permissions` with `replace = true` (the default) now clears permissions the configuration does not name; before, they were preserved.
+* `betterado_library_permissions` now fails with a clear error when the service does not report the written permissions in time, instead of silently succeeding after a 60 minute wait.
+* resource/betterado_project_permissions: values with capital letters (`Allow`, `NotSet`) no longer produce a perpetual diff
+* resource/betterado_project_permissions: `replace = true` now clears the permission bits of the principal that `permissions` does not name, as the other permissions resources describe
+* resource/betterado_project_permissions: a permission write that does not read back within the timeout now fails with an error instead of reporting success
+* `betterado_variable_group_permissions` fails with an error naming the unsynced permissions when the service does not report the written permissions in time, instead of reporting success.
+* `betterado_variable_group_permissions` with `replace = true` now clears permissions the configuration does not name, as `replace = true` does in `betterado_security_permissions`.
+* The shared permissions helper no longer panics when the service returns an ACL without an ACE dictionary or an ACE without allow or deny bits; such entries read as no permissions.
 
 ## 2.0.1 (2026-07-11)
 

@@ -5,67 +5,130 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// TestAccSecurityPermissionsFramework exercises the terraform-plugin-framework
-// implementation of betterado_security_permissions via the mux provider path:
+const securityPermissionsFrameworkNode = "betterado_security_permissions.fw_permissions"
+
+// TestAccSecurityPermissionsFramework exercises betterado_security_permissions
+// on the Project namespace of the shared fixture project, for a group the test
+// creates (so no other test's ACE is touched):
 //
-//  1. apply — sets permissions on the Project namespace for the Readers group
-//  2. read-back checkpoint — asserts each permission value + captures live evidence
-//  3. idempotency — re-plan produces no diff (ExpectNonEmptyPlan: false)
-//  4. destroy — cleans up cleanly
-//
-// Uses resolveSecurityPermissionsFixtureProject to obtain an existing project
-// without creating any new ADO project — the org is at the 1000-project cap,
-// so any project-create attempt would fail immediately.
+//  1. apply and read back every attribute, including the computed ones
+//  2. idempotency (a re-plan is empty)
+//  3. update: one permission flips, one is dropped (replace semantics)
+//  4. import by <namespace_id>/<token>/<principal>
+//  5. destroy: none of the principal's permissions remain on the token
 func TestAccSecurityPermissionsFramework(t *testing.T) {
-	if os.Getenv("TF_ACC") == "" {
-		t.Skip("TF_ACC not set; skipping live fixture")
-	}
+	groupName := testutils.GenerateResourceName()
+	var identityDescriptor string
 
-	testutils.PreCheck(t, nil)
-
-	projectID := resolveSecurityPermissionsFixtureProject(t)
-	tfNodePermissions := "betterado_security_permissions.fw_permissions"
-
-	config := hclSecurityPermissionsFramework(projectID)
+	initial := `{
+    GENERIC_READ  = "allow"
+    GENERIC_WRITE = "deny"
+    DELETE        = "deny"
+  }`
+	updated := `{
+    GENERIC_READ  = "allow"
+    GENERIC_WRITE = "allow"
+  }`
 
 	resource.ParallelTest(t, resource.TestCase{
-		PreCheck:                 func() { testutils.PreCheck(t, nil) },
-		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
-		// No betterado_project is created, so no project destroy-check needed.
-		// The security_permissions resource itself (an ACL entry) is cleaned up by
-		// Terraform destroy — we just confirm no panic occurs.
-		CheckDestroy: checkSecurityPermissionsFrameworkDestroyed,
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSecurityPermissionsFrameworkDestroyed(&identityDescriptor),
 		Steps: []resource.TestStep{
 			{
-				Config: config,
+				Config: hclSecurityPermissionsFramework(groupName, initial),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(tfNodePermissions, "namespace_id"),
-					resource.TestCheckResourceAttrSet(tfNodePermissions, "token"),
-					resource.TestCheckResourceAttrSet(tfNodePermissions, "principal"),
-					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.%", "3"),
-					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.GENERIC_READ", "allow"),
-					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.GENERIC_WRITE", "deny"),
-					resource.TestCheckResourceAttr(tfNodePermissions, "permissions.DELETE", "deny"),
-					captureSecurityPermissionsFrameworkEvidence(tfNodePermissions),
+					resource.TestCheckResourceAttrSet(securityPermissionsFrameworkNode, "namespace_id"),
+					resource.TestCheckResourceAttrSet(securityPermissionsFrameworkNode, "token"),
+					resource.TestCheckResourceAttrSet(securityPermissionsFrameworkNode, "principal"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "replace", "true"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.%", "3"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.GENERIC_READ", "allow"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.GENERIC_WRITE", "deny"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.DELETE", "deny"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "effective_permissions.GENERIC_READ", "allow"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "effective_permissions.GENERIC_WRITE", "deny"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "effective_permissions.DELETE", "deny"),
+					resource.TestCheckResourceAttrSet(securityPermissionsFrameworkNode, "inherited_permissions.%"),
+					checkSecurityPermissionsFrameworkMatchesAPI(securityPermissionsFrameworkNode, &identityDescriptor),
 				),
 			},
 			{
-				// idempotency check: re-plan after apply must produce no diff
-				Config:             config,
+				// idempotency: a re-plan after apply must produce no diff
+				Config:             hclSecurityPermissionsFramework(groupName, initial),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclSecurityPermissionsFramework(groupName, updated),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.%", "2"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.GENERIC_READ", "allow"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.GENERIC_WRITE", "allow"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "effective_permissions.GENERIC_WRITE", "allow"),
+					resource.TestCheckNoResourceAttr(securityPermissionsFrameworkNode, "effective_permissions.DELETE"),
+					checkSecurityPermissionsFrameworkMatchesAPI(securityPermissionsFrameworkNode, &identityDescriptor),
+				),
+			},
+			{
+				Config:            hclSecurityPermissionsFramework(groupName, updated),
+				ResourceName:      securityPermissionsFrameworkNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: func(s *terraform.State) (string, error) {
+					rs, ok := s.RootModule().Resources[securityPermissionsFrameworkNode]
+					if !ok {
+						return "", fmt.Errorf("resource %s not in state", securityPermissionsFrameworkNode)
+					}
+					return rs.Primary.Attributes["id"], nil
+				},
+			},
+		},
+	})
+}
+
+// TestAccSecurityPermissionsFramework_CaseInsensitiveValues: a value spelled
+// "Allow" or "DENY" is accepted, written, and does not diff on the next plan.
+func TestAccSecurityPermissionsFramework_CaseInsensitiveValues(t *testing.T) {
+	groupName := testutils.GenerateResourceName()
+	var identityDescriptor string
+	mixed := `{
+    GENERIC_READ  = "Allow"
+    GENERIC_WRITE = "DENY"
+    DELETE        = "NotSet"
+  }`
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSecurityPermissionsFrameworkDestroyed(&identityDescriptor),
+		Steps: []resource.TestStep{
+			{
+				Config: hclSecurityPermissionsFramework(groupName, mixed),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.GENERIC_READ", "Allow"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.GENERIC_WRITE", "DENY"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.DELETE", "NotSet"),
+					checkSecurityPermissionsFrameworkBits(securityPermissionsFrameworkNode, &identityDescriptor, map[string]string{
+						"GENERIC_READ": "allow", "GENERIC_WRITE": "deny", "DELETE": "notset",
+					}),
+				),
+			},
+			{
+				Config:             hclSecurityPermissionsFramework(groupName, mixed),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -73,63 +136,50 @@ func TestAccSecurityPermissionsFramework(t *testing.T) {
 	})
 }
 
-// resolveSecurityPermissionsFixtureProject returns the ID of an existing ADO
-// project without creating a new one. It prefers the shared fixture project
-// (betterado-standing-demo) and falls back to the first WellFormed project in
-// the org — so the test runs even when the persistent project does not yet exist
-// (as long as any project exists in the org, which is always true at 1000-cap).
-func resolveSecurityPermissionsFixtureProject(t *testing.T) string {
-	t.Helper()
+// TestAccSecurityPermissionsFramework_AllNotset: a configuration whose permissions
+// are all notset leaves no ACE; the resource must stay in state (not be recreated
+// on every plan) and be destroyable.
+func TestAccSecurityPermissionsFramework_AllNotset(t *testing.T) {
+	groupName := testutils.GenerateResourceName()
+	var identityDescriptor string
+	allNotset := `{
+    GENERIC_READ  = "notset"
+    GENERIC_WRITE = "notset"
+  }`
 
-	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
-	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-	authProvider := azuredevops.NewAuthProviderPAT(pat)
-	clients, err := client.GetAzdoClient(authProvider, orgURL)
-	if err != nil {
-		t.Fatalf("resolveSecurityPermissionsFixtureProject: GetAzdoClient: %v", err)
-	}
-
-	// Prefer the canonical shared fixture project if it already exists.
-	if existing, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
-		ProjectId: converter.String(SharedFixtureProjectName),
-	}); err == nil && existing != nil && existing.Id != nil {
-		return existing.Id.String()
-	}
-
-	// Fall back: pick the first WellFormed project in the org.
-	// At the 1000-project cap there are always projects available; we just need
-	// one whose "Project" security namespace we can read.
-	resp, err := clients.CoreClient.GetProjects(clients.Ctx, core.GetProjectsArgs{
-		StateFilter: converter.ToPtr(core.ProjectStateValues.WellFormed),
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkSecurityPermissionsFrameworkDestroyed(&identityDescriptor),
+		Steps: []resource.TestStep{
+			{
+				Config: hclSecurityPermissionsFramework(groupName, allNotset),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.GENERIC_READ", "notset"),
+					resource.TestCheckResourceAttr(securityPermissionsFrameworkNode, "permissions.GENERIC_WRITE", "notset"),
+					checkSecurityPermissionsFrameworkBits(securityPermissionsFrameworkNode, &identityDescriptor, map[string]string{
+						"GENERIC_READ": "notset", "GENERIC_WRITE": "notset",
+					}),
+				),
+			},
+			{
+				Config:             hclSecurityPermissionsFramework(groupName, allNotset),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
 	})
-	if err != nil {
-		t.Fatalf("resolveSecurityPermissionsFixtureProject: GetProjects: %v", err)
-	}
-	for _, p := range resp.Value {
-		if p.Id != nil && !keepProjects[*p.Name] {
-			return p.Id.String()
-		}
-	}
-	// keepProjects entries are also valid — use the first available project of any kind.
-	for _, p := range resp.Value {
-		if p.Id != nil {
-			return p.Id.String()
-		}
-	}
-	t.Fatalf("resolveSecurityPermissionsFixtureProject: no WellFormed project found in org")
-	return ""
 }
 
-// hclSecurityPermissionsFramework builds HCL that:
-// 1. Uses the framework betterado_security_namespace data source to get the Project namespace ID
-// 2. Uses the framework betterado_security_namespace_token data source to build the token
-// 3. Uses data.betterado_group to find the Readers group in the fixture project
-// 4. Creates betterado_security_permissions with the framework resource
-//
-// Uses a pre-existing project (via resolveSecurityPermissionsFixtureProject) to
-// avoid the 1000-project cap. No betterado_project resource is created here.
-func hclSecurityPermissionsFramework(projectID string) string {
+// hclSecurityPermissionsFramework builds HCL for the shared fixture project's
+// Project namespace and a group of the test's own; permissions is the
+// permissions map as HCL.
+func hclSecurityPermissionsFramework(groupName, permissions string) string {
 	return fmt.Sprintf(`
+data "betterado_project" "project" {
+  name = %[1]q
+}
+
 data "betterado_security_namespace" "project_ns" {
   name = "Project"
 }
@@ -137,96 +187,195 @@ data "betterado_security_namespace" "project_ns" {
 data "betterado_security_namespace_token" "project_token" {
   namespace_name = "Project"
   identifiers = {
-    project_id = %[1]q
+    project_id = data.betterado_project.project.id
   }
 }
 
-data "betterado_group" "readers" {
-  project_id = %[1]q
-  name       = "Readers"
+resource "betterado_group" "principal" {
+  scope        = data.betterado_project.project.id
+  display_name = %[2]q
 }
 
 resource "betterado_security_permissions" "fw_permissions" {
   namespace_id = data.betterado_security_namespace.project_ns.id
   token        = data.betterado_security_namespace_token.project_token.token
-  principal    = data.betterado_group.readers.descriptor
+  principal    = betterado_group.principal.descriptor
 
-  permissions = {
-    GENERIC_READ  = "allow"
-    GENERIC_WRITE = "deny"
-    DELETE        = "deny"
-  }
+  permissions = %[3]s
 }
-`, projectID)
+`, SharedFixtureProjectName, groupName, permissions)
 }
 
-// checkSecurityPermissionsFrameworkDestroyed verifies the destroy step completes
-// without error. We use getDirectClient (defined in resource_task_group_test.go)
-// so we never call GetProvider().Meta(), which is nil when the test uses
-// ProtoV6ProviderFactories (the mux path).
-//
-// betterado_security_permissions is an ACL record, not a cloud resource with its
-// own existence endpoint — Terraform destroy removes the ACE; we simply confirm
-// no error occurred.
-func checkSecurityPermissionsFrameworkDestroyed(_ *terraform.State) error {
-	// getDirectClient is defined in resource_task_group_test.go; build it to
-	// confirm credentials are valid (avoids the nil-Meta panic on mux tests).
-	_, err := getDirectClient()
+// securityPermissionsFrameworkACL reads the ACL of the resource's token with the
+// legacy descriptor of its principal, resolving (and remembering) that descriptor
+// while the principal still exists.
+func securityPermissionsFrameworkACL(s *terraform.State, node string, identityDescriptor *string) (*client.AggregatedClient, *security.AccessControlList, string, error) {
+	rs, ok := s.RootModule().Resources[node]
+	if !ok {
+		return nil, nil, "", fmt.Errorf("resource %s not in state", node)
+	}
+	clients, err := getDirectClient()
 	if err != nil {
-		// Best-effort: if we can't build a client, skip the post-check.
+		return nil, nil, "", err
+	}
+	if *identityDescriptor == "" {
+		subject := rs.Primary.Attributes["principal"]
+		identities, err := clients.IdentityClient.ReadIdentities(clients.Ctx, identity.ReadIdentitiesArgs{SubjectDescriptors: &subject})
+		if err != nil {
+			return nil, nil, "", fmt.Errorf("resolving principal %s: %w", subject, err)
+		}
+		if identities == nil || len(*identities) == 0 || (*identities)[0].Descriptor == nil {
+			return nil, nil, "", fmt.Errorf("principal %s resolves to no identity", subject)
+		}
+		*identityDescriptor = *(*identities)[0].Descriptor
+	}
+	namespaceID, err := uuid.Parse(rs.Primary.Attributes["namespace_id"])
+	if err != nil {
+		return nil, nil, "", err
+	}
+	token := rs.Primary.Attributes["token"]
+	withExtended := true
+	acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+		SecurityNamespaceId: &namespaceID,
+		Token:               &token,
+		Descriptors:         identityDescriptor,
+		IncludeExtendedInfo: &withExtended,
+	})
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if acls == nil || len(*acls) == 0 {
+		return clients, nil, token, nil
+	}
+	return clients, &(*acls)[0], token, nil
+}
+
+// checkSecurityPermissionsFrameworkMatchesAPI asserts the computed attributes
+// against the REST read and captures the response as live evidence.
+func checkSecurityPermissionsFrameworkMatchesAPI(node string, identityDescriptor *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		_, acl, token, err := securityPermissionsFrameworkACL(s, node, identityDescriptor)
+		if err != nil {
+			return err
+		}
+		if acl == nil {
+			return fmt.Errorf("the service returned no ACL for token %s", token)
+		}
+		rs := s.RootModule().Resources[node]
+		if acl.InheritPermissions == nil {
+			return fmt.Errorf("the service returned no inheritPermissions for token %s", token)
+		}
+		if got, want := rs.Primary.Attributes["inherit_permissions"], strconv.FormatBool(*acl.InheritPermissions); got != want {
+			return fmt.Errorf("inherit_permissions is %s, the service says %s", got, want)
+		}
+		url := fmt.Sprintf("%s/_apis/accesscontrollists/%s?token=%s&includeExtendedInfo=true&api-version=7.1",
+			strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), rs.Primary.Attributes["namespace_id"], token)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-security-permissions", url, acl)
 		return nil
 	}
-	// betterado_security_permissions has no queryable "does it exist?" API that
-	// makes sense post-destroy (ACEs are implicit when absent), so return nil.
-	return nil
 }
 
-// captureSecurityPermissionsFrameworkEvidence writes
-// .forge/live-evidence/betterado_security_permissions.json with a real ADO
-// Security REST API ACL GET response. Best-effort: a failure never fails the test.
-func captureSecurityPermissionsFrameworkEvidence(tfNode string) resource.TestCheckFunc {
+// checkSecurityPermissionsFrameworkBits asserts the ACE bits the service holds
+// for the principal against the expected permission values.
+func checkSecurityPermissionsFrameworkBits(node string, identityDescriptor *string, want map[string]string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		res, ok := s.RootModule().Resources[tfNode]
-		if !ok {
-			return nil
-		}
-		namespaceID := res.Primary.Attributes["namespace_id"]
-		token := res.Primary.Attributes["token"]
-		if namespaceID == "" || token == "" {
-			return nil
-		}
-
-		nsUUID, err := uuid.Parse(namespaceID)
+		clients, acl, token, err := securityPermissionsFrameworkACL(s, node, identityDescriptor)
 		if err != nil {
-			return nil
+			return err
 		}
-
-		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
-		clients, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(pat), orgURL)
+		rs := s.RootModule().Resources[node]
+		namespaceID, err := uuid.Parse(rs.Primary.Attributes["namespace_id"])
 		if err != nil {
-			return nil
+			return err
 		}
-
-		acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
-			SecurityNamespaceId: &nsUUID,
-			Token:               &token,
-		})
-		if err != nil || acls == nil || len(*acls) == 0 {
-			// Fall back to URL-only evidence if the live call fails.
-			url := fmt.Sprintf(
-				"%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1",
-				orgURL, namespaceID, token,
-			)
-			_ = testutils.CaptureLiveEvidence("betterado_security_permissions", url, nil)
-			return nil
+		namespaces, err := clients.SecurityClient.QuerySecurityNamespaces(clients.Ctx, security.QuerySecurityNamespacesArgs{SecurityNamespaceId: &namespaceID})
+		if err != nil || namespaces == nil || len(*namespaces) == 0 || (*namespaces)[0].Actions == nil {
+			return fmt.Errorf("reading the actions of namespace %s: %v", namespaceID, err)
 		}
-
-		url := fmt.Sprintf(
-			"%s/_apis/accesscontrollists/%s?token=%s&api-version=7.1",
-			orgURL, namespaceID, token,
-		)
-		_ = testutils.CaptureLiveEvidence("betterado_security_permissions", url, (*acls)[0])
+		bits := map[string]int{}
+		for _, action := range *(*namespaces)[0].Actions {
+			if action.Name != nil && action.Bit != nil {
+				bits[*action.Name] = *action.Bit
+			}
+		}
+		allow, deny := 0, 0
+		if acl != nil && acl.AcesDictionary != nil {
+			if ace, found := (*acl.AcesDictionary)[*identityDescriptor]; found {
+				if ace.Allow != nil {
+					allow = *ace.Allow
+				}
+				if ace.Deny != nil {
+					deny = *ace.Deny
+				}
+			}
+		}
+		for name, value := range want {
+			bit, known := bits[name]
+			if !known {
+				return fmt.Errorf("namespace %s has no action %s", namespaceID, name)
+			}
+			got := "notset"
+			switch {
+			case allow&bit == bit:
+				got = "allow"
+			case deny&bit == bit:
+				got = "deny"
+			}
+			if got != value {
+				return fmt.Errorf("the service holds %s=%s on token %s, want %s", name, got, token, value)
+			}
+		}
 		return nil
+	}
+}
+
+// checkSecurityPermissionsFrameworkDestroyed asserts the principal holds no
+// permission on the token any more. The service keeps an empty entry for a
+// principal once one was written (RemoveAccessControlEntries only zeroes it), so
+// "gone" is an absent entry or one with no allow and no deny bits. The descriptor was captured
+// while the principal still existed; the state handed to CheckDestroy is the one
+// from before the destroy. The service can serve the entry for a few seconds
+// after the delete, so the lookup is retried.
+func checkSecurityPermissionsFrameworkDestroyed(identityDescriptor *string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[securityPermissionsFrameworkNode]
+		if !ok {
+			return fmt.Errorf("%s is not in the pre-destroy state", securityPermissionsFrameworkNode)
+		}
+		if *identityDescriptor == "" {
+			return fmt.Errorf("the principal's descriptor was never captured: no step read the ACE back")
+		}
+		namespaceID, err := uuid.Parse(rs.Primary.Attributes["namespace_id"])
+		if err != nil {
+			return err
+		}
+		token := rs.Primary.Attributes["token"]
+		clients, err := getDirectClient()
+		if err != nil {
+			return err
+		}
+		return testutils.EventuallyGone(func() error {
+			acls, err := clients.SecurityClient.QueryAccessControlLists(clients.Ctx, security.QueryAccessControlListsArgs{
+				SecurityNamespaceId: &namespaceID,
+				Token:               &token,
+				Descriptors:         identityDescriptor,
+			})
+			if err != nil {
+				return err
+			}
+			if acls == nil {
+				return nil
+			}
+			for _, acl := range *acls {
+				if acl.AcesDictionary == nil {
+					continue
+				}
+				ace, found := (*acl.AcesDictionary)[*identityDescriptor]
+				if found && ((ace.Allow != nil && *ace.Allow != 0) || (ace.Deny != nil && *ace.Deny != 0)) {
+					return fmt.Errorf("principal %s still holds permissions on token %s", *identityDescriptor, token)
+				}
+			}
+			return nil
+		})
 	}
 }

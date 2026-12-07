@@ -20,7 +20,6 @@ resource "betterado_library_permissions" "example" {
     View   = "allow"
     Use    = "allow"
     Create = "deny"
-    Delete = "deny"
-    Manage = "deny"
+    Owner  = "deny"
   }
 }
