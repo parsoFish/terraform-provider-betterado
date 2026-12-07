@@ -608,6 +608,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		branch.NewMinReviewersDataSource,
 		dashboard.NewDashboardWidgetTypesDataSource,
 		memberentitlementmanagement.NewServicePrincipalEntitlementDataSource,
+		location.NewConnectionDataDataSource,
 		repository.NewFilePathPatternsDataSource,
 		policytype.NewPolicyConfigurationsDataSource,
 		policytype.NewPolicyTypeDataSource,
