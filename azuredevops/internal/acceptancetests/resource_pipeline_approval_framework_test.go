@@ -196,11 +196,6 @@ func TestAccPipelineApproval(t *testing.T) {
 					resource.TestCheckResourceAttr(deferredNode, "steps.0.actual_approver.id", me),
 					resource.TestCheckResourceAttr(rejectedNode, "status", "rejected"),
 					resource.TestCheckResourceAttr(reassignedNode, "status", "pending"),
-					func(*terraform.State) error {
-						// Nothing is left waiting when the pipeline is deleted.
-						pipelineApprovalAccCancel(t, deferred, reassigned)
-						return nil
-					},
 				),
 			},
 			{
@@ -223,6 +218,12 @@ func TestAccPipelineApproval(t *testing.T) {
 				ImportStateVerify:       true,
 				ImportStateIdFunc:       pipelineApprovalAccImportID(rejectedNode),
 				ImportStateVerifyIgnore: []string{"deferred_to", "reassign_to", "assigned_approver"},
+				ImportStateCheck: func([]*terraform.InstanceState) error {
+					// Last step: cancel the runs still waiting (a cancelled run turns its pending
+					// approval into "canceled", so this cannot come before the plans above).
+					pipelineApprovalAccCancel(t, deferred, reassigned)
+					return nil
+				},
 			},
 		},
 	})
