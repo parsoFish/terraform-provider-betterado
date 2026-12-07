@@ -150,6 +150,13 @@ func boardChartSettingsFromAPI(chart *work.BoardChart) (boardChartSettings, erro
 	return out, nil
 }
 
+// boardChartSettingsIfReadable is boardChartSettingsFromAPI for a caller that keeps waiting
+// when the chart does not show its settings yet.
+func boardChartSettingsIfReadable(chart *work.BoardChart) (boardChartSettings, bool) {
+	s, err := boardChartSettingsFromAPI(chart)
+	return s, err == nil
+}
+
 // patch is the chart the PATCH sends. Every key is sent, so a start date the
 // configuration no longer sets is cleared.
 func (s boardChartSettings) patch() *work.BoardChart {

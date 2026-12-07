@@ -215,8 +215,8 @@ func (r *BoardChartResource) apply(ctx context.Context, plan boardChartModel) (b
 			if getErr != nil {
 				return false, getErr
 			}
-			seen, seenErr := boardChartSettingsFromAPI(chart)
-			if seenErr != nil {
+			seen, readable := boardChartSettingsIfReadable(chart)
+			if !readable {
 				return false, nil
 			}
 			got = seen

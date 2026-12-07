@@ -243,8 +243,8 @@ func (r *TeamIterationDaysOffResource) apply(ctx context.Context, plan teamItera
 			if getErr != nil {
 				return false, getErr
 			}
-			seen, seenErr := teamIterationDaysOffFromAPI(seenResp)
-			if seenErr != nil {
+			seen, readable := teamIterationDaysOffIfReadable(seenResp)
+			if !readable {
 				return false, nil
 			}
 			got = seen

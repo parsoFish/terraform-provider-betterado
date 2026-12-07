@@ -121,6 +121,13 @@ func teamIterationDaysOffFromAPI(got *work.TeamSettingsDaysOff) ([]teamIteration
 	return out, nil
 }
 
+// teamIterationDaysOffIfReadable is teamIterationDaysOffFromAPI for a caller that keeps waiting
+// when the response does not show the list yet.
+func teamIterationDaysOffIfReadable(got *work.TeamSettingsDaysOff) ([]teamIterationDaysOffRange, bool) {
+	ranges, err := teamIterationDaysOffFromAPI(got)
+	return ranges, err == nil
+}
+
 // teamIterationDaysOffPatch is the body of the PATCH: the whole list, which replaces the days off.
 func teamIterationDaysOffPatch(ranges []teamIterationDaysOffRange) *work.TeamSettingsDaysOffPatch {
 	list := make([]work.DateRange, 0, len(ranges))
