@@ -11,9 +11,9 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -166,8 +166,11 @@ func teamFieldValuesAccImportID(tfNode string) resource.ImportStateIdFunc {
 	}
 }
 
-// teamFieldValuesAccCheckDestroyed asserts through the API that no team of the test
-// still owns area paths: the resource took them off, and the team may be gone too.
+// teamFieldValuesAccCheckDestroyed asserts through the API that the teams of the test are
+// gone. The resource leaves the area paths on the team (the service refuses a team
+// without any), so they go with the team. A deleted team disappears from the project's
+// team list at once, but a GET by id can keep serving it for minutes, so the list is
+// the authority, as it is for betterado_team.
 func teamFieldValuesAccCheckDestroyed(s *terraform.State) error {
 	clients, err := testutils.GetDirectClient()
 	if err != nil {
@@ -179,18 +182,19 @@ func teamFieldValuesAccCheckDestroyed(s *terraform.State) error {
 		}
 		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.Attributes["team_id"]
 		err := testutils.EventuallyGone(func() error {
-			got, getErr := clients.WorkClient.GetTeamFieldValues(clients.Ctx, adowork.GetTeamFieldValuesArgs{
-				Project: converter.String(projectID),
-				Team:    converter.String(teamID),
+			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
+				ProjectId: converter.String(projectID),
+				Top:       converter.Int(teamTopForDestroyCheck),
 			})
-			if getErr != nil {
-				if utils.ResponseWasNotFound(getErr) {
-					return nil
-				}
-				return fmt.Errorf("reading the area paths of team %s: %w", teamID, getErr)
+			if listErr != nil {
+				return fmt.Errorf("listing the teams of project %s: %w", projectID, listErr)
 			}
-			if got != nil && got.Values != nil && len(*got.Values) > 0 {
-				return fmt.Errorf("team %s still owns %d area paths after the destroy", teamID, len(*got.Values))
+			if teams != nil {
+				for _, team := range *teams {
+					if team.Id != nil && strings.EqualFold(team.Id.String(), teamID) {
+						return fmt.Errorf("team %s is still listed in project %s", teamID, projectID)
+					}
+				}
 			}
 			return nil
 		})

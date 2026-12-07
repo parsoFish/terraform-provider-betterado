@@ -310,37 +310,15 @@ func TestTeamFieldValuesResource_Update_WritesTheChange(t *testing.T) {
 	assert.Len(t, got.Values.Elements(), 1)
 }
 
-func TestTeamFieldValuesResource_Delete_ClearsTheAreaPaths(t *testing.T) {
+// The service refuses a team without area paths, so Delete only drops the resource from
+// state: the mock has no expectations, any call to the service fails the test.
+func TestTeamFieldValuesResource_Delete_LeavesTheAreaPathsOnTheTeam(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	empty := teamFieldValuesTestWire("")
-	mock.EXPECT().UpdateTeamFieldValues(gomock.Any(), teamFieldValuesTestUpdateArgs(teamFieldValuesClearPatch())).Return(empty, nil)
-	mock.EXPECT().GetTeamFieldValues(gomock.Any(), teamFieldValuesTestArgs()).Return(empty, nil).Times(2)
 
 	resp := &resource.DeleteResponse{}
 	teamFieldValuesTestResource(mock).Delete(context.Background(), resource.DeleteRequest{State: teamFieldValuesTestState(t)}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestTeamFieldValuesResource_Delete_ATeamThatIsGoneIsSuccess(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	mock.EXPECT().UpdateTeamFieldValues(gomock.Any(), gomock.Any()).Return(nil, teamFieldValuesTestNotFound())
-
-	resp := &resource.DeleteResponse{}
-	teamFieldValuesTestResource(mock).Delete(context.Background(), resource.DeleteRequest{State: teamFieldValuesTestState(t)}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestTeamFieldValuesResource_Delete_ReportsOtherErrors(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	mock.EXPECT().UpdateTeamFieldValues(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-
-	resp := &resource.DeleteResponse{}
-	teamFieldValuesTestResource(mock).Delete(context.Background(), resource.DeleteRequest{State: teamFieldValuesTestState(t)}, resp)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }
 
 func TestTeamFieldValuesResource_ValidateConfig(t *testing.T) {
@@ -419,7 +397,7 @@ func TestTeamFieldValues_Matches(t *testing.T) {
 	assert.False(t, teamFieldValuesMatches(teamFieldValuesTestWire(teamFieldValuesTestWeb,
 		teamFieldValuesTestValue(teamFieldValuesTestWeb, true)), patch))
 	assert.False(t, teamFieldValuesMatches(nil, patch))
-	assert.True(t, teamFieldValuesMatches(&adowork.TeamFieldValues{}, teamFieldValuesClearPatch()))
+	assert.True(t, teamFieldValuesMatches(&adowork.TeamFieldValues{}, &adowork.TeamFieldValuesPatch{}))
 }
 
 func TestTeamFieldValues_ExpandSortsAndDefaultsIncludeChildren(t *testing.T) {

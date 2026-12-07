@@ -49,8 +49,9 @@ func (r *TeamFieldValuesResource) Schema(_ context.Context, _ resource.SchemaReq
 	resp.Schema = schema.Schema{
 		Description: "Manages the area paths a team owns: the work items under them show on the team's boards and " +
 			"backlogs. A team has exactly one set of area paths, so this resource adopts it rather than creating it; " +
-			"a team created through the API starts with none. Destroying the resource takes every area path off " +
-			"the team. Manage the area paths of a team with one resource only.",
+			"a team created through the API starts with none. The service refuses a team that owns no area path, so " +
+			"destroying the resource leaves the area paths on the team and only stops Terraform managing them. " +
+			"Manage the area paths of a team with one resource only.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -236,30 +237,15 @@ func (r *TeamFieldValuesResource) Update(ctx context.Context, req resource.Updat
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete takes every area path off the team. A team that is already gone has
-// none, so a 404 is success.
-func (r *TeamFieldValuesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+// Delete removes the resource from state and leaves the area paths on the team: the
+// service refuses a team that owns none ("You must specify at least one team field
+// value"), so there is no state to put back. The area paths go with the team.
+func (r *TeamFieldValuesResource) Delete(_ context.Context, req resource.DeleteRequest, _ *resource.DeleteResponse) {
 	var state teamFieldValuesResourceModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
+	if diags := req.State.Get(context.Background(), &state); diags.HasError() {
 		return
 	}
-	projectID, teamID := state.ProjectID.ValueString(), state.TeamID.ValueString()
-	patch := teamFieldValuesClearPatch()
-	if _, err := teamFieldValuesPatch(ctx, r.client, projectID, teamID, patch); err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("Removing the area paths from the team",
-			fmt.Sprintf("team %s, project %s: %s", teamID, projectID, err))
-		return
-	}
-	if _, err := teamFieldValuesSettle(ctx, r.client, r.settle, projectID, teamID, patch); err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("Waiting for the area paths to leave the team", err.Error())
-	}
+	log.Printf("[DEBUG] betterado_team_field_values: leaving the area paths of team %s on the team", state.TeamID.ValueString())
 }
 
 // ImportState adopts the area paths of a team, by "<project_id>/<team_id>".

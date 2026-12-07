@@ -101,13 +101,6 @@ func teamFieldValuesExpand(ctx context.Context, defaultValue types.String, value
 	}, nil
 }
 
-// teamFieldValuesClearPatch is the patch that takes every area path off the team,
-// the state of a team the service has just created.
-func teamFieldValuesClearPatch() *adowork.TeamFieldValuesPatch {
-	empty := []adowork.TeamFieldValue{}
-	return &adowork.TeamFieldValuesPatch{DefaultValue: converter.String(""), Values: &empty}
-}
-
 // teamFieldValuesWireElements converts what the service returned into the element
 // models, keeping the service's order.
 func teamFieldValuesWireElements(got *adowork.TeamFieldValues) []teamFieldValuesElementModel {
