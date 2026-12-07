@@ -590,6 +590,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		reporting.NewChartConfigurationResource,
 		testplan.NewTestFailureTypeResource,
 		testplan.NewTestExtensionFieldResource,
+		tokenrevocation.NewTokenRevocationRuleResource,
 	}
 }
 
