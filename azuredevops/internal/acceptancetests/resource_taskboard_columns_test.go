@@ -20,15 +20,15 @@ const (
     { name = "Finished", mappings = [{ work_item_type = "Task", state = "Closed" }] },`
 )
 
+// The columns are a singleton of the shared project's default team: the test is serial.
 func TestAccTaskboardColumns_basic(t *testing.T) {
-	teamName := testutils.GenerateResourceName()
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             taskboardColumnsAccCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclTaskboardColumnsAcc(teamName, taskboardColumnsAccFirst),
+				Config: hclTaskboardColumnsAcc(taskboardColumnsAccFirst),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(taskboardColumnsAccNode, "id"),
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "columns.#", "3"),
@@ -49,13 +49,13 @@ func TestAccTaskboardColumns_basic(t *testing.T) {
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             hclTaskboardColumnsAcc(teamName, taskboardColumnsAccFirst),
+				Config:             hclTaskboardColumnsAcc(taskboardColumnsAccFirst),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			// Update in place: rename two columns.
 			{
-				Config: hclTaskboardColumnsAcc(teamName, taskboardColumnsAccSecond),
+				Config: hclTaskboardColumnsAcc(taskboardColumnsAccSecond),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "columns.#", "3"),
 					resource.TestCheckResourceAttr(taskboardColumnsAccNode, "columns.1.name", "In Progress"),
@@ -65,7 +65,7 @@ func TestAccTaskboardColumns_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclTaskboardColumnsAcc(teamName, taskboardColumnsAccSecond),
+				Config:             hclTaskboardColumnsAcc(taskboardColumnsAccSecond),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},

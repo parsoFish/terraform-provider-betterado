@@ -29,27 +29,28 @@ func taskboardColumnsAccClient() (*client.AggregatedClient, error) {
 	)
 }
 
-// taskboardColumnsAccBase creates a team of its own in the shared fixture
-// project: the columns are a singleton per team, so a test never touches the
-// project's default team.
-func taskboardColumnsAccBase(teamName string) string {
+// taskboardColumnsAccBase looks up the shared fixture project's default team. A
+// team created by the test cannot hold columns: until a backlog iteration is set
+// the service answers TF400497. The columns are a singleton per team, so the
+// tests that write them run serially, and destroying the resource clears them.
+func taskboardColumnsAccBase() string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
 }
 
-resource "betterado_team" "test" {
+data "betterado_team" "default" {
   project_id = data.betterado_project.project.id
-  name       = %[2]q
+  name       = "${data.betterado_project.project.name} Team"
 }
-`, SharedFixtureProjectName, teamName)
+`, SharedFixtureProjectName)
 }
 
-func hclTaskboardColumnsAcc(teamName, columns string) string {
-	return taskboardColumnsAccBase(teamName) + fmt.Sprintf(`
+func hclTaskboardColumnsAcc(columns string) string {
+	return taskboardColumnsAccBase() + fmt.Sprintf(`
 resource "betterado_taskboard_columns" "test" {
   project_id = data.betterado_project.project.id
-  team_id    = betterado_team.test.id
+  team_id    = data.betterado_team.default.id
   columns = [
 %s
   ]
@@ -138,8 +139,7 @@ func taskboardColumnsAccEvidence(node string) resource.TestCheckFunc {
 }
 
 // taskboardColumnsAccCheckDestroyed asserts a destroyed resource cleared the
-// team's columns: the team is deleted with the resource, so the service
-// answers not found, or an uncustomized (empty) board.
+// team's columns: the service answers an empty, uncustomized board.
 func taskboardColumnsAccCheckDestroyed(s *terraform.State) error {
 	clients, err := taskboardColumnsAccClient()
 	if err != nil {
