@@ -518,6 +518,8 @@ type Condition struct {
 	ConditionType *ConditionType `json:"conditionType,omitempty"`
 	// Gets or sets the name of the condition. e.g. 'ReleaseStarted'.
 	Name *string `json:"name,omitempty"`
+	// The evaluation result of the condition (API 7.2; the service sends null on a definition).
+	Result *bool `json:"result,omitempty"`
 	// Gets or set value of the condition.
 	Value *string `json:"value,omitempty"`
 }
