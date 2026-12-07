@@ -31,6 +31,8 @@ func TestServicePrincipalEntitlementFlatten_ExposesEveryReadOnlyField(t *testing
 		speTestProject(speTestProjectID, memberentitlementmanagement.GroupTypeValues.ProjectContributor, speTestTeamID))
 	status := licensing.MsdnLicenseTypeValues.Professional
 	api.AccessLevel.MsdnLicenseType = &status
+	gitHub := licensing.GitHubLicenseTypeValues.Enterprise
+	api.AccessLevel.GitHubLicenseType = &gitHub
 
 	got := speTestFlatten(t, speTestNullModel(), api)
 
@@ -41,6 +43,7 @@ func TestServicePrincipalEntitlementFlatten_ExposesEveryReadOnlyField(t *testing
 	require.Equal(t, "active", got.LicenseStatus.ValueString())
 	require.True(t, got.LicenseStatusMsg.IsNull() || got.LicenseStatusMsg.ValueString() == "")
 	require.Equal(t, "professional", got.MsdnLicenseType.ValueString())
+	require.Equal(t, "enterprise", got.GitHubLicenseType.ValueString())
 	require.Equal(t, "fabrikam-deploy", got.PrincipalName.ValueString())
 	require.Equal(t, "servicePrincipal", got.SubjectKind.ValueString())
 	require.Equal(t, "tenant-guid", got.Domain.ValueString())
@@ -79,7 +82,7 @@ func TestServicePrincipalEntitlementFlatten_SparseResponseLeavesNothingUnknown(t
 	for name, v := range map[string]types.String{
 		"date_created": got.DateCreated, "last_accessed_date": got.LastAccessedDate, "assignment_source": got.AssignmentSource,
 		"license_display_name": got.LicenseDisplayName, "license_status": got.LicenseStatus,
-		"license_status_message": got.LicenseStatusMsg, "principal_name": got.PrincipalName,
+		"license_status_message": got.LicenseStatusMsg, "github_license_type": got.GitHubLicenseType, "principal_name": got.PrincipalName,
 		"subject_kind": got.SubjectKind, "domain": got.Domain, "mail_address": got.MailAddress,
 		"directory_alias": got.DirectoryAlias, "meta_type": got.MetaType, "application_id": got.ApplicationID,
 		"msdn_license_type": got.MsdnLicenseType, "display_name": got.DisplayName, "descriptor": got.Descriptor,

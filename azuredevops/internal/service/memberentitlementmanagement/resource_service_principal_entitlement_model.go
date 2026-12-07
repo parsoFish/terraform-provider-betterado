@@ -42,6 +42,7 @@ type servicePrincipalEntitlementModel struct {
 	LicenseDisplayName  types.String `tfsdk:"license_display_name"`
 	LicenseStatus       types.String `tfsdk:"license_status"`
 	LicenseStatusMsg    types.String `tfsdk:"license_status_message"`
+	GitHubLicenseType   types.String `tfsdk:"github_license_type"`
 	GroupAssignments    types.List   `tfsdk:"group_assignments"`
 	ProjectEntitlements types.List   `tfsdk:"project_entitlements"`
 }
@@ -202,7 +203,7 @@ func flattenServicePrincipalEntitlementAccessLevel(model *servicePrincipalEntitl
 		al = &licensing.AccessLevel{}
 	}
 
-	var accountType, source, msdn, assignment, status *string
+	var accountType, source, msdn, assignment, status, gitHub *string
 	if al.AccountLicenseType != nil {
 		v := string(*al.AccountLicenseType)
 		accountType = &v
@@ -214,6 +215,10 @@ func flattenServicePrincipalEntitlementAccessLevel(model *servicePrincipalEntitl
 	if al.MsdnLicenseType != nil {
 		v := string(*al.MsdnLicenseType)
 		msdn = &v
+	}
+	if al.GitHubLicenseType != nil {
+		v := string(*al.GitHubLicenseType)
+		gitHub = &v
 	}
 	if al.AssignmentSource != nil {
 		v := string(*al.AssignmentSource)
@@ -234,6 +239,7 @@ func flattenServicePrincipalEntitlementAccessLevel(model *servicePrincipalEntitl
 	model.LicenseDisplayName = servicePrincipalEntitlementString(al.LicenseDisplayName)
 	model.LicenseStatus = servicePrincipalEntitlementString(status)
 	model.LicenseStatusMsg = servicePrincipalEntitlementString(al.StatusMessage)
+	model.GitHubLicenseType = servicePrincipalEntitlementString(gitHub)
 }
 
 func flattenServicePrincipalEntitlementGroups(ctx context.Context, in *[]memberentitlementmanagement.GroupEntitlement) (types.List, diag.Diagnostics) {

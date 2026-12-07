@@ -50,6 +50,8 @@ func TestServicePrincipalEntitlementDataSource_ReadsByID(t *testing.T) {
 	r, mock := speTestMockedResource(t)
 	api := speTestAPIEntitlement(licensing.AccountLicenseTypeValues.EarlyAdopter, licensing.LicensingSourceValues.Account,
 		speTestProject(speTestProjectID, memberentitlementmanagement.GroupTypeValues.ProjectAdministrator, speTestTeamID))
+	gitHub := licensing.GitHubLicenseTypeValues.Enterprise
+	api.AccessLevel.GitHubLicenseType = &gitHub
 	mock.EXPECT().GetServicePrincipalEntitlement(gomock.Any(), gomock.Any()).
 		DoAndReturn(func(_ context.Context, a memberentitlementmanagement.GetServicePrincipalEntitlementArgs) (*memberentitlementmanagement.ServicePrincipalEntitlement, error) {
 			require.Equal(t, speTestEntitlementID, *a.ServicePrincipalId)
@@ -67,6 +69,7 @@ func TestServicePrincipalEntitlementDataSource_ReadsByID(t *testing.T) {
 	require.Equal(t, "account", got.LicensingSource.ValueString())
 	require.Equal(t, "Fabrikam Deploy", got.DisplayName.ValueString())
 	require.Equal(t, "fabrikam-deploy", got.PrincipalName.ValueString())
+	require.Equal(t, "enterprise", got.GitHubLicenseType.ValueString())
 	require.Equal(t, "2026-01-02T03:04:05Z", got.DateCreated.ValueString())
 	projects := speTestProjectsOf(t, got.ProjectEntitlements)
 	require.Len(t, projects, 1)

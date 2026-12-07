@@ -54,7 +54,7 @@ func speTestNullModel() servicePrincipalEntitlementModel {
 		SubjectKind: null, Domain: null, MailAddress: null, DirectoryAlias: null,
 		IsDeletedInOrigin: types.BoolNull(), MetaType: null, ApplicationID: null,
 		DateCreated: null, LastAccessedDate: null, AssignmentSource: null,
-		LicenseDisplayName: null, LicenseStatus: null, LicenseStatusMsg: null,
+		LicenseDisplayName: null, LicenseStatus: null, LicenseStatusMsg: null, GitHubLicenseType: null,
 		GroupAssignments:    types.ListNull(types.ObjectType{AttrTypes: servicePrincipalEntitlementGroupAttrTypes}),
 		ProjectEntitlements: types.ListNull(types.ObjectType{AttrTypes: servicePrincipalEntitlementProjectAttrTypes}),
 	}
@@ -71,7 +71,7 @@ func speTestPlanModel(accountLicenseType, licensingSource string) servicePrincip
 		SubjectKind: unknown, Domain: unknown, MailAddress: unknown, DirectoryAlias: unknown,
 		IsDeletedInOrigin: types.BoolUnknown(), MetaType: unknown, ApplicationID: unknown,
 		DateCreated: unknown, LastAccessedDate: unknown, AssignmentSource: unknown,
-		LicenseDisplayName: unknown, LicenseStatus: unknown, LicenseStatusMsg: unknown,
+		LicenseDisplayName: unknown, LicenseStatus: unknown, LicenseStatusMsg: unknown, GitHubLicenseType: unknown,
 		GroupAssignments:    types.ListUnknown(types.ObjectType{AttrTypes: servicePrincipalEntitlementGroupAttrTypes}),
 		ProjectEntitlements: types.ListUnknown(types.ObjectType{AttrTypes: servicePrincipalEntitlementProjectAttrTypes}),
 	}

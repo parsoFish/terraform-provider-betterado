@@ -43,6 +43,7 @@ func TestAccServicePrincipalEntitlementDataSource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(dataNode, "date_created"),
 					resource.TestCheckResourceAttrSet(dataNode, "license_display_name"),
 					resource.TestCheckResourceAttrSet(dataNode, "license_status"),
+					resource.TestCheckResourceAttrSet(dataNode, "github_license_type"),
 					resource.TestCheckResourceAttrSet(dataNode, "group_assignments.#"),
 					resource.TestCheckResourceAttrSet(dataNode, "project_entitlements.#"),
 					checkServicePrincipalEntitlementDataMatchesAPI(dataNode),

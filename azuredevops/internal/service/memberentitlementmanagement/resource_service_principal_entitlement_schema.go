@@ -180,6 +180,7 @@ func servicePrincipalEntitlementResourceSchema() schema.Schema {
 			"license_display_name":   computedString("The display name of the licence, for example `Basic`.", false),
 			"license_status":         computedString("The status of the account user, for example `active` or `pending`.", false),
 			"license_status_message": computedString("The status message of the licence.", false),
+			"github_license_type":    computedString("The GitHub licence type of the service principal: `none` or `enterprise`.", false),
 			"is_deleted_in_origin": schema.BoolAttribute{
 				Computed:      true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
@@ -272,6 +273,7 @@ func servicePrincipalEntitlementDataSourceSchema() dsschema.Schema {
 			"license_display_name":   computed("The display name of the licence."),
 			"license_status":         computed("The status of the account user."),
 			"license_status_message": computed("The status message of the licence."),
+			"github_license_type":    computed("The GitHub licence type of the service principal."),
 			"is_deleted_in_origin":   dsschema.BoolAttribute{Computed: true, Description: "Whether the service principal was deleted in its origin directory."},
 			"group_assignments": dsschema.ListNestedAttribute{
 				Computed:    true,

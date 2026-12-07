@@ -48,6 +48,7 @@ func TestAccServicePrincipalEntitlement_create(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tfNode, "assignment_source"),
 					resource.TestCheckResourceAttrSet(tfNode, "license_display_name"),
 					resource.TestCheckResourceAttrSet(tfNode, "license_status"),
+					resource.TestCheckResourceAttrSet(tfNode, "github_license_type"),
 					resource.TestCheckResourceAttrSet(tfNode, "msdn_license_type"),
 					resource.TestCheckResourceAttrSet(tfNode, "group_assignments.#"),
 					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.#"),

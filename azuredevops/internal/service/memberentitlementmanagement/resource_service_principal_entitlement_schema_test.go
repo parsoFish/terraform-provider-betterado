@@ -33,7 +33,7 @@ func TestServicePrincipalEntitlementSchema_NewAttributes(t *testing.T) {
 
 	computedOnly := []string{
 		"date_created", "last_accessed_date", "group_assignments", "assignment_source",
-		"license_display_name", "license_status", "license_status_message", "principal_name",
+		"license_display_name", "license_status", "license_status_message", "github_license_type", "principal_name",
 		"subject_kind", "domain", "mail_address", "directory_alias", "is_deleted_in_origin",
 		"meta_type", "application_id",
 	}

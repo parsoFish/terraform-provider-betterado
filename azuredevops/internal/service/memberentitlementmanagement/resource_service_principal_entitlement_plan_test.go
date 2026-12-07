@@ -83,6 +83,10 @@ func (f *speTestFakeService) decorate(spe *memberentitlementmanagement.ServicePr
 		none := licensing.MsdnLicenseTypeValues.None
 		spe.AccessLevel.MsdnLicenseType = &none
 	}
+	if spe.AccessLevel.GitHubLicenseType == nil {
+		none := licensing.GitHubLicenseTypeValues.None
+		spe.AccessLevel.GitHubLicenseType = &none
+	}
 	for i := range *spe.ProjectEntitlements {
 		pe := &(*spe.ProjectEntitlements)[i]
 		pe.ProjectRef.Name = converter.String("Project " + pe.ProjectRef.Id.String()[:2])
@@ -273,6 +277,8 @@ func TestServicePrincipalEntitlementPlan_DefaultsRoundTripImportAndDataSource(t 
 				tftest.TestCheckResourceAttr(speTestNode, "principal_name", "fabrikam-deploy"),
 				tftest.TestCheckResourceAttr(speTestNode, "license_display_name", "Basic"),
 				tftest.TestCheckResourceAttr(speTestNode, "license_status", "active"),
+				tftest.TestCheckResourceAttr(speTestNode, "github_license_type", "none"),
+				tftest.TestCheckResourceAttrPair("data.betterado_service_principal_entitlement.test", "github_license_type", speTestNode, "github_license_type"),
 				tftest.TestCheckResourceAttr(speTestNode, "assignment_source", "none"),
 				tftest.TestCheckResourceAttr(speTestNode, "is_deleted_in_origin", "false"),
 				tftest.TestCheckResourceAttr(speTestNode, "subject_kind", "servicePrincipal"),
