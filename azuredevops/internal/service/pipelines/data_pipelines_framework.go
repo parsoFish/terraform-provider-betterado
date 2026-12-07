@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -21,6 +22,9 @@ const pipelinesListDataSourcePageSize = 500
 // pipelinesListDataSourceMaxPages bounds the paging loop, so a service that
 // keeps answering with a continuation token cannot make the read spin.
 const pipelinesListDataSourceMaxPages = 1000
+
+// pipelinesListLocationID is the resource location of the pipelines collection route.
+var pipelinesListLocationID = uuid.MustParse("28e1305e-2afe-47bf-abaf-cbb0e6a91988")
 
 // Compile-time interface checks.
 var (
@@ -183,7 +187,7 @@ func listPipelinesPageRaw(ctx context.Context, agg *client.AggregatedClient, pro
 		query.Add("continuationToken", token)
 	}
 	routeValues := map[string]string{"project": project}
-	resp, err := impl.Client.Send(ctx, "GET", pipelineLocationID, "7.1-preview.1", routeValues, query, nil, "", "application/json", nil)
+	resp, err := impl.Client.Send(ctx, "GET", pipelinesListLocationID, "7.1-preview.1", routeValues, query, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, "", err
 	}
