@@ -77,6 +77,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasetracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
@@ -140,6 +141,7 @@ type AggregatedClient struct {
 	ExtensionMgmtDataClient       extensionmgmtdata.Client
 	ExtensionMgmtReadsClient      extensionmgmtreads.Client
 	ReleaseClient                 release.Client
+	ReleaseTrackingClient         releasetracking.Client // release definition tags, source branches, deployment resources and environment tasks on the release (vsrm) host
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
@@ -411,6 +413,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	releaseTrackingClient, err := releasetracking.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releasetracking.NewClient failed.")
+		return nil, err
+	}
+
 	securityClient := security.NewClient(ctx, connection)
 	identityClient, err := identity.NewClient(ctx, connection)
 	if err != nil {
@@ -575,6 +583,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		PolicyClient:                  policyClient,
 		ProfileClient:                 profileClient,
 		ReleaseClient:                 releaseClient,
+		ReleaseTrackingClient:         releaseTrackingClient,
 		ServiceEndpointClient:         serviceEndpointClient,
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
