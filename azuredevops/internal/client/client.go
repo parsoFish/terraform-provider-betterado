@@ -74,6 +74,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/groupentitlementmembers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/licensingreads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthappregistration"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthauthorizations"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -232,6 +233,8 @@ type AggregatedClient struct {
 	TestExtensionFieldsClient testextensionfields.Client
 	// AuditStreamsClient talks to the auditservice host of the organisation.
 	AuditStreamsClient auditstreams.Client
+	// OAuthAuthorizationsClient talks to the vssps host of the organisation.
+	OAuthAuthorizationsClient oauthauthorizations.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -577,6 +580,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	tokenAdminClient := newTokenAdminClient(authProvider, organizationURL)
 	auditStreamsClient := newAuditStreamsClient(authProvider, organizationURL)
 	fileContainersClient := filecontainers.NewClient(ctx, connection)
+	oauthAuthorizationsClient := newOAuthAuthorizationsClient(authProvider, organizationURL)
 
 	testResultsClient, err := testresults.NewClient(ctx, connection)
 	if err != nil {
@@ -688,6 +692,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestResultsClient:             testResultsClient,
 		TestRecycleBinClient:          testRecycleBinClient,
 		TestExtensionFieldsClient:     testExtensionFieldsClient,
+		OAuthAuthorizationsClient:     oauthAuthorizationsClient,
 		Ctx:                           ctx,
 	}
 
