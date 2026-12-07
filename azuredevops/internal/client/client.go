@@ -76,6 +76,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
@@ -132,6 +133,7 @@ type AggregatedClient struct {
 	ExtensionMgmtDataClient       extensionmgmtdata.Client
 	ExtensionMgmtReadsClient      extensionmgmtreads.Client
 	ReleaseClient                 release.Client
+	ReleaseReadsClient            releasereads.Client // read-only release routes the SDK lacks (vsrm host)
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
@@ -389,6 +391,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	// same reason as accounts above (deferred location-service discovery).
 	profileClient := &profile.ClientImpl{Client: *vssspsSdkClient}
 
+	releaseReadsClient, err := releasereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releasereads.NewClient failed.")
+		return nil, err
+	}
+
 	releaseClient, err := release.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): release.NewClient failed.")
@@ -543,6 +551,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		PolicyClient:                  policyClient,
 		ProfileClient:                 profileClient,
 		ReleaseClient:                 releaseClient,
+		ReleaseReadsClient:            releaseReadsClient,
 		ServiceEndpointClient:         serviceEndpointClient,
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
