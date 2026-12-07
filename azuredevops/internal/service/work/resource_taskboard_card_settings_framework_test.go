@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -25,6 +26,12 @@ const (
 	taskboardCardSettingsTestProjectID = "6ddb680c-093d-4953-9561-2266eb7af800"
 	taskboardCardSettingsTestTeamID    = "11111111-2222-3333-4444-555555555555"
 )
+
+var taskboardCardSettingsFieldObjectType = types.ObjectType{AttrTypes: map[string]attr.Type{
+	"work_item_type":   types.StringType,
+	"field_identifier": types.StringType,
+	"display_format":   types.StringType,
+}}
 
 func taskboardCardSettingsTestSchema(t *testing.T) resource.SchemaResponse {
 	t.Helper()

@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
@@ -29,15 +28,6 @@ type taskboardCardSettingsFieldModel struct {
 	FieldIdentifier types.String `tfsdk:"field_identifier"`
 	DisplayFormat   types.String `tfsdk:"display_format"`
 }
-
-var (
-	taskboardCardSettingsFieldAttrTypes = map[string]attr.Type{
-		"work_item_type":   types.StringType,
-		"field_identifier": types.StringType,
-		"display_format":   types.StringType,
-	}
-	taskboardCardSettingsFieldObjectType = types.ObjectType{AttrTypes: taskboardCardSettingsFieldAttrTypes}
-)
 
 // taskboardCardSettingsID builds the resource id from project and team.
 func taskboardCardSettingsID(project, team string) string {
