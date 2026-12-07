@@ -9,15 +9,17 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
+// The default team's task backlog holds Task and Bug, and the service refuses a
+// set that leaves a state of either unmapped.
 const (
 	taskboardColumnsAccFirst = `
-    { name = "To Do", mappings = [{ work_item_type = "Task", state = "New" }] },
-    { name = "Doing", mappings = [{ work_item_type = "Task", state = "Active" }] },
-    { name = "Done", mappings = [{ work_item_type = "Task", state = "Closed" }] },`
+    { name = "To Do", mappings = [{ work_item_type = "Task", state = "New" }, { work_item_type = "Bug", state = "New" }] },
+    { name = "Doing", mappings = [{ work_item_type = "Task", state = "Active" }, { work_item_type = "Bug", state = "Active" }, { work_item_type = "Bug", state = "Resolved" }] },
+    { name = "Done", mappings = [{ work_item_type = "Task", state = "Closed" }, { work_item_type = "Bug", state = "Closed" }] },`
 	taskboardColumnsAccSecond = `
-    { name = "To Do", mappings = [{ work_item_type = "Task", state = "New" }] },
-    { name = "In Progress", mappings = [{ work_item_type = "Task", state = "Active" }] },
-    { name = "Finished", mappings = [{ work_item_type = "Task", state = "Closed" }] },`
+    { name = "To Do", mappings = [{ work_item_type = "Task", state = "New" }, { work_item_type = "Bug", state = "New" }] },
+    { name = "In Progress", mappings = [{ work_item_type = "Task", state = "Active" }, { work_item_type = "Bug", state = "Active" }, { work_item_type = "Bug", state = "Resolved" }] },
+    { name = "Finished", mappings = [{ work_item_type = "Task", state = "Closed" }, { work_item_type = "Bug", state = "Closed" }] },`
 )
 
 // The columns are a singleton of the shared project's default team: the test is serial.
