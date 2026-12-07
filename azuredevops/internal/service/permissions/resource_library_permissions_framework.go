@@ -5,21 +5,29 @@ import (
 	"fmt"
 	"log"
 	"regexp"
-	"strings"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
 
-var _ resource.Resource = &libraryPermissionsFrameworkResource{}
+var (
+	_ resource.Resource                = &libraryPermissionsFrameworkResource{}
+	_ resource.ResourceWithImportState = &libraryPermissionsFrameworkResource{}
+)
+
+// libraryPermissionsDefaultTimeout bounds how long Create and Update wait for the
+// service to report the permissions that were written.
+const libraryPermissionsDefaultTimeout = 10 * time.Minute
 
 type libraryPermissionsFrameworkResource struct {
 	client *client.AggregatedClient
@@ -31,23 +39,33 @@ func NewLibraryPermissionsResource() resource.Resource {
 }
 
 type libraryPermissionsModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProjectID   types.String `tfsdk:"project_id"`
-	Principal   types.String `tfsdk:"principal"`
-	Permissions types.Map    `tfsdk:"permissions"`
-	Replace     types.Bool   `tfsdk:"replace"`
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
+
+var (
+	libraryPermissionsUUIDRegex     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	libraryPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
+)
 
 func (r *libraryPermissionsFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_library_permissions"
 }
 
-func (r *libraryPermissionsFrameworkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *libraryPermissionsFrameworkResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages library ACL permissions in Azure DevOps.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Computed: true,
+				Computed:    true,
+				Description: "`<acl token>/<principal>`, for example `Library/<project id>/<principal descriptor>`; it is also the import ID.",
 				PlanModifiers: []planmodifier.String{
 					ppUseStateForUnknownString(),
 				},
@@ -58,10 +76,7 @@ func (r *libraryPermissionsFrameworkResource) Schema(_ context.Context, _ resour
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					stringvalidator.RegexMatches(libraryPermissionsUUIDRegex, "must be a valid UUID"),
 				},
 			},
 			"principal": schema.StringAttribute{
@@ -70,21 +85,47 @@ func (r *libraryPermissionsFrameworkResource) Schema(_ context.Context, _ resour
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`\S`),
-						"must not be empty or consist entirely of whitespace",
-					),
+					stringvalidator.RegexMatches(libraryPermissionsNotBlankRegex, "must not be empty or consist entirely of whitespace"),
 				},
 			},
 			"permissions": schema.MapAttribute{
 				Required:    true,
 				ElementType: types.StringType,
+				Description: "Permission name to `allow`, `deny` or `notset` (any letter case).",
+				Validators: []validator.Map{
+					mapvalidator.ValueStringsAre(
+						stringvalidator.OneOfCaseInsensitive(
+							string(securityhelper.PermissionTypeValues.Allow),
+							string(securityhelper.PermissionTypeValues.Deny),
+							string(securityhelper.PermissionTypeValues.NotSet),
+						),
+					),
+				},
 			},
 			"replace": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  ppStaticBool(true),
+				Optional:    true,
+				Computed:    true,
+				Default:     ppStaticBool(true),
+				Description: "When true (the default) permissions the principal holds on the library that `permissions` does not name are cleared; when false they are kept and only the named ones change.",
 			},
+			"inherit_permissions": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the ACL of the library token inherits permissions from its parent token. It is a property of the token, not of the principal; manage it with `betterado_security_acl`.",
+			},
+			"effective_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The permissions the principal ends up with on the library (explicit and inherited, combined): every permission of the namespace mapped to `allow`, `deny` or `notset`.",
+			},
+			"inherited_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The permissions the principal inherits from parent tokens: every permission of the namespace mapped to `allow`, `deny` or `notset`.",
+			},
+			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
+				Create: true,
+				Update: true,
+			}),
 		},
 	}
 }
@@ -107,7 +148,12 @@ func (r *libraryPermissionsFrameworkResource) Create(ctx context.Context, req re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Create(ctx, libraryPermissionsDefaultTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.applyPermissions(ctx, &model, timeout); err != nil {
 		resp.Diagnostics.AddError("Create error", err.Error())
 		return
 	}
@@ -120,20 +166,14 @@ func (r *libraryPermissionsFrameworkResource) Read(ctx context.Context, req reso
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	sn, err := r.newSecurityNamespace(&model)
+	sn, err := newLibraryPermissionsNamespace(r.client, model.ProjectID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
-	principal := model.Principal.ValueString()
-	principalPermissions, err := sn.GetPrincipalPermissions(&[]string{principal})
+	details, err := sn.GetPrincipalACEDetails(model.Principal.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
-		return
-	}
-	if principalPermissions == nil {
-		log.Printf("[INFO] betterado_library_permissions: ACL token %q not found; removing from state", sn.GetToken())
-		resp.State.RemoveResource(ctx)
 		return
 	}
 	configPerms := map[string]string{}
@@ -141,20 +181,15 @@ func (r *libraryPermissionsFrameworkResource) Read(ctx context.Context, req reso
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	filtered := map[string]string{}
-	for _, pp := range *principalPermissions {
-		for action, perm := range pp.Permissions {
-			if _, ok := configPerms[string(action)]; ok {
-				filtered[string(action)] = string(perm)
-			}
-		}
+	if !details.ACLExists && !libraryPermissionsAllNotSet(configPerms) {
+		log.Printf("[INFO] betterado_library_permissions: ACL token %q not found; removing from state", sn.GetToken())
+		resp.State.RemoveResource(ctx)
+		return
 	}
-	permMap, diags := types.MapValueFrom(ctx, types.StringType, filtered)
-	resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(libraryPermissionsSetManaged(ctx, &model, details, configPerms)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	model.Permissions = permMap
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -164,7 +199,12 @@ func (r *libraryPermissionsFrameworkResource) Update(ctx context.Context, req re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Update(ctx, libraryPermissionsDefaultTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.applyPermissions(ctx, &model, timeout); err != nil {
 		resp.Diagnostics.AddError("Update error", err.Error())
 		return
 	}
@@ -177,7 +217,7 @@ func (r *libraryPermissionsFrameworkResource) Delete(ctx context.Context, req re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	sn, err := r.newSecurityNamespace(&model)
+	sn, err := newLibraryPermissionsNamespace(r.client, model.ProjectID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", err.Error())
 		return
@@ -204,70 +244,58 @@ func (r *libraryPermissionsFrameworkResource) Delete(ctx context.Context, req re
 	}
 }
 
-func (r *libraryPermissionsFrameworkResource) newSecurityNamespace(model *libraryPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-	projectID := model.ProjectID.ValueString()
-	token := fmt.Sprintf("Library/%s", projectID)
-	return securityhelper.NewSecurityNamespace(
-		nil,
-		r.client,
-		securityhelper.SecurityNamespaceIDValues.Library,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
-			return token, nil
-		},
-	)
+// ImportState adopts an existing ACE. The ID is "<acl token>/<principal descriptor>",
+// that is "Library/<project id>/<principal>" (the token holds a slash, so it is split
+// at the last one). Read only returns the permissions that state names, so the import
+// itself names every permission the ACE sets (allow or deny).
+func (r *libraryPermissionsFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	token, principal, err := parseLibraryPermissionsID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+		return
+	}
+	projectID, err := libraryPermissionsProjectFromToken(token)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+		return
+	}
+	sn, err := newLibraryPermissionsNamespace(r.client, projectID)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", err.Error())
+		return
+	}
+	details, err := sn.GetPrincipalACEDetails(principal)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("getting principal permissions: %s", err))
+		return
+	}
+	if !details.ACLExists {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("ACL token %q has no access control list", sn.GetToken()))
+		return
+	}
+	model := libraryPermissionsModel{
+		ID:        types.StringValue(fmt.Sprintf("%s/%s", sn.GetToken(), principal)),
+		ProjectID: types.StringValue(projectID),
+		Principal: types.StringValue(principal),
+		Replace:   types.BoolValue(true),
+		Timeouts:  libraryPermissionsNullTimeouts(),
+	}
+	set := map[string]string{}
+	for action, perm := range details.Explicit {
+		if perm != securityhelper.PermissionTypeValues.NotSet {
+			set[string(action)] = string(perm)
+		}
+	}
+	resp.Diagnostics.Append(libraryPermissionsSetManaged(ctx, &model, details, set)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-func (r *libraryPermissionsFrameworkResource) applyPermissions(ctx context.Context, model *libraryPermissionsModel) error {
-	sn, err := r.newSecurityNamespace(model)
-	if err != nil {
-		return fmt.Errorf("creating security namespace: %w", err)
-	}
-	principal := model.Principal.ValueString()
-	configPerms := map[string]string{}
-	if diags := model.Permissions.ElementsAs(ctx, &configPerms, false); diags.HasError() {
-		return fmt.Errorf("reading permissions from plan")
-	}
-	replace := model.Replace.ValueBool()
-	permMap := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(configPerms))
-	for k, v := range configPerms {
-		permMap[securityhelper.ActionName(k)] = securityhelper.PermissionType(strings.ToLower(v))
-	}
-	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace: replace,
-		PrincipalPermission: securityhelper.PrincipalPermission{
-			SubjectDescriptor: principal,
-			Permissions:       permMap,
-		},
-	}}
-	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
-		return fmt.Errorf("setting principal permissions: %w", err)
-	}
-	deadline := time.Now().Add(60 * time.Minute)
-	for time.Now().Before(deadline) {
-		currentPerms, err := sn.GetPrincipalPermissions(&[]string{principal})
-		if err != nil {
-			return fmt.Errorf("polling permissions: %w", err)
-		}
-		if currentPerms != nil && len(*currentPerms) == 1 {
-			synced := true
-			for key, want := range permMap {
-				got, ok := (*currentPerms)[0].Permissions[key]
-				if !ok || !strings.EqualFold(string(want), string(got)) {
-					synced = false
-					break
-				}
-			}
-			if synced {
-				break
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(5 * time.Second):
-		}
-	}
-	token := sn.GetToken()
-	model.ID = types.StringValue(fmt.Sprintf("%s/%s", token, principal))
-	return nil
+func libraryPermissionsNullTimeouts() timeouts.Value {
+	return timeouts.Value{Object: types.ObjectNull(map[string]attr.Type{
+		"create": types.StringType,
+		"update": types.StringType,
+	})}
 }
