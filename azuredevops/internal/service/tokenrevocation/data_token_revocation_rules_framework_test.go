@@ -26,6 +26,14 @@ func (f *tokenRevocationRulesFakeClient) ListRevocationRules(context.Context) ([
 	return f.rules, f.err
 }
 
+func (f *tokenRevocationRulesFakeClient) CreateRevocationRule(context.Context, tokenrevocationrules.NewRule) error {
+	return errors.New("not used by the data source")
+}
+
+func (f *tokenRevocationRulesFakeClient) DeleteRevocationRule(context.Context, string) error {
+	return errors.New("not used by the data source")
+}
+
 func tokenRevocationRulesRead(t *testing.T, c *client.AggregatedClient) *datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()

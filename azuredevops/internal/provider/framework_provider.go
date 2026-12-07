@@ -624,6 +624,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		collection.NewCollectionResource,
 		collection.NewCollectionAvatarResource,
 		collection.NewCollectionPropertiesResource,
+		tokenrevocation.NewTokenRevocationRuleResource,
 	}
 }
 
