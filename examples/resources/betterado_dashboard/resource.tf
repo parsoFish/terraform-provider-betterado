@@ -23,3 +23,13 @@ resource "betterado_dashboard" "team_dashboard" {
   description      = "An example team-scoped dashboard managed by Terraform"
   refresh_interval = 5
 }
+
+# Position within the team's dashboard group
+resource "betterado_dashboard" "second_team_dashboard" {
+  project_id = betterado_project.example.id
+  team_id    = betterado_team.example.id
+  name       = "My Second Team Dashboard"
+  position   = 2
+
+  depends_on = [betterado_dashboard.team_dashboard]
+}
