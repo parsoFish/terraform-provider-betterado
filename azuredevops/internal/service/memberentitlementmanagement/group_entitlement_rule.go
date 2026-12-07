@@ -2,8 +2,10 @@ package memberentitlementmanagement
 
 import (
 	"fmt"
+	"net/http"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensingrule"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
@@ -14,8 +16,10 @@ import (
 //
 // A group without a licensing rule is not an error: the service answers 404,
 // or a rule with no licence rule or no timestamp, and last_updated is then
-// null. Any other failure is returned, never swallowed.
-func (r *GroupEntitlementResource) readGroupEntitlementRule(model *groupEntitlementModel) error {
+// null. A token that may not read the rule (401 or 403) must not break a
+// resource it can otherwise manage: the refusal is added to diags as a warning
+// and last_updated is null. Any other failure is returned, never swallowed.
+func (r *GroupEntitlementResource) readGroupEntitlementRule(model *groupEntitlementModel, diags *diag.Diagnostics) error {
 	model.LastUpdated = types.StringNull()
 
 	descriptor := groupEntitlementKnownString(model.Descriptor)
@@ -30,6 +34,11 @@ func (r *GroupEntitlementResource) readGroupEntitlementRule(model *groupEntitlem
 		licensingrule.GetGroupLicensingRuleArgs{SubjectDescriptor: &descriptor})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
+			return nil
+		}
+		if utils.ResponseWasStatusCode(err, http.StatusUnauthorized) || utils.ResponseWasStatusCode(err, http.StatusForbidden) {
+			diags.AddWarning("Licensing rule not readable",
+				fmt.Sprintf("Reading the licensing rule of group %s was refused, so last_updated is null: %s", descriptor, err))
 			return nil
 		}
 		return fmt.Errorf("reading the licensing rule of group %s: %w", descriptor, err)

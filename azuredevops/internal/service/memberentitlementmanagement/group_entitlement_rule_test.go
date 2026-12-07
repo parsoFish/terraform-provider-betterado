@@ -105,7 +105,6 @@ func TestGroupEntitlementRule_ReadWithAnEmptyRuleLeavesLastUpdatedNull(t *testin
 func TestGroupEntitlementRule_ReadErrorsOtherThanNotFoundAreReturned(t *testing.T) {
 	for name, rerr := range map[string]error{
 		"plain error": errors.New("boom"),
-		"403":         azuredevops.WrappedError{StatusCode: groupEntitlementTestIntPtr(http.StatusForbidden)},
 		"500":         azuredevops.WrappedError{StatusCode: groupEntitlementTestIntPtr(http.StatusInternalServerError)},
 	} {
 		env := groupEntitlementNewRuleTestEnv(t)
@@ -114,6 +113,22 @@ func TestGroupEntitlementRule_ReadErrorsOtherThanNotFoundAreReturned(t *testing.
 		require.True(t, resp.Diagnostics.HasError(), name)
 		require.Contains(t, resp.Diagnostics[0].Detail(), "licensing rule of group vssgp.AAAA", name)
 		require.False(t, resp.State.Raw.IsNull(), "%s: an error must not drop the state", name)
+	}
+}
+
+// A token that may manage the group entitlement but may not read its licensing
+// rule keeps a working resource: the refusal is reported as a warning, never
+// silently, and last_updated is null.
+func TestGroupEntitlementRule_ReadRefusedIsAWarningAndLeavesLastUpdatedNull(t *testing.T) {
+	for name, status := range map[string]int{"401": http.StatusUnauthorized, "403": http.StatusForbidden} {
+		env := groupEntitlementNewRuleTestEnv(t)
+		env.rules.EXPECT().GetGroupLicensingRule(gomock.Any(), gomock.Any()).
+			Return(nil, azuredevops.WrappedError{StatusCode: groupEntitlementTestIntPtr(status)})
+		resp, got := groupEntitlementReadRule(t, env)
+		require.False(t, resp.Diagnostics.HasError(), name)
+		require.Equal(t, 1, resp.Diagnostics.WarningsCount(), name)
+		require.Contains(t, resp.Diagnostics[0].Detail(), "licensing rule of group vssgp.AAAA", name)
+		require.True(t, got.LastUpdated.IsNull(), name)
 	}
 }
 
