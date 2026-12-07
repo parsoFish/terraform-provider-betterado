@@ -35,6 +35,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/locationlookup"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/oauthwhitelist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationaccount"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
@@ -627,6 +628,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		collection.NewCollectionAvatarResource,
 		collection.NewCollectionPropertiesResource,
 		tokenrevocation.NewTokenRevocationRuleResource,
+		oauthwhitelist.NewOAuthWhitelistEntryResource,
 	}
 }
 
