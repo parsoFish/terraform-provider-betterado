@@ -7,38 +7,34 @@ import (
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-const teamBacklogAccTeamListTop = 1000
-
 // TestAccTeamBacklogDataSource_levels reads the requirement, task and portfolio
-// backlog levels of a team created for the test and asserts every attribute
-// against the service's own answer, plus the values the Agile process fixes.
+// backlog levels of the fixture project's default team and asserts every
+// attribute against the service's own answer, plus the values the Agile process
+// fixes. A team created by the test cannot be used: until a backlog iteration
+// is chosen for it the service refuses every backlog read (TF400497).
 func TestAccTeamBacklogDataSource_levels(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
 	projectID := ResolveFixtureProjectID(t)
-	teamName := testutils.GenerateResourceName()
 
 	stories := "data.betterado_team_backlog.stories"
 	tasks := "data.betterado_team_backlog.tasks"
 	features := "data.betterado_team_backlog.features"
-	config := hclTeamBacklogLevels(projectID, teamName)
+	config := hclTeamBacklogLevels(projectID)
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkTeamBacklogFixtureTeamDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -107,31 +103,31 @@ data "betterado_team_backlog" "missing" {
 	})
 }
 
-func hclTeamBacklogLevels(projectID, teamName string) string {
+func hclTeamBacklogLevels(projectID string) string {
 	return fmt.Sprintf(`
-resource "betterado_team" "test" {
+data "betterado_team" "test" {
   project_id = %[1]q
   name       = %[2]q
 }
 
 data "betterado_team_backlog" "stories" {
-  project_id = betterado_team.test.project_id
-  team_id    = betterado_team.test.id
+  project_id = data.betterado_team.test.project_id
+  team_id    = data.betterado_team.test.id
   backlog_id = "Microsoft.RequirementCategory"
 }
 
 data "betterado_team_backlog" "tasks" {
-  project_id = betterado_team.test.project_id
-  team_id    = betterado_team.test.id
+  project_id = data.betterado_team.test.project_id
+  team_id    = data.betterado_team.test.id
   backlog_id = "Microsoft.TaskCategory"
 }
 
 data "betterado_team_backlog" "features" {
-  project_id = betterado_team.test.project_id
-  team_id    = betterado_team.test.id
+  project_id = data.betterado_team.test.project_id
+  team_id    = data.betterado_team.test.id
   backlog_id = "Microsoft.FeatureCategory"
 }
-`, projectID, teamName)
+`, projectID, SharedFixtureProjectName+" Team")
 }
 
 // checkTeamBacklogMatchesService compares every attribute of the data source
@@ -229,40 +225,4 @@ func checkTeamBacklogMatchesService(tfNode string) resource.TestCheckFunc {
 		}
 		return nil
 	}
-}
-
-// checkTeamBacklogFixtureTeamDestroyed asserts the team the test created is no
-// longer listed in the fixture project.
-func checkTeamBacklogFixtureTeamDestroyed(s *terraform.State) error {
-	clients, err := testutils.GetDirectClient()
-	if err != nil {
-		return fmt.Errorf("building the client: %w", err)
-	}
-	for _, rs := range s.RootModule().Resources {
-		if rs.Type != "betterado_team" {
-			continue
-		}
-		projectID, teamID := rs.Primary.Attributes["project_id"], rs.Primary.ID
-		err := testutils.EventuallyGone(func() error {
-			teams, listErr := clients.CoreClient.GetTeams(clients.Ctx, adocore.GetTeamsArgs{
-				ProjectId: converter.String(projectID),
-				Top:       converter.Int(teamBacklogAccTeamListTop),
-			})
-			if listErr != nil {
-				return fmt.Errorf("listing the teams of project %s: %w", projectID, listErr)
-			}
-			if teams != nil {
-				for _, team := range *teams {
-					if team.Id != nil && strings.EqualFold(team.Id.String(), teamID) {
-						return fmt.Errorf("team %s is still listed in project %s", teamID, projectID)
-					}
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
