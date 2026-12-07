@@ -1,7 +1,10 @@
 package work
 
 import (
+	"context"
+	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -83,6 +86,12 @@ func deliveryPlanResourceSchema() schema.Schema {
 				Description: "The plan name.",
 				Validators:  []validator.String{deliveryPlanNonBlankValidator()},
 			},
+			"description": schema.StringAttribute{
+				Optional:      true,
+				Computed:      true,
+				Description:   "The plan description.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
 			"card_settings": schema.SingleNestedAttribute{
 				Optional:      true,
 				Computed:      true,
@@ -126,17 +135,47 @@ func deliveryPlanResourceSchema() schema.Schema {
 					},
 				},
 			},
-			"created_by": schema.SingleNestedAttribute{
+			"criteria":       deliveryPlanCriteriaAttribute(),
+			"markers":        deliveryPlanMarkersAttribute(),
+			"style_settings": deliveryPlanStyleSettingsAttribute(),
+			"created_by":     deliveryPlanIdentityAttribute("The identity that created the plan.", "creator"),
+			"created_date": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The identity that created the plan.",
-				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
-				Attributes: map[string]schema.Attribute{
-					"display_name": schema.StringAttribute{
-						Computed:    true,
-						Description: "The display name of the creator.",
-					},
-				},
+				Description:   "When the plan was created, as an RFC 3339 timestamp in UTC.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+			},
+			"modified_by": deliveryPlanIdentityAttribute("The identity that last modified the plan.", "modifier"),
+			"modified_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the plan was last modified, as an RFC 3339 timestamp in UTC.",
+			},
+			"revision": schema.Int64Attribute{
+				Computed:    true,
+				Description: "The revision of the plan; it grows with every change.",
 			},
 		},
 	}
 }
+
+// deliveryPlanRFC3339Check rejects a string that is not an RFC 3339 timestamp.
+type deliveryPlanRFC3339Check struct{}
+
+func (deliveryPlanRFC3339Check) Description(context.Context) string {
+	return "value must be an RFC 3339 timestamp, for example 2030-01-31T00:00:00Z"
+}
+
+func (c deliveryPlanRFC3339Check) MarkdownDescription(ctx context.Context) string {
+	return c.Description(ctx)
+}
+
+func (c deliveryPlanRFC3339Check) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if _, err := time.Parse(time.RFC3339, req.ConfigValue.ValueString()); err != nil {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid timestamp",
+			fmt.Sprintf("%s: %q is not an RFC 3339 timestamp (%s).", c.Description(ctx), req.ConfigValue.ValueString(), err))
+	}
+}
+
+func deliveryPlanRFC3339Validator() validator.String { return deliveryPlanRFC3339Check{} }

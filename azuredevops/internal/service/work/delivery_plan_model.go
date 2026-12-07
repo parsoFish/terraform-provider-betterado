@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -21,10 +23,18 @@ type deliveryPlanModel struct {
 	ID           types.String `tfsdk:"id"`
 	ProjectID    types.String `tfsdk:"project_id"`
 	Name         types.String `tfsdk:"name"`
+	Description  types.String `tfsdk:"description"`
 	CardSettings types.Object `tfsdk:"card_settings"`
 	CreatedBy    types.Object `tfsdk:"created_by"`
+	CreatedDate  types.String `tfsdk:"created_date"`
+	ModifiedBy   types.Object `tfsdk:"modified_by"`
+	ModifiedDate types.String `tfsdk:"modified_date"`
+	Revision     types.Int64  `tfsdk:"revision"`
 	// TeamBacklogMappings is the plan's teams: the service rejects a plan with none.
 	TeamBacklogMappings types.List `tfsdk:"team_backlog_mappings"`
+	Criteria            types.List `tfsdk:"criteria"`
+	Markers             types.List `tfsdk:"markers"`
+	StyleSettings       types.List `tfsdk:"style_settings"`
 }
 
 // deliveryPlanTeamBacklogMappingModel is one entry of team_backlog_mappings.
@@ -55,10 +65,12 @@ type deliveryPlanFieldInfoModel struct {
 	ReferenceName types.String `tfsdk:"reference_name"`
 }
 
-// deliveryPlanIdentityModel is created_by (the identity that created the plan).
-// The service sends the creator's ID and display name only, never a descriptor.
+// deliveryPlanIdentityModel is created_by and modified_by (the identity that
+// created or last modified the plan). The service sends the identity's ID and
+// display name only, never a descriptor or an isDeletedInOrigin flag.
 type deliveryPlanIdentityModel struct {
 	DisplayName types.String `tfsdk:"display_name"`
+	ID          types.String `tfsdk:"id"`
 }
 
 var (
@@ -90,6 +102,7 @@ var (
 
 	deliveryPlanIdentityAttrTypes = map[string]attr.Type{
 		"display_name": types.StringType,
+		"id":           types.StringType,
 	}
 )
 
@@ -162,7 +175,16 @@ func deliveryPlanExpandManaged(ctx context.Context, model *deliveryPlanModel) (d
 	diags.Append(d...)
 	mappings, d := deliveryPlanExpandTeamBacklogMappings(ctx, model.TeamBacklogMappings)
 	diags.Append(d...)
-	return deliveryPlanManaged{CardFields: fields, TeamBacklogMappings: mappings}, diags
+	criteria, d := deliveryPlanExpandClauses(ctx, model.Criteria)
+	diags.Append(d...)
+	markers, d := deliveryPlanExpandMarkers(ctx, model.Markers)
+	diags.Append(d...)
+	styles, d := deliveryPlanExpandStyleRules(ctx, model.StyleSettings)
+	diags.Append(d...)
+	return deliveryPlanManaged{
+		CardFields: fields, TeamBacklogMappings: mappings,
+		Criteria: criteria, Markers: markers, StyleSettings: styles,
+	}, diags
 }
 
 func deliveryPlanBoolPtr(v types.Bool) *bool {
@@ -195,6 +217,16 @@ func deliveryPlanPropertiesMap(properties interface{}) (map[string]interface{}, 
 type deliveryPlanManaged struct {
 	CardFields          *azwork.CardFieldSettings
 	TeamBacklogMappings *[]azwork.TeamBacklogMapping
+	Criteria            *[]azwork.FilterClause
+	Markers             *[]azwork.Marker
+	StyleSettings       *[]deliveryPlanStyleRule
+}
+
+// deliveryPlanWritesViewSettings reports whether the plan asks for a property
+// the service ignores on create (it answers with its defaults), so an update
+// right after create has to write it.
+func (m deliveryPlanManaged) writesViewSettings() bool {
+	return m.CardFields != nil || m.Criteria != nil || m.Markers != nil || m.StyleSettings != nil
 }
 
 // deliveryPlanMergeProperties returns a copy of the plan properties with the
@@ -240,18 +272,37 @@ func deliveryPlanMergeProperties(current interface{}, managed deliveryPlanManage
 		merged["cardSettings"] = cardSettings
 	}
 
-	if managed.TeamBacklogMappings != nil {
-		raw, err := json.Marshal(managed.TeamBacklogMappings)
-		if err != nil {
-			return nil, fmt.Errorf("encoding team backlog mappings: %w", err)
-		}
-		var mappings []interface{}
-		if err := json.Unmarshal(raw, &mappings); err != nil {
-			return nil, fmt.Errorf("encoding team backlog mappings: %w", err)
-		}
-		merged["teamBacklogMappings"] = mappings
+	if err := deliveryPlanOverlayList(merged, "teamBacklogMappings", managed.TeamBacklogMappings); err != nil {
+		return nil, err
+	}
+	if err := deliveryPlanOverlayList(merged, "criteria", managed.Criteria); err != nil {
+		return nil, err
+	}
+	if err := deliveryPlanOverlayList(merged, "markers", managed.Markers); err != nil {
+		return nil, err
+	}
+	if err := deliveryPlanOverlayList(merged, "styleSettings", managed.StyleSettings); err != nil {
+		return nil, err
 	}
 	return merged, nil
+}
+
+// deliveryPlanOverlayList sets properties[key] to the generic JSON form of
+// list. A nil list leaves the property as it is.
+func deliveryPlanOverlayList[T any](properties map[string]interface{}, key string, list *[]T) error {
+	if list == nil {
+		return nil
+	}
+	raw, err := json.Marshal(list)
+	if err != nil {
+		return fmt.Errorf("encoding %s: %w", key, err)
+	}
+	var generic []interface{}
+	if err := json.Unmarshal(raw, &generic); err != nil {
+		return fmt.Errorf("encoding %s: %w", key, err)
+	}
+	properties[key] = generic
+	return nil
 }
 
 // deliveryPlanToMap converts a SDK object to its JSON object form.
@@ -279,9 +330,12 @@ func deliveryPlanDecodeProperties(properties interface{}) (deliveryPlanManaged, 
 	var decoded struct {
 		CardSettings        *azwork.CardSettings         `json:"cardSettings"`
 		TeamBacklogMappings *[]azwork.TeamBacklogMapping `json:"teamBacklogMappings"`
+		Criteria            *[]azwork.FilterClause       `json:"criteria"`
+		Markers             *[]azwork.Marker             `json:"markers"`
+		StyleSettings       *[]deliveryPlanStyleRule     `json:"styleSettings"`
 	}
 	managed := map[string]interface{}{}
-	for _, key := range []string{"cardSettings", "teamBacklogMappings"} {
+	for _, key := range []string{"cardSettings", "teamBacklogMappings", "criteria", "markers", "styleSettings"} {
 		if v, ok := props[key]; ok {
 			managed[key] = v
 		}
@@ -293,7 +347,12 @@ func deliveryPlanDecodeProperties(properties interface{}) (deliveryPlanManaged, 
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		return deliveryPlanManaged{}, fmt.Errorf("decoding delivery plan properties: %w", err)
 	}
-	out := deliveryPlanManaged{TeamBacklogMappings: decoded.TeamBacklogMappings}
+	out := deliveryPlanManaged{
+		TeamBacklogMappings: decoded.TeamBacklogMappings,
+		Criteria:            decoded.Criteria,
+		Markers:             decoded.Markers,
+		StyleSettings:       decoded.StyleSettings,
+	}
 	if decoded.CardSettings != nil {
 		out.CardFields = decoded.CardSettings.Fields
 	}
@@ -312,6 +371,13 @@ func deliveryPlanFlatten(ctx context.Context, plan *azwork.Plan, model *delivery
 		model.ID = types.StringValue(plan.Id.String())
 	}
 	model.Name = deliveryPlanString(plan.Name)
+	model.Description = deliveryPlanFlattenDescription(plan.Description, model.Description)
+	model.CreatedDate = deliveryPlanTimeString(plan.CreatedDate)
+	model.ModifiedDate = deliveryPlanTimeString(plan.ModifiedDate)
+	model.Revision = types.Int64Null()
+	if plan.Revision != nil {
+		model.Revision = types.Int64Value(int64(*plan.Revision))
+	}
 
 	managed, err := deliveryPlanDecodeProperties(plan.Properties)
 	if err != nil {
@@ -324,10 +390,24 @@ func deliveryPlanFlatten(ctx context.Context, plan *azwork.Plan, model *delivery
 	mappings, d := deliveryPlanFlattenTeamBacklogMappings(ctx, managed.TeamBacklogMappings)
 	diags.Append(d...)
 	model.TeamBacklogMappings = mappings
+	// model holds the plan or state the answer is for: it decides the spelling
+	// of values the service only respells.
+	criteria, d := deliveryPlanFlattenClauses(ctx, managed.Criteria)
+	diags.Append(d...)
+	model.Criteria = criteria
+	markers, d := deliveryPlanFlattenMarkers(ctx, managed.Markers, model.Markers)
+	diags.Append(d...)
+	model.Markers = markers
+	styles, d := deliveryPlanFlattenStyleRules(ctx, managed.StyleSettings, model.StyleSettings)
+	diags.Append(d...)
+	model.StyleSettings = styles
 
 	createdBy, d := deliveryPlanFlattenIdentity(ctx, plan.CreatedByIdentity)
 	diags.Append(d...)
 	model.CreatedBy = createdBy
+	modifiedBy, d := deliveryPlanFlattenIdentity(ctx, plan.ModifiedByIdentity)
+	diags.Append(d...)
+	model.ModifiedBy = modifiedBy
 	return diags
 }
 
@@ -404,7 +484,31 @@ func deliveryPlanFlattenIdentity(ctx context.Context, ref *webapi.IdentityRef) (
 	}
 	return types.ObjectValueFrom(ctx, deliveryPlanIdentityAttrTypes, deliveryPlanIdentityModel{
 		DisplayName: deliveryPlanString(ref.DisplayName),
+		ID:          deliveryPlanString(ref.Id),
 	})
+}
+
+// deliveryPlanFlattenDescription reads the description. The service answers a
+// plan with no description, or an emptied one, with null: a description the plan
+// wrote as the empty string keeps that spelling.
+func deliveryPlanFlattenDescription(got *string, prior types.String) types.String {
+	if got == nil || *got == "" {
+		if !prior.IsNull() && !prior.IsUnknown() && prior.ValueString() == "" {
+			return prior
+		}
+		if got == nil {
+			return types.StringNull()
+		}
+	}
+	return types.StringValue(*got)
+}
+
+// deliveryPlanTimeString renders a service timestamp as RFC 3339 in UTC.
+func deliveryPlanTimeString(t *azuredevops.Time) types.String {
+	if t == nil {
+		return types.StringNull()
+	}
+	return types.StringValue(t.Time.UTC().Format(time.RFC3339Nano))
 }
 
 func deliveryPlanString(s *string) types.String {
@@ -433,12 +537,19 @@ func deliveryPlanSatisfied(ctx context.Context, want *deliveryPlanModel, got *az
 	if !want.Name.IsNull() && !want.Name.IsUnknown() && deliveryPlanDeref(got.Name) != want.Name.ValueString() {
 		return false
 	}
-	var seen deliveryPlanModel
+	if !want.Description.IsNull() && !want.Description.IsUnknown() && deliveryPlanDeref(got.Description) != want.Description.ValueString() {
+		return false
+	}
+	// The wanted values decide the spelling of what the service respells.
+	seen := deliveryPlanModel{Description: want.Description, Markers: want.Markers, StyleSettings: want.StyleSettings}
 	if diags := deliveryPlanFlatten(ctx, got, &seen); diags.HasError() {
 		return false
 	}
 	return deliveryPlanValueSatisfied(want.CardSettings, seen.CardSettings) &&
-		deliveryPlanValueSatisfied(want.TeamBacklogMappings, seen.TeamBacklogMappings)
+		deliveryPlanValueSatisfied(want.TeamBacklogMappings, seen.TeamBacklogMappings) &&
+		deliveryPlanValueSatisfied(want.Criteria, seen.Criteria) &&
+		deliveryPlanValueSatisfied(want.Markers, seen.Markers) &&
+		deliveryPlanValueSatisfied(want.StyleSettings, seen.StyleSettings)
 }
 
 // deliveryPlanValueSatisfied compares a planned value with an observed one,

@@ -6,6 +6,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
@@ -47,6 +48,33 @@ func deliveryPlanDataSourceFieldInfoList(description string) schema.ListNestedAt
 	}
 }
 
+func deliveryPlanDataSourceClauseList(description string) schema.ListNestedAttribute {
+	return schema.ListNestedAttribute{
+		Computed:    true,
+		Description: description,
+		NestedObject: schema.NestedAttributeObject{
+			Attributes: map[string]schema.Attribute{
+				"field_name":       schema.StringAttribute{Computed: true, Description: "The reference name of the field compared."},
+				"index":            schema.Int64Attribute{Computed: true, Description: "The position of the clause."},
+				"logical_operator": schema.StringAttribute{Computed: true, Description: "How the clause joins the one before it."},
+				"operator":         schema.StringAttribute{Computed: true, Description: "The comparison operator."},
+				"value":            schema.StringAttribute{Computed: true, Description: "The value compared against."},
+			},
+		},
+	}
+}
+
+func deliveryPlanDataSourceIdentity(description, role string) schema.SingleNestedAttribute {
+	return schema.SingleNestedAttribute{
+		Computed:    true,
+		Description: description,
+		Attributes: map[string]schema.Attribute{
+			"display_name": schema.StringAttribute{Computed: true, Description: "The display name of the " + role + "."},
+			"id":           schema.StringAttribute{Computed: true, Description: "The ID of the " + role + "."},
+		},
+	}
+}
+
 func (d *DeliveryPlanDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Looks up a delivery plan of a project by ID.",
@@ -59,7 +87,40 @@ func (d *DeliveryPlanDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				Required:    true,
 				Description: "The plan ID (a UUID).",
 			},
-			"name": schema.StringAttribute{Computed: true, Description: "The plan name."},
+			"name":         schema.StringAttribute{Computed: true, Description: "The plan name."},
+			"description":  schema.StringAttribute{Computed: true, Description: "The plan description."},
+			"created_date": schema.StringAttribute{Computed: true, Description: "When the plan was created, as an RFC 3339 timestamp in UTC."},
+			"modified_date": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the plan was last modified, as an RFC 3339 timestamp in UTC.",
+			},
+			"revision":    schema.Int64Attribute{Computed: true, Description: "The revision of the plan."},
+			"criteria":    deliveryPlanDataSourceClauseList("The field criteria that select the work items the plan shows, in order."),
+			"modified_by": deliveryPlanDataSourceIdentity("The identity that last modified the plan.", "modifier"),
+			"markers": schema.ListNestedAttribute{
+				Computed:    true,
+				Description: "The markers shown on the timeline, in order.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"color": schema.StringAttribute{Computed: true, Description: "The color of the marker."},
+						"date":  schema.StringAttribute{Computed: true, Description: "Where the marker sits on the timeline, as an RFC 3339 timestamp."},
+						"label": schema.StringAttribute{Computed: true, Description: "The label of the marker."},
+					},
+				},
+			},
+			"style_settings": schema.ListNestedAttribute{
+				Computed:    true,
+				Description: "The card style rules of the plan, in order.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"name":       schema.StringAttribute{Computed: true, Description: "The name of the rule."},
+						"is_enabled": schema.BoolAttribute{Computed: true, Description: "Whether the rule is applied."},
+						"filter":     schema.StringAttribute{Computed: true, Description: "The filter that selects the cards the rule applies to."},
+						"clauses":    deliveryPlanDataSourceClauseList("The comparisons of `filter`, as the service parses them."),
+						"settings":   schema.MapAttribute{Computed: true, ElementType: types.StringType, Description: "The style the rule applies."},
+					},
+				},
+			},
 			"card_settings": schema.SingleNestedAttribute{
 				Computed:    true,
 				Description: "How the cards of the plan are rendered.",
@@ -85,13 +146,7 @@ func (d *DeliveryPlanDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 					},
 				},
 			},
-			"created_by": schema.SingleNestedAttribute{
-				Computed:    true,
-				Description: "The identity that created the plan.",
-				Attributes: map[string]schema.Attribute{
-					"display_name": schema.StringAttribute{Computed: true, Description: "The display name of the creator."},
-				},
-			},
+			"created_by": deliveryPlanDataSourceIdentity("The identity that created the plan.", "creator"),
 		},
 	}
 }
