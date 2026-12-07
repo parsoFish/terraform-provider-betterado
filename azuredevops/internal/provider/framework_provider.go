@@ -1077,6 +1077,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		delegatedauthorization.NewOAuthAuthorizationsDataSource,
 		organizationpolicy.NewOrganizationPolicyDataSource,
 		delegatedauthorization.NewOAuthHostAuthorizationDataSource,
+		audit.NewAuditActionsDataSource,
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,

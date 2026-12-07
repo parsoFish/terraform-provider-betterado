@@ -183,7 +183,9 @@ type AggregatedClient struct {
 	FeatureManagementHostClient FeatureManagementHostClientFactory
 	// LocationHostClient builds a location service client for a service host of
 	// the organisation (dev, vssps, vsrm, ...); it serves the resource area lists.
-	LocationHostClient            LocationHostClientFactory
+	LocationHostClient LocationHostClientFactory
+	// AuditActionsClient lists the auditable actions on the auditservice host of the organisation.
+	AuditActionsClient            AuditActionsLister
 	FeedClient                    feed.Client
 	FeedPackageStateClient        feedpackagestate.Client
 	FeedPyPiClient                feedpypi.Client
@@ -657,6 +659,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		FeatureManagementClient:       featuremanagementClient,
 		FeatureManagementHostClient:   newFeatureManagementHostClientFactory(authProvider, organizationURL),
 		LocationHostClient:            newLocationHostClientFactory(authProvider, organizationURL),
+		AuditActionsClient:            newAuditActionsClient(authProvider, organizationURL),
 		FeedClient:                    feedClient,
 		FeedPyPiClient:                feedpypi.NewClient(connection),
 		SecurityClient:                securityClient,
