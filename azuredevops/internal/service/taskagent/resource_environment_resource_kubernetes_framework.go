@@ -3,14 +3,19 @@ package taskagent
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -20,8 +25,9 @@ import (
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*EnvironmentResourceKubernetes)(nil)
-	_ resource.ResourceWithConfigure = (*EnvironmentResourceKubernetes)(nil)
+	_ resource.Resource                = (*EnvironmentResourceKubernetes)(nil)
+	_ resource.ResourceWithConfigure   = (*EnvironmentResourceKubernetes)(nil)
+	_ resource.ResourceWithImportState = (*EnvironmentResourceKubernetes)(nil)
 )
 
 // requiresReplaceSetModifier forces replacement when a Set attribute changes.
@@ -68,6 +74,11 @@ type environmentResourceKubernetesModel struct {
 	Namespace         types.String `tfsdk:"namespace"`
 	ClusterName       types.String `tfsdk:"cluster_name"`
 	Tags              types.Set    `tfsdk:"tags"`
+	Type              types.String `tfsdk:"type"`
+	CreatedBy         types.String `tfsdk:"created_by"`
+	CreatedOn         types.String `tfsdk:"created_on"`
+	LastModifiedBy    types.String `tfsdk:"last_modified_by"`
+	LastModifiedOn    types.String `tfsdk:"last_modified_on"`
 }
 
 func (r *EnvironmentResourceKubernetes) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -87,6 +98,7 @@ func (r *EnvironmentResourceKubernetes) Schema(_ context.Context, _ resource.Sch
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
+				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator("project_id")},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -101,6 +113,7 @@ func (r *EnvironmentResourceKubernetes) Schema(_ context.Context, _ resource.Sch
 			"service_endpoint_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the service endpoint (Kubernetes service connection).",
+				Validators:  []validator.String{environmentResourceKubernetesUUIDValidator("service_endpoint_id")},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -133,9 +146,37 @@ func (r *EnvironmentResourceKubernetes) Schema(_ context.Context, _ resource.Sch
 				Optional:    true,
 				Computed:    true,
 				Description: "Tags to assign to the Kubernetes resource.",
+				Validators: []validator.Set{
+					setvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
+				},
 				PlanModifiers: []planmodifier.Set{
 					requiresReplaceSet(),
 				},
+			},
+			"type": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The environment resource type returned by the service (kubernetes).",
+				PlanModifiers: []planmodifier.String{useStateForUnknown()},
+			},
+			"created_by": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the identity that created the Kubernetes resource.",
+				PlanModifiers: []planmodifier.String{useStateForUnknown()},
+			},
+			"created_on": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The creation time of the Kubernetes resource (RFC 3339, UTC).",
+				PlanModifiers: []planmodifier.String{useStateForUnknown()},
+			},
+			"last_modified_by": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the identity that last modified the Kubernetes resource.",
+				PlanModifiers: []planmodifier.String{useStateForUnknown()},
+			},
+			"last_modified_on": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The last modification time of the Kubernetes resource (RFC 3339, UTC).",
+				PlanModifiers: []planmodifier.String{useStateForUnknown()},
 			},
 		},
 	}
@@ -197,11 +238,26 @@ func (r *EnvironmentResourceKubernetes) Create(ctx context.Context, req resource
 		return
 	}
 
-	model.ID = types.StringValue(strconv.Itoa(*created.Id))
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating Kubernetes environment resource",
+			"the service accepted the Kubernetes resource but returned no id")
+		return
+	}
 
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
+	// State is built from the create response itself: a read straight after the write can
+	// still return a stale or missing object.
+	plannedTags, plannedClusterName := model.Tags, model.ClusterName
+	model.ID = types.StringValue(strconv.Itoa(*created.Id))
+	resp.Diagnostics.Append(applyEnvironmentResourceKubernetes(ctx, &model, created)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	// Fields the create response leaves out keep the value that was written.
+	if created.Tags == nil && !plannedTags.IsNull() && !plannedTags.IsUnknown() {
+		model.Tags = plannedTags
+	}
+	if created.ClusterName == nil {
+		model.ClusterName = plannedClusterName
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -291,6 +347,15 @@ func (r *EnvironmentResourceKubernetes) readIntoModel(ctx context.Context, model
 		return diags
 	}
 
+	diags.Append(applyEnvironmentResourceKubernetes(ctx, model, fetched)...)
+	return diags
+}
+
+// applyEnvironmentResourceKubernetes copies an API Kubernetes resource into the model. Computed
+// fields the API did not send become "" so that state never holds an unknown value.
+func applyEnvironmentResourceKubernetes(ctx context.Context, model *environmentResourceKubernetesModel, fetched *taskagent.KubernetesResource) diag.Diagnostics {
+	var diags diag.Diagnostics
+
 	if fetched.Name != nil {
 		model.Name = types.StringValue(*fetched.Name)
 	}
@@ -317,7 +382,70 @@ func (r *EnvironmentResourceKubernetes) readIntoModel(ctx context.Context, model
 		model.Tags = types.SetValueMust(types.StringType, []attr.Value{})
 	}
 
+	model.Type = types.StringValue("")
+	if fetched.Type != nil {
+		model.Type = types.StringValue(string(*fetched.Type))
+	}
+	model.CreatedBy = flattenEnvironmentIdentity(fetched.CreatedBy)
+	model.CreatedOn = flattenEnvironmentTime(fetched.CreatedOn)
+	model.LastModifiedBy = flattenEnvironmentIdentity(fetched.LastModifiedBy)
+	model.LastModifiedOn = flattenEnvironmentTime(fetched.LastModifiedOn)
+
 	return diags
+}
+
+// ImportState imports a Kubernetes resource by "<project_id>/<environment_id>/<resource_id>".
+func (r *EnvironmentResourceKubernetes) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	projectID, environmentID, resourceID, err := parseEnvironmentResourceKubernetesImportID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import ID",
+			fmt.Sprintf("expected <project_id>/<environment_id>/<resource_id>, got %q: %v", req.ID, err))
+		return
+	}
+
+	model := environmentResourceKubernetesModel{
+		ID:            types.StringValue(strconv.Itoa(resourceID)),
+		ProjectID:     types.StringValue(projectID),
+		EnvironmentID: types.Int64Value(int64(environmentID)),
+	}
+	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if model.ID.IsNull() {
+		resp.Diagnostics.AddError("Kubernetes environment resource not found",
+			fmt.Sprintf("no Kubernetes resource %d in environment %d of project %s", resourceID, environmentID, projectID))
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// parseEnvironmentResourceKubernetesImportID splits "<project_id>/<environment_id>/<resource_id>".
+func parseEnvironmentResourceKubernetesImportID(id string) (string, int, int, error) {
+	parts := strings.Split(id, "/")
+	if len(parts) != 3 {
+		return "", 0, 0, fmt.Errorf("want 3 parts separated by '/', got %d", len(parts))
+	}
+	if _, err := uuid.Parse(parts[0]); err != nil {
+		return "", 0, 0, fmt.Errorf("project_id %q is not a UUID", parts[0])
+	}
+	environmentID, err := strconv.Atoi(parts[1])
+	if err != nil || environmentID < 0 {
+		return "", 0, 0, fmt.Errorf("environment_id %q is not a non-negative integer", parts[1])
+	}
+	resourceID, err := strconv.Atoi(parts[2])
+	if err != nil || resourceID < 0 {
+		return "", 0, 0, fmt.Errorf("resource_id %q is not a non-negative integer", parts[2])
+	}
+	return parts[0], environmentID, resourceID, nil
+}
+
+// environmentResourceKubernetesUUIDPattern matches a canonical UUID.
+var environmentResourceKubernetesUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// environmentResourceKubernetesUUIDValidator rejects a value that is not a UUID.
+func environmentResourceKubernetesUUIDValidator(attrName string) validator.String {
+	return stringvalidator.RegexMatches(environmentResourceKubernetesUUIDPattern, attrName+" must be a UUID")
 }
 
 // expandStringSetAttr converts a types.Set of strings to a []string.
