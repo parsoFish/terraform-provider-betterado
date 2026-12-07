@@ -21,7 +21,7 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-const securityACLTestNamespace = "52d39943-cb85-4d7f-8fa8-c6baac873819"
+const securityACLListTestNamespace = "52d39943-cb85-4d7f-8fa8-c6baac873819"
 
 func securityACLStrp(s string) *string { return &s }
 func securityACLIntp(i int) *int       { return &i }
@@ -92,7 +92,7 @@ func securityACLStr(v string) tftypes.Value { return tftypes.NewValue(tftypes.St
 func TestUnitSecurityACLDataSource_ReadMapsListsAcesAndExtendedInfo(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	sec := azdosdkmocks.NewMockSecurityClient(ctrl)
-	nsID := uuid.MustParse(securityACLTestNamespace)
+	nsID := uuid.MustParse(securityACLListTestNamespace)
 	sec.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, a security.QueryAccessControlListsArgs) (*[]security.AccessControlList, error) {
 			assert.Equal(t, nsID, *a.SecurityNamespaceId)
@@ -107,7 +107,7 @@ func TestUnitSecurityACLDataSource_ReadMapsListsAcesAndExtendedInfo(t *testing.T
 	)
 
 	resp := securityACLRead(t, &client.AggregatedClient{SecurityClient: sec}, map[string]tftypes.Value{
-		"namespace_id": securityACLStr(securityACLTestNamespace),
+		"namespace_id": securityACLStr(securityACLListTestNamespace),
 		"token":        securityACLStr("repoV2/p/r"),
 		"recurse":      tftypes.NewValue(tftypes.Bool, true),
 	})
@@ -115,7 +115,7 @@ func TestUnitSecurityACLDataSource_ReadMapsListsAcesAndExtendedInfo(t *testing.T
 
 	var model securityAccessControlListsModel
 	require.False(t, resp.State.Get(context.Background(), &model).HasError())
-	assert.Equal(t, securityACLTestNamespace+"/repoV2/p/r", model.ID.ValueString())
+	assert.Equal(t, securityACLListTestNamespace+"/repoV2/p/r", model.ID.ValueString())
 
 	var lists []securityACLListModel
 	require.False(t, model.AccessControlLists.ElementsAs(context.Background(), &lists, false).HasError())
@@ -164,7 +164,7 @@ func TestUnitSecurityACLDataSource_ExtendedInfoOffLeavesEffectiveBitsNull(t *tes
 	)
 
 	resp := securityACLRead(t, &client.AggregatedClient{SecurityClient: sec}, map[string]tftypes.Value{
-		"namespace_id":          securityACLStr(securityACLTestNamespace),
+		"namespace_id":          securityACLStr(securityACLListTestNamespace),
 		"include_extended_info": tftypes.NewValue(tftypes.Bool, false),
 	})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -203,7 +203,7 @@ func TestUnitSecurityACLDataSource_DescriptorsAreResolvedAndPassedThrough(t *tes
 	)
 
 	resp := securityACLRead(t, &client.AggregatedClient{SecurityClient: sec, IdentityClient: idc}, map[string]tftypes.Value{
-		"namespace_id": securityACLStr(securityACLTestNamespace),
+		"namespace_id": securityACLStr(securityACLListTestNamespace),
 		"descriptors": tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, []tftypes.Value{
 			securityACLStr("vssgp.Uy0xLTk"),
 			securityACLStr("Microsoft.TeamFoundation.Identity;S-1-9-7"),
@@ -224,7 +224,7 @@ func TestUnitSecurityACLDataSource_ReadErrors(t *testing.T) {
 		sec := azdosdkmocks.NewMockSecurityClient(ctrl)
 		sec.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 		resp := securityACLRead(t, &client.AggregatedClient{SecurityClient: sec}, map[string]tftypes.Value{
-			"namespace_id": securityACLStr(securityACLTestNamespace),
+			"namespace_id": securityACLStr(securityACLListTestNamespace),
 		})
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
@@ -235,7 +235,7 @@ func TestUnitSecurityACLDataSource_ReadErrors(t *testing.T) {
 		idc.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil)
 		resp := securityACLRead(t, &client.AggregatedClient{SecurityClient: azdosdkmocks.NewMockSecurityClient(ctrl), IdentityClient: idc},
 			map[string]tftypes.Value{
-				"namespace_id": securityACLStr(securityACLTestNamespace),
+				"namespace_id": securityACLStr(securityACLListTestNamespace),
 				"descriptors":  tftypes.NewValue(tftypes.Set{ElementType: tftypes.String}, []tftypes.Value{securityACLStr("vssgp.none")}),
 			})
 		require.True(t, resp.Diagnostics.HasError())
