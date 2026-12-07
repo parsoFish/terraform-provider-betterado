@@ -49,6 +49,20 @@ func TestAccDataProfile(t *testing.T) {
 					resource.TestCheckResourceAttrSet(profileAccAddr, "core_attributes.DisplayName.descriptor.container_name"),
 					resource.TestCheckResourceAttrSet(profileAccAddr, "core_attributes.DisplayName.time_stamp"),
 					resource.TestCheckResourceAttrSet(profileAccAddr, "core_attributes.Avatar.value"),
+					// accounts-profile-029/033/034: the resolved GUID, revision and time stamp.
+					resource.TestMatchResourceAttr(profileAccAddr, "profile_id", regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "revision"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "time_stamp"),
+					// accounts-profile-056/057/058: core attributes the service returns.
+					resource.TestCheckResourceAttrSet(profileAccAddr, "unconfirmed_email_address"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "terms_of_service_version"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "terms_of_service_accept_date"),
+					// accounts-profile-060..063: the avatar split into its parts.
+					resource.TestCheckResourceAttrPair(profileAccAddr, "avatar_base64", profileAccAddr, "avatar_url"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "avatar_base64"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "avatar_size"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "avatar_is_auto_generated"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "avatar_time_stamp"),
 					profileAccCheckAgainstAPI(profileAccAddr),
 					captureProfileEvidence(),
 				),
@@ -118,6 +132,71 @@ data "betterado_profile" "me" {
 	})
 }
 
+// TestAccDataProfile_queryOptions sets force_refresh, partition and
+// with_attributes to non-default values and changes them in a second step. The
+// service accepts them and returns the same core profile, so the checks are on
+// the recorded options and on the profile still being read.
+func TestAccDataProfile_queryOptions(t *testing.T) {
+	first := `
+data "betterado_profile" "me" {
+  id              = "me"
+  force_refresh   = true
+  partition       = "Core"
+  with_attributes = true
+}`
+	second := `
+data "betterado_profile" "me" {
+  id              = "me"
+  force_refresh   = false
+  with_attributes = false
+}`
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: first,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(profileAccAddr, "force_refresh", "true"),
+					resource.TestCheckResourceAttr(profileAccAddr, "partition", "Core"),
+					resource.TestCheckResourceAttr(profileAccAddr, "with_attributes", "true"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "profile_id"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "display_name"),
+				),
+			},
+			{
+				Config:             first,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: second,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(profileAccAddr, "force_refresh", "false"),
+					resource.TestCheckNoResourceAttr(profileAccAddr, "partition"),
+					resource.TestCheckResourceAttr(profileAccAddr, "with_attributes", "false"),
+					resource.TestCheckResourceAttrSet(profileAccAddr, "display_name"),
+				),
+			},
+		},
+	})
+}
+
+// TestAccDataProfile_invalidID asserts the id validator rejects a value that is
+// neither "me" nor a GUID before any request is made.
+func TestAccDataProfile_invalidID(t *testing.T) {
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config:      `data "betterado_profile" "bad" { id = "someone" }`,
+				ExpectError: regexp.MustCompile(`must be "me" or a profile GUID`),
+			},
+		},
+	})
+}
+
 // TestAccDataProfile_byProfileID looks the signed-in profile up by its GUID
 // (read at run time, never written down) and by "me": both must agree.
 func TestAccDataProfile_byProfileID(t *testing.T) {
@@ -139,6 +218,8 @@ data "betterado_profile" "byid" {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(byID, "id", meID),
+					resource.TestCheckResourceAttr(byID, "profile_id", meID),
+					resource.TestCheckResourceAttrPair(byID, "profile_id", profileAccAddr, "profile_id"),
 					resource.TestCheckResourceAttrPair(byID, "display_name", profileAccAddr, "display_name"),
 					resource.TestCheckResourceAttrPair(byID, "public_alias", profileAccAddr, "public_alias"),
 					resource.TestCheckResourceAttrPair(byID, "email_address", profileAccAddr, "email_address"),
@@ -183,16 +264,18 @@ const profileAccAttributeRevisionEnv = "AZDO_TEST_PROFILE_ATTRIBUTE_REVISION"
 
 // TestAccDataProfile_applicationContainer reads a profile that has application
 // attributes and asserts application_container is populated. It skips unless
-// AZDO_TEST_PROFILE_APPLICATION_CONTAINER names such a profile. The
-// withAttributes/partition request parameters belong to accounts-profile-02b
-// (items 045/046); until they exist the profile must be one for which the
-// service already returns the container.
+// AZDO_TEST_PROFILE_APPLICATION_CONTAINER names such a profile; it asks for the
+// container with with_attributes.
 func TestAccDataProfile_applicationContainer(t *testing.T) {
 	profileID := os.Getenv(profileAccApplicationContainerEnv)
 	if profileID == "" {
 		t.Skipf("Skip test due to %s not set", profileAccApplicationContainerEnv)
 	}
-	config := fmt.Sprintf(`data "betterado_profile" "container" { id = %q }`, profileID)
+	config := fmt.Sprintf(`
+data "betterado_profile" "container" {
+  id              = %q
+  with_attributes = true
+}`, profileID)
 	addr := "data.betterado_profile.container"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
