@@ -73,6 +73,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentusage"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witcoloricon"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
@@ -158,6 +159,7 @@ type AggregatedClient struct {
 	AgentPackagesClient           agentpackages.Client
 	EnvironmentVMClient           environmentvm.Client
 	TaskAgentOrgExtrasClient      taskagentorgextras.Client
+	TaskAgentUsageClient          taskagentusage.Client
 	ProjectHistoryClient          projecthistory.Client
 	TaggingClient                 tagging.Client
 	PackagePromotionClient        packagepromotion.Client
@@ -427,6 +429,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	poolMaintenanceClient := poolmaintenance.NewClient(ctx, connection)
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	taskAgentOrgExtrasClient := taskagentorgextras.NewClient(ctx, connection)
+	taskAgentUsageClient := taskagentusage.NewClient(ctx, connection)
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
 	agentCapabilitiesClient := agentcapabilities.NewClient(ctx, connection)
 	agentPackagesClient := agentpackages.NewClient(ctx, connection)
@@ -508,6 +511,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		PoolMaintenanceClient:         poolMaintenanceClient,
 		PoolMetadataClient:            poolMetadataClient,
 		TaskAgentOrgExtrasClient:      taskAgentOrgExtrasClient,
+		TaskAgentUsageClient:          taskAgentUsageClient,
 		OAuthConfigurationClient:      oauthConfigurationClient,
 		AgentCapabilitiesClient:       agentCapabilitiesClient,
 		AgentPackagesClient:           agentPackagesClient,
