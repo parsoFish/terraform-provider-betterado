@@ -265,6 +265,7 @@ github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts
 ## explicit; go 1.24.0
 github.com/hashicorp/terraform-plugin-framework-validators/boolvalidator
 github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator
+github.com/hashicorp/terraform-plugin-framework-validators/float64validator
 github.com/hashicorp/terraform-plugin-framework-validators/helpers/validatordiag
 github.com/hashicorp/terraform-plugin-framework-validators/helpers/validatorfuncerr
 github.com/hashicorp/terraform-plugin-framework-validators/int64validator
