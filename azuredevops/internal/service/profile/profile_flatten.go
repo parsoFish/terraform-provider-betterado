@@ -127,18 +127,6 @@ func profileRawToBool(raw json.RawMessage) types.Bool {
 	return types.BoolValue(b)
 }
 
-// profileRawToInterface decodes a raw attribute value for extractStringAttr.
-func profileRawToInterface(raw json.RawMessage) interface{} {
-	if profileRawIsNull(raw) {
-		return nil
-	}
-	var v interface{}
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return nil
-	}
-	return v
-}
-
 func profileStringPtr(s *string) types.String {
 	if s == nil {
 		return types.StringNull()

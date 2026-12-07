@@ -56,20 +56,26 @@ func profileAccReadSettings() (profileAccSettings, error) {
 }
 
 // profileAccHCL renders a betterado_profile resource for the settings; a
-// setting that is empty is left out.
+// setting that is empty is null (not configured).
 func profileAccHCL(s profileAccSettings) string {
 	escape := strings.NewReplacer("${", "$${", "%{", "%%{")
-	var b strings.Builder
-	b.WriteString("resource \"betterado_profile\" \"me\" {\n")
-	b.WriteString(fmt.Sprintf("  display_name = %s\n", escape.Replace(fmt.Sprintf("%q", s.displayName))))
-	if s.country != "" {
-		b.WriteString(fmt.Sprintf("  country_name = %s\n", escape.Replace(fmt.Sprintf("%q", s.country))))
+	quote := func(v string) string {
+		if v == "" {
+			return "null"
+		}
+		return escape.Replace(fmt.Sprintf("%q", v))
 	}
+	offers := "null"
 	if s.offers != nil {
-		b.WriteString(fmt.Sprintf("  contact_with_offers = %t\n", *s.offers))
+		offers = fmt.Sprintf("%t", *s.offers)
 	}
-	b.WriteString("}\n")
-	return b.String()
+	return fmt.Sprintf(`
+resource "betterado_profile" "me" {
+  display_name        = %s
+  country_name        = %s
+  contact_with_offers = %s
+}
+`, quote(s.displayName), quote(s.country), offers)
 }
 
 // profileAccRestore writes the settings back straight to the API; it is the

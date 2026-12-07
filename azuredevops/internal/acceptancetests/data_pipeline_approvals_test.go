@@ -177,7 +177,7 @@ resource "betterado_check_approval" "test" {
   target_resource_id    = betterado_environment.test.id
   target_resource_type  = "environment"
   requester_can_approve = true
-  approvers             = [data.betterado_profile.me.id]
+  approvers             = [data.betterado_profile.me.profile_id]
 }
 
 resource "betterado_pipeline_authorization" "test" {
@@ -206,7 +206,7 @@ data "betterado_pipeline_approvals" "pending_for_me" {
   project_id      = data.betterado_project.test.id
   pipeline_run_id = "%[2]d"
   state           = "pending"
-  assigned_to     = [data.betterado_profile.me.id]
+  assigned_to     = [data.betterado_profile.me.profile_id]
   expand          = "steps,permissions"
 }
 

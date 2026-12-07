@@ -2,7 +2,6 @@ package profile
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -160,29 +159,4 @@ func (d *profileDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-// extractStringAttr converts an interface{} value from a core profile attribute
-// to a string.
-func extractStringAttr(v interface{}) string {
-	if v == nil {
-		return ""
-	}
-	switch val := v.(type) {
-	case string:
-		return val
-	case map[string]interface{}:
-		if s, ok := val["value"].(string); ok {
-			return s
-		}
-	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return ""
-	}
-	var s string
-	if err := json.Unmarshal(b, &s); err == nil {
-		return s
-	}
-	return string(b)
 }
