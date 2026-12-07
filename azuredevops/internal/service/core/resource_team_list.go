@@ -49,11 +49,18 @@ func findListedTeam(clients *client.AggregatedClient, projectID, teamID string) 
 	return nil, fmt.Errorf("team %s in project %s: %w", teamID, projectID, errTeamNotListed)
 }
 
+// listedTeamNameAndDescription returns the name and description of a listed
+// team: an omitted description is the empty string.
+func listedTeamNameAndDescription(listed *adocore.WebApiTeam) (name, description types.String) {
+	name = types.StringPointerValue(listed.Name)
+	description = types.StringValue("")
+	if listed.Description != nil {
+		description = types.StringValue(*listed.Description)
+	}
+	return name, description
+}
+
 // applyListedTeam sets the name and description of model from a listed team.
 func applyListedTeam(model *teamModel, listed *adocore.WebApiTeam) {
-	model.Name = types.StringPointerValue(listed.Name)
-	model.Description = types.StringValue("")
-	if listed.Description != nil {
-		model.Description = types.StringValue(*listed.Description)
-	}
+	model.Name, model.Description = listedTeamNameAndDescription(listed)
 }
