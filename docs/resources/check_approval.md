@@ -27,11 +27,18 @@ data "betterado_group" "example" {
   project_id = data.betterado_project.example.id
 }
 
+data "betterado_group" "contractors" {
+  name       = "[ExampleProject]\\Contractors"
+  project_id = data.betterado_project.example.id
+}
+
 resource "betterado_check_approval" "example" {
   project_id            = data.betterado_project.example.id
   target_resource_id    = data.betterado_environment.example.id
   target_resource_type  = "environment"
   approvers             = [data.betterado_group.example.id]
+  blocked_approvers     = [data.betterado_group.contractors.id]
+  execution_order       = "inSequence"
   requester_can_approve = false
   timeout               = 43200
 }
@@ -49,6 +56,8 @@ resource "betterado_check_approval" "example" {
 
 ### Optional
 
+- `blocked_approvers` (List of String) Ids of the identities (users or groups) that may not approve this check.
+- `execution_order` (String) How the approvers must approve: `anyOrder` or `inSequence`. Defaults to `anyOrder`.
 - `instructions` (String)
 - `minimum_required_approvers` (Number)
 - `requester_can_approve` (Boolean)
@@ -56,5 +65,30 @@ resource "betterado_check_approval" "example" {
 
 ### Read-Only
 
+- `check_type_name` (String) The name of the check type the service assigned (`Approval`).
+- `created_by` (String) The display name of the identity that configured the check.
+- `created_on` (String) When the check was configured, as an RFC 3339 timestamp.
 - `id` (String) The ID of this resource.
+- `issue` (Attributes) The error or warning the service reports on the check configuration; null when there is none. (see [below for nested schema](#nestedatt--issue))
+- `modified_by` (String) The display name of the identity that last modified the check.
+- `modified_on` (String) When the check was last modified, as an RFC 3339 timestamp.
+- `target_resource_name` (String) The display name of the target resource, as the service reports it. Empty when it reports none.
 - `version` (Number)
+
+<a id="nestedatt--issue"></a>
+### Nested Schema for `issue`
+
+Read-Only:
+
+- `detailed_message` (String) A more detailed description of the issue.
+- `message` (String) A description of the issue.
+- `type` (String) The severity: `error` or `warning`.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# An approval check is imported by <project id>/<check id>.
+terraform import betterado_check_approval.example 00000000-0000-0000-0000-000000000000/42
+```

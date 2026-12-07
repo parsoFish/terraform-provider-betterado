@@ -20,4 +20,6 @@ resource "betterado_check_business_hours" "example" {
   wednesday            = true
   thursday             = true
   friday               = true
+  timeout              = 1440
+  retry_interval       = 5
 }
