@@ -36,6 +36,21 @@ func (m *MockLicensingClient) EXPECT() *MockLicensingClientMockRecorder {
 	return m.recorder
 }
 
+// AssignExtensionToUsers mocks base method.
+func (m *MockLicensingClient) AssignExtensionToUsers(arg0 context.Context, arg1 licensing.AssignExtensionToUsersArgs) (*[]licensing.ExtensionOperationResult, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AssignExtensionToUsers", arg0, arg1)
+	ret0, _ := ret[0].(*[]licensing.ExtensionOperationResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AssignExtensionToUsers indicates an expected call of AssignExtensionToUsers.
+func (mr *MockLicensingClientMockRecorder) AssignExtensionToUsers(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AssignExtensionToUsers", reflect.TypeOf((*MockLicensingClient)(nil).AssignExtensionToUsers), arg0, arg1)
+}
+
 // GetAccountAssignedExtensions mocks base method.
 func (m *MockLicensingClient) GetAccountAssignedExtensions(arg0 context.Context, arg1 licensing.GetAccountAssignedExtensionsArgs) (*[]licensing.ExtensionSource, error) {
 	m.ctrl.T.Helper()
@@ -139,6 +154,21 @@ func (m *MockLicensingClient) GetMyAccountEntitlement(arg0 context.Context, arg1
 func (mr *MockLicensingClientMockRecorder) GetMyAccountEntitlement(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetMyAccountEntitlement", reflect.TypeOf((*MockLicensingClient)(nil).GetMyAccountEntitlement), arg0, arg1)
+}
+
+// RevokeExtensionFromUsers mocks base method.
+func (m *MockLicensingClient) RevokeExtensionFromUsers(arg0 context.Context, arg1 licensing.RevokeExtensionFromUsersArgs) (*[]licensing.ExtensionOperationResult, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RevokeExtensionFromUsers", arg0, arg1)
+	ret0, _ := ret[0].(*[]licensing.ExtensionOperationResult)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// RevokeExtensionFromUsers indicates an expected call of RevokeExtensionFromUsers.
+func (mr *MockLicensingClientMockRecorder) RevokeExtensionFromUsers(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeExtensionFromUsers", reflect.TypeOf((*MockLicensingClient)(nil).RevokeExtensionFromUsers), arg0, arg1)
 }
 
 // SearchAccountEntitlements mocks base method.

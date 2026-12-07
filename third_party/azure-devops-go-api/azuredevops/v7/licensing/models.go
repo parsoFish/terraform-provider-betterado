@@ -191,6 +191,22 @@ type ExtensionAssignment struct {
 	UserIds *[]uuid.UUID `json:"userIds,omitempty"`
 }
 
+// The outcome of assigning or revoking an extension for one user.
+type ExtensionOperationResult struct {
+	// Account the operation ran in.
+	AccountId *uuid.UUID `json:"accountId,omitempty"`
+	// Gallery id of the extension.
+	ExtensionId *string `json:"extensionId,omitempty"`
+	// Message of the service, set when the operation did not succeed outright.
+	Message *string `json:"message,omitempty"`
+	// What was done: assign or revoke.
+	Operation *string `json:"operation,omitempty"`
+	// How it went: success, warning or error.
+	Result *string `json:"result,omitempty"`
+	// The user the operation was for.
+	UserId *uuid.UUID `json:"userId,omitempty"`
+}
+
 // Model for assigning an extension to users, used for the Web API
 type ExtensionSource struct {
 	// Assignment Source
