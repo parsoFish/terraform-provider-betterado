@@ -5,38 +5,242 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
+// groupEntitlementRequireOptIn skips the test unless the operator opted in.
+func groupEntitlementRequireOptIn(t *testing.T) {
+	t.Helper()
+	if os.Getenv(groupEntitlementOptInVar) == "" {
+		t.Skipf("Skip test: creating a group entitlement needs the operator opt-in `%s`", groupEntitlementOptInVar)
+	}
+}
+
 func TestAccGroupEntitlement_Create(t *testing.T) {
+	groupEntitlementRequireOptIn(t)
 	tfNode := "betterado_group_entitlement.test"
-	displayName := "group-038c153d-c86e-443c-b6f6-3d97378025d0"
+	displayName := testutils.GenerateResourceName()
 	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, &[]string{groupEntitlementOptInVar}) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkGroupEntitlementDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclGroupEntitlementResourceBasic(displayName),
+				// "Basic" is the alias of the service's "express": it must come back as configured.
+				Config: hclGroupEntitlementResourceBasic(displayName, "Basic", "test acceptance group"),
 				Check: resource.ComposeTestCheckFunc(
 					checkGroupEntitlementExists(),
+					resource.TestCheckResourceAttrSet(tfNode, "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
+					resource.TestCheckResourceAttr(tfNode, "display_name", displayName),
+					resource.TestCheckResourceAttr(tfNode, "origin", "vsts"),
+					resource.TestCheckResourceAttr(tfNode, "account_license_type", "Basic"),
+					resource.TestCheckResourceAttr(tfNode, "licensing_source", "account"),
+					resource.TestCheckResourceAttr(tfNode, "description", "test acceptance group"),
+					resource.TestCheckResourceAttr(tfNode, "subject_kind", "group"),
+					resource.TestCheckResourceAttr(tfNode, "is_deleted", "false"),
+					resource.TestCheckResourceAttr(tfNode, "license_display_name", "Basic"),
+					resource.TestCheckResourceAttr(tfNode, "msdn_license_type", "none"),
+					resource.TestCheckResourceAttrSet(tfNode, "domain"),
+					resource.TestCheckResourceAttrSet(tfNode, "principal_name"),
+					resource.TestCheckResourceAttrSet(tfNode, "assignment_source"),
+					resource.TestCheckResourceAttrSet(tfNode, "license_status"),
+					resource.TestCheckResourceAttrSet(tfNode, "status"),
+					resource.TestCheckResourceAttrSet(tfNode, "last_executed"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.#", "0"),
+					checkGroupEntitlementLicence("express"),
 					captureGroupEntitlementEvidence(tfNode),
 				),
 			},
 			// Idempotency: re-plan must show no diff.
 			{
-				Config:             hclGroupEntitlementResourceBasic(displayName),
+				Config:             hclGroupEntitlementResourceBasic(displayName, "Basic", "test acceptance group"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
+			// In-place licence update (PATCH /licenseRule), read back from the service.
+			{
+				Config: hclGroupEntitlementResourceBasic(displayName, "stakeholder", "test acceptance group"),
+				Check: resource.ComposeTestCheckFunc(
+					checkGroupEntitlementExists(),
+					resource.TestCheckResourceAttr(tfNode, "account_license_type", "stakeholder"),
+					resource.TestCheckResourceAttr(tfNode, "license_display_name", "Stakeholder"),
+					checkGroupEntitlementLicence("stakeholder"),
+				),
+			},
+			{
+				Config:             hclGroupEntitlementResourceBasic(displayName, "stakeholder", "test acceptance group"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"rule_option", "remove_group_membership"},
+			},
+		},
+	})
+}
+
+// TestAccGroupEntitlement_Options sets the destroy-time and rule options.
+func TestAccGroupEntitlement_Options(t *testing.T) {
+	groupEntitlementRequireOptIn(t)
+	tfNode := "betterado_group_entitlement.test"
+	displayName := testutils.GenerateResourceName()
+	config := fmt.Sprintf(`
+resource "betterado_group_entitlement" "test" {
+  display_name            = "%s"
+  account_license_type    = "express"
+  licensing_source        = "account"
+  rule_option             = "applyGroupRule"
+  remove_group_membership = true
+}`, displayName)
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, &[]string{groupEntitlementOptInVar}) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupEntitlementDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check: resource.ComposeTestCheckFunc(
+					checkGroupEntitlementExists(),
+					resource.TestCheckResourceAttr(tfNode, "rule_option", "applyGroupRule"),
+					resource.TestCheckResourceAttr(tfNode, "remove_group_membership", "true"),
+					resource.TestCheckResourceAttr(tfNode, "status", "applied"),
+				),
+			},
+			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
+			// Changing only the options changes nothing in the service.
+			{
+				Config: strings.Replace(config, `remove_group_membership = true`, `remove_group_membership = false`, 1),
+				Check:  resource.TestCheckResourceAttr(tfNode, "remove_group_membership", "false"),
+			},
+			{
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"rule_option", "remove_group_membership"},
+			},
+		},
+	})
+}
+
+// TestAccGroupEntitlement_Msdn sets a non-default MSDN licence type with the
+// "msdn" licensing source, reads it back from the service, then changes it.
+func TestAccGroupEntitlement_Msdn(t *testing.T) {
+	groupEntitlementRequireOptIn(t)
+	tfNode := "betterado_group_entitlement.test"
+	displayName := testutils.GenerateResourceName()
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, &[]string{groupEntitlementOptInVar}) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupEntitlementDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclGroupEntitlementResourceMsdn(displayName, "professional"),
+				Check: resource.ComposeTestCheckFunc(
+					checkGroupEntitlementExists(),
+					resource.TestCheckResourceAttr(tfNode, "licensing_source", "msdn"),
+					resource.TestCheckResourceAttr(tfNode, "msdn_license_type", "professional"),
+					checkGroupEntitlementMsdnLicence("professional"),
+				),
+			},
+			{Config: hclGroupEntitlementResourceMsdn(displayName, "professional"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			// In-place update of the MSDN licence type (PATCH /licenseRule).
+			{
+				Config: hclGroupEntitlementResourceMsdn(displayName, "enterprise"),
+				Check: resource.ComposeTestCheckFunc(
+					checkGroupEntitlementExists(),
+					resource.TestCheckResourceAttr(tfNode, "msdn_license_type", "enterprise"),
+					checkGroupEntitlementMsdnLicence("enterprise"),
+				),
+			},
+			{Config: hclGroupEntitlementResourceMsdn(displayName, "enterprise"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				ResourceName:            tfNode,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"rule_option", "remove_group_membership"},
+			},
+		},
+	})
+}
+
+// TestAccGroupEntitlement_ProjectEntitlements places the group in the shared
+// fixture project as a Reader in one team, then moves it to Contributor in
+// another team, reading team_ids and team_names back each time.
+func TestAccGroupEntitlement_ProjectEntitlements(t *testing.T) {
+	groupEntitlementRequireOptIn(t)
+	tfNode := "betterado_group_entitlement.test"
+	displayName := testutils.GenerateResourceName()
+	teamA := testutils.GenerateResourceName()
+	teamB := testutils.GenerateResourceName()
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, &[]string{groupEntitlementOptInVar}) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupEntitlementDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclGroupEntitlementResourceProject(displayName, "projectReader", teamA, teamB, "a"),
+				Check: resource.ComposeTestCheckFunc(
+					checkGroupEntitlementExists(),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.#", "1"),
+					resource.TestCheckResourceAttrPair(tfNode, "project_entitlements.0.project_id", "data.betterado_project.project", "id"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.group_type", "projectReader"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.project_name", "betterado-standing-demo"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.group_display_name"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.assignment_source"),
+					resource.TestCheckResourceAttrSet(tfNode, "project_entitlements.0.project_permission_inherited"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_ids.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "project_entitlements.0.team_ids.*", "betterado_team.a", "id"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_names.#", "1"),
+					resource.TestCheckTypeSetElemAttr(tfNode, "project_entitlements.0.team_names.*", teamA),
+				),
+			},
+			{Config: hclGroupEntitlementResourceProject(displayName, "projectReader", teamA, teamB, "a"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{
+				Config: hclGroupEntitlementResourceProject(displayName, "projectContributor", teamA, teamB, "b"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.group_type", "projectContributor"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_ids.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "project_entitlements.0.team_ids.*", "betterado_team.b", "id"),
+					resource.TestCheckResourceAttr(tfNode, "project_entitlements.0.team_names.#", "1"),
+					resource.TestCheckTypeSetElemAttr(tfNode, "project_entitlements.0.team_names.*", teamB),
+				),
+			},
+			{Config: hclGroupEntitlementResourceProject(displayName, "projectContributor", teamA, teamB, "b"), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{ResourceName: tfNode, ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"rule_option", "remove_group_membership"}},
+		},
+	})
+}
+
+// TestAccGroupEntitlement_InvalidValues asserts the schema validators reject
+// what the service rejects at plan time, before any API call (so nothing is
+// created in the organisation and no opt-in is needed).
+func TestAccGroupEntitlement_InvalidValues(t *testing.T) {
+	invalid := func(attribute, value, expected string) resource.TestStep {
+		return resource.TestStep{
+			Config:      hclGroupEntitlementResourceWith(testutils.GenerateResourceName(), attribute, value),
+			PlanOnly:    true,
+			ExpectError: regexp.MustCompile(expected),
+		}
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			invalid("account_license_type", `"gold"`, `must be one of`),
+			invalid("licensing_source", `"subscription"`, `must be one of`),
+			invalid("msdn_license_type", `"gold"`, `must be one of`),
+			invalid("rule_option", `"sometimes"`, `must be one of`),
+			invalid("project_entitlements", `[{ project_id = "Fabrikam", group_type = "projectReader" }]`, `must be a UUID`),
+			invalid("project_entitlements", `[{ project_id = "11111111-2222-3333-4444-555555555555", group_type = "custom" }]`, `must be one of`),
 		},
 	})
 }
@@ -58,8 +262,12 @@ func TestAccGroupEntitlement_AAD_Create(t *testing.T) {
 					checkGroupEntitlementExists(),
 					resource.TestCheckResourceAttrSet(tfNode, "descriptor"),
 					resource.TestCheckResourceAttr(tfNode, "origin_id", originId),
+					resource.TestCheckResourceAttr(tfNode, "origin", "aad"),
+					resource.TestCheckResourceAttrSet(tfNode, "mail_address"),
 				),
 			},
+			{Config: hclGroupEntitlementResourceAAD(originId), PlanOnly: true, ExpectNonEmptyPlan: false},
+			{ResourceName: tfNode, ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"rule_option", "remove_group_membership"}},
 		},
 	})
 }
@@ -73,71 +281,59 @@ func checkGroupEntitlementExists() resource.TestCheckFunc {
 		if !ok {
 			return fmt.Errorf("Did not find a GroupEntitlement in the TF state")
 		}
-
-		clients, err := getDirectClient()
+		groupEntitlement, err := groupEntitlementFetch(res)
 		if err != nil {
-			return fmt.Errorf("failed to build ADO client: %v", err)
+			return fmt.Errorf("GroupEntitlement with ID=%s cannot be found! Error=%v", res.Primary.ID, err)
 		}
-
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return fmt.Errorf("Parsing GroupEntitlement ID, got %s: %v", res.Primary.ID, err)
-		}
-
-		groupEntitlement, err := clients.MemberEntitleManagementClient.GetGroupEntitlement(clients.Ctx,
-			memberentitlementmanagement.GetGroupEntitlementArgs{
-				GroupId: &id,
-			})
-		if err != nil {
-			return fmt.Errorf("GroupEntitlement with ID=%s cannot be found! Error=%v", id, err)
-		}
-
 		if groupEntitlement == nil || groupEntitlement.Id == nil {
-			return fmt.Errorf("GroupEntitlement with ID=%s cannot be found", id)
+			return fmt.Errorf("GroupEntitlement with ID=%s cannot be found", res.Primary.ID)
 		}
-
 		return nil
 	}
 }
 
-// checkGroupEntitlementDestroyed verifies that all group entitlements referenced
-// in the state are destroyed after terraform destroy.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
-func checkGroupEntitlementDestroyed(s *terraform.State) error {
-	clients, err := getDirectClient()
-	if err != nil {
-		return fmt.Errorf("checkGroupEntitlementDestroyed: failed to build ADO client: %v", err)
-	}
-
-	// verify that every group referenced in the state does not exist in AzDO
-	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_group_entitlement" {
-			continue
+// checkGroupEntitlementLicence asserts the licence the service holds for the
+// group, independently of what the state says.
+func checkGroupEntitlementLicence(want string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources["betterado_group_entitlement.test"]
+		if !ok {
+			return fmt.Errorf("Did not find a GroupEntitlement in the TF state")
 		}
-
-		id, err := uuid.Parse(res.Primary.ID)
+		groupEntitlement, err := groupEntitlementFetch(res)
 		if err != nil {
-			return fmt.Errorf("Parsing GroupEntitlement ID, got %s: %v", res.Primary.ID, err)
+			return err
 		}
-
-		groupEntitlement, err := clients.MemberEntitleManagementClient.GetGroupEntitlement(clients.Ctx,
-			memberentitlementmanagement.GetGroupEntitlementArgs{
-				GroupId: &id,
-			})
-		if err != nil {
-			if utils.ResponseWasNotFound(err) {
-				return nil
-			}
-			return fmt.Errorf("Bad: Get GroupEntitlement: %+v", err)
+		if groupEntitlement == nil || groupEntitlement.LicenseRule == nil || groupEntitlement.LicenseRule.AccountLicenseType == nil {
+			return fmt.Errorf("GroupEntitlement %s has no licence rule", res.Primary.ID)
 		}
-
-		if groupEntitlement != nil && groupEntitlement.LicenseRule != nil &&
-			string(*groupEntitlement.LicenseRule.Status) != "none" {
-			return fmt.Errorf("Status should be none: %s", string(*groupEntitlement.LicenseRule.Status))
+		if got := string(*groupEntitlement.LicenseRule.AccountLicenseType); got != want {
+			return fmt.Errorf("the service holds licence %q for group entitlement %s, want %q", got, res.Primary.ID, want)
 		}
+		return nil
 	}
+}
 
-	return nil
+// checkGroupEntitlementMsdnLicence asserts the MSDN licence type the service
+// holds for the group, independently of what the state says.
+func checkGroupEntitlementMsdnLicence(want string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources["betterado_group_entitlement.test"]
+		if !ok {
+			return fmt.Errorf("Did not find a GroupEntitlement in the TF state")
+		}
+		groupEntitlement, err := groupEntitlementFetch(res)
+		if err != nil {
+			return err
+		}
+		if groupEntitlement == nil || groupEntitlement.LicenseRule == nil || groupEntitlement.LicenseRule.MsdnLicenseType == nil {
+			return fmt.Errorf("GroupEntitlement %s has no MSDN licence type", res.Primary.ID)
+		}
+		if got := string(*groupEntitlement.LicenseRule.MsdnLicenseType); !strings.EqualFold(got, want) {
+			return fmt.Errorf("the service holds MSDN licence type %q for group entitlement %s, want %q", got, res.Primary.ID, want)
+		}
+		return nil
+	}
 }
 
 // captureGroupEntitlementEvidence performs a real live API GET of the created
@@ -150,34 +346,74 @@ func captureGroupEntitlementEvidence(tfNode string) resource.TestCheckFunc {
 		if !ok {
 			return nil
 		}
-		id, err := uuid.Parse(res.Primary.ID)
-		if err != nil {
-			return nil
-		}
-		clients, err := getDirectClient()
-		if err != nil {
-			return nil // best-effort: client build failure does not fail the test
-		}
-		groupEntitlement, err := clients.MemberEntitleManagementClient.GetGroupEntitlement(clients.Ctx,
-			memberentitlementmanagement.GetGroupEntitlementArgs{
-				GroupId: &id,
-			})
+		groupEntitlement, err := groupEntitlementFetch(res)
 		if err != nil || groupEntitlement == nil {
-			return nil
+			return nil // best-effort: a capture failure does not fail the test
 		}
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
-		url := fmt.Sprintf("%s/_apis/memberentitlementmanagement/groupentitlements/%s?api-version=7.1", orgURL, id)
+		url := fmt.Sprintf("%s/_apis/memberentitlementmanagement/groupentitlements/%s?api-version=7.1", orgURL, res.Primary.ID)
 		_ = testutils.CaptureLiveEvidence("acceptance-resource-group-entitlement", url, groupEntitlement)
 		return nil
 	}
 }
 
-func hclGroupEntitlementResourceBasic(displayName string) string {
+func hclGroupEntitlementResourceBasic(displayName, licenseType, description string) string {
+	return fmt.Sprintf(`
+resource "betterado_group_entitlement" "test" {
+  display_name         = "%s"
+  description          = "%s"
+  account_license_type = "%s"
+}`, displayName, description, licenseType)
+}
+
+func hclGroupEntitlementResourceWith(displayName, attribute, value string) string {
+	return fmt.Sprintf(`
+resource "betterado_group_entitlement" "test" {
+  display_name = "%s"
+  %s
+}`, displayName, attribute+" = "+value)
+}
+
+func hclGroupEntitlementResourceMsdn(displayName, msdnLicenseType string) string {
 	return fmt.Sprintf(`
 resource "betterado_group_entitlement" "test" {
   display_name         = "%s"
   account_license_type = "express"
-}`, displayName)
+  licensing_source     = "msdn"
+  msdn_license_type    = "%s"
+}`, displayName, msdnLicenseType)
+}
+
+// hclGroupEntitlementResourceProject places the group in the fixture project in
+// one of two teams created by the config ("a" or "b" selects which).
+func hclGroupEntitlementResourceProject(displayName, groupType, teamA, teamB, team string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "project" {
+  name = "betterado-standing-demo"
+}
+
+resource "betterado_team" "a" {
+  project_id = data.betterado_project.project.id
+  name       = "%s"
+}
+
+resource "betterado_team" "b" {
+  project_id = data.betterado_project.project.id
+  name       = "%s"
+}
+
+resource "betterado_group_entitlement" "test" {
+  display_name         = "%s"
+  account_license_type = "express"
+
+  project_entitlements = [
+    {
+      project_id = data.betterado_project.project.id
+      group_type = "%s"
+      team_ids   = [betterado_team.%s.id]
+    },
+  ]
+}`, teamA, teamB, displayName, groupType, team)
 }
 
 func hclGroupEntitlementResourceAAD(originId string) string {
