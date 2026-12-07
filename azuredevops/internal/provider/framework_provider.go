@@ -50,6 +50,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tfvc"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tokenrevocation"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/wiki"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/workitemtrackingprocess"
 )
@@ -394,6 +395,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		servicehook.NewServicehookWebhookTfsResource,
 		servicehook.NewServicehookSubscriptionDiagnosticsResource,
 		wiki.NewWikiResource,
+		work.NewTeamIterationResource,
 		wiki.NewWikiPageResource,
 		wiki.NewWikiAttachmentResource,
 		advancedsecurity.NewOrganizationEnablementResource,
@@ -888,6 +890,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		core.NewTeamsDataSource,
 		branch.NewWorkItemLinkingDataSource,
 		wiki.NewWikiDataSource,
+		work.NewTeamIterationDataSource,
 		tfvc.NewTfvcChangesetsDataSource,
 		tfvc.NewTfvcItemDataSource,
 		tfvc.NewTfvcLabelsDataSource,
