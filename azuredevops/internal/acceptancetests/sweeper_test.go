@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
@@ -46,7 +47,9 @@ var keepProjects = map[string]bool{
 // safe to delete: a fixture-pattern or AccTest-prefixed name that is not a known
 // real project.
 func isFixtureProject(name string) bool {
-	if keepProjects[name] {
+	// The standing range of the project pool stays live for good: its names match no
+	// fixture pattern, and are kept here as well in case a pattern ever widens.
+	if keepProjects[name] || testutils.IsStandingProjectName(name) {
 		return false
 	}
 	return fixtureProjectNameRE.MatchString(name) || strings.HasPrefix(name, "AccTest")

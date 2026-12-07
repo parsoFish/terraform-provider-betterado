@@ -383,7 +383,7 @@ func TestPoolWrapper_aServedIDInTheFileCannotAddACandidate(t *testing.T) {
 
 func poolStateTestWrapper(t *testing.T, api poolAPI, dir string) *poolProjectResource {
 	t.Helper()
-	wrapper := poolTestWrapper(api)
+	wrapper := poolTestWrapper(t, api)
 	wrapper.state = newPoolState(dir)
 	wrapper.bring = func(_ context.Context, req resource.CreateRequest, _ uuid.UUID) (tfsdk.State, diag.Diagnostics) {
 		return tfsdk.State{Schema: req.Plan.Schema, Raw: poolFreshState(t, "Git", "Agile")}, nil

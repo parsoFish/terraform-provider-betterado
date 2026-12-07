@@ -1,0 +1,81 @@
+package testutils
+
+// The cross-process lock of the standing project range (see project_pool.go): an
+// flock(2) on one file per organisation in the pool's state directory. It is held only
+// while a standing project is picked and renamed (or while a free standing name is
+// picked and the project is renamed to it), never across a test.
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const (
+	// poolLockPollInterval is how often a waiter retries a lock another process holds.
+	poolLockPollInterval = 50 * time.Millisecond
+	// poolLockFileMode keeps the lock file private to the user.
+	poolLockFileMode = 0o600
+	// poolDefaultStateDirName is the directory under os.UserCacheDir() used when
+	// AZDO_TEST_PROJECT_POOL_STATE is unset.
+	poolDefaultStateDirName = "betterado-acc-pool"
+	// poolOrgHashLength is how many hex characters of the organisation's hash name its lock file.
+	poolOrgHashLength = 12
+)
+
+// poolFileLock is the lock file of one organisation.
+type poolFileLock struct {
+	path string
+}
+
+// poolStandingDir returns the pool's state directory: AZDO_TEST_PROJECT_POOL_STATE
+// when set, otherwise a fixed directory under the user's cache directory.
+func poolStandingDir() (string, error) {
+	if dir := os.Getenv(ProjectPoolStateEnvVar); dir != "" {
+		return dir, nil
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", fmt.Errorf("project pool: no state directory: %s is unset and the user cache directory is unknown: %w", ProjectPoolStateEnvVar, err)
+	}
+	return filepath.Join(cache, poolDefaultStateDirName), nil
+}
+
+// poolLockFileName names the lock file of an organisation by a hash of its URL, so the
+// file name carries no organisation name and two organisations never share a lock.
+func poolLockFileName(orgURL string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimRight(strings.TrimSpace(orgURL), "/"))))
+	return "standing-" + hex.EncodeToString(sum[:])[:poolOrgHashLength] + ".lock"
+}
+
+// newPoolFileLock returns the lock of the organisation in dir. It creates nothing yet.
+func newPoolFileLock(dir, orgURL string) (*poolFileLock, error) {
+	if dir == "" {
+		return nil, errors.New("project pool: the lock directory is empty")
+	}
+	if strings.TrimSpace(orgURL) == "" {
+		return nil, errors.New("project pool: the organisation URL is empty, so there is no per-organisation lock")
+	}
+	return &poolFileLock{path: filepath.Join(dir, poolLockFileName(orgURL))}, nil
+}
+
+// Acquire waits for the lock, or for ctx to end, and returns the function that
+// releases it (safe to call more than once). On any error nothing is held.
+func (l *poolFileLock) Acquire(ctx context.Context) (func(), error) {
+	if l == nil {
+		return nil, errors.New("project pool: no lock")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("project pool: waiting for the standing-range lock: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(l.path), poolStateDirMode); err != nil {
+		return nil, fmt.Errorf("project pool: creating the lock directory: %w", err)
+	}
+	return poolFlock(ctx, l.path)
+}

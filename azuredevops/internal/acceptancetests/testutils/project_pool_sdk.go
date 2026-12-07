@@ -58,6 +58,39 @@ func (a *sdkPoolAPI) ListDeleted(ctx context.Context) ([]poolProject, error) {
 	return nil, fmt.Errorf("the deleted-project list did not end after %d pages", poolMaxListPages)
 }
 
+// ListLive walks the list of wellFormed projects and keeps only those whose name is a
+// standing or a fixture name: no other project's name leaves this function.
+func (a *sdkPoolAPI) ListLive(ctx context.Context) (poolLiveProjects, error) {
+	var out poolLiveProjects
+	var token *int
+	for page := 0; page < poolMaxListPages; page++ {
+		resp, err := a.client.CoreClient.GetProjects(ctx, core.GetProjectsArgs{
+			StateFilter:       converter.ToPtr(core.ProjectStateValues.WellFormed),
+			Top:               converter.Int(poolListPageSize),
+			ContinuationToken: token,
+		})
+		if err != nil {
+			return poolLiveProjects{}, err
+		}
+		for _, ref := range resp.Value {
+			out.Total++
+			if ref.Id == nil || ref.Name == nil || !isPoolManagedName(*ref.Name) {
+				continue
+			}
+			out.Managed = append(out.Managed, poolProject{ID: *ref.Id, Name: *ref.Name})
+		}
+		if resp.ContinuationToken == "" {
+			return out, nil
+		}
+		next, err := strconv.Atoi(resp.ContinuationToken)
+		if err != nil {
+			return poolLiveProjects{}, fmt.Errorf("continuation token %q: %w", resp.ContinuationToken, err)
+		}
+		token = &next
+	}
+	return poolLiveProjects{}, fmt.Errorf("the live-project list did not end after %d pages", poolMaxListPages)
+}
+
 func (a *sdkPoolAPI) Restore(ctx context.Context, id uuid.UUID, name string) error {
 	state := core.ProjectStateValues.WellFormed
 	_, err := a.client.CoreClient.UpdateProject(ctx, core.UpdateProjectArgs{
