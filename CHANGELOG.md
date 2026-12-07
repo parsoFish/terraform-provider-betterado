@@ -398,6 +398,27 @@ FEATURES:
 * **New Data Source:** `betterado_identity_scope_identities` lists every identity inside an identity scope such as a project
 * **New Data Source:** `betterado_identity_users` lists the user identity ids of a Microsoft Entra domain
 * **New Resource:** `betterado_identity_claims` creates or binds an organization identity from a claims source identity (destroy removes it from state only; the API has no delete)
+* **New Resource:** `betterado_advanced_security_organization_enablement`
+* **New Resource:** `betterado_advanced_security_project_enablement`
+* **New Resource:** `betterado_advanced_security_repository_enablement`
+* **New Data Source:** `betterado_advanced_security_organization_enablement`
+* **New Data Source:** `betterado_advanced_security_project_enablement`
+* **New Data Source:** `betterado_advanced_security_repository_enablement`
+* **New Data Source:** `betterado_file_containers`
+* **New Data Source:** `betterado_file_container_items`
+* **New Data Source:** `betterado_token_revocation_rules`
+* **New Resource:** `betterado_location_service_definition` (writing needs the service definitions write permission)
+* **New Data Source:** `betterado_location_service_definitions`
+* **New Resource:** `betterado_reporting_chart_configuration`
+* **New Resource:** `betterado_tfvc_branch`
+* **New Data Source:** `betterado_tfvc_branches`
+* **New Data Source:** `betterado_tfvc_changeset`
+* New resource `betterado_tfvc_file` manages a text file in a Team Foundation Version Control repository as add/edit/delete changesets.
+* New data source `betterado_tfvc_changesets` lists TFVC changesets by author, date, id range, path or explicit ids.
+* New data source `betterado_tfvc_item` reads a TFVC file or folder, its text content and the items below a folder.
+* New data source `betterado_tfvc_labels` lists TFVC labels and, optionally, the items of each.
+* New data source `betterado_tfvc_shelvesets` lists TFVC shelvesets with their changes and work items.
+* **New Data Source:** `betterado_pipeline_approval` reads one pipeline approval by project and ID, with its steps, history, permissions and the pipeline run it belongs to.
 
 ENHANCEMENTS:
 
@@ -631,6 +652,12 @@ ENHANCEMENTS:
 * data source betterado_identity_groups exposes is_active, is_container, custom_display_name, master_id, meta_type_id, properties, resource_version, social_descriptor and unique_user_id on each group.
 * data source betterado_identity_groups gains query_membership (None, Direct, Expanded, ExpandedUp, ExpandedDown) and the computed member_ids, member_of and members per group.
 * data source betterado_identity_groups gains include_deleted, recurse and properties filters; project_id is validated as a UUID.
+* `betterado_pipeline_approval` can now be updated in place (a deferred approval can be approved or rejected; the service resolves an approval once, so a closed decision fails with the service message).
+* `betterado_pipeline_approval` accepts `status = "deferred"` with `deferred_to`, and `status = "pending"` with `reassign_to` to hand an approval to another approver; `assigned_approver` selects the step a decision is for.
+* `betterado_pipeline_approval` exports `created_on`, `last_modified_on`, `execution_order`, `min_required_approvers`, `blocked_approvers`, `instructions`, `permissions`, `pipeline` and `steps` (with per-step approvers, comment, status, history and timestamps).
+* `betterado_pipeline_approval` can be imported using `<project_id>/<approval_id>`; `approval_id`, `reassign_to` and `assigned_approver` are validated as UUIDs at plan time.
+* data.betterado_pipeline_approvals now lists approvals through the Azure DevOps SDK and filters by `approval_ids`, `assigned_to`, `state`, `top` and `expand`; `pipeline_run_id` is now optional and validated as a positive integer.
+* data.betterado_pipeline_approvals exposes `created_on`, `last_modified_on`, `execution_order`, `min_required_approvers`, `blocked_approvers`, `permissions`, `pipeline` and `steps` (actual and assigned approver, comment, deferred_to, initiated_on, last_modified_by/on, order, permissions, status, history) for each approval.
 
 BUG FIXES:
 
@@ -832,6 +859,8 @@ BUG FIXES:
 * data source betterado_identity_group no longer panics when the service returns a group without a display name or without an id.
 * data source betterado_identity_groups id is derived from project_id instead of a new random value on every read.
 * data source betterado_identity_groups reads group identities in chunks of 50 ids and no longer dereferences a group listed without an id.
+* `betterado_pipeline_approval` now reads the approval with its steps expanded, so `comment` is refreshed from the deciding step and drift is detected; the state keeps the recorded decision while other approvers are still to act instead of failing with an inconsistent result.
+* data.betterado_pipeline_approvals `pipeline_run_id` now filters correctly (the service ignored the undocumented runId parameter and returned every approval of the project); `comment` is now read from the approval steps instead of always being empty; `approved_by_id`, `comment` and `instructions` are null rather than an empty string when unset.
 
 ## 2.0.1 (2026-07-11)
 

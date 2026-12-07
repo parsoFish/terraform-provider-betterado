@@ -23,6 +23,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensingrule"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
@@ -39,10 +40,12 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tfvc"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildrunextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildstagetimeline"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
@@ -56,6 +59,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackagestate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpypi"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/filecontainers"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gittemplates"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/graphavatar"
@@ -71,8 +75,10 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tokenrevocationrules"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witcoloricon"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witprocessfield"
@@ -167,6 +173,15 @@ type AggregatedClient struct {
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
 	GraphMembersClient            graphmembers.Client
+	// AdvancedSecurityClient talks to the advsec host of the organisation.
+	AdvancedSecurityClient advancedsecurity.Client
+	// FileContainersClient reads file containers and their items.
+	FileContainersClient filecontainers.Client
+	// TokenRevocationRulesClient talks to the vssps host of the organisation.
+	TokenRevocationRulesClient tokenrevocationrules.Client
+	LocationClient             location.Client
+	TfvcClient                 tfvc.Client
+	ReportingChartClient       reportingchart.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -469,6 +484,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	witProcessFieldClient := witprocessfield.NewClient(ctx, connection)
 	witColorIconClient := witcoloricon.NewClient(ctx, connection)
+	locationClient := location.NewClient(ctx, connection)
+	reportingChartClient := reportingchart.NewClient(ctx, connection)
+	// tfvc.NewClient would look the resource area up while the provider is
+	// configured; TFVC is a legacy source control type most organisations do not
+	// use, so the lookup is left to the first call.
+	tfvcClient := &tfvc.ClientImpl{Client: *connection.GetClientByUrl(connection.BaseUrl)}
 
 	graphMembersClient, err := graphmembers.NewAreaClient(ctx, connection)
 	if err != nil {
@@ -477,6 +498,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	}
 	buildStageTimelineClient := buildstagetimeline.NewClient(ctx, connection)
 	buildRunExtrasClient := buildrunextras.NewClient(ctx, connection)
+	advancedSecurityClient := newAdvancedSecurityClient(authProvider, organizationURL)
+	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
+	fileContainersClient := filecontainers.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
@@ -551,6 +575,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		PackageUpstreamingClient:      packageUpstreamingClient,
 		WitColorIconClient:            witColorIconClient,
 		GraphMembersClient:            graphMembersClient,
+		AdvancedSecurityClient:        advancedSecurityClient,
+		FileContainersClient:          fileContainersClient,
+		TokenRevocationRulesClient:    tokenRevocationRulesClient,
+		LocationClient:                locationClient,
+		TfvcClient:                    tfvcClient,
+		ReportingChartClient:          reportingChartClient,
 		Ctx:                           ctx,
 	}
 
