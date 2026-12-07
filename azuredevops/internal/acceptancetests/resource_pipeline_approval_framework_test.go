@@ -22,10 +22,14 @@ const (
 
 // pipelineApprovalAccDecisions returns the three approvals the test decides: one deferred (then
 // approved in place), one rejected, one handed to another approver.
-func pipelineApprovalAccDecisions(deferredStatus, deferredComment, deferredTo string) string {
+func pipelineApprovalAccDecisions(deferredStatus, deferredComment, deferredTo, rejectedAssignee string) string {
 	deferredLine := ""
 	if deferredTo != "" {
 		deferredLine = fmt.Sprintf("  deferred_to = %q", deferredTo)
+	}
+	assigneeLine := ""
+	if rejectedAssignee != "" {
+		assigneeLine = fmt.Sprintf("  assigned_approver = %q", rejectedAssignee)
 	}
 	return fmt.Sprintf(`
 variable "approval_deferred" {
@@ -53,6 +57,7 @@ resource "betterado_pipeline_approval" "rejected" {
   approval_id = var.approval_rejected
   status      = "rejected"
   comment     = "rejected by the acceptance test"
+%[4]s
 }
 
 resource "betterado_pipeline_approval" "reassigned" {
@@ -62,7 +67,7 @@ resource "betterado_pipeline_approval" "reassigned" {
   reassign_to = betterado_group.other.origin_id
   comment     = "handed over by the acceptance test"
 }
-`, deferredStatus, deferredComment, deferredLine)
+`, deferredStatus, deferredComment, deferredLine, assigneeLine)
 }
 
 // TestAccPipelineApproval decides three real pending approvals: it defers one and then approves
@@ -111,7 +116,7 @@ func TestAccPipelineApproval(t *testing.T) {
 		}
 		return resource.ComposeAggregateTestCheckFunc(all...)
 	}
-	decisions := pipelineApprovalAccDecisions("deferred", "deferred by the acceptance test", deferredTo)
+	decisions := pipelineApprovalAccDecisions("deferred", "deferred by the acceptance test", deferredTo, me)
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -154,6 +159,7 @@ func TestAccPipelineApproval(t *testing.T) {
 					reported(rejectedNode),
 					[]resource.TestCheckFunc{
 						resource.TestCheckResourceAttr(rejectedNode, "status", "rejected"),
+						resource.TestCheckResourceAttr(rejectedNode, "assigned_approver", me),
 						resource.TestCheckResourceAttr(rejectedNode, "comment", "rejected by the acceptance test"),
 						resource.TestCheckResourceAttr(rejectedNode, "steps.0.status", "rejected"),
 						resource.TestCheckResourceAttr(rejectedNode, "steps.0.comment", "rejected by the acceptance test"),
@@ -186,7 +192,7 @@ func TestAccPipelineApproval(t *testing.T) {
 			},
 			{
 				// A deferred approval is decided in place: approved, with a new comment and no date.
-				Config: infrastructure + pipelineApprovalAccDecisions("approved", "approved by the acceptance test", ""),
+				Config: infrastructure + pipelineApprovalAccDecisions("approved", "approved by the acceptance test", "", ""),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(deferredNode, "status", "approved"),
 					resource.TestCheckResourceAttr(deferredNode, "comment", "approved by the acceptance test"),
@@ -195,11 +201,12 @@ func TestAccPipelineApproval(t *testing.T) {
 					resource.TestCheckResourceAttr(deferredNode, "steps.0.comment", "approved by the acceptance test"),
 					resource.TestCheckResourceAttr(deferredNode, "steps.0.actual_approver.id", me),
 					resource.TestCheckResourceAttr(rejectedNode, "status", "rejected"),
+					resource.TestCheckNoResourceAttr(rejectedNode, "assigned_approver"),
 					resource.TestCheckResourceAttr(reassignedNode, "status", "pending"),
 				),
 			},
 			{
-				Config:             infrastructure + pipelineApprovalAccDecisions("approved", "approved by the acceptance test", ""),
+				Config:             infrastructure + pipelineApprovalAccDecisions("approved", "approved by the acceptance test", "", ""),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
