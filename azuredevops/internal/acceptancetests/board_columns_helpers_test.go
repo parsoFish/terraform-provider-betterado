@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -21,8 +22,6 @@ import (
 const (
 	boardColumnsAccNode  = "betterado_board_columns.test"
 	boardColumnsAccBoard = "Stories"
-	// boardColumnsAccTeamsTop is how many teams one list call asks for.
-	boardColumnsAccTeamsTop = 1000
 )
 
 // boardColumnsAccClient builds an AggregatedClient from the AZDO env vars
@@ -34,44 +33,66 @@ func boardColumnsAccClient() (*client.AggregatedClient, error) {
 	)
 }
 
-// boardColumnsAccConfig creates a team of its own in the shared fixture project
-// and manages the columns of its Stories board. The columns are a singleton per
-// team board, so the test never touches the project's default team, and
-// deleting the team removes them. Until a team has a backlog iteration the
-// service refuses to read or write its board columns (TF400497), so the team
-// gets an iteration of its own first (betterado_team_settings, work-boards-07).
-func boardColumnsAccConfig(teamName, iterationName, columns string) string {
+// boardColumnsAccConfig manages the columns of the Stories board of the shared
+// fixture project's default team. A team created by the test cannot be used:
+// until a team has a backlog iteration and a team field the service refuses to
+// read or write its board columns (TF400497, TF400499), and no resource sets
+// both. The columns are a singleton of the board and the API cannot delete
+// them, so the test runs serially and boardColumnsAccRestore puts them back.
+func boardColumnsAccConfig(columns string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
 }
 
-resource "betterado_team" "test" {
+data "betterado_team" "default" {
   project_id = data.betterado_project.project.id
-  name       = %[2]q
-}
-
-resource "betterado_iteration" "test" {
-  project_id = data.betterado_project.project.id
-  name       = %[3]q
-}
-
-resource "betterado_team_settings" "test" {
-  project_id           = data.betterado_project.project.id
-  team_id              = betterado_team.test.id
-  backlog_iteration_id = betterado_iteration.test.id
+  name       = "%[1]s Team"
 }
 
 resource "betterado_board_columns" "test" {
   project_id = data.betterado_project.project.id
-  team_id    = betterado_team.test.id
-  board      = %[4]q
+  team_id    = data.betterado_team.default.id
+  board      = %[2]q
   columns = [
-%[5]s
+%[3]s
   ]
-  depends_on = [betterado_team_settings.test]
 }
-`, SharedFixtureProjectName, teamName, iterationName, boardColumnsAccBoard, columns)
+`, SharedFixtureProjectName, boardColumnsAccBoard, columns)
+}
+
+// boardColumnsAccRestore records the columns the board holds now and puts them
+// back when the test ends: destroying the resource leaves the columns as the
+// test set them. It fails the test when it cannot read them, before anything
+// is changed.
+func boardColumnsAccRestore(t *testing.T, board string) {
+	t.Helper()
+	ctx := context.Background()
+	clients, err := boardColumnsAccClient()
+	if err != nil {
+		t.Fatalf("building the client: %v", err)
+	}
+	project, err := clients.CoreClient.GetProject(ctx, adocore.GetProjectArgs{ProjectId: converter.String(SharedFixtureProjectName)})
+	if err != nil || project == nil || project.Id == nil {
+		t.Fatalf("reading the %s project: %v", SharedFixtureProjectName, err)
+	}
+	projectID := project.Id.String()
+	team, err := clients.CoreClient.GetTeam(ctx, adocore.GetTeamArgs{ProjectId: &projectID, TeamId: converter.String(SharedFixtureProjectName + " Team")})
+	if err != nil || team == nil || team.Id == nil {
+		t.Fatalf("reading the default team: %v", err)
+	}
+	teamID := team.Id.String()
+	prior, err := clients.WorkClient.GetBoardColumns(ctx, azwork.GetBoardColumnsArgs{Project: &projectID, Team: &teamID, Board: &board})
+	if err != nil || prior == nil || len(*prior) == 0 {
+		t.Fatalf("reading the columns of board %s before the test: %v", board, err)
+	}
+	t.Cleanup(func() {
+		if _, err := clients.WorkClient.UpdateBoardColumns(ctx, azwork.UpdateBoardColumnsArgs{
+			Project: &projectID, Team: &teamID, Board: &board, BoardColumns: prior,
+		}); err != nil {
+			t.Errorf("restoring the columns of board %s (they must be put back by hand): %v", board, err)
+		}
+	})
 }
 
 // boardColumnsAccLive reads the columns the service holds for the board behind a node.
@@ -80,14 +101,19 @@ func boardColumnsAccLive(s *terraform.State, node string) ([]azwork.BoardColumn,
 	if !ok {
 		return nil, fmt.Errorf("%s not found in state", node)
 	}
+	return boardColumnsAccLiveOf(res.Primary.Attributes)
+}
+
+// boardColumnsAccLiveOf reads the columns of the board named by a state's attributes.
+func boardColumnsAccLiveOf(attrs map[string]string) ([]azwork.BoardColumn, error) {
 	clients, err := boardColumnsAccClient()
 	if err != nil {
 		return nil, fmt.Errorf("building the client: %w", err)
 	}
 	got, err := clients.WorkClient.GetBoardColumns(context.Background(), azwork.GetBoardColumnsArgs{
-		Project: converter.String(res.Primary.Attributes["project_id"]),
-		Team:    converter.String(res.Primary.Attributes["team_id"]),
-		Board:   converter.String(res.Primary.Attributes["board"]),
+		Project: converter.String(attrs["project_id"]),
+		Team:    converter.String(attrs["team_id"]),
+		Board:   converter.String(attrs["board"]),
 	})
 	if err != nil {
 		return nil, err
@@ -169,39 +195,21 @@ func boardColumnsAccImportID(s *terraform.State) (string, error) {
 	return a["project_id"] + "/" + a["team_id"] + "/" + a["board"], nil
 }
 
-// boardColumnsAccCheckDestroyed asserts that, once the test is destroyed, the
-// board's columns are gone with their team. The API has no delete for columns:
-// destroying betterado_board_columns leaves them as they are, so what the
-// destroy removes is the team, and the team is the authority (a GET by id can
-// keep answering for a while after the team left the project's team list).
+// boardColumnsAccCheckDestroyed asserts that destroying the resource left the
+// board as it was: the API has no delete for columns, and a board always has
+// an incoming first and an outgoing last column.
 func boardColumnsAccCheckDestroyed(s *terraform.State) error {
-	clients, err := boardColumnsAccClient()
-	if err != nil {
-		return fmt.Errorf("building the client: %w", err)
-	}
 	for _, res := range s.RootModule().Resources {
 		if res.Type != "betterado_board_columns" {
 			continue
 		}
-		projectID, teamID := res.Primary.Attributes["project_id"], res.Primary.Attributes["team_id"]
-		if err := testutils.EventuallyGone(func() error {
-			teams, err := clients.CoreClient.GetTeams(context.Background(), adocore.GetTeamsArgs{
-				ProjectId: converter.String(projectID),
-				Top:       converter.Int(boardColumnsAccTeamsTop),
-			})
-			if err != nil {
-				return fmt.Errorf("listing the teams of project %s: %w", projectID, err)
-			}
-			if teams != nil {
-				for _, team := range *teams {
-					if team.Id != nil && strings.EqualFold(team.Id.String(), teamID) {
-						return fmt.Errorf("team %s still lists in project %s", teamID, projectID)
-					}
-				}
-			}
-			return nil
-		}); err != nil {
-			return err
+		cols, err := boardColumnsAccLiveOf(res.Primary.Attributes)
+		if err != nil {
+			return fmt.Errorf("reading the board after the destroy: %w", err)
+		}
+		if len(cols) < 2 || cols[0].ColumnType == nil || *cols[0].ColumnType != azwork.BoardColumnTypeValues.Incoming ||
+			cols[len(cols)-1].ColumnType == nil || *cols[len(cols)-1].ColumnType != azwork.BoardColumnTypeValues.Outgoing {
+			return fmt.Errorf("the board holds %d columns after the destroy, want its incoming and outgoing columns", len(cols))
 		}
 	}
 	return nil

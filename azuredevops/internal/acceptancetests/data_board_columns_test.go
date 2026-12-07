@@ -10,8 +10,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-// TestAccBoardColumns_DataSource_Basic reads the Stories board of the shared
-// project's default team (read only): the board's first column is incoming and
+// TestAccBoardColumns_DataSource_Basic reads the Features board of the shared
+// project's default team (read only; the resource test owns the Stories board): the board's first column is incoming and
 // its last outgoing, whatever the team customised in between.
 func TestAccBoardColumns_DataSource_Basic(t *testing.T) {
 	const node = "data.betterado_board_columns.test"
@@ -35,7 +35,7 @@ data "betterado_board_columns" "test" {
   team_id    = data.betterado_team.default.id
   board      = %[2]q
 }
-`, SharedFixtureProjectName, boardColumnsAccBoard),
+`, SharedFixtureProjectName, "Features"),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(node, "id"),
 					resource.TestCheckResourceAttrSet(node, "columns.#"),

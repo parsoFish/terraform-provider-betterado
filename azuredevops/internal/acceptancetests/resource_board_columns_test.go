@@ -56,17 +56,18 @@ func boardColumnsAccIDUnchanged(index int, want *string) resource.TestCheckFunc 
 	}
 }
 
-// The columns belong to a team created by the test: the test is parallel-safe.
+// The columns are one singleton of the default team's Stories board: the test is
+// serial and puts the columns back when it ends.
 func TestAccBoardColumns_basic(t *testing.T) {
-	teamName, iterationName := testutils.GenerateResourceName(), testutils.GenerateResourceName()
+	boardColumnsAccRestore(t, boardColumnsAccBoard)
 	var activeID string
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             boardColumnsAccCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: boardColumnsAccConfig(teamName, iterationName, boardColumnsAccFirst),
+				Config: boardColumnsAccConfig(boardColumnsAccFirst),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(boardColumnsAccNode, "id"),
 					resource.TestCheckResourceAttr(boardColumnsAccNode, "board", boardColumnsAccBoard),
@@ -90,7 +91,7 @@ func TestAccBoardColumns_basic(t *testing.T) {
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             boardColumnsAccConfig(teamName, iterationName, boardColumnsAccFirst),
+				Config:             boardColumnsAccConfig(boardColumnsAccFirst),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -98,7 +99,7 @@ func TestAccBoardColumns_basic(t *testing.T) {
 			// definition of done, and another column's limit. The renamed column
 			// keeps its id.
 			{
-				Config: boardColumnsAccConfig(teamName, iterationName, boardColumnsAccSecond),
+				Config: boardColumnsAccConfig(boardColumnsAccSecond),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(boardColumnsAccNode, "columns.#", "4"),
 					resource.TestCheckResourceAttr(boardColumnsAccNode, "columns.1.name", "Doing"),
@@ -112,7 +113,7 @@ func TestAccBoardColumns_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             boardColumnsAccConfig(teamName, iterationName, boardColumnsAccSecond),
+				Config:             boardColumnsAccConfig(boardColumnsAccSecond),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
