@@ -1,3 +1,5 @@
+//go:build (all || resource_serviceendpoint_permissions) && !exclude_resource_serviceendpoint_permissions
+
 package acceptancetests
 
 import (
@@ -58,7 +60,27 @@ func TestAccServiceEndpointPermissions_SetPermissions(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNodeServiceEndpoint, "permissions.Create", "deny"),
 					resource.TestCheckResourceAttr(tfNodeServiceEndpoint, "permissions.ViewAuthorization", "allow"),
 					resource.TestCheckResourceAttr(tfNodeServiceEndpoint, "permissions.ViewEndpoint", "allow"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "inherit_permissions", "true"),
+					resource.TestCheckResourceAttr(tfNodeRoot, "effective_permissions.Use", "allow"),
+					resource.TestCheckResourceAttrSet(tfNodeRoot, "inherited_permissions.%"),
+					resource.TestCheckResourceAttr(tfNodeServiceEndpoint, "effective_permissions.Administer", "deny"),
+					resource.TestCheckResourceAttrSet(tfNodeServiceEndpoint, "inherited_permissions.%"),
 				),
+			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      tfNodeRoot,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				ResourceName:      tfNodeServiceEndpoint,
+				ImportState:       true,
+				ImportStateVerify: true,
 			},
 		},
 	})

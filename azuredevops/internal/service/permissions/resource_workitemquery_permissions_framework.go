@@ -6,20 +6,25 @@ import (
 	"log"
 	"regexp"
 	"strings"
-	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
 
-var _ resource.Resource = &workitemqueryPermissionsFrameworkResource{}
+var (
+	_ resource.Resource                = &workitemqueryPermissionsFrameworkResource{}
+	_ resource.ResourceWithImportState = &workitemqueryPermissionsFrameworkResource{}
+)
 
 type workitemqueryPermissionsFrameworkResource struct {
 	client *client.AggregatedClient
@@ -31,42 +36,46 @@ func NewWorkItemQueryPermissionsResource() resource.Resource {
 }
 
 type workitemqueryPermissionsModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProjectID   types.String `tfsdk:"project_id"`
-	Path        types.String `tfsdk:"path"`
-	Principal   types.String `tfsdk:"principal"`
-	Permissions types.Map    `tfsdk:"permissions"`
-	Replace     types.Bool   `tfsdk:"replace"`
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	Path                 types.String   `tfsdk:"path"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
 
 func (r *workitemqueryPermissionsFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_workitemquery_permissions"
 }
 
-func (r *workitemqueryPermissionsFrameworkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *workitemqueryPermissionsFrameworkResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages work item query ACL permissions in Azure DevOps.",
+		Description: "Manages the permissions of one principal on a work item query folder (or on the project's query root) in Azure DevOps.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
-				Computed: true,
+				Computed:    true,
+				Description: "`<acl token>/<principal>`; the token holds slashes, the principal descriptor none.",
 				PlanModifiers: []planmodifier.String{
 					ppUseStateForUnknownString(),
 				},
 			},
 			"project_id": schema.StringAttribute{
-				Required: true,
+				Required:    true,
+				Description: "The ID of the project.",
 				PlanModifiers: []planmodifier.String{
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					stringvalidator.RegexMatches(workitemqueryPermissionsUUIDRegex, "must be a valid UUID"),
 				},
 			},
 			"path": schema.StringAttribute{
-				Optional: true,
+				Optional:    true,
+				Description: "The path of the query folder below `Shared Queries` (`/` is `Shared Queries` itself). Without it the permissions are set on the project's query root.",
 				PlanModifiers: []planmodifier.String{
 					ppRequiresReplaceString(),
 				},
@@ -78,13 +87,14 @@ func (r *workitemqueryPermissionsFrameworkResource) Schema(_ context.Context, _ 
 				},
 			},
 			"principal": schema.StringAttribute{
-				Required: true,
+				Required:    true,
+				Description: "The subject descriptor of the user or group.",
 				PlanModifiers: []planmodifier.String{
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(
-						regexp.MustCompile(`\S`),
+						workitemqueryPermissionsNotBlankRegex,
 						"must not be empty or consist entirely of whitespace",
 					),
 				},
@@ -92,12 +102,41 @@ func (r *workitemqueryPermissionsFrameworkResource) Schema(_ context.Context, _ 
 			"permissions": schema.MapAttribute{
 				Required:    true,
 				ElementType: types.StringType,
+				Description: "The permissions to set, by name: each is `allow`, `deny` or `notset` (any case; the case written in the configuration is kept).",
+				Validators: []validator.Map{
+					mapvalidator.ValueStringsAre(
+						stringvalidator.OneOfCaseInsensitive(
+							string(securityhelper.PermissionTypeValues.Allow),
+							string(securityhelper.PermissionTypeValues.Deny),
+							workitemqueryPermissionNotSet,
+						),
+					),
+				},
 			},
 			"replace": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  ppStaticBool(true),
+				Optional:    true,
+				Computed:    true,
+				Default:     ppStaticBool(true),
+				Description: "With `true` (the default) the principal's entry on the query folder is replaced: permissions not named in `permissions` are cleared. With `false` the named permissions are merged into the existing entry and every other permission is left as it is.",
 			},
+			"inherit_permissions": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the ACL of the query folder inherits permissions from its parent. It is a property of the folder, not of the principal; `betterado_security_acl` changes it. Null when the folder has no ACL.",
+			},
+			"effective_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The explicit and inherited permissions combined, as the service resolves them: every permission of the namespace mapped to `allow`, `deny` or `notset`. Null when the service sends no extended information.",
+			},
+			"inherited_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "The permissions the principal inherits from parent folders: every permission of the namespace mapped to `allow`, `deny` or `notset`. Null when the service sends no extended information.",
+			},
+			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
+				Create: true,
+				Update: true,
+			}),
 		},
 	}
 }
@@ -120,7 +159,12 @@ func (r *workitemqueryPermissionsFrameworkResource) Create(ctx context.Context, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Create(ctx, workitemqueryPermissionsDefaultTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.applyPermissions(ctx, &model, timeout); err != nil {
 		resp.Diagnostics.AddError("Create error", err.Error())
 		return
 	}
@@ -133,37 +177,46 @@ func (r *workitemqueryPermissionsFrameworkResource) Read(ctx context.Context, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	sn, err := r.newSecurityNamespace(ctx, &model)
+	// The token comes from the ID, not from a lookup of the query it was derived
+	// from: a query deleted outside Terraform must not make Read fail.
+	token, principal, err := workitemqueryPermissionsSplitID(model.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
-	principal := model.Principal.ValueString()
-	principalPermissions, err := sn.GetPrincipalPermissions(&[]string{principal})
+	gone, err := workitemqueryPermissionsParentGone(ctx, r.client, token)
+	if err != nil {
+		resp.Diagnostics.AddError("Read error", err.Error())
+		return
+	}
+	if gone {
+		log.Printf("[INFO] betterado_workitemquery_permissions: the query behind ACL token %q is gone; removing from state", token)
+		resp.State.RemoveResource(ctx)
+		return
+	}
+	sn, err := newWorkItemQueryPermissionsNamespaceForToken(r.client, token)
+	if err != nil {
+		resp.Diagnostics.AddError("Read error", err.Error())
+		return
+	}
+	ace, err := workitemqueryPermissionsReadACE(ctx, r.client, sn, principal)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
 		return
 	}
-	if principalPermissions == nil {
-		log.Printf("[INFO] betterado_workitemquery_permissions: ACL token %q not found; removing from state", sn.GetToken())
+	if !ace.PrincipalFound {
+		log.Printf("[INFO] betterado_workitemquery_permissions: principal %q is gone; removing from state", principal)
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	configPerms := map[string]string{}
-	resp.Diagnostics.Append(model.Permissions.ElementsAs(ctx, &configPerms, false)...)
+	managed := map[string]string{}
+	resp.Diagnostics.Append(model.Permissions.ElementsAs(ctx, &managed, false)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	filtered := map[string]string{}
-	for _, pp := range *principalPermissions {
-		for action, perm := range pp.Permissions {
-			if _, ok := configPerms[string(action)]; ok {
-				filtered[string(action)] = string(perm)
-			}
-		}
-	}
-	permMap, diags := types.MapValueFrom(ctx, types.StringType, filtered)
+	permMap, diags := types.MapValueFrom(ctx, types.StringType, workitemqueryPermissionsKeepCase(managed, ace.Explicit))
 	resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(workitemqueryPermissionsSetComputed(ctx, &model, ace)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -177,7 +230,12 @@ func (r *workitemqueryPermissionsFrameworkResource) Update(ctx context.Context, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Update(ctx, workitemqueryPermissionsDefaultTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if err := r.applyPermissions(ctx, &model, timeout); err != nil {
 		resp.Diagnostics.AddError("Update error", err.Error())
 		return
 	}
@@ -190,12 +248,33 @@ func (r *workitemqueryPermissionsFrameworkResource) Delete(ctx context.Context, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	sn, err := r.newSecurityNamespace(ctx, &model)
+	token, principal, err := workitemqueryPermissionsSplitID(model.ID.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", err.Error())
 		return
 	}
-	principal := model.Principal.ValueString()
+	// Permissions on a query that is already gone went with it.
+	gone, err := workitemqueryPermissionsParentGone(ctx, r.client, token)
+	if err != nil {
+		resp.Diagnostics.AddError("Delete error", err.Error())
+		return
+	}
+	if gone {
+		return
+	}
+	sn, err := newWorkItemQueryPermissionsNamespaceForToken(r.client, token)
+	if err != nil {
+		resp.Diagnostics.AddError("Delete error", err.Error())
+		return
+	}
+	ace, err := workitemqueryPermissionsReadACE(ctx, r.client, sn, principal)
+	if err != nil {
+		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("getting principal permissions: %s", err))
+		return
+	}
+	if !ace.PrincipalFound || !ace.ACLExists {
+		return
+	}
 	configPerms := map[string]string{}
 	resp.Diagnostics.Append(model.Permissions.ElementsAs(ctx, &configPerms, false)...)
 	if resp.Diagnostics.HasError() {
@@ -217,81 +296,97 @@ func (r *workitemqueryPermissionsFrameworkResource) Delete(ctx context.Context, 
 	}
 }
 
-func (r *workitemqueryPermissionsFrameworkResource) newSecurityNamespace(ctx context.Context, model *workitemqueryPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-	projectID := model.ProjectID.ValueString()
-	path := ""
-	if !model.Path.IsNull() && !model.Path.IsUnknown() {
-		path = model.Path.ValueString()
+// workitemqueryPermissionsSetComputed fills the attributes the service reports.
+func workitemqueryPermissionsSetComputed(ctx context.Context, model *workitemqueryPermissionsModel, ace *workitemqueryPermissionsACE) diag.Diagnostics {
+	var diags, d diag.Diagnostics
+	model.InheritPermissions = types.BoolNull()
+	if ace.Inherit != nil {
+		model.InheritPermissions = types.BoolValue(*ace.Inherit)
 	}
-	return securityhelper.NewSecurityNamespace(
-		nil,
-		r.client,
-		securityhelper.SecurityNamespaceIDValues.WorkItemQueryFolders,
-		func(_ *sdkschema.ResourceData, clients *client.AggregatedClient) (string, error) {
-			aclToken := fmt.Sprintf("$/%s", projectID)
-			if path != "" {
-				idList, err := getQueryIDsFromPath(ctx, clients.WorkItemTrackingClient, projectID, path)
-				if err != nil {
-					return "", err
-				}
-				aclToken = fmt.Sprintf("%s/%s", aclToken, strings.Join(*idList, "/"))
-			}
-			return aclToken, nil
-		},
-	)
+	model.EffectivePermissions, d = workitemqueryPermissionsMapValue(ctx, ace.Effective)
+	diags.Append(d...)
+	model.InheritedPermissions, d = workitemqueryPermissionsMapValue(ctx, ace.Inherited)
+	diags.Append(d...)
+	return diags
 }
 
-func (r *workitemqueryPermissionsFrameworkResource) applyPermissions(ctx context.Context, model *workitemqueryPermissionsModel) error {
-	sn, err := r.newSecurityNamespace(ctx, model)
+// ImportState adopts an existing entry. The ID is the resource ID
+// ("$/<project id>[/<query id>...]/<principal>") or "<project id>[/<path>]/<principal>".
+// Every permission the entry sets (allow or deny) becomes part of `permissions`.
+func (r *workitemqueryPermissionsFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	parsed, err := workitemqueryPermissionsParseImportID(req.ID)
 	if err != nil {
-		return fmt.Errorf("creating security namespace: %w", err)
+		resp.Diagnostics.AddError("Invalid import ID", err.Error())
+		return
 	}
-	principal := model.Principal.ValueString()
-	configPerms := map[string]string{}
-	if diags := model.Permissions.ElementsAs(ctx, &configPerms, false); diags.HasError() {
-		return fmt.Errorf("reading permissions from plan")
+	queryPath, sn, err := r.importNamespace(ctx, parsed)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", err.Error())
+		return
 	}
-	replace := model.Replace.ValueBool()
-	permMap := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(configPerms))
-	for k, v := range configPerms {
-		permMap[securityhelper.ActionName(k)] = securityhelper.PermissionType(strings.ToLower(v))
+	ace, err := workitemqueryPermissionsReadACE(ctx, r.client, sn, parsed.Principal)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("getting principal permissions: %s", err))
+		return
 	}
-	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace: replace,
-		PrincipalPermission: securityhelper.PrincipalPermission{
-			SubjectDescriptor: principal,
-			Permissions:       permMap,
-		},
-	}}
-	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
-		return fmt.Errorf("setting principal permissions: %w", err)
+	if !ace.PrincipalFound {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("the service knows no identity for principal %q", parsed.Principal))
+		return
 	}
-	deadline := time.Now().Add(60 * time.Minute)
-	for time.Now().Before(deadline) {
-		currentPerms, err := sn.GetPrincipalPermissions(&[]string{principal})
+	set := map[string]string{}
+	for action, perm := range ace.Explicit {
+		if perm != workitemqueryPermissionNotSet {
+			set[action] = perm
+		}
+	}
+	model := workitemqueryPermissionsModel{
+		ID:        types.StringValue(fmt.Sprintf("%s/%s", sn.GetToken(), parsed.Principal)),
+		ProjectID: types.StringValue(parsed.ProjectID),
+		Path:      types.StringNull(),
+		Principal: types.StringValue(parsed.Principal),
+		Replace:   types.BoolValue(true),
+		Timeouts:  workitemqueryPermissionsNullTimeouts(),
+	}
+	if queryPath != "" {
+		model.Path = types.StringValue(queryPath)
+	}
+	var diags diag.Diagnostics
+	model.Permissions, diags = types.MapValueFrom(ctx, types.StringType, set)
+	resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(workitemqueryPermissionsSetComputed(ctx, &model, ace)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// importNamespace resolves the namespace of an import ID and the `path` value the
+// imported resource gets ("" for the project's query root, "/" for Shared Queries).
+func (r *workitemqueryPermissionsFrameworkResource) importNamespace(ctx context.Context, parsed workitemqueryPermissionsImportID) (string, *securityhelper.SecurityNamespace, error) {
+	if !parsed.FromToken {
+		queryPath := strings.Join(parsed.Segments, "/")
+		sn, err := newWorkItemQueryPermissionsNamespaceForPath(ctx, r.client, parsed.ProjectID, queryPath)
+		return queryPath, sn, err
+	}
+	token := workitemqueryPermissionsTokenPrefix + strings.Join(append([]string{parsed.ProjectID}, parsed.Segments...), "/")
+	names := make([]string, 0, len(parsed.Segments))
+	for i, id := range parsed.Segments {
+		if i == 0 {
+			continue // Shared Queries, the root every path is relative to
+		}
+		query, err := r.client.WorkItemTrackingClient.GetQuery(ctx, workitemtracking.GetQueryArgs{Project: &parsed.ProjectID, Query: &id})
 		if err != nil {
-			return fmt.Errorf("polling permissions: %w", err)
+			return "", nil, fmt.Errorf("looking up query %s of the token: %w", id, err)
 		}
-		if currentPerms != nil && len(*currentPerms) == 1 {
-			synced := true
-			for key, want := range permMap {
-				got, ok := (*currentPerms)[0].Permissions[key]
-				if !ok || !strings.EqualFold(string(want), string(got)) {
-					synced = false
-					break
-				}
-			}
-			if synced {
-				break
-			}
+		if query == nil || query.Name == nil {
+			return "", nil, fmt.Errorf("query %s of the token has no name", id)
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(5 * time.Second):
-		}
+		names = append(names, *query.Name)
 	}
-	token := sn.GetToken()
-	model.ID = types.StringValue(fmt.Sprintf("%s/%s", token, principal))
-	return nil
+	queryPath := strings.Join(names, "/")
+	if len(parsed.Segments) == 1 {
+		queryPath = "/"
+	}
+	sn, err := newWorkItemQueryPermissionsNamespaceForToken(r.client, token)
+	return queryPath, sn, err
 }

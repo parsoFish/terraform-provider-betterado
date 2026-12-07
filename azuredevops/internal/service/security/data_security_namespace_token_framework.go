@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
@@ -63,6 +65,7 @@ func (d *securityNamespaceTokenDataSource) Schema(_ context.Context, _ datasourc
 				Optional:    true,
 				Description: "The ID of the security namespace.",
 				Validators: []validator.String{
+					stringvalidator.ExactlyOneOf(path.MatchRoot("namespace_name")),
 					stringvalidator.RegexMatches(
 						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
 						"must be a valid UUID",
@@ -73,6 +76,7 @@ func (d *securityNamespaceTokenDataSource) Schema(_ context.Context, _ datasourc
 				Optional:    true,
 				Description: "The name of the security namespace (e.g., 'Git Repositories', 'Project').",
 				Validators: []validator.String{
+					stringvalidator.ExactlyOneOf(path.MatchRoot("namespace_id")),
 					stringvalidator.LengthAtLeast(1),
 				},
 			},
@@ -156,18 +160,9 @@ func (d *securityNamespaceTokenDataSource) Read(ctx context.Context, req datasou
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("querying security namespaces: %v", err))
 			return
 		}
-		found := false
-		for _, ns := range *namespaces {
-			if ns.Name != nil && *ns.Name == nsName {
-				if ns.NamespaceId != nil {
-					namespaceID = *ns.NamespaceId
-					found = true
-					break
-				}
-			}
-		}
-		if !found {
-			resp.Diagnostics.AddError("Read error", fmt.Sprintf("namespace with name '%s' not found", nsName))
+		namespaceID, parseErr = securityNamespaceTokenIDByName(namespaces, nsName)
+		if parseErr != nil {
+			resp.Diagnostics.AddError("Read error", parseErr.Error())
 			return
 		}
 	default:
@@ -225,6 +220,13 @@ func (d *securityNamespaceTokenDataSource) Read(ctx context.Context, req datasou
 		return
 	}
 
+	for _, required := range template.RequiredIdentifiers {
+		if strings.TrimSpace(identifiers[required]) == "" {
+			resp.Diagnostics.AddError("Read error", fmt.Sprintf("identifier %q is required for namespace %s", required, namespaceID.String()))
+			return
+		}
+	}
+
 	token, err := template.BuildFunc(identifiers, d.client)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("generating token: %v", err))
@@ -239,4 +241,37 @@ func (d *securityNamespaceTokenDataSource) Read(ctx context.Context, req datasou
 	model.ID = types.StringValue(fmt.Sprintf("ns-token-%s-%s", namespaceID.String(), token))
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// securityNamespaceTokenIDByName finds a namespace by name, ignoring case. Two
+// namespaces can share a name (ReleaseManagement); the one that has a token
+// template wins, and a name that still matches several is rejected.
+func securityNamespaceTokenIDByName(namespaces *[]security.SecurityNamespaceDescription, name string) (uuid.UUID, error) {
+	if namespaces == nil {
+		return uuid.Nil, fmt.Errorf("namespace with name '%s' not found", name)
+	}
+	var matches []uuid.UUID
+	for _, ns := range *namespaces {
+		if ns.Name != nil && ns.NamespaceId != nil && strings.EqualFold(*ns.Name, name) {
+			matches = append(matches, *ns.NamespaceId)
+		}
+	}
+	if len(matches) > 1 {
+		var templated []uuid.UUID
+		for _, id := range matches {
+			if _, ok := namespaceTokenTemplates[utils.SecurityNamespaceID(id)]; ok {
+				templated = append(templated, id)
+			}
+		}
+		if len(templated) > 0 {
+			matches = templated
+		}
+		if len(matches) > 1 {
+			return uuid.Nil, fmt.Errorf("several namespaces are named '%s'; use namespace_id", name)
+		}
+	}
+	if len(matches) == 0 {
+		return uuid.Nil, fmt.Errorf("namespace with name '%s' not found", name)
+	}
+	return matches[0], nil
 }

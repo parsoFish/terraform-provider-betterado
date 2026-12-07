@@ -41,15 +41,14 @@ func TestAccProjectPermissionsFramework(t *testing.T) {
 	projectID := resolveProjectPermissionsFixtureProject(t)
 	tfNodePermissions := "betterado_project_permissions.fw_permissions"
 
-	config := hclProjectPermissionsFramework(projectID)
+	config := hclProjectPermissionsFramework(projectID, testutils.GenerateResourceName())
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetMuxProviderFactories(),
-		// No betterado_project is created, so no project destroy-check needed.
-		// The project_permissions resource (an ACL entry) is cleaned up by
-		// Terraform destroy — we just confirm no panic occurs.
-		CheckDestroy: checkProjectPermissionsFrameworkDestroyed,
+		// No betterado_project is created, so no project destroy-check needed:
+		// the check asks the ACL whether the entry is gone.
+		CheckDestroy: projectPermissionsAccCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -118,19 +117,21 @@ func resolveProjectPermissionsFixtureProject(t *testing.T) string {
 	return ""
 }
 
-// hclProjectPermissionsFramework builds HCL that looks up the Readers group in
-// an existing project and creates betterado_project_permissions via the framework path.
+// hclProjectPermissionsFramework builds HCL that creates a group in an existing
+// project and sets betterado_project_permissions on it via the framework path. The
+// group is the test's own: replace is on by default and would clear the other
+// permissions of a built-in group such as Readers.
 // The project ID is passed as a literal — no betterado_project resource is created here.
-func hclProjectPermissionsFramework(projectID string) string {
+func hclProjectPermissionsFramework(projectID, groupName string) string {
 	return fmt.Sprintf(`
-data "betterado_group" "readers" {
-  project_id = %[1]q
-  name       = "Readers"
+resource "betterado_group" "fw" {
+  scope        = %[1]q
+  display_name = %[2]q
 }
 
 resource "betterado_project_permissions" "fw_permissions" {
   project_id = %[1]q
-  principal  = data.betterado_group.readers.descriptor
+  principal  = betterado_group.fw.descriptor
   permissions = {
     DELETE              = "deny"
     EDIT_BUILD_STATUS   = "notset"
@@ -138,22 +139,7 @@ resource "betterado_project_permissions" "fw_permissions" {
     DELETE_TEST_RESULTS = "deny"
   }
 }
-`, projectID)
-}
-
-// checkProjectPermissionsFrameworkDestroyed verifies the destroy step completes
-// without error. betterado_project_permissions is an ACL record, not a cloud
-// resource with its own existence endpoint — Terraform destroy removes the ACE;
-// we simply confirm no error occurred.
-func checkProjectPermissionsFrameworkDestroyed(_ *terraform.State) error {
-	_, err := getDirectClient()
-	if err != nil {
-		// Best-effort: if we can't build a client, skip the post-check.
-		return nil
-	}
-	// betterado_project_permissions has no queryable "does it exist?" API that
-	// makes sense post-destroy (ACEs are implicit when absent), so return nil.
-	return nil
+`, projectID, groupName)
 }
 
 // captureProjectPermissionsFrameworkEvidence writes

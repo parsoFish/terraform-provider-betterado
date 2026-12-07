@@ -3,12 +3,12 @@
 page_title: "betterado_tagging_permissions Resource - betterado"
 subcategory: ""
 description: |-
-  Manages tagging ACL permissions in Azure DevOps.
+  Manages the tagging permissions of one principal on a project (or the organisation root) in Azure DevOps.
 ---
 
 # betterado_tagging_permissions (Resource)
 
-Manages tagging ACL permissions in Azure DevOps.
+Manages the tagging permissions of one principal on a project (or the organisation root) in Azure DevOps.
 
 ## Example Usage
 
@@ -45,14 +45,37 @@ resource "betterado_tagging_permissions" "example" {
 
 ### Required
 
-- `permissions` (Map of String)
+- `permissions` (Map of String) Map of tagging action name to `allow`, `deny` or `notset` (any letter case; the value reads back as written).
 - `principal` (String)
 
 ### Optional
 
 - `project_id` (String)
-- `replace` (Boolean)
+- `replace` (Boolean) When true (the default) the principal's entry is replaced: permissions not named in `permissions` are cleared. When false the entry is merged and unnamed permissions are kept.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
+- `effective_permissions` (Map of String) Every tagging action the principal effectively holds on the token after inheritance is resolved: `allow`, `deny` or `notset`.
 - `id` (String) The ID of this resource.
+- `inherit_permissions` (Boolean) Whether the token inherits permissions from its parent. A property of the token, not of the principal; managed with `betterado_security_acl`.
+- `inherited_permissions` (Map of String) Every tagging action the principal inherits on the token: `allow`, `deny` or `notset`.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) How long to wait for a write to be reflected by the service (default 5m).
+- `update` (String) How long to wait for a write to be reflected by the service (default 5m).
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# The id is "<token>/<principal descriptor>": the project's tagging token is "/<project id>"
+# (the token is empty for the organisation root). The permissions to manage are taken
+# from every allow and deny the entry holds.
+terraform import betterado_tagging_permissions.example /00000000-0000-0000-0000-000000000000/vssgp.Uy0xLTktMTIzNDU2Nzg5MC0xMjM0NTY3ODkw
+```
