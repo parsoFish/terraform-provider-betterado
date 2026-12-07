@@ -72,6 +72,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testflakysettings"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testsettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tokenrevocationrules"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witcoloricon"
@@ -127,6 +129,8 @@ type AggregatedClient struct {
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
 	TestPlanClient                testplan.Client
+	TestFlakySettingsClient       testflakysettings.Client
+	TestSettingsClient            testsettings.Client
 	MemberEntitleManagementClient memberentitlementmanagement.Client
 	NotificationClient            notification.Client
 	FeatureAvailabilityClient     featureavailability.Client
@@ -426,6 +430,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	gitExtrasClient := gitextras.NewClient(ctx, connection)
 
 	gitTemplatesClient := gittemplates.NewClient(ctx, connection)
+	testFlakySettingsClient := testflakysettings.NewClient(ctx, connection)
+	testSettingsClient := testsettings.NewClient(ctx, connection)
+
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
@@ -489,6 +496,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
 		TestPlanClient:                testplanClient,
+		TestFlakySettingsClient:       testFlakySettingsClient,
+		TestSettingsClient:            testSettingsClient,
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
 		NotificationClient:            notificationClient,
 		FeatureAvailabilityClient:     featureavailabilityClient,
