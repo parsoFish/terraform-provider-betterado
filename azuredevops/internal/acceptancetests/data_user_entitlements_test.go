@@ -68,7 +68,6 @@ func dataUserEntitlementsCheckAgainstAPI(dsNode string, args entitlementreads.Se
 		want := map[string]string{
 			"entitlements.0.id":                 converter.ToString(first.Id, ""),
 			"entitlements.0.date_created":       converter.ToString(first.DateCreated, ""),
-			"entitlements.0.last_accessed_date": converter.ToString(first.LastAccessedDate, ""),
 		}
 		if first.AccessLevel != nil {
 			want["entitlements.0.access_level.license_display_name"] = converter.ToString(first.AccessLevel.LicenseDisplayName, "")
@@ -80,6 +79,11 @@ func dataUserEntitlementsCheckAgainstAPI(dsNode string, args entitlementreads.Se
 		}
 		if first.ProjectEntitlements != nil {
 			want["entitlements.0.project_entitlements.#"] = strconv.Itoa(len(*first.ProjectEntitlements))
+		}
+		// last_accessed_date moves with every request the calling identity makes, so a second read
+		// differs from the one the data source made: assert it is present, not equal.
+		if first.LastAccessedDate != nil && res.Primary.Attributes["entitlements.0.last_accessed_date"] == "" {
+			return fmt.Errorf("entitlements.0.last_accessed_date is empty, the service reports one")
 		}
 		for attribute, value := range want {
 			if res.Primary.Attributes[attribute] != value {
