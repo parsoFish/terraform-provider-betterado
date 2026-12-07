@@ -243,9 +243,9 @@ func resolveAgentQueueID(t *testing.T, clients *client.AggregatedClient, project
 }
 
 // createFixtureWorkItemQuery creates a shared work-item query (under "Shared
-// Queries") whose id backs the "Query Work Items" deployment gate. The project is a
-// standing one that is never deleted, so the query is removed in t.Cleanup (a folder
-// holds 1000 items at most; leftovers made every later fixture fail).
+// Queries") whose id backs the "Query Work Items" deployment gate. The fixture
+// lives in the shared project, which is never deleted, so the query is removed
+// in t.Cleanup (registered before the release definition's, so it runs after it).
 func createFixtureWorkItemQuery(t *testing.T, clients *client.AggregatedClient, projectID, name string) string {
 	t.Helper()
 	parent := "Shared Queries"
@@ -270,7 +270,7 @@ func createFixtureWorkItemQuery(t *testing.T, clients *client.AggregatedClient, 
 			Project: &projectID,
 			Query:   &queryID,
 		}); err != nil {
-			t.Logf("fixture cleanup: DeleteQuery(%s): %v", queryID, err)
+			t.Errorf("fixture cleanup: DeleteQuery(%s): %v", queryID, err)
 		}
 	})
 	return queryID

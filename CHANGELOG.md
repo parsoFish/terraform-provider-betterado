@@ -547,6 +547,30 @@ FEATURES:
 * **New Data Source:** `betterado_collection_avatar` reads the organization's avatar
 * **New Data Source:** `betterado_resource_area` looks up one location-service resource area by id (and optionally host id) and exposes its name and location URL
 * **New Data Source:** `betterado_service_definitions` lists the location service's service definitions, optionally filtered by `service_type`
+* **New Resource:** `betterado_oauth_app_registration` manages an OAuth application registration of the organisation; the client secret is never stored in state.
+* **New Data Source:** `betterado_oauth_app_registration` reads an OAuth application registration by id.
+* **New Data Source:** `betterado_personal_access_tokens` lists the metadata (name, scope, validity, expiry) of the personal access tokens or SSH keys of a user, never a token value.
+* **New Resource:** `betterado_audit_stream` (manages an audit stream of the organisation: Splunk, Azure Event Hub, Azure Monitor Logs or Event Grid sinks)
+* **New Data Source:** `betterado_audit_stream` (reads an audit stream by id)
+* **New Data Source:** `betterado_oauth_authorizations` lists the delegated OAuth authorizations of a user (the signed-in user by default).
+* **New Resource:** `betterado_organization_policy` manages one organization policy (for example public projects, third-party OAuth, SSH); destroying it writes back the value the policy had before.
+* **New Data Source:** `betterado_organization_policy` reads one organization policy with its value, effective value, description and documentation link.
+* **New Resource:** `betterado_oauth_host_authorization` authorizes the organization for an OAuth app registration and withdraws the authorization on destroy.
+* **New Data Source:** `betterado_oauth_host_authorization` reads the authorization of the organization for an OAuth app registration, by id or by registration id.
+* **New Resource:** `betterado_settings_entry` manages one entry of the organisation's settings store (organisation-wide or in a project scope) as a JSON value at a slash-separated key, with import by `<user_scope>/<scope_name>/<scope_value>/<key>`.
+* **New Resource:** `betterado_token_revocation_rule` manages an organisation token revocation rule (scopes and optional created_before cutoff; any change replaces the rule; import by rule ID).
+* **New Data Source**: `betterado_audit_actions` lists the actions the organisation's audit log records, optionally narrowed to one area.
+* **New Resource:** `betterado_tenant_policy` manages one tenant policy of the Entra tenant behind the organization (records and restores the prior value, imports by policy name)
+* **New Data Source:** `betterado_tenant_policy` reads the value of one tenant policy (`is_set`, `value`)
+* **New Resource:** `betterado_oauth_whitelist_entry` manages one entry of the organization's OAuth whitelist; the entry is a JSON object because its fields are not documented.
+* **New Data Source:** `betterado_audit_streams` lists the audit streams of the organisation (sink inputs are never returned)
+* **New Data Source:** `betterado_oauth_app_registrations` lists the OAuth application registrations of the organisation (the client secret is never returned)
+* **New Data Source:** `betterado_entra_app_info` reads what Azure DevOps Services says about the Entra application used for delegated authorization (needs an Entra-connected organisation, API 7.2)
+* **New Data Source:** `betterado_organization_policy_information` reads the description the service holds for an organisation policy name
+* **New Data Source:** `betterado_tenant_policy_information` reads the description the service holds for a tenant policy name (needs an Entra-connected organisation)
+* **New Data Source:** `betterado_oauth_whitelist_entries` lists the entries of the organization's OAuth whitelist.
+* **New Data Source:** `betterado_organization_policies` reads the values of several organization policies in one data source.
+* **New Data Source:** `betterado_settings_entries` lists the settings entries shared by all users, organization-wide or in a named scope such as a project.
 
 ENHANCEMENTS:
 
@@ -832,6 +856,7 @@ ENHANCEMENTS:
 * data.betterado_client_config exposes date_created, last_updated, preferred_region, preferred_geography, properties and data of the organization collection.
 * data source `betterado_accounts`: `member_id` is validated as a UUID at plan time, and its description now says it is an identity ID, not a graph subject descriptor.
 * data source `betterado_accounts`: account fields the service omits are null instead of empty strings.
+* `betterado_collection` now accepts an optional `owner_id` to transfer ownership of the organization (the write shape is not yet confirmed against a live transfer).
 
 BUG FIXES:
 
