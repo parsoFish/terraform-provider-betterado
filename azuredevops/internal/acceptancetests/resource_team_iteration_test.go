@@ -131,14 +131,45 @@ func TestAccTeamIterationResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "name", pastName),
 					resource.TestCheckResourceAttr(tf, "start_date", past[0]),
 					resource.TestCheckResourceAttr(tf, "finish_date", past[1]),
-					resource.TestCheckResourceAttr(tf, "time_frame", "past"),
-					teamIterationAccCheckLive(tf, "betterado_iteration.past", "past"),
+					resource.TestCheckResourceAttrSet(tf, "time_frame"),
+					teamIterationAccCheckLive(tf, "betterado_iteration.past", ""),
 				),
 			},
 			{
 				Config:             teamIterationAccResourceConfig(futureName, pastName, future, past, "past"),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
+			},
+			{
+				// The service ranks the iterations of a team against each other: with a later
+				// iteration on the team, the earlier one is in the past. The computed time frame
+				// moves without a change to this resource, and the refresh picks it up.
+				Config: teamIterationAccResourceConfig(futureName, pastName, future, past, "past") + `
+resource "betterado_team_iteration" "later" {
+  project_id   = data.betterado_project.project.id
+  team_id      = data.betterado_team.default.id
+  iteration_id = betterado_iteration.future.id
+  depends_on   = [betterado_team_iteration.test]
+}
+`,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttrPair("betterado_team_iteration.later", "iteration_id", "betterado_iteration.future", "id"),
+					teamIterationAccCheckLive("betterado_team_iteration.later", "betterado_iteration.future", ""),
+				),
+			},
+			{
+				Config: teamIterationAccResourceConfig(futureName, pastName, future, past, "past") + `
+resource "betterado_team_iteration" "later" {
+  project_id   = data.betterado_project.project.id
+  team_id      = data.betterado_team.default.id
+  iteration_id = betterado_iteration.future.id
+  depends_on   = [betterado_team_iteration.test]
+}
+`,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tf, "time_frame", "past"),
+					teamIterationAccCheckLive(tf, "betterado_iteration.past", "past"),
+				),
 			},
 			{
 				ResourceName:      tf,
