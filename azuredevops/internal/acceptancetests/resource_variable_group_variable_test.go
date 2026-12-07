@@ -3,6 +3,7 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	taskagentsvc "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 func TestAccVariableGroupVariable_basic(t *testing.T) {
@@ -30,8 +32,15 @@ func TestAccVariableGroupVariable_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "value", "foo"),
 					resource.TestCheckResourceAttrSet(node, "project_id"),
 					resource.TestCheckResourceAttrSet(node, "variable_group_id"),
+					resource.TestCheckResourceAttr(node, "is_read_only", "false"),
+					checkVariableGroupVariableReadOnlyInAPI(node, false),
 					captureVariableGroupVariableEvidence(node),
 				),
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config:             hclVariableGroupVariableBasic(vgName, "foo"),
+				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
@@ -78,6 +87,11 @@ func TestAccVariableGroupVariable_secret(t *testing.T) {
 				ExpectNonEmptyPlan: false,
 			},
 			{
+				Config:             hclVariableGroupVariableSecret(vgName, "foo"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
 				ResourceName:            node,
 				ImportState:             true,
 				ImportStateVerify:       true,
@@ -108,9 +122,21 @@ func checkVariableGroupVariableDestroyed(s *terraform.State) error {
 			continue
 		}
 
-		ok, err := checkVariableGroupVariableFromState(res)
-		if err == nil && ok {
-			return fmt.Errorf("variable still exists")
+		err := testutils.EventuallyGone(func() error {
+			ok, err := checkVariableGroupVariableFromState(res)
+			if err != nil {
+				if utils.ResponseWasNotFound(err) {
+					return nil // the group went with it
+				}
+				return err
+			}
+			if ok {
+				return fmt.Errorf("variable %s still exists", res.Primary.ID)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
 		}
 	}
 
@@ -157,13 +183,150 @@ func checkVariableGroupVariableFromState(res *terraform.ResourceState) (bool, er
 		return false, err
 	}
 
-	if resp.Variables == nil {
-		return false, fmt.Errorf("unexpected null variables in group response")
+	if resp == nil || resp.Variables == nil {
+		// The service answers a deleted group with no variables rather than a 404.
+		return false, nil
 	}
 
 	vars := *resp.Variables
 	_, ok := vars[name]
 	return ok, nil
+}
+
+// checkVariableGroupVariableReadOnlyInAPI asserts, from the service itself, whether the
+// variable is stored as read only.
+func checkVariableGroupVariableReadOnlyInAPI(node string, want bool) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[node]
+		if !ok {
+			return fmt.Errorf("did not find %s in the TF state", node)
+		}
+		projectID, groupID, name, err := taskagentsvc.ResourceVariableGroupVariableParseId(res.Primary.ID)
+		if err != nil {
+			return err
+		}
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			return fmt.Errorf("GetDirectClient: %v", err)
+		}
+		vg, err := clients.TaskAgentClient.GetVariableGroup(clients.Ctx, taskagent.GetVariableGroupArgs{
+			GroupId: &groupID,
+			Project: &projectID,
+		})
+		if err != nil {
+			return err
+		}
+		if vg.Variables == nil {
+			return fmt.Errorf("unexpected null variables in group response")
+		}
+		entry, ok := (*vg.Variables)[name].(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("variable %q not found in the group", name)
+		}
+		got, _ := entry["isReadOnly"].(bool)
+		if got != want {
+			return fmt.Errorf("variable %q: isReadOnly = %v in the service, want %v", name, got, want)
+		}
+		return nil
+	}
+}
+
+func TestAccVariableGroupVariable_isReadOnly(t *testing.T) {
+	vgName := testutils.GenerateResourceName()
+	node := "betterado_variable_group_variable.test"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkVariableGroupVariableDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclVariableGroupVariableReadOnly(vgName, "locked", "true"),
+				Check: resource.ComposeTestCheckFunc(
+					checkVariableGroupVariableExists(node),
+					resource.TestCheckResourceAttr(node, "value", "locked"),
+					resource.TestCheckResourceAttr(node, "is_read_only", "true"),
+					checkVariableGroupVariableReadOnlyInAPI(node, true),
+				),
+			},
+			{
+				Config:             hclVariableGroupVariableReadOnly(vgName, "locked", "true"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      node,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				// An update of the value alone must not drop the read-only flag.
+				Config: hclVariableGroupVariableReadOnly(vgName, "still-locked", "true"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "value", "still-locked"),
+					resource.TestCheckResourceAttr(node, "is_read_only", "true"),
+					checkVariableGroupVariableReadOnlyInAPI(node, true),
+				),
+			},
+			{
+				Config: hclVariableGroupVariableReadOnly(vgName, "still-locked", "false"),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "is_read_only", "false"),
+					checkVariableGroupVariableReadOnlyInAPI(node, false),
+				),
+			},
+			{
+				Config:             hclVariableGroupVariableReadOnly(vgName, "still-locked", "false"),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+// TestAccVariableGroupVariable_validation covers the plan-time validators: nothing is
+// created because every step fails before apply.
+func TestAccVariableGroupVariable_validation(t *testing.T) {
+	const zeroUUID = "00000000-0000-0000-0000-000000000000"
+	cfg := func(projectID, groupID, name, body string) string {
+		return fmt.Sprintf(`
+resource "betterado_variable_group_variable" "test" {
+  project_id        = %q
+  variable_group_id = %q
+  name              = %q
+  %s
+}
+`, projectID, groupID, name, body)
+	}
+
+	cases := []struct {
+		name   string
+		config string
+		expect string
+	}{
+		{"invalid project_id", cfg("not-a-uuid", "1", "v", `value = "x"`), `must be a valid UUID`},
+		{"empty variable_group_id", cfg(zeroUUID, "", "v", `value = "x"`), `numeric id of a variable group`},
+		{"non numeric variable_group_id", cfg(zeroUUID, "abc", "v", `value = "x"`), `numeric id of a variable group`},
+		{"empty name", cfg(zeroUUID, "1", "", `value = "x"`), `string length must be at least 1`},
+		{"neither value nor secret_value", cfg(zeroUUID, "1", "v", ``), `one \(and only one\) of`},
+		{"both value and secret_value", cfg(zeroUUID, "1", "v", `value = "x"
+  secret_value = "y"`), `one \(and only one\) of`},
+	}
+
+	steps := make([]resource.TestStep, 0, len(cases))
+	for _, c := range cases {
+		steps = append(steps, resource.TestStep{
+			Config:      c.config,
+			PlanOnly:    true,
+			ExpectError: regexp.MustCompile(c.expect),
+		})
+	}
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps:                    steps,
+	})
 }
 
 // captureVariableGroupVariableEvidence fetches the variable group via the ADO REST API
@@ -244,17 +407,15 @@ resource "betterado_variable_group" "test" {
   name         = %[1]q
   description  = "test description"
   allow_access = false
-  variable = [
-    {
-      name  = "key1"
-      value = "value1"
-    },
-    {
-      name         = "skey1"
-      secret_value = "svalue1"
-      is_secret    = true
-    },
-  ]
+  variable {
+    name  = "key1"
+    value = "value1"
+  }
+  variable {
+    name         = "skey1"
+    secret_value = "svalue1"
+    is_secret    = true
+  }
   lifecycle {
     ignore_changes = [variable]
   }
@@ -268,6 +429,35 @@ resource "betterado_variable_group_variable" "test" {
 `, variableGroupName, val, SharedFixtureProjectName)
 }
 
+func hclVariableGroupVariableReadOnly(variableGroupName, val, readOnly string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "fixture" {
+  name = %[4]q
+}
+
+resource "betterado_variable_group" "test" {
+  project_id   = data.betterado_project.fixture.id
+  name         = %[1]q
+  description  = "test description"
+  allow_access = false
+  variable {
+    name  = "key1"
+    value = "value1"
+  }
+  lifecycle {
+    ignore_changes = [variable]
+  }
+}
+resource "betterado_variable_group_variable" "test" {
+  project_id        = data.betterado_project.fixture.id
+  variable_group_id = betterado_variable_group.test.id
+  name              = "test-key"
+  value             = %[2]q
+  is_read_only      = %[3]s
+}
+`, variableGroupName, val, readOnly, SharedFixtureProjectName)
+}
+
 func hclVariableGroupVariableSecret(variableGroupName, val string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "fixture" {
@@ -279,17 +469,15 @@ resource "betterado_variable_group" "test" {
   name         = %[1]q
   description  = "test description"
   allow_access = false
-  variable = [
-    {
-      name  = "key1"
-      value = "value1"
-    },
-    {
-      name         = "skey1"
-      secret_value = "svalue1"
-      is_secret    = true
-    },
-  ]
+  variable {
+    name  = "key1"
+    value = "value1"
+  }
+  variable {
+    name         = "skey1"
+    secret_value = "svalue1"
+    is_secret    = true
+  }
   lifecycle {
     ignore_changes = [variable]
   }
@@ -315,10 +503,10 @@ resource "betterado_variable_group" "test" {
   description  = "test description"
   allow_access = false
 
-  variable = [{
+  variable {
     name  = "seed"
     value = "seed"
-  }]
+  }
   lifecycle {
     ignore_changes = [variable]
   }

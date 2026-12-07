@@ -166,20 +166,20 @@ resource "betterado_variable_group" "first" {
   project_id   = %[1]q
   name         = "%[2]s-one"
   allow_access = true
-  variable = [{
+  variable {
     name  = "key1"
     value = "value1"
-  }]
+  }
 }
 
 resource "betterado_variable_group" "second" {
   project_id   = %[1]q
   name         = "%[2]s-two"
   allow_access = true
-  variable = [{
+  variable {
     name  = "key2"
     value = "value2"
-  }]
+  }
 }
 `, f.ProjectID, name)
 

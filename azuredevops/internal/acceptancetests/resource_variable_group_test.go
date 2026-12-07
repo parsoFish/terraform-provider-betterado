@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -408,11 +409,11 @@ resource "betterado_variable_group" "test" {
   name         = %[1]q
   description  = "test description"
   allow_access = false
-  variable = [{
+  variable {
     name         = "key1"
     value        = "value1"
     is_read_only = %[3]t
-  }]
+  }
 }`, variableGroupName, SharedFixtureProjectName, readOnly)
 }
 
@@ -427,20 +428,18 @@ resource "betterado_variable_group" "test" {
   name         = %[1]q
   description  = "update description"
   allow_access = true
-  variable = [
-    {
-      name         = "key1"
-      secret_value = "value1"
-      is_secret    = true
-    },
-    {
-      name  = "key2"
-      value = "value2"
-    },
-    {
-      name = "key3"
-    },
-  ]
+  variable {
+    name         = "key1"
+    secret_value = "value1"
+    is_secret    = true
+  }
+  variable {
+    name  = "key2"
+    value = "value2"
+  }
+  variable {
+    name = "key3"
+  }
 }`, variableGroupName, SharedFixtureProjectName)
 }
 
@@ -455,11 +454,11 @@ resource "betterado_variable_group" "test" {
   name         = %[1]q
   description  = "test description"
   allow_access = true
-  variable = [{
+  variable {
     name         = "key1"
     secret_value = "value1"
     is_secret    = true
-  }]
+  }
 }`, variableGroupName, SharedFixtureProjectName)
 }
 
@@ -491,9 +490,9 @@ resource "betterado_variable_group" "test" {
     name                = "%[7]s"
     service_endpoint_id = betterado_serviceendpoint_azurerm.test.id
   }]
-  variable = [{
+  variable {
     name = "key1"
-  }]
+  }
 }
 `, variableGroupName, os.Getenv("TEST_SERVICE_PRINCIPAL_ID"), os.Getenv("TEST_SERVICE_PRINCIPAL_KEY"),
 		os.Getenv("TEST_ARM_TENANT_ID"), os.Getenv("TEST_ARM_SUBSCRIPTION_ID"), os.Getenv("TEST_ARM_SUBSCRIPTION_NAME"),
@@ -521,30 +520,33 @@ resource "betterado_variable_group" "test" {
 `, projectID, name, body)
 	}
 
+	// variableBlock renders one variable block from "key = value" lines.
+	variableBlock := func(lines ...string) string {
+		return "\n  variable {\n    " + strings.Join(lines, "\n    ") + "\n  }"
+	}
+	plainVariable := variableBlock(`name = "a"`)
+
 	cases := []struct {
 		name   string
 		config string
 		expect string
 	}{
-		{"invalid project_id", cfg("not-a-uuid", "g", `variable = [{ name = "a" }]`), `must be a valid UUID`},
-		{"blank name", cfg(zeroUUID, "   ", `variable = [{ name = "a" }]`), `must not be empty or blank`},
-		{"no variable", cfg(zeroUUID, "g", `variable = []`), `at least 1`},
-		{"two key_vault blocks", cfg(zeroUUID, "g", `
-  variable = [{ name = "a" }]
+		{"invalid project_id", cfg("not-a-uuid", "g", plainVariable), `must be a valid UUID`},
+		{"blank name", cfg(zeroUUID, "   ", plainVariable), `must not be empty or blank`},
+		{"no variable", cfg(zeroUUID, "g", ``), `must have a configuration value`},
+		{"two key_vault blocks", cfg(zeroUUID, "g", plainVariable+`
   key_vault = [
     { name = "v1", service_endpoint_id = "00000000-0000-0000-0000-000000000000" },
     { name = "v2", service_endpoint_id = "00000000-0000-0000-0000-000000000000" },
   ]`), `at most 1`},
-		{"blank key_vault name", cfg(zeroUUID, "g", `
-  variable = [{ name = "a" }]
+		{"blank key_vault name", cfg(zeroUUID, "g", plainVariable+`
   key_vault = [{ name = " ", service_endpoint_id = "00000000-0000-0000-0000-000000000000" }]`), `must not be empty or blank`},
-		{"key_vault service_endpoint_id not a UUID", cfg(zeroUUID, "g", `
-  variable = [{ name = "a" }]
+		{"key_vault service_endpoint_id not a UUID", cfg(zeroUUID, "g", plainVariable+`
   key_vault = [{ name = "v", service_endpoint_id = "nope" }]`), `must be a valid UUID`},
-		{"value conflicts with key_vault", cfg(zeroUUID, "g", `variable = [{ name = "a", value = "x" }]`+kvBlock), `cannot be set on a variable when key_vault`},
-		{"is_secret conflicts with key_vault", cfg(zeroUUID, "g", `variable = [{ name = "a", is_secret = true, secret_value = "x" }]`+kvBlock), `cannot be set on a variable when key_vault`},
-		{"value mixed with is_secret", cfg(zeroUUID, "g", `variable = [{ name = "a", value = "x", is_secret = true, secret_value = "y" }]`), `can have either only`},
-		{"secret_value without is_secret", cfg(zeroUUID, "g", `variable = [{ name = "a", secret_value = "y" }]`), `must be set together`},
+		{"value conflicts with key_vault", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `value = "x"`)+kvBlock), `cannot be set on a variable when key_vault`},
+		{"is_secret conflicts with key_vault", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `is_secret = true`, `secret_value = "x"`)+kvBlock), `cannot be set on a variable when key_vault`},
+		{"value mixed with is_secret", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `value = "x"`, `is_secret = true`, `secret_value = "y"`)), `can have either only`},
+		{"secret_value without is_secret", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `secret_value = "y"`)), `must be set together`},
 	}
 
 	steps := make([]resource.TestStep, 0, len(cases))
