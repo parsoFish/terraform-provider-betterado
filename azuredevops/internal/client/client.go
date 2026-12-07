@@ -98,6 +98,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseinstancereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseorgsettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasereads"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseruntimereads"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasesettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasetracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
@@ -179,6 +180,7 @@ type AggregatedClient struct {
 	ReleaseInstanceReadsClient    releaseinstancereads.Client // agent artifacts and approval history of a release (vsrm host)
 	ReleaseReadsClient            releasereads.Client         // read-only release routes the SDK lacks (vsrm host)
 	ReleaseTrackingClient         releasetracking.Client      // release definition tags, source branches, deployment resources and environment tasks on the release (vsrm) host
+	ReleaseRuntimeReadsClient     releaseruntimereads.Client
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
@@ -514,6 +516,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	releaseRuntimeReadsClient, err := releaseruntimereads.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseruntimereads.NewClient failed.")
+		return nil, err
+	}
+
 	securityClient := security.NewClient(ctx, connection)
 	settingsClient := settings.NewClient(ctx, connection)
 	identityClient, err := identity.NewClient(ctx, connection)
@@ -718,6 +726,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ReleaseInstanceReadsClient:    releaseInstanceReadsClient,
 		ReleaseReadsClient:            releaseReadsClient,
 		ReleaseTrackingClient:         releaseTrackingClient,
+		ReleaseRuntimeReadsClient:     releaseRuntimeReadsClient,
 		ServiceEndpointClient:         serviceEndpointClient,
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
