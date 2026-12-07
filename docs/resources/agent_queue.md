@@ -30,6 +30,15 @@ resource "betterado_agent_pool" "example" {
 resource "betterado_agent_queue" "example" {
   project_id    = betterado_project.example.id
   agent_pool_id = betterado_agent_pool.example.id
+
+  # Let every pipeline of the project use the queue.
+  authorize_pipelines = true
+}
+
+# Alternatively, create a queue (and its pool) by name only.
+resource "betterado_agent_queue" "by_name" {
+  project_id = betterado_project.example.id
+  name       = "example-queue"
 }
 ```
 
@@ -42,9 +51,17 @@ resource "betterado_agent_queue" "example" {
 
 ### Optional
 
-- `agent_pool_id` (Number) The ID of the agent pool to use.
-- `name` (String) The name of the agent queue. Populated from the pool when agent_pool_id is used.
+- `agent_pool_id` (Number) The ID of the agent pool to use. Conflicts with name: exactly one of the two must be set.
+- `authorize_pipelines` (Boolean) Whether every pipeline of the project is authorized to use the queue. When omitted the queue is created unauthorized and the current setting is tracked, so a betterado_pipeline_authorization for the queue does not produce a diff.
+- `name` (String) The name of the agent queue. Conflicts with agent_pool_id: exactly one of the two must be set. Populated from the pool when agent_pool_id is used.
 
 ### Read-Only
 
 - `id` (String) The ID of this resource.
+- `pool_is_hosted` (Boolean) Whether the agent pool is managed by the service (Microsoft-hosted).
+- `pool_is_legacy` (Boolean) Whether the agent pool is a legacy pool.
+- `pool_name` (String) The name of the agent pool the queue points at.
+- `pool_options` (String) Additional settings of the agent pool, for example elasticPool or singleUseAgents.
+- `pool_scope` (String) The scope (organization or project id) the agent pool belongs to.
+- `pool_size` (Number) The current number of agents in the agent pool.
+- `pool_type` (String) The type of the agent pool (automation or deployment).

@@ -3,12 +3,12 @@
 page_title: "betterado_team Data Source - betterado"
 subcategory: ""
 description: |-
-  
+  Use this data source to access information about an Azure DevOps team.
 ---
 
 # betterado_team (Data Source)
 
-
+Use this data source to access information about an Azure DevOps team.
 
 
 
@@ -17,25 +17,20 @@ description: |-
 
 ### Required
 
-- `name` (String)
-- `project_id` (String)
+- `project_id` (String) The UUID of the project.
 
 ### Optional
 
-- `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
-- `top` (Number, Deprecated)
+- `name` (String) The name of the team. Exactly one of `name` or `team_id` must be set.
+- `team_id` (String) The ID (GUID) of the team. Exactly one of `name` or `team_id` must be set.
 
 ### Read-Only
 
-- `administrators` (Set of String)
-- `description` (String)
-- `descriptor` (String)
+- `administrators` (Set of String) Subject descriptors of the team's administrators.
+- `description` (String) The description of the team.
+- `descriptor` (String) The descriptor of the team.
 - `id` (String) The ID of this resource.
-- `members` (Set of String)
-
-<a id="nestedblock--timeouts"></a>
-### Nested Schema for `timeouts`
-
-Optional:
-
-- `read` (String)
+- `identity_descriptor` (String) The legacy identity descriptor of the team (Microsoft.TeamFoundation.Identity;S-1-9-...), as used by the identity and security APIs. The `descriptor` attribute is the graph subject descriptor.
+- `identity_url` (String) The REST URL of the team's identity object.
+- `members` (Set of String) Subject descriptors of the team's members.
+- `project_name` (String) The name of the project that owns the team.

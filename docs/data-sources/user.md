@@ -13,23 +13,27 @@ Looks up an Azure DevOps user by descriptor.
 ## Example Usage
 
 ```terraform
-data "betterado_project" "example" {
-  name = "MyProject"
+# List the Microsoft-account users of the organisation, then look one up by descriptor.
+data "betterado_users" "msa" {
+  origin = "msa"
 }
 
-# Look up a group to get a member descriptor.
-data "betterado_group" "contributors" {
-  project_id = data.betterado_project.example.id
-  name       = "Contributors"
-}
-
-# Look up a user by their descriptor.
 data "betterado_user" "example" {
-  descriptor = data.betterado_group.contributors.descriptor
+  descriptor = tolist(data.betterado_users.msa.users)[0].descriptor
 }
 
 output "user_principal_name" {
   value = data.betterado_user.example.principal_name
+}
+
+# The storage key other Azure DevOps APIs take for a user.
+output "user_storage_key" {
+  value = data.betterado_user.example.user_id
+}
+
+# The identity-descriptor form that betterado_feed_permission takes.
+output "user_legacy_descriptor" {
+  value = data.betterado_user.example.legacy_descriptor
 }
 ```
 
@@ -42,11 +46,16 @@ output "user_principal_name" {
 
 ### Read-Only
 
+- `directory_alias` (String) The directory alias of the user in its origin. Null when the service does not report one, as for a user that Entra ID does not back.
 - `display_name` (String) The display name of the user.
 - `domain` (String) The domain the user belongs to.
 - `id` (String) The descriptor of the user (used as the data source ID).
+- `is_deleted_in_origin` (Boolean) Whether the user has been deleted in its origin (for example Entra ID). Null when the service does not report it.
+- `legacy_descriptor` (String) The legacy (identity) descriptor of the user, the form that surfaces such as betterado_feed_permission take as an identity. Null when the service does not report one.
 - `mail_address` (String) The mail address of the user.
+- `meta_type` (String) The meta type of the user in its origin, such as member or guest. Null when the service does not report one.
 - `origin` (String) The origin of the user (e.g. aad, msa).
 - `origin_id` (String) The origin-specific identifier of the user.
 - `principal_name` (String) The principal name of the user.
 - `subject_kind` (String) The subject kind (e.g. User).
+- `user_id` (String) The storage key (UUID) of the user, the identifier other Azure DevOps APIs take for a user.
