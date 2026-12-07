@@ -184,6 +184,7 @@ type AggregatedClient struct {
 	TestResultsClient          testresults.Client
 	TestRecycleBinClient       testrecyclebin.Client
 	TestExtensionFieldsClient  testextensionfields.Client
+	TestResultsClient          testresults.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -482,6 +483,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	testRecycleBinClient := testrecyclebin.NewClient(ctx, connection)
 	testExtensionFieldsClient := testextensionfields.NewClient(ctx, connection)
 
+	testResultsClient, err := testresults.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): testresults.NewClient failed.")
+		return nil, err
+	}
+
 	aggregatedClient := &AggregatedClient{
 		OrganizationURL:               organizationURL,
 		BasicAuth:                     basicAuth,
@@ -562,6 +569,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestResultsClient:             testResultsClient,
 		TestRecycleBinClient:          testRecycleBinClient,
 		TestExtensionFieldsClient:     testExtensionFieldsClient,
+		TestResultsClient:             testResultsClient,
 		Ctx:                           ctx,
 	}
 
