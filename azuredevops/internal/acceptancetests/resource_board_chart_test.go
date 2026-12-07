@@ -4,7 +4,6 @@ package acceptancetests
 
 import (
 	"fmt"
-
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -13,16 +12,16 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
-func hclBoardChartResource(teamName, body string) string {
-	return hclBoardChartTeam(teamName) + fmt.Sprintf(`
+func hclBoardChartResource(body string) string {
+	return hclBoardChartTeam() + fmt.Sprintf(`
 resource "betterado_board_chart" "test" {
   project_id = data.betterado_project.project.id
-  team_id    = betterado_team.test.id
+  team_id    = data.betterado_team.test.id
   board      = %[1]q
   name       = %[2]q
 %[3]s
 }
-`, boardChartAccBoard, boardChartAccName, body)
+`, boardChartAccResourceBoard, boardChartAccName, body)
 }
 
 // checkBoardChartLive asserts the settings the service holds against the wanted values.
@@ -45,11 +44,10 @@ func checkBoardChartLive(tfNode, wantStart string, wantHideIn, wantHideOut bool)
 	}
 }
 
-// TestAccBoardChartResource_basic sets every setting of the cumulative flow chart of a new
-// team's Stories board to a value that is not the default, changes them, clears the start date,
-// and imports the chart.
+// TestAccBoardChartResource_basic sets every setting of the cumulative flow chart of the Epics
+// board of the fixture project's default team to a value that is not the default, changes them,
+// clears the start date, and imports the chart.
 func TestAccBoardChartResource_basic(t *testing.T) {
-	teamName := testutils.GenerateResourceName()
 	tf := "betterado_board_chart.test"
 
 	const (
@@ -66,11 +64,11 @@ func TestAccBoardChartResource_basic(t *testing.T) {
 		CheckDestroy:             checkBoardChartDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclBoardChartResource(teamName, first),
+				Config: hclBoardChartResource(first),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(tf, "id"),
-					resource.TestCheckResourceAttrPair(tf, "team_id", "betterado_team.test", "id"),
-					resource.TestCheckResourceAttr(tf, "board", boardChartAccBoard),
+					resource.TestCheckResourceAttrPair(tf, "team_id", "data.betterado_team.test", "id"),
+					resource.TestCheckResourceAttr(tf, "board", boardChartAccResourceBoard),
 					resource.TestCheckResourceAttr(tf, "name", boardChartAccName),
 					resource.TestCheckResourceAttr(tf, "start_date", firstStart),
 					resource.TestCheckResourceAttr(tf, "hide_incoming_column", "true"),
@@ -79,12 +77,12 @@ func TestAccBoardChartResource_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclBoardChartResource(teamName, first),
+				Config:             hclBoardChartResource(first),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: hclBoardChartResource(teamName, second),
+				Config: hclBoardChartResource(second),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(tf, plancheck.ResourceActionUpdate)},
 				},
@@ -97,7 +95,7 @@ func TestAccBoardChartResource_basic(t *testing.T) {
 			},
 			{
 				// Removing the start date clears it.
-				Config: hclBoardChartResource(teamName, third),
+				Config: hclBoardChartResource(third),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckNoResourceAttr(tf, "start_date"),
 					resource.TestCheckResourceAttr(tf, "hide_outgoing_column", "true"),
@@ -105,7 +103,7 @@ func TestAccBoardChartResource_basic(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclBoardChartResource(teamName, third),
+				Config:             hclBoardChartResource(third),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},

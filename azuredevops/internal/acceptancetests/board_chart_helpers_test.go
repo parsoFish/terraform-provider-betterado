@@ -18,8 +18,12 @@ import (
 )
 
 const (
-	boardChartAccBoard = "Stories"
-	boardChartAccName  = "cumulativeFlow"
+	// The resource test sets the chart of the Epics board, the data source test the chart of the
+	// Features board, so the two can run together; nothing writes the Stories board.
+	boardChartAccResourceBoard   = "Epics"
+	boardChartAccDataSourceBoard = "Features"
+	boardChartAccReadOnlyBoard   = "Stories"
+	boardChartAccName            = "cumulativeFlow"
 )
 
 // getBoardChartDirectClient builds an AggregatedClient from the AZDO env vars, for the
@@ -28,19 +32,22 @@ func getBoardChartDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), os.Getenv("AZDO_ORG_SERVICE_URL"))
 }
 
-// hclBoardChartTeam is a new team in the shared fixture project: a team has its own boards,
-// so a chart of the team's board is not shared with any other test.
-func hclBoardChartTeam(teamName string) string {
+// hclBoardChartTeam is the fixture project's default team. A team created by a test has no
+// backlog iteration, and the service refuses to change the charts of such a team ("the backlog
+// iteration path that you specified is no longer valid"), so the charts are set on the default
+// team. Each test uses a board of its own, and destroying the resource puts the chart back to the
+// defaults it has now.
+func hclBoardChartTeam() string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
 }
 
-resource "betterado_team" "test" {
+data "betterado_team" "test" {
   project_id = data.betterado_project.project.id
-  name       = %[2]q
+  name       = "%[1]s Team"
 }
-`, SharedFixtureProjectName, teamName)
+`, SharedFixtureProjectName)
 }
 
 // boardChartAccLive reads the chart behind a resource address straight from the API.
