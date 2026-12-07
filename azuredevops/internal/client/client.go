@@ -22,6 +22,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensingrule"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
@@ -130,6 +131,7 @@ type AggregatedClient struct {
 	GroupEntitlementMembersClient groupentitlementmembers.Client
 	LicensingReadsClient          licensingreads.Client
 	CommerceReadsClient           commercereads.Client
+	LicensingRuleClient           licensingrule.Client
 	NotificationClient            notification.Client
 	FeatureAvailabilityClient     featureavailability.Client
 	FeatureManagementClient       featuremanagement.Client
@@ -338,6 +340,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	licensingRuleClient, err := licensingrule.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): licensingrule.NewClient failed.")
+		return nil, err
+	}
+
 	notificationClient := notification.NewClient(ctx, connection)
 
 	policyClient, err := policy.NewClient(ctx, connection)
@@ -502,6 +510,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GroupEntitlementMembersClient: groupEntitlementMembersClient,
 		LicensingReadsClient:          licensingReadsClient,
 		CommerceReadsClient:           commerceReadsClient,
+		LicensingRuleClient:           licensingRuleClient,
 		NotificationClient:            notificationClient,
 		FeatureAvailabilityClient:     featureavailabilityClient,
 		FeatureManagementClient:       featuremanagementClient,

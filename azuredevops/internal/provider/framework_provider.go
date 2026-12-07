@@ -566,6 +566,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		taskagent.NewElasticPoolResource,
 		taskagent.NewVariableGroupResource,
 		taskagent.NewVariableGroupVariableResource,
+		licensing.NewExtensionAssignmentResource,
 	}
 }
 
@@ -763,6 +764,11 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		graph.NewGroupMembershipDataSource,
 		graph.NewUserDataSource,
 		graph.NewUsersDataSource,
+		licensing.NewGroupEntitlementsDataSource,
+		licensing.NewGroupLicensingRuleDataSource,
+		licensing.NewGroupLicensingRulesDataSource,
+		licensing.NewAccountAssignedExtensionsDataSource,
+		licensing.NewAccountUsageDataSource,
 		graph.NewGroupsDataSource,
 		graph.NewServicePrincipalDataSource,
 		identity.NewIdentityDataSource,
