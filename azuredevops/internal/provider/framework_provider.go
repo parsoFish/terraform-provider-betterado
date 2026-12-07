@@ -634,6 +634,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		memberentitlementmanagement.NewServicePrincipalEntitlementDataSource,
 		location.NewConnectionDataDataSource,
 		repository.NewFilePathPatternsDataSource,
+		permissions.NewProjectPermissionsDataSource,
 		policytype.NewPolicyConfigurationsDataSource,
 		policytype.NewPolicyTypeDataSource,
 		policytype.NewPolicyTypesDataSource,

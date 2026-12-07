@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"log"
 	"regexp"
-	"strings"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -21,12 +24,18 @@ import (
 )
 
 // Ensure interface compliance.
-var _ resource.Resource = &projectPermissionsFrameworkResource{}
+var (
+	_ resource.Resource                = &projectPermissionsFrameworkResource{}
+	_ resource.ResourceWithImportState = &projectPermissionsFrameworkResource{}
+)
 
 // projectPermissionsFrameworkResource is the terraform-plugin-framework
 // implementation of betterado_project_permissions.
 type projectPermissionsFrameworkResource struct {
 	client *client.AggregatedClient
+	// pollInterval is the pause between two reads while waiting for a write to
+	// show; zero means projectPermissionsDefaultPollInterval.
+	pollInterval time.Duration
 }
 
 // NewProjectPermissionsResource returns a new framework resource for
@@ -43,6 +52,11 @@ type projectPermissionsModel struct {
 	Principal   types.String `tfsdk:"principal"`
 	Permissions types.Map    `tfsdk:"permissions"`
 	Replace     types.Bool   `tfsdk:"replace"`
+
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
 
 // ── Metadata / Schema ─────────────────────────────────────────────────────────
@@ -51,7 +65,7 @@ func (r *projectPermissionsFrameworkResource) Metadata(_ context.Context, req re
 	resp.TypeName = req.ProviderTypeName + "_project_permissions"
 }
 
-func (r *projectPermissionsFrameworkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *projectPermissionsFrameworkResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages project-level ACL permissions in Azure DevOps (Project security namespace).",
 		Attributes: map[string]schema.Attribute{
@@ -91,14 +105,37 @@ func (r *projectPermissionsFrameworkResource) Schema(_ context.Context, _ resour
 			"permissions": schema.MapAttribute{
 				Required:    true,
 				ElementType: types.StringType,
-				Description: "Map of permission bit names to `allow`, `deny`, or `notset` (lowercase). Values are stored and compared lowercase.",
+				Description: "Map of permission bit names to `allow`, `deny` or `notset`. The values are matched ignoring case and keep the spelling of the configuration.",
+				Validators: []validator.Map{
+					mapvalidator.ValueStringsAre(
+						stringvalidator.OneOfCaseInsensitive("allow", "deny", "notset"),
+					),
+				},
 			},
 			"replace": schema.BoolAttribute{
 				Optional:    true,
 				Computed:    true,
 				Default:     ppStaticBool(true),
-				Description: "If true (default), replaces existing ACEs for this principal. If false, merges.",
+				Description: "If true (default), the entry of the principal on the project ends up holding exactly the permissions in `permissions`: every permission bit not named there is cleared. If false, only the named permissions change and the others are left as they are.",
 			},
+			"inherit_permissions": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the project token inherits permissions from its parent. A property of the token, shared by every principal; it is changed with `betterado_security_acl`, not here.",
+			},
+			"effective_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "For each permission named in `permissions`, the inheritance-resolved result (`allow`, `deny` or `notset`) the principal holds on the project.",
+			},
+			"inherited_permissions": schema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+				Description: "For each permission named in `permissions`, what the principal inherits from parent tokens (`allow`, `deny` or `notset`).",
+			},
+			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
+				Create: true,
+				Update: true,
+			}),
 		},
 	}
 }
@@ -134,8 +171,19 @@ func (r *projectPermissionsFrameworkResource) Create(ctx context.Context, req re
 		return
 	}
 
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Create(ctx, projectPermissionsDefaultSyncTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	ace, err := r.applyPermissions(ctx, &model, timeout)
+	if err != nil {
 		resp.Diagnostics.AddError("Create error", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(r.setComputedFromACE(ctx, &model, ace)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
@@ -163,39 +211,36 @@ func (r *projectPermissionsFrameworkResource) Read(ctx context.Context, req reso
 	}
 
 	principal := model.Principal.ValueString()
-	principalPermissions, err := sn.GetPrincipalPermissions(&[]string{principal})
+	ace, err := projectPermissionsReadACE(sn, r.client, principal)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
 		return
 	}
-	if principalPermissions == nil {
-		log.Printf("[INFO] Permissions for ACL token %q not found. Removing from state", sn.GetToken())
-		resp.State.RemoveResource(ctx)
-		return
-	}
 
-	// Filter returned permissions to only include keys the config declares.
+	// Only the keys the state declares are managed.
 	configPerms := map[string]string{}
 	resp.Diagnostics.Append(model.Permissions.ElementsAs(ctx, &configPerms, false)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	filtered := map[string]string{}
-	for _, pp := range *principalPermissions {
-		for action, perm := range pp.Permissions {
-			if _, ok := configPerms[string(action)]; ok {
-				filtered[string(action)] = string(perm)
-			}
-		}
+	read := projectPermissionsKeepCase(projectPermissionsRestrictTo(ace.Explicit, configPerms), configPerms)
+	if !ace.PrincipalFound || (!ace.ACLExists && len(projectPermissionsOnlySet(configPerms)) > 0) {
+		log.Printf("[INFO] Permissions for ACL token %q not found. Removing from state", sn.GetToken())
+		resp.State.RemoveResource(ctx)
+		return
 	}
 
-	permMap, diags := types.MapValueFrom(ctx, types.StringType, filtered)
+	permMap, diags := types.MapValueFrom(ctx, types.StringType, read)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	model.Permissions = permMap
+	resp.Diagnostics.Append(r.setComputedFromACE(ctx, &model, ace)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
@@ -214,8 +259,19 @@ func (r *projectPermissionsFrameworkResource) Update(ctx context.Context, req re
 		return
 	}
 
-	if err := r.applyPermissions(ctx, &model); err != nil {
+	timeout, diags := model.Timeouts.Update(ctx, projectPermissionsDefaultSyncTimeout)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	ace, err := r.applyPermissions(ctx, &model, timeout)
+	if err != nil {
 		resp.Diagnostics.AddError("Update error", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(r.setComputedFromACE(ctx, &model, ace)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 
@@ -295,25 +351,26 @@ func buildProjectToken(model *projectPermissionsModel) string {
 	return fmt.Sprintf("$PROJECT:vstfs:///Classification/TeamProject/%s", model.ProjectID.ValueString())
 }
 
-// applyPermissions writes the permissions and waits for them to be synced.
-func (r *projectPermissionsFrameworkResource) applyPermissions(ctx context.Context, model *projectPermissionsModel) error {
+// applyPermissions writes the permissions and waits, up to timeout, until the
+// service reads them back. It sets model.ID and returns the ACE it last read.
+func (r *projectPermissionsFrameworkResource) applyPermissions(ctx context.Context, model *projectPermissionsModel, timeout time.Duration) (*projectPermissionsACE, error) {
 	sn, err := r.newSecurityNamespace(model)
 	if err != nil {
-		return fmt.Errorf("creating security namespace: %w", err)
+		return nil, fmt.Errorf("creating security namespace: %w", err)
+	}
+	actions, err := sn.GetActionDefinitions()
+	if err != nil {
+		return nil, fmt.Errorf("loading the Project namespace actions: %w", err)
 	}
 
 	principal := model.Principal.ValueString()
 	configPerms := map[string]string{}
 	if diags := model.Permissions.ElementsAs(ctx, &configPerms, false); diags.HasError() {
-		return fmt.Errorf("reading permissions from plan")
+		return nil, fmt.Errorf("reading permissions from plan")
 	}
 
 	replace := model.Replace.ValueBool()
-
-	permMap := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(configPerms))
-	for k, v := range configPerms {
-		permMap[securityhelper.ActionName(k)] = securityhelper.PermissionType(strings.ToLower(v))
-	}
+	permMap := projectPermissionsWantedACE(configPerms, actions, replace)
 
 	setPerm := []securityhelper.SetPrincipalPermission{
 		{
@@ -326,41 +383,105 @@ func (r *projectPermissionsFrameworkResource) applyPermissions(ctx context.Conte
 	}
 
 	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
-		return fmt.Errorf("setting principal permissions: %w", err)
+		return nil, fmt.Errorf("setting principal permissions: %w", err)
 	}
 
-	// Poll until the ACL is synced (mirrors SDKv2 wait logic).
-	deadline := time.Now().Add(60 * time.Minute)
-	for time.Now().Before(deadline) {
-		currentPerms, err := sn.GetPrincipalPermissions(&[]string{principal})
-		if err != nil {
-			return fmt.Errorf("polling permissions: %w", err)
-		}
-		if currentPerms != nil && len(*currentPerms) == 1 {
-			synced := true
-			for key, want := range permMap {
-				got, ok := (*currentPerms)[0].Permissions[key]
-				if !ok || !strings.EqualFold(string(want), string(got)) {
-					synced = false
-					break
-				}
-			}
-			if synced {
-				break
-			}
-		}
-		// Respect context cancellation during the poll.
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(5 * time.Second):
-		}
+	interval := r.pollInterval
+	if interval <= 0 {
+		interval = projectPermissionsDefaultPollInterval
+	}
+	ace, err := projectPermissionsWaitForSync(ctx, timeout, interval, func() (*projectPermissionsACE, error) {
+		return projectPermissionsReadACE(sn, r.client, principal)
+	}, permMap)
+	if err != nil {
+		return nil, err
 	}
 
-	// Set the resource ID: "<token>/<principal>"
-	token := buildProjectToken(model)
-	model.ID = types.StringValue(fmt.Sprintf("%s/%s", token, principal))
-	return nil
+	model.ID = types.StringValue(projectPermissionsID(model.ProjectID.ValueString(), principal))
+	return ace, nil
+}
+
+// setComputedFromACE fills the computed attributes from what the ACL says.
+// effective_permissions and inherited_permissions name the keys of permissions.
+func (r *projectPermissionsFrameworkResource) setComputedFromACE(ctx context.Context, model *projectPermissionsModel, ace *projectPermissionsACE) diag.Diagnostics {
+	var diags diag.Diagnostics
+	configPerms := map[string]string{}
+	diags.Append(model.Permissions.ElementsAs(ctx, &configPerms, false)...)
+	if diags.HasError() {
+		return diags
+	}
+
+	model.InheritPermissions = types.BoolNull()
+	if ace.InheritPermissions != nil {
+		model.InheritPermissions = types.BoolValue(*ace.InheritPermissions)
+	}
+
+	var d diag.Diagnostics
+	model.EffectivePermissions, d = projectPermissionsMapValue(ctx, projectPermissionsRestrictTo(ace.Effective, configPerms))
+	diags.Append(d...)
+	model.InheritedPermissions, d = projectPermissionsMapValue(ctx, projectPermissionsRestrictTo(ace.Inherited, configPerms))
+	diags.Append(d...)
+	return diags
+}
+
+// projectPermissionsMapValue converts a string map; nil becomes a null map.
+func projectPermissionsMapValue(ctx context.Context, in map[string]string) (types.Map, diag.Diagnostics) {
+	if in == nil {
+		return types.MapNull(types.StringType), nil
+	}
+	return types.MapValueFrom(ctx, types.StringType, in)
+}
+
+// ── Import ────────────────────────────────────────────────────────────────────
+
+// ImportState adopts an existing entry. The id is "<token>/<principal>" with the
+// project token "$PROJECT:vstfs:///Classification/TeamProject/<project id>". The
+// token holds slashes, so the principal is cut off at the last one. permissions
+// is filled with every permission the entry sets (allow or deny), because Read
+// only reports the keys the state already declares.
+func (r *projectPermissionsFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if r.client == nil {
+		resp.Diagnostics.AddError("Client not configured", "betterado_project_permissions ImportState: provider client not configured")
+		return
+	}
+
+	projectID, principal, err := projectPermissionsParseID(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import id", err.Error())
+		return
+	}
+
+	model := projectPermissionsModel{ProjectID: types.StringValue(projectID), Principal: types.StringValue(principal)}
+	sn, err := r.newSecurityNamespace(&model)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("creating security namespace: %s", err))
+		return
+	}
+	ace, err := projectPermissionsReadACE(sn, r.client, principal)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("getting principal permissions: %s", err))
+		return
+	}
+	if !ace.PrincipalFound {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("no active identity exists for the principal %q", principal))
+		return
+	}
+	if !ace.ACEFound {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("the project %s holds no access control entry for the principal %q", projectID, principal))
+		return
+	}
+
+	permMap, diags := types.MapValueFrom(ctx, types.StringType, projectPermissionsOnlySet(ace.Explicit))
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("principal"), principal)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("permissions"), permMap)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
 }
 
 // ── Inline plan modifiers ─────────────────────────────────────────────────────
