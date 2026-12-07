@@ -28,6 +28,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/oauthwhitelist"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
+	adoorganizationpolicy "github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinepermissions"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinesapproval"
@@ -150,6 +151,7 @@ type AggregatedClient struct {
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
 	OAuthWhitelistClient          oauthwhitelist.Client
+	OrganizationPolicyClient      adoorganizationpolicy.Client
 	ProjectPropertiesClient       projectproperties.Client
 	PipelinesChecksClient         pipelineschecks.Client
 	PipelinePermissionsClient     pipelinepermissions.Client
@@ -320,6 +322,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	organizationClient := organization.NewClient(ctx, connection)
 	oauthWhitelistClient := oauthwhitelist.NewClient(connection)
+	organizationPolicyClient := adoorganizationpolicy.NewClient(connection)
 
 	projectPropertiesClient := projectproperties.NewClient(ctx, connection)
 
@@ -640,6 +643,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
 		OAuthWhitelistClient:          oauthWhitelistClient,
+		OrganizationPolicyClient:      organizationPolicyClient,
 		OrganizationAccountClient:     organizationAccountClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
