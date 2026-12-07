@@ -98,7 +98,7 @@ func tryCaptureDashboardEvidence(tfNode string, s *terraform.State) error {
 		return err
 	}
 
-	return testutils.CaptureLiveEvidence("dashboard-acceptance-resource", getURL, resp)
+	return testutils.CaptureLiveEvidence("acceptance-resource-dashboard", getURL, resp)
 }
 
 func TestAccDashboard_project_basic(t *testing.T) {
@@ -117,6 +117,14 @@ func TestAccDashboard_project_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "name", name),
 					resource.TestCheckResourceAttrSet(tfNode, "name"),
 					resource.TestCheckResourceAttrSet(tfNode, "owner_id"),
+					resource.TestCheckResourceAttr(tfNode, "dashboard_scope", "project"),
+					resource.TestCheckResourceAttrSet(tfNode, "etag"),
+					resource.TestCheckResourceAttrSet(tfNode, "modified_by"),
+					resource.TestCheckResourceAttrSet(tfNode, "modified_date"),
+					resource.TestCheckResourceAttrSet(tfNode, "position"),
+					resource.TestCheckResourceAttr(tfNode, "widget_ids.#", "0"),
+					// A dashboard without global parameters reads back null.
+					resource.TestCheckNoResourceAttr(tfNode, "global_parameters_config"),
 					// Capture live evidence before destroy.
 					captureDashboardEvidence(tfNode),
 				),
@@ -230,6 +238,10 @@ func TestAccDashboard_team_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfNode, "name", name),
 					resource.TestCheckResourceAttrSet(tfNode, "name"),
 					resource.TestCheckResourceAttrSet(tfNode, "owner_id"),
+					resource.TestCheckResourceAttr(tfNode, "dashboard_scope", "project_Team"),
+					resource.TestCheckResourceAttrSet(tfNode, "etag"),
+					resource.TestCheckResourceAttrSet(tfNode, "position"),
+					resource.TestCheckResourceAttr(tfNode, "widget_ids.#", "0"),
 				),
 			},
 			// Idempotency.
@@ -363,6 +375,10 @@ func TestAccDashboard_team_requireImportError(t *testing.T) {
 	})
 }
 
+// dashboardTeamGoneAttempts is how many times a team-scoped dashboard is waited
+// on (testutils.EventuallyGone each) before it counts as not deleted.
+const dashboardTeamGoneAttempts = 8
+
 func checkDashboardDestroyed(s *terraform.State) error {
 	clients, err := getDirectDashboardClient()
 	if err != nil {
@@ -389,9 +405,28 @@ func checkDashboardDestroyed(s *terraform.State) error {
 		if v, ok := resource.Primary.Attributes["team_id"]; ok && v != "" {
 			args.Team = converter.String(v)
 		}
-		// indicates the dashboard still exists - this should fail the test
-		if _, err = clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
-			return fmt.Errorf("Dashboard with ID %s should not exist", id)
+		// The service can still return a deleted dashboard for a few seconds.
+		// A dashboard still present after that should fail the test.
+		attempts := 1
+		if args.Team != nil {
+			// The last dashboard of a team is deleted with the team (the service
+			// refuses to delete it on its own), and the team's deletion lags by
+			// minutes when several teams are deleted at once.
+			attempts = dashboardTeamGoneAttempts
+		}
+		for attempt := 1; ; attempt++ {
+			err = testutils.EventuallyGone(func() error {
+				if _, err := clients.DashboardClient.GetDashboard(clients.Ctx, args); err == nil {
+					return fmt.Errorf("Dashboard with ID %s should not exist", id)
+				}
+				return nil
+			})
+			if err == nil || attempt >= attempts {
+				break
+			}
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return nil
