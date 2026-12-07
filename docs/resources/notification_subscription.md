@@ -25,7 +25,8 @@ data "betterado_project" "example" {
 
 # Look up the subscriber identity.
 data "betterado_identity_user" "subscriber" {
-  mail = "team@example.com"
+  name          = "team@example.com"
+  search_filter = "MailAddress"
 }
 
 # Create an ADO notification subscription that sends an email

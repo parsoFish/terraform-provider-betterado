@@ -24,13 +24,13 @@ successful deployment. Adding it to a new environment causes ADO error `TF400898
 
 ```terraform
 # A classic release pipeline with a single Production stage fed by a build
-# artifact — uses the new array (attribute-assignment) syntax introduced in
-# the framework rewrite. Both block syntax and array syntax are accepted.
+# artifact. Nested collections are attributes (`artifact = [{ ... }]`) and
+# variables are a map keyed by name; block syntax is not accepted.
 resource "betterado_release_definition" "example" {
   name       = "app-release"
   project_id = var.project_id
 
-  # CI build that produces the deployable artifact (array syntax).
+  # CI build that produces the deployable artifact.
   artifact = [{
     alias      = "_build"
     type       = "Build"
@@ -42,27 +42,28 @@ resource "betterado_release_definition" "example" {
   }]
 
   # Definition-level variables (a secret value is stored encrypted by ADO).
-  variable {
-    name  = "APP_ENV"
-    value = "production"
-  }
-  variable {
-    name      = "SIGNING_KEY"
-    value     = "replace-me"
-    is_secret = true
+  variables = {
+    APP_ENV = {
+      value = "production"
+    }
+    SIGNING_KEY = {
+      value     = "replace-me"
+      is_secret = true
+    }
   }
 
-  # Stages array syntax — each stage is an object in the list.
+  # Each stage is an object in the list.
   stages = [{
     name = "Production"
     rank = 1
 
     # Stage-scoped secret (round-trips cleanly).
-    variable = [{
-      name      = "DEPLOY_TOKEN"
-      value     = "replace-me"
-      is_secret = true
-    }]
+    variables = {
+      DEPLOY_TOKEN = {
+        value     = "replace-me"
+        is_secret = true
+      }
+    }
 
     deploy_phase = [{
       name       = "Agent job"

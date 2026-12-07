@@ -15,7 +15,7 @@ Manages a picklist (allowed values list) in an Azure DevOps process.
 ```terraform
 resource "betterado_workitemtrackingprocess_list" "example" {
   name  = "My Allowed Values List"
-  type  = "String"
+  type  = "string"
   items = ["Option A", "Option B", "Option C"]
 }
 ```
