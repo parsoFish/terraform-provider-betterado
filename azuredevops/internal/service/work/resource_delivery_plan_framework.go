@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -90,9 +89,10 @@ func (r *DeliveryPlanResource) Create(ctx context.Context, req resource.CreateRe
 	created, err := r.client.WorkClient.CreatePlan(ctx, azwork.CreatePlanArgs{
 		Project: &project,
 		PostedPlan: &azwork.CreatePlan{
-			Name:       converter.String(model.Name.ValueString()),
-			Type:       deliveryPlanPtrTo(azwork.PlanTypeValues.DeliveryTimelineView),
-			Properties: properties,
+			Name:        converter.String(model.Name.ValueString()),
+			Description: deliveryPlanStringPtr(model.Description),
+			Type:        deliveryPlanPtrTo(azwork.PlanTypeValues.DeliveryTimelineView),
+			Properties:  properties,
 		},
 	})
 	if err != nil {
@@ -104,15 +104,16 @@ func (r *DeliveryPlanResource) Create(ctx context.Context, req resource.CreateRe
 		return
 	}
 
-	// The service ignores card settings on create (it answers with its
-	// defaults), so a configured card_settings is written by an update.
+	// The service ignores the card settings and the other view settings on
+	// create (it answers with its defaults), so configured ones are written by
+	// an update.
 	settled := created
 	var writeErr error
-	if managed.CardFields != nil {
+	if managed.writesViewSettings() {
 		var updated *azwork.Plan
-		updated, writeErr = r.putPlan(ctx, project, created, nil, managed)
+		updated, writeErr = r.putPlan(ctx, project, created, &model, managed)
 		if writeErr != nil {
-			writeErr = fmt.Errorf("applying the card settings: %w", writeErr)
+			writeErr = fmt.Errorf("applying the view settings: %w", writeErr)
 		} else {
 			settled = updated
 		}
@@ -191,7 +192,7 @@ func (r *DeliveryPlanResource) Update(ctx context.Context, req resource.UpdateRe
 		resp.Diagnostics.AddError("Error reading delivery plan before update", fmt.Sprintf("delivery plan %s no longer exists", id))
 		return
 	}
-	updated, err := r.putPlan(ctx, project, current, &plan.Name, managed)
+	updated, err := r.putPlan(ctx, project, current, &plan, managed)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating delivery plan", err.Error())
 		return
@@ -294,15 +295,18 @@ func (r *DeliveryPlanResource) settle(ctx context.Context, project string, writt
 // putPlan updates a plan as the server holds it now (current): it carries the
 // server's revision (optimistic concurrency) and its properties, with the
 // managed ones overlaid, so an update never drops what this resource does not
-// manage. The name is only sent when given.
-func (r *DeliveryPlanResource) putPlan(ctx context.Context, project string, current *azwork.Plan, name *types.String, managed deliveryPlanManaged) (*azwork.Plan, error) {
+// manage. The name and the description are only sent when want gives them.
+func (r *DeliveryPlanResource) putPlan(ctx context.Context, project string, current *azwork.Plan, want *deliveryPlanModel, managed deliveryPlanManaged) (*azwork.Plan, error) {
 	properties, err := deliveryPlanMergeProperties(current.Properties, managed)
 	if err != nil {
 		return nil, fmt.Errorf("building the plan properties: %w", err)
 	}
-	planName := current.Name
-	if name != nil && !name.IsNull() && !name.IsUnknown() {
-		planName = converter.String(name.ValueString())
+	planName, description := current.Name, current.Description
+	if name := deliveryPlanStringPtr(want.Name); name != nil {
+		planName = name
+	}
+	if desc := deliveryPlanStringPtr(want.Description); desc != nil {
+		description = desc
 	}
 	id := current.Id.String()
 	updated, err := r.client.WorkClient.UpdatePlan(ctx, azwork.UpdatePlanArgs{
@@ -310,7 +314,7 @@ func (r *DeliveryPlanResource) putPlan(ctx context.Context, project string, curr
 		Id:      &id,
 		UpdatedPlan: &azwork.UpdatePlan{
 			Name:        planName,
-			Description: current.Description,
+			Description: description,
 			Type:        deliveryPlanPtrTo(azwork.PlanTypeValues.DeliveryTimelineView),
 			Revision:    current.Revision,
 			Properties:  properties,

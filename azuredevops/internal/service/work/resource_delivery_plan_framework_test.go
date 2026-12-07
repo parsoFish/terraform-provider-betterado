@@ -58,9 +58,17 @@ func deliveryPlanTestNewResource(t *testing.T) (*DeliveryPlanResource, *azdosdkm
 func deliveryPlanTestNullModel() deliveryPlanModel {
 	return deliveryPlanModel{
 		ID: types.StringNull(), ProjectID: types.StringNull(), Name: types.StringNull(),
+		Description:         types.StringNull(),
 		CardSettings:        types.ObjectNull(deliveryPlanCardSettingsAttrTypes),
 		CreatedBy:           types.ObjectNull(deliveryPlanIdentityAttrTypes),
+		CreatedDate:         types.StringNull(),
+		ModifiedBy:          types.ObjectNull(deliveryPlanIdentityAttrTypes),
+		ModifiedDate:        types.StringNull(),
+		Revision:            types.Int64Null(),
 		TeamBacklogMappings: types.ListNull(deliveryPlanTeamBacklogMappingObjectType),
+		Criteria:            types.ListNull(deliveryPlanClauseObjectType),
+		Markers:             types.ListNull(deliveryPlanMarkerObjectType),
+		StyleSettings:       types.ListNull(deliveryPlanStyleRuleObjectType),
 	}
 }
 
@@ -104,7 +112,15 @@ func deliveryPlanTestPlanModel(t *testing.T, name string, cardSettings types.Obj
 	m.Name = types.StringValue(name)
 	m.CardSettings = cardSettings
 	m.TeamBacklogMappings = deliveryPlanTestMappings(t)
+	m.Description = types.StringUnknown()
 	m.CreatedBy = types.ObjectUnknown(deliveryPlanIdentityAttrTypes)
+	m.CreatedDate = types.StringUnknown()
+	m.ModifiedBy = types.ObjectUnknown(deliveryPlanIdentityAttrTypes)
+	m.ModifiedDate = types.StringUnknown()
+	m.Revision = types.Int64Unknown()
+	m.Criteria = types.ListUnknown(deliveryPlanClauseObjectType)
+	m.Markers = types.ListUnknown(deliveryPlanMarkerObjectType)
+	m.StyleSettings = types.ListUnknown(deliveryPlanStyleRuleObjectType)
 	return m
 }
 
@@ -404,8 +420,8 @@ func TestDeliveryPlanResource_Update_CarriesRevisionAndKeepsUnmanagedProperties(
 	ctx := context.Background()
 
 	unmanaged := map[string]interface{}{
-		"criteria": []interface{}{map[string]interface{}{"fieldName": "System.Tags", "value": "x"}},
-		"markers":  []interface{}{map[string]interface{}{"label": "Release"}},
+		"tagStyleSettings": []interface{}{map[string]interface{}{"name": "Tag rule"}},
+		"futureProperty":   map[string]interface{}{"label": "Release"},
 	}
 	current := deliveryPlanTestAPIPlan(t, "old", 7, deliveryPlanTestAPIFields(false, azwork.IdentityDisplayFormatValues.AvatarAndFullName), unmanaged)
 	work.EXPECT().GetPlan(gomock.Any(), gomock.Any()).Return(current, nil)
@@ -415,8 +431,8 @@ func TestDeliveryPlanResource_Update_CarriesRevisionAndKeepsUnmanagedProperties(
 			assert.Equal(t, "renamed", *args.UpdatedPlan.Name)
 			assert.Equal(t, "kept", *args.UpdatedPlan.Description)
 			props := args.UpdatedPlan.Properties.(map[string]interface{})
-			assert.Equal(t, unmanaged["criteria"], props["criteria"], "criteria is not managed here and must survive")
-			assert.Equal(t, unmanaged["markers"], props["markers"], "markers is not managed here and must survive")
+			assert.Equal(t, unmanaged["tagStyleSettings"], props["tagStyleSettings"], "tag style settings are not managed here and must survive")
+			assert.Equal(t, unmanaged["futureProperty"], props["futureProperty"], "an unknown property must survive")
 			fields := props["cardSettings"].(map[string]interface{})["fields"].(map[string]interface{})
 			assert.Equal(t, true, fields["showId"])
 			assert.Contains(t, fields, "coreFields", "the server's own core fields are carried, not invented")
