@@ -255,12 +255,13 @@ var namespaceTokenTemplates = map[utils.SecurityNamespaceID]TokenTemplate{
 		},
 	},
 	// Service Endpoints namespace
+	// Token formats:
+	// endpoints/project_id
+	// endpoints/project_id/service_endpoint_id
 	utils.SecurityNamespaceIDValues.ServiceEndpoints: {
-		RequiredIdentifiers: []string{},
-		OptionalIdentifiers: []string{},
-		BuildFunc: func(identifiers map[string]string, clients *client.AggregatedClient) (string, error) {
-			return "", fmt.Errorf("service Endpoints namespace uses role assignments for permissions; token generation is not supported, Role assignment scope is distributedtask.project.serviceendpointrole")
-		},
+		RequiredIdentifiers: []string{"project_id"},
+		OptionalIdentifiers: []string{"service_endpoint_id"},
+		BuildFunc:           serviceEndpointsToken,
 	},
 	// CSS namespace (Areas)
 	// Note: Requires API calls to resolve path to node identifiers
