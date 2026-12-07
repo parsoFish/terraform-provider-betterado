@@ -31,6 +31,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/location"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelines"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelinesapproval"
@@ -331,6 +332,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 	return []func() resource.Resource{
 		dashboard.NewDashboardResource,
+		organizationpolicy.NewOrganizationPolicyResource,
 		identity.NewIdentityScopeResource,
 		identity.NewIdentityClaimsResource,
 		dashboard.NewDashboardWidgetResource,
@@ -998,6 +1000,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		filecontainer.NewFileContainersDataSource,
 		filecontainer.NewFileContainerItemsDataSource,
 		tokenrevocation.NewTokenRevocationRulesDataSource,
+		organizationpolicy.NewOrganizationPolicyDataSource,
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,
