@@ -5,7 +5,6 @@ package acceptancetests
 import (
 	"fmt"
 	"os"
-	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,8 +20,8 @@ import (
 // TestAccDataReleaseFolders_Basic creates a release folder with two sub-folders in the shared
 // project and lists them through data.betterado_release_folders.
 //
-//  1. ascending: the listing carries the sub-folders with their description, and is ordered
-//     by path ascending.
+//  1. ascending: the listing of the project carries the folders with their description and is
+//     ordered by path ascending; a path restricts the listing to the folder at that path.
 //  2. idempotency: a re-plan produces no diff.
 //  3. update: query_order = "descending" reverses the order of the same folders.
 //  4. destroy: every folder created by the test is gone.
@@ -42,6 +41,7 @@ func TestAccDataReleaseFolders_Basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tfDataNode, "query_order", "ascending"),
 					resource.TestCheckResourceAttrSet(tfDataNode, "id"),
 					checkReleaseFoldersDataListing(tfDataNode, name, false),
+					checkReleaseFoldersDataPathListing("data.betterado_release_folders.exact", name),
 				),
 			},
 			// Idempotency.
@@ -62,8 +62,9 @@ func TestAccDataReleaseFolders_Basic(t *testing.T) {
 	})
 }
 
-// checkReleaseFoldersDataListing asserts the data source lists both sub-folders created by the
-// test with their description, in the requested order, and that the first folder matches the API.
+// checkReleaseFoldersDataListing asserts the data source lists the folders created by the test with
+// their description, orders them as asked, and agrees with the API. Other tests create and delete
+// folders in the shared project at the same time, so only the folders of this test are compared.
 func checkReleaseFoldersDataListing(tfDataNode, name string, descending bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ds, ok := s.RootModule().Resources[tfDataNode]
@@ -74,30 +75,32 @@ func checkReleaseFoldersDataListing(tfDataNode, name string, descending bool) re
 		if err != nil {
 			return fmt.Errorf("folders.#: %w", err)
 		}
-		var paths []string
-		descriptions := map[string]string{}
+		mine := map[string]string{
+			releaseFoldersDataPath(name, ""):  "Parent of the listed folders",
+			releaseFoldersDataPath(name, "a"): "Listed by acceptance test a",
+			releaseFoldersDataPath(name, "b"): "Listed by acceptance test b",
+		}
+		var listed []string
 		for i := 0; i < count; i++ {
 			path := ds.Primary.Attributes[fmt.Sprintf("folders.%d.path", i)]
-			paths = append(paths, path)
-			descriptions[path] = ds.Primary.Attributes[fmt.Sprintf("folders.%d.description", i)]
+			want, isMine := mine[path]
+			if !isMine {
+				continue
+			}
+			if got := ds.Primary.Attributes[fmt.Sprintf("folders.%d.description", i)]; got != want {
+				return fmt.Errorf("folder %q description = %q, want %q", path, got, want)
+			}
+			if ds.Primary.Attributes[fmt.Sprintf("folders.%d.created_by", i)] == "" || ds.Primary.Attributes[fmt.Sprintf("folders.%d.created_on", i)] == "" {
+				return fmt.Errorf("folder %q lacks created_by or created_on", path)
+			}
+			listed = append(listed, path)
 		}
-		for _, suffix := range []string{"a", "b"} {
-			want := releaseFoldersDataPath(name, suffix)
-			got, found := descriptions[want]
-			if !found {
-				return fmt.Errorf("folder %q is not listed; listed: %v", want, paths)
-			}
-			if wantDescription := "Listed by acceptance test " + suffix; got != wantDescription {
-				return fmt.Errorf("folder %q description = %q, want %q", want, got, wantDescription)
-			}
+		expected := []string{releaseFoldersDataPath(name, ""), releaseFoldersDataPath(name, "a"), releaseFoldersDataPath(name, "b")}
+		if descending {
+			expected = []string{expected[2], expected[1], expected[0]}
 		}
-		if !sort.SliceIsSorted(paths, func(i, j int) bool {
-			if descending {
-				return strings.ToLower(paths[i]) > strings.ToLower(paths[j])
-			}
-			return strings.ToLower(paths[i]) < strings.ToLower(paths[j])
-		}) {
-			return fmt.Errorf("folders are not ordered (descending=%v): %v", descending, paths)
+		if strings.Join(listed, "|") != strings.Join(expected, "|") {
+			return fmt.Errorf("the test's folders are listed as %v, want %v (descending=%v)", listed, expected, descending)
 		}
 
 		clients, err := getDirectClient()
@@ -105,23 +108,74 @@ func checkReleaseFoldersDataListing(tfDataNode, name string, descending bool) re
 			return err
 		}
 		projectID := ds.Primary.Attributes["project_id"]
-		parent := releaseFoldersDataPath(name, "")
 		order := releaseapi.FolderPathQueryOrderValues.Ascending
 		if descending {
 			order = releaseapi.FolderPathQueryOrderValues.Descending
 		}
-		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, Path: &parent, QueryOrder: &order})
+		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, QueryOrder: &order})
 		if err != nil {
 			return err
 		}
-		if folders == nil || len(*folders) != count {
-			return fmt.Errorf("the API lists %v folders below %q, the data source %d", folders, parent, count)
+		if folders == nil {
+			return fmt.Errorf("the API lists no folder of project %s", projectID)
 		}
-		if first := (*folders)[0].Path; first == nil || *first != paths[0] {
-			return fmt.Errorf("first folder: the data source says %q, the API %v", paths[0], first)
+		var fromAPI []string
+		for _, folder := range *folders {
+			if folder.Path != nil {
+				if _, isMine := mine[*folder.Path]; isMine {
+					fromAPI = append(fromAPI, *folder.Path)
+				}
+			}
 		}
-		url := fmt.Sprintf("%s/%s/_apis/release/folders/%s?queryOrder=%s&api-version=7.1", releaseFoldersDataVsrmURL(), projectID, strings.TrimPrefix(parent, "\\"), order)
+		if strings.Join(fromAPI, "|") != strings.Join(listed, "|") {
+			return fmt.Errorf("the API orders the test's folders as %v, the data source as %v", fromAPI, listed)
+		}
+		url := fmt.Sprintf("%s/%s/_apis/release/folders?queryOrder=%s&api-version=7.1", releaseFoldersDataVsrmURL(), projectID, order)
 		_ = testutils.CaptureLiveEvidence("acceptance-data-release-folders", url, folders)
+		return nil
+	}
+}
+
+// checkReleaseFoldersDataPathListing asserts that a path restricts the listing to the folder at
+// that path, as the service answers it.
+func checkReleaseFoldersDataPathListing(tfDataNode, name string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		ds, ok := s.RootModule().Resources[tfDataNode]
+		if !ok {
+			return fmt.Errorf("data source %s not found in state", tfDataNode)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return err
+		}
+		projectID := ds.Primary.Attributes["project_id"]
+		path := releaseFoldersDataPath(name, "")
+		folders, err := clients.ReleaseClient.GetFolders(clients.Ctx, releaseapi.GetFoldersArgs{Project: &projectID, Path: &path})
+		if err != nil {
+			return err
+		}
+		var fromAPI []string
+		if folders != nil {
+			for _, folder := range *folders {
+				if folder.Path != nil {
+					fromAPI = append(fromAPI, *folder.Path)
+				}
+			}
+		}
+		count, err := strconv.Atoi(ds.Primary.Attributes["folders.#"])
+		if err != nil {
+			return fmt.Errorf("folders.#: %w", err)
+		}
+		var listed []string
+		for i := 0; i < count; i++ {
+			listed = append(listed, ds.Primary.Attributes[fmt.Sprintf("folders.%d.path", i)])
+		}
+		if strings.Join(listed, "|") != strings.Join(fromAPI, "|") {
+			return fmt.Errorf("path %q: the data source lists %v, the API %v", path, listed, fromAPI)
+		}
+		if len(listed) != 1 || listed[0] != path {
+			return fmt.Errorf("path %q: the listing is %v, want the folder itself only", path, listed)
+		}
 		return nil
 	}
 }
@@ -197,8 +251,14 @@ resource "betterado_release_folder" "b" {
 
 data "betterado_release_folders" "test" {
   project_id  = %[2]q
-  path        = betterado_release_folder.parent.path
   query_order = %[3]q
+
+  depends_on = [betterado_release_folder.a, betterado_release_folder.b]
+}
+
+data "betterado_release_folders" "exact" {
+  project_id = %[2]q
+  path       = betterado_release_folder.parent.path
 
   depends_on = [betterado_release_folder.a, betterado_release_folder.b]
 }

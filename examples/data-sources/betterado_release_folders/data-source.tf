@@ -8,7 +8,7 @@ data "betterado_release_folders" "all" {
   query_order = "ascending"
 }
 
-# The folders at and below one path.
+# Only the folder at one path.
 data "betterado_release_folders" "team" {
   project_id = data.betterado_project.example.id
   path       = "\\Team"

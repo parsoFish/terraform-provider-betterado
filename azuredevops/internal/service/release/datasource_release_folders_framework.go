@@ -54,7 +54,7 @@ func (d *releaseFoldersDataSource) Metadata(_ context.Context, req datasource.Me
 
 func (d *releaseFoldersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Lists the release folders of an Azure DevOps project, optionally below a folder path and in a chosen order.",
+		Description: "Lists the release folders of an Azure DevOps project, in a chosen order, or reads the folder at one path.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -67,7 +67,7 @@ func (d *releaseFoldersDataSource) Schema(_ context.Context, _ datasource.Schema
 			},
 			"path": schema.StringAttribute{
 				Optional:    true,
-				Description: "The folder path to list from, for example `\\Team`. The service lists the folders at and below this path. Omit it to list every folder of the project.",
+				Description: "Restricts the listing to the folder at this path, for example `\\Team`; the service does not list the folders below it. Omit it to list every folder of the project.",
 			},
 			"query_order": schema.StringAttribute{
 				Optional:    true,
