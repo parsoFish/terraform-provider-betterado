@@ -26,7 +26,9 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/oauthwhitelist"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
+	adoorganizationpolicy "github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinepermissions"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinesapproval"
@@ -37,6 +39,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/settings"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
@@ -138,6 +141,8 @@ type AggregatedClient struct {
 	GraphAvatarClient             graphavatar.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
+	OAuthWhitelistClient          oauthwhitelist.Client
+	OrganizationPolicyClient      adoorganizationpolicy.Client
 	ProjectPropertiesClient       projectproperties.Client
 	PipelinesChecksClient         pipelineschecks.Client
 	PipelinePermissionsClient     pipelinepermissions.Client
@@ -180,6 +185,7 @@ type AggregatedClient struct {
 	FeedPackageStateClient        feedpackagestate.Client
 	FeedPyPiClient                feedpypi.Client
 	SecurityClient                security.Client
+	SettingsClient                settings.Client
 	IdentityClient                identity.Client
 	WikiClient                    wiki.Client
 	WorkItemTrackingClient        workitemtracking.Client
@@ -290,6 +296,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	operationsClient := operations.NewClient(ctx, connection)
 
 	organizationClient := organization.NewClient(ctx, connection)
+	oauthWhitelistClient := oauthwhitelist.NewClient(connection)
+	organizationPolicyClient := adoorganizationpolicy.NewClient(connection)
 
 	projectPropertiesClient := projectproperties.NewClient(ctx, connection)
 
@@ -436,6 +444,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	}
 
 	securityClient := security.NewClient(ctx, connection)
+	settingsClient := settings.NewClient(ctx, connection)
 	identityClient, err := identity.NewClient(ctx, connection)
 	if err != nil {
 		log.Printf("getAzdoClient(): identity.NewClient failed.")
@@ -599,6 +608,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GraphAvatarClient:             graphAvatarClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
+		OAuthWhitelistClient:          oauthWhitelistClient,
+		OrganizationPolicyClient:      organizationPolicyClient,
 		OrganizationAccountClient:     organizationAccountClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
@@ -634,6 +645,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		FeedClient:                    feedClient,
 		FeedPyPiClient:                feedpypi.NewClient(connection),
 		SecurityClient:                securityClient,
+		SettingsClient:                settingsClient,
 		IdentityClient:                identityClient,
 		WikiClient:                    wikiClient,
 		WorkItemTrackingClient:        workitemtrackingClient,
