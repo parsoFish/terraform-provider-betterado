@@ -3,20 +3,30 @@
 page_title: "betterado_test_plan Resource - betterado"
 subcategory: ""
 description: |-
-  
+  Manages a test plan. Creating a test plan needs the Basic + Test Plans access level.
 ---
 
 # betterado_test_plan (Resource)
 
-
+Manages a test plan. Creating a test plan needs the Basic + Test Plans access level.
 
 ## Example Usage
 
 ```terraform
 resource "betterado_test_plan" "example" {
-  project_id = var.project_id
-  name       = "Sprint 1 Test Plan"
-  area_path  = "MyProject\\TeamA"
+  project_id  = var.project_id
+  name        = "Sprint 1 Test Plan"
+  description = "Regression coverage for sprint 1"
+  area_path   = "MyProject\\TeamA"
+  start_date  = "2031-02-01T00:00:00Z"
+  end_date    = "2031-03-01T00:00:00Z"
+
+  sync_outcome_across_suites = true
+
+  # Optional links to the build and release the plan tests.
+  build_definition_id               = var.build_definition_id
+  release_definition_id             = var.release_definition_id
+  release_environment_definition_id = var.release_environment_definition_id
 }
 ```
 
@@ -25,17 +35,40 @@ resource "betterado_test_plan" "example" {
 
 ### Required
 
-- `name` (String)
+- `name` (String) The name of the test plan.
 - `project_id` (String)
 
 ### Optional
 
 - `area_path` (String)
-- `end_date` (String)
+- `build_definition_id` (Number) The ID of the build definition that generates the builds tested by this plan.
+- `build_id` (Number) The ID of the build to be tested.
+- `description` (String) The description of the test plan.
+- `end_date` (String) The end date of the plan, an RFC 3339 timestamp, not before start_date.
 - `iteration_path` (String)
-- `start_date` (String)
+- `owner` (String) The ID of the identity that owns the plan. The server uses the caller when unset.
+- `release_definition_id` (Number) The ID of the release definition whose environment deploys the build for automated tests. Set together with release_environment_definition_id.
+- `release_environment_definition_id` (Number) The ID of the release environment definition within release_definition_id.
+- `start_date` (String) The start date of the plan, an RFC 3339 timestamp.
+- `state` (String) The state of the plan, Active or Inactive. The server sets it when unset.
+- `sync_outcome_across_suites` (Boolean) Whether the outcome of a test is shown the same across every suite of the plan that holds it. Defaults to false on the server.
 
 ### Read-Only
 
+- `build_definition_name` (String) The name of the build definition.
 - `id` (String) The ID of this resource.
+- `previous_build_id` (Number) The ID of the build the plan was last associated with before build_id.
+- `revision` (Number) The revision of the plan, incremented by the server on every change.
 - `root_suite_id` (String)
+- `root_suite_name` (String) The name of the plan's root test suite.
+- `updated_by` (String) The ID of the identity that last updated the plan.
+- `updated_date` (String) When the plan was last updated, an RFC 3339 timestamp.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# A test plan is imported by "<project_id>/<plan_id>".
+terraform import betterado_test_plan.example 00000000-0000-0000-0000-000000000000/42
+```
