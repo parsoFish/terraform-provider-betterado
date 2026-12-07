@@ -1,3 +1,5 @@
+//go:build (all || resource_group_membership) && !exclude_resource_group_membership
+
 package acceptancetests
 
 import (
@@ -11,31 +13,44 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
+// TestAccGroupMembership_overwrite drives the overwrite mode: an empty member
+// set, then one member, then back to empty. The shared fixture project holds
+// the groups; the test creates and destroys everything it uses.
 func TestAccGroupMembership_overwrite(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
+	groupName := testutils.GenerateResourceName()
+	memberGroupName := testutils.GenerateResourceName()
 	tfNode := "betterado_group_membership.test"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGroupMembershipDestroyedFramework,
 		Steps: []resource.TestStep{
 			{
-				Config: overwriteEmpty(projectName),
+				Config: hclGroupMembershipOverwrite(groupName, memberGroupName, false),
 				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "mode", "overwrite"),
 					resource.TestCheckResourceAttr(tfNode, "members.#", "0"),
 				),
 			},
 			{
-				Config: overwriteWithMember(projectName),
+				Config: hclGroupMembershipOverwrite(groupName, memberGroupName, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "members.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "members.*", "betterado_group.member", "descriptor"),
 				),
 			},
 			{
-				Config: overwriteEmpty(projectName),
+				Config:             hclGroupMembershipOverwrite(groupName, memberGroupName, true),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: hclGroupMembershipOverwrite(groupName, memberGroupName, false),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "members.#", "0"),
 				),
@@ -44,47 +59,34 @@ func TestAccGroupMembership_overwrite(t *testing.T) {
 	})
 }
 
-func overwriteEmpty(name string) string {
+// hclGroupMembershipOverwrite builds the overwrite-mode config in the shared
+// fixture project; withMember puts the second group into the membership.
+func hclGroupMembershipOverwrite(groupName, memberGroupName string, withMember bool) string {
+	members := "[]"
+	if withMember {
+		members = "[betterado_group.member.descriptor]"
+	}
 	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "acctest-%[1]s"
+data "betterado_project" "shared" {
+  name = %[3]q
 }
 
 resource "betterado_group" "test" {
-  display_name = "acctest-%[1]s"
-  scope        = betterado_project.test.id
-}
-
-resource "betterado_group_membership" "test" {
-  group   = betterado_group.test.id
-  mode    = "overwrite"
-  members = []
-}
-`, name)
-}
-
-func overwriteWithMember(name string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "acctest-%[1]s"
-}
-
-resource "betterado_group" "test" {
-  display_name = "acctest-%[1]s"
-  scope        = betterado_project.test.id
+  scope        = data.betterado_project.shared.id
+  display_name = %[1]q
 }
 
 resource "betterado_group" "member" {
-  display_name = "acctest-member-%[1]s"
-  scope        = betterado_project.test.id
+  scope        = data.betterado_project.shared.id
+  display_name = %[2]q
 }
 
 resource "betterado_group_membership" "test" {
-  group   = betterado_group.test.id
+  group   = betterado_group.test.descriptor
   mode    = "overwrite"
-  members = [betterado_group.member.id]
+  members = %[4]s
 }
-`, name)
+`, groupName, memberGroupName, SharedFixtureProjectName, members)
 }
 
 // ── Framework provider tests ──────────────────────────────────────────────────
@@ -102,6 +104,7 @@ func membershipGetDirectClient() (*client.AggregatedClient, error) {
 //
 // AC1: overwrite mode — create with a member, idempotency re-plan shows no changes.
 // AC3: update from overwrite → add mode — exercises the update path; idempotency re-plan is clean.
+// Import: the add-mode resource is imported by the group descriptor and matches the applied state.
 func TestAccGroupMembership_Framework(t *testing.T) {
 	groupName := testutils.GenerateResourceName()
 	memberGroupName := testutils.GenerateResourceName()
@@ -118,6 +121,8 @@ func TestAccGroupMembership_Framework(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "mode", "overwrite"),
 					resource.TestCheckResourceAttr(tfNode, "members.#", "1"),
+					resource.TestCheckTypeSetElemAttrPair(tfNode, "members.*", "betterado_group.member", "descriptor"),
+					checkGroupMembershipContainsMember(tfNode, "betterado_group.member"),
 					captureMembershipEvidence(tfNode, groupName),
 				),
 			},
@@ -141,14 +146,19 @@ func TestAccGroupMembership_Framework(t *testing.T) {
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
+			// Step 5: Import by the group descriptor reproduces the applied state.
+			{
+				ResourceName:      tfNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
 		},
 	})
 }
 
-// checkGroupMembershipDestroyedFramework verifies that the membership has been cleaned up
-// after destroy by confirming the member group descriptor is no longer a member of the
-// container group. Uses a direct ADO client since ProtoV6ProviderFactories does not wire
-// the SDKv2 provider singleton's Meta.
+// checkGroupMembershipDestroyedFramework verifies that the memberships are gone after
+// destroy: the container group no longer exists (404) or holds no members. Uses a direct
+// ADO client since ProtoV6ProviderFactories does not wire the SDKv2 provider singleton's Meta.
 func checkGroupMembershipDestroyedFramework(s *terraform.State) error {
 	clients, err := membershipGetDirectClient()
 	if err != nil {
@@ -160,21 +170,64 @@ func checkGroupMembershipDestroyedFramework(s *terraform.State) error {
 			continue
 		}
 		groupDescriptor := res.Primary.Attributes["group"]
+		err := testutils.EventuallyGone(func() error {
+			memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
+				SubjectDescriptor: converter.String(groupDescriptor),
+				Direction:         &graph.GraphTraversalDirectionValues.Down,
+				Depth:             converter.Int(1),
+			})
+			if err != nil {
+				if utils.ResponseWasNotFound(err) {
+					return nil // the group was destroyed with its memberships
+				}
+				return fmt.Errorf("listing memberships of %s: %v", groupDescriptor, err)
+			}
+			if memberships != nil && len(*memberships) > 0 {
+				return fmt.Errorf("group_membership %s: expected 0 memberships after destroy, got %d", groupDescriptor, len(*memberships))
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkGroupMembershipContainsMember asserts through the API that the member group
+// (resource address memberNode) is a member of the group the membership manages.
+func checkGroupMembershipContainsMember(tfNode, memberNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", tfNode)
+		}
+		member, ok := s.RootModule().Resources[memberNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", memberNode)
+		}
+		clients, err := membershipGetDirectClient()
+		if err != nil {
+			return fmt.Errorf("building ADO client: %v", err)
+		}
 		memberships, err := clients.GraphClient.ListMemberships(clients.Ctx, graph.ListMembershipsArgs{
-			SubjectDescriptor: converter.String(groupDescriptor),
+			SubjectDescriptor: converter.String(res.Primary.Attributes["group"]),
 			Direction:         &graph.GraphTraversalDirectionValues.Down,
 			Depth:             converter.Int(1),
 		})
 		if err != nil {
-			// If the group itself was destroyed, memberships are gone too — treat as success.
-			return nil //nolint:nilerr // group destroyed → no memberships to check
+			return fmt.Errorf("listing memberships: %v", err)
 		}
-		// All members should have been removed on destroy.
-		if memberships != nil && len(*memberships) > 0 {
-			return fmt.Errorf("group_membership %s: expected 0 memberships after destroy, got %d", groupDescriptor, len(*memberships))
+		want := member.Primary.Attributes["descriptor"]
+		if memberships != nil {
+			for _, m := range *memberships {
+				if m.MemberDescriptor != nil && *m.MemberDescriptor == want {
+					return nil
+				}
+			}
 		}
+		return fmt.Errorf("member %s not found in the group's memberships in Azure DevOps", want)
 	}
-	return nil
 }
 
 // captureMembershipEvidence performs a live ADO API list of the group memberships and
@@ -201,7 +254,7 @@ func captureMembershipEvidence(tfNode, groupName string) resource.TestCheckFunc 
 		}
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		url := fmt.Sprintf("%s/_apis/graph/memberships/%s?direction=down&api-version=7.1", orgURL, groupDescriptor)
-		_ = testutils.CaptureLiveEvidence("group-membership-acceptance", url, memberships)
+		_ = testutils.CaptureLiveEvidence("acceptance-resource-group_membership", url, memberships)
 		return nil
 	}
 }

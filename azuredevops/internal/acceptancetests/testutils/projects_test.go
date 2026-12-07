@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
@@ -52,5 +54,31 @@ func TestCheckProjectsGone_looksOnlyAtProjects(t *testing.T) {
 	}
 	if len(asked) != 1 || asked[0] != "p1" {
 		t.Fatalf("looked up %v, want only the project", asked)
+	}
+}
+
+func TestProjectLookupForDestroy(t *testing.T) {
+	named := func(name string) func(string) (*core.TeamProject, error) {
+		return func(string) (*core.TeamProject, error) { return &core.TeamProject{Name: &name}, nil }
+	}
+	gone := func(string) (*core.TeamProject, error) { return nil, errors.New("does not exist") }
+	cases := []struct {
+		label    string
+		poolOn   bool
+		lookup   func(string) (*core.TeamProject, error)
+		wantGone bool
+	}{
+		{"released to a standing name, pool on", true, named(poolStandingName(3)), true},
+		{"still leased under its fixture name, pool on", true, named("test-acc-abcdefghij"), false},
+		{"standing name but the pool is off", false, named(poolStandingName(3)), false},
+		{"deleted, pool on", true, gone, true},
+		{"deleted, pool off", false, gone, true},
+		{"live under a plain name", false, named("Fabrikam"), false},
+	}
+	for _, c := range cases {
+		err := projectLookupForDestroy(c.poolOn, c.lookup)("p1")
+		if (err != nil) != c.wantGone {
+			t.Errorf("%s: lookup error = %v, want gone = %v", c.label, err, c.wantGone)
+		}
 	}
 }

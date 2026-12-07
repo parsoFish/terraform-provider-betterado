@@ -3,23 +3,37 @@
 page_title: "betterado_pipeline_approvals Data Source - betterado"
 subcategory: ""
 description: |-
-  Lists pipeline approvals for a given pipeline run in Azure DevOps.
+  Lists the pipeline approvals of a project in Azure DevOps, optionally narrowed to one pipeline run, to given approval IDs, to approvals assigned to given identities or to one status.
 ---
 
 # betterado_pipeline_approvals (Data Source)
 
-Lists pipeline approvals for a given pipeline run in Azure DevOps.
+Lists the pipeline approvals of a project in Azure DevOps, optionally narrowed to one pipeline run, to given approval IDs, to approvals assigned to given identities or to one status.
 
 ## Example Usage
 
 ```terraform
-data "betterado_pipeline_approvals" "example" {
-  project_id      = "my-project"
+data "betterado_project" "example" {
+  name = "Fabrikam"
+}
+
+# The approvals a pipeline run is waiting on.
+data "betterado_pipeline_approvals" "run" {
+  project_id      = data.betterado_project.example.id
   pipeline_run_id = "42"
 }
 
-output "approvals" {
-  value = data.betterado_pipeline_approvals.example.approvals
+# Every pending approval assigned to a person, with the steps and the caller's permissions.
+data "betterado_pipeline_approvals" "pending_for_me" {
+  project_id  = data.betterado_project.example.id
+  state       = "pending"
+  assigned_to = ["approver@example.com"]
+  top         = 10
+  expand      = "steps,permissions"
+}
+
+output "waiting_approval_ids" {
+  value = [for a in data.betterado_pipeline_approvals.run.approvals : a.id if a.status == "pending"]
 }
 ```
 
@@ -28,21 +42,141 @@ output "approvals" {
 
 ### Required
 
-- `pipeline_run_id` (String) Integer run ID as a string. The data source lists all pending approvals for this run.
 - `project_id` (String) The ID or name of the Azure DevOps project.
+
+### Optional
+
+- `approval_ids` (Set of String) UUIDs of the approvals to return.
+- `assigned_to` (Set of String) Return only approvals assigned to these identities (identity IDs, descriptors or e-mail addresses).
+- `expand` (String) What to include with each approval: `none`, `steps`, `permissions` or `steps,permissions`. Defaults to `steps`.
+- `pipeline_run_id` (String) Integer run ID as a string. Only the approvals of this run are returned. The service has no run filter on its approvals list, so the provider filters the result by the run each approval belongs to.
+- `state` (String) Return only approvals in this status, for example `pending`. Only one status can be given.
+- `top` (Number) Return at most this many approvals.
 
 ### Read-Only
 
-- `approvals` (List of Object) List of approvals associated with the pipeline run. (see [below for nested schema](#nestedatt--approvals))
-- `id` (String) Computed ID set to `project_id/pipeline_run_id`.
+- `approvals` (Attributes List) The approvals that match the filters. (see [below for nested schema](#nestedatt--approvals))
+- `id` (String) Computed ID: `project_id/pipeline_run_id` when `pipeline_run_id` is set, otherwise `project_id`.
 
 <a id="nestedatt--approvals"></a>
 ### Nested Schema for `approvals`
 
 Read-Only:
 
-- `approved_by_id` (String) The identity descriptor of the approver who made the decision.
-- `comment` (String) Comment associated with the approval decision.
+- `approved_by_id` (String) The ID of the identity that acted on the approval (`steps[].actual_approver.id` of the first step that has one). Null when nobody has acted or `expand` excludes steps.
+- `blocked_approvers` (Attributes List) Identities that are not allowed to approve. (see [below for nested schema](#nestedatt--approvals--blocked_approvers))
+- `comment` (String) The first comment recorded on one of the approval's steps (the service keeps comments on steps, not on the approval). Null when no step has a comment or `expand` excludes steps.
+- `created_on` (String) RFC 3339 timestamp at which the approval was created.
+- `execution_order` (String) Order in which the approvers can act: `anyOrder` or `inSequence`.
 - `id` (String) The UUID of the approval.
-- `instructions` (String) Instructions provided to the approver.
+- `instructions` (String) Instructions for the approver.
+- `last_modified_on` (String) RFC 3339 timestamp at which the approval was last modified.
+- `min_required_approvers` (Number) Minimum number of approvers that must approve for the approval to be approved.
+- `permissions` (String) The calling identity's permissions on the approval. Set only when `expand` includes `permissions`.
+- `pipeline` (Attributes) The pipeline run the approval belongs to. (see [below for nested schema](#nestedatt--approvals--pipeline))
 - `status` (String) The current status of the approval.
+- `steps` (Attributes List) The steps of the approval. Empty when `expand` is `none`. (see [below for nested schema](#nestedatt--approvals--steps))
+
+<a id="nestedatt--approvals--blocked_approvers"></a>
+### Nested Schema for `approvals.blocked_approvers`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor of the identity.
+- `display_name` (String) The display name of the identity.
+- `id` (String) The ID of the identity.
+- `unique_name` (String) The unique name (sign-in address) of the identity.
+
+
+<a id="nestedatt--approvals--pipeline"></a>
+### Nested Schema for `approvals.pipeline`
+
+Read-Only:
+
+- `id` (String) The ID of the pipeline.
+- `name` (String) The name of the pipeline.
+- `run_id` (String) The ID of the pipeline run that owns the approval.
+- `run_name` (String) The name of the pipeline run that owns the approval.
+
+
+<a id="nestedatt--approvals--steps"></a>
+### Nested Schema for `approvals.steps`
+
+Read-Only:
+
+- `actual_approver` (Attributes) The identity that approved or rejected the step. (see [below for nested schema](#nestedatt--approvals--steps--actual_approver))
+- `assigned_approver` (Attributes) The identity that should approve the step. (see [below for nested schema](#nestedatt--approvals--steps--assigned_approver))
+- `comment` (String) Comment recorded with the step.
+- `deferred_to` (String) RFC 3339 timestamp the step is deferred to, when it is deferred.
+- `history` (Attributes List) History of the step (reassignments). (see [below for nested schema](#nestedatt--approvals--steps--history))
+- `initiated_on` (String) RFC 3339 timestamp at which the step was initiated.
+- `last_modified_by` (Attributes) The identity that last modified the step. (see [below for nested schema](#nestedatt--approvals--steps--last_modified_by))
+- `last_modified_on` (String) RFC 3339 timestamp at which the step was last modified.
+- `order` (Number) Order in which the approvers are allowed to approve.
+- `permissions` (String) The calling identity's permissions on the step. Set only when `expand` includes `permissions`.
+- `status` (String) Current status of the step.
+
+<a id="nestedatt--approvals--steps--actual_approver"></a>
+### Nested Schema for `approvals.steps.actual_approver`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor of the identity.
+- `display_name` (String) The display name of the identity.
+- `id` (String) The ID of the identity.
+- `unique_name` (String) The unique name (sign-in address) of the identity.
+
+
+<a id="nestedatt--approvals--steps--assigned_approver"></a>
+### Nested Schema for `approvals.steps.assigned_approver`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor of the identity.
+- `display_name` (String) The display name of the identity.
+- `id` (String) The ID of the identity.
+- `unique_name` (String) The unique name (sign-in address) of the identity.
+
+
+<a id="nestedatt--approvals--steps--history"></a>
+### Nested Schema for `approvals.steps.history`
+
+Read-Only:
+
+- `assigned_to` (Attributes) The identity the approval was assigned to. (see [below for nested schema](#nestedatt--approvals--steps--history--assigned_to))
+- `comment` (String) Comment recorded with this history entry.
+- `created_by` (Attributes) The identity that created this history entry. (see [below for nested schema](#nestedatt--approvals--steps--history--created_by))
+- `created_on` (String) RFC 3339 timestamp at which this history entry was created.
+
+<a id="nestedatt--approvals--steps--history--assigned_to"></a>
+### Nested Schema for `approvals.steps.history.assigned_to`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor of the identity.
+- `display_name` (String) The display name of the identity.
+- `id` (String) The ID of the identity.
+- `unique_name` (String) The unique name (sign-in address) of the identity.
+
+
+<a id="nestedatt--approvals--steps--history--created_by"></a>
+### Nested Schema for `approvals.steps.history.created_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor of the identity.
+- `display_name` (String) The display name of the identity.
+- `id` (String) The ID of the identity.
+- `unique_name` (String) The unique name (sign-in address) of the identity.
+
+
+
+<a id="nestedatt--approvals--steps--last_modified_by"></a>
+### Nested Schema for `approvals.steps.last_modified_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor of the identity.
+- `display_name` (String) The display name of the identity.
+- `id` (String) The ID of the identity.
+- `unique_name` (String) The unique name (sign-in address) of the identity.
