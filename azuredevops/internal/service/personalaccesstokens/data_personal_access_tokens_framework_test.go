@@ -25,7 +25,9 @@ import (
 )
 
 // personalAccessTokensFakeClient serves the pages in order and records every call.
+// The embedded interface stands in for the token routes the data source never calls.
 type personalAccessTokensFakeClient struct {
+	tokenadmin.Client
 	pages []*tokenadmin.TokenAdminPagedSessionTokens
 	err   error
 	calls []tokenadmin.ListPersonalAccessTokensArgs
