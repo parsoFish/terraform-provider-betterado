@@ -124,24 +124,25 @@ func (r *taggingPermissionsFrameworkResource) applyPermissions(ctx context.Conte
 	var missing []string
 	for {
 		info, found, err := taggingReadACE(waitCtx, r.client, sn, principal)
-		if err != nil {
+		switch {
+		case err != nil:
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
 			if waitCtx.Err() == nil {
 				return nil, fmt.Errorf("polling permissions: %w", err)
 			}
-		} else if found {
+		case found:
 			missing = taggingMismatches(want, info.Explicit)
 			if len(missing) == 0 {
 				model.ID = types.StringValue(fmt.Sprintf("%s/%s", sn.GetToken(), principal))
 				return info, nil
 			}
-		} else if taggingAllNotSet(want) {
+		case taggingAllNotSet(want):
 			// Nothing is set and the token has no ACL: that is what the write asked for.
 			model.ID = types.StringValue(fmt.Sprintf("%s/%s", sn.GetToken(), principal))
 			return taggingEmptyEntry(actions), nil
-		} else {
+		default:
 			missing = []string{"the principal has no entry on the token yet"}
 		}
 		select {
