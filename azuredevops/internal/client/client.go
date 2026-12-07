@@ -79,6 +79,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testplanrecyclebin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testrecyclebin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testsettings"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testsettingslist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tokenrevocationrules"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/witcoloricon"
@@ -138,6 +139,7 @@ type AggregatedClient struct {
 	TestSettingsClient            testsettings.Client
 	TestLookupsClient             testlookups.Client
 	TestPlanRecycleBinClient      testplanrecyclebin.Client
+	TestSettingsListClient        testsettingslist.Client
 	MemberEntitleManagementClient memberentitlementmanagement.Client
 	NotificationClient            notification.Client
 	FeatureAvailabilityClient     featureavailability.Client
@@ -447,6 +449,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	testLookupsClient := testlookups.NewClient(ctx, connection)
 	testPlanRecycleBinClient := testplanrecyclebin.NewClient(ctx, connection)
 
+	testSettingsListClient := testsettingslist.NewClient(ctx, connection)
+
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
@@ -528,6 +532,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestSettingsClient:            testSettingsClient,
 		TestLookupsClient:             testLookupsClient,
 		TestPlanRecycleBinClient:      testPlanRecycleBinClient,
+		TestSettingsListClient:        testSettingsListClient,
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
 		NotificationClient:            notificationClient,
 		FeatureAvailabilityClient:     featureavailabilityClient,
