@@ -38,7 +38,10 @@ const (
 // write only shows on a record after staleReads further reads, as on the live
 // service, and a record lists only the properties asked for, each wrapped as
 // {"$type", "$value"}.
+// The embedded interface stands in for the collection, avatar and logo routes the
+// property resource never calls.
 type organizationPropertiesFake struct {
+	organization.Client
 	props      map[organization.Scope]map[string]interface{}
 	visible    map[organization.Scope]map[string]interface{}
 	staleReads int
