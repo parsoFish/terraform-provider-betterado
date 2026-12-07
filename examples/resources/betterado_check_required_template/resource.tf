@@ -13,7 +13,7 @@ resource "betterado_check_required_template" "example" {
   target_resource_type = "environment"
 
   required_template {
-    repository_type = "azureRepos"
+    repository_type = "azuregit"
     repository_name = "ExampleProject/ExampleRepo"
     repository_ref  = "refs/heads/main"
     template_path   = "pipelines/templates/deploy.yml"

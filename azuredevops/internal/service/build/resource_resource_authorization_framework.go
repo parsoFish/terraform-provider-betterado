@@ -19,8 +19,10 @@ package build
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -31,6 +33,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -44,7 +47,8 @@ const resourceAuthorizationDeprecationMessage = "This resource will be deprecate
 
 // ResourceAuthorizationResource is the framework resource for betterado_resource_authorization.
 type ResourceAuthorizationResource struct {
-	client *client.AggregatedClient
+	client       *client.AggregatedClient
+	pollInterval time.Duration // zero means resourceAuthorizationPollInterval; tests shorten it
 }
 
 // NewResourceAuthorizationResource returns a new framework resource.Resource.
@@ -233,14 +237,11 @@ func (r *ResourceAuthorizationResource) Create(ctx context.Context, req resource
 		return
 	}
 
-	resourceRef, projectID, definitionID := raExpandAuthorizedResource(plan)
-	if err := raSendAuthorizedResourceToAPI(ctx, r.client, resourceRef, projectID, definitionID); err != nil {
-		resp.Diagnostics.AddError("Error creating resource authorization", fmt.Sprintf("creating authorized resource: %+v", err))
+	if err := r.writeAndConfirm(ctx, plan); err != nil {
+		resp.Diagnostics.AddError("Error creating resource authorization", err.Error())
 		return
 	}
-
-	plan.ID = types.StringValue(*resourceRef.Id)
-	r.readIntoModel(ctx, &plan)
+	plan.ID = types.StringValue(plan.ResourceID.ValueString())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -251,7 +252,16 @@ func (r *ResourceAuthorizationResource) Read(ctx context.Context, req resource.R
 		return
 	}
 
-	r.readIntoModel(ctx, &state)
+	authorized, err := r.readAuthorized(ctx, state)
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError("Error reading resource authorization", fmt.Sprintf("%+v", err))
+		return
+	}
+	state.Authorized = types.BoolValue(authorized)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -262,13 +272,10 @@ func (r *ResourceAuthorizationResource) Update(ctx context.Context, req resource
 		return
 	}
 
-	resourceRef, projectID, definitionID := raExpandAuthorizedResource(plan)
-	if err := raSendAuthorizedResourceToAPI(ctx, r.client, resourceRef, projectID, definitionID); err != nil {
-		resp.Diagnostics.AddError("Error updating resource authorization", fmt.Sprintf("updating authorized resource: %+v", err))
+	if err := r.writeAndConfirm(ctx, plan); err != nil {
+		resp.Diagnostics.AddError("Error updating resource authorization", err.Error())
 		return
 	}
-
-	r.readIntoModel(ctx, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -281,13 +288,72 @@ func (r *ResourceAuthorizationResource) Delete(ctx context.Context, req resource
 
 	// Deletion works by setting authorized to false.
 	state.Authorized = types.BoolValue(false)
-	resourceRef, projectID, definitionID := raExpandAuthorizedResource(state)
-	if err := raSendAuthorizedResourceToAPI(ctx, r.client, resourceRef, projectID, definitionID); err != nil {
+	if _, err := raSendAuthorizedResourceToAPI(ctx, r.client, state); err != nil {
 		resp.Diagnostics.AddError("Error deleting resource authorization", fmt.Sprintf("deleting authorized resource: %+v", err))
 	}
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+const (
+	// resourceAuthorizationPollTimeout bounds how long a write waits for a read to show it.
+	resourceAuthorizationPollTimeout = time.Minute
+	// resourceAuthorizationPollInterval is the pause between two reads while waiting.
+	resourceAuthorizationPollInterval = 2 * time.Second
+)
+
+// writeAndConfirm sends the authorization and returns once the service shows what was written.
+// The state is the plan only after the write's own response, or a read polled until it does,
+// agrees with it; otherwise the error says why, instead of Terraform's "inconsistent result".
+func (r *ResourceAuthorizationResource) writeAndConfirm(ctx context.Context, plan resourceAuthorizationFrameworkModel) error {
+	want := plan.Authorized.ValueBool()
+	refs, err := raSendAuthorizedResourceToAPI(ctx, r.client, plan)
+	if err != nil {
+		return fmt.Errorf("writing the authorization: %+v", err)
+	}
+	// The write answers with the authorized resources: an absent entry is a revoked one.
+	if raAuthorizedIn(refs, plan.ResourceID.ValueString(), plan.Type.ValueString()) == want {
+		return nil
+	}
+
+	interval := r.pollInterval
+	if interval <= 0 {
+		interval = resourceAuthorizationPollInterval
+	}
+	deadline := time.Now().Add(resourceAuthorizationPollTimeout)
+	for {
+		got, err := r.readAuthorized(ctx, plan)
+		if err != nil {
+			return fmt.Errorf("reading the authorization back: %+v", err)
+		}
+		if got == want {
+			return nil
+		}
+		if !time.Now().Before(deadline) {
+			return raUnconfirmedError(plan, want)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(interval):
+		}
+	}
+}
+
+// raUnconfirmedError explains a write the service did not take: the usual cause of a refused
+// revoke is a resource that is authorized for every pipeline.
+func raUnconfirmedError(m resourceAuthorizationFrameworkModel, want bool) error {
+	scope := "the project"
+	if !m.DefinitionID.IsNull() && !m.DefinitionID.IsUnknown() {
+		scope = fmt.Sprintf("build definition %d", m.DefinitionID.ValueInt64())
+	}
+	msg := fmt.Sprintf("the service still reports %s %q as authorized=%t for %s after the write",
+		m.Type.ValueString(), m.ResourceID.ValueString(), !want, scope)
+	if !want {
+		msg += "; a resource that is authorized for all pipelines (for example a variable group with allow_access, or a betterado_pipeline_authorization without pipeline_id) stays authorized for every build definition until that is revoked"
+	}
+	return errors.New(msg)
+}
 
 func raExpandAuthorizedResource(m resourceAuthorizationFrameworkModel) (*build.DefinitionResourceReference, string, int) {
 	resourceRef := build.DefinitionResourceReference{
@@ -303,76 +369,63 @@ func raExpandAuthorizedResource(m resourceAuthorizationFrameworkModel) (*build.D
 	return &resourceRef, m.ProjectID.ValueString(), defID
 }
 
-func raSendAuthorizedResourceToAPI(ctx context.Context, clients *client.AggregatedClient, resourceRef *build.DefinitionResourceReference, projectID string, definitionID int) error {
-	var err error
+func raSendAuthorizedResourceToAPI(ctx context.Context, clients *client.AggregatedClient, m resourceAuthorizationFrameworkModel) (*[]build.DefinitionResourceReference, error) {
+	resourceRef, projectID, definitionID := raExpandAuthorizedResource(m)
 	if definitionID == 0 {
-		_, err = clients.BuildClient.AuthorizeProjectResources(ctx, build.AuthorizeProjectResourcesArgs{
+		return clients.BuildClient.AuthorizeProjectResources(ctx, build.AuthorizeProjectResourcesArgs{
 			Resources: &[]build.DefinitionResourceReference{*resourceRef},
 			Project:   &projectID,
 		})
-	} else {
-		_, err = clients.BuildClient.AuthorizeDefinitionResources(ctx, build.AuthorizeDefinitionResourcesArgs{
-			Resources:    &[]build.DefinitionResourceReference{*resourceRef},
-			Project:      &projectID,
-			DefinitionId: &definitionID,
-		})
 	}
-	return err
+	return clients.BuildClient.AuthorizeDefinitionResources(ctx, build.AuthorizeDefinitionResourcesArgs{
+		Resources:    &[]build.DefinitionResourceReference{*resourceRef},
+		Project:      &projectID,
+		DefinitionId: &definitionID,
+	})
 }
 
-func (r *ResourceAuthorizationResource) readIntoModel(ctx context.Context, m *resourceAuthorizationFrameworkModel) {
-	projectID := m.ProjectID.ValueString()
-	definitionID := 0
-	if !m.DefinitionID.IsNull() && !m.DefinitionID.IsUnknown() {
-		definitionID = int(m.DefinitionID.ValueInt64())
+// raAuthorizedIn reports whether refs lists the resource as authorized. A resource the list does
+// not name is not authorized: the service leaves a revoked resource out.
+func raAuthorizedIn(refs *[]build.DefinitionResourceReference, resourceID, resourceType string) bool {
+	if refs == nil {
+		return false
 	}
-	authorized := m.Authorized.ValueBool()
-	resourceRef := build.DefinitionResourceReference{
-		Authorized: converter.Bool(authorized),
-		Id:         converter.String(m.ResourceID.ValueString()),
-		Name:       nil,
-		Type:       converter.String(m.Type.ValueString()),
-	}
-
-	if definitionID == 0 {
-		if authorized {
-			resourceRefs, err := r.client.BuildClient.GetProjectResources(ctx, build.GetProjectResourcesArgs{
-				Project: &projectID,
-				Type:    resourceRef.Type,
-				Id:      resourceRef.Id,
-			})
-			if err != nil || resourceRefs == nil || len(*resourceRefs) == 0 {
-				m.ID = types.StringValue("")
-				return
-			}
-			ref := (*resourceRefs)[0]
-			m.ResourceID = types.StringValue(converter.ToString(ref.Id, ""))
-			m.Type = types.StringValue(converter.ToString(ref.Type, ""))
-			if ref.Authorized != nil {
-				m.Authorized = types.BoolValue(*ref.Authorized)
-			}
-			m.ID = types.StringValue(converter.ToString(ref.Id, ""))
+	for _, ref := range *refs {
+		if ref.Id == nil || *ref.Id != resourceID {
+			continue
 		}
-		// authorized=false: flatten from user-provided plan (no server read).
+		if ref.Type != nil && resourceType != "" && !strings.EqualFold(*ref.Type, resourceType) {
+			continue
+		}
+		return ref.Authorized != nil && *ref.Authorized
+	}
+	return false
+}
+
+// readAuthorized asks the service whether the resource is authorized, for the build definition
+// when definition_id is set and for the project otherwise.
+func (r *ResourceAuthorizationResource) readAuthorized(ctx context.Context, m resourceAuthorizationFrameworkModel) (bool, error) {
+	projectID := m.ProjectID.ValueString()
+	resourceID := m.ResourceID.ValueString()
+	resourceType := m.Type.ValueString()
+
+	var refs *[]build.DefinitionResourceReference
+	var err error
+	if m.DefinitionID.IsNull() || m.DefinitionID.IsUnknown() {
+		refs, err = r.client.BuildClient.GetProjectResources(ctx, build.GetProjectResourcesArgs{
+			Project: &projectID,
+			Type:    &resourceType,
+			Id:      &resourceID,
+		})
 	} else {
-		resourceRefs, err := r.client.BuildClient.GetDefinitionResources(ctx, build.GetDefinitionResourcesArgs{
+		definitionID := int(m.DefinitionID.ValueInt64())
+		refs, err = r.client.BuildClient.GetDefinitionResources(ctx, build.GetDefinitionResourcesArgs{
 			Project:      &projectID,
 			DefinitionId: &definitionID,
 		})
-		if err != nil || resourceRefs == nil || len(*resourceRefs) == 0 {
-			m.ID = types.StringValue("")
-			return
-		}
-		for _, ref := range *resourceRefs {
-			if ref.Id != nil && resourceRef.Id != nil && *ref.Id == *resourceRef.Id {
-				m.ResourceID = types.StringValue(converter.ToString(ref.Id, ""))
-				m.Type = types.StringValue(converter.ToString(ref.Type, ""))
-				if ref.Authorized != nil {
-					m.Authorized = types.BoolValue(*ref.Authorized)
-				}
-				m.ID = types.StringValue(converter.ToString(ref.Id, ""))
-				return
-			}
-		}
 	}
+	if err != nil {
+		return false, err
+	}
+	return raAuthorizedIn(refs, resourceID, resourceType), nil
 }
