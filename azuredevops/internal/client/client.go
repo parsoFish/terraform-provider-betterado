@@ -95,6 +95,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseenvtemplate"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseorgsettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasesettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/reportingchart"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securefiles"
@@ -213,6 +214,7 @@ type AggregatedClient struct {
 	ServiceHooksReleaseClient     servicehooks.Client // service hooks on the release (vsrm) host
 	Ctx                           context.Context
 	SecureFilesClient             securefiles.Client
+	ReleaseOrgSettingsClient      releaseorgsettings.Client // org release pipeline settings, on the release (vsrm) host
 	SecurityRolesClient           securityroles.Client
 	OrganizationAccountClient     organizationaccount.Client // Organizations/Me
 	TaskAgentLibraryClient        taskagentlibrary.Client
@@ -569,6 +571,11 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		log.Printf("getAzdoClient(): newServiceHooksReleaseClient failed.")
 		return nil, err
 	}
+	releaseOrgSettingsClient, err := releaseorgsettings.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseorgsettings.NewClient failed.")
+		return nil, err
+	}
 	feedPackageStateClient := feedpackagestate.NewClient(connection)
 
 	secureFilesClient := securefiles.NewClient(ctx, connection)
@@ -720,6 +727,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		ServiceHooksReleaseClient:     serviceHooksReleaseClient,
 		FeedPackageStateClient:        feedPackageStateClient,
 		SecureFilesClient:             secureFilesClient,
+		ReleaseOrgSettingsClient:      releaseOrgSettingsClient,
 		SecurityRolesClient:           securityRolesClient,
 		TaskAgentLibraryClient:        taskAgentLibraryClient,
 		FeedPackagesClient:            feedPackagesClient,
