@@ -58,8 +58,17 @@ func teamIterationAccCheckLive(tfNode, iterationNode, wantTimeFrame string) reso
 				return fmt.Errorf("live %s = %s, want %s", attr, live, want)
 			}
 		}
-		if string(*got.Attributes.TimeFrame) != wantTimeFrame {
-			return fmt.Errorf("live timeFrame = %s, want %s", *got.Attributes.TimeFrame, wantTimeFrame)
+		live := string(*got.Attributes.TimeFrame)
+		if wantTimeFrame == "" {
+			// The service ranks the iterations of a team against each other: an iteration after
+			// today is "current" when no iteration spans today, so only the state is compared.
+			if live != s.RootModule().Resources[tfNode].Primary.Attributes["time_frame"] {
+				return fmt.Errorf("live timeFrame = %s, state time_frame = %s", live, s.RootModule().Resources[tfNode].Primary.Attributes["time_frame"])
+			}
+			return nil
+		}
+		if live != wantTimeFrame {
+			return fmt.Errorf("live timeFrame = %s, want %s", live, wantTimeFrame)
 		}
 		return nil
 	}
@@ -76,6 +85,9 @@ func teamIterationAccImportID(tfNode string) resource.ImportStateIdFunc {
 	}
 }
 
+// The tests that add iterations to the fixture project's default team run serially: the service
+// applies two writes to one team's iteration list at once with one of them lost.
+//
 // TestAccTeamIterationResource_basic adds a dated iteration that lies in the future to the fixture
 // project's default team and asserts what the team sees, then replaces it with an iteration in the past (every
 // argument forces a new resource) and asserts the dates and the time frame follow, and imports it.
@@ -85,7 +97,7 @@ func TestAccTeamIterationResource_basic(t *testing.T) {
 	future, past := teamIterationAccDates()
 	tf := "betterado_team_iteration.test"
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamIterationAccCheckDestroyed,
@@ -100,8 +112,8 @@ func TestAccTeamIterationResource_basic(t *testing.T) {
 					resource.TestCheckResourceAttrSet(tf, "path"),
 					resource.TestCheckResourceAttr(tf, "start_date", future[0]),
 					resource.TestCheckResourceAttr(tf, "finish_date", future[1]),
-					resource.TestCheckResourceAttr(tf, "time_frame", "future"),
-					teamIterationAccCheckLive(tf, "betterado_iteration.future", "future"),
+					resource.TestCheckResourceAttrSet(tf, "time_frame"),
+					teamIterationAccCheckLive(tf, "betterado_iteration.future", ""),
 				),
 			},
 			{
@@ -165,7 +177,7 @@ resource "betterado_team_iteration" "test" {
 }
 `, SharedFixtureProjectName, iterationName)
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamIterationAccCheckDestroyed,

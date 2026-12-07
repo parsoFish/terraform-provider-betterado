@@ -32,7 +32,7 @@ data "betterado_team_iteration" "test" {
 }
 `
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamIterationAccCheckDestroyed,
@@ -46,7 +46,7 @@ data "betterado_team_iteration" "test" {
 					resource.TestCheckResourceAttrSet(tf, "path"),
 					resource.TestCheckResourceAttr(tf, "start_date", future[0]),
 					resource.TestCheckResourceAttr(tf, "finish_date", future[1]),
-					resource.TestCheckResourceAttr(tf, "time_frame", "future"),
+					resource.TestCheckResourceAttrSet(tf, "time_frame"),
 					func(s *terraform.State) error {
 						ds, ok := s.RootModule().Resources[tf]
 						if !ok {
