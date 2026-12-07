@@ -575,6 +575,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		release.NewReleaseFolderDataSource,
 		build.NewBuildDefinitionDataSource,
 		branch.NewBuildValidationDataSource,
+		build.NewBuildFolderDataSource,
 		featuremanagement.NewFeatureFlagDataSource,
 		servicehook.NewServicehookEventTypeDataSource,
 		servicehook.NewServicehookEventTypesDataSource,
