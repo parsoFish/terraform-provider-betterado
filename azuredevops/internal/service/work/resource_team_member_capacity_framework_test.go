@@ -146,6 +146,16 @@ func teamMemberCapacityTestAPI(activities map[string]float32, daysOff ...[2]time
 	}
 }
 
+// teamMemberCapacityTestAssertNoActivities asserts the activities of a patch
+// are the service's spelling of none: the API rejects an empty list.
+func teamMemberCapacityTestAssertNoActivities(t *testing.T, got []azwork.Activity) {
+	t.Helper()
+	require.Len(t, got, 1, "an empty activities list is rejected by the service")
+	assert.Nil(t, got[0].Name)
+	require.NotNil(t, got[0].CapacityPerDay)
+	assert.Equal(t, float32(0), *got[0].CapacityPerDay)
+}
+
 func teamMemberCapacityTestFloat32(v float32) *float32 { return &v }
 
 func teamMemberCapacityTestWrapped(status int, message, typeKey string) error {
@@ -269,7 +279,7 @@ func TestTeamMemberCapacityResource_Create_EmptyConfigurationSendsEmptyLists(t *
 		func(_ context.Context, args azwork.UpdateCapacityWithIdentityRefArgs) (*azwork.TeamMemberCapacityIdentityRef, error) {
 			require.NotNil(t, args.Patch.Activities)
 			require.NotNil(t, args.Patch.DaysOff)
-			assert.Empty(t, *args.Patch.Activities)
+			teamMemberCapacityTestAssertNoActivities(t, *args.Patch.Activities)
 			assert.Empty(t, *args.Patch.DaysOff)
 			return teamMemberCapacityTestAPI(nil), nil
 		})
@@ -370,7 +380,7 @@ func TestTeamMemberCapacityResource_Delete(t *testing.T) {
 			func(_ context.Context, args azwork.UpdateCapacityWithIdentityRefArgs) (*azwork.TeamMemberCapacityIdentityRef, error) {
 				require.NotNil(t, args.Patch.Activities)
 				require.NotNil(t, args.Patch.DaysOff)
-				assert.Empty(t, *args.Patch.Activities)
+				teamMemberCapacityTestAssertNoActivities(t, *args.Patch.Activities)
 				assert.Empty(t, *args.Patch.DaysOff)
 				return teamMemberCapacityTestAPI(nil), nil
 			})

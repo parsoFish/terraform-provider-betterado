@@ -117,8 +117,10 @@ func (k teamMemberCapacityKey) updateArgs(patch *azwork.CapacityPatch) azwork.Up
 	}
 }
 
-// teamMemberCapacityExpand builds the patch for a model. An absent activities
-// or days_off is sent as an empty list: that is how a capacity is cleared.
+// teamMemberCapacityExpand builds the patch for a model. An absent days_off is
+// sent as an empty list. The service rejects an empty activities list, so a
+// model without activities is sent the one nameless zero-hour activity the
+// service itself reports for a member with no activities.
 func teamMemberCapacityExpand(ctx context.Context, m *teamMemberCapacityModel) (*azwork.CapacityPatch, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	activities := []azwork.Activity{}
@@ -155,7 +157,17 @@ func teamMemberCapacityExpand(ctx context.Context, m *teamMemberCapacityModel) (
 	if diags.HasError() {
 		return nil, diags
 	}
+	if len(activities) == 0 {
+		activities = teamMemberCapacityNoActivities()
+	}
 	return &azwork.CapacityPatch{Activities: &activities, DaysOff: &daysOff}, diags
+}
+
+// teamMemberCapacityNoActivities is how the service spells "no activities": a
+// single activity with no name and no hours.
+func teamMemberCapacityNoActivities() []azwork.Activity {
+	perDay := float32(0)
+	return []azwork.Activity{{CapacityPerDay: &perDay}}
 }
 
 // teamMemberCapacityFloat converts the API's float32 to the nearest decimal
@@ -217,6 +229,9 @@ func teamMemberCapacityWantedOf(patch *azwork.CapacityPatch) teamMemberCapacityW
 	}
 	if patch.Activities != nil {
 		for _, a := range *patch.Activities {
+			if a.Name == nil || *a.Name == "" {
+				continue
+			}
 			var perDay float64
 			if a.CapacityPerDay != nil {
 				perDay = teamMemberCapacityFloat(*a.CapacityPerDay)

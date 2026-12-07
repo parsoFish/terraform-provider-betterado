@@ -253,9 +253,10 @@ func (r *TeamMemberCapacityResource) settle(ctx context.Context, key teamMemberC
 	}
 }
 
-// teamMemberCapacityEmptyPatch clears the activities and days off.
+// teamMemberCapacityEmptyPatch clears the activities and days off (see
+// teamMemberCapacityNoActivities for how the service spells no activities).
 func teamMemberCapacityEmptyPatch() *azwork.CapacityPatch {
-	activities := []azwork.Activity{}
+	activities := teamMemberCapacityNoActivities()
 	daysOff := []azwork.DateRange{}
 	return &azwork.CapacityPatch{Activities: &activities, DaysOff: &daysOff}
 }

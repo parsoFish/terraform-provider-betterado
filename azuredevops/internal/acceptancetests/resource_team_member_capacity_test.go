@@ -77,3 +77,79 @@ func TestAccTeamMemberCapacity_basic(t *testing.T) {
 		},
 	})
 }
+
+// TestAccTeamMemberCapacity_daysOff sets days off with the activities, changes
+// them, and then clears both.
+func TestAccTeamMemberCapacity_daysOff(t *testing.T) {
+	first := `
+  activities = [
+    { name = "Development", capacity_per_day = 4 },
+  ]
+  days_off = [
+    { start = "2026-12-14T00:00:00Z", end = "2026-12-15T00:00:00Z" },
+  ]`
+	second := `
+  activities = [
+    { name = "Development", capacity_per_day = 4 },
+  ]
+  days_off = [
+    { start = "2026-12-14T00:00:00Z", end = "2026-12-15T00:00:00Z" },
+    { start = "2026-12-21T00:00:00Z", end = "2026-12-22T00:00:00Z" },
+  ]`
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             teamMemberCapacityAccCheckDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclTeamMemberCapacityAcc("Iteration 3", first),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(teamMemberCapacityAccNode, "days_off.#", "1"),
+					resource.TestCheckTypeSetElemNestedAttrs(teamMemberCapacityAccNode, "days_off.*", map[string]string{
+						"start": "2026-12-14T00:00:00Z", "end": "2026-12-15T00:00:00Z",
+					}),
+					teamMemberCapacityAccLiveDaysOff(teamMemberCapacityAccNode, "2026-12-14T00:00:00Z/2026-12-15T00:00:00Z"),
+				),
+			},
+			{
+				Config:             hclTeamMemberCapacityAcc("Iteration 3", first),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// Update: add a second day off.
+			{
+				Config: hclTeamMemberCapacityAcc("Iteration 3", second),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(teamMemberCapacityAccNode, "days_off.#", "2"),
+					teamMemberCapacityAccLiveDaysOff(teamMemberCapacityAccNode,
+						"2026-12-14T00:00:00Z/2026-12-15T00:00:00Z", "2026-12-21T00:00:00Z/2026-12-22T00:00:00Z"),
+				),
+			},
+			{
+				Config:             hclTeamMemberCapacityAcc("Iteration 3", second),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				ResourceName:      teamMemberCapacityAccNode,
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			// Clear everything: the resource stays, with no activities and no days off.
+			{
+				Config: hclTeamMemberCapacityAcc("Iteration 3", ""),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(teamMemberCapacityAccNode, "activities.#", "0"),
+					resource.TestCheckResourceAttr(teamMemberCapacityAccNode, "days_off.#", "0"),
+					teamMemberCapacityAccLiveActivities(teamMemberCapacityAccNode),
+					teamMemberCapacityAccLiveDaysOff(teamMemberCapacityAccNode),
+				),
+			},
+			{
+				Config:             hclTeamMemberCapacityAcc("Iteration 3", ""),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}

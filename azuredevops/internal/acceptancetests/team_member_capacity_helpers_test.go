@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -118,6 +119,32 @@ func teamMemberCapacityAccLiveActivities(node string, want ...string) resource.T
 		sort.Strings(want)
 		if strings.Join(have, ",") != strings.Join(want, ",") {
 			return fmt.Errorf("live activities are [%s], want [%s]", strings.Join(have, ","), strings.Join(want, ","))
+		}
+		return nil
+	}
+}
+
+// teamMemberCapacityAccLiveDaysOff asserts the live capacity holds exactly the
+// days off given as "start/end" RFC 3339 pairs.
+func teamMemberCapacityAccLiveDaysOff(node string, want ...string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		got, err := teamMemberCapacityAccLive(s, node)
+		if err != nil {
+			return err
+		}
+		have := []string{}
+		if got != nil && got.DaysOff != nil {
+			for _, d := range *got.DaysOff {
+				if d.Start == nil || d.End == nil {
+					continue
+				}
+				have = append(have, d.Start.Time.UTC().Format(time.RFC3339)+"/"+d.End.Time.UTC().Format(time.RFC3339))
+			}
+		}
+		sort.Strings(have)
+		sort.Strings(want)
+		if strings.Join(have, ",") != strings.Join(want, ",") {
+			return fmt.Errorf("live days off are [%s], want [%s]", strings.Join(have, ","), strings.Join(want, ","))
 		}
 		return nil
 	}
