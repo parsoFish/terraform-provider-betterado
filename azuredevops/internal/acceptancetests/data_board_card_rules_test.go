@@ -34,8 +34,15 @@ func TestAccBoardCardRulesDataSource_rules(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkBoardCardRulesDestroyed("Features"),
 		Steps: []resource.TestStep{
+			// The rules are written first and read back by the service's own answer,
+			// which waits for the write to show: a data source read in the same apply
+			// can land before it does.
 			{
-				Config: hclBoardCardRulesDataSource(projectID, ruleName, boardID),
+				Config: hclBoardCardRulesDataSource(projectID, ruleName, boardID, false),
+				Check:  checkBoardCardRulesMatchService("betterado_board_card_rules.test"),
+			},
+			{
+				Config: hclBoardCardRulesDataSource(projectID, ruleName, boardID, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestMatchResourceAttr(ds, "id", regexp.MustCompile(`^[0-9a-f-]{36}/[0-9a-f-]{36}/Features$`)),
 					resource.TestCheckResourceAttr(ds, "board", "Features"),
@@ -64,7 +71,7 @@ func TestAccBoardCardRulesDataSource_rules(t *testing.T) {
 				),
 			},
 			{
-				Config:             hclBoardCardRulesDataSource(projectID, ruleName, boardID),
+				Config:             hclBoardCardRulesDataSource(projectID, ruleName, boardID, true),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -72,8 +79,8 @@ func TestAccBoardCardRulesDataSource_rules(t *testing.T) {
 	})
 }
 
-func hclBoardCardRulesDataSource(projectID, name, featuresBoardID string) string {
-	return hclBoardCardRulesBase(projectID) + fmt.Sprintf(`
+func hclBoardCardRulesDataSource(projectID, name, featuresBoardID string, withDataSources bool) string {
+	config := hclBoardCardRulesBase(projectID) + fmt.Sprintf(`
 resource "betterado_board_card_rules" "test" {
   project_id = data.betterado_team.test.project_id
   team_id    = data.betterado_team.test.id
@@ -99,6 +106,11 @@ resource "betterado_board_card_rules" "test" {
   ]
 }
 
+`, name)
+	if !withDataSources {
+		return config
+	}
+	return config + fmt.Sprintf(`
 data "betterado_board_card_rules" "by_name" {
   project_id = betterado_board_card_rules.test.project_id
   team_id    = betterado_board_card_rules.test.team_id
@@ -109,10 +121,10 @@ data "betterado_board_card_rules" "by_name" {
 data "betterado_board_card_rules" "by_id" {
   project_id = betterado_board_card_rules.test.project_id
   team_id    = betterado_board_card_rules.test.team_id
-  board      = %[2]q
+  board      = %[1]q
   depends_on = [betterado_board_card_rules.test]
 }
-`, name, featuresBoardID)
+`, featuresBoardID)
 }
 
 // lookupBoardCardRulesBoardID reads the id of a board of the fixture project's
