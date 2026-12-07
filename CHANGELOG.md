@@ -320,6 +320,16 @@ FEATURES:
 * **New Resource:** `betterado_servicehook_workplace_messaging_apps_http_request`
 * **New Resource:** `betterado_servicehook_zapier_send_notification`
 * **New Resource:** `betterado_servicehook_zendesk_create_private_comment`
+* New resource `betterado_service_principal` adds a Microsoft Entra service principal to the organization (`origin_id`, optional `service_principal_id` and `member_of`), imports by descriptor and disables it on destroy.
+* **New Resource:** `betterado_user` adds an existing Entra ID or Microsoft account identity to the organisation by `mail_address`, `principal_name` or `origin_id`, with `member_of` groups, an optional `user_id` storage key, `update_mapping` to map the user to another identity, and import by descriptor.
+* New data source `betterado_graph_members` reads graph members (descriptor, display name, origin, origin id, subject kind, domain, mail address, principal name, legacy descriptor and, for Entra-backed members, directory alias, deleted-in-origin flag and meta type) by descriptor, or lists them by scope and subject type.
+* **New Resource:** `betterado_graph_avatar` manages the custom avatar image of a subject (user, service principal or group), importable by subject descriptor.
+* **New Data Source:** `betterado_graph_avatar` reads a subject's avatar in the small, medium or large rendition, as base64 JSON or the raw png.
+* **New Data Source:** `betterado_graph_subject` resolves a set of graph descriptors to their subjects (users, groups, scopes, system subjects) in one batch, exposing descriptor, display_name, origin, origin_id, subject_kind and legacy_descriptor.
+* resource/betterado_group_membership: support import by group descriptor.
+* **New Data Source:** `betterado_graph_subjects` searches users and groups by name prefix, optionally within a scope and restricted to users or groups.
+* **New Data Source:** `betterado_service_principals` lists the service principals of an organisation or project scope (Entra-backed organisations only).
+* **New Data Source:** `betterado_membership_state` reports whether a subject is active.
 
 ENHANCEMENTS:
 
@@ -515,6 +525,14 @@ ENHANCEMENTS:
 * betterado_workitemtrackingprocess_group: create and update now wait until the layout reflects the write instead of trusting the first read.
 * `betterado_repository_policy_check_credentials` exposes `revision`, `created_by` and `created_date`, and accepts `is_enterprise_managed`.
 * `betterado_serviceendpoint_nexus` and `betterado_serviceendpoint_octopusdeploy`: support `terraform import` by `<project>/<endpoint id>`
+* Data source `betterado_service_principal` can look a service principal up by `descriptor` as well as `display_name`, and exposes `service_principal_id`, `application_id`, `subject_kind`, `domain`, `principal_name`, `mail_address`, `directory_alias`, `is_deleted_in_origin`, `meta_type` and `legacy_descriptor`.
+* data source `betterado_user` exposes `directory_alias`, `is_deleted_in_origin`, `meta_type`, `user_id` (storage key) and `legacy_descriptor`.
+* data source `betterado_users` now returns `subject_kind`, `domain`, `directory_alias`, `is_deleted_in_origin`, `meta_type` and `legacy_descriptor` for each user.
+* data source `betterado_users` accepts `scope_descriptor` to list the users of a project or collection scope.
+* data source betterado_group_membership: new direction (down/up), container_descriptors and memberships attributes, and subject_descriptors to read several subjects at once; group_descriptor rejects an empty value.
+* data source `betterado_groups` now returns `description`, `subject_kind` and `is_deleted` for each group.
+* data source `betterado_groups` accepts an optional `subject_types` filter (for example `vssgp`, `aadgp`).
+* data source `betterado_descriptor` rejects a `storage_key` that is not a UUID at plan time.
 
 BUG FIXES:
 
@@ -690,6 +708,11 @@ BUG FIXES:
 * betterado_workitemtrackingprocess_group: non-string contribution input values are kept (as JSON text) instead of being dropped on read, and controls without a contribution no longer fail with an inconsistent result after apply.
 * `betterado_repository_policy_check_credentials` builds its state from the write response instead of a read straight after the write.
 * `betterado_serviceendpoint_nexus` and `betterado_serviceendpoint_octopusdeploy`: a service endpoint deleted outside Terraform (404) is removed from state instead of failing the read
+* Data source `betterado_service_principal` binds a display name to the service principal of exactly that name before one that merely contains it, and reports the API error (and a missing subject descriptor) instead of only the descriptor.
+* data source `betterado_users` rejects `principal_name` combined with `origin` or `origin_id` at plan time instead of silently AND-ing the filters.
+* data source `betterado_users` no longer panics when the service returns an empty continuation token list.
+* resource/betterado_group_membership: a group deleted outside Terraform now removes the membership from state instead of leaving it unchanged.
+* The vendored Azure DevOps graph SDK's CreateServicePrincipal now accepts an originId creation context, so a service principal can be materialised from its Entra object id (groundwork for betterado_service_principal).
 
 ## 2.0.1 (2026-07-11)
 
