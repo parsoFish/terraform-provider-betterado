@@ -764,6 +764,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		graph.NewGroupsDataSource,
 		graph.NewServicePrincipalDataSource,
 		identity.NewIdentityDataSource,
+		memberentitlementmanagement.NewUserEntitlementDataSource,
 		graph.NewGraphMembersDataSource,
 		graph.NewGraphAvatarDataSource,
 		graph.NewGraphSubjectDataSource,
