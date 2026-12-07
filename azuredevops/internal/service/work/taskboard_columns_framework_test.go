@@ -530,3 +530,26 @@ func taskboardColumnsTestColumnsOfSize(n int) []taskboardColumnsTestColumn {
 	}
 	return out
 }
+
+func TestTaskboardColumnsSchema_OrderMustMatchPosition(t *testing.T) {
+	ctx := context.Background()
+	run := func(orders ...*int64) bool {
+		cols := make([]taskboardColumnsTestColumn, 0, len(orders))
+		for i, o := range orders {
+			cols = append(cols, taskboardColumnsTestColumn{name: string(rune('A' + i)), order: o})
+		}
+		var r validator.ListResponse
+		taskboardColumnsOrderMatchesPosition{}.ValidateList(ctx, validator.ListRequest{ConfigValue: taskboardColumnsTestList(t, cols...)}, &r)
+		return r.Diagnostics.HasError()
+	}
+	o := taskboardColumnsTestOrder
+	assert.False(t, run(o(0), o(1), o(2)), "orders equal to the positions are accepted")
+	assert.False(t, run(o(0), nil, o(2)), "an unknown order is not judged")
+	assert.True(t, run(o(1), o(2), o(3)), "orders shifted from the positions are rejected")
+	assert.True(t, run(o(0), o(1), o(5)), "a gap is rejected")
+	assert.True(t, run(o(1), o(0)), "swapped orders are rejected")
+
+	var r validator.ListResponse
+	taskboardColumnsOrderMatchesPosition{}.ValidateList(ctx, validator.ListRequest{ConfigValue: types.ListNull(types.ObjectType{AttrTypes: taskboardColumnAttrTypes})}, &r)
+	assert.False(t, r.Diagnostics.HasError(), "a null list is not judged")
+}

@@ -56,7 +56,7 @@ func taskboardColumnsResourceSchema() schema.Schema {
 			"columns": schema.ListNestedAttribute{
 				Required:    true,
 				Description: taskboardColumnsColumnsDescription,
-				Validators:  []validator.List{listvalidator.SizeAtLeast(taskboardColumnsMinColumns)},
+				Validators:  []validator.List{listvalidator.SizeAtLeast(taskboardColumnsMinColumns), taskboardColumnsOrderMatchesPosition{}},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"id": schema.StringAttribute{
@@ -71,7 +71,7 @@ func taskboardColumnsResourceSchema() schema.Schema {
 						"order": schema.Int64Attribute{
 							Optional:    true,
 							Computed:    true,
-							Description: "The position of the column on the board. Omit to let the service number the columns in the order listed.",
+							Description: "The zero-based position of the column on the board. The service numbers the columns from 0 in the sequence listed, so a value other than the column's position in `columns` is rejected; set it to pin the position, change it by reordering the list. Omit to let the service number the columns.",
 							Validators:  []validator.Int64{int64validator.AtLeast(0)},
 						},
 						"mappings": schema.SetNestedAttribute{
