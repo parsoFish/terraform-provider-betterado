@@ -132,21 +132,24 @@ func boardRowsAccLive(s *terraform.State, node string) ([]azwork.BoardRow, error
 // whatever Terraform's state says.
 func boardRowsAccLiveRow(node string, index int, name, color string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		rows, err := boardRowsAccLive(s, node)
-		if err != nil {
-			return err
-		}
-		if index >= len(rows) {
-			return fmt.Errorf("the service holds %d rows, want one at index %d", len(rows), index)
-		}
-		r := rows[index]
-		if got := derefBoardRowsAccString(r.Name); got != name {
-			return fmt.Errorf("row %d is named %q, want %q", index, got, name)
-		}
-		if got := derefBoardRowsAccString(r.Color); color != "" && !strings.EqualFold(got, color) {
-			return fmt.Errorf("row %d (%q) has colour %q, want %q", index, name, got, color)
-		}
-		return nil
+		// The service can serve the previous swimlanes for a few seconds after a write.
+		return testutils.EventuallyGone(func() error {
+			rows, err := boardRowsAccLive(s, node)
+			if err != nil {
+				return err
+			}
+			if index >= len(rows) {
+				return fmt.Errorf("the service holds %d rows, want one at index %d", len(rows), index)
+			}
+			r := rows[index]
+			if got := derefBoardRowsAccString(r.Name); got != name {
+				return fmt.Errorf("row %d is named %q, want %q", index, got, name)
+			}
+			if got := derefBoardRowsAccString(r.Color); color != "" && !strings.EqualFold(got, color) {
+				return fmt.Errorf("row %d (%q) has colour %q, want %q", index, name, got, color)
+			}
+			return nil
+		})
 	}
 }
 
