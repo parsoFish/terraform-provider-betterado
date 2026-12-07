@@ -32,8 +32,12 @@ output "repo_remote_url" {
 
 ### Required
 
-- `name` (String) The name of the git repository.
 - `project_id` (String) The ID of the project the repository belongs to.
+
+### Optional
+
+- `name` (String) The name of the git repository. Exactly one of `name` and `repository_id` must be set.
+- `repository_id` (String) The ID of the git repository. Exactly one of `name` and `repository_id` must be set.
 
 ### Read-Only
 
@@ -41,8 +45,27 @@ output "repo_remote_url" {
 - `disabled` (Boolean) Whether the repository is disabled.
 - `id` (String) The ID of the repository.
 - `is_fork` (Boolean) True if the repository was created as a fork.
+- `is_in_maintenance` (Boolean) True if the repository is in maintenance.
+- `parent_repository` (Attributes) The repository this repository was forked from. Null when the repository is not a fork. (see [below for nested schema](#nestedatt--parent_repository))
+- `parent_repository_id` (String) The ID of the repository this repository was forked from. Null when the repository is not a fork.
+- `project_name` (String) The name of the project the repository belongs to.
 - `remote_url` (String) Git HTTPS clone URL.
 - `size` (Number) Size of the repository in bytes.
 - `ssh_url` (String) Git SSH clone URL.
 - `url` (String) REST API URL for the repository.
+- `valid_remote_urls` (List of String) The clone URLs the service accepts for the repository.
 - `web_url` (String) Web URL for the repository.
+
+<a id="nestedatt--parent_repository"></a>
+### Nested Schema for `parent_repository`
+
+Read-Only:
+
+- `id` (String) The ID of the parent repository.
+- `is_fork` (Boolean) True if the parent repository is itself a fork.
+- `name` (String) The name of the parent repository.
+- `project_id` (String) The ID of the project that holds the parent repository.
+- `project_name` (String) The name of the project that holds the parent repository.
+- `remote_url` (String) Git HTTPS clone URL of the parent repository.
+- `ssh_url` (String) Git SSH clone URL of the parent repository.
+- `url` (String) REST API URL of the parent repository.

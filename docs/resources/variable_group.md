@@ -29,7 +29,13 @@ Manages a Variable Group within Azure DevOps.
 
 ### Read-Only
 
+- `created_by` (String) The display name of the identity that created the variable group.
+- `created_on` (String) The time the variable group was created (RFC 3339).
 - `id` (String) The ID of this resource.
+- `is_shared` (Boolean) Whether the variable group is shared with other projects.
+- `modified_by` (String) The display name of the identity that last modified the variable group.
+- `modified_on` (String) The time the variable group was last modified (RFC 3339).
+- `type` (String) The type of the variable group: `Vsts`, or `AzureKeyVault` when `key_vault` is configured.
 
 <a id="nestedatt--variable"></a>
 ### Nested Schema for `variable`
@@ -40,6 +46,7 @@ Required:
 
 Optional:
 
+- `is_read_only` (Boolean) If `true`, the variable cannot be changed at pipeline runtime.
 - `is_secret` (Boolean) If `true`, the variable will be treated as a secret.
 - `secret_value` (String, Sensitive) The secret value of the variable. Used when `is_secret` is `true`.
 - `value` (String) The value of the variable.
@@ -62,3 +69,7 @@ Required:
 Optional:
 
 - `search_depth` (Number) The number of pages to search for the secrets. Defaults to `20`.
+
+Read-Only:
+
+- `last_refreshed_on` (String) The time the Key Vault secrets of this group were last refreshed (RFC 3339).

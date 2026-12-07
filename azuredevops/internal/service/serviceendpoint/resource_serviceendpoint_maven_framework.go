@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -12,13 +13,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointMavenResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointMavenResource)(nil)
+	_ resource.Resource                     = (*ServiceEndpointMavenResource)(nil)
+	_ resource.ResourceWithConfigure        = (*ServiceEndpointMavenResource)(nil)
+	_ resource.ResourceWithImportState      = (*ServiceEndpointMavenResource)(nil)
+	_ resource.ResourceWithConfigValidators = (*ServiceEndpointMavenResource)(nil)
 )
 
 type seMavenRequiresReplaceModifier struct{}
@@ -268,6 +272,10 @@ func (r *ServiceEndpointMavenResource) Read(ctx context.Context, req resource.Re
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -298,6 +306,46 @@ func (r *ServiceEndpointMavenResource) Read(ctx context.Context, req resource.Re
 	state.Authorization = seMavenBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The token and password are never returned by the API, so the authentication blocks
+// stay empty after import and the first plan shows them as an in-place change.
+func (r *ServiceEndpointMavenResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
+}
+
+// ConfigValidators rejects a configuration that does not carry exactly one authentication block.
+func (r *ServiceEndpointMavenResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
+	return []resource.ConfigValidator{seMavenExactlyOneAuthBlock{}}
+}
+
+// seMavenExactlyOneAuthBlock requires exactly one authentication_token or authentication_basic
+// block, in total. Absent nested blocks are empty lists, so the count is by elements rather than
+// by null-ness (which is why resourcevalidator.ExactlyOneOf does not fit).
+type seMavenExactlyOneAuthBlock struct{}
+
+func (v seMavenExactlyOneAuthBlock) Description(_ context.Context) string {
+	return "exactly one of authentication_token or authentication_basic must be set, once"
+}
+
+func (v seMavenExactlyOneAuthBlock) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v seMavenExactlyOneAuthBlock) ValidateResource(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var token, basic types.List
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("authentication_token"), &token)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("authentication_basic"), &basic)...)
+	if resp.Diagnostics.HasError() || token.IsUnknown() || basic.IsUnknown() {
+		return
+	}
+	if n := len(token.Elements()) + len(basic.Elements()); n != 1 {
+		resp.Diagnostics.AddError(
+			"Invalid authentication configuration",
+			fmt.Sprintf("Exactly one authentication_token or authentication_basic block must be set, got %d.", n),
+		)
+	}
 }
 
 func (r *ServiceEndpointMavenResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

@@ -3,23 +3,38 @@ package approvalsandchecks
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
-	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
+// branchControlUUIDPattern matches a project id.
+var branchControlUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// branchControlNotBlankPattern matches a string with at least one non-space character.
+var branchControlNotBlankPattern = regexp.MustCompile(`\S`)
+
+// branchControlTargetTypes are the resource types a check can be attached to.
+var branchControlTargetTypes = []string{"endpoint", "environment", "queue", "repository", "securefile", "variablegroup"}
+
 var (
-	_ resource.Resource                = (*BranchControlResource)(nil)
-	_ resource.ResourceWithConfigure   = (*BranchControlResource)(nil)
-	_ resource.ResourceWithImportState = (*BranchControlResource)(nil)
+	_ resource.Resource                   = (*BranchControlResource)(nil)
+	_ resource.ResourceWithConfigure      = (*BranchControlResource)(nil)
+	_ resource.ResourceWithImportState    = (*BranchControlResource)(nil)
+	_ resource.ResourceWithValidateConfig = (*BranchControlResource)(nil)
 )
 
 type BranchControlResource struct {
@@ -55,20 +70,34 @@ func (r *BranchControlResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{stringvalidator.RegexMatches(branchControlUUIDPattern, "must be a project id (a UUID)")},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
 			"target_resource_id": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{stringvalidator.RegexMatches(branchControlNotBlankPattern, "must not be blank")},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
 			"target_resource_type": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{stringvalidator.OneOf(branchControlTargetTypes...)},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
+			"target_resource_name": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the resource the check is attached to, as the service reports it.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"check_type_name": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The name of the check type the service assigned to the configuration.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
 			"display_name": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  staticCheckString("Managed by Terraform"),
+				Optional:   true,
+				Computed:   true,
+				Default:    staticCheckString("Managed by Terraform"),
+				Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"allowed_branches": schema.StringAttribute{
 				Optional: true,
@@ -81,34 +110,75 @@ func (r *BranchControlResource) Schema(_ context.Context, _ resource.SchemaReque
 				Default:  staticCheckBool(false),
 			},
 			"ignore_unknown_protection_status": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  staticCheckBool(false),
+				Optional:    true,
+				Computed:    true,
+				Default:     staticCheckBool(false),
+				Description: "Ignore branches whose protection status is unknown. Only meaningful, and only accepted as `true`, when `verify_branch_protection` is `true`.",
+			},
+			"linked_variable_group": schema.StringAttribute{
+				Optional:    true,
+				Description: "The name of a variable group whose variables are available to the check.",
+			},
+			"retry_interval": schema.Int64Attribute{
+				Optional:    true,
+				Description: "The time, in minutes, between evaluations of the check.",
 			},
 			"timeout": schema.Int64Attribute{
 				Optional:      true,
 				Computed:      true,
+				Validators:    []validator.Int64{int64validator.Between(1, branchControlTimeoutMax)},
 				PlanModifiers: []planmodifier.Int64{checkUseStateForUnknownInt64Val()},
 			},
 			"version": schema.Int64Attribute{
 				Computed:      true,
 				PlanModifiers: []planmodifier.Int64{checkVersionPlanModifierFn()},
 			},
+			"created_by": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the identity that configured the check.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"created_on": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The time the check was configured (RFC 3339, UTC).",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"modified_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that last modified the check.",
+			},
+			"modified_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "The time the check was last modified (RFC 3339, UTC).",
+			},
+			"issue": schema.SingleNestedAttribute{
+				Computed:    true,
+				Description: "An error or warning the service reports against the check configuration; null when there is none.",
+				Attributes: map[string]schema.Attribute{
+					"type":             schema.StringAttribute{Computed: true, Description: "The severity of the issue: `error` or `warning`."},
+					"message":          schema.StringAttribute{Computed: true, Description: "A description of the issue."},
+					"detailed_message": schema.StringAttribute{Computed: true, Description: "A more detailed description of the issue."},
+				},
+			},
 		},
 	}
 }
 
-type branchControlModel struct {
-	ID                            types.String `tfsdk:"id"`
-	ProjectID                     types.String `tfsdk:"project_id"`
-	TargetResourceID              types.String `tfsdk:"target_resource_id"`
-	TargetResourceType            types.String `tfsdk:"target_resource_type"`
-	DisplayName                   types.String `tfsdk:"display_name"`
-	AllowedBranches               types.String `tfsdk:"allowed_branches"`
-	VerifyBranchProtection        types.Bool   `tfsdk:"verify_branch_protection"`
-	IgnoreUnknownProtectionStatus types.Bool   `tfsdk:"ignore_unknown_protection_status"`
-	Timeout                       types.Int64  `tfsdk:"timeout"`
-	Version                       types.Int64  `tfsdk:"version"`
+// ValidateConfig rejects ignore_unknown_protection_status = true unless branch protection is
+// verified: the service only takes the setting then, so it would never read back.
+func (r *BranchControlResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var verify, ignore types.Bool
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("verify_branch_protection"), &verify)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("ignore_unknown_protection_status"), &ignore)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if ignore.IsUnknown() || verify.IsUnknown() || !ignore.ValueBool() || verify.ValueBool() {
+		return
+	}
+	resp.Diagnostics.AddAttributeError(path.Root("ignore_unknown_protection_status"),
+		"Invalid ignore_unknown_protection_status",
+		"ignore_unknown_protection_status can only be true when verify_branch_protection is true.")
 }
 
 func (r *BranchControlResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -125,8 +195,7 @@ func (r *BranchControlResource) Create(ctx context.Context, req resource.CreateR
 		resp.Diagnostics.AddError("Error creating branch control check", err.Error())
 		return
 	}
-	model.ID = types.StringValue(strconv.Itoa(*created.Id))
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
+	resp.Diagnostics.Append(r.stateAfterWrite(ctx, &model, created, 1)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -164,14 +233,14 @@ func (r *BranchControlResource) Update(ctx context.Context, req resource.UpdateR
 	plan.ID = state.ID
 	plan.Version = state.Version
 	check := expandBranchControlFW(&plan)
-	_, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
+	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
 		Project: converter.String(plan.ProjectID.ValueString()), Configuration: check, Id: check.Id,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating branch control check", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &plan)...)
+	resp.Diagnostics.Append(r.stateAfterWrite(ctx, &plan, updated, int(state.Version.ValueInt64())+1)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -193,12 +262,31 @@ func (r *BranchControlResource) Delete(ctx context.Context, req resource.DeleteR
 	if err := r.client.PipelinesChecksClientExtras.DeleteCheckConfiguration(r.client.Ctx, pipelineschecksextras.DeleteCheckConfigurationArgs{
 		Project: &projectID, Id: &id,
 	}); err != nil {
+		// Already gone (removed outside Terraform): the destroy has nothing left to do.
+		if utils.ResponseWasNotFound(err) {
+			return
+		}
 		resp.Diagnostics.AddError("Error deleting branch control check", err.Error())
 	}
 }
 
 func (r *BranchControlResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importCheckState(ctx, req, resp)
+}
+
+// stateAfterWrite builds the model from the configuration the write returned (or, when that
+// is incomplete, from a read that reflects the write; see branchControlAfterWrite).
+func (r *BranchControlResource) stateAfterWrite(ctx context.Context, model *branchControlModel, written *pipelineschecksextras.CheckConfiguration, minVersion int) diag.Diagnostics {
+	var diags diag.Diagnostics
+	check, err := branchControlAfterWrite(ctx, r.client, model.ProjectID.ValueString(), written, minVersion)
+	if err != nil {
+		diags.AddError("Error reading branch control check after the write", err.Error())
+		return diags
+	}
+	if err := flattenBranchControlFW(model, check); err != nil {
+		diags.AddError("Error flattening branch control check", err.Error())
+	}
+	return diags
 }
 
 func (r *BranchControlResource) readIntoModel(_ context.Context, model *branchControlModel) diag.Diagnostics {
@@ -221,92 +309,4 @@ func (r *BranchControlResource) readIntoModel(_ context.Context, model *branchCo
 		diags.AddError("Error flattening branch control check", err.Error())
 	}
 	return diags
-}
-
-func expandBranchControlFW(model *branchControlModel) *pipelineschecksextras.CheckConfiguration {
-	checkID := 0
-	if !model.ID.IsNull() && model.ID.ValueString() != "" {
-		checkID, _ = strconv.Atoi(model.ID.ValueString()) //nolint:errcheck // ID was written as an integer by the provider; cannot fail
-	}
-	version := int(model.Version.ValueInt64())
-	timeout := int(model.Timeout.ValueInt64())
-	if timeout == 0 {
-		timeout = 1440
-	}
-	verifyBranchProtection := model.VerifyBranchProtection.ValueBool()
-	inputs := map[string]interface{}{
-		"allowedBranches":          model.AllowedBranches.ValueString(),
-		"ensureProtectionOfBranch": strconv.FormatBool(verifyBranchProtection),
-	}
-	if verifyBranchProtection {
-		inputs["allowUnknownStatusBranch"] = strconv.FormatBool(model.IgnoreUnknownProtectionStatus.ValueBool())
-	}
-	settings := map[string]interface{}{
-		"inputs":        inputs,
-		"definitionRef": evaluateBranchProtectionDef,
-		"displayName":   model.DisplayName.ValueString(),
-	}
-	check := &pipelineschecksextras.CheckConfiguration{
-		Type:     approvalAndCheckType.BranchProtection,
-		Settings: settings,
-		Resource: &pipelineschecksextras.Resource{
-			Id: converter.String(model.TargetResourceID.ValueString()), Type: converter.String(model.TargetResourceType.ValueString()),
-		},
-		Version: &version,
-		Timeout: &timeout,
-	}
-	if checkID != 0 {
-		check.Id = &checkID
-	}
-	return check
-}
-
-func flattenBranchControlFW(model *branchControlModel, check *pipelineschecksextras.CheckConfiguration) error {
-	model.ID = types.StringValue(strconv.Itoa(*check.Id))
-	if check.Resource != nil {
-		if check.Resource.Id != nil {
-			model.TargetResourceID = types.StringValue(*check.Resource.Id)
-		}
-		if check.Resource.Type != nil {
-			model.TargetResourceType = types.StringValue(*check.Resource.Type)
-		}
-	}
-	if check.Timeout != nil {
-		model.Timeout = types.Int64Value(int64(*check.Timeout))
-	}
-	if check.Version != nil {
-		model.Version = types.Int64Value(int64(*check.Version))
-	}
-	settingsMap, err := settingsAsMap(check.Settings)
-	if err != nil {
-		return fmt.Errorf("parsing settings: %w", err)
-	}
-	if v, ok := settingsMap["displayName"]; ok {
-		model.DisplayName = types.StringValue(fmt.Sprintf("%v", v))
-	}
-	if inputs, ok := settingsMap["inputs"].(map[string]interface{}); ok {
-		if v, ok := inputs["allowedBranches"]; ok {
-			model.AllowedBranches = types.StringValue(fmt.Sprintf("%v", v))
-		}
-		if v, ok := inputs["ensureProtectionOfBranch"]; ok {
-			b, _ := strconv.ParseBool(fmt.Sprintf("%v", v)) //nolint:errcheck // API returns bool-like string; default false on parse failure is acceptable
-			model.VerifyBranchProtection = types.BoolValue(b)
-		}
-		if v, ok := inputs["allowUnknownStatusBranch"]; ok {
-			b, _ := strconv.ParseBool(fmt.Sprintf("%v", v)) //nolint:errcheck // API returns bool-like string; default false on parse failure is acceptable
-			model.IgnoreUnknownProtectionStatus = types.BoolValue(b)
-		} else {
-			model.IgnoreUnknownProtectionStatus = types.BoolValue(false)
-		}
-	}
-	if defRefRaw, ok := settingsMap["definitionRef"]; ok {
-		if defRef, ok := defRefRaw.(map[string]interface{}); ok {
-			if id, ok := defRef["id"].(string); ok {
-				if !strings.EqualFold(id, evaluateBranchProtectionDefId) {
-					return fmt.Errorf("invalid definitionRef id: %s", id)
-				}
-			}
-		}
-	}
-	return nil
 }

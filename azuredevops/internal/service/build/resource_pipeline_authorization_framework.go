@@ -26,10 +26,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinepermissions"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -42,7 +42,8 @@ var (
 
 // PipelineAuthorizationResource is the framework resource for betterado_pipeline_authorization.
 type PipelineAuthorizationResource struct {
-	client *client.AggregatedClient
+	client       *client.AggregatedClient
+	pollInterval time.Duration // zero means pipelineAuthorizationPollInterval; tests shorten it
 }
 
 // NewPipelineAuthorizationResource returns a new framework resource.Resource.
@@ -59,6 +60,8 @@ type pipelineAuthorizationFrameworkModel struct {
 	ResourceID        types.String `tfsdk:"resource_id"`
 	Type              types.String `tfsdk:"type"`
 	PipelineID        types.Int64  `tfsdk:"pipeline_id"`
+	AuthorizedBy      types.String `tfsdk:"authorized_by"`
+	AuthorizedOn      types.String `tfsdk:"authorized_on"`
 }
 
 // ── Metadata / Schema ────────────────────────────────────────────────────────
@@ -104,7 +107,7 @@ func (r *PipelineAuthorizationResource) Schema(_ context.Context, _ resource.Sch
 			},
 			"type": schema.StringAttribute{
 				Required:    true,
-				Description: "The type of the resource. Valid values: endpoint, queue, variablegroup, environment, repository.",
+				Description: "The type of the resource. Valid values: " + pipelineAuthorizationTypesText + ".",
 				Validators: []validator.String{
 					paTypeValidator{},
 				},
@@ -120,6 +123,20 @@ func (r *PipelineAuthorizationResource) Schema(_ context.Context, _ resource.Sch
 				},
 				PlanModifiers: []planmodifier.Int64{
 					paRequiresReplaceInt64(),
+				},
+			},
+			"authorized_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The ID of the identity that authorized the pipeline (or all pipelines when pipeline_id is not set).",
+				PlanModifiers: []planmodifier.String{
+					paUseStateForUnknown(),
+				},
+			},
+			"authorized_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the authorization was granted, as an RFC 3339 timestamp.",
+				PlanModifiers: []planmodifier.String{
+					paUseStateForUnknown(),
 				},
 			},
 		},
@@ -150,7 +167,7 @@ func (v paNotWhitespaceValidator) ValidateString(_ context.Context, req validato
 type paTypeValidator struct{}
 
 func (v paTypeValidator) Description(_ context.Context) string {
-	return "type must be one of: endpoint, queue, variablegroup, environment, repository"
+	return "type must be one of: " + pipelineAuthorizationTypesText
 }
 
 func (v paTypeValidator) MarkdownDescription(_ context.Context) string {
@@ -161,15 +178,14 @@ func (v paTypeValidator) ValidateString(_ context.Context, req validator.StringR
 	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
 		return
 	}
-	valid := []string{"endpoint", "queue", "variablegroup", "environment", "repository"}
 	val := req.ConfigValue.ValueString()
-	for _, allowed := range valid {
+	for _, allowed := range pipelineAuthorizationTypes {
 		if val == allowed {
 			return
 		}
 	}
 	resp.Diagnostics.AddAttributeError(req.Path, "Invalid type",
-		fmt.Sprintf("type must be one of %v, got: %q", valid, val))
+		fmt.Sprintf("type must be one of %v, got: %q", pipelineAuthorizationTypes, val))
 }
 
 type paInt64AtLeastValidator struct{ min int64 }
@@ -286,29 +302,22 @@ func (r *PipelineAuthorizationResource) Create(ctx context.Context, req resource
 	}
 
 	projectId := plan.ProjectID.ValueString()
-	pipelineProjectId := projectId
-	if !plan.PipelineProjectID.IsNull() && !plan.PipelineProjectID.IsUnknown() && plan.PipelineProjectID.ValueString() != "" {
-		pipelineProjectId = plan.PipelineProjectID.ValueString()
-	}
 
-	resType := plan.Type.ValueString()
-	resId := plan.ResourceID.ValueString()
-	if strings.EqualFold(resType, "repository") {
-		resId = projectId + "." + resId
-	}
-
+	target := pipelineAuthorizationTargetFor(projectId, plan.PipelineProjectID, plan.Type.ValueString(), plan.ResourceID.ValueString())
 	params := pipelinepermissions.UpdatePipelinePermisionsForResourceArgs{
-		Project:      &pipelineProjectId,
-		ResourceType: &resType,
-		ResourceId:   &resId,
+		Project:      &target.project,
+		ResourceType: &target.resourceType,
+		ResourceId:   &target.resourceID,
 	}
 
+	var pipelineID *int
 	if !plan.PipelineID.IsNull() && !plan.PipelineID.IsUnknown() {
-		pipeId := int(plan.PipelineID.ValueInt64())
+		v := int(plan.PipelineID.ValueInt64())
+		pipelineID = &v
 		params.ResourceAuthorization = &pipelinepermissions.ResourcePipelinePermissions{
 			Pipelines: &[]pipelinepermissions.PipelinePermission{{
 				Authorized: converter.ToPtr(true),
-				Id:         converter.ToPtr(pipeId),
+				Id:         converter.ToPtr(v),
 			}},
 		}
 	} else {
@@ -319,45 +328,50 @@ func (r *PipelineAuthorizationResource) Create(ctx context.Context, req resource
 		}
 	}
 
-	_, err := r.client.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(ctx, params)
+	written, err := r.client.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(ctx, params)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating pipeline authorization", fmt.Sprintf("could not create pipeline authorization: %+v", err))
 		return
 	}
 
-	// Poll until the authorization is confirmed (ADO API is eventually-consistent).
-	stateConf := &retry.StateChangeConf{
-		ContinuousTargetOccurence: 1,
-		Delay:                     5 * time.Second,
-		MinTimeout:                10 * time.Second,
-		Pending:                   []string{"waiting"},
-		Target:                    []string{"succeed", "failed"},
-		Refresh:                   r.checkPipelineAuthorizationFramework(ctx, plan, params),
-		Timeout:                   2 * time.Minute,
-	}
-
-	if _, err := stateConf.WaitForStateContext(ctx); err != nil {
-		resp.Diagnostics.AddError("Error waiting for pipeline authorization", fmt.Sprintf("waiting for pipeline authorization ready: %v", err))
-		return
+	// The state comes from the write's own response when it already shows the authorization;
+	// otherwise the read is polled until it does (the service is eventually consistent).
+	perm := pipelineAuthorizationPermissionFrom(written, pipelineID)
+	if !perm.authorized {
+		resend := func(ctx context.Context) (*pipelinepermissions.ResourcePipelinePermissions, error) {
+			return r.client.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(ctx, params)
+		}
+		perm, err = pipelineAuthorizationWait(ctx, r.client, target, pipelineID,
+			r.pollIntervalOrDefault(), pipelineAuthorizationPollTimeout, resend)
+		if err != nil {
+			resp.Diagnostics.AddError("Error waiting for pipeline authorization", err.Error())
+			return
+		}
 	}
 
 	// Build ID.
 	id := pipelineAuthorizationId{
 		projectId:  projectId,
-		typ:        resType,
+		typ:        plan.Type.ValueString(),
 		resourceId: plan.ResourceID.ValueString(),
+		pipelineId: pipelineID,
 	}
 	if !plan.PipelineProjectID.IsNull() && !plan.PipelineProjectID.IsUnknown() && plan.PipelineProjectID.ValueString() != "" {
 		v := plan.PipelineProjectID.ValueString()
 		id.pipelineProjectId = &v
 	}
-	if !plan.PipelineID.IsNull() && !plan.PipelineID.IsUnknown() {
-		v := int(plan.PipelineID.ValueInt64())
-		id.pipelineId = &v
-	}
 	plan.ID = types.StringValue(id.id())
 
+	plan = pipelineAuthorizationFlatten(plan, perm)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+}
+
+// pollIntervalOrDefault is the pause between two reads while Create waits for a write to show.
+func (r *PipelineAuthorizationResource) pollIntervalOrDefault() time.Duration {
+	if r.pollInterval > 0 {
+		return r.pollInterval
+	}
+	return pipelineAuthorizationPollInterval
 }
 
 func (r *PipelineAuthorizationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -367,32 +381,26 @@ func (r *PipelineAuthorizationResource) Read(ctx context.Context, req resource.R
 		return
 	}
 
-	projectId := state.ProjectID.ValueString()
-	pipelineProjectId := projectId
-	if !state.PipelineProjectID.IsNull() && !state.PipelineProjectID.IsUnknown() && state.PipelineProjectID.ValueString() != "" {
-		pipelineProjectId = state.PipelineProjectID.ValueString()
-	}
-
-	resType := state.Type.ValueString()
-	resId := state.ResourceID.ValueString()
-	if strings.EqualFold(resType, "repository") {
-		resId = projectId + "." + resId
-	}
-
-	result, err := r.client.PipelinePermissionsClient.GetPipelinePermissionsForResource(
-		ctx,
-		pipelinepermissions.GetPipelinePermissionsForResourceArgs{
-			Project:      &pipelineProjectId,
-			ResourceType: &resType,
-			ResourceId:   &resId,
-		},
-	)
+	target := pipelineAuthorizationTargetFor(state.ProjectID.ValueString(), state.PipelineProjectID, state.Type.ValueString(), state.ResourceID.ValueString())
+	result, err := r.client.PipelinePermissionsClient.GetPipelinePermissionsForResource(ctx, target.getArgs())
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading pipeline authorization", fmt.Sprintf("%+v", err))
 		return
 	}
 
-	if result == nil || result.Pipelines == nil || (result.AllPipelines == nil && len(*result.Pipelines) == 0) {
+	// The authorization is gone when the entry that governs it no longer grants it: the
+	// allPipelines entry in all-pipelines mode, the pipeline's own entry otherwise.
+	var pipelineID *int
+	if !state.PipelineID.IsNull() && !state.PipelineID.IsUnknown() {
+		v := int(state.PipelineID.ValueInt64())
+		pipelineID = &v
+	}
+	perm := pipelineAuthorizationPermissionFrom(result, pipelineID)
+	if !perm.authorized {
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -403,7 +411,7 @@ func (r *PipelineAuthorizationResource) Read(ctx context.Context, req resource.R
 		}
 		if result.Resource.Id != nil {
 			resIdRead := *result.Resource.Id
-			if strings.EqualFold(state.Type.ValueString(), "repository") {
+			if strings.EqualFold(state.Type.ValueString(), pipelineAuthorizationTypeRepository) {
 				parts := strings.SplitN(resIdRead, ".", 2)
 				if len(parts) == 2 {
 					resIdRead = parts[1]
@@ -413,23 +421,7 @@ func (r *PipelineAuthorizationResource) Read(ctx context.Context, req resource.R
 		}
 	}
 
-	// Check if specific pipeline_id is still authorized.
-	if !state.PipelineID.IsNull() && !state.PipelineID.IsUnknown() {
-		pipeId := int(state.PipelineID.ValueInt64())
-		found := false
-		if result.Pipelines != nil {
-			for _, pipe := range *result.Pipelines {
-				if pipe.Id != nil && *pipe.Id == pipeId {
-					found = true
-					break
-				}
-			}
-		}
-		if !found {
-			state.PipelineID = types.Int64Null()
-		}
-	}
-
+	state = pipelineAuthorizationFlatten(state, perm)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -446,22 +438,11 @@ func (r *PipelineAuthorizationResource) Delete(ctx context.Context, req resource
 		return
 	}
 
-	projectId := state.ProjectID.ValueString()
-	pipelineProjectId := projectId
-	if !state.PipelineProjectID.IsNull() && !state.PipelineProjectID.IsUnknown() && state.PipelineProjectID.ValueString() != "" {
-		pipelineProjectId = state.PipelineProjectID.ValueString()
-	}
-
-	resType := state.Type.ValueString()
-	resId := state.ResourceID.ValueString()
-	if strings.EqualFold(resType, "repository") {
-		resId = projectId + "." + resId
-	}
-
+	target := pipelineAuthorizationTargetFor(state.ProjectID.ValueString(), state.PipelineProjectID, state.Type.ValueString(), state.ResourceID.ValueString())
 	params := pipelinepermissions.UpdatePipelinePermisionsForResourceArgs{
-		Project:      &pipelineProjectId,
-		ResourceType: &resType,
-		ResourceId:   &resId,
+		Project:      &target.project,
+		ResourceType: &target.resourceType,
+		ResourceId:   &target.resourceID,
 	}
 
 	if !state.PipelineID.IsNull() && !state.PipelineID.IsUnknown() {
@@ -513,60 +494,4 @@ func (r *PipelineAuthorizationResource) ImportState(ctx context.Context, req res
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-func (r *PipelineAuthorizationResource) checkPipelineAuthorizationFramework(
-	ctx context.Context,
-	plan pipelineAuthorizationFrameworkModel,
-	params pipelinepermissions.UpdatePipelinePermisionsForResourceArgs,
-) retry.StateRefreshFunc {
-	return func() (interface{}, string, error) {
-		projectId := plan.ProjectID.ValueString()
-		pipelineProjectId := projectId
-		if !plan.PipelineProjectID.IsNull() && !plan.PipelineProjectID.IsUnknown() && plan.PipelineProjectID.ValueString() != "" {
-			pipelineProjectId = plan.PipelineProjectID.ValueString()
-		}
-		resType := plan.Type.ValueString()
-		resId := plan.ResourceID.ValueString()
-		if strings.EqualFold(resType, "repository") {
-			resId = projectId + "." + resId
-		}
-
-		pollResp, err := r.client.PipelinePermissionsClient.GetPipelinePermissionsForResource(
-			ctx,
-			pipelinepermissions.GetPipelinePermissionsForResourceArgs{
-				Project:      &pipelineProjectId,
-				ResourceType: &resType,
-				ResourceId:   &resId,
-			},
-		)
-		if err != nil {
-			return nil, "failed", err
-		}
-
-		if !plan.PipelineID.IsNull() && !plan.PipelineID.IsUnknown() {
-			pipeId := int(plan.PipelineID.ValueInt64())
-			if pollResp.Pipelines != nil && len(*pollResp.Pipelines) > 0 {
-				for _, pipe := range *pollResp.Pipelines {
-					if pipe.Id != nil && *pipe.Id == pipeId {
-						return pollResp, "succeed", nil
-					}
-				}
-				// Reapply for authorization.
-				_, err = r.client.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(ctx, params)
-				return nil, "waiting", err
-			}
-		} else {
-			if pollResp.AllPipelines != nil && pollResp.AllPipelines.Authorized != nil && *pollResp.AllPipelines.Authorized {
-				return pollResp, "succeed", nil
-			}
-			// Reapply for authorization.
-			_, err = r.client.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(ctx, params)
-			return nil, "waiting", err
-		}
-
-		return pollResp, "succeed", nil
-	}
 }

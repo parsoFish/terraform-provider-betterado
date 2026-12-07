@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -42,18 +43,30 @@ type projectsDataModel struct {
 
 // projectRefModel holds a single project reference within data.betterado_projects.
 type projectRefModel struct {
-	Name       types.String `tfsdk:"name"`
-	ProjectID  types.String `tfsdk:"project_id"`
-	ProjectURL types.String `tfsdk:"project_url"`
-	State      types.String `tfsdk:"state"`
+	Name                types.String `tfsdk:"name"`
+	ProjectID           types.String `tfsdk:"project_id"`
+	ProjectURL          types.String `tfsdk:"project_url"`
+	State               types.String `tfsdk:"state"`
+	Description         types.String `tfsdk:"description"`
+	Visibility          types.String `tfsdk:"visibility"`
+	Abbreviation        types.String `tfsdk:"abbreviation"`
+	DefaultTeamImageURL types.String `tfsdk:"default_team_image_url"`
+	LastUpdateTime      types.String `tfsdk:"last_update_time"`
+	Revision            types.Int64  `tfsdk:"revision"`
 }
 
 // projectRefAttrTypes returns the attribute type map for a projectRefModel.
 var projectRefAttrTypes = map[string]attr.Type{
-	"name":        types.StringType,
-	"project_id":  types.StringType,
-	"project_url": types.StringType,
-	"state":       types.StringType,
+	"name":                   types.StringType,
+	"project_id":             types.StringType,
+	"project_url":            types.StringType,
+	"state":                  types.StringType,
+	"description":            types.StringType,
+	"visibility":             types.StringType,
+	"abbreviation":           types.StringType,
+	"default_team_image_url": types.StringType,
+	"last_update_time":       types.StringType,
+	"revision":               types.Int64Type,
 }
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
@@ -87,6 +100,30 @@ func (d *ProjectsDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 						"project_id":  schema.StringAttribute{Computed: true},
 						"project_url": schema.StringAttribute{Computed: true},
 						"state":       schema.StringAttribute{Computed: true},
+						"description": schema.StringAttribute{
+							Computed:    true,
+							Description: "The project description; null when the project has none.",
+						},
+						"visibility": schema.StringAttribute{
+							Computed:    true,
+							Description: "The project visibility, `private` or `public`.",
+						},
+						"abbreviation": schema.StringAttribute{
+							Computed:    true,
+							Description: "The project abbreviation; empty when the project has none.",
+						},
+						"default_team_image_url": schema.StringAttribute{
+							Computed:    true,
+							Description: "The URL of the default team's image; null when the project has none.",
+						},
+						"last_update_time": schema.StringAttribute{
+							Computed:    true,
+							Description: "When the project was last updated, as an RFC 3339 timestamp.",
+						},
+						"revision": schema.Int64Attribute{
+							Computed:    true,
+							Description: "The project revision counter.",
+						},
 					},
 				},
 			},
@@ -136,27 +173,9 @@ func (d *ProjectsDataSource) Read(ctx context.Context, req datasource.ReadReques
 	var names []string
 	projectObjs := make([]attr.Value, 0, len(projects))
 	for _, p := range projects {
-		m := projectRefModel{}
+		m := projectRefFromAPI(p)
 		if p.Name != nil {
-			m.Name = types.StringValue(*p.Name)
 			names = append(names, *p.Name)
-		} else {
-			m.Name = types.StringValue("")
-		}
-		if p.Id != nil {
-			m.ProjectID = types.StringValue(p.Id.String())
-		} else {
-			m.ProjectID = types.StringValue("")
-		}
-		if p.Url != nil {
-			m.ProjectURL = types.StringValue(*p.Url)
-		} else {
-			m.ProjectURL = types.StringValue("")
-		}
-		if p.State != nil {
-			m.State = types.StringValue(string(*p.State))
-		} else {
-			m.State = types.StringValue("")
 		}
 
 		obj, diags := types.ObjectValueFrom(ctx, projectRefAttrTypes, m)
@@ -183,4 +202,53 @@ func (d *ProjectsDataSource) Read(ctx context.Context, req datasource.ReadReques
 	model.Projects = listVal
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}
+
+// projectRefFromAPI maps one element of the project list. A name, id, url or state the
+// service omits is the empty string (as before), and so is an omitted abbreviation, as on
+// data.betterado_project; every other value it omits is null.
+func projectRefFromAPI(p core.TeamProjectReference) projectRefModel {
+	m := projectRefModel{
+		Name:                types.StringValue(""),
+		ProjectID:           types.StringValue(""),
+		ProjectURL:          types.StringValue(""),
+		State:               types.StringValue(""),
+		Description:         types.StringNull(),
+		Visibility:          types.StringNull(),
+		Abbreviation:        types.StringValue(""),
+		DefaultTeamImageURL: types.StringNull(),
+		LastUpdateTime:      types.StringNull(),
+		Revision:            types.Int64Null(),
+	}
+	if p.Name != nil {
+		m.Name = types.StringValue(*p.Name)
+	}
+	if p.Id != nil {
+		m.ProjectID = types.StringValue(p.Id.String())
+	}
+	if p.Url != nil {
+		m.ProjectURL = types.StringValue(*p.Url)
+	}
+	if p.State != nil {
+		m.State = types.StringValue(string(*p.State))
+	}
+	if p.Description != nil {
+		m.Description = types.StringValue(*p.Description)
+	}
+	if p.Visibility != nil {
+		m.Visibility = types.StringValue(strings.ToLower(string(*p.Visibility)))
+	}
+	if p.Abbreviation != nil {
+		m.Abbreviation = types.StringValue(*p.Abbreviation)
+	}
+	if p.DefaultTeamImageUrl != nil {
+		m.DefaultTeamImageURL = types.StringValue(*p.DefaultTeamImageUrl)
+	}
+	if p.LastUpdateTime != nil {
+		m.LastUpdateTime = types.StringValue(p.LastUpdateTime.Time.UTC().Format(time.RFC3339Nano))
+	}
+	if p.Revision != nil {
+		m.Revision = types.Int64Value(int64(*p.Revision))
+	}
+	return m
 }

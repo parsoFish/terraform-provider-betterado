@@ -1,0 +1,76 @@
+package approvalsandchecks
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+)
+
+var (
+	_ datasource.DataSource              = (*EvaluateArtifactCheckDataSource)(nil)
+	_ datasource.DataSourceWithConfigure = (*EvaluateArtifactCheckDataSource)(nil)
+)
+
+// EvaluateArtifactCheckDataSource reads one Evaluate artifact check: betterado_check_evaluate_artifact.
+type EvaluateArtifactCheckDataSource struct {
+	client *client.AggregatedClient
+}
+
+// NewEvaluateArtifactCheckDataSource returns the betterado_check_evaluate_artifact data source.
+func NewEvaluateArtifactCheckDataSource() datasource.DataSource {
+	return &EvaluateArtifactCheckDataSource{}
+}
+
+func (d *EvaluateArtifactCheckDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = "betterado_check_evaluate_artifact"
+}
+
+func (d *EvaluateArtifactCheckDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	agg, ok := req.ProviderData.(*client.AggregatedClient)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected Provider Data", fmt.Sprintf("Expected *client.AggregatedClient, got: %T", req.ProviderData))
+		return
+	}
+	d.client = agg
+}
+
+func (d *EvaluateArtifactCheckDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = schema.Schema{
+		Description: "Reads an Evaluate artifact check configured on a pipeline resource.",
+		Attributes: map[string]schema.Attribute{
+			"id":                   schema.StringAttribute{Required: true, Description: "The id of the check configuration."},
+			"project_id":           schema.StringAttribute{Required: true, Description: "The id of the project that holds the resource."},
+			"target_resource_id":   schema.StringAttribute{Computed: true, Description: "The id of the resource the check is configured on."},
+			"target_resource_type": schema.StringAttribute{Computed: true, Description: "The type of the resource the check is configured on."},
+			"display_name":         schema.StringAttribute{Computed: true, Description: "The name shown for the check."},
+			"policy_content":       schema.StringAttribute{Computed: true, Description: "The Rego policy the artifacts are evaluated against."},
+			"timeout":              schema.Int64Attribute{Computed: true, Description: "The minutes after which the check fails when it has not passed."},
+			"version":              schema.Int64Attribute{Computed: true, Description: "The version of the check configuration."},
+		},
+	}
+}
+
+func (d *EvaluateArtifactCheckDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	var model evaluateArtifactCheckModel
+	resp.Diagnostics.Append(req.Config.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	check, err := taskCheckReadForDataSource(ctx, d.client.PipelinesChecksClientExtras, model.ProjectID.ValueString(), model.ID.ValueString(),
+		evaluateArtifactCheckDefinition.ID, "an Evaluate artifact check")
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading Evaluate artifact check", err.Error())
+		return
+	}
+	if err := flattenEvaluateArtifactCheck(&model, check); err != nil {
+		resp.Diagnostics.AddError("Error reading Evaluate artifact check", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+}

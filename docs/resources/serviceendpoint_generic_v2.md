@@ -13,6 +13,14 @@ Manages a Generic (v2) Service Connection within Azure DevOps, supporting arbitr
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Example Project"
+}
+
+resource "betterado_project" "other" {
+  name = "Other Project"
+}
+
 resource "betterado_serviceendpoint_generic_v2" "example" {
   project_id           = betterado_project.example.id
   name                 = "Example Generic V2 Service Connection"
@@ -25,6 +33,9 @@ resource "betterado_serviceendpoint_generic_v2" "example" {
     username = "myuser"
     password = "mypassword"
   }
+
+  # Share the connection with other projects.
+  shared_project_ids = [betterado_project.other.id]
 }
 ```
 
@@ -36,15 +47,94 @@ resource "betterado_serviceendpoint_generic_v2" "example" {
 - `authorization_scheme` (String) The authorization scheme used for the service connection.
 - `name` (String) The name of the service endpoint.
 - `project_id` (String) The ID of the project.
-- `server_url` (String) The server URL of the service connection.
+- `server_url` (String) The server URL of the service connection. It must start with a URL scheme: `https://` for most types, other types use schemes such as `ssh://`, `svn://` or `tcp:`.
 - `type` (String) The type of the service endpoint (e.g. 'generic', 'github', etc.).
 
 ### Optional
 
-- `authorization_parameters` (Map of String, Sensitive) A map of authorization parameters for the service connection.
+- `authorization_parameters` (Map of String, Sensitive) A map of authorization parameters for the service connection. The service never returns secret values (passwords, tokens): those keep the value in configuration. Every other parameter is refreshed from the service, so a change made outside Terraform shows as a difference.
 - `description` (String) The Service Endpoint description.
-- `parameters` (Map of String) A map of endpoint-specific data parameters.
+- `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
+- `parameters` (Map of String) A map of endpoint-specific data parameters. The data source exposes the same map as `data` and as `parameters`.
+- `service_management_reference` (String) The Service Tree ID of the service the endpoint belongs to.
+- `shared_project_ids` (Set of String) The IDs of other projects the service connection is shared with. The project in `project_id` owns the connection and is not listed here.
 
 ### Read-Only
 
+- `created_by` (Attributes) The identity that created the service connection. (see [below for nested schema](#nestedatt--created_by))
+- `creation_date` (String) When the service endpoint was created (RFC 3339).
+- `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.
 - `id` (String) The ID of the service endpoint.
+- `is_outdated` (Boolean) Whether the service connection is outdated and needs to be re-authorized or migrated.
+- `is_ready` (Boolean) Whether the service connection is ready for use.
+- `is_shared` (Boolean) Whether the service connection is shared with other projects.
+- `modification_date` (String) When the service endpoint was last modified (RFC 3339). Null until the endpoint has been modified.
+- `modified_by` (Attributes) The identity that last modified the service endpoint. Null until the endpoint has been modified. (see [below for nested schema](#nestedatt--modified_by))
+- `operation_status` (Attributes) The state and status message of the last create or delete operation. Null unless the service reports one. (see [below for nested schema](#nestedatt--operation_status))
+- `owner` (String) The owner of the service connection, `library` for a connection managed here.
+- `readers_group` (Attributes) The readers group of the service endpoint, usable as a role assignment principal. May be null. (see [below for nested schema](#nestedatt--readers_group))
+- `service_endpoint_project_references` (Attributes List) Every project the service endpoint is shared into, with its name and description there. (see [below for nested schema](#nestedatt--service_endpoint_project_references))
+
+<a id="nestedatt--created_by"></a>
+### Nested Schema for `created_by`
+
+Read-Only:
+
+- `descriptor` (String) The identity descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name, usually the sign-in address.
+
+
+<a id="nestedatt--modified_by"></a>
+### Nested Schema for `modified_by`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--operation_status"></a>
+### Nested Schema for `operation_status`
+
+Read-Only:
+
+- `state` (String) The operation state.
+- `status_message` (String) The operation status message.
+
+
+<a id="nestedatt--readers_group"></a>
+### Nested Schema for `readers_group`
+
+Read-Only:
+
+- `descriptor` (String) The descriptor.
+- `display_name` (String) The display name.
+- `id` (String) The identity ID.
+- `unique_name` (String) The unique name.
+
+
+<a id="nestedatt--service_endpoint_project_references"></a>
+### Nested Schema for `service_endpoint_project_references`
+
+Read-Only:
+
+- `description` (String) The service endpoint description in that project.
+- `name` (String) The service endpoint name in that project.
+- `project_id` (String) The project ID.
+- `project_name` (String) The project name.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID or name>/<service endpoint ID>". Secrets are never
+# returned by the API: the first plan after import shows the secret
+# authorization parameters (a password, a token) as a change unless the
+# configuration matches what the service holds.
+terraform import betterado_serviceendpoint_generic_v2.example 00000000-0000-0000-0000-000000000000/00000000-0000-0000-0000-000000000001
+```

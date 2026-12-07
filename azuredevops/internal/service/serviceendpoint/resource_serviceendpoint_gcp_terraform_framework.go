@@ -12,12 +12,14 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 var (
-	_ resource.Resource              = (*ServiceEndpointGcpTerraformResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointGcpTerraformResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointGcpTerraformResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointGcpTerraformResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointGcpTerraformResource)(nil)
 )
 
 // ── plan modifier / default helpers ──────────────────────────────────────────
@@ -282,6 +284,10 @@ func (r *ServiceEndpointGcpTerraformResource) Read(ctx context.Context, req reso
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -291,6 +297,14 @@ func (r *ServiceEndpointGcpTerraformResource) Read(ctx context.Context, req reso
 	}
 	r.flattenEndpoint(ctx, ep, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The private key is never returned by the API, so it stays null after import and
+// the first plan shows it as a change until the configuration's value is applied. client_email and
+// scope have an empty-string schema default, so they start at it when the API returns no value.
+func (r *ServiceEndpointGcpTerraformResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, map[string]string{"client_email": "", "scope": ""})
 }
 
 func (r *ServiceEndpointGcpTerraformResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

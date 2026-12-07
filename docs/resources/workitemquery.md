@@ -17,11 +17,33 @@ data "betterado_project" "example" {
   name = "my-project"
 }
 
+resource "betterado_workitemquery_folder" "team" {
+  project_id = data.betterado_project.example.id
+  name       = "team"
+  area       = "Shared Queries"
+}
+
+# Directly under a root area ("Shared Queries" or "My Queries").
 resource "betterado_workitemquery" "example" {
   project_id = data.betterado_project.example.id
   name       = "my-query"
   area       = "My Queries"
   wiql       = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project"
+}
+
+# Inside a folder. Changing parent_id (or switching to area) moves the query in
+# place. The columns and the sort order come from the SELECT list and the
+# ORDER BY clause; they are exported as `columns` and `sort_columns`.
+resource "betterado_workitemquery" "open_bugs" {
+  project_id = data.betterado_project.example.id
+  name       = "open bugs"
+  parent_id  = betterado_workitemquery_folder.team.id
+  wiql       = <<-EOT
+    SELECT [System.Id], [System.Title], [System.State]
+    FROM WorkItems
+    WHERE [System.TeamProject] = @project AND [System.WorkItemType] = 'Bug'
+    ORDER BY [System.Title] DESC
+  EOT
 }
 ```
 
@@ -32,15 +54,49 @@ resource "betterado_workitemquery" "example" {
 
 - `name` (String) The name of the work item query.
 - `project_id` (String) The ID of the project.
-- `wiql` (String) The WIQL query string.
+- `wiql` (String) The WIQL query string. It is validated against the service at plan time. The service lowercases WIQL keywords; the configured text is kept when the service text differs from it only in case and whitespace.
 
 ### Optional
 
-- `area` (String) The root area for the query ('Shared Queries' or 'My Queries'). Mutually exclusive with 'parent_id'.
-- `is_public` (Boolean) Whether the query is public.
-- `parent_id` (String) The ID of the parent folder. Mutually exclusive with 'area'.
+- `area` (String) The root area for the query ('Shared Queries' or 'My Queries'). Mutually exclusive with 'parent_id'. Changing it moves the query to the new area in place.
+- `is_deleted` (Boolean) Whether the query is soft-deleted. Only false is accepted: a query that was deleted outside Terraform is restored on the next apply. Destroy the resource to delete the query.
+- `is_public` (Boolean) Whether the query is public. The service derives it from the area, so a configured value must match it: public under `Shared Queries`, private under `My Queries`.
+- `parent_id` (String) The ID of the parent folder. Mutually exclusive with 'area'. Changing it moves the query to the new folder in place.
 
 ### Read-Only
 
+- `clauses` (String) The clause tree of a flat query as the service parsed it from the WIQL, as JSON. Read-only: change `wiql` instead.
+- `columns` (List of String) The reference names of the result columns. Read-only: the service derives them from the WIQL SELECT list.
+- `created_by` (String) The display name of the identity that created the query.
+- `created_date` (String) When the query was created (RFC 3339).
+- `filter_options` (String) The link query mode derived by the service from the WIQL, for example `workItems` or `linksOneHopMustContain`.
 - `id` (String) The ID of the work item query.
+- `is_invalid_syntax` (Boolean) Whether the service flags the WIQL as invalid, for example because an area or iteration path it names was removed.
+- `last_executed_by` (String) The display name of the identity that last ran the query. Null until the query has run.
+- `last_executed_date` (String) When the query last ran (RFC 3339). Null until the query has run.
+- `last_modified_by` (String) The display name of the identity that last modified the query.
+- `last_modified_date` (String) When the query was last modified (RFC 3339).
+- `link_clauses` (String) The link clause tree of a link query as the service parsed it from the WIQL, as JSON. Read-only: change `wiql` instead.
 - `path` (String) The full path of the query.
+- `query_recursion_option` (String) The recursion option of a tree query: `parentFirst` or `childFirst`. Null for other query types.
+- `query_type` (String) The query type derived by the service from the WIQL: `flat`, `oneHop` or `tree`.
+- `sort_columns` (List of Object) The sort order of the result, each element `{ field, descending }`. Read-only: the service derives it from the WIQL ORDER BY clause. (see [below for nested schema](#nestedatt--sort_columns))
+- `source_clauses` (String) The source clause tree of a link query as the service parsed it from the WIQL, as JSON. Read-only: change `wiql` instead.
+- `target_clauses` (String) The target clause tree of a link query as the service parsed it from the WIQL, as JSON. Read-only: change `wiql` instead.
+
+<a id="nestedatt--sort_columns"></a>
+### Nested Schema for `sort_columns`
+
+Read-Only:
+
+- `descending` (Boolean)
+- `field` (String)
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# <project_id>/<query_id>
+terraform import betterado_workitemquery.example 00000000-0000-0000-0000-000000000000/11111111-1111-1111-1111-111111111111
+```

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -12,13 +13,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // Compile-time interface checks.
 var (
-	_ resource.Resource              = (*ServiceEndpointVisualStudioMarketplaceResource)(nil)
-	_ resource.ResourceWithConfigure = (*ServiceEndpointVisualStudioMarketplaceResource)(nil)
+	_ resource.Resource                = (*ServiceEndpointVisualStudioMarketplaceResource)(nil)
+	_ resource.ResourceWithConfigure   = (*ServiceEndpointVisualStudioMarketplaceResource)(nil)
+	_ resource.ResourceWithImportState = (*ServiceEndpointVisualStudioMarketplaceResource)(nil)
 )
 
 type seMarketplaceRequiresReplaceModifier struct{}
@@ -269,6 +272,10 @@ func (r *ServiceEndpointVisualStudioMarketplaceResource) Read(ctx context.Contex
 		Project:    &projectID,
 	})
 	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.State.RemoveResource(ctx)
+			return
+		}
 		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
@@ -294,6 +301,18 @@ func (r *ServiceEndpointVisualStudioMarketplaceResource) Read(ctx context.Contex
 	state.Authorization = seMarketplaceBuildAuthMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
+// given by name). The service never returns the token or the password, so an imported resource starts
+// with empty authentication blocks; a configuration that sets one shows it as a change on the first plan.
+func (r *ServiceEndpointVisualStudioMarketplaceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	importServiceEndpointState(ctx, r.client, req, resp, nil)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("authentication_token"), []seMarketplaceTokenModel{})...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("authentication_basic"), []seMarketplaceBasicModel{})...)
 }
 
 func (r *ServiceEndpointVisualStudioMarketplaceResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

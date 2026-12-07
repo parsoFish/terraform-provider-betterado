@@ -35,6 +35,8 @@ resource "betterado_check_business_hours" "example" {
   wednesday            = true
   thursday             = true
   friday               = true
+  timeout              = 1440
+  retry_interval       = 5
 }
 ```
 
@@ -54,7 +56,9 @@ resource "betterado_check_business_hours" "example" {
 
 - `display_name` (String)
 - `friday` (Boolean)
+- `linked_variable_group` (String) The name of a variable group whose variables are available to the check.
 - `monday` (Boolean)
+- `retry_interval` (Number) The time, in minutes, between evaluations of the check.
 - `saturday` (Boolean)
 - `sunday` (Boolean)
 - `thursday` (Boolean)
@@ -64,5 +68,30 @@ resource "betterado_check_business_hours" "example" {
 
 ### Read-Only
 
+- `check_type_name` (String) The name of the check type the service assigned to the configuration.
+- `created_by` (String) The display name of the identity that configured the check.
+- `created_on` (String) The time the check was configured (RFC 3339, UTC).
 - `id` (String) The ID of this resource.
+- `issue` (Attributes) An error or warning the service reports against the check configuration; null when there is none. (see [below for nested schema](#nestedatt--issue))
+- `modified_by` (String) The display name of the identity that last modified the check.
+- `modified_on` (String) The time the check was last modified (RFC 3339, UTC).
+- `target_resource_name` (String) The display name of the resource the check is attached to, as the service reports it.
 - `version` (Number)
+
+<a id="nestedatt--issue"></a>
+### Nested Schema for `issue`
+
+Read-Only:
+
+- `detailed_message` (String) A more detailed description of the issue.
+- `message` (String) A description of the issue.
+- `type` (String) The severity of the issue: `error` or `warning`.
+
+## Import
+
+Import is supported using the following syntax:
+
+```shell
+# Import by "<project ID>/<check ID>".
+terraform import betterado_check_business_hours.example 00000000-0000-0000-0000-000000000000/42
+```
