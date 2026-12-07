@@ -33,7 +33,9 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/locationlookup"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/notification"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/oauthwhitelist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationaccount"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelines"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/pipelinesapproval"
@@ -49,6 +51,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicedefinition"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicehook"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/settings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tfvc"
@@ -1060,6 +1063,9 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		filecontainer.NewFileContainersDataSource,
 		filecontainer.NewFileContainerItemsDataSource,
 		tokenrevocation.NewTokenRevocationRulesDataSource,
+		oauthwhitelist.NewOAuthWhitelistEntriesDataSource,
+		organizationpolicy.NewOrganizationPoliciesDataSource,
+		settings.NewSettingsEntriesDataSource,
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,
