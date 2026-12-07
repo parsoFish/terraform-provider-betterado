@@ -321,6 +321,18 @@ func TestTeamFieldValuesResource_Delete_LeavesTheAreaPathsOnTheTeam(t *testing.T
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
+// A state that cannot be read is an error to report, never a silent return.
+func TestTeamFieldValuesResource_Delete_ReportsAnUnreadableState(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+
+	s := teamFieldValuesTestSchema(t).Schema
+	state := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}
+	resp := &resource.DeleteResponse{}
+	teamFieldValuesTestResource(mock).Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+}
+
 func TestTeamFieldValuesResource_ValidateConfig(t *testing.T) {
 	element := func(value string, includeChildren bool) teamFieldValuesElementModel {
 		return teamFieldValuesElementModel{Value: types.StringValue(value), IncludeChildren: types.BoolValue(includeChildren)}

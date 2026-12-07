@@ -240,9 +240,10 @@ func (r *TeamFieldValuesResource) Update(ctx context.Context, req resource.Updat
 // Delete removes the resource from state and leaves the area paths on the team: the
 // service refuses a team that owns none ("You must specify at least one team field
 // value"), so there is no state to put back. The area paths go with the team.
-func (r *TeamFieldValuesResource) Delete(_ context.Context, req resource.DeleteRequest, _ *resource.DeleteResponse) {
+func (r *TeamFieldValuesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state teamFieldValuesResourceModel
-	if diags := req.State.Get(context.Background(), &state); diags.HasError() {
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 	log.Printf("[DEBUG] betterado_team_field_values: leaving the area paths of team %s on the team", state.TeamID.ValueString())
