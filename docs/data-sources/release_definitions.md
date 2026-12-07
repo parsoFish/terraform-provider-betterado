@@ -19,12 +19,25 @@ DevOps project. Supports filtering by name and folder path.
 
 ### Optional
 
+- `artifact_source_id` (String) Only release definitions with this artifact source id; for a build it is {project id}:{build definition id}.
+- `artifact_type` (String) Only release definitions with an artifact of this type, for example Build, Jenkins, GitHub, Nuget, Git or TFVC.
+- `continuation_token` (String) Read the release definitions after this continuation token (the next_continuation_token of an earlier read).
+- `definition_id_filter` (Set of Number) Only the release definitions with these ids.
+- `expand` (Set of String) The nested collections to read for each definition: any of none, environments, artifacts, triggers, variables, tags and lastRelease. When unset, all of them are read; a collection that is not read is null in release_definitions.
+- `is_deleted` (Boolean) Read the release definitions that have been deleted instead of the live ones.
+- `is_exact_name_match` (Boolean) Treat name as the exact name of the definition instead of search text.
 - `name` (String) Filter release definitions by name search text.
 - `path` (String) Filter release definitions by folder path.
+- `property_filters` (Set of String) Extended property ids to read; this does not filter out any definition.
+- `query_order` (String) The order of the results: one of idAscending (the service default), idDescending, nameAscending or nameDescending.
+- `search_text_contains_folder_name` (Boolean) Treat name as the name of a folder and read the definitions under it.
+- `tag_filter` (Set of String) Only release definitions carrying these tags.
+- `top` (Number) The number of release definitions to read. When set, one page of at most this many definitions is returned and next_continuation_token carries the position of the next page.
 
 ### Read-Only
 
 - `id` (String) A stable ID computed from the filter parameters.
+- `next_continuation_token` (String) With top set, the continuation token of the next page; null when there is none.
 - `release_definitions` (Attributes List) The list of release definitions matching the filter. (see [below for nested schema](#nestedatt--release_definitions))
 
 <a id="nestedatt--release_definitions"></a>
@@ -32,6 +45,59 @@ DevOps project. Supports filtering by name and folder path.
 
 Read-Only:
 
+- `artifacts` (Attributes List) The artifact sources of the release definition. Null when artifacts were not expanded. (see [below for nested schema](#nestedatt--release_definitions--artifacts))
+- `created_by` (String) The display name of the identity that created the release definition.
+- `created_on` (String) When the release definition was created, in RFC 3339 format.
+- `description` (String) The description of the release definition.
+- `environments` (Attributes List) The stages of the release definition. Null when environments were not expanded. (see [below for nested schema](#nestedatt--release_definitions--environments))
 - `id` (String) The ID of the release definition.
+- `is_deleted` (Boolean) Whether the release definition is deleted.
+- `is_disabled` (Boolean) Whether the release definition is disabled.
+- `last_release_id` (Number) The id of the latest release of the definition. Null when there is none or lastRelease was not expanded.
+- `modified_by` (String) The display name of the identity that last modified the release definition.
+- `modified_on` (String) When the release definition was last modified, in RFC 3339 format.
 - `name` (String) The name of the release definition.
 - `path` (String) The folder path of the release definition.
+- `release_name_format` (String) The release name format of the release definition.
+- `revision` (Number) The revision number of the release definition.
+- `source` (String) How the release definition was created, for example restApi or userInterface.
+- `tags` (List of String) The tags of the release definition, sorted. Null when tags were not expanded.
+- `triggers` (Attributes List) The triggers of the release definition. Null when triggers were not expanded. (see [below for nested schema](#nestedatt--release_definitions--triggers))
+- `variables` (Attributes Map) The variables of the release definition by name. Null when variables were not expanded. (see [below for nested schema](#nestedatt--release_definitions--variables))
+
+<a id="nestedatt--release_definitions--artifacts"></a>
+### Nested Schema for `release_definitions.artifacts`
+
+Read-Only:
+
+- `alias` (String) The alias of the artifact source.
+- `is_primary` (Boolean) Whether this is the primary artifact source.
+- `type` (String) The artifact type, for example Build or Git.
+
+
+<a id="nestedatt--release_definitions--environments"></a>
+### Nested Schema for `release_definitions.environments`
+
+Read-Only:
+
+- `id` (Number) The id of the stage.
+- `name` (String) The name of the stage.
+- `rank` (Number) The position of the stage in the pipeline.
+
+
+<a id="nestedatt--release_definitions--triggers"></a>
+### Nested Schema for `release_definitions.triggers`
+
+Read-Only:
+
+- `trigger_type` (String) The trigger type: artifactSource, schedule, sourceRepo, containerImage, package or pullRequest.
+
+
+<a id="nestedatt--release_definitions--variables"></a>
+### Nested Schema for `release_definitions.variables`
+
+Read-Only:
+
+- `allow_override` (Boolean) Whether the variable can be overridden when a release is created.
+- `is_secret` (Boolean) Whether the variable is a secret.
+- `value` (String) The value; null for a secret, which the service never returns.

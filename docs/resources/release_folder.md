@@ -22,6 +22,15 @@ resource "betterado_release_folder" "example" {
   project_id  = data.betterado_project.example.id
   path        = "\\MyFolder"
   description = "Folder for MyFolder release pipelines"
+
+  # Azure DevOps deletes every release definition in a folder together with the
+  # folder. By default destroy refuses while any exist; set this to true to
+  # delete them as well.
+  force_destroy = false
+}
+
+output "folder_created_by" {
+  value = betterado_release_folder.example.created_by
 }
 ```
 
@@ -36,7 +45,12 @@ resource "betterado_release_folder" "example" {
 ### Optional
 
 - `description` (String) The description of the release folder.
+- `force_destroy` (Boolean) Whether destroying the folder may go ahead while release definitions still live in it or below it. Azure DevOps deletes every release definition inside a folder together with the folder, so by default (false) destroy refuses and lists them. Set to true to delete the folder and everything in it.
 
 ### Read-Only
 
+- `created_by` (String) The display name of the identity that created the folder; empty when the service reports none.
+- `created_on` (String) The time the folder was created (RFC 3339, UTC).
 - `id` (String) The path of the release folder (used as the resource ID).
+- `last_changed_by` (String) The display name of the identity that last changed the folder; empty until the folder is changed.
+- `last_changed_date` (String) The time the folder was last changed (RFC 3339, UTC); empty until the folder is changed.

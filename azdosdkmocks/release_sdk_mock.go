@@ -37,6 +37,21 @@ func (m *MockReleaseClient) EXPECT() *MockReleaseClientMockRecorder {
 	return m.recorder
 }
 
+// AddDefinitionTags mocks base method.
+func (m *MockReleaseClient) AddDefinitionTags(arg0 context.Context, arg1 release.AddDefinitionTagsArgs) (*[]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "AddDefinitionTags", arg0, arg1)
+	ret0, _ := ret[0].(*[]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// AddDefinitionTags indicates an expected call of AddDefinitionTags.
+func (mr *MockReleaseClientMockRecorder) AddDefinitionTags(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AddDefinitionTags", reflect.TypeOf((*MockReleaseClient)(nil).AddDefinitionTags), arg0, arg1)
+}
+
 // CreateFolder mocks base method.
 func (m *MockReleaseClient) CreateFolder(arg0 context.Context, arg1 release.CreateFolderArgs) (*release.Folder, error) {
 	m.ctrl.T.Helper()
@@ -80,6 +95,21 @@ func (m *MockReleaseClient) CreateReleaseDefinition(arg0 context.Context, arg1 r
 func (mr *MockReleaseClientMockRecorder) CreateReleaseDefinition(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateReleaseDefinition", reflect.TypeOf((*MockReleaseClient)(nil).CreateReleaseDefinition), arg0, arg1)
+}
+
+// DeleteDefinitionTag mocks base method.
+func (m *MockReleaseClient) DeleteDefinitionTag(arg0 context.Context, arg1 release.DeleteDefinitionTagArgs) (*[]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteDefinitionTag", arg0, arg1)
+	ret0, _ := ret[0].(*[]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeleteDefinitionTag indicates an expected call of DeleteDefinitionTag.
+func (mr *MockReleaseClientMockRecorder) DeleteDefinitionTag(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteDefinitionTag", reflect.TypeOf((*MockReleaseClient)(nil).DeleteDefinitionTag), arg0, arg1)
 }
 
 // DeleteFolder mocks base method.
@@ -138,6 +168,21 @@ func (m *MockReleaseClient) GetDefinitionRevision(arg0 context.Context, arg1 rel
 func (mr *MockReleaseClientMockRecorder) GetDefinitionRevision(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetDefinitionRevision", reflect.TypeOf((*MockReleaseClient)(nil).GetDefinitionRevision), arg0, arg1)
+}
+
+// GetDefinitionTags mocks base method.
+func (m *MockReleaseClient) GetDefinitionTags(arg0 context.Context, arg1 release.GetDefinitionTagsArgs) (*[]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetDefinitionTags", arg0, arg1)
+	ret0, _ := ret[0].(*[]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetDefinitionTags indicates an expected call of GetDefinitionTags.
+func (mr *MockReleaseClientMockRecorder) GetDefinitionTags(arg0, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetDefinitionTags", reflect.TypeOf((*MockReleaseClient)(nil).GetDefinitionTags), arg0, arg1)
 }
 
 // GetDeployments mocks base method.

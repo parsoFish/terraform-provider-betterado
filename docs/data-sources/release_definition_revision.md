@@ -22,5 +22,67 @@ revisions.
 
 ### Read-Only
 
+- `artifacts` (Attributes List) The artifacts at this revision. (see [below for nested schema](#nestedatt--artifacts))
+- `comment` (String) The comment recorded with this revision.
+- `created_by_name` (String) The display name of the identity that created the definition.
+- `created_on` (String) When the definition was created (RFC3339).
+- `description` (String) The description at this revision.
 - `id` (String) A stable ID for this data source.
 - `json_content` (String) The JSON content of the release definition at the specified revision.
+- `modified_by_name` (String) The display name of the identity that made this revision.
+- `modified_on` (String) When this revision was made (RFC3339).
+- `name` (String) The name of the release definition at this revision.
+- `path` (String) The folder path of the release definition at this revision.
+- `release_name_format` (String) The release name format at this revision.
+- `source` (String) How the definition was created (restApi, userInterface, ibiza, portalExtensionApi).
+- `stages` (Attributes List) The stages (environments) at this revision. (see [below for nested schema](#nestedatt--stages))
+- `tags` (List of String) The tags of the definition at this revision.
+- `triggers` (Attributes List) The release triggers at this revision. (see [below for nested schema](#nestedatt--triggers))
+- `variable_groups` (List of Number) The IDs of the variable groups linked at definition level.
+- `variables` (Attributes List) The definition-level variables at this revision, sorted by name. The value of a secret variable is not returned by the service and is null. (see [below for nested schema](#nestedatt--variables))
+
+<a id="nestedatt--artifacts"></a>
+### Nested Schema for `artifacts`
+
+Read-Only:
+
+- `alias` (String) The artifact alias.
+- `definition_reference` (Map of String) The artifact source, as reference name to ID (for example project and definition).
+- `is_primary` (Boolean) Whether the artifact is the primary one.
+- `is_retained` (Boolean) Whether the artifact is retained by the release.
+- `type` (String) The artifact type, for example Build.
+
+
+<a id="nestedatt--stages"></a>
+### Nested Schema for `stages`
+
+Read-Only:
+
+- `id` (Number) The stage ID.
+- `name` (String) The stage name.
+- `owner_id` (String) The ID of the stage owner.
+- `owner_name` (String) The display name of the stage owner.
+- `rank` (Number) The stage rank.
+
+
+<a id="nestedatt--triggers"></a>
+### Nested Schema for `triggers`
+
+Read-Only:
+
+- `artifact_alias` (String) The artifact alias of an artifact trigger.
+- `schedule_start_hours` (Number) The start hour of a schedule trigger.
+- `schedule_start_minutes` (Number) The start minute of a schedule trigger.
+- `schedule_time_zone_id` (String) The time zone of a schedule trigger.
+- `trigger_type` (String) The trigger type: artifactSource, schedule, sourceRepo, containerImage, package or pullRequest.
+
+
+<a id="nestedatt--variables"></a>
+### Nested Schema for `variables`
+
+Read-Only:
+
+- `allow_override` (Boolean) Whether the value can be overridden when a release is created.
+- `is_secret` (Boolean) Whether the variable is a secret; false when the service does not say.
+- `name` (String) The variable name.
+- `value` (String) The variable value; null for a secret.

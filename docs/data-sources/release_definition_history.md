@@ -29,8 +29,11 @@ timestamp and the identity of the user who made the change.
 
 Read-Only:
 
+- `api_version` (String) The api-version of the revision object.
 - `change_type` (String) The type of change (add, update, delete).
 - `changed_by` (String) The display name of the user who made the change.
+- `changed_by_id` (String) The identity ID of the user who made the change.
+- `changed_by_unique_name` (String) The unique name (sign-in name) of the user who made the change.
 - `changed_date` (String) The date/time of the change in RFC3339 format.
 - `comment` (String) The comment associated with the revision.
 - `revision` (Number) The revision number.
