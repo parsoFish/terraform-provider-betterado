@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -146,7 +147,8 @@ func checkTfvcPermissionsLive(node string, wantAllow, wantDeny int) resource.Tes
 			return err
 		}
 		if acl == nil || acl.AcesDictionary == nil || len(*acl.AcesDictionary) != 1 {
-			return fmt.Errorf("expected exactly one ACE on %s, got %+v", token, acl)
+			shown, _ := json.Marshal(acl)
+			return fmt.Errorf("expected exactly one ACE on %s, got %s", token, shown)
 		}
 		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 		nsID := securityhelper.SecurityNamespaceIDValues.VersionControlItems
