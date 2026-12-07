@@ -63,6 +63,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/poolmetadata"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projecthistory"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releaseenvtemplate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
@@ -113,6 +114,7 @@ type AggregatedClient struct {
 	ExtensionMgmtDataClient       extensionmgmtdata.Client
 	ExtensionMgmtReadsClient      extensionmgmtreads.Client
 	ReleaseClient                 release.Client
+	ReleaseEnvTemplateClient      releaseenvtemplate.Client // stage templates on the release (vsrm) host
 	ServiceEndpointClient         serviceendpoint.Client
 	TaskAgentClient               taskagent.Client
 	TestClient                    test.Client
@@ -320,6 +322,12 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		return nil, err
 	}
 
+	releaseEnvTemplateClient, err := releaseenvtemplate.NewClient(ctx, connection)
+	if err != nil {
+		log.Printf("getAzdoClient(): releaseenvtemplate.NewClient failed.")
+		return nil, err
+	}
+
 	securityClient := security.NewClient(ctx, connection)
 	identityClient, err := identity.NewClient(ctx, connection)
 	if err != nil {
@@ -453,6 +461,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		PolicyClient:                  policyClient,
 		ProfileClient:                 profileClient,
 		ReleaseClient:                 releaseClient,
+		ReleaseEnvTemplateClient:      releaseEnvTemplateClient,
 		ServiceEndpointClient:         serviceEndpointClient,
 		TaskAgentClient:               taskagentClient,
 		TestClient:                    testClient,
