@@ -360,7 +360,7 @@ func poolProbeRelease(api poolAPI, id uuid.UUID, restored bool, opts poolOptions
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), opts.DeleteWait+opts.PollInterval)
 	defer cancel()
-	if err := poolRelease(ctx, api, id, opts); err != nil {
+	if err := poolSoftDeleteRestored(ctx, api, id, opts); err != nil {
 		return errors.New(strings.TrimSpace(err.Error()))
 	}
 	return nil

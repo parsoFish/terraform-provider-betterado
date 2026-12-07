@@ -14,6 +14,10 @@ func TestIsFixtureProject(t *testing.T) {
 		"test-acc-toolongtag-abcdefghij": false,
 		"my-test-acc-abcdefghij":         false,
 		"production":                     false,
+		// the project pool's standing range is never swept
+		"betterado-acc-pool-01":  false,
+		"betterado-acc-pool-24":  false,
+		"betterado-acc-pool-100": false,
 	}
 	for name, want := range cases {
 		if got := isFixtureProject(name); got != want {
