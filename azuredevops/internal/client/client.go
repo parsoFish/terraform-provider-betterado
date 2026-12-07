@@ -88,6 +88,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentlibrary"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentusage"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tenantpolicyvalues"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testextensionfields"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testflakysettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testlookups"
@@ -200,6 +201,7 @@ type AggregatedClient struct {
 	PackagePromotionClient        packagepromotion.Client
 	WitProcessFieldClient         witprocessfield.Client
 	OAuthConfigurationClient      oauthconfiguration.Client
+	TenantPolicyValuesClient      tenantpolicyvalues.Client
 	CargoClient                   cargo.Client
 	PackageUpstreamingClient      packageupstreaming.Client
 	WitColorIconClient            witcoloricon.Client
@@ -529,6 +531,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	taskAgentOrgExtrasClient := taskagentorgextras.NewClient(ctx, connection)
 	taskAgentUsageClient := taskagentusage.NewClient(ctx, connection)
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
+	tenantPolicyValuesClient := tenantpolicyvalues.NewClient(connection)
 	agentCapabilitiesClient := agentcapabilities.NewClient(ctx, connection)
 	agentPackagesClient := agentpackages.NewClient(ctx, connection)
 	environmentVMClient := environmentvm.NewClient(ctx, connection)
@@ -641,6 +644,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TaskAgentOrgExtrasClient:      taskAgentOrgExtrasClient,
 		TaskAgentUsageClient:          taskAgentUsageClient,
 		OAuthConfigurationClient:      oauthConfigurationClient,
+		TenantPolicyValuesClient:      tenantPolicyValuesClient,
 		AgentCapabilitiesClient:       agentCapabilitiesClient,
 		AgentPackagesClient:           agentPackagesClient,
 		EnvironmentVMClient:           environmentVMClient,

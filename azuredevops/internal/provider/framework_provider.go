@@ -46,6 +46,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicehook"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tenantpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/testplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tfvc"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/tokenrevocation"
@@ -331,6 +332,7 @@ func (p *BetteradoFrameworkProvider) Resources(_ context.Context) []func() resou
 func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 	return []func() resource.Resource{
 		dashboard.NewDashboardResource,
+		tenantpolicy.NewTenantPolicyResource,
 		identity.NewIdentityScopeResource,
 		identity.NewIdentityClaimsResource,
 		dashboard.NewDashboardWidgetResource,
@@ -1041,6 +1043,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		filecontainer.NewFileContainersDataSource,
 		filecontainer.NewFileContainerItemsDataSource,
 		tokenrevocation.NewTokenRevocationRulesDataSource,
+		tenantpolicy.NewTenantPolicyDataSource,
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,
