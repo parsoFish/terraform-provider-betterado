@@ -345,6 +345,16 @@ FEATURES:
 * **New Data Source:** `betterado_check_configuration` reads one check configuration of any type by id
 * **New Data Source:** `betterado_check_configurations` lists every check configured on one resource
 * **New Data Source:** `betterado_check_configurations_query` lists the checks configured on several resources in one call
+* `betterado_pipeline`: import by `<project_id>/<pipeline_id>`.
+* `betterado_pipeline`: new `repo_type`, `repo_name` and `repo_service_connection_id` arguments (GitHub, GitHub Enterprise and Bitbucket repositories) and a computed `web_url`.
+* `betterado_pipeline` data source: look a pipeline up by `name` (and `folder`), read a past revision with `pipeline_version`, and read `configuration_path`, `repository_id`, `repository_type` and `web_url`.
+* New data source `betterado_pipeline_run_logs` lists the logs (id, timestamps, line count) of a pipeline run.
+* New data source `betterado_pipeline_run_log` reads the metadata of one log of a pipeline run.
+* New data source `betterado_pipeline_run_artifact` reads one named artifact of a pipeline run.
+* New data source `betterado_pipeline_detected_build_frameworks` reads the build frameworks the service detects in a repository.
+* New data source `betterado_pipeline_repository_configurations` reads the candidate YAML pipeline configurations of a repository branch.
+* **New Data Source:** `betterado_pipelines` lists the pipelines of a project (id, name, folder, revision), following the service's continuation token.
+* **New Data Source:** `betterado_pipeline_runs` lists the runs of a pipeline (id, name, state, result, created and finished dates).
 
 ENHANCEMENTS:
 
@@ -566,6 +576,8 @@ ENHANCEMENTS:
 * `betterado_check_business_hours` validates `project_id` as a UUID, `target_resource_id` as non-blank, `target_resource_type` against the six resource types, `display_name` as non-empty and `timeout` between 1 and 2147483647.
 * `betterado_check_exclusive_lock` gains `lock_behavior` (`sequential` or `runLatest`) and the computed attributes `target_resource_name`, `check_type_name`, `created_by`, `created_on`, `modified_by`, `modified_on` and `issue`.
 * `betterado_check_exclusive_lock` validates `project_id` (UUID), `target_resource_id` (not blank), `target_resource_type` (one of the six resource types) and `timeout` (1 to 43200) at plan time.
+* `betterado_pipeline`: `yaml_path` can be changed without replacing the pipeline; `configuration_type` accepts every service value; a yaml pipeline without `yaml_path` or a repository is rejected at plan time.
+* data source betterado_pipeline_run now exposes pipeline_name, pipeline_folder, pipeline_revision, pipeline_web_url, web_url, final_yaml, tags, template_parameters, variables, resources_repositories, resources_pipelines, resources_containers, resources_builds and yaml_details.
 
 BUG FIXES:
 
@@ -757,6 +769,9 @@ BUG FIXES:
 * `betterado_check_approval` no longer reads `requester_can_approve`, `instructions` and `minimum_required_approvers` as null after an import, and builds its state from the write's response instead of a read issued straight after the write.
 * `betterado_check_business_hours` no longer fails to destroy a check that was already removed, and builds its state from the write's response instead of a read issued straight after the write.
 * `betterado_check_exclusive_lock` no longer fails to destroy a check that was already deleted outside Terraform, and builds its state from the write response instead of a read that can be stale.
+* `betterado_pipeline`: updating the name or folder in place no longer fails with "The requested resource does not support http method 'PATCH'"; the update now goes through the pipeline's build definition and retries only on a revision conflict.
+* `betterado_pipeline`: `yaml_path` and `repo_id` are read back from the service, so out-of-band changes are detected and imported pipelines no longer force replacement.
+* `betterado_pipeline` data source: a pipeline that does not exist is now an error instead of an empty result.
 
 ## 2.0.1 (2026-07-11)
 
