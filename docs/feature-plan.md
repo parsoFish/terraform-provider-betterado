@@ -1,6 +1,6 @@
 # Feature Plan: Deepening betterado_release_definition
 
-Based on live API exploration on 2026-04-06 against `davidgparsonson/DPLife`.
+Based on live API exploration on 2026-04-06 against a live Azure DevOps organisation.
 
 ## Prioritization Criteria
 

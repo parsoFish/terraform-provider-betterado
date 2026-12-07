@@ -3,12 +3,12 @@
 page_title: "betterado_extension_install Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the installation of an Azure DevOps Marketplace extension at the organization level.
+  Manages the installation of an Azure DevOps Marketplace extension at the organization level. betterado_extension manages the same installed extension and is the preferred resource: declare only one of the two for an extension.
 ---
 
 # betterado_extension_install (Resource)
 
-Manages the installation of an Azure DevOps Marketplace extension at the organization level.
+Manages the installation of an Azure DevOps Marketplace extension at the organization level. `betterado_extension` manages the same installed extension and is the preferred resource: declare only one of the two for an extension.
 
 ## Example Usage
 

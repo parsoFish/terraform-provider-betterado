@@ -58,7 +58,7 @@ FEATURES:
 * **New Data Source:** `betterado_policy_type` reads one policy type by ID
 * **New Data Source:** `betterado_policy_configurations` lists a project's policy configurations, optionally filtered by policy type or scope, including those created outside Terraform
 * New data source betterado_project_pipeline_settings reads the pipeline general settings of a project.
-* Added data source betterado_project_properties to read the properties of one or more projects in a single call, optionally filtered by name with wildcards.
+* **New Data Source:** `betterado_projects_properties` reads the properties of one or more projects in a single call, optionally filtered by name with wildcards.
 * New data source `betterado_project_features` reads whether boards, repositories, pipelines, testplans and artifacts are enabled on a project.
 * **New Data Source:** `betterado_team_members` lists the members of a team with display name, unique name, id, descriptor and team-admin flag.
 * **New Resource:** `betterado_project_properties` manages custom key/value properties of a project.
@@ -686,6 +686,7 @@ FEATURES:
 
 ENHANCEMENTS:
 
+* `betterado_extension` and `betterado_extension_install` both manage an installed extension. `betterado_extension` is the preferred resource; `betterado_extension_install` is kept for configurations that already use it. Manage one extension with one of them, not both.
 * resource `betterado_wiki`: new computed attributes `is_disabled` and `properties`, and `versions` (optional, computed) to publish several branches of a code wiki; a changed `version` is now sent on update
 * resource `betterado_wiki`: import also accepts `<project>/<wiki name>`; `project_id`, `repository_id` and `name` are validated at plan time; a codeWiki must set `repository_id`, `mapped_path` and `version` (or `versions`) and a projectWiki may not
 * `betterado_wiki_page` gains `order` to position a page among its siblings and `comment` to set the commit message of each page operation
@@ -924,6 +925,8 @@ ENHANCEMENTS:
 * data.betterado_pipeline_approvals exposes `created_on`, `last_modified_on`, `execution_order`, `min_required_approvers`, `blocked_approvers`, `permissions`, `pipeline` and `steps` (actual and assigned approver, comment, deferred_to, initiated_on, last_modified_by/on, order, permissions, status, history) for each approval.
 * `betterado_group_entitlement` gains `description`, `msdn_license_type`, `rule_option`, `remove_group_membership` and `project_entitlements` (project, project group and team placement), and the read-only `subject_kind`, `domain`, `mail_address`, `is_deleted`, `assignment_source`, `license_display_name`, `license_status`, `license_status_message`, `status` and `last_executed`.
 * `betterado_group_entitlement` validates `account_license_type`, `licensing_source`, `msdn_license_type` and `rule_option` at plan time.
+* resource `betterado_group_entitlement`: add computed attribute `github_license_type`, the GitHub licence type of the group's licence rule.
+* resource `betterado_group_entitlement`: add computed attribute `last_updated`, the time the group's licensing rule was last updated (RFC 3339, null when the group has no rule or the token may not read it).
 * betterado_service_principal_entitlement exposes date_created, last_accessed_date, group_assignments, assignment_source, license_display_name, license_status, license_status_message, principal_name, subject_kind, domain, mail_address, directory_alias, is_deleted_in_origin, meta_type and application_id and github_license_type.
 * betterado_service_principal_entitlement validates account_license_type and licensing_source at plan time.
 * `betterado_user_entitlement` exposes `date_created`, `last_accessed_date`, `display_name`, `subject_kind`, `domain`, `mail_address`, `directory_alias`, `meta_type`, `is_deleted_in_origin`, `assignment_source`, `license_display_name`, `license_status`, `license_status_message`, `github_license_type` and `group_assignments` as read-only attributes.

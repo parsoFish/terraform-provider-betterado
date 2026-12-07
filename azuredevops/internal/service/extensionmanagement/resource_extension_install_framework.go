@@ -155,7 +155,9 @@ func (r *ExtensionInstallResource) Metadata(_ context.Context, _ resource.Metada
 
 func (r *ExtensionInstallResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages the installation of an Azure DevOps Marketplace extension at the organization level.",
+		Description: "Manages the installation of an Azure DevOps Marketplace extension at the organization level. " +
+			"`betterado_extension` manages the same installed extension and is the preferred resource: declare only " +
+			"one of the two for an extension.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,

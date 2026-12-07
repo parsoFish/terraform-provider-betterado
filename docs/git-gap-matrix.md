@@ -1,3 +1,7 @@
+<!-- parity-pointer:start -->
+> **Superseded 2026-12-07.** The verified status of every row in this area is in [`git-parity.md`](./git-parity.md), derived from source and from each item's implementation. The tables below are the earlier derivation, kept for their field-level notes.
+<!-- parity-pointer:end -->
+
 # Git Resources Schema Gap Matrix
 
 > **Initiative:** `INIT-2026-07-01-migrate-framework-git`

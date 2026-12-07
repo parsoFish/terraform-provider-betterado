@@ -1,16 +1,7 @@
 # Environment-specific inputs. Copy terraform.tfvars.example → terraform.tfvars
-# and fill in real values from your Azure DevOps org.
-
-variable "ado_org_url" {
-  description = "Azure DevOps organization URL, e.g. https://dev.azure.com/your-org"
-  type        = string
-}
-
-variable "ado_pat" {
-  description = "Personal Access Token with Release (read/write/manage) scopes"
-  type        = string
-  sensitive   = true
-}
+# and fill in real values from your Azure DevOps org. The organisation URL and the
+# token are not variables: the provider reads AZDO_ORG_SERVICE_URL and
+# AZDO_PERSONAL_ACCESS_TOKEN from the environment.
 
 variable "project_id" {
   description = "Azure DevOps project ID (UUID) the demo resources are created in"
@@ -18,7 +9,7 @@ variable "project_id" {
 }
 
 variable "project_name" {
-  description = "Project name — used only to build human-friendly portal URLs in outputs"
+  description = "Project name — used only to build the portal path in outputs"
   type        = string
 }
 

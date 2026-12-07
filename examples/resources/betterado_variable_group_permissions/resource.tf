@@ -12,10 +12,10 @@ resource "betterado_variable_group" "example" {
   description  = "Example variable group"
   allow_access = true
 
-  variable = [{
+  variable {
     name  = "EXAMPLE_VAR"
     value = "example-value"
-  }]
+  }
 }
 
 data "betterado_group" "example" {

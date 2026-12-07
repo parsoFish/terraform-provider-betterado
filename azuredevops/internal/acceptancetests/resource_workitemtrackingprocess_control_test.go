@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -52,7 +53,7 @@ func captureControlEvidence(tfNode string) resource.TestCheckFunc {
 			return nil //nolint:nilerr // best-effort
 		}
 
-		url := fmt.Sprintf("https://dev.azure.com/davidgparsonson/_apis/work/processdefinitions/%s/workItemTypes/%s/layout?api-version=7.1", processId, witRefName)
+		url := fmt.Sprintf("%s/_apis/work/processdefinitions/%s/workItemTypes/%s/layout?api-version=7.1", strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/"), processId, witRefName)
 		_ = testutils.CaptureLiveEvidence("acceptance-resource-workitemtrackingprocess-control", url, workItemType.Layout)
 		return nil
 	}

@@ -22,14 +22,19 @@ data "betterado_serviceendpoints" "all" {
   project_id = data.betterado_project.example.id
 }
 
-# Only the generic service endpoints that are owned by the library and the
-# caller can use.
+# Only the generic service endpoints that the caller can use. type cannot be
+# combined with owner.
 data "betterado_serviceendpoints" "generic" {
   project_id     = data.betterado_project.example.id
   type           = "generic"
-  owner          = "library"
   action_filter  = "use"
   include_failed = true
+}
+
+# Only the service endpoints that are owned by the library.
+data "betterado_serviceendpoints" "library" {
+  project_id = data.betterado_project.example.id
+  owner      = "library"
 }
 
 output "generic_endpoint_names" {

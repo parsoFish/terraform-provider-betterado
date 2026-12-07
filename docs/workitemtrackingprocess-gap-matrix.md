@@ -1,3 +1,7 @@
+<!-- parity-pointer:start -->
+> **Superseded 2026-12-07.** The verified status of every row in this area is in [`witprocess-parity.md`](./witprocess-parity.md), derived from source and from each item's implementation. The tables below are the earlier derivation, kept for their field-level notes.
+<!-- parity-pointer:end -->
+
 # Work Item Tracking Process — API Gap Matrix
 
 **API version:** ADO Work Item Tracking Process REST API v7.1

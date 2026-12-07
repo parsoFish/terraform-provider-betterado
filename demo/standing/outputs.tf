@@ -3,9 +3,11 @@ output "release_definition_id" {
   value = betterado_release_definition.showcase.id
 }
 
-output "release_definition_url" {
-  description = "Open the pipeline in the ADO web portal."
-  value       = "${var.ado_org_url}/${var.project_name}/_release?definitionId=${betterado_release_definition.showcase.id}"
+# The organisation URL is not a variable, so this is the portal path; prefix it
+# with your organisation URL (AZDO_ORG_SERVICE_URL) to open the pipeline.
+output "release_definition_portal_path" {
+  description = "Portal path of the pipeline, relative to the organisation URL."
+  value       = "/${var.project_name}/_release?definitionId=${betterado_release_definition.showcase.id}"
 }
 
 output "release_folder_path" {

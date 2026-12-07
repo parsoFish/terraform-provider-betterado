@@ -82,7 +82,7 @@ as part of the regular suite — it is not a thing the operator does by hand onc
   while the resource is still live (before destroy). That writes
   `.forge/live-evidence/<label>.json`; `forge demo render` (run by the unifier)
   reads it and merges it onto the `demo.json` checkpoint with the matching label.
-  **Copy `captureTaskGroupEvidence` (`resource_task_group_test.go:131-154`)** — for
+  **Copy `captureTaskGroupEvidence` (`resource_task_group_test.go`)** — for
   a release resource, build the **vsrm host** URL
   (`<AZDO_ORG_SERVICE_URL→vsrm>/<project>/_apis/release/definitions/<id>?api-version=7.1`)
   using the **release client** (NOT `TaskAgentClient`), GET the definition, and
@@ -115,14 +115,16 @@ resource ON THE DEMO PAGE, never by asking for the resources to be re-stood-up:
 
 - `AZDO_ORG_SERVICE_URL` + `AZDO_PERSONAL_ACCESS_TOKEN` stored under these exact
   canonical names in gitignored `secrets.env` at the repo root. PreCheck
-  (`testutils/commons.go` / `azuredevops/internal/acceptancetests/commons.go`) calls
+  (`azuredevops/internal/acceptancetests/testutils/commons.go`) calls
   `loadSecretsEnv()` and self-loads `secrets.env` automatically — no manual export or
   re-mapping step needed. Already-exported shell vars still take precedence.
   Do NOT use the old `$ADO_PAT` alias — that name is retired; the file must use
   `AZDO_PERSONAL_ACCESS_TOKEN` directly.
+- Run the demo in the shared standing project `betterado-standing-demo` (or a project
+  leased from the test pool; see `AGENTS.md`, Fixture discipline). Never create or delete a project.
 - A locally-built provider wired via `dev_overrides` → the freshly-built binary
   (`go build -mod=vendor -o <dir>/terraform-provider-betterado .`; a `dev.tfrc`
-  with `provider_installation { dev_overrides { "local/betterado" = "<dir>" } direct {} }`;
+  with `provider_installation { dev_overrides { "<source address from the Serve call in main.go, without the registry host>" = "<dir>" } direct {} }`;
   run terraform with `TF_CLI_CONFIG_FILE=<dir>/dev.tfrc`).
 - Get real IDs from the live org instead of guessing — agent queues:
   `GET /_apis/distributedtask/queues`; task GUIDs+versions:
