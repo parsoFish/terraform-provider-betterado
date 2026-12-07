@@ -46,6 +46,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocesstemplate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/auditstreams"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildrunextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/buildstagetimeline"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
@@ -181,9 +182,11 @@ type AggregatedClient struct {
 	FileContainersClient filecontainers.Client
 	// TokenRevocationRulesClient talks to the vssps host of the organisation.
 	TokenRevocationRulesClient tokenrevocationrules.Client
-	LocationClient             location.Client
-	TfvcClient                 tfvc.Client
-	ReportingChartClient       reportingchart.Client
+	// AuditStreamsClient talks to the auditservice host of the organisation.
+	AuditStreamsClient   auditstreams.Client
+	LocationClient       location.Client
+	TfvcClient           tfvc.Client
+	ReportingChartClient reportingchart.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -508,6 +511,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	buildRunExtrasClient := buildrunextras.NewClient(ctx, connection)
 	advancedSecurityClient := newAdvancedSecurityClient(authProvider, organizationURL)
 	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
+	auditStreamsClient := newAuditStreamsClient(authProvider, organizationURL)
 	fileContainersClient := filecontainers.NewClient(ctx, connection)
 
 	aggregatedClient := &AggregatedClient{
@@ -587,6 +591,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		AdvancedSecurityClient:        advancedSecurityClient,
 		FileContainersClient:          fileContainersClient,
 		TokenRevocationRulesClient:    tokenRevocationRulesClient,
+		AuditStreamsClient:            auditStreamsClient,
 		LocationClient:                locationClient,
 		TfvcClient:                    tfvcClient,
 		ReportingChartClient:          reportingChartClient,
