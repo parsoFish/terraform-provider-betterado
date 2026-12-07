@@ -538,6 +538,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		permissions.NewServiceHookPermissionsResource,
 		permissions.NewTaggingPermissionsResource,
 		permissions.NewTaskGroupPermissionsResource,
+		permissions.NewTfvcPermissionsResource,
 		permissions.NewVariableGroupPermissionsResource,
 		permissions.NewSecureFilePermissionsResource,
 		permissions.NewWorkItemQueryPermissionsResource,
