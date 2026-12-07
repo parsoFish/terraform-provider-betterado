@@ -26,6 +26,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/location"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/oauthwhitelist"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/operations"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinepermissions"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
@@ -138,6 +139,7 @@ type AggregatedClient struct {
 	GraphAvatarClient             graphavatar.Client
 	OperationsClient              operations.Client
 	OrganizationClient            organization.Client
+	OAuthWhitelistClient          oauthwhitelist.Client
 	ProjectPropertiesClient       projectproperties.Client
 	PipelinesChecksClient         pipelineschecks.Client
 	PipelinePermissionsClient     pipelinepermissions.Client
@@ -290,6 +292,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	operationsClient := operations.NewClient(ctx, connection)
 
 	organizationClient := organization.NewClient(ctx, connection)
+	oauthWhitelistClient := oauthwhitelist.NewClient(connection)
 
 	projectPropertiesClient := projectproperties.NewClient(ctx, connection)
 
@@ -599,6 +602,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		GraphAvatarClient:             graphAvatarClient,
 		OperationsClient:              operationsClient,
 		OrganizationClient:            organizationClient,
+		OAuthWhitelistClient:          oauthWhitelistClient,
 		OrganizationAccountClient:     organizationAccountClient,
 		ProjectPropertiesClient:       projectPropertiesClient,
 		PipelinesClient:               pipelines,
