@@ -61,7 +61,7 @@ func (client *ClientImpl) GetApproval(ctx context.Context, args GetApprovalArgs)
 		queryParams.Add("$expand", string(*args.Expand))
 	}
 	locationId, _ := uuid.Parse("37794717-f36f-4d78-b2bf-4dc30d0cfbcd")
-	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.1", routeValues, queryParams, nil, "", "application/json", nil)
+	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.2-preview.2", routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +102,7 @@ func (client *ClientImpl) QueryApprovals(ctx context.Context, args QueryApproval
 		queryParams.Add("$expand", string(*args.Expand))
 	}
 	locationId, _ := uuid.Parse("37794717-f36f-4d78-b2bf-4dc30d0cfbcd")
-	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.1-preview.1", routeValues, queryParams, nil, "", "application/json", nil)
+	resp, err := client.Client.Send(ctx, http.MethodGet, locationId, "7.2-preview.2", routeValues, queryParams, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +138,7 @@ func (client *ClientImpl) UpdateApprovals(ctx context.Context, args UpdateApprov
 		return nil, marshalErr
 	}
 	locationId, _ := uuid.Parse("37794717-f36f-4d78-b2bf-4dc30d0cfbcd")
-	resp, err := client.Client.Send(ctx, http.MethodPatch, locationId, "7.1-preview.1", routeValues, nil, bytes.NewReader(body), "application/json", "application/json", nil)
+	resp, err := client.Client.Send(ctx, http.MethodPatch, locationId, "7.2-preview.2", routeValues, nil, bytes.NewReader(body), "application/json", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}
