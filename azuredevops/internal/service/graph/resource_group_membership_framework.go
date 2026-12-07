@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -39,10 +40,16 @@ func (d staticStringDefault) DefaultString(_ context.Context, _ defaults.StringR
 	resp.PlanValue = types.StringValue(d.value)
 }
 
+// groupMembershipDefaultMode is the mode a membership resource has unless the
+// configuration says otherwise.
+const groupMembershipDefaultMode = "add"
+
 // compile-time interface checks
 var (
 	_ resource.Resource              = (*GroupMembershipResource)(nil)
 	_ resource.ResourceWithConfigure = (*GroupMembershipResource)(nil)
+
+	_ resource.ResourceWithImportState = (*GroupMembershipResource)(nil)
 )
 
 // GroupMembershipResource is the terraform-plugin-framework implementation of
@@ -98,7 +105,7 @@ func (r *GroupMembershipResource) Schema(_ context.Context, _ resource.SchemaReq
 			"mode": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
-				Default:  staticModeDefault("add"),
+				Default:  staticModeDefault(groupMembershipDefaultMode),
 				Validators: []schemavalidator.String{
 					stringvalidator.OneOfCaseInsensitive("add", "overwrite"),
 				},
@@ -127,6 +134,21 @@ func (r *GroupMembershipResource) Configure(_ context.Context, req resource.Conf
 		return
 	}
 	r.client = agg
+}
+
+// ImportState imports the memberships of a group by its descriptor. The
+// imported resource is in the default "add" mode and tracks every current
+// member of the group (members stay null here so Read adopts them all).
+func (r *GroupMembershipResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	descriptor := strings.TrimSpace(req.ID)
+	if descriptor == "" {
+		resp.Diagnostics.AddError("Invalid import ID", "the import ID must be the descriptor of the group, for example vssgp.Uy0x...")
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), descriptor)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("group"), descriptor)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("mode"), groupMembershipDefaultMode)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("members"), types.SetNull(types.StringType))...)
 }
 
 // Create implements the create CRUD operation for betterado_group_membership.
@@ -178,9 +200,13 @@ func (r *GroupMembershipResource) Create(ctx context.Context, req resource.Creat
 	// Use the group descriptor as the resource ID (memberships are tied to the group).
 	plan.ID = types.StringValue(group)
 
-	newState, diags := r.readMembershipsIntoModel(ctx, plan)
+	newState, gone, diags := r.readMembershipsIntoModel(ctx, plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if gone {
+		resp.Diagnostics.AddError("Group not found", fmt.Sprintf("group %q was not found after its memberships were created", group))
 		return
 	}
 
@@ -195,9 +221,14 @@ func (r *GroupMembershipResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 
-	newState, diags := r.readMembershipsIntoModel(ctx, state)
+	newState, gone, diags := r.readMembershipsIntoModel(ctx, state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if gone {
+		// The group was deleted outside Terraform: its memberships went with it.
+		resp.State.RemoveResource(ctx)
 		return
 	}
 
@@ -250,9 +281,13 @@ func (r *GroupMembershipResource) Update(ctx context.Context, req resource.Updat
 	}
 
 	plan.ID = state.ID
-	newState, diags := r.readMembershipsIntoModel(ctx, plan)
+	newState, gone, diags := r.readMembershipsIntoModel(ctx, plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if gone {
+		resp.Diagnostics.AddError("Group not found", fmt.Sprintf("group %q was not found after its memberships were updated", group))
 		return
 	}
 
@@ -290,38 +325,37 @@ func (r *GroupMembershipResource) Delete(ctx context.Context, req resource.Delet
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 // readMembershipsIntoModel reads the current memberships from ADO and populates
-// a groupMembershipResourceModel, respecting the mode setting.
-func (r *GroupMembershipResource) readMembershipsIntoModel(ctx context.Context, current groupMembershipResourceModel) (groupMembershipResourceModel, diag.Diagnostics) {
-	var diags diag.Diagnostics
-
+// a groupMembershipResourceModel, respecting the mode setting. gone is true
+// when the group no longer exists, so the caller can drop the resource.
+func (r *GroupMembershipResource) readMembershipsIntoModel(ctx context.Context, current groupMembershipResourceModel) (model groupMembershipResourceModel, gone bool, diags diag.Diagnostics) {
 	group := current.Group.ValueString()
 	mode := current.Mode.ValueString()
 
 	actualMemberships, err := getGroupMemberships(r.client, group)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
-			// Group gone — return current state unchanged; caller can remove resource.
-			return current, diags
+			return groupMembershipResourceModel{}, true, diags
 		}
 		diags.AddError("Failed to read group memberships", fmt.Sprintf("reading group memberships during read: %+v", err))
-		return groupMembershipResourceModel{}, diags
+		return groupMembershipResourceModel{}, false, diags
 	}
 
 	// Determine which members to track in state based on mode:
 	// - overwrite: track ALL members ADO returns
 	// - add: track ONLY members that are in the current state (we only manage
-	//   those we explicitly added)
+	//   those we explicitly added); a null set (a fresh import) adopts them all
 	var stateMembers []string
 	memberDiags := current.Members.ElementsAs(ctx, &stateMembers, false)
 	diags.Append(memberDiags...)
 	if diags.HasError() {
-		return groupMembershipResourceModel{}, diags
+		return groupMembershipResourceModel{}, false, diags
 	}
 	stateMembersSet := toStringSet(stateMembers)
+	adoptAll := strings.EqualFold("overwrite", mode) || current.Members.IsNull()
 
 	members := []string{}
 	for _, m := range *actualMemberships {
-		if strings.EqualFold("overwrite", mode) || stateMembersSet[*m.MemberDescriptor] {
+		if adoptAll || stateMembersSet[*m.MemberDescriptor] {
 			members = append(members, *m.MemberDescriptor)
 		}
 	}
@@ -333,7 +367,7 @@ func (r *GroupMembershipResource) readMembershipsIntoModel(ctx context.Context, 
 	membersSet, setDiags := types.SetValue(types.StringType, memberVals)
 	diags.Append(setDiags...)
 	if diags.HasError() {
-		return groupMembershipResourceModel{}, diags
+		return groupMembershipResourceModel{}, false, diags
 	}
 
 	return groupMembershipResourceModel{
@@ -341,7 +375,7 @@ func (r *GroupMembershipResource) readMembershipsIntoModel(ctx context.Context, 
 		Group:   current.Group,
 		Mode:    current.Mode,
 		Members: membersSet,
-	}, diags
+	}, false, diags
 }
 
 // waitForMembershipSync polls ADO until the desired membership changes are reflected

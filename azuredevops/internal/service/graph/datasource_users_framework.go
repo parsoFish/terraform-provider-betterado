@@ -8,9 +8,11 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -18,7 +20,10 @@ import (
 )
 
 // Ensure interface compliance.
-var _ datasource.DataSource = &usersDataSource{}
+var (
+	_ datasource.DataSource                     = &usersDataSource{}
+	_ datasource.DataSourceWithConfigValidators = &usersDataSource{}
+)
 
 // usersDataSource is the terraform-plugin-framework data source for betterado_users.
 type usersDataSource struct {
@@ -37,7 +42,9 @@ type usersDataSourceModel struct {
 	Origin        types.String `tfsdk:"origin"`
 	OriginID      types.String `tfsdk:"origin_id"`
 	SubjectTypes  types.Set    `tfsdk:"subject_types"`
-	Users         types.Set    `tfsdk:"users"`
+	// ScopeDescriptor restricts the listing to a project or collection scope.
+	ScopeDescriptor types.String `tfsdk:"scope_descriptor"`
+	Users           types.Set    `tfsdk:"users"`
 }
 
 // userItemModel represents one user entry in the users set.
@@ -49,6 +56,13 @@ type userItemModel struct {
 	OriginID      types.String `tfsdk:"origin_id"`
 	DisplayName   types.String `tfsdk:"display_name"`
 	MailAddress   types.String `tfsdk:"mail_address"`
+
+	SubjectKind       types.String `tfsdk:"subject_kind"`
+	Domain            types.String `tfsdk:"domain"`
+	DirectoryAlias    types.String `tfsdk:"directory_alias"`
+	IsDeletedInOrigin types.Bool   `tfsdk:"is_deleted_in_origin"`
+	MetaType          types.String `tfsdk:"meta_type"`
+	LegacyDescriptor  types.String `tfsdk:"legacy_descriptor"`
 }
 
 // userItemAttrTypes returns the attr.Type map for userItemModel.
@@ -60,6 +74,13 @@ var userItemAttrTypes = map[string]attr.Type{
 	"origin_id":      types.StringType,
 	"display_name":   types.StringType,
 	"mail_address":   types.StringType,
+
+	"subject_kind":         types.StringType,
+	"domain":               types.StringType,
+	"directory_alias":      types.StringType,
+	"is_deleted_in_origin": types.BoolType,
+	"meta_type":            types.StringType,
+	"legacy_descriptor":    types.StringType,
 }
 
 func (d *usersDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -90,6 +111,10 @@ func (d *usersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 				Optional:    true,
 				ElementType: types.StringType,
 				Description: "Optional set of subject types to filter (e.g. [\"aad\"]).",
+			},
+			"scope_descriptor": schema.StringAttribute{
+				Optional:    true,
+				Description: "Descriptor of a project or collection scope (for example the descriptor of a project) to list the users of, instead of the organization's default scope.",
 			},
 			"users": schema.SetNestedAttribute{
 				Computed:    true,
@@ -124,10 +149,43 @@ func (d *usersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 							Computed:    true,
 							Description: "The mail address of the user.",
 						},
+						"subject_kind": schema.StringAttribute{
+							Computed:    true,
+							Description: "The kind of graph subject (always `user` for this data source).",
+						},
+						"domain": schema.StringAttribute{
+							Computed:    true,
+							Description: "The container of origin of the user: the tenant ID for Microsoft Entra users, `Windows Live ID` for Microsoft accounts, the scope ID for Azure DevOps service identities.",
+						},
+						"directory_alias": schema.StringAttribute{
+							Computed:    true,
+							Description: "The short name of the user in the backing directory (the mail nickname for Microsoft Entra users, the handle for GitHub users). Empty when the service does not return one.",
+						},
+						"is_deleted_in_origin": schema.BoolAttribute{
+							Computed:    true,
+							Description: "Whether the user has been deleted in the identity provider. `false` when the service does not return the flag.",
+						},
+						"meta_type": schema.StringAttribute{
+							Computed:    true,
+							Description: "The meta type of the user in the origin, such as `member` or `guest`. Empty when the service does not return one.",
+						},
+						"legacy_descriptor": schema.StringAttribute{
+							Computed:    true,
+							Description: "The legacy identity descriptor of the user, the form other resources take as an `identity_descriptor`. Empty when the service does not return one.",
+						},
 					},
 				},
 			},
 		},
+	}
+}
+
+// ConfigValidators rejects principal_name combined with origin or origin_id:
+// a principal name already identifies one user in one origin.
+func (d *usersDataSource) ConfigValidators(_ context.Context) []datasource.ConfigValidator {
+	return []datasource.ConfigValidator{
+		datasourcevalidator.Conflicting(path.MatchRoot("principal_name"), path.MatchRoot("origin")),
+		datasourcevalidator.Conflicting(path.MatchRoot("principal_name"), path.MatchRoot("origin_id")),
 	}
 }
 
@@ -179,7 +237,7 @@ func (d *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 	var allUsers []graph.GraphUser
 	var currentToken string
 	for hasMore := true; hasMore; {
-		newUsers, latestToken, err := getUsersWithContinuationToken(d.client, &subjectTypes, currentToken)
+		newUsers, latestToken, err := getUsersWithContinuationToken(d.client, &subjectTypes, model.ScopeDescriptor.ValueString(), currentToken)
 		if err != nil {
 			resp.Diagnostics.AddError("Read error", fmt.Sprintf("Listing users: %s", err))
 			return
@@ -221,6 +279,13 @@ func (d *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 			DisplayName:   strPtrToStringValue(usr.DisplayName),
 			MailAddress:   strPtrToStringValue(usr.MailAddress),
 			ID:            types.StringValue(""),
+
+			SubjectKind:       strPtrToStringValue(usr.SubjectKind),
+			Domain:            strPtrToStringValue(usr.Domain),
+			DirectoryAlias:    strPtrToStringValue(usr.DirectoryAlias),
+			IsDeletedInOrigin: types.BoolValue(usr.IsDeletedInOrigin != nil && *usr.IsDeletedInOrigin),
+			MetaType:          strPtrToStringValue(usr.MetaType),
+			LegacyDescriptor:  strPtrToStringValue(usr.LegacyDescriptor),
 		}
 	}
 
