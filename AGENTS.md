@@ -140,8 +140,8 @@ project.** `t.Cleanup` handles cleanup on the normal path; `make sweep` is the b
 
 - `azuredevops/internal/{provider,service/<area>,client,acceptancetests}`, `azuredevops/utils/sdk/<area>/`,
   `third_party/azure-devops-go-api/` (SDK fork); `testutils/` holds factories, project pool, fixtures.
-- `docs/` — generated registry docs (`resources/`, `data-sources/`), hand-written `guides/`,
-  API references and per-resource gap matrices vs the ADO REST schema. `examples/` — HCL the docs embed.
+- `docs/` — generated registry docs (`resources/`, `data-sources/`), hand-written `guides/`, API references,
+  `gap-registry.md` (coverage per area), generated `<area>-parity.md` records. `examples/` — HCL the docs embed.
 - `.forge/skills/` — reusable project-action recipes (scaffolder, API explorer, demo runner, …).
 - `.forge/project.json` — forge contract: CI gate command, acceptance gate env requirements,
   release process steps. `roadmap.md` — the planning frontier.
