@@ -420,6 +420,16 @@ func (client *Client) UnwrapError(response *http.Response) (err error) {
 				StatusCode: &response.StatusCode,
 			}
 		}
+		// Some routes answer {"count":N,"value":"<message>"}: the message is the value itself.
+		var wrappedTextError struct {
+			Value string `json:"value"`
+		}
+		if err = json.Unmarshal(body, &wrappedTextError); err == nil && wrappedTextError.Value != "" {
+			return &WrappedError{
+				Message:    &wrappedTextError.Value,
+				StatusCode: &response.StatusCode,
+			}
+		}
 	}
 
 	return wrappedError

@@ -571,6 +571,8 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		taskagent.NewElasticPoolResource,
 		taskagent.NewVariableGroupResource,
 		taskagent.NewVariableGroupVariableResource,
+		taskagent.NewTaskDefinitionResource,
+		taskagent.NewTaskHubLicenseResource,
 	}
 }
 
@@ -921,6 +923,12 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		servicehook.NewServicehookConsumerActionsDataSource,
 		servicehook.NewServicehookConsumerDataSource,
 		servicehook.NewServicehookConsumersDataSource,
+		taskagent.NewResourceLimitsDataSource,
+		taskagent.NewTaskDefinitionDataSource,
+		taskagent.NewTaskGroupsDataSource,
+		taskagent.NewTaskHubLicenseDataSource,
+		taskagent.NewAgentCloudsDataSource,
+		taskagent.NewAgentPoolMaintenanceDefinitionsDataSource,
 		repository.NewMaxFileSizeDataSource,
 		repository.NewEnforceConsistentCaseDataSource,
 		repository.NewAuthorEmailPatternsDataSource,
