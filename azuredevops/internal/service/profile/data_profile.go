@@ -4,12 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
@@ -23,37 +23,32 @@ var (
 // profileDataSource implements the betterado_profile framework data source.
 type profileDataSource struct {
 	client *client.AggregatedClient
+	// httpClient sends the profile request.
+	httpClient *http.Client
+	// baseURLOverride replaces the VSSPS base URL derived from the organisation
+	// URL; it is set by unit tests only.
+	baseURLOverride string
 }
 
 // NewProfileDataSource returns a new framework data source for betterado_profile.
 func NewProfileDataSource() datasource.DataSource {
-	return &profileDataSource{}
+	return &profileDataSource{httpClient: newProfileHTTPClient()}
 }
 
 // profileDataModel is the tfsdk model for the betterado_profile data source.
 type profileDataModel struct {
-	ID           types.String `tfsdk:"id"`
-	DisplayName  types.String `tfsdk:"display_name"`
-	EmailAddress types.String `tfsdk:"email_address"`
-	PublicAlias  types.String `tfsdk:"public_alias"`
-	AvatarURL    types.String `tfsdk:"avatar_url"`
-}
-
-// vspsProfile is the wire-format response from the VSSPS profile REST endpoint.
-type vspsProfile struct {
-	ID             string                     `json:"id"`
-	DisplayName    string                     `json:"displayName"`
-	EmailAddress   string                     `json:"emailAddress"`
-	PublicAlias    string                     `json:"publicAlias"`
-	CoreAttributes map[string]vspsProfileAttr `json:"coreAttributes"`
-}
-
-// vspsProfileAttr holds one entry from the coreAttributes map.
-// Note: the "descriptor" field in the ADO API response is an object (not a string),
-// so we decode it as interface{} to avoid a JSON unmarshal error.
-type vspsProfileAttr struct {
-	Descriptor interface{} `json:"descriptor"`
-	Value      interface{} `json:"value"`
+	ID                   types.String `tfsdk:"id"`
+	Details              types.Bool   `tfsdk:"details"`
+	CoreAttributesFilter types.String `tfsdk:"core_attributes_filter"`
+	DisplayName          types.String `tfsdk:"display_name"`
+	EmailAddress         types.String `tfsdk:"email_address"`
+	PublicAlias          types.String `tfsdk:"public_alias"`
+	AvatarURL            types.String `tfsdk:"avatar_url"`
+	CoreRevision         types.Int64  `tfsdk:"core_revision"`
+	CountryName          types.String `tfsdk:"country_name"`
+	ContactWithOffers    types.Bool   `tfsdk:"contact_with_offers"`
+	CoreAttributes       types.Map    `tfsdk:"core_attributes"`
+	ApplicationContainer types.Object `tfsdk:"application_container"`
 }
 
 func (d *profileDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -66,7 +61,20 @@ func (d *profileDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
-				Description: "The profile identity to look up. Use `\"me\"` for the authenticated user.",
+				Description: "The profile identity to look up: a profile GUID, or `\"me\"` for the authenticated user. The value is kept exactly as configured.",
+			},
+			"details": schema.BoolAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "Whether to request the public profile details (core attributes). Defaults to `true`. When `false` the service returns only the display name, email address and public alias, and `core_attributes`, `country_name`, `contact_with_offers` and `avatar_url` stay empty.",
+			},
+			"core_attributes_filter": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "Comma-delimited list of core attributes the service should return (`Email`, `Avatar`, `DisplayName`, `ContactWithOffers`). Defaults to `" + profileDefaultCoreAttributes + "`. `contact_with_offers` is only returned when `ContactWithOffers` is listed.",
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
 			},
 			"display_name": schema.StringAttribute{
 				Computed:    true,
@@ -84,6 +92,94 @@ func (d *profileDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Computed:    true,
 				Optional:    true,
 				Description: "Base64-encoded PNG avatar of the profile. May be empty if the user has no custom avatar.",
+			},
+			"core_revision": schema.Int64Attribute{
+				Computed:    true,
+				Description: "The maximum revision number of any core attribute of the profile.",
+			},
+			"country_name": schema.StringAttribute{
+				Computed:    true,
+				Description: "The country or region code of the profile (the `CountryName` core attribute). Null when the service does not return it.",
+			},
+			"contact_with_offers": schema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the profile owner agreed to be contacted with offers (the `ContactWithOffers` core attribute). Null unless `ContactWithOffers` is in `core_attributes_filter` and the service has a value.",
+			},
+			"core_attributes": schema.MapNestedAttribute{
+				Computed:    true,
+				Description: "The core profile attributes, keyed by attribute name (for example `DisplayName`, `CountryName`, `Avatar`). Null when `details` is `false`.",
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"descriptor": schema.SingleNestedAttribute{
+							Computed:    true,
+							Description: "Identifies the attribute by name and container.",
+							Attributes: map[string]schema.Attribute{
+								"attribute_name": schema.StringAttribute{
+									Computed:    true,
+									Description: "The name of the attribute.",
+								},
+								"container_name": schema.StringAttribute{
+									Computed:    true,
+									Description: "The container the attribute resides in.",
+								},
+							},
+						},
+						"revision": schema.Int64Attribute{
+							Computed:    true,
+							Description: "The revision number of the attribute. Null when the service does not return one.",
+						},
+						"time_stamp": schema.StringAttribute{
+							Computed:    true,
+							Description: "The time the attribute was last changed. Null when the service does not return one.",
+						},
+						"value": schema.StringAttribute{
+							Computed:    true,
+							Description: "The value of the attribute. A string value is returned as is; a number, boolean or object value is returned as its JSON text.",
+						},
+					},
+				},
+			},
+			"application_container": schema.SingleNestedAttribute{
+				Computed:    true,
+				Description: "The application attribute container of the profile (named key/value attributes). Null unless the service returns one.",
+				Attributes: map[string]schema.Attribute{
+					"container_name": schema.StringAttribute{
+						Computed:    true,
+						Description: "The name of the container.",
+					},
+					"revision": schema.Int64Attribute{
+						Computed:    true,
+						Description: "The maximum revision number of any attribute within the container.",
+					},
+					"attributes": schema.MapNestedAttribute{
+						Computed:    true,
+						Description: "The attributes stored by the container, keyed by attribute name.",
+						NestedObject: schema.NestedAttributeObject{
+							Attributes: map[string]schema.Attribute{
+								"descriptor_attribute_name": schema.StringAttribute{
+									Computed:    true,
+									Description: "The name of the attribute, from its descriptor.",
+								},
+								"descriptor_container_name": schema.StringAttribute{
+									Computed:    true,
+									Description: "The container the attribute resides in, from its descriptor.",
+								},
+								"revision": schema.Int64Attribute{
+									Computed:    true,
+									Description: "The revision number of the attribute.",
+								},
+								"time_stamp": schema.StringAttribute{
+									Computed:    true,
+									Description: "The time the attribute was last changed.",
+								},
+								"value": schema.StringAttribute{
+									Computed:    true,
+									Description: "The value of the attribute. A string value is returned as is; any other value is returned as its JSON text.",
+								},
+							},
+						},
+					},
+				},
 			},
 		},
 	}
@@ -122,113 +218,56 @@ func (d *profileDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
+	opts := profileRequestOptions{Details: true, CoreAttributes: profileDefaultCoreAttributes}
+	if !model.Details.IsNull() && !model.Details.IsUnknown() {
+		opts.Details = model.Details.ValueBool()
+	}
+	if !model.CoreAttributesFilter.IsNull() && !model.CoreAttributesFilter.IsUnknown() {
+		opts.CoreAttributes = model.CoreAttributesFilter.ValueString()
+	}
+
 	// Call the VSSPS profile endpoint directly, bypassing the SDK's
 	// location-service discovery (OPTIONS /_apis) which can return 401 when
-	// the PAT is scoped to a single org.
-	//
-	// Org-scoped PATs only work against the org-specific VSSPS host:
-	//   https://vssps.dev.azure.com/<orgname>/_apis/profile/profiles/{id}
-	orgName := extractOrgName(d.client.OrganizationURL)
-	var endpointURL string
-	if orgName != "" {
-		endpointURL = fmt.Sprintf(
-			"https://vssps.dev.azure.com/%s/_apis/profile/profiles/%s?api-version=7.1-preview.3&details=true&coreAttributes=Email,Avatar,DisplayName,ContactWithOffers",
-			orgName, id,
-		)
-	} else {
-		endpointURL = fmt.Sprintf(
-			"https://app.vssps.visualstudio.com/_apis/profile/profiles/%s?api-version=7.1-preview.3&details=true&coreAttributes=Email,Avatar,DisplayName,ContactWithOffers",
-			id,
-		)
+	// the PAT is scoped to a single org. Org-scoped PATs only work against the
+	// organisation's own VSSPS host.
+	baseURL := d.baseURLOverride
+	if baseURL == "" {
+		derived, err := profileVsspsBaseURL(d.client.OrganizationURL)
+		if err != nil {
+			resp.Diagnostics.AddError("Cannot derive the profile service URL", err.Error())
+			return
+		}
+		baseURL = derived
 	}
-	p, err := fetchProfile(ctx, endpointURL, d.client.BasicAuth)
+	httpClient := d.httpClient
+	if httpClient == nil {
+		httpClient = newProfileHTTPClient()
+	}
+
+	p, err := fetchProfile(ctx, httpClient, profileRequestURL(baseURL, id, opts), d.client.BasicAuth)
 	if err != nil {
-		if isNotFound(err) {
-			resp.State.RemoveResource(ctx)
+		if isProfileNotFound(err) {
+			resp.Diagnostics.AddError("Profile not found", fmt.Sprintf("no profile %q exists in this organization: %s", id, err))
 			return
 		}
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading profile %q: %s", id, err))
 		return
 	}
-
 	if p == nil {
-		resp.State.RemoveResource(ctx)
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading profile %q: the service returned no profile", id))
 		return
 	}
 
-	model.ID = types.StringValue(p.ID)
-	model.DisplayName = types.StringValue(p.DisplayName)
-	model.EmailAddress = types.StringValue(p.EmailAddress)
-	model.PublicAlias = types.StringValue(p.PublicAlias)
-
-	// Avatar is a coreAttribute — extract if present.
-	avatarURL := ""
-	if p.CoreAttributes != nil {
-		if attr, ok := p.CoreAttributes["Avatar"]; ok {
-			avatarURL = extractStringAttr(attr.Value)
-		}
+	// id stays as configured (it is a Required input); the request options are
+	// recorded as sent.
+	model.Details = types.BoolValue(opts.Details)
+	model.CoreAttributesFilter = types.StringValue(opts.CoreAttributes)
+	resp.Diagnostics.Append(profileApplyProfile(&model, p)...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
-	model.AvatarURL = types.StringValue(avatarURL)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-// extractOrgName returns the ADO organization name from an org service URL of
-// the form https://dev.azure.com/<orgname>[/...].  Returns "" when the URL
-// does not match that pattern (e.g. on-prem Server URLs).
-func extractOrgName(orgURL string) string {
-	s := strings.ToLower(strings.TrimRight(orgURL, "/"))
-	const prefix = "https://dev.azure.com/"
-	if !strings.HasPrefix(s, prefix) {
-		return ""
-	}
-	rest := s[len(prefix):]
-	if idx := strings.Index(rest, "/"); idx >= 0 {
-		return rest[:idx]
-	}
-	return rest
-}
-
-// fetchProfile makes a direct REST call to the VSSPS profile endpoint and
-// returns the profile object. It uses the supplied basicAuth header (e.g.
-// "Basic <base64>") to authenticate, bypassing the SDK's location-service
-// discovery which issues an OPTIONS /_apis probe that can 401 on vssps.
-func fetchProfile(ctx context.Context, endpointURL, basicAuth string) (*vspsProfile, error) {
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpointURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("creating request: %w", err)
-	}
-	httpReq.Header.Set("Authorization", basicAuth)
-	httpReq.Header.Set("Accept", "application/json")
-
-	httpResp, err := http.DefaultClient.Do(httpReq)
-	if err != nil {
-		return nil, fmt.Errorf("executing request: %w", err)
-	}
-	defer httpResp.Body.Close() //nolint:errcheck
-
-	body, err := io.ReadAll(httpResp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("reading response body: %w", err)
-	}
-
-	if httpResp.StatusCode == 404 {
-		return nil, fmt.Errorf("404 Not Found")
-	}
-
-	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		snippet := string(body)
-		if len(snippet) > 200 {
-			snippet = snippet[:200]
-		}
-		return nil, fmt.Errorf("HTTP %d: %s", httpResp.StatusCode, snippet)
-	}
-
-	var profile vspsProfile
-	if err := json.Unmarshal(body, &profile); err != nil {
-		return nil, fmt.Errorf("decoding response: %w", err)
-	}
-	return &profile, nil
 }
 
 // extractStringAttr converts an interface{} value from a core profile attribute
@@ -254,25 +293,4 @@ func extractStringAttr(v interface{}) string {
 		return s
 	}
 	return string(b)
-}
-
-// isNotFound returns true when the ADO API responded with a 404.
-func isNotFound(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	return containsStr(msg, "404") || containsStr(msg, "Not Found")
-}
-
-func containsStr(s, substr string) bool {
-	if len(s) < len(substr) {
-		return false
-	}
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
 }
