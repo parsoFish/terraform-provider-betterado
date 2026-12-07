@@ -515,6 +515,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		permissions.NewServiceEndpointPermissionsResource,
 		permissions.NewServiceHookPermissionsResource,
 		permissions.NewTaggingPermissionsResource,
+		permissions.NewTaskGroupPermissionsResource,
 		permissions.NewVariableGroupPermissionsResource,
 		permissions.NewSecureFilePermissionsResource,
 		permissions.NewWorkItemQueryPermissionsResource,
@@ -574,6 +575,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		taskagent.NewVariableGroupVariableResource,
 		taskagent.NewTaskDefinitionResource,
 		taskagent.NewTaskHubLicenseResource,
+		taskagent.NewVariableGroupProjectShareResource,
 	}
 }
 
@@ -918,6 +920,10 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		taskagent.NewAgentCloudTypesDataSource,
 		taskagent.NewEnvironmentsDataSource,
 		taskagent.NewVariableGroupDataSource,
+		taskagent.NewVariableGroupsDataSource,
+		taskagent.NewSecureFilesDataSource,
+		taskagent.NewTaskDefinitionsDataSource,
+		taskagent.NewTaskGroupRevisionsDataSource,
 		policyconfiguration.NewPolicyConfigurationDataSource,
 		policyconfiguration.NewPolicyConfigurationRevisionDataSource,
 		policyconfiguration.NewPolicyConfigurationRevisionsDataSource,

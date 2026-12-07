@@ -72,6 +72,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securefiles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/securityroles"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentlibrary"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentusage"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/universalpackages"
@@ -149,6 +150,7 @@ type AggregatedClient struct {
 	Ctx                           context.Context
 	SecureFilesClient             securefiles.Client
 	SecurityRolesClient           securityroles.Client
+	TaskAgentLibraryClient        taskagentlibrary.Client
 	FeedPackagesClient            feedpackages.Client
 	UniversalPackagesClient       universalpackages.Client
 	GitExtrasClient               gitextras.Client
@@ -416,6 +418,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 
 	secureFilesClient := securefiles.NewClient(ctx, connection)
 	securityRolesClient := securityroles.NewClient(ctx, connection)
+	taskAgentLibraryClient := taskagentlibrary.NewClient(ctx, connection)
 	cargoClient := cargo.NewClient(connection)
 	packageUpstreamingClient := packageupstreaming.NewClient(connection, cargoClient)
 
@@ -504,6 +507,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		FeedPackageStateClient:        feedPackageStateClient,
 		SecureFilesClient:             secureFilesClient,
 		SecurityRolesClient:           securityRolesClient,
+		TaskAgentLibraryClient:        taskAgentLibraryClient,
 		FeedPackagesClient:            feedPackagesClient,
 		UniversalPackagesClient:       universalPackagesClient,
 		GitExtrasClient:               gitExtrasClient,
