@@ -29,7 +29,7 @@ func getIdentityGroupsWithProjectID(clients *client.AggregatedClient, projectID 
 // matches groupName.
 func selectIdentityGroup(groups *[]identity.Identity, groupName string) *identity.Identity {
 	for _, group := range *groups {
-		if strings.EqualFold(*group.ProviderDisplayName, groupName) {
+		if group.ProviderDisplayName != nil && strings.EqualFold(*group.ProviderDisplayName, groupName) {
 			return &group
 		}
 	}
