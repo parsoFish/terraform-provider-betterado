@@ -75,6 +75,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testextensionfields"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testflakysettings"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testlookups"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testplanrecyclebin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testrecyclebin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testsettings"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tokenrevocationrules"
@@ -134,6 +136,8 @@ type AggregatedClient struct {
 	TestPlanClient                testplan.Client
 	TestFlakySettingsClient       testflakysettings.Client
 	TestSettingsClient            testsettings.Client
+	TestLookupsClient             testlookups.Client
+	TestPlanRecycleBinClient      testplanrecyclebin.Client
 	MemberEntitleManagementClient memberentitlementmanagement.Client
 	NotificationClient            notification.Client
 	FeatureAvailabilityClient     featureavailability.Client
@@ -439,6 +443,9 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	testFlakySettingsClient := testflakysettings.NewClient(ctx, connection)
 	testSettingsClient := testsettings.NewClient(ctx, connection)
 
+	testLookupsClient := testlookups.NewClient(ctx, connection)
+	testPlanRecycleBinClient := testplanrecyclebin.NewClient(ctx, connection)
+
 	poolMetadataClient := poolmetadata.NewClient(ctx, connection)
 	oauthConfigurationClient := oauthconfiguration.NewClient(ctx, connection)
 	coreExtrasClient := coreextras.NewClient(ctx, connection)
@@ -512,6 +519,8 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TestPlanClient:                testplanClient,
 		TestFlakySettingsClient:       testFlakySettingsClient,
 		TestSettingsClient:            testSettingsClient,
+		TestLookupsClient:             testLookupsClient,
+		TestPlanRecycleBinClient:      testPlanRecycleBinClient,
 		MemberEntitleManagementClient: memberentitlementmanagementClient,
 		NotificationClient:            notificationClient,
 		FeatureAvailabilityClient:     featureavailabilityClient,
