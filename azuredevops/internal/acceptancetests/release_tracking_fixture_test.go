@@ -32,8 +32,8 @@ const (
 )
 
 // releaseTrackingAccDoesNotExist matches the service's answer for a release, definition or deployment resource
-// that does not exist, or a stage ID that is not valid.
-var releaseTrackingAccDoesNotExist = regexp.MustCompile(`(?i)does not exist|could not be found|is not valid`)
+// that does not exist, or a stage ID that is not valid (the terminal wraps the message across lines).
+var releaseTrackingAccDoesNotExist = regexp.MustCompile(`(?is)does\s+not\s+exist|could\s+not\s+be\s+found|is\s+not\s+valid`)
 
 // releaseTrackingAccFixture is a release the acceptance tests of the release runtime data sources read.
 // Terraform cannot create a release (a person or a trigger does), so the fixture creates one through the SDK.
