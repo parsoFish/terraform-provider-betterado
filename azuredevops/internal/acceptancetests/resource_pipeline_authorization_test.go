@@ -1,3 +1,5 @@
+//go:build (all || resource_pipeline_authorization) && !exclude_resource_pipeline_authorization
+
 package acceptancetests
 
 import (
@@ -6,287 +8,87 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
+// Every scenario below runs in the shared standing fixture project and goes through
+// pipelineAuthorizationRunScenario (apply and read back, idempotent re-plan, import, destroy).
+
 func TestAccPipelineAuthorization_allPipeline_queue(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclAllPipelineAuthQueue(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "queue", false, hclAllPipelineAuthQueue(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_pipeline_queue(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclPipelineAuthQueue(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "queue", true, hclPipelineAuthQueue(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_multiPipeline_queue(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclMultiPipelineAuthQueue(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "queue", true, hclMultiPipelineAuthQueue(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_allPipelineWithPipeline_queue(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclAllPipelineWithPipoelineAuthQueue(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	// "test" authorizes one pipeline, "test_all" every pipeline, on the same queue.
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "queue", true,
+		hclAllPipelineWithPipoelineAuthQueue(testutils.GenerateResourceName()),
+		pipelineAuthorizationChecks("betterado_pipeline_authorization.test_all", "queue", false))
 }
 
 func TestAccPipelineAuthorization_allPipeline_environment(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclAllPipelineAuthEnvironment(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "environment", false, hclAllPipelineAuthEnvironment(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_pipeline_environment(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclPipelineAuthEnvironment(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "environment", true, hclPipelineAuthEnvironment(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_allPipeline_variableGroup(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclAllPipelineAuthVariableGroup(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "variablegroup", false, hclAllPipelineAuthVariableGroup(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_pipeline_variableGroup(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclPipelineAuthVariableGroup(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "variablegroup", true, hclPipelineAuthVariableGroup(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_allPipeline_endpoint(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclAllPipelineAuthEndpoint(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "endpoint", false, hclAllPipelineAuthEndpoint(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_pipeline_endpoint(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclPipelineAuthEndpoint(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "endpoint", true, hclPipelineAuthEndpoint(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_allPipeline_repository(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclAllPipelineAuthRepository(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "repository", false, hclAllPipelineAuthRepository(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_pipeline_repository(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclPipelineAuthRepository(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "repository", true, hclPipelineAuthRepository(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_pipeline_cross_project_repository(t *testing.T) {
-	node := "betterado_pipeline_authorization.test"
-	resource.ParallelTest(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-		},
-		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		Steps: []resource.TestStep{
-			{
-				Config: hclPipelineAuthCrossProjectRepository(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttrSet(node, "project_id"),
-					resource.TestCheckResourceAttrSet(node, "pipeline_project_id"),
-					resource.TestCheckResourceAttrSet(node, "resource_id"),
-				),
-			},
-			{
-				ResourceName:      node,
-				ImportState:       true,
-				ImportStateVerify: true,
-				ImportStateIdFunc: func(s *terraform.State) (string, error) {
-					rs, ok := s.RootModule().Resources[node]
-					if !ok {
-						return "", fmt.Errorf("resource not found in state: %s", node)
-					}
-
-					if rs.Primary == nil || rs.Primary.ID == "" {
-						return "", fmt.Errorf("no primary instance or ID found for resource: %s", node)
-					}
-
-					return rs.Primary.ID, nil
-				},
-			},
-		},
-	})
+	pipelineAuthorizationRunScenario(t, "betterado_pipeline_authorization.test", "repository", true, hclPipelineAuthCrossProjectRepository(testutils.GenerateResourceName()))
 }
 
 func TestAccPipelineAuthorization_queue_import(t *testing.T) {
 	resourceName := "betterado_pipeline_authorization.import_test"
+	config := hclPipelineAuthorizationQueueConfig(testutils.GenerateResourceName())
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             pipelineAuthorizationCheckDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclPipelineAuthorizationQueueConfig(testutils.GenerateResourceName()),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(resourceName, "type", "queue"),
-				),
+				Config: config,
+				Check:  pipelineAuthorizationChecks(resourceName, "queue", false),
 			},
+			{
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// Import by the documented "<project_id>/<type>/<resource_id>" form.
 			{
 				ResourceName:      resourceName,
 				ImportState:       true,
@@ -630,9 +432,7 @@ resource "betterado_serviceendpoint_github" "test" {
   project_id            = data.betterado_project.test.id
   service_endpoint_name = %[1]q
 
-  auth_personal {
-    personal_access_token = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-  }
+  personal_access_token = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 }
 
 resource "betterado_pipeline_authorization" "test" {
@@ -653,9 +453,7 @@ resource "betterado_serviceendpoint_github" "test" {
   project_id            = data.betterado_project.test.id
   service_endpoint_name = %[1]q
 
-  auth_personal {
-    personal_access_token = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-  }
+  personal_access_token = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 }
 
 data "betterado_git_repository" "test" {

@@ -3,9 +3,9 @@ package approvalsandchecks
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strconv"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -59,14 +59,17 @@ func (r *ApprovalResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{approvalUUIDValidator()},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
 			"target_resource_id": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{approvalNotBlankValidator()},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
 			"target_resource_type": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{stringvalidator.OneOf(approvalTargetResourceTypes...)},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
 			"approvers": schema.ListAttribute{
@@ -74,12 +77,26 @@ func (r *ApprovalResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				ElementType: types.StringType,
 				Validators: []validator.List{
 					listvalidator.SizeAtLeast(1),
-					listvalidator.ValueStringsAre(
-						stringvalidator.RegexMatches(
-							regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-							"each approver must be a valid UUID",
-						),
-					),
+					listvalidator.ValueStringsAre(approvalUUIDValidator()),
+				},
+			},
+			"blocked_approvers": schema.ListAttribute{
+				Optional:    true,
+				Computed:    true,
+				ElementType: types.StringType,
+				Default:     approvalEmptyStringListDefault{},
+				Description: "Ids of the identities (users or groups) that may not approve this check.",
+				Validators: []validator.List{
+					listvalidator.ValueStringsAre(approvalUUIDValidator()),
+				},
+			},
+			"execution_order": schema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     staticCheckString(approvalExecutionOrderAny),
+				Description: "How the approvers must approve: `anyOrder` or `inSequence`. Defaults to `anyOrder`.",
+				Validators: []validator.String{
+					stringvalidator.OneOf(approvalExecutionOrderAny, approvalExecutionOrderInSequence),
 				},
 			},
 			"instructions": schema.StringAttribute{
@@ -100,11 +117,49 @@ func (r *ApprovalResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"timeout": schema.Int64Attribute{
 				Optional:      true,
 				Computed:      true,
+				Validators:    []validator.Int64{int64validator.Between(1, approvalDefaultTimeout)},
 				PlanModifiers: []planmodifier.Int64{checkUseStateForUnknownInt64Val()},
 			},
 			"version": schema.Int64Attribute{
 				Computed:      true,
 				PlanModifiers: []planmodifier.Int64{checkVersionPlanModifierFn()},
+			},
+			"target_resource_name": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the target resource, as the service reports it. Empty when it reports none.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"check_type_name": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The name of the check type the service assigned (`Approval`).",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"created_by": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The display name of the identity that configured the check.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"created_on": schema.StringAttribute{
+				Computed:      true,
+				Description:   "When the check was configured, as an RFC 3339 timestamp.",
+				PlanModifiers: []planmodifier.String{checkUseStateForUnknown()},
+			},
+			"modified_by": schema.StringAttribute{
+				Computed:    true,
+				Description: "The display name of the identity that last modified the check.",
+			},
+			"modified_on": schema.StringAttribute{
+				Computed:    true,
+				Description: "When the check was last modified, as an RFC 3339 timestamp.",
+			},
+			"issue": schema.SingleNestedAttribute{
+				Computed:    true,
+				Description: "The error or warning the service reports on the check configuration; null when there is none.",
+				Attributes: map[string]schema.Attribute{
+					"type":             schema.StringAttribute{Computed: true, Description: "The severity: `error` or `warning`."},
+					"message":          schema.StringAttribute{Computed: true, Description: "A description of the issue."},
+					"detailed_message": schema.StringAttribute{Computed: true, Description: "A more detailed description of the issue."},
+				},
 			},
 		},
 	}
@@ -121,6 +176,15 @@ type approvalModel struct {
 	MinimumRequiredApprovers types.Int64  `tfsdk:"minimum_required_approvers"`
 	Timeout                  types.Int64  `tfsdk:"timeout"`
 	Version                  types.Int64  `tfsdk:"version"`
+	BlockedApprovers         types.List   `tfsdk:"blocked_approvers"`
+	ExecutionOrder           types.String `tfsdk:"execution_order"`
+	TargetResourceName       types.String `tfsdk:"target_resource_name"`
+	CheckTypeName            types.String `tfsdk:"check_type_name"`
+	CreatedBy                types.String `tfsdk:"created_by"`
+	CreatedOn                types.String `tfsdk:"created_on"`
+	ModifiedBy               types.String `tfsdk:"modified_by"`
+	ModifiedOn               types.String `tfsdk:"modified_on"`
+	Issue                    types.Object `tfsdk:"issue"`
 }
 
 func (r *ApprovalResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -141,8 +205,16 @@ func (r *ApprovalResource) Create(ctx context.Context, req resource.CreateReques
 		resp.Diagnostics.AddError("Error creating approval check", err.Error())
 		return
 	}
-	model.ID = types.StringValue(strconv.Itoa(*created.Id))
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &model)...)
+	if created == nil || created.Id == nil {
+		resp.Diagnostics.AddError("Error creating approval check", "the service returned no check configuration id")
+		return
+	}
+	settled, err := r.settleAfterWrite(ctx, model.ProjectID.ValueString(), created, nil)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading the approval check after creating it", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(flattenApprovalFW(ctx, &model, settled)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -184,14 +256,20 @@ func (r *ApprovalResource) Update(ctx context.Context, req resource.UpdateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	_, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
+	updated, err := r.client.PipelinesChecksClientExtras.UpdateCheckConfiguration(r.client.Ctx, pipelineschecksextras.UpdateCheckConfigurationArgs{
 		Project: converter.String(plan.ProjectID.ValueString()), Configuration: check, Id: check.Id,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating approval check", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(r.readIntoModel(ctx, &plan)...)
+	priorVersion := int(state.Version.ValueInt64())
+	settled, err := r.settleAfterWrite(ctx, plan.ProjectID.ValueString(), updated, &priorVersion)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading the approval check after updating it", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(flattenApprovalFW(ctx, &plan, settled)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -240,104 +318,5 @@ func (r *ApprovalResource) readIntoModel(ctx context.Context, model *approvalMod
 		return diags
 	}
 	diags.Append(flattenApprovalFW(ctx, model, check)...)
-	return diags
-}
-
-func expandApprovalFW(ctx context.Context, model *approvalModel) (*pipelineschecksextras.CheckConfiguration, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	checkID := 0
-	if !model.ID.IsNull() && model.ID.ValueString() != "" {
-		var atoiErr error
-		checkID, atoiErr = strconv.Atoi(model.ID.ValueString())
-		if atoiErr != nil {
-			diags.AddError("Invalid check ID", atoiErr.Error())
-			return nil, diags
-		}
-	}
-	version := int(model.Version.ValueInt64())
-	timeout := int(model.Timeout.ValueInt64())
-	if timeout == 0 {
-		timeout = 43200
-	}
-	var approverIDs []string
-	diags.Append(model.Approvers.ElementsAs(ctx, &approverIDs, false)...)
-	if diags.HasError() {
-		return nil, diags
-	}
-	approvers := make([]interface{}, 0, len(approverIDs))
-	for _, id := range approverIDs {
-		approvers = append(approvers, map[string]interface{}{"id": id})
-	}
-	settings := map[string]interface{}{
-		"instructions":              model.Instructions.ValueString(),
-		"minRequiredApprovers":      int(model.MinimumRequiredApprovers.ValueInt64()),
-		"requesterCannotBeApprover": !model.RequesterCanApprove.ValueBool(),
-		"approvers":                 approvers,
-	}
-	check := &pipelineschecksextras.CheckConfiguration{
-		Type:     approvalAndCheckType.Approval,
-		Settings: settings,
-		Resource: &pipelineschecksextras.Resource{
-			Id: converter.String(model.TargetResourceID.ValueString()), Type: converter.String(model.TargetResourceType.ValueString()),
-		},
-		Version: &version,
-		Timeout: &timeout,
-	}
-	if checkID != 0 {
-		check.Id = &checkID
-	}
-	return check, diags
-}
-
-func flattenApprovalFW(ctx context.Context, model *approvalModel, check *pipelineschecksextras.CheckConfiguration) diag.Diagnostics {
-	var diags diag.Diagnostics
-	model.ID = types.StringValue(strconv.Itoa(*check.Id))
-	if check.Resource != nil {
-		if check.Resource.Id != nil {
-			model.TargetResourceID = types.StringValue(*check.Resource.Id)
-		}
-		if check.Resource.Type != nil {
-			model.TargetResourceType = types.StringValue(*check.Resource.Type)
-		}
-	}
-	if check.Timeout != nil {
-		model.Timeout = types.Int64Value(int64(*check.Timeout))
-	}
-	if check.Version != nil {
-		model.Version = types.Int64Value(int64(*check.Version))
-	}
-	settingsMap, err := settingsAsMap(check.Settings)
-	if err != nil {
-		diags.AddError("Error parsing approval check settings", err.Error())
-		return diags
-	}
-	if v, ok := settingsMap["instructions"]; ok {
-		model.Instructions = types.StringValue(fmt.Sprintf("%v", v))
-	}
-	if v, ok := settingsMap["minRequiredApprovers"]; ok {
-		if val, ok := v.(float64); ok {
-			model.MinimumRequiredApprovers = types.Int64Value(int64(val))
-		}
-	}
-	if v, ok := settingsMap["requesterCannotBeApprover"]; ok {
-		if b, ok := v.(bool); ok {
-			model.RequesterCanApprove = types.BoolValue(!b)
-		}
-	}
-	if approversRaw, ok := settingsMap["approvers"]; ok {
-		if approverList, ok := approversRaw.([]interface{}); ok {
-			ids := make([]string, 0, len(approverList))
-			for _, a := range approverList {
-				if aMap, ok := a.(map[string]interface{}); ok {
-					if id, ok := aMap["id"].(string); ok {
-						ids = append(ids, id)
-					}
-				}
-			}
-			approverVals, d := types.ListValueFrom(ctx, types.StringType, ids)
-			diags.Append(d...)
-			model.Approvers = approverVals
-		}
-	}
 	return diags
 }
