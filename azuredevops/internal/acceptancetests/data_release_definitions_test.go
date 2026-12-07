@@ -139,6 +139,8 @@ func TestAccDataReleaseDefinitionsList_attributes(t *testing.T) {
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.artifacts.0.alias", "_build"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.artifacts.0.type", "Build"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.artifacts.0.is_primary", "true"),
+					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.triggers.#", "1"),
+					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.triggers.0.trigger_type", "artifactSource"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.%", "2"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.APP_VERSION.value", "1.0.0"),
 					resource.TestCheckResourceAttr(releaseDefinitionsListNode, "release_definitions.0.variables.SIGNING_KEY.is_secret", "true"),
@@ -279,6 +281,12 @@ resource "betterado_release_definition" "test" {
       definition = tostring(%[5]d)
       project    = %[2]q
     }
+  }]
+
+  triggers = [{
+    cd_artifact_trigger = [{
+      artifact_alias = "_build"
+    }]
   }]
 
   variables = {
