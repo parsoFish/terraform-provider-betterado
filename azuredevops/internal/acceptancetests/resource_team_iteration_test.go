@@ -252,7 +252,7 @@ resource "betterado_team_iteration" "test" {
 // and every one must be on the team afterwards.
 func TestAccTeamIterationResource_several(t *testing.T) {
 	names := []string{testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()}
-	base := time.Now().UTC().Truncate(24 * time.Hour).AddDate(6, 0, 0)
+	base := time.Now().UTC().Truncate(24*time.Hour).AddDate(6, 0, 0)
 	var iterations, memberships strings.Builder
 	for i, name := range names {
 		start := base.AddDate(0, 0, 14*i)
@@ -286,7 +286,8 @@ data "betterado_team" "default" {
 	checks := []resource.TestCheckFunc{}
 	for i, name := range names {
 		node := fmt.Sprintf("betterado_team_iteration.sprint%d", i)
-		checks = append(checks,
+		checks = append(
+			checks,
 			resource.TestCheckResourceAttr(node, "name", name),
 			teamIterationAccCheckLive(node, fmt.Sprintf("betterado_iteration.sprint%d", i), ""),
 		)
