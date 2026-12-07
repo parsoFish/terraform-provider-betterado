@@ -57,11 +57,41 @@ func CheckProjectDestroyed(s *terraform.State) error {
 	if err != nil {
 		return fmt.Errorf("getProjectClient: %v", err)
 	}
-	read := func(id string) error {
-		_, err := readProject(clients, id)
-		return err
-	}
+	read := projectLookupForDestroy(ProjectPoolEnabled(), func(id string) (*core.TeamProject, error) { return readProject(clients, id) })
 	return checkProjectsGone(s, read, goneTimeout, goneInterval)
+}
+
+// projectLookupForDestroy turns a project lookup into the answer a destroy check wants:
+// an error once the project is gone. With the project pool on, destroying a project
+// releases it to the standing range instead of deleting it, so a project that still
+// exists under a standing name counts as destroyed. A project that still carries its
+// own name does not.
+func projectLookupForDestroy(poolOn bool, lookup func(id string) (*core.TeamProject, error)) func(id string) error {
+	return func(id string) error {
+		project, err := lookup(id)
+		if err != nil {
+			return err
+		}
+		if poolOn && project != nil && project.Name != nil && IsStandingProjectName(*project.Name) {
+			return fmt.Errorf("project %s was released to the standing range of the project pool", id)
+		}
+		return nil
+	}
+}
+
+// ProjectReleasedToPool reports whether the project with this id exists under a standing
+// name of the project pool: with the pool on, that is what destroying a project leaves.
+// It is false when the pool is off, when the project is gone and when it cannot be read.
+func ProjectReleasedToPool(id string) bool {
+	if !ProjectPoolEnabled() {
+		return false
+	}
+	clients, err := getProjectClient()
+	if err != nil {
+		return false
+	}
+	project, err := readProject(clients, id)
+	return err == nil && project != nil && project.Name != nil && IsStandingProjectName(*project.Name)
 }
 
 // checkProjectsGone verifies that read fails (the project does not exist) for every project in the state.
