@@ -43,27 +43,25 @@ func (r *releaseSettingsResource) Metadata(_ context.Context, req resource.Metad
 	resp.TypeName = req.ProviderTypeName + "_release_settings"
 }
 
-func releaseSettingsPolicySchema(description string) schema.SingleNestedAttribute {
-	return schema.SingleNestedAttribute{
-		Optional:      true,
+// releaseSettingsReadOnlyInt64 is a value the service reports and does not let a
+// project change: it answers a write of any other value with VS402980.
+func releaseSettingsReadOnlyInt64(description string) schema.Int64Attribute {
+	return schema.Int64Attribute{
 		Computed:      true,
-		Description:   description,
+		Description:   description + " Read-only: the service rejects a change.",
+		PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+	}
+}
+
+func releaseSettingsReadOnlyPolicy(description string) schema.SingleNestedAttribute {
+	return schema.SingleNestedAttribute{
+		Computed:      true,
+		Description:   description + " Read-only: the service rejects a change.",
 		PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 		Attributes: map[string]schema.Attribute{
-			"days_to_keep": schema.Int64Attribute{
-				Optional:      true,
-				Computed:      true,
-				Description:   "The number of days to keep a release in an environment.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-			},
-			"releases_to_keep": schema.Int64Attribute{
-				Optional:      true,
-				Computed:      true,
-				Description:   "The number of releases to keep in an environment.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
-			},
+			"days_to_keep":     releaseSettingsReadOnlyInt64("The number of days to keep a release in an environment."),
+			"releases_to_keep": releaseSettingsReadOnlyInt64("The number of releases to keep in an environment."),
 			"retain_build": schema.BoolAttribute{
-				Optional:      true,
 				Computed:      true,
 				Description:   "Whether the build of a retained release is retained as well.",
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
@@ -74,11 +72,11 @@ func releaseSettingsPolicySchema(description string) schema.SingleNestedAttribut
 
 func (r *releaseSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages the release retention and compliance settings of an Azure DevOps project. " +
-			"The settings exist for every project, so creating the resource changes them and destroying it " +
-			"stores the service defaults again (30 days, 3 releases and build retained as the default " +
-			"environment policy, 365 days, 25 releases and build retained as the maximum, 14 days for " +
-			"deleted releases and no scan for secrets). Only one betterado_release_settings should manage a project.",
+		Description: "Manages the release retention settings of an Azure DevOps project. The service lets a project " +
+			"change one value, retain_build of the default environment retention policy; every other retention and " +
+			"compliance value is reported and read-only (a write that changes one is answered with VS402980). " +
+			"The settings exist for every project, so creating the resource changes the value and destroying it " +
+			"stores the service default (build retained) again. Only one betterado_release_settings should manage a project.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -96,26 +94,36 @@ func (r *releaseSettingsResource) Schema(_ context.Context, _ resource.SchemaReq
 				Description:   "Release retention settings of the project.",
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 				Attributes: map[string]schema.Attribute{
-					"days_to_keep_deleted_releases": schema.Int64Attribute{
+					"days_to_keep_deleted_releases": releaseSettingsReadOnlyInt64(
+						"The number of days a deleted release is kept before it is destroyed.",
+					),
+					"default_environment_retention_policy": schema.SingleNestedAttribute{
 						Optional:      true,
 						Computed:      true,
-						Description:   "The number of days a deleted release is kept before it is destroyed.",
-						PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+						Description:   "The retention policy a new release definition environment starts with.",
+						PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
+						Attributes: map[string]schema.Attribute{
+							"days_to_keep":     releaseSettingsReadOnlyInt64("The number of days to keep a release in an environment."),
+							"releases_to_keep": releaseSettingsReadOnlyInt64("The number of releases to keep in an environment."),
+							"retain_build": schema.BoolAttribute{
+								Optional:      true,
+								Computed:      true,
+								Description:   "Whether the build of a retained release is retained as well. The one value a project can change.",
+								PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+							},
+						},
 					},
-					"default_environment_retention_policy": releaseSettingsPolicySchema(
-						"The retention policy a new release definition environment starts with."),
-					"maximum_environment_retention_policy": releaseSettingsPolicySchema(
-						"The upper bound of the retention policy of any release definition environment."),
+					"maximum_environment_retention_policy": releaseSettingsReadOnlyPolicy(
+						"The upper bound of the retention policy of any release definition environment.",
+					),
 				},
 			},
 			"compliance": schema.SingleNestedAttribute{
-				Optional:      true,
 				Computed:      true,
-				Description:   "Release compliance settings of the project.",
+				Description:   "Release compliance settings of the project. Read-only: the service rejects a change.",
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 				Attributes: map[string]schema.Attribute{
 					"check_for_credentials_and_other_secrets": schema.BoolAttribute{
-						Optional:      true,
 						Computed:      true,
 						Description:   "Whether release definitions are scanned for credentials and other secrets.",
 						PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
@@ -230,8 +238,10 @@ func (r *releaseSettingsResource) Read(ctx context.Context, req resource.ReadReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// Delete stores the service defaults: a project cannot drop its release
-// settings. A project that is already gone has nothing left to restore.
+// Delete stores the service default of retain_build: a project cannot drop its
+// release settings. The rest of the stored document is written back unchanged,
+// as the service requires the whole document. A project that is already gone
+// has nothing left to restore.
 func (r *releaseSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_release_settings Delete: provider client not configured")
@@ -244,9 +254,23 @@ func (r *releaseSettingsResource) Delete(ctx context.Context, req resource.Delet
 	}
 
 	projectID := model.ProjectID.ValueString()
-	_, err := r.client.ReleaseSettingsClient.UpdateReleaseSettings(ctx, releasesettings.UpdateReleaseSettingsArgs{
+	current, err := r.client.ReleaseSettingsClient.GetReleaseSettings(ctx, releasesettings.GetReleaseSettingsArgs{Project: &projectID})
+	if err != nil {
+		if !utils.ResponseWasNotFound(err) {
+			resp.Diagnostics.AddError("Delete error", fmt.Sprintf("reading release settings of project %q: %s", projectID, err))
+		}
+		return
+	}
+	restored, diags := releaseSettingsApply(ctx, current, &releaseSettingsModel{
+		Retention: releaseSettingsRetentionWithRetainBuild(releaseSettingsDefaultRetainBuild),
+	})
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	_, err = r.client.ReleaseSettingsClient.UpdateReleaseSettings(ctx, releasesettings.UpdateReleaseSettingsArgs{
 		Project:         &projectID,
-		ReleaseSettings: releaseSettingsDefaults(),
+		ReleaseSettings: restored,
 	})
 	if err != nil && !utils.ResponseWasNotFound(err) {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("restoring the default release settings of project %q: %s", projectID, err))

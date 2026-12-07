@@ -17,37 +17,16 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasesettings"
 )
 
-// releaseSettingsValues is one set of values of betterado_release_settings.
-type releaseSettingsValues struct {
-	deletedDays                        int
-	defaultDays, defaultReleases       int
-	defaultRetainBuild                 bool
-	maximumDays, maximumReleases       int
-	maximumRetainBuild                 bool
-	checkForCredentialsAndOtherSecrets bool
-}
+// releaseSettingsDefaultRetainBuildForTest is the value Terraform's destroy stores again.
+const releaseSettingsDefaultRetainBuildForTest = true
 
-// The service defaults are 14 / 30,3,true / 365,25,true / false, so every value
-// below differs from them.
-var (
-	releaseSettingsFirst = releaseSettingsValues{
-		deletedDays: 7, defaultDays: 20, defaultReleases: 5, defaultRetainBuild: false,
-		maximumDays: 300, maximumReleases: 20, maximumRetainBuild: false,
-		checkForCredentialsAndOtherSecrets: true,
-	}
-	releaseSettingsSecond = releaseSettingsValues{
-		deletedDays: 10, defaultDays: 25, defaultReleases: 4, defaultRetainBuild: true,
-		maximumDays: 200, maximumReleases: 15, maximumRetainBuild: true,
-		checkForCredentialsAndOtherSecrets: false,
-	}
-)
-
-// TestAccReleaseSettings_basic changes the release settings of a project of its own
-// (the settings are a per-project singleton, so the shared fixture project is not used),
-// checks every attribute by read-back and through the data source, changes them,
-// imports, and proves that destroying the resource stores the service defaults again.
+// TestAccReleaseSettings_basic changes retain_build of the default retention policy of the
+// shared fixture project, the one release setting the service lets a project change (it answers
+// a change of any other with VS402980). It checks every attribute by read-back and through the
+// data source, changes the value, imports, and proves that destroying the resource stores the
+// default again. Everything else the resource reports is read-only: it is asserted to be set,
+// and to equal what the service stores.
 func TestAccReleaseSettings_basic(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_release_settings.test"
 	dataNode := "data.betterado_release_settings.test"
 
@@ -57,27 +36,33 @@ func TestAccReleaseSettings_basic(t *testing.T) {
 		CheckDestroy:             checkReleaseSettingsRestored,
 		Steps: []resource.TestStep{
 			{
-				Config: hclReleaseSettings(projectName, releaseSettingsFirst),
+				Config: hclReleaseSettings(!releaseSettingsDefaultRetainBuildForTest),
 				Check: resource.ComposeTestCheckFunc(
-					checkReleaseSettingsAttrs(tfNode, releaseSettingsFirst),
-					checkReleaseSettingsAttrs(dataNode, releaseSettingsFirst),
-					resource.TestCheckResourceAttrPair(tfNode, "id", "betterado_project.project", "id"),
-					checkReleaseSettingsLive(tfNode, releaseSettingsFirst),
+					resource.TestCheckResourceAttrPair(tfNode, "id", "data.betterado_project.project", "id"),
+					resource.TestCheckResourceAttrPair(tfNode, "project_id", "data.betterado_project.project", "id"),
+					checkReleaseSettingsAttrs(tfNode, !releaseSettingsDefaultRetainBuildForTest),
+					checkReleaseSettingsAttrs(dataNode, !releaseSettingsDefaultRetainBuildForTest),
+					checkReleaseSettingsLive(tfNode, !releaseSettingsDefaultRetainBuildForTest),
 					captureReleaseSettingsEvidence(tfNode),
 				),
 			},
 			{
-				Config:             hclReleaseSettings(projectName, releaseSettingsFirst),
+				Config:             hclReleaseSettings(!releaseSettingsDefaultRetainBuildForTest),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				Config: hclReleaseSettings(projectName, releaseSettingsSecond),
+				Config: hclReleaseSettings(releaseSettingsDefaultRetainBuildForTest),
 				Check: resource.ComposeTestCheckFunc(
-					checkReleaseSettingsAttrs(tfNode, releaseSettingsSecond),
-					checkReleaseSettingsAttrs(dataNode, releaseSettingsSecond),
-					checkReleaseSettingsLive(tfNode, releaseSettingsSecond),
+					checkReleaseSettingsAttrs(tfNode, releaseSettingsDefaultRetainBuildForTest),
+					checkReleaseSettingsAttrs(dataNode, releaseSettingsDefaultRetainBuildForTest),
+					checkReleaseSettingsLive(tfNode, releaseSettingsDefaultRetainBuildForTest),
 				),
+			},
+			{
+				// The value can be set back to false after the update step.
+				Config: hclReleaseSettings(!releaseSettingsDefaultRetainBuildForTest),
+				Check:  checkReleaseSettingsLive(tfNode, !releaseSettingsDefaultRetainBuildForTest),
 			},
 			{
 				ResourceName:      tfNode,
@@ -88,49 +73,38 @@ func TestAccReleaseSettings_basic(t *testing.T) {
 	})
 }
 
-func hclReleaseSettings(projectName string, v releaseSettingsValues) string {
+func hclReleaseSettings(retainBuild bool) string {
 	return fmt.Sprintf(`
-%[1]s
+data "betterado_project" "project" {
+  name = %[1]q
+}
 
 resource "betterado_release_settings" "test" {
-  project_id = betterado_project.project.id
+  project_id = data.betterado_project.project.id
   retention = {
-    days_to_keep_deleted_releases = %[2]d
     default_environment_retention_policy = {
-      days_to_keep     = %[3]d
-      releases_to_keep = %[4]d
-      retain_build     = %[5]t
+      retain_build = %[2]t
     }
-    maximum_environment_retention_policy = {
-      days_to_keep     = %[6]d
-      releases_to_keep = %[7]d
-      retain_build     = %[8]t
-    }
-  }
-  compliance = {
-    check_for_credentials_and_other_secrets = %[9]t
   }
 }
 
 data "betterado_release_settings" "test" {
   project_id = betterado_release_settings.test.project_id
 }
-`, testutils.HclProjectResource(projectName),
-		v.deletedDays, v.defaultDays, v.defaultReleases, v.defaultRetainBuild,
-		v.maximumDays, v.maximumReleases, v.maximumRetainBuild, v.checkForCredentialsAndOtherSecrets)
+`, SharedFixtureProjectName, retainBuild)
 }
 
-// checkReleaseSettingsAttrs asserts every attribute of a resource or data source node.
-func checkReleaseSettingsAttrs(node string, v releaseSettingsValues) resource.TestCheckFunc {
+// checkReleaseSettingsAttrs asserts the writable attribute and that every read-only one is set.
+func checkReleaseSettingsAttrs(node string, retainBuild bool) resource.TestCheckFunc {
 	return resource.ComposeTestCheckFunc(
-		resource.TestCheckResourceAttr(node, "retention.days_to_keep_deleted_releases", fmt.Sprint(v.deletedDays)),
-		resource.TestCheckResourceAttr(node, "retention.default_environment_retention_policy.days_to_keep", fmt.Sprint(v.defaultDays)),
-		resource.TestCheckResourceAttr(node, "retention.default_environment_retention_policy.releases_to_keep", fmt.Sprint(v.defaultReleases)),
-		resource.TestCheckResourceAttr(node, "retention.default_environment_retention_policy.retain_build", fmt.Sprint(v.defaultRetainBuild)),
-		resource.TestCheckResourceAttr(node, "retention.maximum_environment_retention_policy.days_to_keep", fmt.Sprint(v.maximumDays)),
-		resource.TestCheckResourceAttr(node, "retention.maximum_environment_retention_policy.releases_to_keep", fmt.Sprint(v.maximumReleases)),
-		resource.TestCheckResourceAttr(node, "retention.maximum_environment_retention_policy.retain_build", fmt.Sprint(v.maximumRetainBuild)),
-		resource.TestCheckResourceAttr(node, "compliance.check_for_credentials_and_other_secrets", fmt.Sprint(v.checkForCredentialsAndOtherSecrets)),
+		resource.TestCheckResourceAttr(node, "retention.default_environment_retention_policy.retain_build", fmt.Sprint(retainBuild)),
+		resource.TestCheckResourceAttrSet(node, "retention.days_to_keep_deleted_releases"),
+		resource.TestCheckResourceAttrSet(node, "retention.default_environment_retention_policy.days_to_keep"),
+		resource.TestCheckResourceAttrSet(node, "retention.default_environment_retention_policy.releases_to_keep"),
+		resource.TestCheckResourceAttrSet(node, "retention.maximum_environment_retention_policy.days_to_keep"),
+		resource.TestCheckResourceAttrSet(node, "retention.maximum_environment_retention_policy.releases_to_keep"),
+		resource.TestCheckResourceAttrSet(node, "retention.maximum_environment_retention_policy.retain_build"),
+		resource.TestCheckResourceAttrSet(node, "compliance.check_for_credentials_and_other_secrets"),
 	)
 }
 
@@ -143,55 +117,42 @@ func releaseSettingsFromAPI(projectID string) (*releaseapi.ReleaseSettings, erro
 	return clients.ReleaseSettingsClient.GetReleaseSettings(context.Background(), releasesettings.GetReleaseSettingsArgs{Project: &projectID})
 }
 
-// checkReleaseSettingsLive compares the values the service stores with the ones expected.
-func checkReleaseSettingsLive(node string, v releaseSettingsValues) resource.TestCheckFunc {
+// releaseSettingsRetainBuild is the stored retain_build of the default retention policy.
+func releaseSettingsRetainBuild(got *releaseapi.ReleaseSettings) (bool, error) {
+	if got == nil || got.RetentionSettings == nil || got.RetentionSettings.DefaultEnvironmentRetentionPolicy == nil ||
+		got.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild == nil {
+		return false, fmt.Errorf("the service returned no retain_build for the default retention policy")
+	}
+	return *got.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild, nil
+}
+
+// checkReleaseSettingsLive compares retain_build as the service stores it with the one expected.
+func checkReleaseSettingsLive(node string, retainBuild bool) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[node]
 		if !ok {
 			return fmt.Errorf("resource %s not found in state", node)
 		}
-		var stored *releaseapi.ReleaseSettings
-		err := testutils.EventuallyGone(func() error {
+		return testutils.EventuallyGone(func() error {
 			got, err := releaseSettingsFromAPI(res.Primary.ID)
 			if err != nil {
 				return err
 			}
-			stored = got
-			return releaseSettingsMismatch(got, v)
+			have, err := releaseSettingsRetainBuild(got)
+			if err != nil {
+				return err
+			}
+			if have != retainBuild {
+				return fmt.Errorf("the service stores retain_build %t, want %t", have, retainBuild)
+			}
+			return nil
 		})
-		if err != nil {
-			return fmt.Errorf("the service does not store the configured release settings: %w (stored %+v)", err, stored)
-		}
-		return nil
 	}
-}
-
-func releaseSettingsMismatch(got *releaseapi.ReleaseSettings, v releaseSettingsValues) error {
-	if got == nil || got.RetentionSettings == nil || got.ComplianceSettings == nil ||
-		got.RetentionSettings.DefaultEnvironmentRetentionPolicy == nil || got.RetentionSettings.MaximumEnvironmentRetentionPolicy == nil {
-		return fmt.Errorf("the service returned incomplete release settings")
-	}
-	r, d, m := got.RetentionSettings, got.RetentionSettings.DefaultEnvironmentRetentionPolicy, got.RetentionSettings.MaximumEnvironmentRetentionPolicy
-	want := fmt.Sprint(v.deletedDays, v.defaultDays, v.defaultReleases, v.defaultRetainBuild, v.maximumDays, v.maximumReleases, v.maximumRetainBuild, v.checkForCredentialsAndOtherSecrets)
-	have := fmt.Sprint(releaseSettingsDeref(r.DaysToKeepDeletedReleases), releaseSettingsDeref(d.DaysToKeep), releaseSettingsDeref(d.ReleasesToKeep), releaseSettingsDeref(d.RetainBuild),
-		releaseSettingsDeref(m.DaysToKeep), releaseSettingsDeref(m.ReleasesToKeep), releaseSettingsDeref(m.RetainBuild), releaseSettingsDeref(got.ComplianceSettings.CheckForCredentialsAndOtherSecrets))
-	if want != have {
-		return fmt.Errorf("want %s, service has %s", want, have)
-	}
-	return nil
-}
-
-func releaseSettingsDeref[T any](p *T) T {
-	var zero T
-	if p == nil {
-		return zero
-	}
-	return *p
 }
 
 // checkReleaseSettingsRestored asserts that, once the resource is destroyed, the project
-// stores the service defaults again. A project that cannot be read any more has nothing left.
-// The project itself is released to the standing range by the project pool.
+// stores the service default of retain_build again. A project that cannot be read any more
+// has nothing left to restore.
 func checkReleaseSettingsRestored(s *terraform.State) error {
 	for _, res := range s.RootModule().Resources {
 		if res.Type != "betterado_release_settings" {
@@ -201,21 +162,25 @@ func checkReleaseSettingsRestored(s *terraform.State) error {
 		err := testutils.EventuallyGone(func() error {
 			got, err := releaseSettingsFromAPI(projectID)
 			if err != nil {
-				if utils.ResponseWasNotFound(err) || strings.Contains(err.Error(), "does not exist") {
+				if utils.ResponseWasNotFound(err) {
 					return nil
 				}
 				return err
 			}
-			return releaseSettingsMismatch(got, releaseSettingsValues{
-				deletedDays: 14, defaultDays: 30, defaultReleases: 3, defaultRetainBuild: true,
-				maximumDays: 365, maximumReleases: 25, maximumRetainBuild: true,
-			})
+			have, err := releaseSettingsRetainBuild(got)
+			if err != nil {
+				return err
+			}
+			if have != releaseSettingsDefaultRetainBuildForTest {
+				return fmt.Errorf("retain_build is still %t", have)
+			}
+			return nil
 		})
 		if err != nil {
-			return fmt.Errorf("release settings of project %s were not restored to the defaults: %w", projectID, err)
+			return fmt.Errorf("release settings of project %s were not restored to the default: %w", projectID, err)
 		}
 	}
-	return testutils.CheckProjectDestroyed(s)
+	return nil
 }
 
 // captureReleaseSettingsEvidence records a real GET of the settings of the project.

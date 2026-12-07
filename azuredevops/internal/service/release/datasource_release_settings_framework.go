@@ -65,9 +65,11 @@ func (d *releaseSettingsDataSource) Schema(_ context.Context, _ datasource.Schem
 						Description: "The number of days a deleted release is kept before it is destroyed.",
 					},
 					"default_environment_retention_policy": releaseSettingsPolicyDataSchema(
-						"The retention policy a new release definition environment starts with."),
+						"The retention policy a new release definition environment starts with.",
+					),
 					"maximum_environment_retention_policy": releaseSettingsPolicyDataSchema(
-						"The upper bound of the retention policy of any release definition environment."),
+						"The upper bound of the retention policy of any release definition environment.",
+					),
 				},
 			},
 			"compliance": schema.SingleNestedAttribute{

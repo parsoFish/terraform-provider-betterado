@@ -45,28 +45,31 @@ func releaseSettingsTestPolicyObject(days, releases int64, retain bool) types.Ob
 	})
 }
 
-// releaseSettingsTestFullModel configures every attribute.
-func releaseSettingsTestFullModel() releaseSettingsModel {
+// releaseSettingsTestModel sets retain_build of the default policy, the one
+// value a project can change; every other value is unknown, as Computed values
+// are in a plan.
+func releaseSettingsTestModel(retain bool) releaseSettingsModel {
 	return releaseSettingsModel{
-		ID:        types.StringUnknown(),
-		ProjectID: types.StringValue(releaseSettingsTestProject),
-		Retention: types.ObjectValueMust(releaseSettingsRetentionAttrTypes, map[string]attr.Value{
-			"days_to_keep_deleted_releases":        types.Int64Value(7),
-			"default_environment_retention_policy": releaseSettingsTestPolicyObject(20, 5, false),
-			"maximum_environment_retention_policy": releaseSettingsTestPolicyObject(300, 20, false),
-		}),
-		Compliance: types.ObjectValueMust(releaseSettingsComplianceAttrTypes, map[string]attr.Value{
-			"check_for_credentials_and_other_secrets": types.BoolValue(true),
-		}),
+		ID:         types.StringUnknown(),
+		ProjectID:  types.StringValue(releaseSettingsTestProject),
+		Retention:  releaseSettingsRetentionWithRetainBuild(retain),
+		Compliance: types.ObjectUnknown(releaseSettingsComplianceAttrTypes),
 	}
 }
 
-// releaseSettingsTestOnlyCompliance configures compliance and leaves retention
-// to the plan (unknown, as Optional+Computed attributes are when not set).
-func releaseSettingsTestOnlyCompliance() releaseSettingsModel {
-	m := releaseSettingsTestFullModel()
+// releaseSettingsTestNoRetention leaves retention to the plan (unknown, as an
+// Optional+Computed attribute is when it is not configured).
+func releaseSettingsTestNoRetention() releaseSettingsModel {
+	m := releaseSettingsTestModel(true)
 	m.Retention = types.ObjectUnknown(releaseSettingsRetentionAttrTypes)
 	return m
+}
+
+func releaseSettingsTestComplianceValue(t *testing.T, m releaseSettingsModel) bool {
+	t.Helper()
+	v, ok := m.Compliance.Attributes()["check_for_credentials_and_other_secrets"].(types.Bool)
+	require.True(t, ok, "compliance.check_for_credentials_and_other_secrets must be a bool")
+	return v.ValueBool()
 }
 
 func releaseSettingsTestResource(t *testing.T, c releasesettings.Client) (*releaseSettingsResource, resource.SchemaResponse) {
@@ -108,28 +111,34 @@ func TestReleaseSettings_Create_StateFromWriteResponse(t *testing.T) {
 	mock := azdosdkmocks.NewMockReleasesettingsClient(ctrl)
 	ctx := context.Background()
 
-	// The service answers the write with what it stored. A read issued after
-	// the write could still return the old document, so none is expected: the
-	// mock fails the test on a second GetReleaseSettings.
+	// The write must carry the whole stored document with only retain_build
+	// changed: the service requires it and answers any other difference with
+	// VS402980.
+	wantWritten := releaseSettingsTestStored()
+	wantWritten.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild = releaseSettingsTestBool(false)
+
+	// The service answers the write with what it stored. A read issued after the
+	// write could still return the old document, so none is expected: the mock
+	// fails the test on a second GetReleaseSettings. The answer differs from the
+	// request in one value to prove that state is built from it.
 	stored := releaseSettingsTestStored()
-	stored.RetentionSettings.DaysToKeepDeletedReleases = releaseSettingsTestInt(7)
-	stored.RetentionSettings.DefaultEnvironmentRetentionPolicy = releaseSettingsTestPolicy(20, 5, false)
-	stored.RetentionSettings.MaximumEnvironmentRetentionPolicy = releaseSettingsTestPolicy(300, 20, false)
-	stored.ComplianceSettings.CheckForCredentialsAndOtherSecrets = releaseSettingsTestBool(true)
+	stored.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild = releaseSettingsTestBool(false)
+	stored.RetentionSettings.DaysToKeepDeletedReleases = releaseSettingsTestInt(15)
 
 	gomock.InOrder(
 		mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(releaseSettingsTestStored(), nil).Times(1),
 		mock.EXPECT().UpdateReleaseSettings(ctx, gomock.Any()).DoAndReturn(
 			func(_ context.Context, args releasesettings.UpdateReleaseSettingsArgs) (*releaseapi.ReleaseSettings, error) {
 				assert.Equal(t, releaseSettingsTestProject, *args.Project)
-				assert.Equal(t, stored, args.ReleaseSettings)
+				assert.Equal(t, wantWritten, args.ReleaseSettings)
 				return stored, nil
-			}).Times(1),
+			},
+		).Times(1),
 	)
 
 	r, schemaResp := releaseSettingsTestResource(t, mock)
-	full := releaseSettingsTestFullModel()
-	req := resource.CreateRequest{Plan: tfsdk.Plan{Schema: schemaResp.Schema, Raw: releaseSettingsTestState(t, schemaResp, &full).Raw}}
+	m := releaseSettingsTestModel(false)
+	req := resource.CreateRequest{Plan: tfsdk.Plan{Schema: schemaResp.Schema, Raw: releaseSettingsTestState(t, schemaResp, &m).Raw}}
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
 	r.Create(ctx, req, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -139,20 +148,20 @@ func TestReleaseSettings_Create_StateFromWriteResponse(t *testing.T) {
 	assert.Equal(t, releaseSettingsTestProject, got.ID.ValueString())
 	var retention releaseSettingsRetentionModel
 	require.False(t, got.Retention.As(ctx, &retention, releaseSettingsAsOptions).HasError())
-	assert.Equal(t, int64(7), retention.DaysToKeepDeletedReleases.ValueInt64())
+	assert.Equal(t, int64(15), retention.DaysToKeepDeletedReleases.ValueInt64(), "state comes from the write's answer")
+	var defaultPolicy releaseSettingsPolicyModel
+	require.False(t, retention.DefaultPolicy.As(ctx, &defaultPolicy, releaseSettingsAsOptions).HasError())
+	assert.False(t, defaultPolicy.RetainBuild.ValueBool())
+	assert.Equal(t, int64(30), defaultPolicy.DaysToKeep.ValueInt64())
 	var maxPolicy releaseSettingsPolicyModel
 	require.False(t, retention.MaximumPolicy.As(ctx, &maxPolicy, releaseSettingsAsOptions).HasError())
-	assert.Equal(t, int64(300), maxPolicy.DaysToKeep.ValueInt64())
-	assert.Equal(t, int64(20), maxPolicy.ReleasesToKeep.ValueInt64())
-	assert.False(t, maxPolicy.RetainBuild.ValueBool())
-	var compliance releaseSettingsComplianceModel
-	require.False(t, got.Compliance.As(ctx, &compliance, releaseSettingsAsOptions).HasError())
-	assert.True(t, compliance.CheckForCredentialsAndOtherSecrets.ValueBool())
+	assert.Equal(t, int64(365), maxPolicy.DaysToKeep.ValueInt64())
+	assert.Equal(t, int64(25), maxPolicy.ReleasesToKeep.ValueInt64())
+	assert.False(t, releaseSettingsTestComplianceValue(t, got))
 }
 
-// A plan that leaves retention unknown writes the stored retention back
-// unchanged, so setting one section never resets the other.
-func TestReleaseSettings_Update_KeepsUnsetSectionsAsStored(t *testing.T) {
+// A plan that leaves retention unknown writes the stored document back unchanged.
+func TestReleaseSettings_Update_KeepsUnsetValuesAsStored(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	defer ctrl.Finish()
 	mock := azdosdkmocks.NewMockReleasesettingsClient(ctrl)
@@ -160,20 +169,20 @@ func TestReleaseSettings_Update_KeepsUnsetSectionsAsStored(t *testing.T) {
 
 	current := releaseSettingsTestStored()
 	current.RetentionSettings.DaysToKeepDeletedReleases = releaseSettingsTestInt(21)
-	want := releaseSettingsTestStored()
-	want.RetentionSettings.DaysToKeepDeletedReleases = releaseSettingsTestInt(21)
-	want.ComplianceSettings.CheckForCredentialsAndOtherSecrets = releaseSettingsTestBool(true)
+	current.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild = releaseSettingsTestBool(false)
+	current.ComplianceSettings.CheckForCredentialsAndOtherSecrets = releaseSettingsTestBool(true)
 
 	mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(current, nil).Times(1)
 	mock.EXPECT().UpdateReleaseSettings(ctx, gomock.Any()).DoAndReturn(
 		func(_ context.Context, args releasesettings.UpdateReleaseSettingsArgs) (*releaseapi.ReleaseSettings, error) {
-			assert.Equal(t, want, args.ReleaseSettings)
+			assert.Equal(t, current, args.ReleaseSettings)
 			return args.ReleaseSettings, nil
-		}).Times(1)
+		},
+	).Times(1)
 
 	r, schemaResp := releaseSettingsTestResource(t, mock)
-	only := releaseSettingsTestOnlyCompliance()
-	req := resource.UpdateRequest{Plan: tfsdk.Plan{Schema: schemaResp.Schema, Raw: releaseSettingsTestState(t, schemaResp, &only).Raw}}
+	m := releaseSettingsTestNoRetention()
+	req := resource.UpdateRequest{Plan: tfsdk.Plan{Schema: schemaResp.Schema, Raw: releaseSettingsTestState(t, schemaResp, &m).Raw}}
 	resp := resource.UpdateResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
 	r.Update(ctx, req, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -183,6 +192,7 @@ func TestReleaseSettings_Update_KeepsUnsetSectionsAsStored(t *testing.T) {
 	var retention releaseSettingsRetentionModel
 	require.False(t, got.Retention.As(ctx, &retention, releaseSettingsAsOptions).HasError())
 	assert.Equal(t, int64(21), retention.DaysToKeepDeletedReleases.ValueInt64())
+	assert.True(t, releaseSettingsTestComplianceValue(t, got))
 }
 
 func TestReleaseSettings_Create_ReportsWriteFailure(t *testing.T) {
@@ -194,8 +204,8 @@ func TestReleaseSettings_Create_ReportsWriteFailure(t *testing.T) {
 	mock.EXPECT().UpdateReleaseSettings(ctx, gomock.Any()).Return(nil, errors.New("boom"))
 
 	r, schemaResp := releaseSettingsTestResource(t, mock)
-	full := releaseSettingsTestFullModel()
-	req := resource.CreateRequest{Plan: tfsdk.Plan{Schema: schemaResp.Schema, Raw: releaseSettingsTestState(t, schemaResp, &full).Raw}}
+	m := releaseSettingsTestModel(false)
+	req := resource.CreateRequest{Plan: tfsdk.Plan{Schema: schemaResp.Schema, Raw: releaseSettingsTestState(t, schemaResp, &m).Raw}}
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
 	r.Create(ctx, req, &resp)
 	require.True(t, resp.Diagnostics.HasError())
@@ -205,16 +215,17 @@ func TestReleaseSettings_Create_ReportsWriteFailure(t *testing.T) {
 func TestReleaseSettings_Apply_DoesNotMutateCurrent(t *testing.T) {
 	current := releaseSettingsTestStored()
 	snapshot := releaseSettingsTestStored()
-	full := releaseSettingsTestFullModel()
-	out, diags := releaseSettingsApply(context.Background(), current, &full)
+	m := releaseSettingsTestModel(false)
+	out, diags := releaseSettingsApply(context.Background(), current, &m)
 	require.False(t, diags.HasError())
 	assert.Equal(t, snapshot, current, "the stored settings passed in must not change")
-	assert.Equal(t, 300, *out.RetentionSettings.MaximumEnvironmentRetentionPolicy.DaysToKeep)
+	assert.False(t, *out.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild)
+	assert.Equal(t, 30, *out.RetentionSettings.DefaultEnvironmentRetentionPolicy.DaysToKeep)
 }
 
 func TestReleaseSettings_Read(t *testing.T) {
 	ctx := context.Background()
-	prior := releaseSettingsTestFullModel()
+	prior := releaseSettingsTestModel(false)
 	prior.ID = types.StringValue(releaseSettingsTestProject)
 
 	t.Run("stored values replace state", func(t *testing.T) {
@@ -228,9 +239,12 @@ func TestReleaseSettings_Read(t *testing.T) {
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		var got releaseSettingsModel
 		require.False(t, resp.State.Get(ctx, &got).HasError())
-		var compliance releaseSettingsComplianceModel
-		require.False(t, got.Compliance.As(ctx, &compliance, releaseSettingsAsOptions).HasError())
-		assert.False(t, compliance.CheckForCredentialsAndOtherSecrets.ValueBool())
+		assert.False(t, releaseSettingsTestComplianceValue(t, got))
+		var retention releaseSettingsRetentionModel
+		require.False(t, got.Retention.As(ctx, &retention, releaseSettingsAsOptions).HasError())
+		var defaultPolicy releaseSettingsPolicyModel
+		require.False(t, retention.DefaultPolicy.As(ctx, &defaultPolicy, releaseSettingsAsOptions).HasError())
+		assert.True(t, defaultPolicy.RetainBuild.ValueBool(), "the stored value replaces the state's false")
 	})
 	t.Run("404 removes the resource", func(t *testing.T) {
 		ctrl := gomock.NewController(t)
@@ -258,32 +272,49 @@ func TestReleaseSettings_Read(t *testing.T) {
 
 func TestReleaseSettings_Delete(t *testing.T) {
 	ctx := context.Background()
-	prior := releaseSettingsTestFullModel()
+	prior := releaseSettingsTestModel(false)
 	prior.ID = types.StringValue(releaseSettingsTestProject)
 
+	// A project whose retain_build was changed: Delete stores the default value
+	// and keeps every other stored value as it is.
+	changed := releaseSettingsTestStored()
+	changed.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild = releaseSettingsTestBool(false)
+
 	cases := map[string]struct {
-		err     error
+		getErr  error
+		putErr  error
+		wantPut bool
 		wantErr bool
 	}{
-		"restores the defaults": {},
-		"project already gone":  {err: releaseSettingsTestNotFound()},
-		"other failure":         {err: errors.New("denied"), wantErr: true},
+		"restores the default": {wantPut: true},
+		"project already gone": {getErr: releaseSettingsTestNotFound()},
+		"gone while restoring": {putErr: releaseSettingsTestNotFound(), wantPut: true},
+		"read failure":         {getErr: errors.New("unavailable"), wantErr: true},
+		"write failure":        {putErr: errors.New("denied"), wantPut: true, wantErr: true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			defer ctrl.Finish()
 			mock := azdosdkmocks.NewMockReleasesettingsClient(ctrl)
-			mock.EXPECT().UpdateReleaseSettings(ctx, gomock.Any()).DoAndReturn(
-				func(_ context.Context, args releasesettings.UpdateReleaseSettingsArgs) (*releaseapi.ReleaseSettings, error) {
-					assert.Equal(t, releaseSettingsTestProject, *args.Project)
-					assert.Equal(t, releaseSettingsTestStored(), args.ReleaseSettings)
-					return nil, tc.err
-				})
+			if tc.getErr != nil {
+				mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(nil, tc.getErr)
+			} else {
+				mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(changed, nil)
+			}
+			if tc.wantPut {
+				mock.EXPECT().UpdateReleaseSettings(ctx, gomock.Any()).DoAndReturn(
+					func(_ context.Context, args releasesettings.UpdateReleaseSettingsArgs) (*releaseapi.ReleaseSettings, error) {
+						assert.Equal(t, releaseSettingsTestProject, *args.Project)
+						assert.Equal(t, releaseSettingsTestStored(), args.ReleaseSettings)
+						return nil, tc.putErr
+					},
+				)
+			}
 			r, schemaResp := releaseSettingsTestResource(t, mock)
 			resp := resource.DeleteResponse{State: releaseSettingsTestState(t, schemaResp, &prior)}
 			r.Delete(ctx, resource.DeleteRequest{State: releaseSettingsTestState(t, schemaResp, &prior)}, &resp)
-			assert.Equal(t, tc.wantErr, resp.Diagnostics.HasError())
+			assert.Equal(t, tc.wantErr, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		})
 	}
 }

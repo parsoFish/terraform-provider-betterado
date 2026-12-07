@@ -11,16 +11,10 @@ import (
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 )
 
-// Values the service reports for a project whose release settings were never
-// changed. Delete of betterado_release_settings stores them again because a
-// project cannot drop the setting.
-const (
-	releaseSettingsDefaultDeletedReleaseDays = 14
-	releaseSettingsDefaultPolicyDays         = 30
-	releaseSettingsDefaultPolicyReleases     = 3
-	releaseSettingsMaximumPolicyDays         = 365
-	releaseSettingsMaximumPolicyReleases     = 25
-)
+// releaseSettingsDefaultRetainBuild is the value of the default retention
+// policy's retain_build the service starts every project with. Delete stores
+// it again.
+const releaseSettingsDefaultRetainBuild = true
 
 // releaseSettingsModel is the tfsdk model of betterado_release_settings.
 type releaseSettingsModel struct {
@@ -42,10 +36,6 @@ type releaseSettingsPolicyModel struct {
 	RetainBuild    types.Bool  `tfsdk:"retain_build"`
 }
 
-type releaseSettingsComplianceModel struct {
-	CheckForCredentialsAndOtherSecrets types.Bool `tfsdk:"check_for_credentials_and_other_secrets"`
-}
-
 var (
 	releaseSettingsPolicyAttrTypes = map[string]attr.Type{
 		"days_to_keep":     types.Int64Type,
@@ -65,27 +55,6 @@ var (
 // releaseSettingsAsOptions reads a null or unknown object as "nothing set".
 var releaseSettingsAsOptions = basetypes.ObjectAsOptions{UnhandledNullAsEmpty: true, UnhandledUnknownAsEmpty: true}
 
-// releaseSettingsDefaults returns the settings of a project that never changed
-// them.
-func releaseSettingsDefaults() *releaseapi.ReleaseSettings {
-	deleted := releaseSettingsDefaultDeletedReleaseDays
-	defaultDays, defaultReleases := releaseSettingsDefaultPolicyDays, releaseSettingsDefaultPolicyReleases
-	maxDays, maxReleases := releaseSettingsMaximumPolicyDays, releaseSettingsMaximumPolicyReleases
-	retain, scan := true, false
-	return &releaseapi.ReleaseSettings{
-		RetentionSettings: &releaseapi.RetentionSettings{
-			DaysToKeepDeletedReleases: &deleted,
-			DefaultEnvironmentRetentionPolicy: &releaseapi.EnvironmentRetentionPolicy{
-				DaysToKeep: &defaultDays, ReleasesToKeep: &defaultReleases, RetainBuild: &retain,
-			},
-			MaximumEnvironmentRetentionPolicy: &releaseapi.EnvironmentRetentionPolicy{
-				DaysToKeep: &maxDays, ReleasesToKeep: &maxReleases, RetainBuild: &retain,
-			},
-		},
-		ComplianceSettings: &releaseapi.ComplianceSettings{CheckForCredentialsAndOtherSecrets: &scan},
-	}
-}
-
 func releaseSettingsClonePolicy(in *releaseapi.EnvironmentRetentionPolicy) *releaseapi.EnvironmentRetentionPolicy {
 	out := &releaseapi.EnvironmentRetentionPolicy{}
 	if in != nil {
@@ -94,12 +63,12 @@ func releaseSettingsClonePolicy(in *releaseapi.EnvironmentRetentionPolicy) *rele
 	return out
 }
 
-// releaseSettingsApply returns a copy of current with every value the model
-// holds (known, non-null) written over it. The service replaces the whole
-// document on PUT, so the values the configuration does not set are carried
-// over from what is stored. The inputs are not changed.
+// releaseSettingsApply returns a copy of current with the one setting the
+// service lets a project change, retain_build of the default retention policy,
+// written over it when the model holds a value. The service answers every other
+// difference with VS402980 and requires the whole document on PUT, so the rest
+// is carried over from what is stored. The inputs are not changed.
 func releaseSettingsApply(ctx context.Context, current *releaseapi.ReleaseSettings, plan *releaseSettingsModel) (*releaseapi.ReleaseSettings, diag.Diagnostics) {
-	var diags diag.Diagnostics
 	out := &releaseapi.ReleaseSettings{RetentionSettings: &releaseapi.RetentionSettings{}, ComplianceSettings: &releaseapi.ComplianceSettings{}}
 	if current != nil && current.RetentionSettings != nil {
 		*out.RetentionSettings = *current.RetentionSettings
@@ -108,57 +77,37 @@ func releaseSettingsApply(ctx context.Context, current *releaseapi.ReleaseSettin
 		*out.ComplianceSettings = *current.ComplianceSettings
 	}
 	out.RetentionSettings.DefaultEnvironmentRetentionPolicy = releaseSettingsClonePolicy(out.RetentionSettings.DefaultEnvironmentRetentionPolicy)
-	out.RetentionSettings.MaximumEnvironmentRetentionPolicy = releaseSettingsClonePolicy(out.RetentionSettings.MaximumEnvironmentRetentionPolicy)
 
 	var retention releaseSettingsRetentionModel
-	diags.Append(plan.Retention.As(ctx, &retention, releaseSettingsAsOptions)...)
-	var compliance releaseSettingsComplianceModel
-	diags.Append(plan.Compliance.As(ctx, &compliance, releaseSettingsAsOptions)...)
+	diags := plan.Retention.As(ctx, &retention, releaseSettingsAsOptions)
 	if diags.HasError() {
 		return nil, diags
 	}
-
-	if v, ok := releaseSettingsKnownInt(retention.DaysToKeepDeletedReleases); ok {
-		out.RetentionSettings.DaysToKeepDeletedReleases = &v
-	}
-	diags.Append(releaseSettingsApplyPolicy(ctx, out.RetentionSettings.DefaultEnvironmentRetentionPolicy, retention.DefaultPolicy)...)
-	diags.Append(releaseSettingsApplyPolicy(ctx, out.RetentionSettings.MaximumEnvironmentRetentionPolicy, retention.MaximumPolicy)...)
-	if !compliance.CheckForCredentialsAndOtherSecrets.IsNull() && !compliance.CheckForCredentialsAndOtherSecrets.IsUnknown() {
-		v := compliance.CheckForCredentialsAndOtherSecrets.ValueBool()
-		out.ComplianceSettings.CheckForCredentialsAndOtherSecrets = &v
-	}
+	var policy releaseSettingsPolicyModel
+	diags.Append(retention.DefaultPolicy.As(ctx, &policy, releaseSettingsAsOptions)...)
 	if diags.HasError() {
 		return nil, diags
+	}
+	if !policy.RetainBuild.IsNull() && !policy.RetainBuild.IsUnknown() {
+		v := policy.RetainBuild.ValueBool()
+		out.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild = &v
 	}
 	return out, diags
 }
 
-func releaseSettingsKnownInt(v types.Int64) (int, bool) {
-	if v.IsNull() || v.IsUnknown() {
-		return 0, false
-	}
-	return int(v.ValueInt64()), true
-}
-
-// releaseSettingsApplyPolicy writes the known values of obj into policy, which
-// the caller owns (it is a copy).
-func releaseSettingsApplyPolicy(ctx context.Context, policy *releaseapi.EnvironmentRetentionPolicy, obj types.Object) diag.Diagnostics {
-	var m releaseSettingsPolicyModel
-	diags := obj.As(ctx, &m, releaseSettingsAsOptions)
-	if diags.HasError() {
-		return diags
-	}
-	if v, ok := releaseSettingsKnownInt(m.DaysToKeep); ok {
-		policy.DaysToKeep = &v
-	}
-	if v, ok := releaseSettingsKnownInt(m.ReleasesToKeep); ok {
-		policy.ReleasesToKeep = &v
-	}
-	if !m.RetainBuild.IsNull() && !m.RetainBuild.IsUnknown() {
-		v := m.RetainBuild.ValueBool()
-		policy.RetainBuild = &v
-	}
-	return diags
+// releaseSettingsRetentionWithRetainBuild is a retention object holding only the
+// retain_build of the default policy.
+func releaseSettingsRetentionWithRetainBuild(retain bool) types.Object {
+	policy := types.ObjectValueMust(releaseSettingsPolicyAttrTypes, map[string]attr.Value{
+		"days_to_keep":     types.Int64Unknown(),
+		"releases_to_keep": types.Int64Unknown(),
+		"retain_build":     types.BoolValue(retain),
+	})
+	return types.ObjectValueMust(releaseSettingsRetentionAttrTypes, map[string]attr.Value{
+		"days_to_keep_deleted_releases":        types.Int64Unknown(),
+		"default_environment_retention_policy": policy,
+		"maximum_environment_retention_policy": types.ObjectUnknown(releaseSettingsPolicyAttrTypes),
+	})
 }
 
 func releaseSettingsInt(v *int) types.Int64 {
