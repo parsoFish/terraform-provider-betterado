@@ -634,30 +634,6 @@ resource "betterado_resource_authorization" "auth" {
 }`, resourceID, definitionID, resourceType, authorized)
 }
 
-// HclProjectPermissions creates HCL for testing to set permissions for a AzDO project
-func HclProjectPermissions(projectName string) string {
-	projectResource := HclProjectResource(projectName)
-	return fmt.Sprintf(`
-%s
-
-data "betterado_group" "tf-project-readers" {
-	project_id = betterado_project.project.id
-	name       = "Readers"
-}
-
-resource "betterado_project_permissions" "project-permissions" {
-	project_id  = betterado_project.project.id
-	principal   = data.betterado_group.tf-project-readers.id
-	permissions = {
-	  DELETE              = "Deny"
-	  EDIT_BUILD_STATUS   = "NotSet"
-	  WORK_ITEM_MOVE      = "Allow"
-	  DELETE_TEST_RESULTS = "Deny"
-	}
-}
-`, projectResource)
-}
-
 // HclBuildFolder creates HCL for testing Build Folders
 func HclBuildFolder(projectName string, path string, description string) string {
 	projectResource := HclProjectResource(projectName)
