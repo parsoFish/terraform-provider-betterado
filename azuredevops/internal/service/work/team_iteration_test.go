@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -227,6 +229,58 @@ func TestTeamIterationResource_Create_ReportsTheServiceError(t *testing.T) {
 	resp := teamIterationTestCreate(t, teamIterationTestResource(mock))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
+}
+
+// The service loses a write when two are in flight for one team: the writes for a team are
+// made one at a time, and writes for two teams do not wait for each other.
+func TestTeamIterationResource_Writes_AreSerialisedPerTeam(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	var inFlight, peak atomic.Int32
+	mock.EXPECT().PostTeamIteration(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(context.Context, adowork.PostTeamIterationArgs) (*adowork.TeamSettingsIteration, error) {
+			now := inFlight.Add(1)
+			defer inFlight.Add(-1)
+			for {
+				seen := peak.Load()
+				if now <= seen || peak.CompareAndSwap(seen, now) {
+					break
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+			return teamIterationTestIteration(), nil
+		},
+	).Times(4)
+	mock.EXPECT().GetTeamIteration(gomock.Any(), gomock.Any()).Return(teamIterationTestIteration(), nil).AnyTimes()
+
+	r := teamIterationTestResource(mock)
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp := teamIterationTestCreate(t, r)
+			assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		}()
+	}
+	wg.Wait()
+	assert.Equal(t, int32(1), peak.Load(), "two writes for one team were in flight at once")
+}
+
+func TestTeamIterationLockTeam_TeamsDoNotWaitForEachOther(t *testing.T) {
+	releaseA := teamIterationLockTeam("project", "team-a")
+	defer releaseA()
+	done := make(chan struct{})
+	go func() {
+		releaseB := teamIterationLockTeam("project", "team-b")
+		releaseB()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the lock of one team blocked another team")
+	}
 }
 
 func TestTeamIterationResource_Read(t *testing.T) {

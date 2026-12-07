@@ -131,6 +131,11 @@ func (r *TeamIterationResource) Create(ctx context.Context, req resource.CreateR
 		return
 	}
 
+	// The write and the wait for the service to show it are one step for the team: the
+	// next write for the team starts when this one is visible.
+	unlock := teamIterationLockTeam(projectID, teamID)
+	defer unlock()
+
 	created, err := r.client.WorkClient.PostTeamIteration(ctx, adowork.PostTeamIterationArgs{
 		Project:   converter.String(projectID),
 		Team:      converter.String(teamID),
@@ -211,6 +216,9 @@ func (r *TeamIterationResource) Delete(ctx context.Context, req resource.DeleteR
 		resp.Diagnostics.AddAttributeError(path.Root("iteration_id"), "Invalid iteration_id", err.Error())
 		return
 	}
+
+	unlock := teamIterationLockTeam(projectID, teamID)
+	defer unlock()
 
 	err = r.client.WorkClient.DeleteTeamIteration(ctx, adowork.DeleteTeamIterationArgs{
 		Project: converter.String(projectID),
