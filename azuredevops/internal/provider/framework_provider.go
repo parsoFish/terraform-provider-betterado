@@ -898,6 +898,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		security.NewSecurityNamespaceTokenDataSource,
 		security.NewSecurityNamespacesDataSource,
 		permissions.NewReleaseDefinitionPermissionsDataSource,
+		security.NewSecurityAccessControlListsDataSource,
 		securityroles.NewSecurityRoleDefinitionsDataSource,
 		securityroles.NewSecurityRoleAssignmentsDataSource,
 		accounts.NewAccountsDataSource,
