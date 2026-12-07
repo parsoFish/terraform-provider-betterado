@@ -3,22 +3,22 @@ package memberentitlementmanagement
 import (
 	"context"
 	"fmt"
-	"log"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensingrule"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // ── Static string default ─────────────────────────────────────────────────────
@@ -113,153 +113,6 @@ func (r *GroupEntitlementResource) Metadata(_ context.Context, _ resource.Metada
 	resp.TypeName = "betterado_group_entitlement"
 }
 
-// ── Schema ────────────────────────────────────────────────────────────────────
-
-func (r *GroupEntitlementResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
-		Description: "Manages a group entitlement within Azure DevOps.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					geStateForUnknown(),
-				},
-			},
-			"display_name": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					geRequiresReplace(),
-					geStateForUnknown(),
-				},
-				Description: "The display name of the group.",
-			},
-			"origin_id": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					geRequiresReplace(),
-					geStateForUnknown(),
-				},
-				Description: "The origin ID of the group. Used when origin is set.",
-			},
-			"origin": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					geRequiresReplace(),
-					geStateForUnknown(),
-				},
-				Description: "The origin of the group, e.g. 'aad' or 'vsts'.",
-			},
-			"account_license_type": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     geStringDefault(string(licensing.AccountLicenseTypeValues.Express)),
-				Description: "The account license type of the group. Defaults to 'express'.",
-			},
-			"licensing_source": schema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     geStringDefault(string(licensing.LicensingSourceValues.Account)),
-				Description: "The licensing source of the group. Defaults to 'account'.",
-			},
-			"principal_name": schema.StringAttribute{
-				Computed:    true,
-				Description: "The principal name of the group.",
-				PlanModifiers: []planmodifier.String{
-					geStateForUnknown(),
-				},
-			},
-			"descriptor": schema.StringAttribute{
-				Computed:    true,
-				Description: "The descriptor of the group.",
-				PlanModifiers: []planmodifier.String{
-					geStateForUnknown(),
-				},
-			},
-		},
-	}
-}
-
-// ── ConfigValidators ──────────────────────────────────────────────────────────
-
-// ConfigValidators returns validators that enforce SDKv2-equivalent
-// mutual-exclusivity constraints on display_name / origin_id / origin.
-//
-//   - display_name and origin_id are mutually exclusive (ExactlyOneOf).
-//   - origin_id and origin must be supplied together (required-together).
-func (r *GroupEntitlementResource) ConfigValidators(_ context.Context) []resource.ConfigValidator {
-	return []resource.ConfigValidator{
-		&geIdentityValidator{},
-	}
-}
-
-// geIdentityValidator enforces the identity-field constraints for group entitlement.
-type geIdentityValidator struct{}
-
-func (v *geIdentityValidator) Description(_ context.Context) string {
-	return "Validates display_name / origin_id / origin mutual-exclusivity and required-together constraints"
-}
-
-func (v *geIdentityValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (v *geIdentityValidator) ValidateResource(_ context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
-	var model groupEntitlementModel
-	resp.Diagnostics.Append(req.Config.Get(context.Background(), &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	hasDisplayName := !model.DisplayName.IsNull() && !model.DisplayName.IsUnknown() && model.DisplayName.ValueString() != ""
-	hasOriginID := !model.OriginID.IsNull() && !model.OriginID.IsUnknown() && model.OriginID.ValueString() != ""
-	hasOrigin := !model.Origin.IsNull() && !model.Origin.IsUnknown() && model.Origin.ValueString() != ""
-
-	// ExactlyOneOf: display_name or origin_id, but not both
-	if hasDisplayName && hasOriginID {
-		resp.Diagnostics.AddError(
-			"Invalid configuration",
-			"Exactly one of `display_name` or `origin_id` must be set, not both.",
-		)
-	}
-	if !hasDisplayName && !hasOriginID {
-		resp.Diagnostics.AddError(
-			"Invalid configuration",
-			"Exactly one of `display_name` or `origin_id` must be set.",
-		)
-	}
-
-	// display_name conflicts with origin/origin_id
-	if hasDisplayName && hasOriginID {
-		resp.Diagnostics.AddError(
-			"Invalid configuration",
-			"`display_name` cannot be set together with `origin_id`.",
-		)
-	}
-	if hasDisplayName && hasOrigin {
-		resp.Diagnostics.AddError(
-			"Invalid configuration",
-			"`display_name` cannot be set together with `origin`.",
-		)
-	}
-
-	// origin_id and origin must be set together
-	if hasOriginID && !hasOrigin {
-		resp.Diagnostics.AddError(
-			"Invalid configuration",
-			"`origin` must be set when `origin_id` is set.",
-		)
-	}
-	if hasOrigin && !hasOriginID {
-		resp.Diagnostics.AddError(
-			"Invalid configuration",
-			"`origin_id` must be set when `origin` is set.",
-		)
-	}
-}
-
 // ── Configure ─────────────────────────────────────────────────────────────────
 
 func (r *GroupEntitlementResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -277,21 +130,15 @@ func (r *GroupEntitlementResource) Configure(_ context.Context, req resource.Con
 	r.client = agg
 }
 
-// ── State model ───────────────────────────────────────────────────────────────
-
-// groupEntitlementModel is the Terraform state model for betterado_group_entitlement.
-type groupEntitlementModel struct {
-	ID                 types.String `tfsdk:"id"`
-	DisplayName        types.String `tfsdk:"display_name"`
-	OriginID           types.String `tfsdk:"origin_id"`
-	Origin             types.String `tfsdk:"origin"`
-	AccountLicenseType types.String `tfsdk:"account_license_type"`
-	LicensingSource    types.String `tfsdk:"licensing_source"`
-	PrincipalName      types.String `tfsdk:"principal_name"`
-	Descriptor         types.String `tfsdk:"descriptor"`
-}
-
 // ── CRUD ──────────────────────────────────────────────────────────────────────
+
+// The service is eventually consistent after a write: these bound how long the
+// resource polls for the written values to show up. Variables so tests can
+// shorten them.
+var (
+	groupEntitlementPollInterval = 2 * time.Second
+	groupEntitlementPollTimeout  = 90 * time.Second
+)
 
 func (r *GroupEntitlementResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var model groupEntitlementModel
@@ -320,17 +167,19 @@ func (r *GroupEntitlementResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	addedGroupEntitlement, err := addGroupEntitlementFramework(r.client, groupEntitlement)
+	added, err := addGroupEntitlementWithOption(r.client, groupEntitlement, groupEntitlementRuleOption(model.RuleOption))
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating group entitlement", err.Error())
 		return
 	}
+	if added == nil || added.Id == nil {
+		resp.Diagnostics.AddError("Error creating group entitlement", "the service did not return the id of the new group entitlement")
+		return
+	}
 
-	model.ID = types.StringValue(addedGroupEntitlement.Id.String())
-
-	readErr := r.readIntoGroupModel(ctx, &model)
-	if readErr != nil {
-		resp.Diagnostics.AddError("Error reading group entitlement after create", readErr.Error())
+	model.ID = types.StringValue(added.Id.String())
+	if err := r.settleAfterWrite(ctx, &model, added, &resp.Diagnostics); err != nil {
+		resp.Diagnostics.AddError("Error reading group entitlement after create", err.Error())
 		return
 	}
 
@@ -349,12 +198,7 @@ func (r *GroupEntitlementResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 
-	err := r.readIntoGroupModel(ctx, &model)
-	if err != nil {
-		if err.Error() == "resource_removed" {
-			resp.State.RemoveResource(ctx)
-			return
-		}
+	if err := r.readIntoGroupModel(ctx, &model, &resp.Diagnostics); err != nil {
 		resp.Diagnostics.AddError("Error reading group entitlement", err.Error())
 		return
 	}
@@ -391,56 +235,26 @@ func (r *GroupEntitlementResource) Update(ctx context.Context, req resource.Upda
 		return
 	}
 
-	accountLicenseType := plan.AccountLicenseType.ValueString()
-	if accountLicenseType == "" {
-		accountLicenseType = string(licensing.AccountLicenseTypeValues.Express)
-	}
-	licensingSource := plan.LicensingSource.ValueString()
-	if licensingSource == "" {
-		licensingSource = string(licensing.LicensingSourceValues.Account)
-	}
-
-	alt, err := converter.AccountLicenseType(accountLicenseType)
+	ops, err := groupEntitlementUpdateOps(ctx, &plan, &state)
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid account_license_type", err.Error())
+		resp.Diagnostics.AddError("Error building group entitlement update", err.Error())
 		return
 	}
 
-	patchResponse, err := r.client.MemberEntitleManagementClient.UpdateGroupEntitlement(r.client.Ctx,
-		memberentitlementmanagement.UpdateGroupEntitlementArgs{
-			GroupId: &id,
-			Document: &[]webapi.JsonPatchOperation{
-				{
-					Op:   &webapi.OperationValues.Replace,
-					From: nil,
-					Path: converter.String("/accessLevel"),
-					Value: struct {
-						AccountLicenseType string `json:"accountLicenseType"`
-						LicensingSource    string `json:"licensingSource"`
-					}{
-						string(*alt),
-						licensingSource,
-					},
-				},
-			},
-		})
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating group entitlement", err.Error())
-		return
+	var written *memberentitlementmanagement.GroupEntitlement
+	if len(ops) > 0 {
+		written, err = updateGroupEntitlementFramework(r.client, id, ops, groupEntitlementRuleOption(plan.RuleOption))
+		if err != nil {
+			resp.Diagnostics.AddError("Error updating group entitlement", err.Error())
+			return
+		}
 	}
 
-	result := *patchResponse.Results
-	if !*result[0].IsSuccess {
-		opResults := []memberentitlementmanagement.GroupOperationResult{result[0]}
-		resp.Diagnostics.AddError("Error updating group entitlement",
-			getGroupEntitlementAPIErrorMessage(&opResults))
-		return
-	}
-
+	// With no operation (rule_option and remove_group_membership only steer
+	// later calls) written is nil and the state comes from a read.
 	plan.ID = state.ID
-	readErr := r.readIntoGroupModel(ctx, &plan)
-	if readErr != nil {
-		resp.Diagnostics.AddError("Error reading group entitlement after update", readErr.Error())
+	if err := r.settleAfterWrite(ctx, &plan, written, &resp.Diagnostics); err != nil {
+		resp.Diagnostics.AddError("Error reading group entitlement after update", err.Error())
 		return
 	}
 
@@ -469,11 +283,20 @@ func (r *GroupEntitlementResource) Delete(ctx context.Context, req resource.Dele
 		return
 	}
 
-	_, err = r.client.MemberEntitleManagementClient.DeleteGroupEntitlement(r.client.Ctx,
-		memberentitlementmanagement.DeleteGroupEntitlementArgs{
-			GroupId: &id,
-		})
+	args := memberentitlementmanagement.DeleteGroupEntitlementArgs{
+		GroupId:    &id,
+		RuleOption: groupEntitlementRuleOption(model.RuleOption),
+	}
+	if !model.RemoveGroupMembership.IsNull() && !model.RemoveGroupMembership.IsUnknown() {
+		remove := model.RemoveGroupMembership.ValueBool()
+		args.RemoveGroupMembership = &remove
+	}
+	reference, err := r.client.MemberEntitleManagementClient.DeleteGroupEntitlement(r.client.Ctx, args)
 	if err != nil {
+		resp.Diagnostics.AddError("Error deleting group entitlement", err.Error())
+		return
+	}
+	if err := groupEntitlementOperationError("deleting group entitlement", reference); err != nil {
 		resp.Diagnostics.AddError("Error deleting group entitlement", err.Error())
 		return
 	}
@@ -510,131 +333,246 @@ func (r *GroupEntitlementResource) ImportState(ctx context.Context, req resource
 		return
 	}
 
-	var model groupEntitlementModel
-	model.ID = types.StringValue(importID)
+	model := groupEntitlementImportModel(importID)
 
-	readErr := r.readIntoGroupModel(ctx, &model)
+	readErr := r.readIntoGroupModel(ctx, &model, &resp.Diagnostics)
 	if readErr != nil {
 		resp.Diagnostics.AddError("Error reading group entitlement on import", readErr.Error())
+		return
+	}
+	if model.ID.IsNull() || model.ID.ValueString() == "" {
+		resp.Diagnostics.AddError(
+			"Cannot import non-existent remote object",
+			fmt.Sprintf("No group entitlement with id %s exists, or its group has been deleted.", importID),
+		)
 		return
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// ── Internal read helper ──────────────────────────────────────────────────────
+// groupEntitlementImportModel is the starting model of an import: the id and
+// null for everything else, with the set attribute typed.
+func groupEntitlementImportModel(id string) groupEntitlementModel {
+	return groupEntitlementModel{
+		ID:                    types.StringValue(id),
+		DisplayName:           types.StringNull(),
+		OriginID:              types.StringNull(),
+		Origin:                types.StringNull(),
+		Description:           types.StringNull(),
+		AccountLicenseType:    types.StringNull(),
+		LicensingSource:       types.StringNull(),
+		MsdnLicenseType:       types.StringNull(),
+		RuleOption:            types.StringNull(),
+		RemoveGroupMembership: types.BoolNull(),
+		ProjectEntitlements:   types.SetNull(types.ObjectType{AttrTypes: groupEntitlementProjectAttrTypes()}),
+	}
+}
+
+// ── Internal read helpers ─────────────────────────────────────────────────────
+
+// fetchGroupEntitlement reads a group entitlement. gone is true when the
+// service reports it missing (404, no body, or its group deleted); any other
+// failure is an error.
+func (r *GroupEntitlementResource) fetchGroupEntitlement(id uuid.UUID) (ge *memberentitlementmanagement.GroupEntitlement, gone bool, err error) {
+	ge, err = r.client.MemberEntitleManagementClient.GetGroupEntitlement(r.client.Ctx,
+		memberentitlementmanagement.GetGroupEntitlementArgs{GroupId: &id})
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			return nil, true, nil
+		}
+		return nil, false, fmt.Errorf("reading group entitlement: %w", err)
+	}
+	if ge == nil || ge.Id == nil {
+		return nil, true, nil
+	}
+	if ge.Group != nil && ge.Group.IsDeleted != nil && *ge.Group.IsDeleted {
+		return nil, true, nil
+	}
+	return ge, false, nil
+}
 
 // readIntoGroupModel fetches the group entitlement by ID and populates model.
 // Clears model.ID (to types.StringNull) when the resource is gone.
-func (r *GroupEntitlementResource) readIntoGroupModel(_ context.Context, model *groupEntitlementModel) error {
+func (r *GroupEntitlementResource) readIntoGroupModel(_ context.Context, model *groupEntitlementModel, diags *diag.Diagnostics) error {
 	id, err := uuid.Parse(model.ID.ValueString())
 	if err != nil {
 		return fmt.Errorf("parsing GroupEntitlementID: %s. %w", model.ID.ValueString(), err)
 	}
 
-	groupEntitlement, err := r.client.MemberEntitleManagementClient.GetGroupEntitlement(r.client.Ctx,
-		memberentitlementmanagement.GetGroupEntitlementArgs{
-			GroupId: &id,
-		})
+	ge, gone, err := r.fetchGroupEntitlement(id)
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			model.ID = types.StringNull()
-			return nil
-		}
-		return fmt.Errorf("reading group entitlement: %w", err)
+		return err
 	}
-
-	if groupEntitlement == nil || groupEntitlement.Id == nil {
-		log.Println("Group entitlement has been deleted")
+	if gone {
 		model.ID = types.StringNull()
 		return nil
 	}
 
-	if groupEntitlement.Group != nil && groupEntitlement.Group.IsDeleted != nil && *groupEntitlement.Group.IsDeleted {
-		log.Println("Group has been deleted")
-		model.ID = types.StringNull()
-		return nil
-	}
-
-	flattenGroupEntitlementFramework(model, groupEntitlement)
+	diags.Append(flattenGroupEntitlementFramework(model, ge)...)
 	return nil
 }
 
-// ── Expand / Flatten ──────────────────────────────────────────────────────────
+// settleAfterWrite builds model from what a write returned. The service is
+// eventually consistent, so a read straight after a write can still show the
+// old values: the write's own response is used when it already reflects the
+// model, otherwise the read is polled (bounded, context-aware) until it does.
+func (r *GroupEntitlementResource) settleAfterWrite(ctx context.Context, model *groupEntitlementModel, written *memberentitlementmanagement.GroupEntitlement, diags *diag.Diagnostics) error {
+	if written != nil && groupEntitlementReflects(ctx, written, model) {
+		diags.Append(flattenGroupEntitlementFramework(model, written)...)
+		return nil
+	}
 
-func expandGroupEntitlementFramework(model *groupEntitlementModel, accountLicenseType, licensingSource string) (*memberentitlementmanagement.GroupEntitlement, error) {
-	alt, err := converter.AccountLicenseType(accountLicenseType)
+	id, err := uuid.Parse(model.ID.ValueString())
 	if err != nil {
-		return nil, err
-	}
-	ls, err := converter.AccountLicensingSource(licensingSource)
-	if err != nil {
-		return nil, err
+		return fmt.Errorf("parsing GroupEntitlementID: %s. %w", model.ID.ValueString(), err)
 	}
 
-	origin := model.Origin.ValueString()
-	originID := model.OriginID.ValueString()
-	displayName := model.DisplayName.ValueString()
-
-	return &memberentitlementmanagement.GroupEntitlement{
-		LicenseRule: &licensing.AccessLevel{
-			AccountLicenseType: alt,
-			LicensingSource:    ls,
-		},
-		Group: &graph.GraphGroup{
-			Origin:      &origin,
-			OriginId:    &originID,
-			DisplayName: &displayName,
-			SubjectKind: converter.String("group"),
-		},
-	}, nil
-}
-
-func flattenGroupEntitlementFramework(model *groupEntitlementModel, ge *memberentitlementmanagement.GroupEntitlement) {
-	if ge.Group != nil {
-		if ge.Group.Descriptor != nil {
-			model.Descriptor = types.StringValue(*ge.Group.Descriptor)
+	deadline := time.Now().Add(groupEntitlementPollTimeout)
+	for {
+		ge, gone, err := r.fetchGroupEntitlement(id)
+		if err != nil {
+			return err
 		}
-		if ge.Group.Origin != nil {
-			model.Origin = types.StringValue(*ge.Group.Origin)
+		if !gone && groupEntitlementReflects(ctx, ge, model) {
+			diags.Append(flattenGroupEntitlementFramework(model, ge)...)
+			return nil
 		}
-		if ge.Group.OriginId != nil {
-			model.OriginID = types.StringValue(*ge.Group.OriginId)
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("group entitlement %s did not reflect the written values within %s", id, groupEntitlementPollTimeout)
 		}
-		if ge.Group.PrincipalName != nil {
-			model.PrincipalName = types.StringValue(*ge.Group.PrincipalName)
-		}
-		if ge.Group.DisplayName != nil {
-			model.DisplayName = types.StringValue(*ge.Group.DisplayName)
-		}
-	}
-	if ge.LicenseRule != nil {
-		if ge.LicenseRule.AccountLicenseType != nil {
-			model.AccountLicenseType = types.StringValue(string(*ge.LicenseRule.AccountLicenseType))
-		}
-		if ge.LicenseRule.LicensingSource != nil {
-			model.LicensingSource = types.StringValue(strings.ToLower(string(*ge.LicenseRule.LicensingSource)))
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("waiting for group entitlement %s: %w", id, ctx.Err())
+		case <-time.After(groupEntitlementPollInterval):
 		}
 	}
 }
 
-func addGroupEntitlementFramework(clients *client.AggregatedClient, groupEntitlement *memberentitlementmanagement.GroupEntitlement) (*memberentitlementmanagement.GroupEntitlement, error) {
+// groupEntitlementReflects is true when ge carries what was written: the
+// identity the resource needs later (descriptor), and every configured
+// licence and project value.
+func groupEntitlementReflects(ctx context.Context, ge *memberentitlementmanagement.GroupEntitlement, want *groupEntitlementModel) bool {
+	if ge == nil || ge.Id == nil || ge.Group == nil || ge.Group.Descriptor == nil || ge.LicenseRule == nil {
+		return false
+	}
+	lr := ge.LicenseRule
+	if lr.AccountLicenseType == nil || lr.LicensingSource == nil {
+		return false
+	}
+	if v := groupEntitlementKnownString(want.AccountLicenseType); v != "" && !groupEntitlementSameLicenseType(v, string(*lr.AccountLicenseType)) {
+		return false
+	}
+	if v := groupEntitlementKnownString(want.LicensingSource); v != "" && !strings.EqualFold(v, string(*lr.LicensingSource)) {
+		return false
+	}
+	if v := groupEntitlementKnownString(want.MsdnLicenseType); v != "" && (lr.MsdnLicenseType == nil || !strings.EqualFold(v, string(*lr.MsdnLicenseType))) {
+		return false
+	}
+	return groupEntitlementProjectsReflect(ctx, ge.ProjectEntitlements, want.ProjectEntitlements)
+}
+
+func groupEntitlementProjectsReflect(ctx context.Context, got *[]memberentitlementmanagement.ProjectEntitlement, want types.Set) bool {
+	wanted, err := groupEntitlementProjectModels(ctx, want)
+	if err != nil || len(wanted) == 0 {
+		return err == nil
+	}
+	have := map[string]string{}
+	if got != nil {
+		for _, pe := range *got {
+			if pe.ProjectRef == nil || pe.ProjectRef.Id == nil || pe.Group == nil || pe.Group.GroupType == nil {
+				continue
+			}
+			have[strings.ToLower(pe.ProjectRef.Id.String())] = string(*pe.Group.GroupType)
+		}
+	}
+	for _, w := range wanted {
+		if have[strings.ToLower(w.ProjectID.ValueString())] != w.GroupType.ValueString() {
+			return false
+		}
+	}
+	return true
+}
+
+// groupEntitlementRuleOption maps the rule_option attribute to the SDK enum
+// (nil when unset, so the service default applies).
+func groupEntitlementRuleOption(v types.String) *licensingrule.RuleOption {
+	s := groupEntitlementKnownString(v)
+	if s == "" {
+		return nil
+	}
+	ro := licensingrule.RuleOption(s)
+	return &ro
+}
+
+// groupEntitlementOperationError turns a failed operation reference into an
+// error. A nil reference means the service reported nothing to inspect.
+func groupEntitlementOperationError(action string, ref *memberentitlementmanagement.GroupEntitlementOperationReference) error {
+	if ref == nil {
+		return nil
+	}
+	failed := ref.HaveResultsSucceeded != nil && !*ref.HaveResultsSucceeded
+	var failures []memberentitlementmanagement.GroupOperationResult
+	if ref.Results != nil {
+		for _, res := range *ref.Results {
+			if res.IsSuccess != nil && !*res.IsSuccess {
+				failures = append(failures, res)
+			}
+		}
+	}
+	if !failed && len(failures) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s: %s", action, getGroupEntitlementAPIErrorMessage(&failures))
+}
+
+// groupEntitlementFirstResult returns the single operation result of a
+// response, or an error when the service returned none.
+func groupEntitlementFirstResult(action string, ref *memberentitlementmanagement.GroupEntitlementOperationReference) (*memberentitlementmanagement.GroupOperationResult, error) {
+	if ref == nil || ref.Results == nil || len(*ref.Results) == 0 {
+		return nil, fmt.Errorf("%s: the service returned no operation result", action)
+	}
+	first := (*ref.Results)[0]
+	if first.IsSuccess == nil || !*first.IsSuccess {
+		failures := []memberentitlementmanagement.GroupOperationResult{first}
+		return nil, fmt.Errorf("%s: %s", action, getGroupEntitlementAPIErrorMessage(&failures))
+	}
+	return &first, nil
+}
+
+func addGroupEntitlementWithOption(clients *client.AggregatedClient, groupEntitlement *memberentitlementmanagement.GroupEntitlement, ruleOption *licensingrule.RuleOption) (*memberentitlementmanagement.GroupEntitlement, error) {
 	response, err := clients.MemberEntitleManagementClient.AddGroupEntitlement(clients.Ctx,
 		memberentitlementmanagement.AddGroupEntitlementArgs{
 			GroupEntitlement: groupEntitlement,
+			RuleOption:       ruleOption,
 		})
 	if err != nil {
 		return nil, err
 	}
 
-	result := *response.Results
-	if !*result[0].IsSuccess {
-		opResults := []memberentitlementmanagement.GroupOperationResult{}
-		if result[0].Errors != nil {
-			opResults = append(opResults, result[0])
-		}
-		return nil, fmt.Errorf("adding group entitlement: %s", getGroupEntitlementAPIErrorMessage(&opResults))
+	result, err := groupEntitlementFirstResult("adding group entitlement", response)
+	if err != nil {
+		return nil, err
+	}
+	return result.Result, nil
+}
+
+// updateGroupEntitlementFramework patches a group entitlement and returns the
+// entitlement the service reports (nil when its response omits it).
+func updateGroupEntitlementFramework(clients *client.AggregatedClient, id uuid.UUID, ops []webapi.JsonPatchOperation, ruleOption *licensingrule.RuleOption) (*memberentitlementmanagement.GroupEntitlement, error) {
+	response, err := clients.MemberEntitleManagementClient.UpdateGroupEntitlement(clients.Ctx,
+		memberentitlementmanagement.UpdateGroupEntitlementArgs{
+			GroupId:    &id,
+			Document:   &ops,
+			RuleOption: ruleOption,
+		})
+	if err != nil {
+		return nil, err
 	}
 
-	return result[0].Result, nil
+	result, err := groupEntitlementFirstResult("updating group entitlement", response)
+	if err != nil {
+		return nil, err
+	}
+	return result.Result, nil
 }

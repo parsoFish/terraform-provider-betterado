@@ -84,8 +84,8 @@ type GroupLicensingRuleUpdate struct {
 	ExtensionsToAdd *[]string `json:"extensionsToAdd,omitempty"`
 	// Extensions to Remove
 	ExtensionsToRemove *[]string `json:"extensionsToRemove,omitempty"`
-	// New License
-	License *licensing.License `json:"license,omitempty"`
+	// New License, as "<source>-<type>" (for example "Account-Express")
+	License *string `json:"license,omitempty"`
 	// SubjectDescriptor for the rule
 	SubjectDescriptor *string `json:"subjectDescriptor,omitempty"`
 }
@@ -95,7 +95,7 @@ type LicenseApplicationStatus struct {
 	Failed                *int                          `json:"failed,omitempty"`
 	InsufficientResources *int                          `json:"insufficientResources,omitempty"`
 	AccountUserLicense    *licensing.AccountUserLicense `json:"accountUserLicense,omitempty"`
-	License               *licensing.License            `json:"license,omitempty"`
+	License               *string                       `json:"license,omitempty"`
 }
 
 // Represents a License Rule
@@ -104,8 +104,8 @@ type LicenseRule struct {
 	LastExecuted *azuredevops.Time `json:"lastExecuted,omitempty"`
 	// Lasted updated timestamp of the licensing rule
 	LastUpdated *azuredevops.Time `json:"lastUpdated,omitempty"`
-	// License
-	License *licensing.License `json:"license,omitempty"`
+	// License, as "<source>-<type>" (for example "Account-Express"): the service serialises a License as this string
+	License *string `json:"license,omitempty"`
 	// Status of the group rule (applied, missing licenses, etc)
 	Status *GroupLicensingRuleStatus `json:"status,omitempty"`
 }
