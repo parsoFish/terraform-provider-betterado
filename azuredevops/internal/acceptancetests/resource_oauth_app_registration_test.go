@@ -183,6 +183,12 @@ func TestAccOAuthAppRegistration_complete(t *testing.T) {
 	})
 }
 
+// oauthAppRegistrationMediumTrustKey is the certificate data of the medium
+// trust acceptance test: valid base64 (length a multiple of four) so the
+// provider's public_key validator accepts it, and a placeholder, never a real
+// certificate. TestOAuthAppRegistrationMediumTrustFixtureValidates holds it.
+const oauthAppRegistrationMediumTrustKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAcGxhY2Vob2xkZXI="
+
 // TestAccOAuthAppRegistration_mediumTrust covers the certificate data a
 // medium trust client authenticates with. The key is a placeholder, never a
 // real certificate. Same opt-in as the complete test.
@@ -191,7 +197,7 @@ func TestAccOAuthAppRegistration_mediumTrust(t *testing.T) {
 
 	name := testutils.GenerateResourceName()
 	node := "betterado_oauth_app_registration.test"
-	const placeholderKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAplaceholderplaceholderplaceholder"
+	placeholderKey := oauthAppRegistrationMediumTrustKey
 
 	config := fmt.Sprintf(`
 resource "betterado_oauth_app_registration" "test" {
