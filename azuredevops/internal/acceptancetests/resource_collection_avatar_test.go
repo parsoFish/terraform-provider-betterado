@@ -5,7 +5,9 @@ package acceptancetests
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"image"
 	"image/color"
@@ -84,6 +86,10 @@ func TestAccCollectionAvatar_basic(t *testing.T) {
 	first := base64.StdEncoding.EncodeToString(collectionAvatarTestImage(t, color.RGBA{R: 200, A: 255}))
 	second := base64.StdEncoding.EncodeToString(collectionAvatarTestImage(t, color.RGBA{B: 200, A: 255}))
 	const addr = "betterado_collection_avatar.test"
+	// The digest the service served for the test image after the update step,
+	// recorded from state. The service re-encodes what it stores, so the generated
+	// bytes never equal the served ones; the recorded digest does.
+	var servedTestDigest string
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -94,8 +100,12 @@ func TestAccCollectionAvatar_basic(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				if bytes.Equal(now.Data, collectionAvatarTestImage(t, color.RGBA{B: 200, A: 255})) {
-					return fmt.Errorf("the organization avatar is still the test image")
+				if servedTestDigest == "" {
+					return fmt.Errorf("the update step recorded no served avatar digest to compare against")
+				}
+				sum := sha256.Sum256(now.Data)
+				if hex.EncodeToString(sum[:]) == servedTestDigest {
+					return fmt.Errorf("the organization avatar is still the test image (sha256 %s)", servedTestDigest)
 				}
 				return nil
 			})
@@ -128,7 +138,16 @@ func TestAccCollectionAvatar_basic(t *testing.T) {
 			{Config: collectionAvatarResourceConfig(first), PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
 				Config: collectionAvatarResourceConfig(second),
-				Check:  resource.TestCheckResourceAttr(addr, "value", second),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "value", second),
+					func(s *terraform.State) error {
+						servedTestDigest = s.RootModule().Resources[addr].Primary.Attributes["sha256"]
+						if servedTestDigest == "" {
+							return fmt.Errorf("sha256 is not set after the update step")
+						}
+						return nil
+					},
+				),
 			},
 			{Config: collectionAvatarResourceConfig(second), PlanOnly: true, ExpectNonEmptyPlan: false},
 			{
