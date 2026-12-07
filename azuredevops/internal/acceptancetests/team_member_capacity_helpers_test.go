@@ -110,7 +110,7 @@ func teamMemberCapacityAccLiveActivities(node string, want ...string) resource.T
 		have := []string{}
 		if got != nil && got.Activities != nil {
 			for _, a := range *got.Activities {
-				if a.Name == nil || a.CapacityPerDay == nil {
+				if a.Name == nil || *a.Name == "" || a.CapacityPerDay == nil {
 					continue
 				}
 				have = append(have, *a.Name+"="+strconv.FormatFloat(float64(*a.CapacityPerDay), 'f', -1, 32))
@@ -207,8 +207,16 @@ func teamMemberCapacityAccCheckDestroyed(s *terraform.State) error {
 			if got == nil || got.TeamMember == nil || got.TeamMember.Id == nil {
 				return nil
 			}
-			if (got.Activities != nil && len(*got.Activities) > 0) || (got.DaysOff != nil && len(*got.DaysOff) > 0) {
-				return fmt.Errorf("capacity of member %s in iteration %s still holds activities or days off", member, iteration)
+			// The service spells "no activities" as one nameless zero-hour activity.
+			if got.Activities != nil {
+				for _, a := range *got.Activities {
+					if a.Name != nil && *a.Name != "" {
+						return fmt.Errorf("capacity of member %s in iteration %s still holds the activity %q", member, iteration, *a.Name)
+					}
+				}
+			}
+			if got.DaysOff != nil && len(*got.DaysOff) > 0 {
+				return fmt.Errorf("capacity of member %s in iteration %s still holds days off", member, iteration)
 			}
 			return nil
 		}); err != nil {
