@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
 
 // Ensure interface compliance.
@@ -55,15 +56,6 @@ type vspsAccount struct {
 	AccountURI       string `json:"accountUri"`
 	AccountType      string `json:"accountType"`
 	OrganizationName string `json:"organizationName"`
-}
-
-// vsspsCollection is the wire-format response from the VSSPS
-// Organization/Collections/Me endpoint, used as a fallback when the
-// global accounts endpoint is not accessible (e.g. org-scoped PATs).
-type vsspsCollection struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
 }
 
 func (d *accountsDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -209,7 +201,7 @@ func (d *accountsDataSource) Read(ctx context.Context, req datasource.ReadReques
 		// This is a last resort for org-scoped PATs where the accounts endpoint
 		// is also not accessible. It returns the current org as a single account entry.
 		if orgName != "" {
-			fallbackAccts, fallbackErr := fetchCollectionAsAccount(ctx, orgName, d.client.BasicAuth)
+			fallbackAccts, fallbackErr := fetchCollectionAsAccount(ctx, d.client.OrganizationClient, orgName)
 			if fallbackErr == nil && len(fallbackAccts) > 0 {
 				accts = fallbackAccts
 				err = nil
@@ -252,54 +244,32 @@ func (d *accountsDataSource) Read(ctx context.Context, req datasource.ReadReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// fetchCollectionAsAccount calls the VSSPS Organization/Collections/Me endpoint
-// to retrieve the current org collection and maps it to the accounts schema.
-// This is a fallback for org-scoped PATs that cannot access the global
-// app.vssps.visualstudio.com/_apis/accounts endpoint.
-func fetchCollectionAsAccount(ctx context.Context, orgName, basicAuth string) ([]vspsAccount, error) {
-	collectionURL := fmt.Sprintf(
-		"https://vssps.dev.azure.com/%s/_apis/Organization/Collections/Me?api-version=7.1-preview",
-		orgName,
-	)
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, collectionURL, nil)
+// fetchCollectionAsAccount reads the current org collection through the shared
+// organization client (the VSSPS Organization/Collections/Me route) and maps it
+// to the accounts schema. This is a fallback for org-scoped PATs that cannot
+// access the global app.vssps.visualstudio.com/_apis/accounts endpoint.
+func fetchCollectionAsAccount(ctx context.Context, orgClient organization.Client, orgName string) ([]vspsAccount, error) {
+	if orgClient == nil {
+		return nil, fmt.Errorf("collections/me: no organization client")
+	}
+	coll, err := orgClient.GetOrganization(ctx, orgName)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("collections/me: %w", err)
 	}
-	httpReq.Header.Set("Authorization", basicAuth)
-	httpReq.Header.Set("Accept", "application/json")
-
-	httpResp, err := http.DefaultClient.Do(httpReq)
-	if err != nil {
-		return nil, err
-	}
-	defer httpResp.Body.Close() //nolint:errcheck
-
-	body, err := io.ReadAll(httpResp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if httpResp.StatusCode < 200 || httpResp.StatusCode >= 300 {
-		snippet := string(body)
-		if len(snippet) > 200 {
-			snippet = snippet[:200]
-		}
-		return nil, fmt.Errorf("collections/me HTTP %d: %s", httpResp.StatusCode, snippet)
-	}
-
-	var coll vsspsCollection
-	if err := json.Unmarshal(body, &coll); err != nil {
-		return nil, fmt.Errorf("decoding collections/me: %w", err)
-	}
-	if coll.ID == "" {
+	if coll == nil || coll.Id == nil || *coll.Id == "" {
 		return nil, fmt.Errorf("collections/me returned empty ID")
+	}
+	name := orgName
+	if coll.Name != nil && *coll.Name != "" {
+		name = *coll.Name
 	}
 
 	acct := vspsAccount{
-		AccountID:        coll.ID,
-		AccountName:      coll.Name,
-		AccountURI:       fmt.Sprintf("https://dev.azure.com/%s/", coll.Name),
+		AccountID:        *coll.Id,
+		AccountName:      name,
+		AccountURI:       fmt.Sprintf("https://dev.azure.com/%s/", name),
 		AccountType:      "organization",
-		OrganizationName: coll.Name,
+		OrganizationName: name,
 	}
 	return []vspsAccount{acct}, nil
 }
