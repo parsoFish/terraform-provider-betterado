@@ -77,6 +77,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthauthorizations"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfiguration"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthconfigurationlist"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthhostauthorization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationaccount"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organizationpolicy"
@@ -237,6 +238,8 @@ type AggregatedClient struct {
 	AuditStreamsClient auditstreams.Client
 	// OAuthAuthorizationsClient talks to the vssps host of the organisation.
 	OAuthAuthorizationsClient oauthauthorizations.Client
+	// OAuthHostAuthorizationClient talks to the vssps host of the organisation.
+	OAuthHostAuthorizationClient oauthhostauthorization.Client
 }
 
 // GetAzdoClient builds and provides a connection to the Azure DevOps API
@@ -582,6 +585,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 	tokenRevocationRulesClient := newTokenRevocationRulesClient(authProvider, organizationURL)
 	tokenAdminClient := newTokenAdminClient(authProvider, organizationURL)
 	auditStreamsClient := newAuditStreamsClient(authProvider, organizationURL)
+	oauthHostAuthorizationClient := newOAuthHostAuthorizationClient(authProvider, organizationURL, connection)
 	fileContainersClient := filecontainers.NewClient(ctx, connection)
 	oauthAuthorizationsClient := newOAuthAuthorizationsClient(authProvider, organizationURL)
 
@@ -691,6 +695,7 @@ func GetAzdoClient(authProvider azuredevops.AuthProvider, organizationURL string
 		TokenRevocationRulesClient:    tokenRevocationRulesClient,
 		TokenAdminClient:              tokenAdminClient,
 		AuditStreamsClient:            auditStreamsClient,
+		OAuthHostAuthorizationClient:  oauthHostAuthorizationClient,
 		TfvcClient:                    tfvcClient,
 		ReportingChartClient:          reportingChartClient,
 		TestResultsClient:             testResultsClient,
