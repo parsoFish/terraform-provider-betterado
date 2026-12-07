@@ -679,6 +679,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		git.NewGitMergeBasesDataSource,
 		git.NewGitPullRequestIterationsDataSource,
 		git.NewGitPullRequestReviewersDataSource,
+		approvalsandchecks.NewRestAPIDataSource,
 		feed.NewFeedDataSource,
 		feed.NewFeedRetentionPolicyDataSource,
 		feed.NewFeedIdsDataSource,
