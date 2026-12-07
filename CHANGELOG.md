@@ -7,6 +7,179 @@ from the upstream `microsoft/azuredevops` provider is preserved in
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-08
+
+The API parity release. Every area of the Azure DevOps API was compared with the
+provider from source, and each item found was implemented, shown not to be a gap,
+ruled out of scope or recorded as blocked. The provider goes from about 140
+resources and 60 data sources in 2.0.2 to 312 resources and 528 data sources.
+Coverage per area is in [`docs/gap-registry.md`](./docs/gap-registry.md); the
+item-level record of an area, with the test that covers each item, is
+`docs/<area>-parity.md`.
+
+This is a major version because existing resources changed: stricter validation,
+plans that differ, errors that are no longer swallowed and some values in state
+that changed shape. Read "Upgrading from 2.0.2" below before applying.
+
+### Not verified against a live organisation
+
+Every item marked "implemented" has an acceptance test that ran against a live
+organisation. About one item in seven is built with offline unit tests only; its
+acceptance test skips with the name of what it needs. The parity records mark
+each one. The groups, largest first:
+
+* Fields the service does not return in the test organisation (the mapping is unit-tested).
+* Organisation-level writes that a test may only make with an explicit opt-in: organisation settings and policies, audit streams, OAuth registrations, collection rename and owner, profile writes.
+* Anything that needs an external system or its credentials: GitHub, cloud subscriptions, a directory tenant, package registries.
+* Anything that adds a user, a group or a licence: the entitlement resources' create paths, and what depends on them.
+* Anything that needs a self-hosted agent, a completed run or a deployment to read from.
+* Anything that needs an installed Marketplace extension, a paid licence (Test Plans, Advanced Security, extension seats) or a TFVC project.
+* The create paths of `betterado_project` and of resources that need a project of their own: the test organisation is at the service's project limit until about 2027-01-01.
+
+### Known limits
+
+* A read of a permissions resource straight after a write can lag on the service under parallel load. The resources poll for the written values with a bounded wait; a slow organisation can still exceed it, and the apply then fails with a timeout error instead of storing a stale value.
+* Six API items are blocked (a route that answers with a server error, routes that refuse every token, payloads or token formats documented nowhere). They are listed in the gap registry.
+* `betterado_extension` and `betterado_extension_install` both manage an installed extension. `betterado_extension` is preferred; manage one extension with one of them, not both.
+* State written by provider 0.2.0 or older is not readable for `betterado_release_definition` and `betterado_task_group`; state written by 2.x is read as it is.
+
+### Upgrading from 2.0.2
+
+3.0.0 is a large release: most of it is new resources, new data sources and new attributes, which need no action. Existing resources also gained stricter validation, some plans change from replacement to in-place update or the reverse, and several apply errors that 2.0.2 swallowed are now reported. Before applying, run `terraform plan` against your existing state and read the list below for the resources you use. The release adds no state upgraders, so existing state is read as it is; where a schema shape changed, the section says so.
+
+#### Configuration that is now rejected or must change
+* `data.betterado_accounts`: `member_id` must be a UUID (checked at plan time); it is an identity ID, not a graph subject descriptor.
+* `betterado_agent_pool`: `name` must not be blank and `pool_type` must be `automation` or `deployment` (any letter case); both are checked at plan time. 2.0.2 accepted any string for both.
+* `betterado_agent_queue`: exactly one of `name` and `agent_pool_id` is now required. 2.0.2 accepted both (and then failed with an inconsistent result) or neither (and sent an empty name). Set exactly one.
+* `betterado_branch_policy_auto_reviewers`, `betterado_branch_policy_build_validation`, `betterado_branch_policy_comment_resolution`, `betterado_branch_policy_merge_types`, `betterado_branch_policy_min_reviewers`, `betterado_branch_policy_status_check` and `betterado_branch_policy_work_item_linking`: `settings.scope.match_type` must be `Exact`, `Prefix` or `DefaultBranch`, checked at plan time. 2.0.2 accepted any string.
+* `betterado_build_definition`: in 2.0.2 `repository`, `variable`, `ci_trigger` and `pull_request_trigger`, and their nested `branch_filter`, `path_filter`, `override` and `forks`, were nested attributes written `repository = [{ ... }]`, and the block syntax the documentation showed was rejected with 'Unsupported block type'. In 3.0.0 they are blocks (`repository { ... }`) and the attribute syntax is no longer accepted. Rewrite those arguments as blocks. The stored state has the same shape and the resource has no state upgrader, so no state migration or re-import is needed.
+* `betterado_check_approval`, `betterado_check_branch_control`, `betterado_check_business_hours` and `betterado_check_exclusive_lock`: `project_id` (UUID), `target_resource_id` (not blank), `target_resource_type` (one of the six resource types) and `timeout` are validated at plan time (1 to 43200 for approval and exclusive lock, 1 to 2147483647 for branch control and business hours). Branch control and business hours also require a non-empty `display_name`, and approval requires approvers to be UUIDs. Values that failed at apply in 2.0.2 now fail at plan.
+* `betterado_check_required_template`: `project_id` must be a UUID, `target_resource_id` not blank, `target_resource_type` and `repository_type` valid values, at least one `required_template` block is required, and `repository_name`, `repository_ref` and `template_path` must not be empty.
+* `betterado_check_rest_api`: schema validation is restored for `project_id`, `target_resource_id`, `target_resource_type`, `display_name`, `connected_service_name_selector`, `connected_service_name`, `method`, `completion_event`, `retry_interval` and `timeout`; values 2.0.2 passed through unchecked are now rejected at plan.
+* `betterado_dashboard`: `name` must be 1 to 32 characters and not blank, and `project_id` and `team_id` must be UUIDs, checked at plan time.
+* `betterado_deployment_group`: `project_id` must be a UUID and `name` not blank, checked at plan time.
+* `data.betterado_descriptor`: `storage_key` must be a UUID (checked at plan time).
+* `betterado_elastic_pool`: `name`, `service_endpoint_id`, `service_endpoint_scope`, `desired_idle`, `max_capacity` and `time_to_live_minutes` are validated at plan time; 2.0.2 first reported bad values at apply.
+* `betterado_environment`: `project_id` must be a UUID and `name` must follow the Azure DevOps environment-name rules, checked at plan time.
+* `data.betterado_environment`: exactly one of `environment_id` and `name` must be set, `project_id` must be a UUID and `name` not blank. 2.0.2 accepted a missing or doubled lookup key and returned an arbitrary environment.
+* `betterado_environment_resource_kubernetes`: `project_id` and `service_endpoint_id` must be UUIDs and empty tags are rejected, checked at plan time.
+* `betterado_extension`: an empty or whitespace-only `publisher_id` or `extension_id` is rejected at plan time.
+* `betterado_feature_flag`: `scope_name` accepts only `project` (2.0.2 also documented `host`, which the service rejects), `scope_value` must be a project ID, and the two must be set together or both left out (both left out manages the organisation-wide state). `reason` is now computed only, so setting it is rejected; in 2.0.2 a configured value failed at apply with an inconsistent result.
+* `betterado_feed`: `name` is validated at plan time: at most 64 characters, no whitespace, no leading underscore or period, no trailing period, none of the characters the service rejects. 2.0.2 only rejected a blank name.
+* `betterado_git_permissions`: `branch_name` now requires `repository_id`, and `permissions` values are validated at plan time (allow, deny or notset).
+* `betterado_git_repository`: a configuration with no `initialization` block is rejected at plan time; 2.0.2 accepted it, created the repository and waited up to ten minutes for a default branch. `name` must not be empty or start or end with whitespace, `default_branch` must be a full `refs/heads/...` ref and `initialization.service_connection_id` must be a UUID.
+* `betterado_git_repository_branch`: `ref_branch`, `ref_tag` and `ref_commit_id` may not be combined, `ref_commit_id` must be a 40-character SHA-1 and `name` must not carry the `refs/heads/` prefix; all are rejected at plan time.
+* `betterado_git_repository_file`: `file` and `branch` are validated at plan time, and `branch` must be a full `refs/heads/...` ref. `data.betterado_git_repository_file` requires exactly one of `branch`, `tag` and `commit_id`; in 2.0.2 setting both `branch` and `tag` was accepted and `branch` won.
+* `betterado_group`: `scope` must be a UUID (2.0.2 only required it to be non-empty), `group_id` must be a UUID and `descriptor` a well-formed group descriptor, checked at plan time.
+* `betterado_group_entitlement`, `betterado_service_principal_entitlement` and `betterado_user_entitlement`: `account_license_type` and `licensing_source` (and `msdn_license_type` and `rule_option` where the resource has them) are checked against the allowed values at plan time, in any letter case. 2.0.2 reported an invalid value only at apply.
+* `data.betterado_group_membership`: `group_descriptor` may not be empty.
+* `data.betterado_identity_group`: `name` must not be blank and `project_id` must be a UUID. `data.betterado_identity_groups`: `project_id` must be a UUID. `data.betterado_identity_user`: `search_filter` must be General, AccountName, DisplayName, MailAddress or LocalGroupName, and a blank name is rejected. All are checked at plan time.
+* `betterado_notification_subscription`: `channel_type` accepts only `EmailHtml`, `EmailPlaintext`, `User` and `Group` (2.0.2 listed eleven values, the other seven of which the service refuses). `subscriber_id` must be an identity UUID. A `project_id` that is not a UUID is rejected, where 2.0.2 silently replaced it with the nil UUID.
+* `betterado_pipeline`: a YAML pipeline without `yaml_path` or a repository is rejected at plan time.
+* `betterado_pipeline_approval`: `approval_id`, `reassign_to` and `assigned_approver` must be UUIDs, checked at plan time.
+* `data.betterado_profile`: `id` must be `me` or a profile GUID, and `avatar_url` is now computed only, so setting it is rejected (2.0.2 accepted it and overwrote it; the attribute holds base64 image data and is deprecated in favour of `avatar_base64`).
+* `data.betterado_project`: exactly one of `name` and `project_id` is required, and `project_id` must be a UUID. A project name passed as `project_id`, which 2.0.2 accepted, is now rejected; use `name`.
+* `betterado_release_definition`: new plan-time validation. `artifact.type` must be Build, Git, GitHub, TFVC, PackageManagement, GitHubRelease, AzureContainerRepository, DockerHub or Jenkins. `condition_type`, `phase_type`, `parallel_execution` type, `email_notification_type`, environment `trigger_type` and approval `execution_order` must be values the service accepts; `queue_depth_count` must be 0 or 1; approval `timeout_in_minutes` 0 to 525600; a workflow task `task_id` a UUID; a stage name not empty, `rank` at least 1, `days_to_release` 0 to 127 (1 to 127 for a stage schedule), `start_hours` 0 to 23 and `start_minutes` 0 to 59. The `parallel_execution` type is now `none`, `multiConfiguration` or `multiMachine`: the `noPar` value 2.0.2 documented is rejected, because the service turns it into `none`. `environment_options.publish_deployment_status_to_devops_project_settings` is deprecated and `true` is rejected (it never took effect).
+* `data.betterado_security_namespace`: exactly one of `id` and `name` must be set. `data.betterado_security_namespace_token`: exactly one of `namespace_id` and `namespace_name` must be set, checked at plan time.
+* `betterado_serviceendpoint_azurecr`: `service_endpoint_authentication_scheme` is validated at plan time and an unsupported value is rejected.
+* `betterado_serviceendpoint_externaltfs`: `auth_personal` is a block again (`auth_personal { ... }`) where 2.0.2 made it a nested attribute (`auth_personal = [{ ... }]`), so the documented block syntax was rejected; the attribute syntax is no longer accepted. Exactly one of `auth_personal` and the new `auth_basic` block is required. State has the same shape; no state migration is needed.
+* `data.betterado_serviceendpoint_generic_v2`: exactly one of `id` and `name` is required, checked at plan time. `data.betterado_serviceendpoint_npm`: exactly one of `service_endpoint_id` and `service_endpoint_name` is required, and only npm endpoints are looked up.
+* `betterado_serviceendpoint_github`: exactly one way of authenticating is now required (`personal_access_token`, `oauth_configuration_id`, `installation_name`, or an `auth_personal` or `auth_oauth` block). 2.0.2 accepted a configuration with none and created an endpoint with an empty GitHub App scheme.
+* `betterado_serviceendpoint_github_enterprise`: a configuration with no authentication method is rejected at plan time; 2.0.2 created an endpoint with an unsupported InstallationToken scheme.
+* `betterado_serviceendpoint_kubernetes`: `authorization_type` is validated and the matching `azure_subscription`, `kubeconfig` or `service_account` block is required, checked at plan time.
+* `betterado_serviceendpoint_maven`: exactly one `authentication_token` or `authentication_basic` block is required, checked at validate time instead of at apply.
+* `betterado_serviceendpoint_nuget`: exactly one of `api_key`, `personal_access_token` or `username` with `password` is required, checked at plan time.
+* `betterado_serviceendpoint_servicefabric`: exactly one authentication block must be set, `server_certificate_lookup` must be `Thumbprint` or `CommonName`, and the thumbprint or common name matching the lookup must be set (and the other not), checked at plan time.
+* `betterado_servicehook_storage_queue_pipelines`: exactly one event block is now required (2.0.2 accepted none and sent an empty event type), and `queue_name`, `account_name`, `visi_timeout` and `ttl` are checked against the service limits at plan time.
+* `betterado_servicehook_webhook_tfs`: a configuration with no event block is rejected at plan time (exactly one is required). The nested `project_id` of `repository_created`, `service_connection_created` and `service_connection_updated` must equal the top-level `project_id`. `repository_id` must be a UUID; `build_status`, `merge_result` and `notification_type` are checked against the allowed values; `basic_auth_username`, `basic_auth_password` and `http_headers` names and values are length and character checked; `tfvc_checkin.path` must start with `$/` and `work_item_commented.comment_pattern` is checked.
+* `betterado_task_group`: `category`, `friendly_name` and input names may not be empty or whitespace, and `name`, `project_id`, `task` (at least one) and `version` (exactly one) are validated at plan time. `data.betterado_task_group`: `id` must be a UUID and `project_id` is validated.
+* `betterado_team`: `description` over 256 characters and whitespace-only `administrators` or `members` elements are rejected at plan time instead of at apply.
+* `betterado_test_configuration`: `name` must not be empty, blank or over 256 characters.
+* `betterado_test_plan`: `start_date` and `end_date` must be RFC 3339 (2.0.2 silently dropped an unparsable date), `end_date` may not be before `start_date` and `name` may not be blank.
+* `betterado_test_suite`: `name` must not be blank or over 255 characters, `plan_id` and `parent_suite_id` are validated (a non-numeric `parent_suite_id` was silently ignored in 2.0.2 and is now an error), and the combination of `suite_type` with `query_string` and `requirement_id` is checked.
+* `betterado_test_variable`: `name` must not be blank or over 256 characters; `allowed_values` must be unique ignoring case with each value at most 256 characters.
+* `data.betterado_users`: `principal_name` combined with `origin` or `origin_id` is rejected at plan time; 2.0.2 silently combined the filters.
+* `betterado_variable_group`: in 2.0.2 `variable` was a required list attribute (`variable = [{ name = ... }]`); in 3.0.0 it is a block (`variable { ... }`, at least one) and the attribute syntax is no longer accepted. `key_vault` stays a list attribute. State has the same shape and there is no state upgrader for it. Plan-time validation is added: `project_id` and `key_vault.service_endpoint_id` must be UUIDs, `name` and `key_vault.name` not blank, at most one `key_vault`, and `value`, `secret_value` and `is_secret` cannot be combined with `key_vault` or with each other.
+* `data.betterado_variable_group`: `project_id` must be a UUID, `name` not blank, and exactly one of `name` and `variable_group_id` is required.
+* `betterado_variable_group_variable`: `project_id` must be a UUID, `variable_group_id` a numeric id and `name` not empty, and exactly one of `value` and `secret_value` is required, checked at plan time.
+* `betterado_wiki`: `project_id`, `repository_id` and `name` are validated at plan time. A `codeWiki` must set `repository_id`, `mapped_path` and `version` (or `versions`), and a `projectWiki` may set none of them.
+* `betterado_workitem`: `additional_fields_json` must be a JSON object and each tag must contain no semicolon, be trimmed and be unique ignoring case.
+* `betterado_workitemquery`: `wiql` is validated against the service at plan time, so a configuration with invalid WIQL now fails at plan.
+* `betterado_workitemtracking_field`: `is_picklist_suggested` without `picklist_id` is rejected at plan time.
+
+#### Plans that differ with an unchanged configuration
+* `betterado_branch_policy_auto_reviewers`, `betterado_branch_policy_build_validation`, `betterado_branch_policy_comment_resolution`, `betterado_branch_policy_merge_types`, `betterado_branch_policy_min_reviewers`, `betterado_branch_policy_status_check` and `betterado_branch_policy_work_item_linking`: `settings.scope.match_type` now defaults to `Exact`; in 2.0.2 it was computed from the service. A policy that has another match type in the service while the configuration leaves `match_type` out now plans a change to `Exact`. Set the value explicitly.
+* `betterado_build_definition`: `badge_enabled` is new and defaults to `false`, so a definition whose status badge is on in the service plans a change unless you set `badge_enabled = true`.
+* `betterado_check_approval` now defaults `execution_order` to `anyOrder` and `blocked_approvers` to an empty list, and `betterado_check_exclusive_lock` defaults `lock_behavior` to `sequential`. A check changed to another value in the service, with the argument left out of the configuration, plans a change back to the default.
+* `betterado_elastic_pool`: `project_id` is create-only; changing it now plans a replacement. In 2.0.2 the new value was recorded in state without being applied.
+* `betterado_feed`: renaming a feed now updates it in place. In 2.0.2 a changed `name` planned a replacement, which destroyed the feed and soft-deleted its packages.
+* `betterado_git_permissions`: `main` and `refs/heads/main` in `branch_name` no longer force a replacement.
+* `betterado_git_repository`: changing `parent_repository_id` now plans a replacement, and the value is refreshed from the service (an imported fork reports its parent). In 2.0.2 the attribute carried no replacement.
+* `betterado_git_repository_branch`: the new `is_locked` defaults to `false`, so a branch locked outside Terraform plans an unlock unless you set `is_locked = true`.
+* `betterado_group`: renaming or re-describing a group now updates it in place. In 2.0.2 the computed `origin_id` and `mail` forced a replacement.
+* `betterado_notification_subscription`: changing `subscriber_id` or `subscription_type` now plans a replacement (2.0.2 planned an update that failed with an inconsistent result).
+* `betterado_pipeline`: `yaml_path` can be changed in place; in 2.0.2 a change forced a replacement. `yaml_path` and `repo_id` are read back from the service, so a change made outside Terraform now shows as a diff.
+* `betterado_project`: `description` now defaults to an empty string and `visibility` to `private`; in 2.0.2 both were computed and kept the service's value when left out. Removing either from the configuration now resets it, and a project made public or given a description outside Terraform plans a change if the configuration omits them. Set both explicitly if you want to keep them.
+* `betterado_release_definition`: in `cd_artifact_trigger`, `use_build_definition_branch` and `create_release_on_build_tagging` no longer have a static default of `false` (they are optional and computed), so a value left out of the configuration follows the service instead of being forced to `false`; and `tag_filter` and these two flags are now written to every branch filter, not only the first. Definition `tags` are now written through the tag route; the service ignored tags sent with the definition, so in 2.0.2 they were never stored and drift was never reported, and the first plan after upgrading can show tag changes.
+* `betterado_security_permissions`: a `permissions` map holding only `notset` values no longer plans a recreation on every run.
+* `betterado_securityrole_assignment`: changing `scope` or `identity_id` now plans a replacement; in 2.0.2 the change updated state and left the previous assignment behind. An explicit assignment removed outside Terraform while the role is still inherited is detected and planned for recreation.
+* `betterado_serviceendpoint_azurecr`: changing `azurecr_spn_tenantid`, `azurecr_subscription_id` or `azurecr_subscription_name` (or the credentials) now plans a replacement; in 2.0.2 the update failed at apply because the service cannot change them. Only the name and description update in place.
+* `betterado_serviceendpoint_kubernetes`: changing a value in the `azure_subscription` block that the service cannot update (`azure_environment`, `cluster_name`, `subscription_id`, `subscription_name`, `tenant_id`, `resourcegroup_id`, `namespace`, `cluster_admin`, `spn_id`) now plans a replacement instead of failing at apply.
+* `betterado_servicehook_webhook_tfs`: `status` is new and defaults to `enabled`. A subscription the service disabled or put on probation shows as a change back to `enabled`.
+* `betterado_task_group`: leaving `version` out of the configuration no longer shows an update on every plan.
+* `betterado_test_suite`: changing `parent_suite_id` now moves the suite in place; in 2.0.2 it planned a replacement, which lost the suite's test cases.
+* `betterado_wiki`: changing `mapped_path` or `repository_id` now plans a replacement; in 2.0.2 it planned an in-place update that failed with an inconsistent result. `betterado_wiki_page`: changing `version` now plans a replacement.
+* `betterado_workitem`: changing `type` now updates the work item in place; in 2.0.2 it planned a replacement.
+* `betterado_workitemquery`: changing `parent_id` or `area` now moves the query in place; in 2.0.2 it planned a replacement. `wiql`, `parent_id` and `area` are read back, so a query edited or moved in the portal now shows as a diff. `betterado_workitemquery_folder`: changing `name`, `parent_id` or `area` now renames or moves the folder in place, keeping its id and queries; in 2.0.2 it planned a replacement.
+* `betterado_workitemtrackingprocess_field`: `allow_groups` is now write-only (the API never returns it). It is no longer stored in state, and a change to `allow_groups` alone no longer triggers an update.
+* `betterado_workitemtrackingprocess_group`: changing the `control` list now plans a replacement of the group (the group update API cannot change controls). In 2.0.2 the change was ignored or failed the consistency check after apply.
+* `betterado_serviceendpoint_openshift`, `betterado_serviceendpoint_runpipeline`, `betterado_serviceendpoint_servicefabric`, `betterado_team_administrators`, `betterado_team_members` and `betterado_workitem`: according to the changelog these now read more values back from the service than 2.0.2 did (for example `accept_untrusted_certs`, `certificate_authority_file`, `organization_name`, the Service Fabric certificate lookup, thumbprint and common name, and removals made outside Terraform), so a value changed outside Terraform, or stored by the service in another form, can now show as a diff. Run `terraform plan` and review before applying.
+
+#### Behaviour on apply that changed
+* `betterado_area_permissions`, `betterado_build_definition_permissions`, `betterado_build_folder_permissions`, `betterado_git_permissions`, `betterado_iteration_permissions`, `betterado_library_permissions`, `betterado_project_permissions`, `betterado_release_definition_permissions`, `betterado_serviceendpoint_permissions`, `betterado_servicehook_permissions`, `betterado_tagging_permissions`, `betterado_variable_group_permissions`, `betterado_workitemquery_permissions` and `betterado_workitemtrackingprocess_process_permissions`: with `replace = true` (the default) the resource now clears every permission of the principal that `permissions` does not name. In 2.0.2 it started from the existing entry and changed only the named permissions, so unnamed ones were left as they were. The change takes effect the next time the resource is created or updated; plans do not change. To keep unnamed permissions, name them in `permissions` or set `replace = false`. `betterado_security_permissions` already behaved this way.
+* `betterado_area_permissions`, `betterado_build_definition_permissions`, `betterado_build_folder_permissions`, `betterado_git_permissions`, `betterado_iteration_permissions`, `betterado_library_permissions`, `betterado_project_permissions`, `betterado_release_definition_permissions`, `betterado_serviceendpoint_permissions`, `betterado_servicehook_permissions`, `betterado_tagging_permissions`, `betterado_variable_group_permissions`, `betterado_workitemquery_permissions` and `betterado_workitemtrackingprocess_process_permissions`, together with `betterado_security_permissions`: if the service has not reported the written permissions within the wait, create, update and delete now fail with an error naming the permissions that did not appear. In 2.0.2 the provider polled for up to 60 minutes and then reported success. An optional `timeouts` block (create, update) bounds the wait; the defaults are 5 to 10 minutes depending on the resource. `betterado_security_permissions` also no longer drops itself from state, or skips removal on destroy, when the principal lookup fails for a reason other than the principal not existing; the error is reported.
+* `betterado_dashboard`: updating one attribute no longer blanks the description or overwrites widgets, and a read error other than 404 is reported instead of dropping the resource from state.
+* `betterado_extension`: a read that fails with an authentication, server or network error is now reported; 2.0.2 removed the extension from state. Asking for a `version` other than the latest published one now fails with an error, because the service always installs the latest version.
+* `betterado_extension_install`: with `disabled` left out of the configuration, an extension disabled outside Terraform is no longer re-enabled by an apply.
+* `data.betterado_feed`: a feed that does not exist now fails with 'Feed not found' instead of returning an empty data source.
+* `betterado_group`: removing `description` from the configuration now clears it on the server (2.0.2 read the old value back), and a failed storage key lookup is reported instead of silently storing a null `group_id`.
+* `betterado_group_entitlement`: destroy now fails when the service reports the delete as failed, and importing an id that does not exist is refused.
+* `data.betterado_identity_user`: the identity whose name equals the given name (case-insensitive) is selected under every `search_filter`, instead of the first partial hit, and several matches are an error.
+* `betterado_notification_subscription`: `channel_address` and `filter_criteria` are now sent to the service and read back. In 2.0.2 they were dropped and the planned value echoed into state, so the service never held them; a subscription with either set can show a diff after upgrading, and the next apply writes the value.
+* `data.betterado_notification_subscription`: a missing subscription, or an unconfigured provider, is now an error instead of an empty result.
+* `data.betterado_pipeline`: a pipeline that does not exist is now an error instead of an empty result.
+* `betterado_project`: create now polls the long-running operation with a delay and a timeout and reports a failed or cancelled operation (2.0.2 could loop without end). New optional `timeouts` block (`create`, `read`, `update`, `delete`).
+* `betterado_project_pipeline_settings`: after a write the provider now polls for up to 45 seconds until the service reports the values it sent, and fails with an error naming any setting an organisation policy pins to another value; 2.0.2 stored the planned values without checking. For the fork and pull-request settings on private projects, which the service ignores, an unapplied setting is also an error. Destroy now restores the settings the project had when Terraform took the resource over; resources created before this release, and imported ones, leave the settings as they are.
+* `betterado_release_folder`: new `force_destroy` (default `false`); destroying a folder that still holds release definitions is refused, listing them, because Azure DevOps deletes them with the folder.
+* `betterado_resource_authorization`: a revoked resource is reported as `authorized = false`, read errors are returned instead of blanking the id, and a refused revoke is explained instead of failing with an inconsistent result.
+* `data.betterado_security_namespace`: a name carried by more than one namespace now fails with the candidate ids instead of returning the first match. `data.betterado_security_namespace_token`: a missing required identifier (for example `project_id`) is an error instead of a malformed token, and `namespace_name` is matched case-insensitively.
+* `betterado_serviceendpoint_*` (every service endpoint resource): create and update wait until the endpoint is ready and now report a failed operation status as an error. 2.0.2 reported success, for example for `betterado_serviceendpoint_azurerm` with the `PublishProfile` scheme or `betterado_serviceendpoint_kubernetes` with `AzureSubscription` authorisation and credentials the service rejects. The apply now fails with the service's message and the endpoint is tainted, so configurations that used placeholder credentials will fail.
+* `betterado_serviceendpoint_azurerm`: `features { validate = true }` now tests the connection after create and update; 2.0.2 ignored it.
+* `betterado_team`: the apply waits up to 60 seconds for the service to show the written name, description, members and administrators, and fails with a clear error if it does not. The name and description in state come from the create or update response, and a team's name, description and existence are read from the project's team list. `data.betterado_team` takes `name` and `description` from the same list, so it errors if the team is not listed.
+* `betterado_test_configuration`: a `values` map that cannot be converted is now an error; 2.0.2 sent empty values silently. `betterado_test_variable`: an unreadable `allowed_values` list is now an error instead of an empty list being sent.
+* `data.betterado_variable_group`: a `name` lookup now matches the exact name and fails when no group, or more than one group, has it; 2.0.2 returned the first wildcard hit.
+* `betterado_wiki`: creating a project wiki in a project that already has one now fails with an error; in 2.0.2 the provider renamed the existing wiki and later deleted it. Import it to manage it. A changed `version` is now sent to the service on update.
+* `betterado_workitemquery`: a configured `is_public` that the service does not honour (it is derived from the area) is now reported as an error.
+* `betterado_workitemtracking_field`: delete no longer treats VS402806 or VS402805 (a work item type still references the field) as 'already gone'; it retries and then reports the error. 2.0.2 reported a successful destroy that left the field behind.
+
+#### Values in state and outputs that changed shape
+* `data.betterado_accounts`: account fields the service omits are now null instead of empty strings.
+* `betterado_area_permissions`, `betterado_build_definition_permissions`, `betterado_build_folder_permissions`, `betterado_git_permissions`, `betterado_iteration_permissions`, `betterado_library_permissions`, `betterado_project_permissions`, `betterado_release_definition_permissions`, `betterado_serviceendpoint_permissions`, `betterado_servicehook_permissions`, `betterado_tagging_permissions`, `betterado_variable_group_permissions`, `betterado_workitemquery_permissions` and `betterado_workitemtrackingprocess_process_permissions`, together with `betterado_security_permissions`: the permission values in state keep the spelling written in the configuration (`Allow`, `DENY`). 2.0.2 stored the service's lower-case value, so any value not in lower case showed a permanent diff. Configurations already in lower case are unaffected.
+* `data.betterado_build_definition`: `ci_trigger` and `pull_request_trigger` were always empty lists in 2.0.2 and now reflect the definition; `agent_specification` was always empty and now holds the service's value; `repository.yml_path` now holds the pipeline YAML file name; `schedules` was always empty, and its `days_to_build` changes from a string to a set of day names with `branch_filter` a list. Expressions that relied on the empty values need review.
+* `betterado_build_folder`: `id` is now `<project_id>/<path>` instead of the project id shared by every folder of a project. There is no state upgrader; the id is rewritten on the next refresh, and `path` is used to pick the folder.
+* `data.betterado_client_config`: `owner_id`, `tenant_id` and `status` are null instead of empty strings when the service omits them.
+* `betterado_feed_permission`: `id` is now derived (`<feed_id>/<identity_descriptor>`, with the project id prefixed for project feeds) instead of a random value. Legacy ids are migrated on the next refresh.
+* `data.betterado_git_repositories`: with a `name` filter and no project, a name that matches nothing now returns an empty list; 2.0.2 returned every repository.
+* `data.betterado_identity_groups`: `id` is derived from `project_id` instead of being a new random value on every read.
+* `data.betterado_pipeline_approvals`: `pipeline_run_id` now actually filters the result (the service ignored the parameter in 2.0.2, so every approval of the project came back), and is optional and validated as a positive integer. `comment` is read from the approval steps instead of always being empty, and `approved_by_id`, `comment` and `instructions` are null rather than empty strings when unset. `id` is `<project_id>/<pipeline_run_id>` as before when `pipeline_run_id` is set, and `<project_id>` when it is left out.
+* `data.betterado_release_definition`: a lookup by name asks the service for an exact match and reads every page, so a name that is a prefix of other names, or exists in several folders, is resolved correctly instead of returning the first hit. `data.betterado_release_definitions` reads every page; 2.0.2 truncated the list at the first page.
+* `data.betterado_securityrole_definitions`: `id` is derived from `scope` instead of a new random value on every read.
+* `data.betterado_serviceendpoint_generic_v2`: `authorization_parameters` is now sensitive, so an output or expression that uses it must be marked `sensitive = true`.
+* `betterado_servicehook_storage_queue_pipelines`: `account_key` stays null after an import instead of becoming an empty string.
+* `data.betterado_teams`: `top` is now an input only and no longer computed; with it unset every team is returned instead of silently stopping at 100. Without `project_id` the organisation's teams are listed in one call.
+* `data.betterado_test_run`: `failed_tests` now counts the results whose outcome is Failed; 2.0.2 reported the run's unanalysed-failure count, which under-reported. That count is now `unanalyzed_tests`.
+* `data.betterado_variable_group`: `allow_access` now reflects the group's pipeline authorisation; 2.0.2 always returned `false`.
+
 FEATURES:
 
 * **New Data Source:** `betterado_wiki` looks a wiki up by project and name or ID
@@ -1362,7 +1535,9 @@ ENHANCEMENTS:
 - `docs/profile-corrections.md` — corrections patch for net-new table and stat line in the accounts/profile coverage analysis.
 - Updated `docs/api-coverage-roadmap.md` with verified FEAT-1/2/3/4 statuses.
 
-## [3.0.0] - 2026-07-11
+## [2.0.0] - 2026-07-10
+
+_This section was headed "3.0.0" when it was written; the release it describes was tagged v2.0.0._
 
 ### BREAKING CHANGES
 
