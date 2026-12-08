@@ -6,7 +6,6 @@ package build
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -14,15 +13,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
 // build06UUIDPattern matches the canonical text form of a UUID.
 const build06UUIDPattern = `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`
-
-// build06UUIDRegexp is build06UUIDPattern compiled once.
-var build06UUIDRegexp = regexp.MustCompile(build06UUIDPattern)
 
 // build06ConfigureClient returns the aggregated client a data source was configured with, or nil
 // when the provider has not been configured yet. A wrong type is reported on diags' owner.
@@ -47,7 +44,7 @@ func build06NonEmptyValidators() []validator.String {
 // build06UUIDValidators is the validator list of an optional string that must be a UUID.
 func build06UUIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(build06UUIDRegexp, "must be a UUID"),
+		validate.UUIDStringCanonical(),
 	}
 }
 

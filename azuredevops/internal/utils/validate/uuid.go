@@ -62,6 +62,11 @@ func UUIDString() validator.String { return uuidStringValidator{} }
 // query value) rather than parsing: only xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx is accepted, in either case.
 func UUIDStringCanonical() validator.String { return uuidStringValidator{canonical: true} }
 
+// UUIDStringCanonicalOrEmpty is UUIDStringCanonical for an optional attribute that is "" when it is unset.
+func UUIDStringCanonicalOrEmpty() validator.String {
+	return uuidStringValidator{canonical: true, emptyOK: true}
+}
+
 // UUIDStringOrEmpty is UUIDString for an optional lookup attribute that the data source or resource treats as
 // unset when it is "" (a service_endpoint_id given alongside a name, say), so an existing configuration
 // that sets it to "" keeps working.

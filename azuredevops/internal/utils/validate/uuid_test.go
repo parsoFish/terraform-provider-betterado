@@ -133,3 +133,11 @@ func TestUUIDStringCanonical(t *testing.T) {
 	// And UUIDString keeps taking the forms uuid.Parse takes, which is what 2.0.2's MustParse took.
 	require.False(t, validateRunUUIDValidator(t, UUIDString(), "project_id", types.StringValue("{"+validateTestUUID+"}")).HasError())
 }
+
+func TestUUIDStringCanonicalOrEmpty(t *testing.T) {
+	v := UUIDStringCanonicalOrEmpty()
+	require.False(t, validateRunUUIDValidator(t, v, "team_id", types.StringValue("")).HasError())
+	require.False(t, validateRunUUIDValidator(t, v, "team_id", types.StringValue(validateTestUUID)).HasError())
+	require.True(t, validateRunUUIDValidator(t, v, "team_id", types.StringValue("{"+validateTestUUID+"}")).HasError())
+	require.True(t, validateRunUUIDValidator(t, v, "team_id", types.StringValue("Contoso Web")).HasError())
+}

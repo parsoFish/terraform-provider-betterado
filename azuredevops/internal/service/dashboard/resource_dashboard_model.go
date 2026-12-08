@@ -19,8 +19,6 @@ import (
 // provider stores project, team and dashboard ids in this form only.
 var dashboardIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-var dashboardTeamIDPattern = regexp.MustCompile(`^$|` + dashboardIDPattern.String()[1:])
-
 // dashboardIDValidators rejects anything but a UUID, which is what Read and
 // ImportState parse the attribute as.
 func dashboardIDValidators() []validator.String {
@@ -34,7 +32,7 @@ func dashboardIDValidators() []validator.String {
 // defaults to "" is a common way to switch the team off).
 func dashboardTeamIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(dashboardTeamIDPattern, "must be a UUID (for example ce2a6dc5-7ad5-4348-a5c5-0b00956ac789) or empty"),
+		validate.UUIDStringCanonicalOrEmpty(),
 	}
 }
 

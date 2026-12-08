@@ -28,9 +28,6 @@ var regexpRepoName = regexp.MustCompile(`^\S(.*\S)?$`)
 // regexpBranchRef requires a fully qualified branch ref.
 var regexpBranchRef = regexp.MustCompile(`^refs/heads/\S+$`)
 
-// regexpUUIDOrEmpty matches a UUID, or an empty string (the attribute default).
-var regexpUUIDOrEmpty = regexp.MustCompile(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$`)
-
 // ---- validators (via terraform-plugin-framework-validators) -----------------
 // Hand-rolled custom validators replaced with the official library:
 //   - listvalidator.SizeBetween(1,1)  — initialization block exactly-once check
@@ -245,7 +242,7 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 							Default:     gitDefaultString(""),
 							Description: "The ID of a service connection for authentication when importing. Required with `source_url` and `source_type`. Conflicts with `username` and `password`.",
 							Validators: []validator.String{
-								stringvalidator.RegexMatches(regexpUUIDOrEmpty, "must be a valid UUID"),
+								validate.UUIDStringCanonicalOrEmpty(),
 							},
 						},
 						"username": schema.StringAttribute{
