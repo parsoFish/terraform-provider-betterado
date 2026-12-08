@@ -13,6 +13,10 @@ Use this data source to list the soft-deleted Azure DevOps Artifacts feeds in th
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
 # The feeds in a project's recycle bin; omit project_id for the organisation's.
 data "betterado_deleted_feeds" "example" {
   project_id = betterado_project.example.id

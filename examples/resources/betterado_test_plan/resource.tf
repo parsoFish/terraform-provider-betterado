@@ -13,3 +13,23 @@ resource "betterado_test_plan" "example" {
   release_definition_id             = var.release_definition_id
   release_environment_definition_id = var.release_environment_definition_id
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}
+
+variable "build_definition_id" {
+  type        = number
+  description = "Id of the build definition the plan tests."
+}
+
+variable "release_definition_id" {
+  type        = number
+  description = "Id of the release definition the plan tests."
+}
+
+variable "release_environment_definition_id" {
+  type        = number
+  description = "Id of the release stage the plan tests."
+}

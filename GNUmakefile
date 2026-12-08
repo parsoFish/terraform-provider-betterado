@@ -19,7 +19,7 @@ tools:
 	go install github.com/bflad/tfproviderlint/cmd/tfproviderlint@latest
 	go install github.com/katbyte/terrafmt@latest
 	go install mvdan.cc/gofumpt@latest
-	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b "$(GOPATH)/bin" v1.64.8
+	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b "$(GOPATH)/bin" v2.12.2
 
 build: fmtcheck depscheck
 	go install
@@ -51,6 +51,14 @@ terrafmt:
 
 terrafmt-check:
 	./scripts/terrafmt.sh
+
+# Provider rule 8: every example folder validates alone. Builds the provider,
+# runs `terraform validate` on each folder under examples/resources and
+# examples/data-sources through a development override (offline, no credentials),
+# and skips the types listed in azuredevops/internal/provider/held_back.go.
+# Needs terraform and jq.
+examples-check:
+	./scripts/examples-check.sh
 
 lint:
 	@echo "==> Checking source code against linters..."
@@ -131,4 +139,4 @@ docs:
 	@echo "==> Restoring hand-written docs/guides/ (tfplugindocs deletes it)..."
 	git checkout -- docs/guides/
 
-.PHONY: build test testacc vet fmt fmtcheck lint tools test-compile clean clean-cache docs
+.PHONY: build test testacc vet fmt fmtcheck lint tools test-compile clean clean-cache docs examples-check

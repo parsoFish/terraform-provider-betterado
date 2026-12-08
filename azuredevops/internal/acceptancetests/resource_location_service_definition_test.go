@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -131,6 +132,9 @@ resource "betterado_location_service_definition" "test" {
   description         = %[4]q
   relative_to_setting = "fullyQualified"
   tool_id             = "ContosoWidgets"
+  status              = "active"
+  inherit_level       = "none"
+  preview_fault_in    = true
 %[5]s
 }
 `, serviceType, identifier, displayName, description, extra)
@@ -187,6 +191,10 @@ func TestAccLocationServiceDefinition_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "description", "widget service"),
 					resource.TestCheckResourceAttr(tf, "relative_to_setting", "fullyQualified"),
 					resource.TestCheckResourceAttr(tf, "tool_id", "ContosoWidgets"),
+					// The service accepts these on write and never serves them: they are held from the configuration.
+					resource.TestCheckResourceAttr(tf, "status", "active"),
+					resource.TestCheckResourceAttr(tf, "inherit_level", "none"),
+					resource.TestCheckResourceAttr(tf, "preview_fault_in", "true"),
 					resource.TestCheckResourceAttr(tf, "location_mappings.#", "1"),
 					resource.TestCheckResourceAttr(tf, "properties.owner", "contoso"),
 					checkLocationServiceDefinitionLive(tf, "Contoso widgets", "widget service", map[string]string{"PublicAccessMapping": "https://widgets.contoso.example/"}),
@@ -227,9 +235,10 @@ func TestAccLocationServiceDefinition_basic(t *testing.T) {
 				),
 			},
 			{
-				ResourceName:      tf,
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName:            tf,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"status", "inherit_level", "preview_fault_in"},
 			},
 		},
 	})
@@ -242,8 +251,10 @@ func TestAccLocationServiceDefinition_generatedIdentifier(t *testing.T) {
 	tf := "betterado_location_service_definition.test"
 	config := fmt.Sprintf(`
 resource "betterado_location_service_definition" "test" {
-  service_type = %q
-  display_name = "Contoso generated"
+  service_type     = %q
+  display_name     = "Contoso generated"
+  preview_fault_in = true
+
   location_mappings = [
     {
       access_mapping_moniker = "PublicAccessMapping"
@@ -263,10 +274,102 @@ resource "betterado_location_service_definition" "test" {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestMatchResourceAttr(tf, "identifier", regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)),
 					resource.TestCheckResourceAttr(tf, "display_name", "Contoso generated"),
+					resource.TestCheckResourceAttr(tf, "preview_fault_in", "true"),
 				),
 			},
 			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
-			{ResourceName: tf, ImportState: true, ImportStateVerify: true},
+			{ResourceName: tf, ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"preview_fault_in"}},
+		},
+	})
+}
+
+// A create does not overwrite a definition the service already holds: a second
+// resource with the key of the first must fail, and the first must keep what it
+// wrote.
+func TestAccLocationServiceDefinition_refusesAnExistingDefinition(t *testing.T) {
+	locationServiceDefinitionRequireWrite(t)
+	serviceType := testutils.GenerateResourceName()
+	identifier := uuid.NewString()
+	tf := "betterado_location_service_definition.test"
+	first := hclLocationServiceDefinition(serviceType, identifier, "kept", "kept", locationServiceDefinitionMappingsOne)
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkLocationServiceDefinitionDestroyed,
+		Steps: []resource.TestStep{
+			{Config: first},
+			{
+				Config: first + fmt.Sprintf(`
+resource "betterado_location_service_definition" "second" {
+  service_type = %q
+  identifier   = %q
+  display_name = "must not be written"
+  depends_on   = [betterado_location_service_definition.test]
+}
+`, serviceType, identifier),
+				ExpectError: regexp.MustCompile(`already exists`),
+			},
+			{
+				Config: first,
+				Check:  checkLocationServiceDefinitionLive(tf, "kept", "kept", map[string]string{"PublicAccessMapping": "https://widgets.contoso.example/"}),
+			},
+		},
+	})
+}
+
+// Importing a definition the platform owns reads it, writes nothing (an import
+// step reads, and the state is neither kept nor applied) and compares every
+// attribute with the API. It runs against any organisation.
+func TestAccLocationServiceDefinition_importPlatformDefinition(t *testing.T) {
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("acceptance tests need TF_ACC")
+	}
+	want := locationServiceDefinitionPlatformDefinition(t)
+	id := *want.ServiceType + "/" + want.Identifier.String()
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		Steps: []resource.TestStep{
+			{
+				Config: fmt.Sprintf(`
+resource "betterado_location_service_definition" "test" {
+  service_type = %q
+  identifier   = %q
+}
+`, *want.ServiceType, want.Identifier.String()),
+				ResourceName:  "betterado_location_service_definition.test",
+				ImportState:   true,
+				ImportStateId: id,
+				ImportStateCheck: func(states []*terraform.InstanceState) error {
+					if len(states) != 1 {
+						return fmt.Errorf("imported %d resources, want 1", len(states))
+					}
+					a := states[0].Attributes
+					checks := map[string]string{
+						"id":               id,
+						"service_type":     *want.ServiceType,
+						"identifier":       want.Identifier.String(),
+						"display_name":     locationServiceDefinitionString(want.DisplayName),
+						"relative_path":    locationServiceDefinitionString(want.RelativePath),
+						"tool_id":          locationServiceDefinitionString(want.ToolId),
+						"min_version":      *want.MinVersion,
+						"max_version":      *want.MaxVersion,
+						"released_version": *want.ReleasedVersion,
+						"resource_version": strconv.Itoa(*want.ResourceVersion),
+					}
+					for k, v := range checks {
+						if v != "" && a[k] != v {
+							return fmt.Errorf("imported %s = %q, want %q", k, a[k], v)
+						}
+					}
+					if a["service_owner"] == "" {
+						return fmt.Errorf("imported service_owner is not set")
+					}
+					return nil
+				},
+			},
 		},
 	})
 }
@@ -289,6 +392,15 @@ resource "betterado_location_service_definition" "test" {
 }
 `,
 				ExpectError: regexp.MustCompile(`relative_to_setting`),
+				PlanOnly:    true,
+			},
+			{
+				Config: `
+resource "betterado_location_service_definition" "test" {
+  service_type = "Contoso/Widgets"
+}
+`,
+				ExpectError: regexp.MustCompile(`must not be empty, contain`),
 				PlanOnly:    true,
 			},
 		},

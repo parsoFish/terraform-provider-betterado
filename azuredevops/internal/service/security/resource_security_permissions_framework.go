@@ -21,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/replaceplan"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -121,7 +122,7 @@ func (r *securityPermissionsFrameworkResource) Schema(ctx context.Context, _ res
 				Optional:    true,
 				Computed:    true,
 				Default:     spStaticBool(true),
-				Description: "Replace existing permissions (true) or merge with existing (false).",
+				Description: replaceplan.Description("this token"),
 			},
 			"inherit_permissions": schema.BoolAttribute{
 				Computed:    true,
