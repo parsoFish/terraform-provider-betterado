@@ -54,8 +54,8 @@ func (d *ServiceDefinitionDataSource) Schema(_ context.Context, _ datasource.Sch
 		Description: "Ask the service to calculate, but not persist, a host instance mapping for the " +
 			"definition (`previewFaultIn`).",
 	}
-	attributes["status"] = serviceDefinitionDSString("The status of the definition. The service does not return it, so it is always empty.")
-	attributes["inherit_level"] = serviceDefinitionDSString("The level down to which the definition is inherited. The service does not return it, so it is always empty.")
+	attributes["status"] = serviceDefinitionDSString("The status of the definition. The service does not return it.")
+	attributes["inherit_level"] = serviceDefinitionDSString("The level down to which the definition is inherited. The service does not return it.")
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Reads one entry of the organisation's service definition registry (the location service) by service type and identifier. " +
 			"Use the `betterado_location_service_definitions` data source to list or search the registry.",

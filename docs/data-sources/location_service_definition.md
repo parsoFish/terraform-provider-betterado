@@ -41,7 +41,7 @@ output "service_definition_display_name" {
 - `description` (String) The description.
 - `display_name` (String) The display name.
 - `id` (String) The definition id, `<service_type>/<identifier>`.
-- `inherit_level` (String) The level down to which the definition is inherited. The service does not return it, so it is always empty.
+- `inherit_level` (String) The level down to which the definition is inherited. The service does not return it.
 - `location_mappings` (Attributes Set) The locations of the service, one per access mapping. (see [below for nested schema](#nestedatt--location_mappings))
 - `max_version` (String) The maximum API version, when the definition has one.
 - `min_version` (String) The minimum API version, when the definition has one.
@@ -53,7 +53,7 @@ output "service_definition_display_name" {
 - `released_version` (String) The latest released API version, when the definition has one.
 - `resource_version` (Number) The resource version, when the definition has one.
 - `service_owner` (String) The UUID of the service that owns the definition.
-- `status` (String) The status of the definition. The service does not return it, so it is always empty.
+- `status` (String) The status of the definition. The service does not return it.
 - `tool_id` (String) The tool that owns the definition.
 
 <a id="nestedatt--location_mappings"></a>

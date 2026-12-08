@@ -81,10 +81,17 @@ func serviceDefinitionOptionalString(desc string, validators ...validator.String
 	}
 }
 
+// serviceDefinitionOptionalText is an optional text: as serviceDefinitionOptionalString,
+// and never empty (the service holds an unset text as absent).
+func serviceDefinitionOptionalText(desc string, validators ...validator.String) schema.StringAttribute {
+	return serviceDefinitionOptionalString(desc, append([]validator.String{stringvalidator.LengthAtLeast(1)}, validators...)...)
+}
+
 func (r *ServiceDefinitionResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages one entry of the organisation's service definition registry (the location service): the URL, relative path or access mappings under which a service is reached. " +
-			"Platform-owned definitions (those of `git`, `build`, `wit`, ...) must not be managed with this resource: use a custom `service_type` of your own, and use the `betterado_location_service_definitions` data source to read the registry.",
+			"Platform-owned definitions (those of `git`, `build`, `wit`, ...) must not be managed with this resource: use a custom `service_type` of your own, and use the `betterado_location_service_definitions` data source to read the registry. " +
+			"Removing an optional argument from the configuration keeps the value last set; an explicit value is needed to change it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -107,18 +114,18 @@ func (r *ServiceDefinitionResource) Schema(_ context.Context, _ resource.SchemaR
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
-			"display_name": serviceDefinitionOptionalString("The display name of the definition."),
-			"description":  serviceDefinitionOptionalString("The description of the definition."),
-			"relative_to_setting": serviceDefinitionOptionalString("How `relative_path` and the mapping locations are resolved. One of `context`, `webApplication`, `fullyQualified`.",
+			"display_name": serviceDefinitionOptionalText("The display name of the definition."),
+			"description":  serviceDefinitionOptionalText("The description of the definition."),
+			"relative_to_setting": serviceDefinitionOptionalText("How `relative_path` and the mapping locations are resolved. One of `context`, `webApplication`, `fullyQualified`.",
 				stringvalidator.OneOf(
 					string(location.RelativeToSettingValues.Context),
 					string(location.RelativeToSettingValues.WebApplication),
 					string(location.RelativeToSettingValues.FullyQualified),
 				)),
-			"relative_path": serviceDefinitionOptionalString("The path of the service, relative to the base given by `relative_to_setting`."),
-			"tool_id":       serviceDefinitionOptionalString("The identifier of the tool that owns the definition, for example `Framework`."),
+			"relative_path": serviceDefinitionOptionalText("The path of the service, relative to the base given by `relative_to_setting`."),
+			"tool_id":       serviceDefinitionOptionalText("The identifier of the tool that owns the definition, for example `Framework`."),
 			"service_owner": serviceDefinitionOptionalString("The UUID of the service that owns the definition.", serviceDefinitionUUIDValidator{}),
-			"inherit_level": serviceDefinitionOptionalString("The level down to which the definition is inherited. One of `none`, `deployment`, `account`, `collection`, `all`. The service accepts it on write and does not return it, so the value is held from the configuration.",
+			"inherit_level": serviceDefinitionOptionalText("The level down to which the definition is inherited. One of `none`, `deployment`, `account`, `collection`, `all`. The service accepts it on write and does not return it, so the value is held from the configuration.",
 				stringvalidator.OneOf(
 					string(location.InheritLevelValues.None),
 					string(location.InheritLevelValues.Deployment),
@@ -126,13 +133,13 @@ func (r *ServiceDefinitionResource) Schema(_ context.Context, _ resource.SchemaR
 					string(location.InheritLevelValues.Collection),
 					string(location.InheritLevelValues.All),
 				)),
-			"status": serviceDefinitionOptionalString("The status of the definition. One of `assigned`, `active`, `moving`. The service accepts it on write and does not return it, so the value is held from the configuration.",
+			"status": serviceDefinitionOptionalText("The status of the definition. One of `assigned`, `active`, `moving`. The service accepts it on write and does not return it, so the value is held from the configuration.",
 				stringvalidator.OneOf(
 					string(location.ServiceStatusValues.Assigned),
 					string(location.ServiceStatusValues.Active),
 					string(location.ServiceStatusValues.Moving),
 				)),
-			"parent_service_type": serviceDefinitionOptionalString("The service type of the parent definition."),
+			"parent_service_type": serviceDefinitionOptionalText("The service type of the parent definition."),
 			"parent_identifier":   serviceDefinitionOptionalString("The UUID of the parent definition.", serviceDefinitionUUIDValidator{}),
 			"location_mappings": schema.SetNestedAttribute{
 				Optional:    true,

@@ -3,12 +3,12 @@
 page_title: "betterado_location_service_definition Resource - betterado"
 subcategory: ""
 description: |-
-  Manages one entry of the organisation's service definition registry (the location service): the URL, relative path or access mappings under which a service is reached. Platform-owned definitions (those of git, build, wit, ...) must not be managed with this resource: use a custom service_type of your own, and use the betterado_location_service_definitions data source to read the registry.
+  Manages one entry of the organisation's service definition registry (the location service): the URL, relative path or access mappings under which a service is reached. Platform-owned definitions (those of git, build, wit, ...) must not be managed with this resource: use a custom service_type of your own, and use the betterado_location_service_definitions data source to read the registry. Removing an optional argument from the configuration keeps the value last set; an explicit value is needed to change it.
 ---
 
 # betterado_location_service_definition (Resource)
 
-Manages one entry of the organisation's service definition registry (the location service): the URL, relative path or access mappings under which a service is reached. Platform-owned definitions (those of `git`, `build`, `wit`, ...) must not be managed with this resource: use a custom `service_type` of your own, and use the `betterado_location_service_definitions` data source to read the registry.
+Manages one entry of the organisation's service definition registry (the location service): the URL, relative path or access mappings under which a service is reached. Platform-owned definitions (those of `git`, `build`, `wit`, ...) must not be managed with this resource: use a custom `service_type` of your own, and use the `betterado_location_service_definitions` data source to read the registry. Removing an optional argument from the configuration keeps the value last set; an explicit value is needed to change it.
 
 ## Example Usage
 

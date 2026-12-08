@@ -10,9 +10,11 @@ package location
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -128,6 +130,105 @@ func validatorServiceTypeRequest(value string) validator.StringRequest {
 	req := validatorRequest(value)
 	req.ConfigValue = types.StringValue(value)
 	return req
+}
+
+// A write the registry never shows ends in an error, not in a hang or in state
+// built from a read that does not reflect the write.
+func TestServiceDefinitionResource_CreateTimesOutWhenTheWriteNeverShows(t *testing.T) {
+	previous := serviceDefinitionSettleTimeout
+	serviceDefinitionSettleTimeout = 3 * time.Second
+	t.Cleanup(func() { serviceDefinitionSettleTimeout = previous })
+
+	f := newServiceDefinitionFake()
+	f.staleReads = 1 << 20
+	resp, _ := serviceDefinitionCreate(t, f, serviceDefinitionPlanModel(nil))
+	require.True(t, resp.Diagnostics.HasError())
+	require.Equal(t, "Service definition not visible after write", resp.Diagnostics.Errors()[0].Summary())
+	require.True(t, resp.State.Raw.IsNull(), "no state is kept for a write that never showed")
+}
+
+// Removing an optional argument keeps the value last set: the attribute is
+// Optional and Computed with the state as the plan for an unknown value, so no
+// change is planned. A clear needs an explicit value.
+func TestServiceDefinitionResource_RemovingAnOptionalArgumentKeepsTheStoredValue(t *testing.T) {
+	_, sr := serviceDefinitionResourceFor(t, newServiceDefinitionFake())
+	stored := serviceDefinitionNullModel()
+	stored.ServiceType = types.StringValue("ContosoWidgets")
+	stored.Identifier = types.StringValue(serviceDefinitionIdentifier().String())
+	stored.ID = types.StringValue("ContosoWidgets/" + serviceDefinitionIdentifier().String())
+	stored.ToolID = types.StringValue("Widgets")
+	stored.Description = types.StringValue("widget service")
+	stored.Properties = mustServiceDefinitionMap(map[string]string{"owner": "contoso"})
+	state := serviceDefinitionStateOf(t, sr, stored)
+
+	for _, name := range []string{"tool_id", "description"} {
+		attribute, ok := sr.Schema.Attributes[name].(interface {
+			StringPlanModifiers() []planmodifier.String
+		})
+		require.True(t, ok, name)
+		value := stored.ToolID
+		if name == "description" {
+			value = stored.Description
+		}
+		planned := types.StringUnknown()
+		for _, m := range attribute.StringPlanModifiers() {
+			resp := &planmodifier.StringResponse{PlanValue: planned}
+			m.PlanModifyString(context.Background(), planmodifier.StringRequest{
+				ConfigValue: types.StringNull(), PlanValue: planned, StateValue: value, State: state,
+			}, resp)
+			planned = resp.PlanValue
+		}
+		require.Equal(t, value, planned, "%s: removing the argument plans no change", name)
+	}
+
+	properties, ok := sr.Schema.Attributes["properties"].(interface {
+		MapPlanModifiers() []planmodifier.Map
+	})
+	require.True(t, ok)
+	planned := types.MapUnknown(types.StringType)
+	for _, m := range properties.MapPlanModifiers() {
+		resp := &planmodifier.MapResponse{PlanValue: planned}
+		m.PlanModifyMap(context.Background(), planmodifier.MapRequest{
+			ConfigValue: types.MapNull(types.StringType), PlanValue: planned, StateValue: stored.Properties, State: state,
+		}, resp)
+		planned = resp.PlanValue
+	}
+	require.Equal(t, stored.Properties, planned, "properties: removing the argument plans no change")
+}
+
+func TestServiceDefinitionResource_SchemaValidators(t *testing.T) {
+	_, sr := serviceDefinitionResourceFor(t, newServiceDefinitionFake())
+	accepts := func(name, value string) bool {
+		attribute, ok := sr.Schema.Attributes[name].(interface{ StringValidators() []validator.String })
+		require.True(t, ok, name)
+		resp := &validator.StringResponse{}
+		for _, v := range attribute.StringValidators() {
+			v.ValidateString(context.Background(), validatorRequest(value), resp)
+		}
+		return !resp.Diagnostics.HasError()
+	}
+	cases := map[string]struct{ good, bad []string }{
+		"identifier":          {[]string{serviceDefinitionIdentifier().String()}, []string{"", "nope"}},
+		"parent_identifier":   {[]string{serviceDefinitionIdentifier().String()}, []string{"nope"}},
+		"service_owner":       {[]string{"00000000-0000-0000-0000-000000000000"}, []string{"x"}},
+		"service_type":        {[]string{"LocationService2", "contoso-svc"}, []string{"", "a/b", "a b"}},
+		"relative_to_setting": {[]string{"context", "webApplication", "fullyQualified"}, []string{"", "Context", "absolute"}},
+		"status":              {[]string{"assigned", "active", "moving"}, []string{"", "Active", "gone"}},
+		"inherit_level":       {[]string{"none", "deployment", "account", "collection", "all"}, []string{"", "All", "some"}},
+		"display_name":        {[]string{"x"}, []string{""}},
+		"description":         {[]string{"x"}, []string{""}},
+		"relative_path":       {[]string{"/_apis/x"}, []string{""}},
+		"tool_id":             {[]string{"Framework"}, []string{""}},
+		"parent_service_type": {[]string{"LocationService2"}, []string{""}},
+	}
+	for name, c := range cases {
+		for _, good := range c.good {
+			require.True(t, accepts(name, good), "%s should accept %q", name, good)
+		}
+		for _, bad := range c.bad {
+			require.False(t, accepts(name, bad), "%s should reject %q", name, bad)
+		}
+	}
 }
 
 // ---- data source ----

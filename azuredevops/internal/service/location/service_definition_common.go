@@ -122,12 +122,12 @@ func parseServiceDefinitionID(id string) (string, uuid.UUID, error) {
 			continue
 		}
 		identifier, err := uuid.Parse(id[i+1:])
-		if err != nil || id[:i] == "" {
+		if err != nil || !serviceDefinitionServiceTypePattern.MatchString(id[:i]) {
 			break
 		}
 		return id[:i], identifier, nil
 	}
-	return "", uuid.Nil, fmt.Errorf("invalid service definition id %q: expected \"<service_type>/<identifier>\" with the identifier a UUID", id)
+	return "", uuid.Nil, fmt.Errorf("invalid service definition id %q: expected \"<service_type>/<identifier>\" with the identifier a UUID and a service type without `/` or white space", id)
 }
 
 // serviceDefinitionConfigureClient extracts the aggregated client from the
