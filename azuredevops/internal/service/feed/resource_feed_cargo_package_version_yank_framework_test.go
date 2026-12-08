@@ -186,18 +186,55 @@ func TestFeedCargoPackageVersionYankResource_Update(t *testing.T) {
 	assert.False(t, got.Yanked.ValueBool())
 }
 
+// Create adopts the yank state the version has: it records it before writing.
+func TestFeedCargoPackageVersionYankResource_Create_RecordsThePriorYankState(t *testing.T) {
+	fake := &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true, yanked: true}, {found: true, yanked: true}, {found: true}}}
+	resp, store := feedAdoptionCreate(t, feedCargoYankTestResource(t, fake), feedCargoYankTestModel(false))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	prior, found := feedAdoptionRecorded[bool](t, store)
+	assert.True(t, found)
+	assert.True(t, prior, "the version was yanked before Terraform managed it")
+}
+
+func TestFeedCargoPackageVersionYankResource_Create_KeepsStateAndRecordWhenTheIndexNeverShowsTheFlag(t *testing.T) {
+	fake := &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true}}}
+	resp, store := feedAdoptionCreate(t, feedCargoYankTestResource(t, fake), feedCargoYankTestModel(true))
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "still serves yanked=false")
+	require.False(t, resp.State.Raw.IsNull(), "the state must be saved before the error")
+	assert.True(t, resp.State.Raw.IsFullyKnown())
+	prior, found := feedAdoptionRecorded[bool](t, store)
+	assert.True(t, found)
+	assert.False(t, prior)
+}
+
+// Delete puts back the yank state the version had when the resource adopted it.
 func TestFeedCargoPackageVersionYankResource_Delete(t *testing.T) {
-	t.Run("a yanked version is un-yanked", func(t *testing.T) {
-		fake := &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true, yanked: true}, {found: true}}}
-		resp := feedWP05Delete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true))
+	t.Run("a version that was not yanked is un-yanked and read back", func(t *testing.T) {
+		fake := &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true, yanked: true}, {found: true, yanked: true}, {found: true}}}
+		resp := feedAdoptionDelete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true), false)
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		assert.Equal(t, []string{"unyank"}, fake.actions)
+		assert.GreaterOrEqual(t, fake.calls, 3, "the index is read until it shows the recorded flag")
 	})
-	t.Run("a version that is not yanked is left alone", func(t *testing.T) {
+	t.Run("a version that was yanked is yanked again, not un-yanked", func(t *testing.T) {
+		fake := &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true}, {found: true}, {found: true, yanked: true}}}
+		resp := feedAdoptionDelete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true), true)
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		assert.Equal(t, []string{"yank"}, fake.actions)
+	})
+	t.Run("a version already in the recorded state is left alone", func(t *testing.T) {
 		fake := &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true}}}
-		resp := feedWP05Delete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(false))
+		resp := feedAdoptionDelete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(false), false)
 		require.False(t, resp.Diagnostics.HasError())
 		assert.Empty(t, fake.actions)
+	})
+	t.Run("an imported resource has no record and leaves the flag", func(t *testing.T) {
+		fake := &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true, yanked: true}}}
+		resp := feedAdoptionDelete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true), nil)
+		require.False(t, resp.Diagnostics.HasError())
+		assert.Empty(t, fake.actions)
+		assert.Zero(t, fake.calls)
 	})
 	t.Run("a version or feed that is gone is not an error", func(t *testing.T) {
 		for _, fake := range []*feedCargoYankFake{
@@ -205,15 +242,25 @@ func TestFeedCargoPackageVersionYankResource_Delete(t *testing.T) {
 			{err: feedWP05NotFound()},
 			{answers: []feedCargoYankAnswer{{found: true, yanked: true}}, actErr: feedWP05NotFound()},
 		} {
-			resp := feedWP05Delete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true))
+			resp := feedAdoptionDelete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true), false)
 			assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		}
 	})
-	t.Run("other errors are reported", func(t *testing.T) {
+	t.Run("a refused restore is reported with the API's message", func(t *testing.T) {
 		fake := &feedCargoYankFake{err: errors.New("boom")}
-		assert.True(t, feedWP05Delete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true)).Diagnostics.HasError())
-		fake = &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true, yanked: true}}, actErr: errors.New("boom")}
-		assert.True(t, feedWP05Delete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true)).Diagnostics.HasError())
+		resp := feedAdoptionDelete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true), false)
+		require.True(t, resp.Diagnostics.HasError())
+		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
+		fake = &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true, yanked: true}}, actErr: errors.New("registry says no")}
+		resp = feedAdoptionDelete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true), false)
+		require.True(t, resp.Diagnostics.HasError())
+		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "registry says no")
+	})
+	t.Run("a flag the index never shows is an error naming the recorded value", func(t *testing.T) {
+		fake := &feedCargoYankFake{answers: []feedCargoYankAnswer{{found: true, yanked: true}}}
+		resp := feedAdoptionDelete(t, feedCargoYankTestResource(t, fake), feedCargoYankTestState(true), false)
+		require.True(t, resp.Diagnostics.HasError())
+		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "could not be put back")
 	})
 }
 

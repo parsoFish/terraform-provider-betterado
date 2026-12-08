@@ -391,16 +391,31 @@ func (r *inheritedWorkItemTypeResource) Delete(ctx context.Context, req resource
 		})
 	} else {
 		original := private.Original
-		_, err = r.patch(ctx, processID, referenceName, &workitemtrackingprocess.UpdateProcessWorkItemTypeRequest{
+		var restored *workitemtrackingprocess.ProcessWorkItemType
+		restored, err = r.patch(ctx, processID, referenceName, &workitemtrackingprocess.UpdateProcessWorkItemTypeRequest{
 			Color:       &original.Color,
 			Description: &original.Description,
 			Icon:        &original.Icon,
 			IsDisabled:  &original.IsDisabled,
 		})
+		// The service's own answer to the write confirms the restore.
+		if err == nil {
+			if shown := inheritedWitOriginalOf(restored); !inheritedWitSameOriginal(original, shown) {
+				resp.Diagnostics.AddError("Delete error", fmt.Sprintf(
+					"restoring work item type %s: the recorded customization %+v could not be put back, the service shows %+v", referenceName, original, shown,
+				))
+			}
+		}
 	}
 	if err != nil && !witNotFound(err) {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("restoring work item type %s: %s", referenceName, err))
 	}
+}
+
+// inheritedWitSameOriginal reports whether two customizations hold the same values (a colour
+// is the same in either case).
+func inheritedWitSameOriginal(a, b inheritedWitOriginal) bool {
+	return strings.EqualFold(a.Color, b.Color) && a.Description == b.Description && a.Icon == b.Icon && a.IsDisabled == b.IsDisabled
 }
 
 // ImportState imports by "process_id/reference_name", the reference name being the one of the customized

@@ -110,7 +110,7 @@ func TestFeedPackageUpstreamingBehaviorResource_Create_TimeoutAndErrors(t *testi
 	resp = feedWP05Create(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestModel("allowExternalVersions"))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
-	assert.Zero(t, fake.getCalls, "nothing is read after a failed write")
+	assert.Equal(t, 1, fake.getCalls, "only the value to adopt is read; nothing is read after a failed write")
 
 	// A package name the protocol cannot have is refused before any call.
 	fake = &feedUpstreamingFake{reads: []string{"auto"}}
@@ -156,20 +156,82 @@ func TestFeedPackageUpstreamingBehaviorResource_Update(t *testing.T) {
 	assert.Equal(t, "auto", got.VersionsFromExternalUpstreams.ValueString())
 }
 
-// Delete puts the package back to the service default.
-func TestFeedPackageUpstreamingBehaviorResource_Delete(t *testing.T) {
-	fake := &feedUpstreamingFake{reads: []string{"auto"}}
-	resp := feedWP05Delete(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestState("allowExternalVersions"))
+// Create adopts the behaviour the package has: it records it before writing.
+func TestFeedPackageUpstreamingBehaviorResource_Create_RecordsThePriorBehaviour(t *testing.T) {
+	fake := &feedUpstreamingFake{reads: []string{"blockExternalVersions", "blockExternalVersions", "allowExternalVersions"}}
+	resp, store := feedAdoptionCreate(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestModel("allowExternalVersions"))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, []string{"auto"}, fake.sets)
+	prior, found := feedAdoptionRecorded[string](t, store)
+	assert.True(t, found)
+	assert.Equal(t, "blockExternalVersions", prior)
+}
 
-	fake = &feedUpstreamingFake{reads: []string{"auto"}, setErr: feedWP05NotFound()}
-	resp = feedWP05Delete(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestState("allowExternalVersions"))
-	assert.False(t, resp.Diagnostics.HasError(), "a feed that is already gone leaves nothing to reset")
+// A write the service accepts but never serves must not lose the record: the
+// state is saved, so Terraform tracks the resource and destroy can restore it.
+func TestFeedPackageUpstreamingBehaviorResource_Create_KeepsStateAndRecordWhenTheSettleFails(t *testing.T) {
+	fake := &feedUpstreamingFake{reads: []string{"blockExternalVersions"}}
+	resp, store := feedAdoptionCreate(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestModel("allowExternalVersions"))
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "still serves")
+	require.False(t, resp.State.Raw.IsNull(), "the state must be saved before the error")
+	assert.True(t, resp.State.Raw.IsFullyKnown())
+	prior, found := feedAdoptionRecorded[string](t, store)
+	assert.True(t, found)
+	assert.Equal(t, "blockExternalVersions", prior)
+}
 
-	fake = &feedUpstreamingFake{reads: []string{"auto"}, setErr: errors.New("boom")}
-	resp = feedWP05Delete(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestState("allowExternalVersions"))
-	assert.True(t, resp.Diagnostics.HasError())
+func TestFeedPackageUpstreamingBehaviorResource_Create_ReadErrorBeforeWriteWritesNothing(t *testing.T) {
+	fake := &feedUpstreamingFake{getErr: errors.New("index down")}
+	resp, _ := feedAdoptionCreate(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestModel("allowExternalVersions"))
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "index down")
+	assert.Empty(t, fake.sets)
+}
+
+// Delete puts back the behaviour the package had when the resource adopted it.
+func TestFeedPackageUpstreamingBehaviorResource_Delete_RestoresTheRecordedBehaviour(t *testing.T) {
+	fake := &feedUpstreamingFake{reads: []string{"blockExternalVersions"}}
+	resp := feedAdoptionDelete(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestState("allowExternalVersions"), "blockExternalVersions")
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, []string{"blockExternalVersions"}, fake.sets)
+	assert.GreaterOrEqual(t, fake.getCalls, 1, "the restored value is read back")
+}
+
+func TestFeedPackageUpstreamingBehaviorResource_Delete_WaitsForTheReadBack(t *testing.T) {
+	fake := &feedUpstreamingFake{reads: []string{"allowExternalVersions", "allowExternalVersions", "blockExternalVersions"}}
+	resp := feedAdoptionDelete(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestState("allowExternalVersions"), "blockExternalVersions")
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Equal(t, 3, fake.getCalls)
+}
+
+func TestFeedPackageUpstreamingBehaviorResource_Delete_ReportsARefusedRestore(t *testing.T) {
+	fake := &feedUpstreamingFake{reads: []string{"auto"}, setErr: errors.New("boom: package is locked")}
+	resp := feedAdoptionDelete(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestState("allowExternalVersions"), "blockExternalVersions")
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom: package is locked")
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Summary(), "upstreaming behaviour")
+}
+
+func TestFeedPackageUpstreamingBehaviorResource_Delete_ReportsAValueTheServiceDoesNotTakeBack(t *testing.T) {
+	fake := &feedUpstreamingFake{reads: []string{"allowExternalVersions"}}
+	resp := feedAdoptionDelete(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestState("allowExternalVersions"), "blockExternalVersions")
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "blockExternalVersions")
+}
+
+func TestFeedPackageUpstreamingBehaviorResource_Delete_AGoneFeedLeavesNothingToRestore(t *testing.T) {
+	fake := &feedUpstreamingFake{reads: []string{"auto"}, setErr: feedWP05NotFound()}
+	resp := feedAdoptionDelete(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestState("allowExternalVersions"), "blockExternalVersions")
+	assert.False(t, resp.Diagnostics.HasError(), "a feed that is already gone leaves nothing to restore")
+}
+
+// An imported resource has no record: destroy leaves the behaviour as it is.
+func TestFeedPackageUpstreamingBehaviorResource_Delete_ImportedLeavesTheBehaviour(t *testing.T) {
+	fake := &feedUpstreamingFake{reads: []string{"allowExternalVersions"}}
+	resp := feedAdoptionDelete(t, feedUpstreamingTestResource(t, fake), feedUpstreamingTestState("allowExternalVersions"), nil)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Empty(t, fake.sets)
+	assert.Zero(t, fake.getCalls)
 }
 
 func TestFeedPackageUpstreamingParseID(t *testing.T) {

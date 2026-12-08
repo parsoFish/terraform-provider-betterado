@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackagestate"
 )
 
@@ -61,10 +62,12 @@ func (r *feedPackageVersionDeprecationResource) Metadata(_ context.Context, req 
 
 func (r *feedPackageVersionDeprecationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages the deprecation message of one published npm package version in an Azure DevOps Artifacts feed. " +
+		Description: "Adopts the deprecation message the npm package version already has when it is created (none, for a version that is not deprecated) " +
+			"and puts the recorded message back when it is destroyed; an imported resource has no recorded message, so destroy leaves the version as it is. " +
+			"Manages the deprecation message of one published npm package version in an Azure DevOps Artifacts feed. " +
 			"The package version must already exist in the feed: it is published by `npm publish`, not by Terraform. " +
-			"Creating the resource deprecates the version, changing `deprecate_message` updates the message in place, " +
-			"and destroying the resource removes the deprecation (the version itself is untouched).",
+			"Creating the resource deprecates the version and changing `deprecate_message` updates the message in place; " +
+			"the version itself is untouched.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -139,10 +142,40 @@ func (r *feedPackageVersionDeprecationResource) Create(ctx context.Context, req 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !r.apply(ctx, &resp.Diagnostics, "Create", model.ref(), model.DeprecateMessage.ValueString()) {
+	if r.client == nil || r.client.FeedPackageStateClient == nil {
+		resp.Diagnostics.AddError("Client not configured", "betterado_feed_package_version_deprecation Create: provider client not configured")
 		return
 	}
-	model.ID = types.StringValue(feedPackageVersionRefID(model.ref()))
+	ref := model.ref()
+
+	// The version has a deprecation message (the empty one when it is not
+	// deprecated) before Terraform manages it: record it so destroying the
+	// resource puts it back.
+	current, err := r.client.FeedPackageStateClient.GetNpmDeprecation(ctx, ref)
+	if err != nil {
+		if utils.ResponseWasNotFound(err) {
+			resp.Diagnostics.AddError("Package version not found", feedPackageDeprecationNotFound(ref, err))
+			return
+		}
+		resp.Diagnostics.AddError("Create error", fmt.Sprintf("reading the deprecation of npm package %s version %s before adopting it: %s", ref.PackageName, ref.Version, err))
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, feedAdoptionPriorKey, current)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	message := model.DeprecateMessage.ValueString()
+	if !r.write(ctx, &resp.Diagnostics, "Create", ref, message) {
+		return
+	}
+	// The write is accepted: keep the state (and with it the record) before the
+	// wait for the service to show it, which can still fail.
+	model.ID = types.StringValue(feedPackageVersionRefID(ref))
+	resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &model)...)
+	if !r.await(ctx, &resp.Diagnostics, "Create", ref, message) {
+		return
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -165,18 +198,32 @@ func (r *feedPackageVersionDeprecationResource) apply(ctx context.Context, diags
 		diags.AddError("Client not configured", "betterado_feed_package_version_deprecation "+op+": provider client not configured")
 		return false
 	}
+	return r.write(ctx, diags, op, ref, message) && r.await(ctx, diags, op, ref, message)
+}
+
+func feedPackageDeprecationNotFound(ref feedpackagestate.VersionRef, err error) string {
+	return fmt.Sprintf(
+		"npm package %s version %s does not exist in feed %s: publish it with `npm publish` first (%s)",
+		ref.PackageName, ref.Version, ref.FeedID, err,
+	)
+}
+
+// write sets the message.
+func (r *feedPackageVersionDeprecationResource) write(ctx context.Context, diags *diag.Diagnostics, op string, ref feedpackagestate.VersionRef, message string) bool {
 	if err := r.client.FeedPackageStateClient.SetNpmDeprecation(ctx, ref, message); err != nil {
 		if utils.ResponseWasNotFound(err) {
-			diags.AddError("Package version not found", fmt.Sprintf(
-				"npm package %s version %s does not exist in feed %s: publish it with `npm publish` first (%s)",
-				ref.PackageName, ref.Version, ref.FeedID, err,
-			))
+			diags.AddError("Package version not found", feedPackageDeprecationNotFound(ref, err))
 			return false
 		}
 		diags.AddError(op+" error", fmt.Sprintf("setting the deprecation of npm package %s version %s: %s", ref.PackageName, ref.Version, err))
 		return false
 	}
-	// The write is acknowledged before a read reflects it: wait for the message.
+	return true
+}
+
+// await waits until the service reads the message back; it acknowledges a write
+// before a read reflects it.
+func (r *feedPackageVersionDeprecationResource) await(ctx context.Context, diags *diag.Diagnostics, op string, ref feedpackagestate.VersionRef, message string) bool {
 	what := fmt.Sprintf("npm package %s version %s to report its deprecation message", ref.PackageName, ref.Version)
 	err := feedPackageStatePoll(ctx, what, func() (bool, error) {
 		got, getErr := r.client.FeedPackageStateClient.GetNpmDeprecation(ctx, ref)
@@ -222,6 +269,9 @@ func (r *feedPackageVersionDeprecationResource) Read(ctx context.Context, req re
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
+// Delete puts back the deprecation message the version had when the resource
+// adopted it (none, for a version that was not deprecated). A resource that was
+// imported has no record and leaves the version as it is.
 func (r *feedPackageVersionDeprecationResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil || r.client.FeedPackageStateClient == nil {
 		resp.Diagnostics.AddError("Client not configured", "betterado_feed_package_version_deprecation Delete: provider client not configured")
@@ -233,27 +283,16 @@ func (r *feedPackageVersionDeprecationResource) Delete(ctx context.Context, req 
 		return
 	}
 	ref := model.ref()
-	if err := r.client.FeedPackageStateClient.SetNpmDeprecation(ctx, ref, ""); err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return // the version or its feed is already gone
-		}
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("removing the deprecation of npm package %s version %s: %s", ref.PackageName, ref.Version, err))
-		return
-	}
-	what := fmt.Sprintf("npm package %s version %s to report no deprecation", ref.PackageName, ref.Version)
-	err := feedPackageStatePoll(ctx, what, func() (bool, error) {
-		got, getErr := r.client.FeedPackageStateClient.GetNpmDeprecation(ctx, ref)
-		if getErr != nil {
-			if utils.ResponseWasNotFound(getErr) {
-				return true, nil
-			}
-			return false, getErr
-		}
-		return got == "", nil
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Delete error", err.Error())
-	}
+	c := r.client.FeedPackageStateClient
+	resp.Diagnostics.Append(adoption.Restore(ctx, req.Private, adoption.Plan[string]{
+		What:    fmt.Sprintf("deprecation of npm package %s version %s", ref.PackageName, ref.Version),
+		Key:     feedAdoptionPriorKey,
+		Put:     func(ctx context.Context, want string) error { return c.SetNpmDeprecation(ctx, ref, want) },
+		Get:     func(ctx context.Context) (string, error) { return c.GetNpmDeprecation(ctx, ref) },
+		Matches: func(want, got string) bool { return want == got },
+		Gone:    utils.ResponseWasNotFound,
+		Timeout: feedPackageStatePollTimeout, Interval: feedPackageStatePollInterval,
+	})...)
 }
 
 func (r *feedPackageVersionDeprecationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

@@ -3,6 +3,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 )
 
 const advancedSecurityProjectEvidenceLabel = "acceptance-resource-advanced-security-project-enablement"
@@ -30,9 +32,10 @@ resource "betterado_advanced_security_project_enablement" "test" {
 }
 
 // advancedSecurityProjectPreCheck skips a test that would overwrite an on-create
-// default of the shared fixture project that is on: the test records no prior
-// value to restore, and destroying the resource resets both defaults to off.
-func advancedSecurityProjectPreCheck(t *testing.T) {
+// default of the shared fixture project that is on, which bills the organisation
+// if the test is interrupted. It then records the defaults (off) that destroying
+// the resource has to put back, and puts them back itself when the test ends.
+func advancedSecurityProjectPreCheck(t *testing.T, prior *advancedSecurityPrior) {
 	t.Helper()
 	preCheckGitRepository(t)
 	if os.Getenv("TF_ACC") == "" {
@@ -47,8 +50,15 @@ func advancedSecurityProjectPreCheck(t *testing.T) {
 		t.Fatalf("reading the project enablement: %v", err)
 	}
 	if s := got.EnablementOnCreateSettings; s == nil || (s.EnableCodeSecurityOnCreate != nil && *s.EnableCodeSecurityOnCreate) || (s.EnableSecretProtectionOnCreate != nil && *s.EnableSecretProtectionOnCreate) {
-		t.Skip("an on-create default of the shared fixture project is on: the test cannot restore it")
+		t.Skip("an on-create default of the shared fixture project is on: the test does not touch a default that bills")
 	}
+	advancedSecurityRecordScope(t, "the shared fixture project", prior,
+		func(ctx context.Context) (*advancedsecurity.ScopeEnablement, error) {
+			return clients.AdvancedSecurityClient.GetProjectEnablement(ctx, SharedFixtureProjectName)
+		},
+		func(ctx context.Context, update advancedsecurity.ScopeEnablementUpdate) error {
+			return clients.AdvancedSecurityClient.UpdateProjectEnablement(ctx, SharedFixtureProjectName, update)
+		})
 }
 
 // TestAccAdvancedSecurityProjectEnablement_disabled writes the on-create defaults
@@ -56,13 +66,14 @@ func advancedSecurityProjectPreCheck(t *testing.T) {
 // nothing, and reads them back, imports them and destroys them. The settings are
 // per project, so the test is serial.
 func TestAccAdvancedSecurityProjectEnablement_disabled(t *testing.T) {
+	var prior advancedSecurityPrior
 	node := "betterado_advanced_security_project_enablement.test"
 	config := hclAdvancedSecurityProjectEnablement(false, false)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { advancedSecurityProjectPreCheck(t) },
+		PreCheck:                 func() { advancedSecurityProjectPreCheck(t, &prior) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkAdvancedSecurityProjectDefaultsOff,
+		CheckDestroy:             checkAdvancedSecurityProjectDefaultsRestored(&prior),
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -90,14 +101,15 @@ func TestAccAdvancedSecurityProjectEnablement_enabled(t *testing.T) {
 	if os.Getenv(advancedSecurityBillingEnvVar) == "" {
 		t.Skip("enabling Advanced Security bills the organisation: " + advancedSecurityBillingEnvVar + " not set")
 	}
+	var prior advancedSecurityPrior
 	node := "betterado_advanced_security_project_enablement.test"
 	enabled := hclAdvancedSecurityProjectEnablement(true, false)
 	updated := hclAdvancedSecurityProjectEnablement(false, true)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { advancedSecurityProjectPreCheck(t) },
+		PreCheck:                 func() { advancedSecurityProjectPreCheck(t, &prior) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkAdvancedSecurityProjectDefaultsOff,
+		CheckDestroy:             checkAdvancedSecurityProjectDefaultsRestored(&prior),
 		Steps: []resource.TestStep{
 			{
 				Config: enabled,
@@ -153,26 +165,17 @@ func checkAdvancedSecurityProjectSettingsMatchTheAPI(node string) resource.TestC
 	}
 }
 
-// checkAdvancedSecurityProjectDefaultsOff checks that both on-create defaults of
-// the shared fixture project are off after the destroy.
-func checkAdvancedSecurityProjectDefaultsOff(s *terraform.State) error {
-	clients, err := getDirectClient()
-	if err != nil {
-		return fmt.Errorf("build client: %w", err)
-	}
-	return testutils.EventuallyGone(func() error {
-		got, err := clients.AdvancedSecurityClient.GetProjectEnablement(clients.Ctx, SharedFixtureProjectName)
+// checkAdvancedSecurityProjectDefaultsRestored reads both on-create defaults of the shared fixture
+// project back after the destroy and compares them with the ones recorded before the test.
+func checkAdvancedSecurityProjectDefaultsRestored(prior *advancedSecurityPrior) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		clients, err := getDirectClient()
 		if err != nil {
-			return fmt.Errorf("reading the project enablement: %w", err)
+			return fmt.Errorf("build client: %w", err)
 		}
-		if st := got.EnablementOnCreateSettings; st != nil {
-			if st.EnableSecretProtectionOnCreate != nil && *st.EnableSecretProtectionOnCreate {
-				return fmt.Errorf("Secret Protection on create is still on after destroy")
-			}
-			if st.EnableCodeSecurityOnCreate != nil && *st.EnableCodeSecurityOnCreate {
-				return fmt.Errorf("Code Security on create is still on after destroy")
-			}
-		}
-		return nil
-	})
+		return advancedSecurityCheckScopeRestored("the shared fixture project", prior,
+			func(ctx context.Context) (*advancedsecurity.ScopeEnablement, error) {
+				return clients.AdvancedSecurityClient.GetProjectEnablement(ctx, SharedFixtureProjectName)
+			})
+	}
 }
