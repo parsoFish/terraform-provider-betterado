@@ -31,6 +31,30 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type buildDefinitionPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	BuildDefinitionID    types.String   `tfsdk:"build_definition_id"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type buildDefinitionPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	BuildDefinitionID    types.String `tfsdk:"build_definition_id"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	buildDefinitionPermissionsTestProject    = "5f9d1a9e-1e7b-4a55-9d4a-0e6f3f6a1c11"
 	buildDefinitionPermissionsTestDefinition = 42
@@ -43,7 +67,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	buildDefinitionPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 // buildDefinitionPermissionsFakes wires mocks for the namespace definition, the
@@ -155,8 +179,8 @@ func TestBuildDefinitionPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"EditBuildQuality": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForBuildDefinitionPermissions(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
-		buildDefinitionPermissionsTestGroup, want, false, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
+		buildDefinitionPermissionsTestGroup, want, false, time.Second, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["ViewBuilds"])
@@ -170,8 +194,8 @@ func TestBuildDefinitionPermissions_waitFailsWhenTheServiceNeverConverges(t *tes
 		"ViewBuilds": securityhelper.PermissionTypeValues.Allow,
 	}
 
-	_, err := waitForBuildDefinitionPermissions(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
-		buildDefinitionPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
+	_, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
+		buildDefinitionPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
 
 	require.Error(t, err, "a deadline that passes must not read as success")
 	assert.Contains(t, err.Error(), "timed out")
@@ -185,9 +209,9 @@ func TestBuildDefinitionPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForBuildDefinitionPermissions(ctx, buildDefinitionPermissionsTestNamespace(t, f), buildDefinitionPermissionsTestGroup,
+	_, err := aclPermissionsWait(ctx, buildDefinitionPermissionsTestNamespace(t, f), buildDefinitionPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
+		false, time.Minute, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -196,9 +220,9 @@ func TestBuildDefinitionPermissions_waitFailsOnAReadError(t *testing.T) {
 	f := newBuildDefinitionPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
-	_, err := waitForBuildDefinitionPermissions(context.Background(), buildDefinitionPermissionsTestNamespace(t, f), buildDefinitionPermissionsTestGroup,
+	_, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f), buildDefinitionPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow},
-		false, time.Second, time.Millisecond)
+		false, time.Second, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "boom")
@@ -215,8 +239,8 @@ func TestBuildDefinitionPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *t
 	)
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow}
 
-	details, err := waitForBuildDefinitionPermissions(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
-		buildDefinitionPermissionsTestGroup, want, true, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
+		buildDefinitionPermissionsTestGroup, want, true, time.Second, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["DeleteBuilds"])
@@ -290,13 +314,6 @@ func buildDefinitionPermissionsTestResource(t *testing.T, c *client.AggregatedCl
 	return r
 }
 
-func buildDefinitionPermissionsNullTimeouts() timeouts.Value {
-	return timeouts.Value{Object: types.ObjectNull(map[string]attr.Type{
-		"create": types.StringType,
-		"update": types.StringType,
-	})}
-}
-
 // buildDefinitionPermissionsTestState holds a resource in state with the given permissions.
 func buildDefinitionPermissionsTestState(t *testing.T, perms map[string]string) tfsdk.State {
 	t.Helper()
@@ -314,7 +331,7 @@ func buildDefinitionPermissionsTestState(t *testing.T, perms map[string]string) 
 		InheritPermissions:   types.BoolNull(),
 		EffectivePermissions: types.MapNull(types.StringType),
 		InheritedPermissions: types.MapNull(types.StringType),
-		Timeouts:             buildDefinitionPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 	}).HasError())
 	return state
 }
@@ -385,14 +402,9 @@ func TestBuildDefinitionPermissions_readKeepsTheCaseOfAConfiguredValue(t *testin
 			"ViewBuilds": "allow", "EditBuildQuality": "deny", "DeleteBuilds": "notset",
 		},
 	}
-	model := buildDefinitionPermissionsModel{}
-
-	diags := buildDefinitionPermissionsSetManaged(context.Background(), &model, details,
+	got := aclPermissionsManaged(details,
 		map[string]string{"ViewBuilds": "Allow", "EditBuildQuality": "allow", "Gone": "deny"})
 
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{
 		"ViewBuilds":       "Allow", // same value, configured case kept
 		"EditBuildQuality": "deny",  // the service differs: drift is shown
@@ -514,7 +526,7 @@ func TestBuildDefinitionPermissions_createWaitsForTheWriteAndFillsComputedValues
 		InheritPermissions:   types.BoolUnknown(),
 		EffectivePermissions: types.MapUnknown(types.StringType),
 		InheritedPermissions: types.MapUnknown(types.StringType),
-		Timeouts:             buildDefinitionPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 	}).HasError())
 
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}

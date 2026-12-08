@@ -16,10 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
-var (
-	scopedPermissionsUUID    = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	scopedPermissionsNumeric = regexp.MustCompile(`^[0-9]+$`)
-)
+var scopedPermissionsNumeric = regexp.MustCompile(`^[0-9]+$`)
 
 // scopedPermissionsUUIDAttribute is a ForceNew UUID scope attribute.
 func scopedPermissionsUUIDAttribute(required bool, description string) schema.StringAttribute {

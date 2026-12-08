@@ -1,0 +1,85 @@
+package permissions
+
+// acl_permissions_datasource.go is the data source shared by the typed permissions data sources built
+// on aclPermissionsSpec: it reads a principal's entry on one token and reports the permissions set on
+// it, the ones it inherits and the effective result.
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+)
+
+type aclPermissionsDataSource struct {
+	spec   aclPermissionsSpec
+	client *client.AggregatedClient
+}
+
+var _ datasource.DataSource = &aclPermissionsDataSource{}
+
+// newACLPermissionsDataSource returns the data source of a spec.
+func newACLPermissionsDataSource(spec aclPermissionsSpec) datasource.DataSource {
+	return &aclPermissionsDataSource{spec: spec}
+}
+
+func (d *aclPermissionsDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
+	resp.TypeName = req.ProviderTypeName + "_" + d.spec.TypeSuffix
+}
+
+func (d *aclPermissionsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
+	resp.Schema = d.spec.dataSourceSchema()
+}
+
+func (d *aclPermissionsDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+	c, ok := req.ProviderData.(*client.AggregatedClient)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected provider data type", fmt.Sprintf("Expected *client.AggregatedClient, got %T", req.ProviderData))
+		return
+	}
+	d.client = c
+}
+
+func (d *aclPermissionsDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
+	spec := d.spec
+	var principal types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("principal"), &principal)...)
+	scope := make(map[string]string, len(spec.Scope))
+	for _, s := range spec.Scope {
+		var value types.String
+		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(s.Name), &value)...)
+		scope[s.Name] = value.ValueString()
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	sn, err := spec.Namespace(ctx, d.client, scope)
+	if err != nil && spec.Gone != nil && spec.Gone(err) && spec.GoneMessage != nil {
+		resp.Diagnostics.AddError("Read error", spec.GoneMessage(scope))
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Read error", spec.namespaceDiagnostic(err))
+		return
+	}
+	details, err := sn.GetPrincipalACEDetails(principal.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
+		return
+	}
+	explicit, diags := aclPermissionsMap(ctx, details.Explicit)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.State.Raw = req.Config.Raw
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), fmt.Sprintf("%s/%s", sn.GetToken(), principal.ValueString()))...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("permissions"), explicit)...)
+	resp.Diagnostics.Append(aclPermissionsSetComputed(ctx, &resp.State, details)...)
+}

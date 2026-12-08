@@ -3,6 +3,9 @@ package permissions
 import (
 	"fmt"
 	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
 
 const serviceendpointPermissionsTokenRoot = "endpoints/"
@@ -31,12 +34,12 @@ func parseServiceEndpointPermissionsToken(token string) (projectID, serviceEndpo
 	if len(segments) > 2 {
 		return "", "", fmt.Errorf("ACL token %q is not a project or service endpoint token (expected %s<project ID>[/<service endpoint ID>])", token, serviceendpointPermissionsTokenRoot)
 	}
-	if !serviceendpointPermissionsUUIDRegex.MatchString(segments[0]) {
+	if !permissionsUUIDRegex.MatchString(segments[0]) {
 		return "", "", fmt.Errorf("the project part of ACL token %q is not a UUID", token)
 	}
 	projectID = segments[0]
 	if len(segments) == 2 {
-		if !serviceendpointPermissionsUUIDRegex.MatchString(segments[1]) {
+		if !permissionsUUIDRegex.MatchString(segments[1]) {
 			return "", "", fmt.Errorf("the service endpoint part of ACL token %q is not a UUID", token)
 		}
 		serviceEndpointID = segments[1]
@@ -53,4 +56,17 @@ func parseServiceEndpointPermissionsID(id string) (token, principal string, err 
 		return "", "", fmt.Errorf("unexpected ID format (%q), expected: <acl token>/<principal descriptor>", id)
 	}
 	return id[:i], id[i+1:], nil
+}
+
+// newServiceEndpointPermissionsNamespace builds the service endpoints security namespace for the
+// token of a project or of one service endpoint (a null or unknown value reads as "").
+func newServiceEndpointPermissionsNamespace(c *client.AggregatedClient, projectID, serviceEndpointID string) (*securityhelper.SecurityNamespace, error) {
+	token := buildServiceEndpointPermissionsToken(projectID, serviceEndpointID)
+	return securityhelper.NewSecurityNamespace(
+		c,
+		securityhelper.SecurityNamespaceIDValues.ServiceEndpoints,
+		func(_ *client.AggregatedClient) (string, error) {
+			return token, nil
+		},
+	)
 }

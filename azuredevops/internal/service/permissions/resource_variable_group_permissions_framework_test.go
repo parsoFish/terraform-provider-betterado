@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -27,6 +29,30 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type variableGroupPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	VariableGroupID      types.String   `tfsdk:"variable_group_id"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type variableGroupPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	VariableGroupID      types.String `tfsdk:"variable_group_id"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	variableGroupPermissionsTestProject    = "11111111-2222-3333-4444-555555555555"
 	variableGroupPermissionsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1"
@@ -40,7 +66,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	variableGroupPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 type variableGroupPermissionsFakes struct {
@@ -145,8 +171,8 @@ func TestVariableGroupPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"Owner": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForVariableGroupPermissions(context.Background(), variableGroupPermissionsTestNamespace(t, f),
-		variableGroupPermissionsTestGroup, want, false, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f),
+		variableGroupPermissionsTestGroup, want, false, time.Second, time.Millisecond, variableGroupPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["View"])
@@ -161,8 +187,8 @@ func TestVariableGroupPermissions_waitFailsWhenTheServiceNeverConverges(t *testi
 		"View": securityhelper.PermissionTypeValues.Allow,
 	}
 
-	_, err := waitForVariableGroupPermissions(context.Background(), variableGroupPermissionsTestNamespace(t, f),
-		variableGroupPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
+	_, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f),
+		variableGroupPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, variableGroupPermissionsSpec().Wait)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -176,9 +202,9 @@ func TestVariableGroupPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForVariableGroupPermissions(ctx, variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
+	_, err := aclPermissionsWait(ctx, variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
+		false, time.Minute, time.Millisecond, variableGroupPermissionsSpec().Wait)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -194,8 +220,8 @@ func TestVariableGroupPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *tes
 	)
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow}
 
-	details, err := waitForVariableGroupPermissions(context.Background(), variableGroupPermissionsTestNamespace(t, f),
-		variableGroupPermissionsTestGroup, want, true, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f),
+		variableGroupPermissionsTestGroup, want, true, time.Second, time.Millisecond, variableGroupPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["Owner"])
@@ -207,14 +233,14 @@ func TestVariableGroupPermissions_waitAcceptsAnAbsentACLForNotSetOnly(t *testing
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 		Return(&[]security.AccessControlList{}, nil).AnyTimes()
 
-	_, err := waitForVariableGroupPermissions(context.Background(), variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
+	_, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.NotSet},
-		true, 30*time.Millisecond, time.Millisecond)
+		true, 30*time.Millisecond, time.Millisecond, variableGroupPermissionsSpec().Wait)
 	require.NoError(t, err)
 
-	_, err = waitForVariableGroupPermissions(context.Background(), variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
+	_, err = aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
-		true, 30*time.Millisecond, time.Millisecond)
+		true, 30*time.Millisecond, time.Millisecond, variableGroupPermissionsSpec().Wait)
 	require.Error(t, err, "an allowed permission needs an ACL")
 }
 
@@ -306,7 +332,7 @@ func variableGroupPermissionsTestState(t *testing.T, perms map[string]string) tf
 		InheritPermissions:   types.BoolNull(),
 		EffectivePermissions: types.MapNull(types.StringType),
 		InheritedPermissions: types.MapNull(types.StringType),
-		Timeouts:             variableGroupPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 	}
 	require.False(t, state.Set(context.Background(), &model).HasError())
 	return state
@@ -419,7 +445,7 @@ func TestVariableGroupPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *tes
 	var posted security.AccessControlEntry
 	var merge bool
 	variableGroupPermissionsCaptureWrite(f, &posted, &merge)
-	r := &variableGroupPermissionsFrameworkResource{client: f.client}
+	r := &aclPermissionsResource{spec: variableGroupPermissionsSpec(), client: f.client}
 	model := variableGroupPermissionsModel{
 		ProjectID:       types.StringValue(variableGroupPermissionsTestProject),
 		VariableGroupID: types.StringValue(variableGroupPermissionsTestVG),
@@ -428,7 +454,7 @@ func TestVariableGroupPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *tes
 		Replace:         types.BoolValue(true),
 	}
 
-	err := r.applyPermissions(context.Background(), &model, time.Second)
+	err := aclPermissionsTestApply(t, r, &model, time.Second)
 
 	require.NoError(t, err)
 	assert.Equal(t, variableGroupPermissionsTestToken+"/"+variableGroupPermissionsTestGroup, model.ID.ValueString())
@@ -445,7 +471,7 @@ func TestVariableGroupPermissions_applyFailsWhenTheServiceNeverShowsTheWrite(t *
 	var posted security.AccessControlEntry
 	var merge bool
 	variableGroupPermissionsCaptureWrite(f, &posted, &merge)
-	r := &variableGroupPermissionsFrameworkResource{client: f.client}
+	r := &aclPermissionsResource{spec: variableGroupPermissionsSpec(), client: f.client}
 	model := variableGroupPermissionsModel{
 		ProjectID:       types.StringValue(variableGroupPermissionsTestProject),
 		VariableGroupID: types.StringValue(variableGroupPermissionsTestVG),
@@ -454,7 +480,7 @@ func TestVariableGroupPermissions_applyFailsWhenTheServiceNeverShowsTheWrite(t *
 		Replace:         types.BoolValue(true),
 	}
 
-	err := r.applyPermissions(context.Background(), &model, 30*time.Millisecond)
+	err := aclPermissionsTestApply(t, r, &model, 30*time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -526,14 +552,9 @@ func TestVariableGroupPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.
 			"View": "allow", "Use": "deny", "Owner": "notset",
 		},
 	}
-	model := variableGroupPermissionsModel{}
-
-	diags := variableGroupPermissionsSetManaged(context.Background(), &model, details,
+	got := aclPermissionsManaged(details,
 		map[string]string{"View": "Allow", "Use": "allow", "Gone": "deny"})
 
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{
 		"View": "Allow", // same value, configured case kept
 		"Use":  "deny",  // the service differs: drift is shown
@@ -657,7 +678,7 @@ func TestVariableGroupPermissions_applyHonoursReplace(t *testing.T) {
 			var posted security.AccessControlEntry
 			var merge bool
 			variableGroupPermissionsCaptureWrite(f, &posted, &merge)
-			r := &variableGroupPermissionsFrameworkResource{client: f.client}
+			r := &aclPermissionsResource{spec: variableGroupPermissionsSpec(), client: f.client}
 			model := variableGroupPermissionsModel{
 				ProjectID:       types.StringValue(variableGroupPermissionsTestProject),
 				VariableGroupID: types.StringValue(variableGroupPermissionsTestVG),
@@ -666,7 +687,7 @@ func TestVariableGroupPermissions_applyHonoursReplace(t *testing.T) {
 				Replace:         types.BoolValue(tc.replace),
 			}
 
-			require.NoError(t, r.applyPermissions(context.Background(), &model, time.Second))
+			require.NoError(t, aclPermissionsTestApply(t, r, &model, time.Second))
 
 			assert.Equal(t, tc.wantAllow, *posted.Allow)
 			assert.Equal(t, tc.wantMerge, merge)

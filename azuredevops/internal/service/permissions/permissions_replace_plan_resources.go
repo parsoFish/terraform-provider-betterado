@@ -6,7 +6,6 @@ package permissions
 
 import (
 	"context"
-	"errors"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -14,24 +13,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/replaceplan"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 var (
-	_ resource.ResourceWithModifyPlan = &areaPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &iterationPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &buildDefinitionPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &buildFolderPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &gitPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &libraryPermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &projectPermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &releaseDefinitionPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &serviceendpointPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &servicehookPermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &taggingPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &variableGroupPermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &workitemqueryPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &workitemtrackingprocessPermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &secureFilePermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &taskGroupPermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &tfvcPermissionsFrameworkResource{}
@@ -46,73 +34,6 @@ func permissionsNamespaceUnlessGone(sn *securityhelper.SecurityNamespace, err er
 		return nil, nil
 	}
 	return sn, err
-}
-
-func (r *areaPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_area_permissions", r.client,
-		func(m *areaPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.Path}}
-		},
-		func(ctx context.Context, m *areaPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			sn, err := r.newSecurityNamespace(ctx, m)
-			return permissionsNamespaceUnlessGone(sn, err, areaPermissionsNotFound)
-		})
-}
-
-func (r *iterationPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_iteration_permissions", r.client,
-		func(m *iterationPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.Path}}
-		},
-		func(ctx context.Context, m *iterationPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			sn, err := r.newSecurityNamespace(ctx, m)
-			return permissionsNamespaceUnlessGone(sn, err, iterationPermissionsNotFound)
-		})
-}
-
-func (r *buildDefinitionPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_build_definition_permissions", r.client,
-		func(m *buildDefinitionPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.BuildDefinitionID}}
-		},
-		func(ctx context.Context, m *buildDefinitionPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			token, err := buildDefinitionPermissionsToken(ctx, r.client, m.ProjectID.ValueString(), m.BuildDefinitionID.ValueString())
-			if err != nil {
-				return permissionsNamespaceUnlessGone(nil, err, utils.ResponseWasNotFound)
-			}
-			return newBuildDefinitionPermissionsNamespace(r.client, token)
-		})
-}
-
-func (r *buildFolderPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_build_folder_permissions", r.client,
-		func(m *buildFolderPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.Path}}
-		},
-		func(ctx context.Context, m *buildFolderPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			sn, err := newBuildFolderPermissionsNamespace(ctx, r.client, m.ProjectID.ValueString(), m.Path.ValueString())
-			return permissionsNamespaceUnlessGone(sn, err, func(err error) bool { return errors.Is(err, errBuildFolderPermissionsFolderGone) })
-		})
-}
-
-func (r *gitPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_git_permissions", r.client,
-		func(m *gitPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.RepositoryID, m.BranchName}}
-		},
-		func(_ context.Context, m *gitPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
-		})
-}
-
-func (r *libraryPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_library_permissions", r.client,
-		func(m *libraryPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID}}
-		},
-		func(_ context.Context, m *libraryPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return newLibraryPermissionsNamespace(r.client, m.ProjectID.ValueString())
-		})
 }
 
 func (r *projectPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
@@ -135,26 +56,6 @@ func (r *releaseDefinitionPermissionsFrameworkResource) ModifyPlan(ctx context.C
 		})
 }
 
-func (r *serviceendpointPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_serviceendpoint_permissions", r.client,
-		func(m *serviceendpointPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.ServiceEndpointID}}
-		},
-		func(_ context.Context, m *serviceendpointPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
-		})
-}
-
-func (r *servicehookPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_servicehook_permissions", r.client,
-		func(m *servicehookPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID}}
-		},
-		func(_ context.Context, m *servicehookPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
-		})
-}
-
 func (r *taggingPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	permissionsModifyPlan(ctx, req, resp, "betterado_tagging_permissions", r.client,
 		func(m *taggingPermissionsModel) permissionsReplaceTarget {
@@ -165,16 +66,6 @@ func (r *taggingPermissionsFrameworkResource) ModifyPlan(ctx context.Context, re
 		})
 }
 
-func (r *variableGroupPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_variable_group_permissions", r.client,
-		func(m *variableGroupPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.VariableGroupID}}
-		},
-		func(_ context.Context, m *variableGroupPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return newVariableGroupPermissionsNamespace(r.client, m.ProjectID.ValueString(), m.VariableGroupID.ValueString())
-		})
-}
-
 func (r *workitemqueryPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	permissionsModifyPlan(ctx, req, resp, "betterado_workitemquery_permissions", r.client,
 		func(m *workitemqueryPermissionsModel) permissionsReplaceTarget {
@@ -182,17 +73,6 @@ func (r *workitemqueryPermissionsFrameworkResource) ModifyPlan(ctx context.Conte
 		},
 		func(ctx context.Context, m *workitemqueryPermissionsModel) (*securityhelper.SecurityNamespace, error) {
 			return newWorkItemQueryPermissionsNamespaceForPath(ctx, r.client, m.ProjectID.ValueString(), m.Path.ValueString())
-		})
-}
-
-func (r *workitemtrackingprocessPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_workitemtrackingprocess_process_permissions", r.client,
-		func(m *workitemtrackingprocessPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProcessID}}
-		},
-		func(ctx context.Context, m *workitemtrackingprocessPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			sn, err := newWitProcessPermissionsNamespace(ctx, r.client, m.ProcessID.ValueString())
-			return permissionsNamespaceUnlessGone(sn, err, func(err error) bool { return errors.Is(err, errWitProcessPermissionsProcessGone) })
 		})
 }
 

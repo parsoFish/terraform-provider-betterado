@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -30,6 +32,30 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type iterationPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	Path                 types.String   `tfsdk:"path"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type iterationPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	Path                 types.String `tfsdk:"path"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	iterationPermissionsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1"
 	iterationPermissionsTestGroup      = "vssgp.Uy0xLTktMTU1MTM3NDI0NS0x"
@@ -43,7 +69,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	iterationPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 type iterationPermissionsFakes struct {
@@ -105,7 +131,7 @@ func iterationPermissionsACL(allow, deny int, ext *security.AceExtendedInformati
 
 func iterationPermissionsTestNamespace(t *testing.T, f *iterationPermissionsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newIterationPermissionsNamespace(context.Background(), f.client, iterationPermissionsTestProject, "")
+	sn, err := iterationPermissionsSpec().Namespace(context.Background(), f.client, map[string]string{"project_id": iterationPermissionsTestProject, "path": ""})
 	require.NoError(t, err)
 	return sn
 }
@@ -128,8 +154,8 @@ func TestIterationPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"GENERIC_WRITE": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForIterationPermissions(context.Background(), iterationPermissionsTestNamespace(t, f),
-		iterationPermissionsTestGroup, want, false, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), iterationPermissionsTestNamespace(t, f),
+		iterationPermissionsTestGroup, want, false, time.Second, time.Millisecond, iterationPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["GENERIC_READ"])
@@ -143,8 +169,8 @@ func TestIterationPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T
 		"GENERIC_READ": securityhelper.PermissionTypeValues.Allow,
 	}
 
-	_, err := waitForIterationPermissions(context.Background(), iterationPermissionsTestNamespace(t, f),
-		iterationPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
+	_, err := aclPermissionsWait(context.Background(), iterationPermissionsTestNamespace(t, f),
+		iterationPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, iterationPermissionsSpec().Wait)
 
 	require.Error(t, err, "a deadline that passes must fail, not report success")
 	assert.Contains(t, err.Error(), "timed out")
@@ -158,9 +184,9 @@ func TestIterationPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForIterationPermissions(ctx, iterationPermissionsTestNamespace(t, f), iterationPermissionsTestGroup,
+	_, err := aclPermissionsWait(ctx, iterationPermissionsTestNamespace(t, f), iterationPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"GENERIC_READ": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
+		false, time.Minute, time.Millisecond, iterationPermissionsSpec().Wait)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -176,8 +202,8 @@ func TestIterationPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing
 	)
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"GENERIC_READ": securityhelper.PermissionTypeValues.Allow}
 
-	details, err := waitForIterationPermissions(context.Background(), iterationPermissionsTestNamespace(t, f),
-		iterationPermissionsTestGroup, want, true, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), iterationPermissionsTestNamespace(t, f),
+		iterationPermissionsTestGroup, want, true, time.Second, time.Millisecond, iterationPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["DELETE"])
@@ -211,7 +237,7 @@ func iterationPermissionsPlannedModel(t *testing.T, replace bool, perms map[stri
 		Principal:   types.StringValue(iterationPermissionsTestGroup),
 		Replace:     types.BoolValue(replace),
 		Permissions: types.MapValueMust(types.StringType, values),
-		Timeouts:    iterationPermissionsNullTimeouts(),
+		Timeouts:    aclPermissionsNullTimeouts(),
 	}
 }
 
@@ -240,10 +266,10 @@ func TestIterationPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *tes
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(existing, nil),
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(after, nil),
 			)
-			r := &iterationPermissionsFrameworkResource{client: f.client}
+			r := &aclPermissionsResource{spec: iterationPermissionsSpec(), client: f.client}
 			model := iterationPermissionsPlannedModel(t, tc.replace, map[string]string{"GENERIC_READ": "Allow"})
 
-			err := r.applyPermissions(context.Background(), &model, time.Second)
+			err := aclPermissionsTestApply(t, r, &model, time.Second)
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantAllow, *posted.Allow)
@@ -287,7 +313,7 @@ func iterationPermissionsStoredModel() iterationPermissionsModel {
 		Principal:            types.StringValue(iterationPermissionsTestGroup),
 		Replace:              types.BoolValue(true),
 		Permissions:          types.MapValueMust(types.StringType, map[string]attr.Value{"GENERIC_READ": types.StringValue("allow")}),
-		Timeouts:             iterationPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 		InheritPermissions:   types.BoolValue(true),
 		EffectivePermissions: types.MapNull(types.StringType),
 		InheritedPermissions: types.MapNull(types.StringType),
@@ -478,7 +504,7 @@ func TestIterationPermissions_importIDsSplitFromBothEnds(t *testing.T) {
 		{iterationPermissionsTestProject + "/grp", iterationPermissionsTestProject, "", "grp"},
 		{iterationPermissionsTestProject + "/Team/Sub/grp", iterationPermissionsTestProject, "Team/Sub", "grp"},
 	} {
-		project, path, principal, err := parseIterationPermissionsImportID(tc.id)
+		project, path, principal, err := parseClassificationPermissionsImportID("iteration", tc.id)
 		require.NoError(t, err, tc.id)
 		assert.Equal(t, tc.project, project)
 		assert.Equal(t, tc.path, path)
@@ -511,14 +537,9 @@ func TestIterationPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
 			"GENERIC_READ": "allow", "GENERIC_WRITE": "deny", "DELETE": "notset",
 		},
 	}
-	model := iterationPermissionsModel{}
-
-	diags := iterationPermissionsSetManaged(context.Background(), &model, details,
+	got := aclPermissionsManaged(details,
 		map[string]string{"GENERIC_READ": "Allow", "GENERIC_WRITE": "allow", "Gone": "deny"})
 
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{
 		"GENERIC_READ":  "Allow", // same value, configured case kept
 		"GENERIC_WRITE": "deny",  // the service differs: drift is shown

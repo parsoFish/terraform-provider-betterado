@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -30,6 +32,30 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type areaPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	Path                 types.String   `tfsdk:"path"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type areaPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	Path                 types.String `tfsdk:"path"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	areaPermissionsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1"
 	areaPermissionsTestGroup      = "vssgp.Uy0xLTktMTU1MTM3NDI0NS0x"
@@ -43,7 +69,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	areaPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 type areaPermissionsFakes struct {
@@ -105,7 +131,7 @@ func areaPermissionsACL(allow, deny int, ext *security.AceExtendedInformation, i
 
 func areaPermissionsTestNamespace(t *testing.T, f *areaPermissionsFakes) *securityhelper.SecurityNamespace {
 	t.Helper()
-	sn, err := newAreaPermissionsNamespace(context.Background(), f.client, areaPermissionsTestProject, "")
+	sn, err := areaPermissionsSpec().Namespace(context.Background(), f.client, map[string]string{"project_id": areaPermissionsTestProject, "path": ""})
 	require.NoError(t, err)
 	return sn
 }
@@ -128,8 +154,8 @@ func TestAreaPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"GENERIC_WRITE": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForAreaPermissions(context.Background(), areaPermissionsTestNamespace(t, f),
-		areaPermissionsTestGroup, want, false, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), areaPermissionsTestNamespace(t, f),
+		areaPermissionsTestGroup, want, false, time.Second, time.Millisecond, areaPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["GENERIC_READ"])
@@ -143,8 +169,8 @@ func TestAreaPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
 		"GENERIC_READ": securityhelper.PermissionTypeValues.Allow,
 	}
 
-	_, err := waitForAreaPermissions(context.Background(), areaPermissionsTestNamespace(t, f),
-		areaPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
+	_, err := aclPermissionsWait(context.Background(), areaPermissionsTestNamespace(t, f),
+		areaPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, areaPermissionsSpec().Wait)
 
 	require.Error(t, err, "a deadline that passes must fail, not report success")
 	assert.Contains(t, err.Error(), "timed out")
@@ -158,9 +184,9 @@ func TestAreaPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForAreaPermissions(ctx, areaPermissionsTestNamespace(t, f), areaPermissionsTestGroup,
+	_, err := aclPermissionsWait(ctx, areaPermissionsTestNamespace(t, f), areaPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"GENERIC_READ": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
+		false, time.Minute, time.Millisecond, areaPermissionsSpec().Wait)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -176,8 +202,8 @@ func TestAreaPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
 	)
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"GENERIC_READ": securityhelper.PermissionTypeValues.Allow}
 
-	details, err := waitForAreaPermissions(context.Background(), areaPermissionsTestNamespace(t, f),
-		areaPermissionsTestGroup, want, true, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), areaPermissionsTestNamespace(t, f),
+		areaPermissionsTestGroup, want, true, time.Second, time.Millisecond, areaPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["DELETE"])
@@ -211,7 +237,7 @@ func areaPermissionsPlannedModel(t *testing.T, replace bool, perms map[string]st
 		Principal:   types.StringValue(areaPermissionsTestGroup),
 		Replace:     types.BoolValue(replace),
 		Permissions: types.MapValueMust(types.StringType, values),
-		Timeouts:    areaPermissionsNullTimeouts(),
+		Timeouts:    aclPermissionsNullTimeouts(),
 	}
 }
 
@@ -240,10 +266,10 @@ func TestAreaPermissions_replaceDropsPermissionsTheConfigDoesNotName(t *testing.
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(existing, nil),
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(after, nil),
 			)
-			r := &areaPermissionsFrameworkResource{client: f.client}
+			r := &aclPermissionsResource{spec: areaPermissionsSpec(), client: f.client}
 			model := areaPermissionsPlannedModel(t, tc.replace, map[string]string{"GENERIC_READ": "Allow"})
 
-			err := r.applyPermissions(context.Background(), &model, time.Second)
+			err := aclPermissionsTestApply(t, r, &model, time.Second)
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantAllow, *posted.Allow)
@@ -287,7 +313,7 @@ func areaPermissionsStoredModel() areaPermissionsModel {
 		Principal:            types.StringValue(areaPermissionsTestGroup),
 		Replace:              types.BoolValue(true),
 		Permissions:          types.MapValueMust(types.StringType, map[string]attr.Value{"GENERIC_READ": types.StringValue("allow")}),
-		Timeouts:             areaPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 		InheritPermissions:   types.BoolValue(true),
 		EffectivePermissions: types.MapNull(types.StringType),
 		InheritedPermissions: types.MapNull(types.StringType),
@@ -478,7 +504,7 @@ func TestAreaPermissions_importIDsSplitFromBothEnds(t *testing.T) {
 		{areaPermissionsTestProject + "/grp", areaPermissionsTestProject, "", "grp"},
 		{areaPermissionsTestProject + "/Team/Sub/grp", areaPermissionsTestProject, "Team/Sub", "grp"},
 	} {
-		project, path, principal, err := parseAreaPermissionsImportID(tc.id)
+		project, path, principal, err := parseClassificationPermissionsImportID("area", tc.id)
 		require.NoError(t, err, tc.id)
 		assert.Equal(t, tc.project, project)
 		assert.Equal(t, tc.path, path)
@@ -511,14 +537,9 @@ func TestAreaPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
 			"GENERIC_READ": "allow", "GENERIC_WRITE": "deny", "DELETE": "notset",
 		},
 	}
-	model := areaPermissionsModel{}
-
-	diags := areaPermissionsSetManaged(context.Background(), &model, details,
+	got := aclPermissionsManaged(details,
 		map[string]string{"GENERIC_READ": "Allow", "GENERIC_WRITE": "allow", "Gone": "deny"})
 
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{
 		"GENERIC_READ":  "Allow", // same value, configured case kept
 		"GENERIC_WRITE": "deny",  // the service differs: drift is shown

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -26,6 +28,32 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type gitPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	RepositoryID         types.String   `tfsdk:"repository_id"`
+	BranchName           types.String   `tfsdk:"branch_name"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type gitPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	RepositoryID         types.String `tfsdk:"repository_id"`
+	BranchName           types.String `tfsdk:"branch_name"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	gitPermissionsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1"
 	gitPermissionsBitCreateTag   = 1
@@ -35,7 +63,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	gitPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 // gitPermissionsFakes wires mocks for the namespace definition, the identity lookup and
@@ -109,8 +137,8 @@ func TestGitPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"ManageNote": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForGitPermissions(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, false, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), gitPermissionsTestNamespace(t, f),
+		gitPermissionsTestGroup, want, false, time.Second, time.Millisecond, gitPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["CreateTag"])
@@ -124,8 +152,8 @@ func TestGitPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
 		"CreateTag": securityhelper.PermissionTypeValues.Allow,
 	}
 
-	_, err := waitForGitPermissions(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
+	_, err := aclPermissionsWait(context.Background(), gitPermissionsTestNamespace(t, f),
+		gitPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, gitPermissionsSpec().Wait)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -139,9 +167,9 @@ func TestGitPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForGitPermissions(ctx, gitPermissionsTestNamespace(t, f), gitPermissionsTestGroup,
+	_, err := aclPermissionsWait(ctx, gitPermissionsTestNamespace(t, f), gitPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"CreateTag": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
+		false, time.Minute, time.Millisecond, gitPermissionsSpec().Wait)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -157,8 +185,8 @@ func TestGitPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
 	)
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"CreateTag": securityhelper.PermissionTypeValues.Allow}
 
-	details, err := waitForGitPermissions(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, true, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), gitPermissionsTestNamespace(t, f),
+		gitPermissionsTestGroup, want, true, time.Second, time.Millisecond, gitPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["ForcePush"])
@@ -339,14 +367,9 @@ func TestGitPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
 			"CreateTag": "allow", "ManageNote": "deny", "ForcePush": "notset",
 		},
 	}
-	model := gitPermissionsModel{}
-
-	diags := gitPermissionsSetManaged(context.Background(), &model, details,
+	got := aclPermissionsManaged(details,
 		map[string]string{"CreateTag": "Allow", "ManageNote": "allow", "Gone": "deny"})
 
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{
 		"CreateTag":  "Allow", // same value, configured case kept
 		"ManageNote": "deny",  // the service differs: drift is shown

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -30,6 +32,28 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type workitemtrackingprocessPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProcessID            types.String   `tfsdk:"process_id"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type workitemtrackingprocessPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProcessID            types.String `tfsdk:"process_id"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	witProcessPermissionsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-2"
 	witProcessPermissionsTestGroup      = "vssgp.Uy0xLTktMTU1MTM3NDI0NS0y"
@@ -42,7 +66,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	witProcessPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 type witProcessPermissionsFakes struct {
@@ -166,8 +190,8 @@ func TestWitProcessPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"Delete": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForWitProcessPermissions(context.Background(), witProcessPermissionsTestNamespace(t, f),
-		witProcessPermissionsTestGroup, want, false, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), witProcessPermissionsTestNamespace(t, f),
+		witProcessPermissionsTestGroup, want, false, time.Second, time.Millisecond, witProcessPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["Edit"])
@@ -179,8 +203,8 @@ func TestWitProcessPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.
 		Return(witProcessPermissionsACL(0, 0, nil, true), nil).AnyTimes()
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"Edit": securityhelper.PermissionTypeValues.Allow}
 
-	_, err := waitForWitProcessPermissions(context.Background(), witProcessPermissionsTestNamespace(t, f),
-		witProcessPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
+	_, err := aclPermissionsWait(context.Background(), witProcessPermissionsTestNamespace(t, f),
+		witProcessPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, witProcessPermissionsSpec().Wait)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -194,9 +218,9 @@ func TestWitProcessPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForWitProcessPermissions(ctx, witProcessPermissionsTestNamespace(t, f), witProcessPermissionsTestGroup,
+	_, err := aclPermissionsWait(ctx, witProcessPermissionsTestNamespace(t, f), witProcessPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"Edit": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond)
+		false, time.Minute, time.Millisecond, witProcessPermissionsSpec().Wait)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -212,8 +236,8 @@ func TestWitProcessPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testin
 	)
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"Edit": securityhelper.PermissionTypeValues.Allow}
 
-	details, err := waitForWitProcessPermissions(context.Background(), witProcessPermissionsTestNamespace(t, f),
-		witProcessPermissionsTestGroup, want, true, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), witProcessPermissionsTestNamespace(t, f),
+		witProcessPermissionsTestGroup, want, true, time.Second, time.Millisecond, witProcessPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["Create"])
@@ -262,7 +286,7 @@ func witProcessPermissionsPlan(t *testing.T, replace bool, perms map[string]stri
 		InheritPermissions:   types.BoolUnknown(),
 		EffectivePermissions: types.MapUnknown(types.StringType),
 		InheritedPermissions: types.MapUnknown(types.StringType),
-		Timeouts:             witProcessPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 	}
 	m, diags := types.MapValueFrom(context.Background(), types.StringType, perms)
 	require.False(t, diags.HasError())
@@ -286,7 +310,7 @@ func witProcessPermissionsState(t *testing.T, perms map[string]string) tfsdk.Sta
 		InheritPermissions:   types.BoolValue(true),
 		EffectivePermissions: types.MapNull(types.StringType),
 		InheritedPermissions: types.MapNull(types.StringType),
-		Timeouts:             witProcessPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 	}
 	state := tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}
 	require.False(t, state.Set(context.Background(), &model).HasError())
@@ -345,7 +369,7 @@ func TestWitProcessPermissions_createFailsWhenTheServiceNeverShowsTheWrite(t *te
 	witProcessPermissionsCaptureWrite(f, &posted, &merge)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 		Return(witProcessPermissionsACL(0, 0, nil, true), nil).AnyTimes()
-	r := witProcessPermissionsTestResource(t, f.client).(*workitemtrackingprocessPermissionsFrameworkResource)
+	r := witProcessPermissionsTestResource(t, f.client).(*aclPermissionsResource)
 	model := workitemtrackingprocessPermissionsModel{
 		ProcessID: types.StringValue(witProcessPermissionsTestProcess),
 		Principal: types.StringValue(witProcessPermissionsTestGroup),
@@ -353,7 +377,7 @@ func TestWitProcessPermissions_createFailsWhenTheServiceNeverShowsTheWrite(t *te
 	}
 	model.Permissions = types.MapValueMust(types.StringType, map[string]attr.Value{"Edit": types.StringValue("allow")})
 
-	err := r.applyPermissions(context.Background(), &model, 30*time.Millisecond)
+	err := aclPermissionsTestApply(t, r, &model, 30*time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -26,6 +28,28 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type servicehookPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type servicehookPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	servicehookPermissionsTestProject    = "11111111-2222-3333-4444-555555555555"
 	servicehookPermissionsTestGroup      = "vssgp.Uy0xLTktMTIzNDU2"
@@ -37,7 +61,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	servicehookPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 // servicehookPermissionsFakes wires mocks for the namespace definition, the identity
@@ -117,8 +141,8 @@ func TestServicehookPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"EditSubscriptions": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForServicehookPermissions(context.Background(), servicehookPermissionsTestNamespace(t, f),
-		servicehookPermissionsTestGroup, want, false, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), servicehookPermissionsTestNamespace(t, f),
+		servicehookPermissionsTestGroup, want, false, time.Second, time.Millisecond, servicehookPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["ViewSubscriptions"])
@@ -131,8 +155,8 @@ func TestServicehookPermissions_waitFailsWhenTheServiceNeverConverges(t *testing
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 		Return(servicehookPermissionsACL(0, 0, nil, true), nil).AnyTimes()
 
-	_, err := waitForServicehookPermissions(context.Background(), servicehookPermissionsTestNamespace(t, f),
-		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), false, 30*time.Millisecond, time.Millisecond)
+	_, err := aclPermissionsWait(context.Background(), servicehookPermissionsTestNamespace(t, f),
+		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), false, 30*time.Millisecond, time.Millisecond, servicehookPermissionsSpec().Wait)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -146,8 +170,8 @@ func TestServicehookPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForServicehookPermissions(ctx, servicehookPermissionsTestNamespace(t, f), servicehookPermissionsTestGroup,
-		servicehookPermissionsViewAllowed(), false, time.Minute, time.Millisecond)
+	_, err := aclPermissionsWait(ctx, servicehookPermissionsTestNamespace(t, f), servicehookPermissionsTestGroup,
+		servicehookPermissionsViewAllowed(), false, time.Minute, time.Millisecond, servicehookPermissionsSpec().Wait)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -162,8 +186,8 @@ func TestServicehookPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testi
 			Return(servicehookPermissionsACL(servicehookPermissionsBitView, 0, nil, true), nil),
 	)
 
-	details, err := waitForServicehookPermissions(context.Background(), servicehookPermissionsTestNamespace(t, f),
-		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), true, time.Second, time.Millisecond)
+	details, err := aclPermissionsWait(context.Background(), servicehookPermissionsTestNamespace(t, f),
+		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), true, time.Second, time.Millisecond, servicehookPermissionsSpec().Wait)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["PublishEvents"])
@@ -391,14 +415,9 @@ func TestServicehookPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T)
 			"ViewSubscriptions": "allow", "EditSubscriptions": "deny", "PublishEvents": "notset",
 		},
 	}
-	model := servicehookPermissionsModel{}
-
-	diags := servicehookPermissionsSetManaged(context.Background(), &model, details,
+	got := aclPermissionsManaged(details,
 		map[string]string{"ViewSubscriptions": "Allow", "EditSubscriptions": "allow", "Gone": "deny"})
 
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{
 		"ViewSubscriptions": "Allow", // same value, configured case kept
 		"EditSubscriptions": "deny",  // the service differs: drift is shown
