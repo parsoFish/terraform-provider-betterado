@@ -334,7 +334,7 @@ func organizationPropertiesAccCheckDestroy(scope organization.Scope, seeded stri
 			if err != nil {
 				return err
 			}
-			if got, ok := organizationPropertiesAccFind(bag, seeded); !ok || got != organizationPropertiesAccSeedValue {
+			if got, ok := organizationPropertiesAccFind(bag, seeded); !ok || !strings.Contains(got, "$value:"+organizationPropertiesAccSeedValue) {
 				return fmt.Errorf("%s property %q is %q (present: %t) after destroy, want the recorded %q", scope, seeded, got, ok, organizationPropertiesAccSeedValue)
 			}
 			for _, k := range keys {

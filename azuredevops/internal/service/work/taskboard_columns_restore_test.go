@@ -46,6 +46,20 @@ func (s *taskboardColumnsTestService) put(in []azwork.UpdateTaskboardColumn) (*a
 		defer s.mu.Unlock()
 		return nil, s.putErr
 	}
+	known := map[uuid.UUID]bool{}
+	for _, c := range s.live {
+		if c.Id != nil {
+			known[*c.Id] = true
+		}
+	}
+	for _, c := range in {
+		// The service refuses the id of a column it no longer has: a column it
+		// does not know is sent without an id.
+		if c.Id != nil && !known[*c.Id] {
+			defer s.mu.Unlock()
+			return nil, taskboardColumnsTestWrapped(400, "Specified column with id '0' does not exist, if this is a new column do not pass the id.")
+		}
+	}
 	s.puts++
 	s.before = append([]azwork.TaskboardColumn(nil), s.live...)
 	s.live = nil
@@ -115,7 +129,9 @@ func TestTaskboardColumnsResource_Delete_PutsTheRecordedColumnsBackAndReadsThemB
 	diags = h.destroy(context.Background(), state, private)
 	require.False(t, diags.HasError(), "%v", diags)
 	assert.Equal(t, []string{"New", "Finished"}, svc.names(), "the columns the taskboard had are back, not the process defaults")
-	assert.Equal(t, taskboardColumnsTestToDo, svc.live[0].Id.String(), "a recorded column keeps its identity")
+	// The write replaced the recorded columns, so their ids are gone: the service
+	// makes new ones, and a restore that sent the old ids would be refused.
+	assert.Equal(t, 2, svc.puts, "one write for the create, one for the restore")
 }
 
 func TestTaskboardColumnsResource_Delete_ReturnsTheAPIMessageWhenTheRestoreIsRefused(t *testing.T) {

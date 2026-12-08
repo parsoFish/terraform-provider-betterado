@@ -46,10 +46,18 @@ func (r *TaskboardColumnsResource) restorePlan(project, team string) adoption.Pl
 		What: fmt.Sprintf("taskboard columns of team %q", team),
 		Key:  taskboardColumnsPriorKey,
 		Put: func(ctx context.Context, recorded []azwork.UpdateTaskboardColumn) error {
-			_, err := r.client.WorkClient.UpdateColumns(ctx, azwork.UpdateColumnsArgs{
+			// The write that adopted the columns gave them new identities, and the
+			// service refuses the id of a column it no longer has: a recorded
+			// column keeps its id only while the team still holds it.
+			current, err := r.client.WorkClient.GetColumns(ctx, azwork.GetColumnsArgs{Project: &project, Team: &team})
+			if err != nil {
+				return err
+			}
+			body := taskboardColumnsKnownIDs(recorded, current)
+			_, err = r.client.WorkClient.UpdateColumns(ctx, azwork.UpdateColumnsArgs{
 				Project:       &project,
 				Team:          &team,
-				UpdateColumns: &recorded,
+				UpdateColumns: &body,
 			})
 			return err
 		},
@@ -67,6 +75,27 @@ func (r *TaskboardColumnsResource) restorePlan(project, team string) adoption.Pl
 		Timeout:  taskboardColumnsPollTimeout,
 		Interval: taskboardColumnsPollInterval,
 	}
+}
+
+// taskboardColumnsKnownIDs returns a copy of the recorded columns that carries
+// the id of a column only when the team still holds a column with that id.
+func taskboardColumnsKnownIDs(recorded []azwork.UpdateTaskboardColumn, current *azwork.TaskboardColumns) []azwork.UpdateTaskboardColumn {
+	held := map[string]bool{}
+	if current != nil && current.Columns != nil {
+		for _, c := range *current.Columns {
+			if c.Id != nil {
+				held[c.Id.String()] = true
+			}
+		}
+	}
+	out := make([]azwork.UpdateTaskboardColumn, len(recorded))
+	for i, c := range recorded {
+		if c.Id != nil && !held[c.Id.String()] {
+			c.Id = nil
+		}
+		out[i] = c
+	}
+	return out
 }
 
 // taskboardColumnsShown is the inverse of taskboardColumnsRecordable, so a read

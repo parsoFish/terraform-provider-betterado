@@ -52,9 +52,22 @@ func taskboardColumnsAccRestore(t *testing.T) (teamID string, prior []azwork.Tas
 	}
 	prior = *got.Columns
 	t.Cleanup(func() {
+		// The service refuses the id of a column it no longer has, and the
+		// test's own writes replaced the columns: keep an id only while it is held.
+		held := map[string]bool{}
+		if now, err := clients.WorkClient.GetColumns(ctx, azwork.GetColumnsArgs{Project: &projectID, Team: &teamID}); err == nil && now != nil && now.Columns != nil {
+			for _, c := range *now.Columns {
+				if c.Id != nil {
+					held[c.Id.String()] = true
+				}
+			}
+		}
 		body := make([]azwork.UpdateTaskboardColumn, 0, len(prior))
 		for _, c := range prior {
 			col := azwork.UpdateTaskboardColumn{Id: c.Id, Name: c.Name, Order: c.Order}
+			if c.Id != nil && !held[c.Id.String()] {
+				col.Id = nil
+			}
 			mappings := []azwork.TaskboardColumnMapping{}
 			if c.Mappings != nil {
 				for _, m := range *c.Mappings {

@@ -213,6 +213,14 @@ func boardColumnsAccImportID(s *terraform.State) (string, error) {
 	return a["project_id"] + "/" + a["team_id"] + "/" + a["board"], nil
 }
 
+// boardColumnsAccTypeOf is the text of a column type, empty when it is not set.
+func boardColumnsAccTypeOf(t *azwork.BoardColumnType) string {
+	if t == nil {
+		return ""
+	}
+	return string(*t)
+}
+
 // boardColumnsAccCheckRestored asserts that destroying the resource put the columns
 // the board held before the test back: the prior value read back through the API
 // (rule 6 of AGENTS.md).
@@ -234,7 +242,7 @@ func boardColumnsAccCheckRestored(prior []azwork.BoardColumn) resource.TestCheck
 				for i, want := range prior {
 					have := cols[i]
 					if derefAccString(have.Name) != derefAccString(want.Name) ||
-						fmt.Sprint(have.ColumnType) != fmt.Sprint(want.ColumnType) ||
+						boardColumnsAccTypeOf(have.ColumnType) != boardColumnsAccTypeOf(want.ColumnType) ||
 						boardColumnsAccLimitOf(have.ItemLimit) != boardColumnsAccLimitOf(want.ItemLimit) ||
 						derefAccString(have.Description) != derefAccString(want.Description) ||
 						(have.IsSplit != nil && *have.IsSplit) != (want.IsSplit != nil && *want.IsSplit) {
