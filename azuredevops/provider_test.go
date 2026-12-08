@@ -68,7 +68,6 @@ func TestProvider_HasChildResources(t *testing.T) {
 		// betterado_repository_policy_max_file_size is now in the framework provider (framework_provider.go)
 		// betterado_repository_policy_max_path_length is now in the framework provider (framework_provider.go)
 		// betterado_repository_policy_reserved_names is now in the framework provider (framework_provider.go)
-		// betterado_resource_authorization is now a framework resource (registered in framework_provider.go)
 		// and is no longer in the SDKv2 provider resource map.
 		// betterado_security_permissions is now in the framework provider (framework_provider.go)
 		// betterado_securityrole_assignment is now in the framework provider (framework_provider.go)

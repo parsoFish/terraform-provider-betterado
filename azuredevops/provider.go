@@ -87,7 +87,6 @@ func Provider() *schema.Provider {
 			// betterado_repository_policy_max_file_size is now registered in the framework provider (framework_provider.go)
 			// betterado_repository_policy_max_path_length is now registered in the framework provider (framework_provider.go)
 			// betterado_repository_policy_reserved_names is now registered in the framework provider (framework_provider.go)
-			// betterado_resource_authorization is now registered in the framework provider (framework_provider.go)
 			// and must NOT be listed here — duplicating a resource type across mux providers causes
 			// "Invalid Provider Server Combination" at plan time.
 			// betterado_security_permissions is now registered in the framework provider (framework_provider.go)
@@ -98,7 +97,6 @@ func Provider() *schema.Provider {
 			// betterado_serviceendpoint_aws migrated to the framework provider (framework_provider.go).
 			// betterado_serviceendpoint_azure_service_bus migrated to the framework provider (framework_provider.go).
 			// betterado_serviceendpoint_azurecr migrated to the framework provider (framework_provider.go).
-			// betterado_serviceendpoint_azuredevops migrated to the framework provider (framework_provider.go).
 			// betterado_serviceendpoint_azurerm migrated to the framework provider (framework_provider.go).
 			// betterado_serviceendpoint_bitbucket migrated to the framework provider (framework_provider.go).
 			// betterado_serviceendpoint_black_duck migrated to the framework provider (framework_provider.go).
