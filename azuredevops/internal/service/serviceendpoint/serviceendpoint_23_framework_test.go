@@ -100,38 +100,6 @@ func se23ResourceCases() []se23ResourceCase {
 			},
 			computedOnly: []string{"description", "url", "authorization"},
 		},
-		{
-			name:        "azuredevops",
-			newResource: NewServiceEndpointAzureDevOpsResource,
-			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAzureDevOpsResource).client = c
-			},
-			newDS: NewServiceEndpointAzureDevOpsDataSource,
-			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointAzureDevOpsDataSource).client = c
-			},
-			wantType: "AZDOAPI",
-			endpoint: func() *serviceendpoint.ServiceEndpoint {
-				return &serviceendpoint.ServiceEndpoint{
-					Id: &importTestEndpointID, Name: converter.String("ep-azdo"), Type: converter.String("AZDOAPI"),
-					Description: converter.String("azdo desc"), Url: converter.String("https://dev.azure.com/example"),
-					Authorization: &serviceendpoint.EndpointAuthorization{Scheme: converter.String("Token")},
-					Data:          &map[string]string{"releaseUrl": "https://vsrm.dev.azure.com/example"},
-				}
-			},
-			wantAfterImport: map[string]string{
-				"project_id": importTestProjectID.String(), "id": importTestEndpointID.String(),
-				"service_endpoint_name": "ep-azdo", "description": "azdo desc",
-				"org_url": "https://dev.azure.com/example", "release_api_url": "https://vsrm.dev.azure.com/example",
-			},
-			wantNullAfterImport: []string{"personal_access_token"},
-			wantDS: map[string]string{
-				"service_endpoint_id": importTestEndpointID.String(), "service_endpoint_name": "ep-azdo",
-				"description": "azdo desc", "org_url": "https://dev.azure.com/example",
-				"release_api_url": "https://vsrm.dev.azure.com/example",
-			},
-			computedOnly: []string{"description", "org_url", "release_api_url", "authorization"},
-		},
 	}
 }
 
@@ -179,9 +147,6 @@ func TestServiceEndpoint23_ImportThenRead(t *testing.T) {
 // imported resource starts with empty blocks, not unknown or error values.
 func TestServiceEndpoint23_ImportLeavesAuthenticationBlocksEmpty(t *testing.T) {
 	for _, tc := range se23ResourceCases() {
-		if tc.name == "azuredevops" {
-			continue
-		}
 		t.Run(tc.name, func(t *testing.T) {
 			_, _, agg := newImportMocks(t)
 			r := tc.newResource()

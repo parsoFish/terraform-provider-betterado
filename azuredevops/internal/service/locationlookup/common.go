@@ -1,8 +1,7 @@
 package locationlookup
 
-// common.go — helpers shared by the betterado_resource_area and
-// betterado_service_definitions data sources, which read the organisation's
-// location service (resource areas and the service definition registry).
+// common.go — helpers of the betterado_resource_area data source, which reads
+// the organisation's location service (resource areas).
 
 import (
 	"context"

@@ -12,7 +12,8 @@ import (
 )
 
 // TestFrameworkProvider_HasAccountsProfile12DataSources asserts the resource
-// area and service definitions data sources are registered.
+// area data source is registered and that betterado_service_definitions, which
+// duplicated betterado_location_service_definitions, is removed.
 func TestFrameworkProvider_HasAccountsProfile12DataSources(t *testing.T) {
 	prov := frameworkprovider.NewFrameworkProvider("test")
 	withDataSources, ok := prov.(interface {
@@ -26,7 +27,7 @@ func TestFrameworkProvider_HasAccountsProfile12DataSources(t *testing.T) {
 		factory().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
 		registered[meta.TypeName] = true
 	}
-	for _, name := range []string{"betterado_resource_area", "betterado_service_definitions"} {
-		require.True(t, registered[name], "%s must be registered in DataSources()", name)
-	}
+	require.True(t, registered["betterado_resource_area"], "betterado_resource_area must be registered in DataSources()")
+	require.True(t, registered["betterado_location_service_definitions"], "betterado_location_service_definitions must be registered in DataSources()")
+	require.False(t, registered["betterado_service_definitions"], "betterado_service_definitions is removed (use betterado_location_service_definitions)")
 }
