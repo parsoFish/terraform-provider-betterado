@@ -149,6 +149,7 @@ func TestServiceEndpointRunPipelineMoveState_releaseURLThatDiffersIsAWarning(t *
 	require.Len(t, out.Diagnostics, 1)
 	require.Equal(t, tfprotov6.DiagnosticSeverityWarning, out.Diagnostics[0].Severity)
 	require.NotContains(t, out.Diagnostics[0].Detail, runPipelineMoveToken)
+	require.NotContains(t, out.Diagnostics[0].Detail, "contoso", "the old value is not printed")
 }
 
 func TestServiceEndpointRunPipelineMoveState_releaseURLThatMatchesHasNoWarning(t *testing.T) {
@@ -248,4 +249,87 @@ func TestServiceEndpointEnvelope_forwardsMoveState(t *testing.T) {
 
 	plain := newEnvelopeResource(NewServiceEndpointArgoCDResource(), false)
 	require.Empty(t, plain.MoveState(ctx), "a typed resource without a mover has none to forward")
+}
+
+// The legacy organization address is an organization address: the move derives the organization
+// from its host and warns that the next write sends the dev.azure.com form.
+func TestServiceEndpointRunPipelineMoveState_legacyOrganizationURL(t *testing.T) {
+	state := strings.Replace(runPipelineMoveState202, `"https://dev.azure.com/fabrikam"`, `"https://fabrikam.visualstudio.com/"`, 1)
+	out := testhelper.RunMoveState(t, runPipelineMoveTarget,
+		runPipelineMoveCall("betterado_serviceendpoint_azuredevops", runPipelineMoveProvider, state))
+	require.False(t, out.HasError())
+	require.NotNil(t, out.Target)
+	requireRunPipelineMoveString(t, out.Target, "organization_name", "fabrikam")
+	require.Len(t, out.Diagnostics, 1)
+	require.Equal(t, tfprotov6.DiagnosticSeverityWarning, out.Diagnostics[0].Severity)
+	require.Contains(t, out.Diagnostics[0].Detail, "https://dev.azure.com/fabrikam")
+	require.NotContains(t, out.Diagnostics[0].Summary+out.Diagnostics[0].Detail, "visualstudio.com", "the old value is not printed")
+}
+
+// org_url and release_api_url are free text: a person may have put credentials in them. No
+// diagnostic, error or warning, repeats either value.
+func TestServiceEndpointRunPipelineMoveState_diagnosticsNeverCarryURLs(t *testing.T) {
+	const user, password = "fixture-user-name", "fixture-password-value"
+	userinfo := `https://` + user + `:` + password + `@`
+	for name, state := range map[string]string{
+		"a foreign host with credentials":        strings.Replace(runPipelineMoveState202, `"https://dev.azure.com/fabrikam"`, `"`+userinfo+`example.com/fabrikam"`, 1),
+		"a path with credentials":                strings.Replace(runPipelineMoveState202, `"https://dev.azure.com/fabrikam"`, `"`+userinfo+`dev.azure.com/fabrikam/extra"`, 1),
+		"credentials on the legacy host path":    strings.Replace(runPipelineMoveState202, `"https://dev.azure.com/fabrikam"`, `"`+userinfo+`fabrikam.visualstudio.com/extra"`, 1),
+		"credentials in a release url":           strings.Replace(runPipelineMoveState202, `"https://vsrm.dev.azure.com/fabrikam"`, `"`+userinfo+`vsrm.dev.azure.com/other"`, 1),
+		"credentials in an organization url too": strings.Replace(runPipelineMoveState202, `"https://dev.azure.com/fabrikam"`, `"`+userinfo+`dev.azure.com/fabrikam"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := testhelper.RunMoveState(t, runPipelineMoveTarget,
+				runPipelineMoveCall("betterado_serviceendpoint_azuredevops", runPipelineMoveProvider, state))
+			require.NotEmpty(t, out.Diagnostics, "the case must produce a diagnostic")
+			for _, d := range out.Diagnostics {
+				text := d.Summary + d.Detail
+				for _, secret := range []string{user, password, "example.com"} {
+					require.NotContains(t, text, secret)
+				}
+			}
+		})
+	}
+}
+
+// The moved id is the canonical lower-case UUID, as the resource's own paths write it.
+func TestServiceEndpointRunPipelineMoveState_idIsCanonical(t *testing.T) {
+	state := strings.Replace(runPipelineMoveState202, `7d6e5c10-2a4b-4c73-8e55-0b0a8c9d1e22`, `7D6E5C10-2A4B-4C73-8E55-0B0A8C9D1E22`, 1)
+	out := testhelper.RunMoveState(t, runPipelineMoveTarget,
+		runPipelineMoveCall("betterado_serviceendpoint_azuredevops", runPipelineMoveProvider, state))
+	require.Empty(t, out.Diagnostics)
+	requireRunPipelineMoveString(t, out.Target, "id", "7d6e5c10-2a4b-4c73-8e55-0b0a8c9d1e22")
+}
+
+func TestServiceEndpointRunPipelineOrganizationFromURL(t *testing.T) {
+	for name, tc := range map[string]struct{ raw, want string }{
+		"dev.azure.com":                {"https://dev.azure.com/fabrikam", "fabrikam"},
+		"trailing slash":               {"https://dev.azure.com/fabrikam/", "fabrikam"},
+		"host in capitals":             {"https://DEV.AZURE.COM/Fabrikam", "Fabrikam"},
+		"legacy":                       {"https://fabrikam.visualstudio.com", "fabrikam"},
+		"legacy with a trailing slash": {"https://fabrikam.visualstudio.com/", "fabrikam"},
+		"legacy in capitals":           {"https://Fabrikam.VisualStudio.com", "fabrikam"},
+		"no organization":              {"https://dev.azure.com", ""},
+		"a path on dev.azure.com":      {"https://dev.azure.com/fabrikam/project", ""},
+		"a path on the legacy host":    {"https://fabrikam.visualstudio.com/project", ""},
+		"the legacy domain itself":     {"https://visualstudio.com", ""},
+		"a subdomain of a legacy host": {"https://a.b.visualstudio.com", ""},
+		"a foreign host":               {"https://example.com/fabrikam", ""},
+		"a host that only ends alike":  {"https://notdev.azure.com/fabrikam", ""},
+		"the release host":             {"https://vsrm.dev.azure.com/fabrikam", ""},
+		"not a URL":                    {"https://dev.azure.com/%zz", ""},
+		"empty":                        {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw := tc.raw
+			require.Equal(t, tc.want, seRunPipelineOrganizationFromURL(&raw))
+		})
+	}
+	require.Empty(t, seRunPipelineOrganizationFromURL(nil))
+}
+
+// One source of the URLs the resource writes.
+func TestServiceEndpointRunPipelineURLs(t *testing.T) {
+	require.Equal(t, "https://dev.azure.com/fabrikam", seRunPipelineServiceURL("fabrikam"))
+	require.Equal(t, "https://vsrm.dev.azure.com/fabrikam", seRunPipelineReleaseURL("fabrikam"))
 }

@@ -98,6 +98,15 @@ func pipelineAuthorizationMoveFromResourceAuthorization(ctx context.Context, req
 		return
 	}
 	resourceType := strings.ToLower(strings.TrimSpace(source.Type.ValueString()))
+	if resourceType == "" {
+		// 2.0.2 set type to endpoint when the configuration did not, but a refresh answered by the
+		// service without a type wrote an empty one. The type is not guessed.
+		fail("The state's type is empty (2.0.2 defaults it to endpoint, but a refresh that the service answered without a type leaves it empty). " +
+			"Move the resource only once the type is known: run `terraform state rm` on the old address, then " +
+			"`terraform import betterado_pipeline_authorization.<name> '<project_id>/<type>/<resource_id>'` with the type of the resource " +
+			"(endpoint, queue or variablegroup), as in the old configuration.")
+		return
+	}
 	if !pipelineAuthorizationKnownType(resourceType) {
 		fail(fmt.Sprintf("The state has type %q, which betterado_pipeline_authorization does not serve (valid: %s).", source.Type.ValueString(), pipelineAuthorizationTypesText))
 		return

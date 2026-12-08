@@ -7,7 +7,7 @@ package serviceendpoint
 // Both types manage the same service connection of type azdoapi. The old state holds everything
 // the new one needs: org_url gives organization_name, the personal access token moves into the
 // sensitive auth_personal block, and the rest is carried as it is. release_api_url has no
-// attribute in the new type, which sends https://vsrm.dev.azure.com/<organization> on every write.
+// attribute in the new type, which sends the release URL of the organization on every write.
 
 import (
 	"context"
@@ -67,12 +67,13 @@ func (r *ServiceEndpointRunPipelineResource) MoveState(context.Context) []resour
 // the state of a betterado_serviceendpoint_azuredevops. A request for any other source is skipped.
 // The mapping:
 //
-//	id, project_id, service_endpoint_name, description, authorization -> the same
-//	org_url                -> organization_name (the path of the URL, as the read derives it)
+//	id (canonical lower-case UUID), project_id, service_endpoint_name, description, authorization -> the same
+//	org_url                -> organization_name (derived as the read derives it; the legacy
+//	                          https://<organization>.visualstudio.com form is accepted, with a warning)
 //	personal_access_token  -> auth_personal { personal_access_token }, sensitive in the target
 //	release_api_url        -> dropped; a value other than the one the target sends is a warning
 //
-// A diagnostic never carries the token.
+// A diagnostic never carries a value of the old state, the token and the URLs included.
 func seRunPipelineMoveFromAzureDevOps(ctx context.Context, req resource.MoveStateRequest, resp *resource.MoveStateResponse) {
 	if req.SourceTypeName != seRunPipelineMoveSourceType || !statemove.IsThisProvider(req.SourceProviderAddress) {
 		return
@@ -96,11 +97,16 @@ func seRunPipelineMoveFromAzureDevOps(ctx context.Context, req resource.MoveStat
 		return
 	}
 
-	for name, value := range map[string]types.String{"id": source.ID, "project_id": source.ProjectID} {
-		if _, err := uuid.Parse(value.ValueString()); err != nil {
-			fail(fmt.Sprintf("The state has %s %q, which is not a UUID.", name, value.ValueString()))
-			return
-		}
+	// The values of the old state are free text and may hold credentials: a diagnostic names the
+	// attribute and the form expected, never the value.
+	endpointID, err := uuid.Parse(source.ID.ValueString())
+	if err != nil {
+		fail("The state's id is not a UUID.")
+		return
+	}
+	if _, err := uuid.Parse(source.ProjectID.ValueString()); err != nil {
+		fail("The state's project_id is not a UUID.")
+		return
 	}
 	if strings.TrimSpace(source.ServiceEndpointName.ValueString()) == "" {
 		fail("The state has no service_endpoint_name.")
@@ -109,19 +115,27 @@ func seRunPipelineMoveFromAzureDevOps(ctx context.Context, req resource.MoveStat
 	orgURL := source.OrgURL.ValueString()
 	organization := seRunPipelineOrganizationFromURL(&orgURL)
 	if organization == "" {
-		fail(fmt.Sprintf("The organization name cannot be derived from org_url %q: it must be https://dev.azure.com/<organization>.", orgURL))
+		fail("The organization name cannot be derived from the state's org_url: it must be https://dev.azure.com/<organization> or https://<organization>.visualstudio.com.")
 		return
 	}
-	if want := "https://vsrm.dev.azure.com/" + organization; !strings.EqualFold(strings.TrimRight(source.ReleaseAPIURL.ValueString(), "/"), want) {
+	if !strings.EqualFold(strings.TrimRight(strings.TrimSpace(orgURL), "/"), seRunPipelineServiceURL(organization)) {
+		resp.Diagnostics.AddWarning(
+			"org_url is written in the dev.azure.com form",
+			fmt.Sprintf("The state's org_url is not in the %s form. betterado_serviceendpoint_runpipeline has no org_url: it takes organization_name (%s) "+
+				"and sends %s on every write, so the next change of the endpoint rewrites the URL the service holds.",
+				seRunPipelineServiceURL("<organization>"), organization, seRunPipelineServiceURL(organization)),
+		)
+	}
+	if !strings.EqualFold(strings.TrimRight(strings.TrimSpace(source.ReleaseAPIURL.ValueString()), "/"), seRunPipelineReleaseURL(organization)) {
 		resp.Diagnostics.AddWarning(
 			"release_api_url is not carried over",
-			fmt.Sprintf("betterado_serviceendpoint_runpipeline has no release_api_url: it sends %s on every write. The state has %q, "+
-				"which the service keeps until the next change of the endpoint rewrites it.", want, source.ReleaseAPIURL.ValueString()),
+			fmt.Sprintf("betterado_serviceendpoint_runpipeline has no release_api_url: it sends %s on every write. The state's release_api_url differs, "+
+				"and the service keeps it until the next change of the endpoint rewrites it.", seRunPipelineReleaseURL(organization)),
 		)
 	}
 
 	model := serviceEndpointRunPipelineModel{
-		ID:                  source.ID,
+		ID:                  types.StringValue(endpointID.String()),
 		ProjectID:           source.ProjectID,
 		ServiceEndpointName: source.ServiceEndpointName,
 		Description:         source.Description,

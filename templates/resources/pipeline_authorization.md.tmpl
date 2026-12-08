@@ -25,9 +25,10 @@ optional `;pipeline_project_id=<project_id>` names the project the pipeline is i
 `project_id`.
 
 ```shell
+# The ID is quoted: a shell ends the command at a `;`.
 # All pipelines
-terraform import betterado_pipeline_authorization.example 00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001
+terraform import betterado_pipeline_authorization.example '00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001'
 
 # One pipeline
-terraform import betterado_pipeline_authorization.example 00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001;pipeline_id=42
+terraform import betterado_pipeline_authorization.example '00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001;pipeline_id=42'
 ```

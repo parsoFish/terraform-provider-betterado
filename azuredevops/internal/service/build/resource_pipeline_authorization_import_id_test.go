@@ -40,7 +40,7 @@ func TestPipelineAuthorizationImportID_documentedExamplesParse(t *testing.T) {
 	page, err := os.ReadFile(pipelineAuthorizationDocPath)
 	require.NoError(t, err)
 
-	examples := regexp.MustCompile(`(?m)^terraform import betterado_pipeline_authorization\.\S+ (\S+)$`).FindAllStringSubmatch(string(page), -1)
+	examples := regexp.MustCompile(`(?m)^terraform import betterado_pipeline_authorization\.\S+ '([^']+)'$`).FindAllStringSubmatch(string(page), -1)
 	require.Len(t, examples, 2, "the page documents an import of all pipelines and of one pipeline")
 	withPipeline := 0
 	for _, example := range examples {

@@ -71,9 +71,16 @@ func (p moveStateTestProvider) Resources(context.Context) []func() resource.Reso
 // the server answered.
 func RunMoveState(t *testing.T, factory func() resource.Resource, call MoveStateCall) MoveStateOutcome {
 	t.Helper()
+	return RunMoveStateOnProvider(t, moveStateTestProvider{factory: factory}, call)
+}
+
+// RunMoveStateOnProvider is RunMoveState against a whole provider, as the provider serves its
+// resources.
+func RunMoveStateOnProvider(t *testing.T, p provider.Provider, call MoveStateCall) MoveStateOutcome {
+	t.Helper()
 	ctx := context.Background()
 
-	server := providerserver.NewProtocol6(moveStateTestProvider{factory: factory})()
+	server := providerserver.NewProtocol6(p)()
 	schemas, err := server.GetProviderSchema(ctx, &tfprotov6.GetProviderSchemaRequest{})
 	require.NoError(t, err)
 	for _, d := range schemas.Diagnostics {

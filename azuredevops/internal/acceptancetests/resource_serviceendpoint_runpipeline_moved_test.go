@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -26,8 +27,9 @@ func TestAccServiceEndpointRunPipeline_movedFromAzureDevOps(t *testing.T) {
 	moved := hclServiceEndpointRunPipeline(name, "test_token_moved", "", "") + statemoveBlock(oldType, newType, "serviceendpoint")
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, &[]string{"AZDO_PERSONAL_ACCESS_TOKEN"}) },
-		CheckDestroy: checkSvcEpGoneEventually(newType),
+		TerraformVersionChecks: []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_8_0)},
+		PreCheck:               func() { testutils.PreCheck(t, &[]string{"AZDO_PERSONAL_ACCESS_TOKEN"}) },
+		CheckDestroy:           checkSvcEpGoneEventually(newType),
 		Steps: []resource.TestStep{
 			{
 				ExternalProviders: statemoveReleasedProvider(),

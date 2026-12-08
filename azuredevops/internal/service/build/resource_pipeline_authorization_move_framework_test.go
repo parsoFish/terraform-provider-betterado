@@ -181,6 +181,7 @@ func TestPipelineAuthorizationMoveState_malformedStateIsADiagnostic(t *testing.T
 		"no project":                 `{"resource_id": "r", "type": "endpoint", "authorized": true}`,
 		"a blank resource":           `{"project_id": "p", "resource_id": " ", "type": "endpoint", "authorized": true}`,
 		"no type":                    `{"project_id": "p", "resource_id": "r", "authorized": true}`,
+		"an empty type":              `{"project_id": "p", "resource_id": "r", "type": "", "authorized": true}`,
 		"a type the service rejects": `{"project_id": "p", "resource_id": "r", "type": "pool", "authorized": true}`,
 		"no authorized flag":         `{"project_id": "p", "resource_id": "r", "type": "endpoint"}`,
 		"a negative definition":      `{"project_id": "p", "resource_id": "r", "type": "endpoint", "definition_id": -3, "authorized": true}`,
@@ -203,4 +204,21 @@ func TestPipelineAuthorizationMoveState_unknownSchemaVersionIsADiagnostic(t *tes
 	out := testhelper.RunMoveState(t, NewPipelineAuthorizationResource, call)
 	require.True(t, out.HasError())
 	require.Nil(t, out.Target)
+}
+
+// 2.0.2 wrote the default type, endpoint, when the configuration set none; a state with an empty
+// type is refused with the steps to take instead.
+func TestPipelineAuthorizationMoveState_emptyTypeSaysWhatToDo(t *testing.T) {
+	out := testhelper.RunMoveState(t, NewPipelineAuthorizationResource,
+		pipelineAuthorizationMoveCall("betterado_resource_authorization", pipelineAuthorizationMoveProvider,
+			pipelineAuthorizationMoveSourceState("", "null", "true")))
+	require.True(t, out.HasError())
+	require.Nil(t, out.Target)
+	require.Contains(t, out.Diagnostics[0].Detail, "terraform state rm")
+	require.Contains(t, out.Diagnostics[0].Detail, "terraform import betterado_pipeline_authorization")
+
+	defaulted := testhelper.RunMoveState(t, NewPipelineAuthorizationResource,
+		pipelineAuthorizationMoveCall("betterado_resource_authorization", pipelineAuthorizationMoveProvider,
+			pipelineAuthorizationMoveSourceState("endpoint", "null", "true")))
+	require.Empty(t, defaulted.Diagnostics, "the default 2.0.2 wrote moves")
 }

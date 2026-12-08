@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 )
 
@@ -20,8 +21,9 @@ func TestAccExtension_movedFromExtensionInstall(t *testing.T) {
 	moved := hclExtensionBasic(extensionTestPublisher, extensionTestName) + statemoveBlock("betterado_extension_install", "betterado_extension", "test")
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:     func() { testutils.PreCheck(t, nil) },
-		CheckDestroy: checkExtensionDestroyed,
+		TerraformVersionChecks: []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_8_0)},
+		PreCheck:               func() { testutils.PreCheck(t, nil) },
+		CheckDestroy:           checkExtensionDestroyed,
 		Steps: []resource.TestStep{
 			{
 				ExternalProviders: statemoveReleasedProvider(),
