@@ -139,7 +139,7 @@ Acceptance tests should live under the [`acceptancetests`](../azuredevops/intern
 Here are some important details:
  - **Line 14**: Set up resource names. The function `testutils.GenerateResourceName()`, is used so that it is easy to identify any orphaned test resources in AzDO. This is defined in [commons.go](../azuredevops/internal/acceptancetests/testutils/commons.go).
  - **Line 19**: `PreCheck` is a function that verifies that the required environment variables are set. The referenced function `testutils.PreCheck` (note the lowercase `p`) is defined in [commons.go](../azuredevops/internal/acceptancetests/testutils/commons.go).
- - **Line 20**: `Providers` is the actual set of providers being tested. The function `GetProviders()` will construct this for you, and it is defined in [commons.go](../azuredevops/internal/acceptancetests/testutils/commons.go).
+ - **Line 20**: `ProtoV6ProviderFactories` is the set of providers being tested. The function `GetProviderFactories()` will construct this for you, and it is defined in [commons.go](../azuredevops/internal/acceptancetests/testutils/commons.go).
 - **Lines 21**: `Steps` is a list of steps that should be run. Each step will execute a `terraform apply` to apply the terraform stanza defined by the `Config` property. It then runs the checks specified by the `Check` property.
 
 

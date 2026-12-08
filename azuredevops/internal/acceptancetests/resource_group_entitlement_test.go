@@ -279,7 +279,7 @@ func TestAccGroupEntitlement_AAD_Create(t *testing.T) {
 
 // checkGroupEntitlementExists verifies that the group entitlement (1) exists in
 // the state and (2) exists in AzDO.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkGroupEntitlementExists() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources["betterado_group_entitlement.test"]

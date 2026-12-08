@@ -17,8 +17,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardgroup"
 )
 
-// dashboardGroupAccClient builds an AggregatedClient from the AZDO env vars; the mux provider factory does
-// not wire a provider singleton whose Meta the checks could use.
+// dashboardGroupAccClient builds an AggregatedClient from the AZDO env vars; the provider the test
+// harness starts runs in another process.
 func dashboardGroupAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),

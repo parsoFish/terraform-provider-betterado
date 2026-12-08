@@ -1,6 +1,5 @@
 // Package graph provides Azure DevOps Graph API resources and data sources.
-// This file contains shared helper functions used by both the legacy SDKv2
-// implementations and the new framework implementations.
+// This file contains shared helper functions of the graph resources and data sources.
 package graph
 
 import (

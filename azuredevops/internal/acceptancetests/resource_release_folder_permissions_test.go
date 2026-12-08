@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
@@ -187,8 +186,8 @@ resource "betterado_release_folder_permissions" "test" {
 
 // releaseFolderPermissionsACLReadBack reads the principal's permissions on the folder's token straight from the ACL.
 func releaseFolderPermissionsACLReadBack(clients *client.AggregatedClient, projectID, principal, token string) (map[securityhelper.ActionName]securityhelper.PermissionType, error) {
-	sn, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	sn, err := securityhelper.NewSecurityNamespace(clients, securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, err
 	}

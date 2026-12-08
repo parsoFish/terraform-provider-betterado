@@ -9,74 +9,49 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/acctest"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
+	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azdosdk "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
-// initialized once, so it can be shared by each acceptance test
-var provider = azuredevops.Provider()
+// checkClient is the API client the check helpers (CheckDestroy, CheckExists, the
+// evidence helpers) read through GetCheckClient. It is built once per test
+// process by PreCheck, from the same credentials the framework provider uses.
+var (
+	checkClient     *client.AggregatedClient
+	checkClientOnce sync.Once
+	checkClientErr  error
+)
 
-// GetProvider returns the azuredevops provider
-func GetProvider() *schema.Provider {
-	return provider
+// GetCheckClient returns the client PreCheck built for the check helpers, or
+// nil when no PreCheck has run in this process.
+func GetCheckClient() *client.AggregatedClient {
+	return checkClient
 }
 
-// providerMetaOnce guards the one-time population of the SDKv2 provider singleton's
-// Meta. The SDKv2 provider serves no resources and is never configured by a test
-// run, so without this every check helper that reads GetProvider().Meta() would
-// find nil. PreCheck fills it with a client built from the same credentials the
-// framework provider uses.
-var providerMetaOnce sync.Once
-
-func ensureProviderMeta(t *testing.T) {
+func ensureCheckClient(t *testing.T) {
 	t.Helper()
-	var metaErr error
-	providerMetaOnce.Do(func() {
-		c, err := GetDirectClient()
-		if err != nil {
-			metaErr = err
-			return
-		}
-		provider.SetMeta(c)
+	checkClientOnce.Do(func() {
+		checkClient, checkClientErr = GetDirectClient()
 	})
-	if metaErr != nil {
-		t.Fatalf("building the API client for check helpers: %v", metaErr)
+	if checkClientErr != nil {
+		t.Fatalf("building the API client for check helpers: %v", checkClientErr)
 	}
-	if provider.Meta() == nil {
+	if checkClient == nil {
 		t.Fatalf("the API client for check helpers was not built (an earlier test's setup failed)")
 	}
 }
 
 // GetDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used by CheckDestroy and evidence helpers in tests that use
-// ProtoV6ProviderFactories (mux), where the SDKv2 provider singleton's Meta()
-// is not populated and would be nil.
+// Used by CheckDestroy and evidence helpers, which run outside the provider
+// process the framework test harness starts.
 func GetDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	return client.GetAzdoClient(azdosdk.NewAuthProviderPAT(pat), orgURL)
-}
-
-func GetSDKv2ProviderFactories() map[string]func() (*schema.Provider, error) {
-	return map[string]func() (*schema.Provider, error){
-		//nolint:unparam
-		"betterado": func() (*schema.Provider, error) {
-			return GetProvider(), nil
-		},
-	}
-}
-
-// GetProviders returns a map of all providers needed for the project
-func GetProviders() map[string]*schema.Provider {
-	return map[string]*schema.Provider{
-		"betterado": GetProvider(),
-	}
 }
 
 // GetMuxProviderFactories returns a ProtoV6ProviderFactories map that serves the
@@ -123,7 +98,7 @@ func PreCheck(t *testing.T, additionalEnvVars *[]string) {
 	if missing {
 		t.Fatalf("Live acceptance creds missing. Put AZDO_ORG_SERVICE_URL + AZDO_PERSONAL_ACCESS_TOKEN in secrets.env (the project's gitignored live-creds file, using these canonical names) or the shell env.")
 	}
-	ensureProviderMeta(t)
+	ensureCheckClient(t)
 }
 
 // RunTagEnvVar names an optional environment variable holding a short tag that is

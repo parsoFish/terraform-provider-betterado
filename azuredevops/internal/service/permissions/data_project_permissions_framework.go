@@ -11,7 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
@@ -125,10 +124,9 @@ func (d *projectPermissionsDataSource) Read(ctx context.Context, req datasource.
 	principal := model.Principal.ValueString()
 	token := projectPermissionsTokenPrefix + projectID
 	sn, err := securityhelper.NewSecurityNamespace(
-		nil,
 		d.client,
 		securityhelper.SecurityNamespaceIDValues.Project,
-		securityhelper.TokenCreatorFunc(func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+		securityhelper.TokenCreatorFunc(func(_ *client.AggregatedClient) (string, error) {
 			return token, nil
 		}),
 	)

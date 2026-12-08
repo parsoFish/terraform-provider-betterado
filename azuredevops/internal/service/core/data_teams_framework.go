@@ -200,12 +200,12 @@ func (d *TeamsDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 			return
 		}
 
-		membersSet, err := getTeamMembers(d.client, team)
+		members, err := getTeamMembers(d.client, team)
 		if err != nil {
 			resp.Diagnostics.AddError("reading team members", err.Error())
 			return
 		}
-		adminsSet, err := getTeamAdministrators(nil, d.client, team)
+		admins, err := getTeamAdministrators(d.client, team)
 		if err != nil {
 			resp.Diagnostics.AddError("reading team administrators", err.Error())
 			return
@@ -220,7 +220,7 @@ func (d *TeamsDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 			return
 		}
 
-		obj, diags := flattenTeamsDataSourceItem(ctx, team, *descriptor.Value, teamsDataSourceStrings(membersSet.List()), teamsDataSourceStrings(adminsSet.List()))
+		obj, diags := flattenTeamsDataSourceItem(ctx, team, *descriptor.Value, members, admins)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return

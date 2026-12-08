@@ -19,7 +19,7 @@ import (
 // ── stringNotWhiteSpace ───────────────────────────────────────────────────────
 
 // stringNotWhiteSpace rejects values that are empty or consist entirely of
-// whitespace, matching the SDKv2 StringIsNotWhiteSpace helper.
+// whitespace, as provider 2.0.2 did.
 // There is no equivalent in terraform-plugin-framework-validators, so we
 // keep this as a minimal inline implementation.
 type stringNotWhiteSpaceValidator struct{}

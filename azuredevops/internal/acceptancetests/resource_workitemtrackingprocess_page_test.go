@@ -328,7 +328,7 @@ func capturePageEvidence(tfNode string) resource.TestCheckFunc {
 		}
 		_ = pageUUID
 
-		// Build client directly from env vars (not GetProvider().Meta() — mux path).
+		// Build the client directly from env vars.
 		clients, err := testutils.GetDirectClient()
 		if err != nil {
 			return nil //nolint:nilerr // best-effort: client build failure does not fail the test

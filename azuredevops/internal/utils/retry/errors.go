@@ -1,6 +1,3 @@
-// Copyright IBM Corp. 2019, 2026
-// SPDX-License-Identifier: MPL-2.0
-
 package retry
 
 import (
@@ -9,31 +6,28 @@ import (
 	"time"
 )
 
+// NotFoundError is returned when Refresh keeps reporting no object (a nil
+// result) for more consecutive checks than the config allows.
 type NotFoundError struct {
-	LastError    error
-	LastRequest  interface{}
-	LastResponse interface{}
-	Message      string
-	Retries      int
+	LastError error
+	Message   string
+	Retries   int
 }
 
 func (e *NotFoundError) Error() string {
 	if e.Message != "" {
 		return e.Message
 	}
-
 	if e.Retries > 0 {
 		return fmt.Sprintf("couldn't find resource (%d retries)", e.Retries)
 	}
-
 	return "couldn't find resource"
 }
 
-func (e *NotFoundError) Unwrap() error {
-	return e.LastError
-}
+func (e *NotFoundError) Unwrap() error { return e.LastError }
 
-// UnexpectedStateError is returned when Refresh returns a state that's neither in Target nor Pending
+// UnexpectedStateError is returned when Refresh reports a state that is neither
+// in Target nor in Pending.
 type UnexpectedStateError struct {
 	LastError     error
 	State         string
@@ -49,11 +43,10 @@ func (e *UnexpectedStateError) Error() string {
 	)
 }
 
-func (e *UnexpectedStateError) Unwrap() error {
-	return e.LastError
-}
+func (e *UnexpectedStateError) Unwrap() error { return e.LastError }
 
-// TimeoutError is returned when WaitForState times out
+// TimeoutError is returned when the wait runs out of time before the target
+// state is reached.
 type TimeoutError struct {
 	LastError     error
 	LastState     string
@@ -67,7 +60,7 @@ func (e *TimeoutError) Error() string {
 		expectedState = fmt.Sprintf("state to become '%s'", strings.Join(e.ExpectedState, ", "))
 	}
 
-	extraInfo := make([]string, 0)
+	var extraInfo []string
 	if e.LastState != "" {
 		extraInfo = append(extraInfo, fmt.Sprintf("last state: '%s'", e.LastState))
 	}
@@ -81,14 +74,9 @@ func (e *TimeoutError) Error() string {
 	}
 
 	if e.LastError != nil {
-		return fmt.Sprintf("timeout while waiting for %s%s: %s",
-			expectedState, suffix, e.LastError)
+		return fmt.Sprintf("timeout while waiting for %s%s: %s", expectedState, suffix, e.LastError)
 	}
-
-	return fmt.Sprintf("timeout while waiting for %s%s",
-		expectedState, suffix)
+	return fmt.Sprintf("timeout while waiting for %s%s", expectedState, suffix)
 }
 
-func (e *TimeoutError) Unwrap() error {
-	return e.LastError
-}
+func (e *TimeoutError) Unwrap() error { return e.LastError }

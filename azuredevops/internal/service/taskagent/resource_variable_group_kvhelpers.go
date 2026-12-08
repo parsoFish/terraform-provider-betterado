@@ -3,8 +3,6 @@ package taskagent
 // resource_variable_group_kvhelpers.go — KV-search helpers and shared update helper
 // for use by resource_variable_group_framework.go, data_variable_group_framework.go,
 // and resource_variable_group_variable_framework.go.
-// The superseded SDKv2 resource (ResourceVariableGroup + CRUD + expand/flatten)
-// has been fully deleted; resource_variable_group.go is removed from the tree.
 
 import (
 	"encoding/json"

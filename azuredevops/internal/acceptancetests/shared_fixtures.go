@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
@@ -36,6 +35,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // SharedFixtureResult holds the IDs returned by SharedReleaseFixture.
@@ -83,9 +83,9 @@ func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 	testutils.PreCheck(t, nil)
 
 	// Build a dedicated ADO client from environment variables.
-	// We build the client directly rather than relying on GetProvider().Meta() because
+	// We build the client directly rather than relying on testutils.GetCheckClient() because
 	// SharedReleaseFixture may be called from plain TestXxx functions that don't go
-	// through the Terraform resource.Test lifecycle (which normally wires Meta).
+	// through the Terraform resource.Test lifecycle (whose PreCheck builds that client).
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	authProvider := azuredevops.NewAuthProviderPAT(pat)

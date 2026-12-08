@@ -19,9 +19,9 @@ a gap, ruled out of scope, or recorded as blocked with what would unblock it.
   [`CHANGELOG.md`](./CHANGELOG.md).
 
 The earlier frontier of this file (the `stages` rename, the release definition,
-task group, release folder and permissions coverage reviews, and the migration
-from SDK v2 to `terraform-plugin-framework`) is finished: the provider is
-framework-only and serves protocol 6.
+task group, release folder and permissions coverage reviews, and the move to
+`terraform-plugin-framework`) is finished: the provider is framework-only and serves
+protocol 6.
 
 ## Next
 
@@ -70,9 +70,7 @@ None of this changes what a user sees. In rough order of value:
   sensitive-attribute assertion widened from the provider schema to every type (rule 5);
   `terraform validate` of every example in CI (rule 8; about 100 examples lean on
   objects they do not declare and need those added first).
-- **Client layer.** Remove `terraform-plugin-sdk/v2` (40 non-test files still import
-  it, 22 of them in `service/permissions`; four unregistered files in `service/build/`,
-  one of 1,637 lines). Pass the request context to API calls and give the HTTP client a
+- **Client layer.** Pass the request context to API calls and give the HTTP client a
   timeout. Replace `uuid.MustParse` on configuration values with validators (36 service
   endpoint files), then forbid it by lint.
 - **One helper per pattern.** One poll-until-settled helper in place of about a hundred

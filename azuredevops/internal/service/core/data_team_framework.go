@@ -189,31 +189,21 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	model.Name, model.Description = listedTeamNameAndDescription(listed)
 
 	// Members.
-	membersSet, err := getTeamMembers(d.client, team)
+	members, err := getTeamMembers(d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team members", err.Error())
 		return
 	}
-	memberList := membersSet.List()
-	memberStrings := make([]string, len(memberList))
-	for i, m := range memberList {
-		memberStrings[i] = m.(string)
-	}
-	membersVal, _ := types.SetValueFrom(ctx, types.StringType, memberStrings)
+	membersVal, _ := types.SetValueFrom(ctx, types.StringType, members)
 	model.Members = membersVal
 
 	// Administrators.
-	adminsSet, err := getTeamAdministrators(nil, d.client, team)
+	admins, err := getTeamAdministrators(d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team administrators", err.Error())
 		return
 	}
-	adminList := adminsSet.List()
-	adminStrings := make([]string, len(adminList))
-	for i, a := range adminList {
-		adminStrings[i] = a.(string)
-	}
-	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, adminStrings)
+	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, admins)
 	model.Administrators = adminsVal
 
 	// Descriptor.

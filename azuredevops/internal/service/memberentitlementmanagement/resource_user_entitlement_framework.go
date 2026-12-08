@@ -47,8 +47,8 @@ func (r *UserEntitlementResource) Schema(_ context.Context, _ resource.SchemaReq
 
 // ── ConfigValidators ──────────────────────────────────────────────────────────
 
-// ConfigValidators returns validators that enforce SDKv2-equivalent
-// mutual-exclusivity constraints on principal_name / origin_id / origin.
+// ConfigValidators returns validators that enforce the
+// mutual-exclusivity provider 2.0.2 enforced constraints on principal_name / origin_id / origin.
 //
 //   - principal_name and origin_id are mutually exclusive.
 //   - origin_id and origin must be supplied together (required-together).

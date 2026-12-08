@@ -23,8 +23,8 @@ var (
 )
 
 // elasticPoolUUIDValidator rejects a string that is not a UUID, so a malformed
-// service endpoint id or scope fails at plan instead of at apply (the SDKv2
-// IsUUID behaviour).
+// service endpoint id or scope fails at plan instead of at apply (as provider
+// 2.0.2 did).
 type elasticPoolUUIDValidator struct{}
 
 func elasticPoolUUID() validator.String { return elasticPoolUUIDValidator{} }

@@ -60,8 +60,8 @@ func CheckPipelineCheckDestroyed(resourceType string) resource.TestCheckFunc {
 }
 
 // GetADOClientsFromEnv builds an AggregatedClient directly from environment variables.
-// This is necessary when using GetProviderFactories() because the SDKv2 provider
-// singleton does not have its Meta() configured in that case.
+// It is needed because the provider GetProviderFactories() starts runs in another
+// process, so its client cannot be reached from a check.
 // Exported so acceptance test files in the parent package can call it directly for live evidence capture.
 func GetADOClientsFromEnv() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
@@ -88,8 +88,8 @@ func getCheckFromState(resource *terraform.ResourceState) (*pipelineschecksextra
 
 	projectID := resource.Primary.Attributes["project_id"]
 
-	// Build the client directly from environment variables rather than using
-	// GetProvider().Meta(), which is nil when tests use GetProviderFactories().
+	// Build the client directly from environment variables: the provider
+	// GetProviderFactories() starts runs in another process.
 	clients, err := getADOClientsFromEnv()
 	if err != nil {
 		return nil, err

@@ -196,8 +196,8 @@ func (r *GroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 	}
 }
 
-// ConfigValidators returns resource-level validators that enforce SDKv2-parity
-// ConflictsWith constraints on origin_id, mail, and display_name:
+// ConfigValidators returns resource-level validators that enforce the
+// ConflictsWith constraints provider 2.0.2 enforced on origin_id, mail, and display_name:
 //   - origin_id, mail, and display_name all conflict with each other
 //   - origin_id conflicts with scope
 //   - mail conflicts with scope
