@@ -3,9 +3,13 @@ package git
 import (
 	"context"
 	"fmt"
+	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -147,4 +151,110 @@ func (m gitRequiresReplaceInt64Mod) PlanModifyInt64(_ context.Context, req planm
 		return
 	}
 	resp.RequiresReplace = true
+}
+
+// gitParentRequiresReplaceMod replaces the repository when its fork relationship changes: the
+// parent of a fork, or a repository that is not a fork becoming one. The service stores a parent
+// only for a fork, so for any other repository the value is configuration the service never saw
+// (2.0.2 made every such configuration carry a placeholder) and editing it replaces nothing.
+type gitParentRequiresReplaceMod struct{}
+
+func gitParentRequiresReplace() planmodifier.String { return gitParentRequiresReplaceMod{} }
+
+func (m gitParentRequiresReplaceMod) Description(_ context.Context) string {
+	return "forces replacement when the parent of a fork changes or a repository becomes a fork"
+}
+
+func (m gitParentRequiresReplaceMod) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (m gitParentRequiresReplaceMod) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.PlanValue.IsUnknown() {
+		return
+	}
+	if !req.StateValue.IsNull() && strings.EqualFold(req.StateValue.ValueString(), req.PlanValue.ValueString()) {
+		return
+	}
+	if req.StateValue.IsNull() && req.PlanValue.IsNull() {
+		return
+	}
+	var isFork types.Bool
+	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("is_fork"), &isFork)...)
+	var initialization types.List
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("initialization"), &initialization)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if isFork.ValueBool() || gitInitTypeIsFork(ctx, initialization) {
+		resp.RequiresReplace = true
+	}
+}
+
+// gitInitTypeIsFork reports whether the first initialization block asks for a fork.
+func gitInitTypeIsFork(ctx context.Context, initialization types.List) bool {
+	if initialization.IsNull() || initialization.IsUnknown() {
+		return false
+	}
+	var blocks []initializationModel
+	if initialization.ElementsAs(ctx, &blocks, false).HasError() || len(blocks) == 0 {
+		return false
+	}
+	return !blocks[0].InitType.IsUnknown() && strings.EqualFold(blocks[0].InitType.ValueString(), string(RepoInitTypeValues.Fork))
+}
+
+// gitRenamed reports whether the planned name differs from the stored one: the clone and web
+// URLs carry the repository name, so a rename is the only update that changes them.
+func gitRenamed(ctx context.Context, state tfsdk.State, plan tfsdk.Plan) (bool, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var stateName, planName types.String
+	diags.Append(state.GetAttribute(ctx, path.Root("name"), &stateName)...)
+	diags.Append(plan.GetAttribute(ctx, path.Root("name"), &planName)...)
+	return !stateName.Equal(planName), diags
+}
+
+// gitStateUnlessRenamedString keeps the stored value of a name-derived URL while the name is unchanged.
+type gitStateUnlessRenamedString struct{}
+
+func gitKeepURLUnlessRenamed() planmodifier.String { return gitStateUnlessRenamedString{} }
+func (m gitStateUnlessRenamedString) Description(_ context.Context) string {
+	return "uses the prior state value unless the repository is renamed"
+}
+
+func (m gitStateUnlessRenamedString) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (m gitStateUnlessRenamedString) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if !req.PlanValue.IsUnknown() || req.StateValue.IsNull() {
+		return
+	}
+	renamed, diags := gitRenamed(ctx, req.State, req.Plan)
+	resp.Diagnostics.Append(diags...)
+	if !renamed && !diags.HasError() {
+		resp.PlanValue = req.StateValue
+	}
+}
+
+// gitStateUnlessRenamedList is the list form of gitStateUnlessRenamedString.
+type gitStateUnlessRenamedList struct{}
+
+func gitKeepURLsUnlessRenamed() planmodifier.List { return gitStateUnlessRenamedList{} }
+func (m gitStateUnlessRenamedList) Description(_ context.Context) string {
+	return "uses the prior state value unless the repository is renamed"
+}
+
+func (m gitStateUnlessRenamedList) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
+}
+
+func (m gitStateUnlessRenamedList) PlanModifyList(ctx context.Context, req planmodifier.ListRequest, resp *planmodifier.ListResponse) {
+	if !req.PlanValue.IsUnknown() || req.StateValue.IsNull() {
+		return
+	}
+	renamed, diags := gitRenamed(ctx, req.State, req.Plan)
+	resp.Diagnostics.Append(diags...)
+	if !renamed && !diags.HasError() {
+		resp.PlanValue = req.StateValue
+	}
 }

@@ -40,7 +40,7 @@ resource "betterado_git_repository" "example" {
 - `default_branch` (String) The fully qualified ref of the default branch, for example `refs/heads/main`.
 - `disabled` (Boolean) Whether the repository is disabled.
 - `initialization` (Block List) How the repository is initialized. Exactly one block is required. (see [below for nested schema](#nestedblock--initialization))
-- `parent_repository_id` (String) The ID of a Git repository from which a fork is to be created. Changing it forces a new repository. It is refreshed from the service, so an imported fork reports its parent.
+- `parent_repository_id` (String) The ID of a Git repository from which a fork is to be created. Only `initialization.init_type = "Fork"` uses it: for a repository that is not a fork the service ignores it, state keeps the value configured and the plan warns. For a fork it is refreshed from the service, so an imported fork reports its parent. Changing the parent of a fork, or making a repository a fork, forces a new repository; changing it on a repository that is not a fork does not.
 
 ### Read-Only
 

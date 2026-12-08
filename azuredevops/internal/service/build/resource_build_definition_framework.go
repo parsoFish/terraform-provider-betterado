@@ -35,6 +35,7 @@ var (
 	_ resource.ResourceWithImportState    = &BuildDefinitionResource{}
 	_ resource.ResourceWithConfigure      = &BuildDefinitionResource{}
 	_ resource.ResourceWithValidateConfig = &BuildDefinitionResource{}
+	_ resource.ResourceWithModifyPlan     = &BuildDefinitionResource{}
 )
 
 // BuildDefinitionResource is the framework resource for betterado_build_definition.
