@@ -1,6 +1,6 @@
 # Gap registry
 
-Generated 2026-12-07. The coverage of the `betterado` provider against the Azure DevOps API, one row per area. Every number is a count of API items (a resource, a data source, an attribute or a route) from a source-derived comparison of the API (vendored SDK, live route listing) with this provider. The item-level detail, with the test that covers each item, is in the area's parity record. Do not edit by hand.
+Generated 2026-12-09. The coverage of the `betterado` provider against the Azure DevOps API, one row per area. Every number is a count of API items (a resource, a data source, an attribute or a route) from a source-derived comparison of the API (vendored SDK, live route listing) with this provider. The item-level detail, with the test that covers each item, is in the area's parity record. Do not edit by hand.
 
 ## Vocabulary
 
@@ -9,41 +9,42 @@ Generated 2026-12-07. The coverage of the `betterado` provider against the Azure
 - **Not a gap**: on re-verification the item was already covered or does not exist on the service.
 - **Out of scope**: outside declarative management; the classes are listed below.
 - **Blocked**: cannot be built from what is known today; each is listed below with what would unblock it.
+- **Removed before 3.0.0**: built, then taken out of the provider before the release (the types are listed below, each with why and what to use instead). The row says what covers the item now, if anything.
 
 ## Areas
 
-| Area | Parity record | Implemented | Not live-verified | Not a gap | Out of scope | Blocked |
-|---|---|---:|---:|---:|---:|---:|
-| Accounts and profile | [`accounts-profile-parity.md`](./accounts-profile-parity.md) | 170 | 41 | 11 | 44 | 0 |
-| Build | [`build-parity.md`](./build-parity.md) | 126 | 109 | 9 | 52 | 0 |
-| Smaller areas (long tail) | [`census-longtail-parity.md`](./census-longtail-parity.md) | 15 | 6 | 0 | 96 | 0 |
-| Approvals and checks | [`checks-parity.md`](./checks-parity.md) | 148 | 3 | 2 | 21 | 0 |
-| Core (projects, teams) | [`core-parity.md`](./core-parity.md) | 94 | 27 | 3 | 8 | 1 |
-| Dashboards | [`dashboard-parity.md`](./dashboard-parity.md) | 73 | 1 | 9 | 13 | 0 |
-| Extensions | [`extension-parity.md`](./extension-parity.md) | 59 | 3 | 0 | 74 | 0 |
-| Feature management | [`featuremanagement-parity.md`](./featuremanagement-parity.md) | 61 | 12 | 0 | 4 | 0 |
-| Artifacts feeds | [`feed-parity.md`](./feed-parity.md) | 99 | 19 | 6 | 84 | 0 |
-| Git | [`git-parity.md`](./git-parity.md) | 140 | 6 | 7 | 83 | 0 |
-| Graph | [`graph-parity.md`](./graph-parity.md) | 77 | 40 | 4 | 52 | 0 |
-| Identity | [`identity-parity.md`](./identity-parity.md) | 124 | 18 | 1 | 25 | 1 |
-| Member entitlements and licensing | [`memberentitlement-parity.md`](./memberentitlement-parity.md) | 50 | 82 | 0 | 50 | 1 |
-| Notifications | [`notification-parity.md`](./notification-parity.md) | 136 | 19 | 4 | 38 | 0 |
-| Organisation settings and audit | [`org-settings-audit-parity.md`](./org-settings-audit-parity.md) | 50 | 94 | 13 | 21 | 0 |
-| Pipelines | [`pipelines-parity.md`](./pipelines-parity.md) | 40 | 3 | 1 | 34 | 0 |
-| Pipeline approvals | [`pipelinesapproval-parity.md`](./pipelinesapproval-parity.md) | 66 | 0 | 0 | 3 | 0 |
-| Policy | [`policy-parity.md`](./policy-parity.md) | 97 | 7 | 2 | 8 | 0 |
-| Release | [`release-parity.md`](./release-parity.md) | 191 | 17 | 14 | 48 | 0 |
-| Security and permissions | [`security-permissions-parity.md`](./security-permissions-parity.md) | 232 | 0 | 6 | 34 | 2 |
-| Security roles | [`securityroles-parity.md`](./securityroles-parity.md) | 34 | 2 | 1 | 1 | 0 |
-| Service endpoints | [`serviceendpoint-parity.md`](./serviceendpoint-parity.md) | 171 | 110 | 15 | 22 | 0 |
-| Service hooks | [`servicehook-parity.md`](./servicehook-parity.md) | 144 | 19 | 5 | 8 | 0 |
-| Agents and library | [`taskagent-parity.md`](./taskagent-parity.md) | 282 | 64 | 0 | 100 | 0 |
-| Test | [`test-parity.md`](./test-parity.md) | 88 | 97 | 1 | 195 | 0 |
-| Wiki | [`wiki-parity.md`](./wiki-parity.md) | 34 | 0 | 0 | 26 | 0 |
-| Work item tracking | [`wit-parity.md`](./wit-parity.md) | 112 | 3 | 7 | 38 | 0 |
-| Work item process | [`witprocess-parity.md`](./witprocess-parity.md) | 98 | 6 | 20 | 22 | 0 |
-| Work and boards | [`work-boards-parity.md`](./work-boards-parity.md) | 199 | 7 | 32 | 49 | 1 |
-| **Total** | | **3210** | **815** | **173** | **1253** | **6** |
+| Area | Parity record | Implemented | Not live-verified | Not a gap | Out of scope | Blocked | Removed before 3.0.0 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Accounts and profile | [`accounts-profile-parity.md`](./accounts-profile-parity.md) | 163 | 45 | 11 | 44 | 0 | 3 |
+| Build | [`build-parity.md`](./build-parity.md) | 126 | 109 | 9 | 52 | 0 | 0 |
+| Smaller areas (long tail) | [`census-longtail-parity.md`](./census-longtail-parity.md) | 15 | 6 | 0 | 96 | 0 | 0 |
+| Approvals and checks | [`checks-parity.md`](./checks-parity.md) | 145 | 3 | 2 | 21 | 0 | 1 |
+| Core (projects, teams) | [`core-parity.md`](./core-parity.md) | 71 | 50 | 3 | 8 | 1 | 0 |
+| Dashboards | [`dashboard-parity.md`](./dashboard-parity.md) | 73 | 1 | 9 | 13 | 0 | 0 |
+| Extensions | [`extension-parity.md`](./extension-parity.md) | 58 | 3 | 0 | 74 | 0 | 1 |
+| Feature management | [`featuremanagement-parity.md`](./featuremanagement-parity.md) | 61 | 12 | 0 | 4 | 0 | 0 |
+| Artifacts feeds | [`feed-parity.md`](./feed-parity.md) | 99 | 19 | 6 | 84 | 0 | 0 |
+| Git | [`git-parity.md`](./git-parity.md) | 140 | 6 | 7 | 83 | 0 | 0 |
+| Graph | [`graph-parity.md`](./graph-parity.md) | 77 | 40 | 4 | 52 | 0 | 0 |
+| Identity | [`identity-parity.md`](./identity-parity.md) | 124 | 18 | 1 | 25 | 1 | 0 |
+| Member entitlements and licensing | [`memberentitlement-parity.md`](./memberentitlement-parity.md) | 50 | 81 | 0 | 50 | 1 | 1 |
+| Notifications | [`notification-parity.md`](./notification-parity.md) | 136 | 19 | 4 | 38 | 0 | 0 |
+| Organisation settings and audit | [`org-settings-audit-parity.md`](./org-settings-audit-parity.md) | 50 | 37 | 9 | 21 | 0 | 61 |
+| Pipelines | [`pipelines-parity.md`](./pipelines-parity.md) | 40 | 3 | 1 | 34 | 0 | 0 |
+| Pipeline approvals | [`pipelinesapproval-parity.md`](./pipelinesapproval-parity.md) | 66 | 0 | 0 | 3 | 0 | 0 |
+| Policy | [`policy-parity.md`](./policy-parity.md) | 95 | 7 | 2 | 8 | 0 | 2 |
+| Release | [`release-parity.md`](./release-parity.md) | 191 | 17 | 14 | 48 | 0 | 0 |
+| Security and permissions | [`security-permissions-parity.md`](./security-permissions-parity.md) | 232 | 0 | 6 | 34 | 2 | 0 |
+| Security roles | [`securityroles-parity.md`](./securityroles-parity.md) | 34 | 2 | 1 | 1 | 0 | 0 |
+| Service endpoints | [`serviceendpoint-parity.md`](./serviceendpoint-parity.md) | 166 | 115 | 15 | 22 | 0 | 0 |
+| Service hooks | [`servicehook-parity.md`](./servicehook-parity.md) | 144 | 19 | 5 | 8 | 0 | 0 |
+| Agents and library | [`taskagent-parity.md`](./taskagent-parity.md) | 282 | 64 | 0 | 100 | 0 | 0 |
+| Test | [`test-parity.md`](./test-parity.md) | 88 | 97 | 1 | 195 | 0 | 0 |
+| Wiki | [`wiki-parity.md`](./wiki-parity.md) | 34 | 0 | 0 | 26 | 0 | 0 |
+| Work item tracking | [`wit-parity.md`](./wit-parity.md) | 112 | 3 | 7 | 38 | 0 | 0 |
+| Work item process | [`witprocess-parity.md`](./witprocess-parity.md) | 97 | 7 | 20 | 22 | 0 | 0 |
+| Work and boards | [`work-boards-parity.md`](./work-boards-parity.md) | 199 | 7 | 32 | 49 | 1 | 0 |
+| **Total** | | **3168** | **790** | **169** | **1253** | **6** | **69** |
 
 ## Blocked items
 
