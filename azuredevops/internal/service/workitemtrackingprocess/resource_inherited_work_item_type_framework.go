@@ -84,8 +84,10 @@ func (r *inheritedWorkItemTypeResource) Metadata(_ context.Context, req resource
 func (r *inheritedWorkItemTypeResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Customizes a system or inherited work item type of a derived process: its colour, description, icon " +
-			"and whether it is enabled. A system type is customized by creating an inherited type of the same name in the " +
-			"process; destroying the resource removes it again, so the system type is back as it was. Use " +
+			"and whether it is enabled. A type that is already inherited is adopted on create (its current customization is " +
+			"recorded) and destroying the resource puts the recorded values back; a system type is customized by creating an " +
+			"inherited type of the same name, which destroying the resource removes again. An imported resource has no " +
+			"record, so destroying it leaves the type as it is. Use " +
 			"`betterado_workitemtrackingprocess_workitemtype` for custom work item types.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
