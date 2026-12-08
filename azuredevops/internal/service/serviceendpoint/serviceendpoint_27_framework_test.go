@@ -516,7 +516,7 @@ func TestServiceEndpoint27_AzureClassicEnvironmentURLs(t *testing.T) {
 
 func TestServiceEndpoint27_BuildRejectsABadProjectID(t *testing.T) {
 	var diags diag.Diagnostics
-	_, ok := serviceEndpointCargoSpec().parseProject(&diags, "not-a-uuid")
+	_, ok := serviceEndpointCargoSpec().parseProject(&diags, opCreate, "not-a-uuid")
 	assert.False(t, ok)
 	assert.True(t, diags.HasError())
 }

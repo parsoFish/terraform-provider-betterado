@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -93,17 +94,26 @@ func parseProjectInBuild(summary string) func(d *diag.Diagnostics, v string) (uu
 	}
 }
 
-func (s endpointSpec) parseProject(d *diag.Diagnostics, v string) (uuid.UUID, bool) {
+func (s endpointSpec) parseProject(d *diag.Diagnostics, op idOp, v string) (uuid.UUID, bool) {
 	if s.Style.ParseProject != nil {
-		return s.Style.ParseProject(d, v)
+		return s.Style.ParseProject(d, op, v)
 	}
 	return parseAsAttribute(attrEndpointProj)(d, v)
+}
+
+// isGone says whether an error from the service means the endpoint is gone.
+func (s endpointSpec) isGone(err error) bool {
+	if s.Style.IsGone != nil {
+		return s.Style.IsGone(err)
+	}
+	return utils.ResponseWasNotFound(err)
 }
 
 // idOp is the operation an identifier is parsed for.
 type idOp string
 
 const (
+	opCreate idOp = "creating"
 	opRead   idOp = "reading"
 	opUpdate idOp = "updating"
 	opDelete idOp = "deleting"
@@ -131,4 +141,29 @@ func (s endpointSpec) apiDetail(op idOp, id *uuid.UUID, err error) string {
 		return fmt.Sprintf("%s service endpoint: %s", op, err)
 	}
 	return fmt.Sprintf("%s service endpoint %s: %s", op, id, err)
+}
+
+// projectForEveryOp reports a project id that is not a UUID the same way whichever operation parses it.
+func projectForEveryOp(parse func(d *diag.Diagnostics, v string) (uuid.UUID, bool)) func(d *diag.Diagnostics, op idOp, v string) (uuid.UUID, bool) {
+	return func(d *diag.Diagnostics, _ idOp, v string) (uuid.UUID, bool) { return parse(d, v) }
+}
+
+// parseFeedRepoProject reports a project id that is not a UUID under the operation's own summary.
+func parseFeedRepoProject(d *diag.Diagnostics, op idOp, v string) (uuid.UUID, bool) {
+	parsed, err := uuid.Parse(v)
+	if err != nil {
+		d.AddError("Error "+string(op)+" service endpoint", fmt.Sprintf("project_id %q is not a UUID: %s", v, err))
+		return uuid.Nil, false
+	}
+	return parsed, true
+}
+
+// parseFeedRepoID reports an endpoint id that is not a UUID under the operation's own summary.
+func parseFeedRepoID(d *diag.Diagnostics, op idOp, v string) (uuid.UUID, bool) {
+	parsed, err := uuid.Parse(v)
+	if err != nil {
+		d.AddError("Error "+string(op)+" service endpoint", fmt.Sprintf("service endpoint id %q is not a UUID: %s", v, err))
+		return uuid.Nil, false
+	}
+	return parsed, true
 }

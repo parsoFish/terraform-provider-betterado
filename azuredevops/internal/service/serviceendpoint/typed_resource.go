@@ -13,7 +13,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -175,7 +174,7 @@ func (r *endpointResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	projectID, ok := r.spec.parseProject(&resp.Diagnostics, plan.str(attrEndpointProj).ValueString())
+	projectID, ok := r.spec.parseProject(&resp.Diagnostics, opCreate, plan.str(attrEndpointProj).ValueString())
 	if !ok {
 		return
 	}
@@ -230,12 +229,19 @@ func (r *endpointResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 	projectID := state.str(attrEndpointProj).ValueString()
+	if r.spec.Style.CanonicalProject {
+		project, ok := r.spec.parseProject(&resp.Diagnostics, opRead, projectID)
+		if !ok {
+			return
+		}
+		projectID = project.String()
+	}
 	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
 		EndpointId: &endpointID,
 		Project:    &projectID,
 	})
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
+		if r.spec.isGone(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -298,7 +304,7 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 	if !ok {
 		return
 	}
-	projectID, ok := r.spec.parseProject(&resp.Diagnostics, plan.str(attrEndpointProj).ValueString())
+	projectID, ok := r.spec.parseProject(&resp.Diagnostics, opUpdate, plan.str(attrEndpointProj).ValueString())
 	if !ok {
 		return
 	}
@@ -350,11 +356,18 @@ func (r *endpointResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	}
 	projectIDs := []string{state.str(attrEndpointProj).ValueString()}
+	if r.spec.Style.CanonicalProject {
+		project, ok := r.spec.parseProject(&resp.Diagnostics, opDelete, projectIDs[0])
+		if !ok {
+			return
+		}
+		projectIDs[0] = project.String()
+	}
 	err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
 		EndpointId: &endpointID,
 		ProjectIds: &projectIDs,
 	})
-	if err != nil && !(r.spec.Style.DeleteToleratesGone && utils.ResponseWasNotFound(err)) {
+	if err != nil && !(r.spec.Style.DeleteToleratesGone && r.spec.isGone(err)) {
 		resp.Diagnostics.AddError("Error deleting "+r.spec.subject(), r.spec.apiDetail(opDelete, &endpointID, err))
 	}
 }

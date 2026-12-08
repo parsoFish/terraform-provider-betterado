@@ -124,6 +124,8 @@ type endpointCommon struct {
 	// description.
 	NameValidators        []validator.String
 	DescriptionValidators []validator.String
+	// DescriptionText replaces the description of the description attribute.
+	DescriptionText string
 	// Undescribed leaves the shared attributes without a description.
 	Undescribed bool
 	// AuthorizationDescription describes the computed authorization map.
@@ -159,8 +161,14 @@ type endpointStyle struct {
 	// ParseProject checks project_id before a write and ParseID the id
 	// before a read, update or delete; nil checks the attribute and reports
 	// "Invalid UUID".
-	ParseProject func(d *diag.Diagnostics, projectID string) (uuid.UUID, bool)
+	ParseProject func(d *diag.Diagnostics, op idOp, projectID string) (uuid.UUID, bool)
 	ParseID      func(d *diag.Diagnostics, op idOp, id string) (uuid.UUID, bool)
+	// CanonicalProject parses project_id on a read and a delete too, and sends
+	// it in its canonical form.
+	CanonicalProject bool
+	// IsGone says whether an error from the service means the endpoint is gone;
+	// nil is utils.ResponseWasNotFound.
+	IsGone func(err error) bool
 	// WrapAPIErrors names the operation and the endpoint in the detail of an
 	// error the service answered with.
 	WrapAPIErrors bool

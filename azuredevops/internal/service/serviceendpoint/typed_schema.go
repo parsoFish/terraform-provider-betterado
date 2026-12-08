@@ -69,7 +69,7 @@ func (s endpointSpec) descriptionAttribute() rschema.Attribute {
 		Optional:    true,
 		Computed:    true,
 		Default:     stringdefault.StaticString(endpointDefaultDS),
-		Description: s.commonText("The Service Endpoint description."),
+		Description: s.descriptionText(),
 		Validators:  s.Common.DescriptionValidators,
 	}
 }
@@ -193,4 +193,11 @@ func (s endpointSpec) commonText(text string) string {
 		return ""
 	}
 	return text
+}
+
+func (s endpointSpec) descriptionText() string {
+	if s.Common.DescriptionText != "" {
+		return s.Common.DescriptionText
+	}
+	return s.commonText("The Service Endpoint description.")
 }
