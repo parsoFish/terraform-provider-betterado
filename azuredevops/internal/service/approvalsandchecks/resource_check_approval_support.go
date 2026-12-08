@@ -11,20 +11,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
 // approvalTargetResourceTypes are the resource types an approval can be placed on.
 var approvalTargetResourceTypes = []string{"endpoint", "environment", "queue", "repository", "securefile", "variablegroup"}
 
-var (
-	approvalNotBlankPattern = regexp.MustCompile(`\S`)
-)
-
-func approvalUUIDValidator() validator.String {
-	return validate.UUIDStringCanonical()
-}
+var approvalNotBlankPattern = regexp.MustCompile(`\S`)
 
 func approvalNotBlankValidator() validator.String {
 	return stringvalidator.RegexMatches(approvalNotBlankPattern, "must not be blank")

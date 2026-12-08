@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Feed permission propagation polling. The service is eventually consistent
@@ -89,7 +90,7 @@ func (r *feedPermissionFrameworkResource) Schema(_ context.Context, _ resource.S
 					requiresReplace(),
 				},
 				Validators: []validator.String{
-					stringIsUUID(),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"identity_descriptor": schema.StringAttribute{
@@ -123,7 +124,7 @@ func (r *feedPermissionFrameworkResource) Schema(_ context.Context, _ resource.S
 					requiresReplace(),
 				},
 				Validators: []validator.String{
-					stringIsUUID(),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"display_name": schema.StringAttribute{

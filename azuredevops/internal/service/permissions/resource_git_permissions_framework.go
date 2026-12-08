@@ -56,9 +56,7 @@ type gitPermissionsModel struct {
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
 
-var (
-	gitPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
-)
+var gitPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
 
 func (r *gitPermissionsFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_permissions"

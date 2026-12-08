@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -68,7 +69,7 @@ func (d *FeatureAvailabilityFlagDataSource) Schema(_ context.Context, _ datasour
 			"user_id": schema.StringAttribute{
 				Optional:            true,
 				MarkdownDescription: "Read the flag for the user with this identity id (a UUID). Conflicts with `user_email`.",
-				Validators:          []validator.String{featureAvailabilityFlagUserIDValidator()},
+				Validators:          []validator.String{validate.UUIDString()},
 			},
 			"explicit_state": schema.StringAttribute{
 				Computed:            true,

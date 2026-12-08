@@ -44,9 +44,7 @@ const (
 	serviceEndpointSonarCloudMaxDescription = 1024
 )
 
-var (
-	serviceEndpointSonarCloudNonBlankPattern = regexp.MustCompile(`\S`)
-)
+var serviceEndpointSonarCloudNonBlankPattern = regexp.MustCompile(`\S`)
 
 // ServiceEndpointSonarCloudResource is the terraform-plugin-framework implementation
 // of betterado_serviceendpoint_sonarcloud.

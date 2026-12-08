@@ -51,9 +51,7 @@ type libraryPermissionsModel struct {
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
 
-var (
-	libraryPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
-)
+var libraryPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
 
 func (r *libraryPermissionsFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_library_permissions"

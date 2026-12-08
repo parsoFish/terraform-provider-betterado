@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -110,12 +111,12 @@ func (d *TaskGroupDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 				Optional:    true,
 				Computed:    true,
 				Description: "The ID (UUID) of the task group. Set either id or name.",
-				Validators:  []validator.String{taskGroupUUIDString()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project the task group belongs to.",
-				Validators:  []validator.String{taskGroupUUIDString()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Optional:    true,

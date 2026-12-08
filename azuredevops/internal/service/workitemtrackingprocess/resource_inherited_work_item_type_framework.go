@@ -100,7 +100,7 @@ func (r *inheritedWorkItemTypeResource) Schema(_ context.Context, _ resource.Sch
 			"process_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The ID of the derived process the work item type belongs to.",
-				Validators:    []validator.String{processUUIDValidator},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"reference_name": schema.StringAttribute{

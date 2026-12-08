@@ -31,9 +31,7 @@ var (
 // service to report the permissions that were written.
 const witProcessPermissionsDefaultTimeout = 10 * time.Minute
 
-var (
-	witProcessPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
-)
+var witProcessPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
 
 type workitemtrackingprocessPermissionsFrameworkResource struct {
 	client *client.AggregatedClient

@@ -12,6 +12,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/upackpackaging"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &feedUniversalPackageMetadataDataSource{}
@@ -62,7 +63,7 @@ func (d *feedUniversalPackageMetadataDataSource) Schema(_ context.Context, _ dat
 			"project_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID (UUID) of the project the feed belongs to. Omit for an organisation-scoped feed.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_name": schema.StringAttribute{
 				Required:    true,

@@ -59,7 +59,7 @@ func (d *workItemTypeBehaviorDataSource) Schema(_ context.Context, _ datasource.
 			"process_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the process.",
-				Validators:  []validator.String{processUUIDValidator},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"work_item_type_id": schema.StringAttribute{
 				Required:    true,

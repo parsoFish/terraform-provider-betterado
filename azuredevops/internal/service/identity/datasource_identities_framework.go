@@ -21,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -135,7 +136,7 @@ func (d *identitiesDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 				Description: "A stable identifier derived from the lookup request.",
 			},
 			"descriptors":         identitiesKeySetAttribute("Identity descriptors to look up.", nonEmpty),
-			"identity_ids":        identitiesKeySetAttribute("Identity ids (UUIDs) to look up.", identitiesUUIDValidator{}),
+			"identity_ids":        identitiesKeySetAttribute("Identity ids (UUIDs) to look up.", validate.UUIDString()),
 			"subject_descriptors": identitiesKeySetAttribute("Subject descriptors (Graph descriptors) to look up.", nonEmpty),
 			"social_descriptors":  identitiesKeySetAttribute("Social descriptors to look up.", nonEmpty),
 			"property_names": schema.SetAttribute{
@@ -319,23 +320,4 @@ func identitiesRequestID(batch *identity.IdentityBatchInfo) string {
 	}
 	sum := sha256.Sum256(body)
 	return "identities-" + hex.EncodeToString(sum[:8])
-}
-
-// identitiesUUIDValidator rejects an element that is not a UUID.
-type identitiesUUIDValidator struct{}
-
-func (identitiesUUIDValidator) Description(_ context.Context) string { return "value must be a UUID" }
-
-func (v identitiesUUIDValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (identitiesUUIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if _, err := uuid.Parse(req.ConfigValue.ValueString()); err != nil {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid UUID",
-			fmt.Sprintf("%q is not a valid UUID: %s", req.ConfigValue.ValueString(), err))
-	}
 }

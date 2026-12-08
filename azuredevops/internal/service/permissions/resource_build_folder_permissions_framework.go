@@ -53,9 +53,7 @@ type buildFolderPermissionsModel struct {
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
 
-var (
-	buildFolderPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
-)
+var buildFolderPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
 
 func (r *buildFolderPermissionsFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_build_folder_permissions"

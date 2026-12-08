@@ -6,15 +6,10 @@ import (
 	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // dashboardWidgetUUIDPattern is the canonical 8-4-4-4-12 hexadecimal UUID form.
 var dashboardWidgetUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
-func dashboardWidgetUUIDValidator() validator.String {
-	return validate.UUIDStringCanonical()
-}
 
 // dashboardWidgetJSONValidatorImpl rejects a settings value that is not a JSON document.
 type dashboardWidgetJSONValidatorImpl struct{}

@@ -23,6 +23,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -81,7 +82,7 @@ func (r *WikiResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:    true,
 				Computed:    true,
 				Description: "The ID of the project that contains the wiki. Changing it forces a new resource.",
-				Validators:  []validator.String{uuidValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplaceIfConfigured(),
@@ -100,7 +101,7 @@ func (r *WikiResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:    true,
 				Computed:    true,
 				Description: "The ID of the git repository that backs a `codeWiki`. The API cannot change it, so a change forces a new resource.",
-				Validators:  []validator.String{uuidValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplaceIfConfigured(),

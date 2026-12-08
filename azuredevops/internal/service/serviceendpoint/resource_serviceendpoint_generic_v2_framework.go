@@ -244,9 +244,7 @@ func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.
 	}
 }
 
-var (
-	seGenericV2ServerURLPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]*:\S`)
-)
+var seGenericV2ServerURLPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]*:\S`)
 
 // ── Configure ─────────────────────────────────────────────────────────────────
 

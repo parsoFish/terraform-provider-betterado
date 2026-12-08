@@ -17,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -63,7 +64,7 @@ func (d *behaviorDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 			"process_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the process.",
-				Validators:  []validator.String{behaviorUUIDValidator{}},
+				Validators:  []validator.String{validate.UUIDString()},
 			},
 			"reference_name": schema.StringAttribute{
 				Required:    true,

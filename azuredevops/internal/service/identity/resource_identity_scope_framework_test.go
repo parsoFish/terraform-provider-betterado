@@ -119,23 +119,6 @@ func TestIdentityScopeResource_Schema(t *testing.T) {
 	}
 }
 
-func TestIdentityScopeValidators(t *testing.T) {
-	ctx := context.Background()
-	typ := identityScopeTypeValidator()
-	for in, ok := range map[string]bool{"generic": true, "serviceHost": true, "teamProject": true, "Generic": false, "other": false, "": false} {
-		resp := identityScopeValidate(ctx, typ, in)
-		assert.Equal(t, ok, !resp, "scope_type %q", in)
-	}
-	id := identityScopeUUIDValidator()
-	for in, ok := range map[string]bool{identityScopeTestID.String(): true, "not-a-uuid": false, "": false} {
-		assert.Equal(t, ok, !identityScopeValidate(ctx, id, in), "uuid %q", in)
-	}
-	blank := identityScopeNonBlankValidator()
-	for in, ok := range map[string]bool{"x": true, "  ": false, "": false} {
-		assert.Equal(t, ok, !identityScopeValidate(ctx, blank, in), "blank %q", in)
-	}
-}
-
 // ── create ────────────────────────────────────────────────────────────────────
 
 func TestIdentityScopeResource_Create_SendsEveryInputAndBuildsStateFromResponse(t *testing.T) {

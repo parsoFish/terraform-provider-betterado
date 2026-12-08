@@ -41,12 +41,12 @@ func elasticPoolResourceAttributes() map[string]schema.Attribute {
 		"service_endpoint_id": schema.StringAttribute{
 			Required:    true,
 			Description: "The ID of the service endpoint used to connect to the Azure subscription containing the scale set.",
-			Validators:  []validator.String{elasticPoolUUID()},
+			Validators:  []validator.String{validate.UUIDString()},
 		},
 		"service_endpoint_scope": schema.StringAttribute{
 			Required:    true,
 			Description: "The ID of the project where the service endpoint is defined.",
-			Validators:  []validator.String{elasticPoolUUID()},
+			Validators:  []validator.String{validate.UUIDString()},
 		},
 		"desired_idle": schema.Int64Attribute{
 			Required:    true,

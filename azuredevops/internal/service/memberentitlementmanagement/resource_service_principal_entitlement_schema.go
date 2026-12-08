@@ -17,10 +17,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
-func servicePrincipalEntitlementUUIDValidator() validator.String {
-	return validate.UUIDStringCanonical()
-}
-
 // servicePrincipalEntitlementAccountLicenseTypes are the values converter.AccountLicenseType accepts.
 func servicePrincipalEntitlementAccountLicenseTypes() []string {
 	v := licensing.AccountLicenseTypeValues
@@ -208,7 +204,7 @@ func servicePrincipalEntitlementResourceSchema() schema.Schema {
 					Attributes: map[string]schema.Attribute{
 						"project_id": schema.StringAttribute{
 							Required:    true,
-							Validators:  []validator.String{servicePrincipalEntitlementUUIDValidator()},
+							Validators:  []validator.String{validate.UUIDStringCanonical()},
 							Description: "The ID of the project.",
 						},
 						"project_name": schema.StringAttribute{Computed: true, Description: "The name of the project."},
@@ -223,7 +219,7 @@ func servicePrincipalEntitlementResourceSchema() schema.Schema {
 							Computed:    true,
 							ElementType: types.StringType,
 							Validators: []validator.Set{
-								setvalidator.ValueStringsAre(servicePrincipalEntitlementUUIDValidator()),
+								setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 							},
 							Description: "The IDs of the teams in the project the service principal joins.",
 						},
@@ -248,7 +244,7 @@ func servicePrincipalEntitlementDataSourceSchema() dsschema.Schema {
 		Attributes: map[string]dsschema.Attribute{
 			"id": dsschema.StringAttribute{
 				Required:    true,
-				Validators:  []validator.String{servicePrincipalEntitlementUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				Description: "The ID of the service principal entitlement.",
 			},
 			"origin_id":              computed("The AAD object ID of the service principal."),

@@ -1,7 +1,6 @@
 package pipelines
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -10,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	schemavalidator "github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
@@ -26,26 +26,6 @@ func pipelineAnalysisClientFromProviderData(providerData any, diags *diag.Diagno
 		return nil
 	}
 	return agg
-}
-
-// pipelineAnalysisUUIDValidator rejects a string that is not a UUID.
-type pipelineAnalysisUUIDValidator struct{}
-
-func (pipelineAnalysisUUIDValidator) Description(_ context.Context) string {
-	return "value must be a UUID"
-}
-
-func (v pipelineAnalysisUUIDValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (pipelineAnalysisUUIDValidator) ValidateString(_ context.Context, req schemavalidator.StringRequest, resp *schemavalidator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if _, err := uuid.Parse(req.ConfigValue.ValueString()); err != nil {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid UUID", fmt.Sprintf("%q is not a UUID: %v", req.ConfigValue.ValueString(), err))
-	}
 }
 
 // pipelineRepositorySourceAttributes are the inputs that name a repository (and the branch of it)
@@ -84,7 +64,7 @@ func pipelineRepositorySourceAttributes(branchRequired bool) map[string]schema.A
 		"service_connection_id": schema.StringAttribute{
 			Optional:            true,
 			MarkdownDescription: "The ID of the service connection to query. Leave unset for `TfsGit`, which needs none.",
-			Validators:          []schemavalidator.String{pipelineAnalysisUUIDValidator{}},
+			Validators:          []schemavalidator.String{validate.UUIDString()},
 		},
 	}
 }

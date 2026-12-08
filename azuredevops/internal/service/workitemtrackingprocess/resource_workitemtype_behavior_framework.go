@@ -82,7 +82,7 @@ func (r *workItemTypeBehaviorResource) Schema(_ context.Context, _ resource.Sche
 			"process_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the process. Changing it forces a new association.",
-				Validators:  []validator.String{processUUIDValidator},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},

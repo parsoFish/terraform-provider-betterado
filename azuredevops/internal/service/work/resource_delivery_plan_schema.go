@@ -36,10 +36,6 @@ func deliveryPlanNonBlankValidator() validator.String {
 	return stringvalidator.RegexMatches(deliveryPlanNonBlank, "must not be empty or blank")
 }
 
-func deliveryPlanUUIDValidator() validator.String {
-	return validate.UUIDStringCanonical()
-}
-
 func deliveryPlanBoolAttribute(description string) schema.BoolAttribute {
 	return schema.BoolAttribute{
 		Optional:      true,
@@ -142,7 +138,7 @@ func deliveryPlanResourceSchema() schema.Schema {
 						"team_id": schema.StringAttribute{
 							Required:    true,
 							Description: "The ID of the team.",
-							Validators:  []validator.String{deliveryPlanUUIDValidator()},
+							Validators:  []validator.String{validate.UUIDStringCanonical()},
 						},
 						"category_reference_name": schema.StringAttribute{
 							Required:    true,

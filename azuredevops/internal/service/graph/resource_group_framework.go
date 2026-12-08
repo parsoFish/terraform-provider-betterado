@@ -21,6 +21,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // ── Resource struct ───────────────────────────────────────────────────────────
@@ -87,7 +88,7 @@ func (r *GroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 				Validators: []schemavalidator.String{
 					stringvalidator.LengthAtLeast(1),
-					uuidString(),
+					validate.UUIDString(),
 				},
 				Description: "The GUID (UUID) of the project that the group is scoped to. If not set, the group is global.",
 			},
@@ -176,7 +177,7 @@ func (r *GroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					groupRequiresReplace(),
 				},
 				Validators: []schemavalidator.String{
-					uuidString(),
+					validate.UUIDString(),
 				},
 				Description: "The unique identifier for the group (storage key UUID). When set, the group is created with this storage key; changing it replaces the group.",
 			},

@@ -123,17 +123,6 @@ var processNonWhiteSpaceValidator = stringvalidator.RegexMatches(
 	"value must contain at least one non-whitespace character",
 )
 
-// processUUIDRegexp matches a UUID in xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx form.
-// Used with stringvalidator.RegexMatches (from terraform-plugin-framework-validators)
-// to restore the SDKv2 validation.IsUUID behaviour.
-var processUUIDRegexp = regexp.MustCompile(
-	`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`,
-)
-
-// processUUIDValidator uses terraform-plugin-framework-validators to validate
-// that a string attribute is a well-formed UUID.
-var processUUIDValidator = validate.UUIDStringCanonical()
-
 // ── Resource struct ───────────────────────────────────────────────────────────
 
 // processResource is the terraform-plugin-framework implementation of
@@ -197,7 +186,7 @@ func (r *processResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{
 					processRequiresReplaceMod(),
 				},
-				Validators: []validator.String{processUUIDValidator},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"reference_name": schema.StringAttribute{
 				Optional:    true,

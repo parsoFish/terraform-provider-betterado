@@ -66,10 +66,6 @@ func (r *ServiceEndpointShareResource) Metadata(_ context.Context, req resource.
 	resp.TypeName = req.ProviderTypeName + "_serviceendpoint_share"
 }
 
-func serviceEndpointShareUUIDValidator() validator.String {
-	return validate.UUIDStringCanonical()
-}
-
 func (r *ServiceEndpointShareResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
@@ -84,19 +80,19 @@ func (r *ServiceEndpointShareResource) Schema(_ context.Context, _ resource.Sche
 				Required:      true,
 				Description:   "The ID of the service connection to share.",
 				PlanModifiers: replace,
-				Validators:    []validator.String{serviceEndpointShareUUIDValidator()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The ID of the project the service connection belongs to.",
 				PlanModifiers: replace,
-				Validators:    []validator.String{serviceEndpointShareUUIDValidator()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"shared_project_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The ID of the project to share the service connection into.",
 				PlanModifiers: replace,
-				Validators:    []validator.String{serviceEndpointShareUUIDValidator()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Optional:      true,

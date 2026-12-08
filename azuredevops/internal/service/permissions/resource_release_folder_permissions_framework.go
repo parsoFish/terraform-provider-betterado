@@ -36,10 +36,8 @@ const (
 	releaseFolderPermissionsSyncInterval = 5 * time.Second
 )
 
-var (
-	// A folder path is `\` (the root) or `\Name` / `\Name\Sub`: backslash separated, rooted, with no trailing separator.
-	releaseFolderPermissionsPathPattern = regexp.MustCompile(`^\\([^\\/]+(\\[^\\/]+)*)?$`)
-)
+// A folder path is `\` (the root) or `\Name` / `\Name\Sub`: backslash separated, rooted, with no trailing separator.
+var releaseFolderPermissionsPathPattern = regexp.MustCompile(`^\\([^\\/]+(\\[^\\/]+)*)?$`)
 
 // Ensure interface compliance.
 var (

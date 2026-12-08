@@ -11,16 +11,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azwiki "github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // uuidPattern is the canonical 8-4-4-4-12 hexadecimal UUID form the wiki API takes.
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
-// uuidValidator rejects a value that is not a canonical UUID at plan time.
-func uuidValidator() validator.String {
-	return validate.UUIDStringCanonical()
-}
 
 // nonBlankValidator rejects an empty or whitespace-only value.
 func nonBlankValidator() validator.String {

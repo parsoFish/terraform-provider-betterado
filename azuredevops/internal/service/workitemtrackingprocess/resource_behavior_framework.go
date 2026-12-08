@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -75,7 +76,7 @@ func (r *behaviorResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					behaviorUUIDValidator{},
+					validate.UUIDString(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -355,20 +356,4 @@ func (r *behaviorResource) ImportState(ctx context.Context, req resource.ImportS
 // known value.
 func behaviorKnown(v types.String) bool {
 	return !v.IsNull() && !v.IsUnknown() && v.ValueString() != ""
-}
-
-// behaviorUUIDValidator rejects a process id that is not a UUID at plan time.
-type behaviorUUIDValidator struct{}
-
-func (behaviorUUIDValidator) Description(_ context.Context) string { return "Must be a UUID" }
-
-func (behaviorUUIDValidator) MarkdownDescription(_ context.Context) string { return "Must be a UUID" }
-
-func (behaviorUUIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if _, err := uuid.Parse(req.ConfigValue.ValueString()); err != nil {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid process id", fmt.Sprintf("%q is not a valid UUID: %s", req.ConfigValue.ValueString(), err))
-	}
 }

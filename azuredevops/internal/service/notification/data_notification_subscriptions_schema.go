@@ -72,10 +72,6 @@ type notificationSubscriptionsItemModel struct {
 	StatusMessage    types.String `tfsdk:"status_message"`
 }
 
-func notificationSubscriptionsUUIDValidator() validator.String {
-	return validate.UUIDStringCanonical()
-}
-
 func notificationSubscriptionsSchema() schema.Schema {
 	return schema.Schema{
 		Description: "Use this data source to list notification subscriptions, either by id and subscriber (`target_id`, `ids`) or by one or more `condition` blocks that select by event type, filter type, scope, subscriber or flags. " +
@@ -88,7 +84,7 @@ func notificationSubscriptionsSchema() schema.Schema {
 			"target_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of a user or group: list the subscriptions of that subscriber. Cannot be combined with `condition`.",
-				Validators:  []validator.String{notificationSubscriptionsUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"ids": schema.SetAttribute{
 				Optional:    true,
@@ -138,7 +134,7 @@ func notificationSubscriptionsSchema() schema.Schema {
 						"subscriber_id": schema.StringAttribute{
 							Optional:    true,
 							Description: "Match subscriptions whose subscriber is this user or group ID.",
-							Validators:  []validator.String{notificationSubscriptionsUUIDValidator()},
+							Validators:  []validator.String{validate.UUIDStringCanonical()},
 						},
 						"subscription_id": schema.StringAttribute{Optional: true, Description: "Match the subscription with this ID."},
 					},

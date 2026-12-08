@@ -26,9 +26,7 @@ var (
 	_ resource.ResourceWithImportState = (*serviceDefinitionResource)(nil)
 )
 
-var (
-	serviceDefinitionTypePattern = regexp.MustCompile(`^[^/\s]+$`)
-)
+var serviceDefinitionTypePattern = regexp.MustCompile(`^[^/\s]+$`)
 
 type serviceDefinitionResource struct {
 	client *client.AggregatedClient

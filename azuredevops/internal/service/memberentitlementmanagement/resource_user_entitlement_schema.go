@@ -18,10 +18,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
-func userEntitlementUUIDValidator() validator.String {
-	return validate.UUIDStringCanonical()
-}
-
 // userEntitlementAccountLicenseTypes are the values converter.AccountLicenseType accepts.
 func userEntitlementAccountLicenseTypes() []string {
 	v := licensing.AccountLicenseTypeValues
@@ -312,7 +308,7 @@ func userEntitlementResourceSchema() schema.Schema {
 					Attributes: map[string]schema.Attribute{
 						"project_id": schema.StringAttribute{
 							Required:    true,
-							Validators:  []validator.String{userEntitlementUUIDValidator()},
+							Validators:  []validator.String{validate.UUIDStringCanonical()},
 							Description: "The ID of the project.",
 						},
 						"project_name": schema.StringAttribute{Computed: true, Description: "The name of the project."},
@@ -327,7 +323,7 @@ func userEntitlementResourceSchema() schema.Schema {
 							Computed:    true,
 							ElementType: types.StringType,
 							Validators: []validator.Set{
-								setvalidator.ValueStringsAre(userEntitlementUUIDValidator()),
+								setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 							},
 							Description: "The IDs of the teams in the project the user joins.",
 						},
@@ -353,7 +349,7 @@ func userEntitlementDataSourceSchema() dsschema.Schema {
 			"id": dsschema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
-				Validators:  []validator.String{userEntitlementUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				Description: "The ID of the user entitlement. Set exactly one of `id`, `principal_name` or `descriptor`.",
 			},
 			"principal_name": dsschema.StringAttribute{
