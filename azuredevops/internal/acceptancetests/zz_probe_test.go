@@ -37,7 +37,9 @@ func TestAccZZProbeTaskVersions(t *testing.T) {
 		if r, _ := d["runsOn"].([]interface{}); len(r) > 0 {
 			for _, x := range r {
 				if x == "ServerGate" || x == "Server" {
-					t.Logf("PROBE %v %v %v %v", d["id"], d["name"], d["version"], r)
+					if d["name"] == "AzurePolicyCheckGate" || d["name"] == "queryWorkItems" {
+						t.Logf("PROBE %v %v %v inputs=%v", d["id"], d["name"], d["version"], d["inputs"])
+					}
 				}
 			}
 		}
