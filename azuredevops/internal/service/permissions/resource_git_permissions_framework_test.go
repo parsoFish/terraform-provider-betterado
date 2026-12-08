@@ -138,7 +138,7 @@ func TestGitPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := aclPermissionsWait(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, false, time.Second, time.Millisecond, gitPermissionsSpec().Wait)
+		gitPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["CreateTag"])
@@ -153,7 +153,7 @@ func TestGitPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
 	}
 
 	_, err := aclPermissionsWait(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, gitPermissionsSpec().Wait)
+		gitPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -169,7 +169,7 @@ func TestGitPermissions_waitHonoursACancelledContext(t *testing.T) {
 
 	_, err := aclPermissionsWait(ctx, gitPermissionsTestNamespace(t, f), gitPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"CreateTag": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond, gitPermissionsSpec().Wait)
+		false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -186,7 +186,7 @@ func TestGitPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"CreateTag": securityhelper.PermissionTypeValues.Allow}
 
 	details, err := aclPermissionsWait(context.Background(), gitPermissionsTestNamespace(t, f),
-		gitPermissionsTestGroup, want, true, time.Second, time.Millisecond, gitPermissionsSpec().Wait)
+		gitPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["ForcePush"])

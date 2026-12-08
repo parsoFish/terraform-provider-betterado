@@ -349,13 +349,13 @@ func TestReleaseFolderPermissionsResource_ReadAfterImportReportsEveryExplicitPer
 
 	imported := releaseFolderPermsModel(t, `\Team`, nil)
 	imported.Permissions = types.MapNull(types.StringType)
-	imported.Replace = types.BoolNull()
+	imported.Replace = types.BoolValue(true) // an import sets replace like every other type
 	resp, out := releaseFolderPermsRead(t, f, imported)
 	require.False(t, resp.Diagnostics.HasError(), "diagnostics: %v", resp.Diagnostics)
 	got := map[string]string{}
 	require.False(t, out.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{"ViewReleases": "allow"}, got, "a permission that is not set is not reported")
-	assert.True(t, out.Replace.ValueBool(), "replace takes its default after an import")
+	assert.True(t, out.Replace.ValueBool(), "replace is true after an import")
 }
 
 func TestReleaseFolderPermissionsResource_ReadRemovesTheResourceWhenTheFolderIsGone(t *testing.T) {

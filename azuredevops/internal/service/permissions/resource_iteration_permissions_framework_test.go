@@ -155,7 +155,7 @@ func TestIterationPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := aclPermissionsWait(context.Background(), iterationPermissionsTestNamespace(t, f),
-		iterationPermissionsTestGroup, want, false, time.Second, time.Millisecond, iterationPermissionsSpec().Wait)
+		iterationPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["GENERIC_READ"])
@@ -170,7 +170,7 @@ func TestIterationPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T
 	}
 
 	_, err := aclPermissionsWait(context.Background(), iterationPermissionsTestNamespace(t, f),
-		iterationPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, iterationPermissionsSpec().Wait)
+		iterationPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err, "a deadline that passes must fail, not report success")
 	assert.Contains(t, err.Error(), "timed out")
@@ -186,7 +186,7 @@ func TestIterationPermissions_waitHonoursACancelledContext(t *testing.T) {
 
 	_, err := aclPermissionsWait(ctx, iterationPermissionsTestNamespace(t, f), iterationPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"GENERIC_READ": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond, iterationPermissionsSpec().Wait)
+		false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -203,7 +203,7 @@ func TestIterationPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"GENERIC_READ": securityhelper.PermissionTypeValues.Allow}
 
 	details, err := aclPermissionsWait(context.Background(), iterationPermissionsTestNamespace(t, f),
-		iterationPermissionsTestGroup, want, true, time.Second, time.Millisecond, iterationPermissionsSpec().Wait)
+		iterationPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["DELETE"])

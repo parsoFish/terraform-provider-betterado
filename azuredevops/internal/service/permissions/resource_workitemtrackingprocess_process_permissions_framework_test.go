@@ -191,7 +191,7 @@ func TestWitProcessPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := aclPermissionsWait(context.Background(), witProcessPermissionsTestNamespace(t, f),
-		witProcessPermissionsTestGroup, want, false, time.Second, time.Millisecond, witProcessPermissionsSpec().Wait)
+		witProcessPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["Edit"])
@@ -204,7 +204,7 @@ func TestWitProcessPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"Edit": securityhelper.PermissionTypeValues.Allow}
 
 	_, err := aclPermissionsWait(context.Background(), witProcessPermissionsTestNamespace(t, f),
-		witProcessPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, witProcessPermissionsSpec().Wait)
+		witProcessPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -220,7 +220,7 @@ func TestWitProcessPermissions_waitHonoursACancelledContext(t *testing.T) {
 
 	_, err := aclPermissionsWait(ctx, witProcessPermissionsTestNamespace(t, f), witProcessPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"Edit": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond, witProcessPermissionsSpec().Wait)
+		false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -237,7 +237,7 @@ func TestWitProcessPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testin
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"Edit": securityhelper.PermissionTypeValues.Allow}
 
 	details, err := aclPermissionsWait(context.Background(), witProcessPermissionsTestNamespace(t, f),
-		witProcessPermissionsTestGroup, want, true, time.Second, time.Millisecond, witProcessPermissionsSpec().Wait)
+		witProcessPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["Create"])

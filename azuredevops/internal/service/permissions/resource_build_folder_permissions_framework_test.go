@@ -225,7 +225,7 @@ func TestBuildFolderPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := aclPermissionsWait(context.Background(), buildFolderPermissionsTestNamespace(t, f),
-		buildFolderPermissionsTestGroup, want, false, time.Second, time.Millisecond, buildFolderPermissionsSpec().Wait)
+		buildFolderPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["ViewBuilds"])
@@ -240,7 +240,7 @@ func TestBuildFolderPermissions_waitFailsWhenTheServiceNeverConverges(t *testing
 	}
 
 	_, err := aclPermissionsWait(context.Background(), buildFolderPermissionsTestNamespace(t, f),
-		buildFolderPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, buildFolderPermissionsSpec().Wait)
+		buildFolderPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -256,7 +256,7 @@ func TestBuildFolderPermissions_waitHonoursACancelledContext(t *testing.T) {
 
 	_, err := aclPermissionsWait(ctx, buildFolderPermissionsTestNamespace(t, f), buildFolderPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond, buildFolderPermissionsSpec().Wait)
+		false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -273,7 +273,7 @@ func TestBuildFolderPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testi
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow}
 
 	details, err := aclPermissionsWait(context.Background(), buildFolderPermissionsTestNamespace(t, f),
-		buildFolderPermissionsTestGroup, want, true, time.Second, time.Millisecond, buildFolderPermissionsSpec().Wait)
+		buildFolderPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["DeleteBuilds"])

@@ -7,7 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // NewServiceHookPermissionsResource returns a new framework resource for betterado_servicehook_permissions.
@@ -33,8 +32,6 @@ func servicehookPermissionsSpec() aclPermissionsSpec {
 		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
 			return newServicehookPermissionsNamespace(c, scope["project_id"])
 		},
-		ACEGone:       utils.ResponseWasNotFound,
-		ImportKeepsID: true,
 		ParseImport: func(id string) (aclImportID, error) {
 			projectID, principal, err := servicehookPermissionsParseID(id)
 			if err != nil {

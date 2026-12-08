@@ -15,7 +15,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // aclAttrSetter is satisfied by tfsdk.State.
@@ -50,7 +52,7 @@ func (r *aclPermissionsResource) applyPermissions(ctx context.Context, v aclValu
 	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
 		return "", nil, fmt.Errorf("setting principal permissions: %w", err)
 	}
-	details, err := aclPermissionsWait(ctx, sn, v.Principal, permMap, replace, timeout, aclPermissionsPollInterval, r.spec.Wait)
+	details, err := aclPermissionsWait(ctx, sn, v.Principal, permMap, replace, timeout, aclPermissionsPollInterval)
 	if err != nil {
 		return "", nil, err
 	}
@@ -96,7 +98,7 @@ func (s aclPermissionsSpec) namespaceDiagnostic(err error) string {
 // read straight after a write can still return the old ACE. It fails with the permissions that never
 // showed when the timeout passes.
 func aclPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string,
-	want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool, timeout, interval time.Duration, policy aclWaitPolicy,
+	want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool, timeout, interval time.Duration,
 ) (*securityhelper.PrincipalACEDetails, error) {
 	pollCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -106,7 +108,8 @@ func aclPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespac
 			return nil, fmt.Errorf("polling permissions: %w", err)
 		}
 		missing := aclPermissionsUnsynced(details, want, dropUnmanaged)
-		if len(missing) == 0 && aclPermissionsACLSettled(details, want, policy) {
+		// Writing nothing but "notset" can leave no ACL behind, and that is converged too.
+		if len(missing) == 0 && (details.ACLExists || aclPermissionsAllNotSetTypes(want)) {
 			return details, nil
 		}
 		select {
@@ -122,19 +125,6 @@ func aclPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespac
 		case <-time.After(interval):
 		}
 	}
-}
-
-// aclPermissionsACLSettled says whether the state of the ACL itself lets the wait end, by the policy.
-func aclPermissionsACLSettled(details *securityhelper.PrincipalACEDetails, want map[securityhelper.ActionName]securityhelper.PermissionType, policy aclWaitPolicy) bool {
-	switch policy {
-	case aclWaitIgnoresACL:
-		return true
-	case aclWaitAcceptsNotSet:
-		return details.ACLExists || aclPermissionsAllNotSetTypes(want)
-	case aclWaitNeedsACL:
-		return details.ACLExists
-	}
-	return details.ACLExists
 }
 
 // aclPermissionsUnsynced names the permissions the ACE does not show as wanted yet. With dropUnmanaged
@@ -250,4 +240,20 @@ func aclPermissionsSetOnly(details *securityhelper.PrincipalACEDetails) map[stri
 		}
 	}
 	return set
+}
+
+// aclPermissionsNotFound reports that an error says the object the ACL hangs on, or the ACL, no longer exists:
+// a 404 (or the "project does not exist" 400) however deeply it is wrapped, or a classification node that is gone.
+func aclPermissionsNotFound(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, securityhelper.ErrClassificationNodeNotFound) {
+		return true
+	}
+	var wrapped azuredevops.WrappedError
+	if errors.As(err, &wrapped) {
+		return utils.ResponseWasNotFound(wrapped)
+	}
+	return utils.ResponseWasNotFound(err)
 }

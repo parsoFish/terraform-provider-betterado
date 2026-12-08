@@ -159,7 +159,7 @@ func TestLibraryPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f),
-		libraryPermissionsTestGroup, want, false, time.Second, time.Millisecond, libraryPermissionsSpec().Wait)
+		libraryPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["View"])
@@ -175,7 +175,7 @@ func TestLibraryPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) 
 	}
 
 	_, err := aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f),
-		libraryPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, libraryPermissionsSpec().Wait)
+		libraryPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -191,7 +191,7 @@ func TestLibraryPermissions_waitHonoursACancelledContext(t *testing.T) {
 
 	_, err := aclPermissionsWait(ctx, libraryPermissionsTestNamespace(t, f), libraryPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond, libraryPermissionsSpec().Wait)
+		false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -208,7 +208,7 @@ func TestLibraryPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow}
 
 	details, err := aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f),
-		libraryPermissionsTestGroup, want, true, time.Second, time.Millisecond, libraryPermissionsSpec().Wait)
+		libraryPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["Owner"])
@@ -222,12 +222,12 @@ func TestLibraryPermissions_waitAcceptsAnAbsentACLForNotSetOnly(t *testing.T) {
 
 	_, err := aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f), libraryPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.NotSet},
-		true, 30*time.Millisecond, time.Millisecond, libraryPermissionsSpec().Wait)
+		true, 30*time.Millisecond, time.Millisecond)
 	require.NoError(t, err)
 
 	_, err = aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f), libraryPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
-		true, 30*time.Millisecond, time.Millisecond, libraryPermissionsSpec().Wait)
+		true, 30*time.Millisecond, time.Millisecond)
 	require.Error(t, err, "an allowed permission needs an ACL")
 }
 

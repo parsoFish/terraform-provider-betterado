@@ -64,7 +64,7 @@ func tfvcPermissionsSpec() scopedPermissionsSpec {
 		Shared: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The ACL token and the principal, as \"<token>/<principal>\".",
+				Description:   aclPermissionsIDDescription,
 				PlanModifiers: []planmodifier.String{ppUseStateForUnknownString()},
 			},
 			"principal": schema.StringAttribute{
@@ -87,7 +87,6 @@ func tfvcPermissionsSpec() scopedPermissionsSpec {
 				Description: permissionsReplaceDescription("this path"),
 			},
 		},
-		WriteNamespaceError: "creating security namespace",
 		Token: func(scope map[string]string) (string, error) {
 			return tfvcPermissionsToken(scope["project_id"], scope["path"])
 		},

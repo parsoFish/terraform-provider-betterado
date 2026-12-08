@@ -72,6 +72,15 @@ func (r *aclPermissionsResource) Configure(_ context.Context, req resource.Confi
 	r.client = c
 }
 
+// notConfigured reports a resource that was never given the provider's client.
+func (r *aclPermissionsResource) notConfigured(diags *diag.Diagnostics, op string) bool {
+	if r.client == nil {
+		diags.AddError("Client not configured", fmt.Sprintf("%s %s: provider client not configured", r.spec.typeName(), op))
+		return true
+	}
+	return false
+}
+
 // values reads the shared and scope attributes from a plan or state.
 func (r *aclPermissionsResource) values(ctx context.Context, g aclAttrGetter) (aclValues, diag.Diagnostics) {
 	var diags diag.Diagnostics
@@ -98,6 +107,9 @@ func (v aclValues) configured(ctx context.Context) (map[string]string, diag.Diag
 }
 
 func (r *aclPermissionsResource) write(ctx context.Context, op string, plan tfsdk.Plan, state *tfsdk.State, diags *diag.Diagnostics) {
+	if r.notConfigured(diags, op) {
+		return
+	}
 	v, d := r.values(ctx, plan)
 	diags.Append(d...)
 	var planned timeouts.Value
@@ -134,6 +146,9 @@ func (r *aclPermissionsResource) Update(ctx context.Context, req resource.Update
 }
 
 func (r *aclPermissionsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	if r.notConfigured(&resp.Diagnostics, "Read") {
+		return
+	}
 	v, diags := r.values(ctx, req.State)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -151,7 +166,7 @@ func (r *aclPermissionsResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 	details, err := sn.GetPrincipalACEDetails(v.Principal)
-	if err != nil && spec.ACEGone != nil && spec.ACEGone(err) {
+	if aclPermissionsNotFound(err) {
 		log.Printf("[INFO] %s: ACL token %q not found; removing from state", spec.typeName(), sn.GetToken())
 		resp.State.RemoveResource(ctx)
 		return
@@ -165,7 +180,7 @@ func (r *aclPermissionsResource) Read(ctx context.Context, req resource.ReadRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if !details.ACLExists && (spec.Absent == aclAbsentRemoves || !aclPermissionsAllNotSet(configPerms)) {
+	if !details.ACLExists && !aclPermissionsAllNotSet(configPerms) {
 		log.Printf("[INFO] %s: ACL token %q not found; removing from state", spec.typeName(), sn.GetToken())
 		resp.State.RemoveResource(ctx)
 		return
@@ -174,6 +189,9 @@ func (r *aclPermissionsResource) Read(ctx context.Context, req resource.ReadRequ
 }
 
 func (r *aclPermissionsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	if r.notConfigured(&resp.Diagnostics, "Delete") {
+		return
+	}
 	v, diags := r.values(ctx, req.State)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -203,6 +221,9 @@ func (r *aclPermissionsResource) Delete(ctx context.Context, req resource.Delete
 // ImportState adopts an existing ACE. Read only returns the permissions that state names, so the
 // import itself names every permission the ACE sets (allow or deny).
 func (r *aclPermissionsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if r.notConfigured(&resp.Diagnostics, "Import") {
+		return
+	}
 	spec := r.spec
 	id, err := spec.ParseImport(req.ID)
 	if err != nil {
@@ -229,18 +250,12 @@ func (r *aclPermissionsResource) ImportState(ctx context.Context, req resource.I
 		resp.Diagnostics.AddError("Import error", fmt.Sprintf("getting principal permissions: %s", err))
 		return
 	}
-	token := id.Token
-	if token == "" {
-		token = sn.GetToken()
-	}
 	if !details.ACLExists {
-		resp.Diagnostics.AddError("Import error", fmt.Sprintf("ACL token %q has no access control list", token))
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("ACL token %q has no access control list", sn.GetToken()))
 		return
 	}
+	// The id is the canonical token the namespace reports, not the text of the import ID.
 	stateID := fmt.Sprintf("%s/%s", sn.GetToken(), id.Principal)
-	if spec.ImportKeepsID {
-		stateID = req.ID
-	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), stateID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("principal"), id.Principal)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)

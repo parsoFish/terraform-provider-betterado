@@ -70,12 +70,6 @@ type scopedPermissionsSpec struct {
 	// ParseImport splits an import ID into its scope values, its principal and the id to put in state;
 	// nil means "<token>/<principal>" parsed with ParseToken, the id being the import ID.
 	ParseImport func(importID string) (scopedPermissionsImport, error)
-	// ImportSummary is the summary of the diagnostic for an import ID that does not parse.
-	ImportSummary string
-	// ImportLeavesReplace makes an import leave replace null (the next Read sets it).
-	ImportLeavesReplace bool
-	// WriteNamespaceError, when set, prefixes the error of building the token on Create and Update.
-	WriteNamespaceError string
 }
 
 // scopedPermissionsTiming is how long and how often Apply and Clear poll.
@@ -131,7 +125,7 @@ func (r *scopedPermissionsResource) Schema(_ context.Context, _ resource.SchemaR
 	attrs := map[string]schema.Attribute{
 		"id": schema.StringAttribute{
 			Computed:    true,
-			Description: "The resource ID, formed as `<token>/<principal>`.",
+			Description: aclPermissionsIDDescription,
 			PlanModifiers: []planmodifier.String{
 				stringplanmodifier.UseStateForUnknown(),
 			},
@@ -278,10 +272,7 @@ func (r *scopedPermissionsResource) write(ctx context.Context, op string, plan t
 	}
 	sn, token, err := r.namespace(v)
 	if err != nil {
-		if r.spec.WriteNamespaceError != "" {
-			err = fmt.Errorf("%s: %w", r.spec.WriteNamespaceError, err)
-		}
-		diags.AddError(op+" error", err.Error())
+		diags.AddError(op+" error", fmt.Sprintf("creating security namespace: %s", err))
 		return
 	}
 	if r.spec.Apply != nil {
@@ -350,13 +341,6 @@ func (r *scopedPermissionsResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("permissions"), permMap)...)
-	if r.spec.ImportLeavesReplace {
-		var replace types.Bool
-		resp.Diagnostics.Append(resp.State.GetAttribute(ctx, path.Root("replace"), &replace)...)
-		if replace.IsNull() || replace.IsUnknown() {
-			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
-		}
-	}
 }
 
 func (r *scopedPermissionsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -407,18 +391,12 @@ func (r *scopedPermissionsResource) parseImport(id string) (scopedPermissionsImp
 func (r *scopedPermissionsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	imported, err := r.parseImport(req.ID)
 	if err != nil {
-		summary := "Invalid import ID"
-		if r.spec.ImportSummary != "" {
-			summary = r.spec.ImportSummary
-		}
-		resp.Diagnostics.AddError(summary, err.Error())
+		resp.Diagnostics.AddError("Invalid import ID", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), imported.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("principal"), imported.Principal)...)
-	if !r.spec.ImportLeavesReplace {
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
-	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
 	for _, name := range r.spec.ScopeNames {
 		val := types.StringNull()
 		if s := imported.Scope[name]; s != "" {

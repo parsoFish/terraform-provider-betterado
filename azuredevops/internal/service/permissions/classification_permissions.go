@@ -6,7 +6,6 @@ package permissions
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -16,11 +15,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // classificationPermissionsKind says which classification tree a permissions type is on.
@@ -36,25 +33,9 @@ type classificationPermissionsKind struct {
 // classificationPermissionsPathPattern accepts an empty path or one with something in it.
 var classificationPermissionsPathPattern = regexp.MustCompile(`^$|\S`)
 
-// classificationPermissionsNotFound reports that an error says the classification node (or the ACL of its
-// token) no longer exists.
-func classificationPermissionsNotFound(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, securityhelper.ErrClassificationNodeNotFound) {
-		return true
-	}
-	var wrapped azuredevops.WrappedError
-	if errors.As(err, &wrapped) {
-		return utils.ResponseWasNotFound(wrapped)
-	}
-	return false
-}
-
 // newClassificationPermissionsNamespace builds the security namespace for the token of a classification
 // node (the root node of the project when path is empty). The token is derived from a live lookup, so a
-// node that was deleted outside Terraform surfaces as an error classificationPermissionsNotFound recognises.
+// node that was deleted outside Terraform surfaces as an error aclPermissionsNotFound recognises.
 func newClassificationPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, kind classificationPermissionsKind, projectID, path string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
 		c,
@@ -101,10 +82,7 @@ func classificationPermissionsSpec(kind classificationPermissionsKind) aclPermis
 		Namespace: func(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
 			return newClassificationPermissionsNamespace(ctx, c, kind, scope["project_id"], scope["path"])
 		},
-		Gone:    classificationPermissionsNotFound,
-		ACEGone: classificationPermissionsNotFound,
-		Absent:  aclAbsentKeepsNotSet,
-		Wait:    aclWaitIgnoresACL,
+		Gone: aclPermissionsNotFound,
 		ParseImport: func(id string) (aclImportID, error) {
 			projectID, path, principal, err := parseClassificationPermissionsImportID(kind.Noun, id)
 			if err != nil {

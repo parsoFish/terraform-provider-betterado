@@ -142,7 +142,7 @@ func TestServicehookPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := aclPermissionsWait(context.Background(), servicehookPermissionsTestNamespace(t, f),
-		servicehookPermissionsTestGroup, want, false, time.Second, time.Millisecond, servicehookPermissionsSpec().Wait)
+		servicehookPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["ViewSubscriptions"])
@@ -156,7 +156,7 @@ func TestServicehookPermissions_waitFailsWhenTheServiceNeverConverges(t *testing
 		Return(servicehookPermissionsACL(0, 0, nil, true), nil).AnyTimes()
 
 	_, err := aclPermissionsWait(context.Background(), servicehookPermissionsTestNamespace(t, f),
-		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), false, 30*time.Millisecond, time.Millisecond, servicehookPermissionsSpec().Wait)
+		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -171,7 +171,7 @@ func TestServicehookPermissions_waitHonoursACancelledContext(t *testing.T) {
 	cancel()
 
 	_, err := aclPermissionsWait(ctx, servicehookPermissionsTestNamespace(t, f), servicehookPermissionsTestGroup,
-		servicehookPermissionsViewAllowed(), false, time.Minute, time.Millisecond, servicehookPermissionsSpec().Wait)
+		servicehookPermissionsViewAllowed(), false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -187,7 +187,7 @@ func TestServicehookPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testi
 	)
 
 	details, err := aclPermissionsWait(context.Background(), servicehookPermissionsTestNamespace(t, f),
-		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), true, time.Second, time.Millisecond, servicehookPermissionsSpec().Wait)
+		servicehookPermissionsTestGroup, servicehookPermissionsViewAllowed(), true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["PublishEvents"])

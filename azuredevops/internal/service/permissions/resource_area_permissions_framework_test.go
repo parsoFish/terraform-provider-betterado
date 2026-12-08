@@ -155,7 +155,7 @@ func TestAreaPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := aclPermissionsWait(context.Background(), areaPermissionsTestNamespace(t, f),
-		areaPermissionsTestGroup, want, false, time.Second, time.Millisecond, areaPermissionsSpec().Wait)
+		areaPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["GENERIC_READ"])
@@ -170,7 +170,7 @@ func TestAreaPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) {
 	}
 
 	_, err := aclPermissionsWait(context.Background(), areaPermissionsTestNamespace(t, f),
-		areaPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, areaPermissionsSpec().Wait)
+		areaPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err, "a deadline that passes must fail, not report success")
 	assert.Contains(t, err.Error(), "timed out")
@@ -186,7 +186,7 @@ func TestAreaPermissions_waitHonoursACancelledContext(t *testing.T) {
 
 	_, err := aclPermissionsWait(ctx, areaPermissionsTestNamespace(t, f), areaPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"GENERIC_READ": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond, areaPermissionsSpec().Wait)
+		false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -203,7 +203,7 @@ func TestAreaPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T) {
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"GENERIC_READ": securityhelper.PermissionTypeValues.Allow}
 
 	details, err := aclPermissionsWait(context.Background(), areaPermissionsTestNamespace(t, f),
-		areaPermissionsTestGroup, want, true, time.Second, time.Millisecond, areaPermissionsSpec().Wait)
+		areaPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["DELETE"])

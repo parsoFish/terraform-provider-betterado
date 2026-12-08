@@ -72,7 +72,7 @@ func projectItemPermissionsSpec(kind projectItemPermissionsKind) scopedPermissio
 		Shared: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The ACL token and principal, joined by a slash.",
+				Description:   aclPermissionsIDDescription,
 				PlanModifiers: []planmodifier.String{ppUseStateForUnknownString()},
 			},
 			"principal": schema.StringAttribute{
@@ -102,10 +102,8 @@ func projectItemPermissionsSpec(kind projectItemPermissionsKind) scopedPermissio
 		Token: func(scope map[string]string) (string, error) {
 			return kind.Token(scope["project_id"], scope[idName]), nil
 		},
-		WriteNamespaceError: "creating security namespace",
-		PollInterval:        projectItemPermissionsPollInterval,
-		PollTimeout:         projectItemPermissionsPollTimeout,
-		ImportSummary:       "Invalid import id",
+		PollInterval: projectItemPermissionsPollInterval,
+		PollTimeout:  projectItemPermissionsPollTimeout,
 		ParseImport: func(id string) (scopedPermissionsImport, error) {
 			projectID, itemID, principal, err := projectItemPermissionsParseImportID(kind, id)
 			if err != nil {

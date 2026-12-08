@@ -21,6 +21,8 @@ import (
 )
 
 const (
+	// aclPermissionsIDDescription is the description of the id of every permissions resource.
+	aclPermissionsIDDescription = "The resource ID, formed as `<acl token>/<principal>`."
 	// aclPermissionsDefaultTimeout bounds how long Create and Update wait for the service to
 	// report the permissions that were written; the `timeouts` block overrides it.
 	aclPermissionsDefaultTimeout = 10 * time.Minute
@@ -36,30 +38,6 @@ var (
 	aclPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
 	// permissionsUUIDRegex matches a canonical UUID.
 	permissionsUUIDRegex = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-)
-
-// aclAbsentPolicy says what Read does when the token has no ACL at all.
-type aclAbsentPolicy int
-
-const (
-	// aclAbsentRemoves drops the resource from state.
-	aclAbsentRemoves aclAbsentPolicy = iota
-	// aclAbsentKeepsNotSet drops the resource unless every permission it manages is "notset",
-	// the one configuration an absent ACL satisfies.
-	aclAbsentKeepsNotSet
-)
-
-// aclWaitPolicy says when the wait after a write counts the service as caught up.
-type aclWaitPolicy int
-
-const (
-	// aclWaitNeedsACL needs the permissions to read back and the ACL to exist.
-	aclWaitNeedsACL aclWaitPolicy = iota
-	// aclWaitAcceptsNotSet also accepts an absent ACL when every written permission is "notset":
-	// writing nothing but "notset" can leave no ACL behind.
-	aclWaitAcceptsNotSet
-	// aclWaitIgnoresACL needs only the permissions to read back.
-	aclWaitIgnoresACL
 )
 
 // aclWords are the phrases the descriptions of a type's attributes are made of.
@@ -105,8 +83,6 @@ type aclPermissionsSpec struct {
 	TypeSuffix string
 	// Description and DataDescription are the schema descriptions of the resource and the data source.
 	Description, DataDescription string
-	// IDDescription is the description of the resource's id, "" for none.
-	IDDescription string
 	// IDVolatile leaves the id out of UseStateForUnknown: the token it holds can change in place.
 	IDVolatile bool
 	Words      aclWords
@@ -126,16 +102,8 @@ type aclPermissionsSpec struct {
 	Gone func(error) bool
 	// GoneMessage, when set, is the error import and the data source report for such an object.
 	GoneMessage func(scope map[string]string) string
-	// ACEGone reports that an error of reading the principal's entry means the entry is gone.
-	ACEGone func(error) bool
-
-	Absent aclAbsentPolicy
-	Wait   aclWaitPolicy
-
 	// ParseImport splits an import ID.
 	ParseImport func(id string) (aclImportID, error)
-	// ImportKeepsID makes the state id the import ID as given, not the token the namespace reports.
-	ImportKeepsID bool
 	// ImportCheck, when set, rejects an import whose ID does not match the namespace opened for it.
 	ImportCheck func(scope map[string]string, id aclImportID, sn *securityhelper.SecurityNamespace) error
 }

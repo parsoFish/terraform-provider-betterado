@@ -1,82 +1,32 @@
 package permissions
 
-// permissions_plan_modifiers.go holds the plan modifiers and defaults the typed permissions
-// resources share.
+// permissions_plan_modifiers.go names the plan modifiers and defaults the typed permissions resources share:
+// the framework's own, so that every scope attribute replaces the resource when it changes from null as well.
 
 import (
 	"context"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
-// ppRequiresReplaceString forces resource replacement when a string attribute changes.
+// ppRequiresReplaceString forces replacement when a string attribute changes, from null too.
 func ppRequiresReplaceString() planmodifier.String {
-	return ppRequiresReplaceStringModifier{}
-}
-
-type ppRequiresReplaceStringModifier struct{}
-
-func (m ppRequiresReplaceStringModifier) Description(_ context.Context) string {
-	return "Forces replacement when the value changes."
-}
-
-func (m ppRequiresReplaceStringModifier) MarkdownDescription(ctx context.Context) string {
-	return m.Description(ctx)
-}
-
-func (m ppRequiresReplaceStringModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.StateValue.IsNull() && !req.PlanValue.Equal(req.StateValue) {
-		resp.RequiresReplace = true
-	}
+	return stringplanmodifier.RequiresReplace()
 }
 
 // ppUseStateForUnknownString keeps the prior state value when the plan value is unknown (computed).
 func ppUseStateForUnknownString() planmodifier.String {
-	return ppUseStateForUnknownStringModifier{}
-}
-
-type ppUseStateForUnknownStringModifier struct{}
-
-func (m ppUseStateForUnknownStringModifier) Description(_ context.Context) string {
-	return "Use state value when plan value is unknown."
-}
-
-func (m ppUseStateForUnknownStringModifier) MarkdownDescription(ctx context.Context) string {
-	return m.Description(ctx)
-}
-
-func (m ppUseStateForUnknownStringModifier) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.PlanValue.IsUnknown() {
-		return
-	}
-	if req.StateValue.IsNull() {
-		return
-	}
-	resp.PlanValue = req.StateValue
+	return stringplanmodifier.UseStateForUnknown()
 }
 
 // ppStaticBool provides a schema default value for a bool attribute.
 func ppStaticBool(val bool) defaults.Bool {
-	return ppStaticBoolDefault{value: val}
-}
-
-type ppStaticBoolDefault struct {
-	value bool
-}
-
-func (d ppStaticBoolDefault) Description(_ context.Context) string {
-	return fmt.Sprintf("Defaults to %v.", d.value)
-}
-
-func (d ppStaticBoolDefault) MarkdownDescription(ctx context.Context) string {
-	return d.Description(ctx)
-}
-
-func (d ppStaticBoolDefault) DefaultBool(_ context.Context, _ defaults.BoolRequest, resp *defaults.BoolResponse) {
-	resp.PlanValue = types.BoolValue(d.value)
+	return booldefault.StaticBool(val)
 }
 
 // ppStaticStringDefault provides a schema default value for a string attribute.

@@ -180,7 +180,7 @@ func TestBuildDefinitionPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
-		buildDefinitionPermissionsTestGroup, want, false, time.Second, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
+		buildDefinitionPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["ViewBuilds"])
@@ -195,7 +195,7 @@ func TestBuildDefinitionPermissions_waitFailsWhenTheServiceNeverConverges(t *tes
 	}
 
 	_, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
-		buildDefinitionPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
+		buildDefinitionPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err, "a deadline that passes must not read as success")
 	assert.Contains(t, err.Error(), "timed out")
@@ -211,7 +211,7 @@ func TestBuildDefinitionPermissions_waitHonoursACancelledContext(t *testing.T) {
 
 	_, err := aclPermissionsWait(ctx, buildDefinitionPermissionsTestNamespace(t, f), buildDefinitionPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
+		false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -222,7 +222,7 @@ func TestBuildDefinitionPermissions_waitFailsOnAReadError(t *testing.T) {
 
 	_, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f), buildDefinitionPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow},
-		false, time.Second, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
+		false, time.Second, time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "boom")
@@ -240,7 +240,7 @@ func TestBuildDefinitionPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *t
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow}
 
 	details, err := aclPermissionsWait(context.Background(), buildDefinitionPermissionsTestNamespace(t, f),
-		buildDefinitionPermissionsTestGroup, want, true, time.Second, time.Millisecond, buildDefinitionPermissionsSpec().Wait)
+		buildDefinitionPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["DeleteBuilds"])

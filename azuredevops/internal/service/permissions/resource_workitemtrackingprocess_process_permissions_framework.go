@@ -31,7 +31,6 @@ func witProcessPermissionsSpec() aclPermissionsSpec {
 		TypeSuffix:      "workitemtrackingprocess_process_permissions",
 		Description:     "Manages work item tracking process ACL permissions in Azure DevOps.",
 		DataDescription: "Reads the permissions of a principal on a work item tracking process: the ones set on the process token, the ones it inherits and the effective result.",
-		IDDescription:   "`<acl token>/<principal>`; the ACL token is `$PROCESS:<process id>:` or, for a process that inherits from another, `$PROCESS:<parent id>:<process id>:`.",
 		Words: aclWords{
 			On: "this process", Of: "this process token", Parent: "token",
 			DataOf: "the process token", DataNull: "the token", DataSetOn: "the process token",
@@ -57,7 +56,6 @@ func witProcessPermissionsSpec() aclPermissionsSpec {
 		GoneMessage: func(scope map[string]string) string {
 			return fmt.Sprintf("process %s does not exist", scope["process_id"])
 		},
-		ImportKeepsID: true,
 		ParseImport: func(id string) (aclImportID, error) {
 			token, principal, processID, err := parseWitProcessPermissionsID(id)
 			if err != nil {

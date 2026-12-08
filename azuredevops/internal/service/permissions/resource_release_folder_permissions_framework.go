@@ -66,7 +66,7 @@ func releaseFolderPermissionsSpec() scopedPermissionsSpec {
 		Shared: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
-				Description:   "The resource ID, formed as `<token>/<principal>`, for example `<project id>/Team/<principal>`.",
+				Description:   aclPermissionsIDDescription,
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"principal": schema.StringAttribute{
@@ -102,10 +102,9 @@ func releaseFolderPermissionsSpec() scopedPermissionsSpec {
 		Token: func(scope map[string]string) (string, error) {
 			return releaseFolderPermissionsToken(scope["project_id"], scope["path"]), nil
 		},
-		WriteNamespaceError: "creating security namespace",
-		PollInterval:        releaseFolderPermissionsSyncInterval,
-		PollTimeout:         releaseFolderPermissionsSyncTimeout,
-		Exists:              releaseFolderPermissionsExists,
+		PollInterval: releaseFolderPermissionsSyncInterval,
+		PollTimeout:  releaseFolderPermissionsSyncTimeout,
+		Exists:       releaseFolderPermissionsExists,
 		Missing: func(scope map[string]string) string {
 			return fmt.Sprintf("release folder %q does not exist in project %s", scope["path"], scope["project_id"])
 		},
@@ -116,9 +115,8 @@ func releaseFolderPermissionsSpec() scopedPermissionsSpec {
 			}
 			return scopedPermissionsImport{Scope: map[string]string{"project_id": projectID, "path": folderPath}, Principal: principal, ID: id}, nil
 		},
-		ImportLeavesReplace: true,
-		Apply:               releaseFolderPermissionsApply,
-		ReadBack:            releaseFolderPermissionsReadBack,
+		Apply:    releaseFolderPermissionsApply,
+		ReadBack: releaseFolderPermissionsReadBack,
 		Clear: func(_ context.Context, sn *securityhelper.SecurityNamespace, principal string, declared map[string]string, _ scopedPermissionsTiming) error {
 			return permissionsClearEntry(sn, principal, declared)
 		},

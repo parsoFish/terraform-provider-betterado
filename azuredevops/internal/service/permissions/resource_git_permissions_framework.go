@@ -15,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -87,8 +86,6 @@ func gitPermissionsSpec() aclPermissionsSpec {
 		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
 			return newGitPermissionsNamespace(c, scope["project_id"], scope["repository_id"], scope["branch_name"])
 		},
-		ACEGone:       utils.ResponseWasNotFound,
-		ImportKeepsID: true,
 		ParseImport: func(id string) (aclImportID, error) {
 			token, principal, err := parseGitPermissionsID(id)
 			if err != nil {

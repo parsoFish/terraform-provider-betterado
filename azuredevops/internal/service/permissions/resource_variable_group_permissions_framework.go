@@ -27,7 +27,6 @@ func variableGroupPermissionsSpec() aclPermissionsSpec {
 		TypeSuffix:      "variable_group_permissions",
 		Description:     "Manages the ACL permissions of a principal on a variable group in Azure DevOps.",
 		DataDescription: "Reads the permissions of a principal on a variable group: the ones set on the variable group's token, the ones it inherits and the effective result.",
-		IDDescription:   "`<acl token>/<principal>`, for example `Library/<project id>/VariableGroup/<variable group id>/<principal descriptor>`; it is also the import ID.",
 		Words: aclWords{
 			On: "the variable group", Of: "the variable group token", Parent: "token",
 			DataOf: "the variable group token", DataNull: "the token", DataSetOn: "the variable group token",
@@ -46,8 +45,6 @@ func variableGroupPermissionsSpec() aclPermissionsSpec {
 		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
 			return newVariableGroupPermissionsNamespace(c, scope["project_id"], scope["variable_group_id"])
 		},
-		Absent: aclAbsentKeepsNotSet,
-		Wait:   aclWaitAcceptsNotSet,
 		ParseImport: func(id string) (aclImportID, error) {
 			token, principal, err := parseVariableGroupPermissionsID(id)
 			if err != nil {

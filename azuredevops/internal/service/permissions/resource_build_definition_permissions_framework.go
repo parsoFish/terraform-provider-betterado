@@ -29,7 +29,6 @@ func buildDefinitionPermissionsSpec() aclPermissionsSpec {
 		TypeSuffix:      "build_definition_permissions",
 		Description:     "Manages build definition ACL permissions in Azure DevOps.",
 		DataDescription: "Reads the permissions of a principal on a build definition: the ones set on its token, the ones it inherits and the effective result.",
-		IDDescription:   "`<acl token>/<principal>`; the token is `<project id>/[<folder>/]<build definition id>`.",
 		// The token holds the folder of the definition, so the ID changes when the definition moves to another folder.
 		IDVolatile: true,
 		Words: aclWords{
@@ -62,8 +61,7 @@ func buildDefinitionPermissionsSpec() aclPermissionsSpec {
 			}
 			return newBuildDefinitionPermissionsNamespace(c, token)
 		},
-		Gone:    utils.ResponseWasNotFound,
-		ACEGone: utils.ResponseWasNotFound,
+		Gone: utils.ResponseWasNotFound,
 		ParseImport: func(id string) (aclImportID, error) {
 			projectID, buildDefinitionID, principal, err := parseBuildDefinitionPermissionsID(id)
 			if err != nil {

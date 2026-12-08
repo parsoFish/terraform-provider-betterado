@@ -25,7 +25,7 @@ func (s aclPermissionsSpec) resourceSchema(ctx context.Context) schema.Schema {
 	w := s.Words
 	idAttribute := schema.StringAttribute{
 		Computed:      true,
-		Description:   s.IDDescription,
+		Description:   aclPermissionsIDDescription,
 		PlanModifiers: []planmodifier.String{ppUseStateForUnknownString()},
 	}
 	if s.IDVolatile {

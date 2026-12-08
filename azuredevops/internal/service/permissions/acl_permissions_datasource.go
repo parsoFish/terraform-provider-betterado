@@ -48,6 +48,10 @@ func (d *aclPermissionsDataSource) Configure(_ context.Context, req datasource.C
 
 func (d *aclPermissionsDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	spec := d.spec
+	if d.client == nil {
+		resp.Diagnostics.AddError("Client not configured", fmt.Sprintf("%s Read: provider client not configured", spec.typeName()))
+		return
+	}
 	var principal types.String
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("principal"), &principal)...)
 	scope := make(map[string]string, len(spec.Scope))

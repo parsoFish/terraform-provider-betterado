@@ -172,7 +172,7 @@ func TestVariableGroupPermissions_waitSurvivesAStaleRead(t *testing.T) {
 	}
 
 	details, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f),
-		variableGroupPermissionsTestGroup, want, false, time.Second, time.Millisecond, variableGroupPermissionsSpec().Wait)
+		variableGroupPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["View"])
@@ -188,7 +188,7 @@ func TestVariableGroupPermissions_waitFailsWhenTheServiceNeverConverges(t *testi
 	}
 
 	_, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f),
-		variableGroupPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond, variableGroupPermissionsSpec().Wait)
+		variableGroupPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -204,7 +204,7 @@ func TestVariableGroupPermissions_waitHonoursACancelledContext(t *testing.T) {
 
 	_, err := aclPermissionsWait(ctx, variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
-		false, time.Minute, time.Millisecond, variableGroupPermissionsSpec().Wait)
+		false, time.Minute, time.Millisecond)
 
 	require.ErrorIs(t, err, context.Canceled)
 }
@@ -221,7 +221,7 @@ func TestVariableGroupPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *tes
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow}
 
 	details, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f),
-		variableGroupPermissionsTestGroup, want, true, time.Second, time.Millisecond, variableGroupPermissionsSpec().Wait)
+		variableGroupPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
 	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, details.Explicit["Owner"])
@@ -235,12 +235,12 @@ func TestVariableGroupPermissions_waitAcceptsAnAbsentACLForNotSetOnly(t *testing
 
 	_, err := aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.NotSet},
-		true, 30*time.Millisecond, time.Millisecond, variableGroupPermissionsSpec().Wait)
+		true, 30*time.Millisecond, time.Millisecond)
 	require.NoError(t, err)
 
 	_, err = aclPermissionsWait(context.Background(), variableGroupPermissionsTestNamespace(t, f), variableGroupPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
-		true, 30*time.Millisecond, time.Millisecond, variableGroupPermissionsSpec().Wait)
+		true, 30*time.Millisecond, time.Millisecond)
 	require.Error(t, err, "an allowed permission needs an ACL")
 }
 
