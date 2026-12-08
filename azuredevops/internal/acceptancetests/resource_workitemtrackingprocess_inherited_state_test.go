@@ -193,8 +193,7 @@ resource "betterado_workitemtrackingprocess_workitemtype" "test" {
 
 func checkInheritedStateReverted(processIdStr *string, witRefName *string, stateId *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		// Build the client directly from env vars — GetProvider().Meta() is nil when using
-		// ProtoV6ProviderFactories (muxed provider) since the singleton is never configured.
+		// Build the client directly from env vars.
 		orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 		pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 		authProvider := azuredevops.NewAuthProviderPAT(pat)

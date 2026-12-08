@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -13,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -47,7 +47,7 @@ func (d *servicehookSubscriptionDataSource) Schema(_ context.Context, _ datasour
 				Required:    true,
 				Description: "The subscription ID (a UUID).",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"publisher_id":       computedString("The publisher of the event."),
@@ -61,8 +61,9 @@ func (d *servicehookSubscriptionDataSource) Schema(_ context.Context, _ datasour
 			},
 			"consumer_inputs": schema.MapAttribute{
 				Computed:    true,
+				Sensitive:   true,
 				ElementType: types.StringType,
-				Description: "Every non-secret input of the consumer action the service returns that has a value. The service does not return secret inputs.",
+				Description: "Every non-secret input of the consumer action the service returns that has a value. The service does not return secret inputs. The service returns an input it does not class as secret in clear text even when its value is a credential (the `url` of a Slack, Teams or Zapier subscription, `httpHeaders` of a webhook), so keep such values out of the configuration of the subscription.",
 			},
 			"status":             computedString("The status of the subscription."),
 			"resource_version":   computedString("The version of the event payload resource the consumer receives."),

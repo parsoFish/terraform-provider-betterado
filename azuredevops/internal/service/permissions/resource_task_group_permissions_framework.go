@@ -16,9 +16,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -76,7 +76,7 @@ func (r *taskGroupPermissionsFrameworkResource) Metadata(_ context.Context, req 
 }
 
 func (r *taskGroupPermissionsFrameworkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(taskGroupPermissionsUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	resp.Schema = schema.Schema{
 		Description: "Manages the ACL permissions of one principal on one task group (MetaTask security namespace) in Azure DevOps.",
 		Attributes: map[string]schema.Attribute{
@@ -254,10 +254,9 @@ func (r *taskGroupPermissionsFrameworkResource) ImportState(ctx context.Context,
 func (r *taskGroupPermissionsFrameworkResource) newSecurityNamespace(model *taskGroupPermissionsModel) (*securityhelper.SecurityNamespace, error) {
 	token := taskGroupPermissionsToken(model.ProjectID.ValueString(), model.TaskGroupID.ValueString())
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		r.client,
 		securityhelper.SecurityNamespaceIDValues.MetaTask,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+		func(_ *client.AggregatedClient) (string, error) {
 			return token, nil
 		},
 	)

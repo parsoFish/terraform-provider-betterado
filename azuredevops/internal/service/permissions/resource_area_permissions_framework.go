@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -78,7 +79,7 @@ func (r *areaPermissionsFrameworkResource) Schema(ctx context.Context, _ resourc
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(areaPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"path": schema.StringAttribute{

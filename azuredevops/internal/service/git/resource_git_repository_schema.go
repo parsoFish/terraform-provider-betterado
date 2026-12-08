@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // regexpHTTPSURL matches an http:// or https:// URL, or an empty string (for optional fields).
@@ -26,9 +27,6 @@ var regexpRepoName = regexp.MustCompile(`^\S(.*\S)?$`)
 
 // regexpBranchRef requires a fully qualified branch ref.
 var regexpBranchRef = regexp.MustCompile(`^refs/heads/\S+$`)
-
-// regexpUUIDOrEmpty matches a UUID, or an empty string (the attribute default).
-var regexpUUIDOrEmpty = regexp.MustCompile(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$`)
 
 // ---- validators (via terraform-plugin-framework-validators) -----------------
 // Hand-rolled custom validators replaced with the official library:
@@ -109,6 +107,7 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{validate.UUIDString()},
 				Description:   "The ID of the project the repository belongs to.",
 				PlanModifiers: []planmodifier.String{gitRequiresReplace()},
 			},
@@ -243,7 +242,7 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 							Default:     gitDefaultString(""),
 							Description: "The ID of a service connection for authentication when importing. Required with `source_url` and `source_type`. Conflicts with `username` and `password`.",
 							Validators: []validator.String{
-								stringvalidator.RegexMatches(regexpUUIDOrEmpty, "must be a valid UUID"),
+								validate.UUIDStringCanonicalOrEmpty(),
 							},
 						},
 						"username": schema.StringAttribute{

@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -51,7 +52,7 @@ func (d *listDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 			"id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the picklist.",
-				Validators:  []validator.String{processUUIDValidator},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Computed:    true,

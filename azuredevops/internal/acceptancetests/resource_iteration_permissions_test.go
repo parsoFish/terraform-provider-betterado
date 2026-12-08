@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -58,8 +57,8 @@ func iterationPermissionsAccDetails(attrs map[string]string) (*securityhelper.Pr
 	if err != nil {
 		return nil, "", fmt.Errorf("building ADO client: %w", err)
 	}
-	sn, err := securityhelper.NewSecurityNamespace(nil, clients, securityhelper.SecurityNamespaceIDValues.Iteration,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	sn, err := securityhelper.NewSecurityNamespace(clients, securityhelper.SecurityNamespaceIDValues.Iteration,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		return nil, "", err
 	}

@@ -15,7 +15,7 @@ const (
 	gitPermissionsBranchRegex = `(/?refs/heads/)?(.*)+`
 )
 
-// buildGitToken mirrors the SDKv2 createGitToken logic without ResourceData.
+// buildGitToken builds the Git security namespace token for a project, repository and branch:
 //
 //	repoV2/#ProjectID#
 //	repoV2/#ProjectID#/#RepositoryID#

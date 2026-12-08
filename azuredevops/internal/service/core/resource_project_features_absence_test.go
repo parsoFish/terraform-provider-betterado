@@ -31,7 +31,7 @@ func TestProjectFramework_FeaturesAbsence_Documented(t *testing.T) {
 	_, hasFeaturesAttr := schemaResp.Schema.Attributes["features"]
 	assert.False(t, hasFeaturesAttr,
 		"betterado_project framework schema must NOT contain 'features': "+
-			"the attribute was deliberately removed during the SDKv2→framework migration "+
+			"the attribute was deliberately removed in 3.0.0 "+
 			"(breaking deferral). Feature management belongs exclusively to "+
 			"betterado_project_features. "+
 			"See docs/core-parity.md and CHANGELOG.md BREAKING CHANGES.")

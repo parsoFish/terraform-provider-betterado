@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -19,6 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // teamIterationDaysOffPriorKey is the private-state key that holds the days off the
@@ -50,7 +50,7 @@ func (r *TeamIterationDaysOffResource) Metadata(_ context.Context, _ resource.Me
 }
 
 func (r *TeamIterationDaysOffResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(boardChartUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	resp.Schema = schema.Schema{
 		Description: "Adopts the days the whole team is off in one of its iterations when it is created, recording " +
 			"the list the iteration has, and puts the recorded list back when it is destroyed; a resource that was " +

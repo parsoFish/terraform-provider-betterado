@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -56,7 +57,7 @@ func (d *ApprovalDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The id of the project the check belongs to.",
-				Validators:  []validator.String{approvalUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"id": schema.StringAttribute{
 				Optional:    true,

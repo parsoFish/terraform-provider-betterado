@@ -513,7 +513,7 @@ func TestUnitTaskGroup_Schema_Validators(t *testing.T) {
 	}
 	for name, validators := range cases {
 		t.Run(name, func(t *testing.T) {
-			require.NotEmpty(t, validators, "the SDKv2 not-blank constraint is back")
+			require.NotEmpty(t, validators, "the not-blank constraint of provider 2.0.2 is back")
 			for value, wantErr := range map[string]bool{"x": false, "a b": false, "": true, "   ": true, "\t\n": true} {
 				req := validator.StringRequest{Path: path.Root(name), ConfigValue: types.StringValue(value)}
 				var vr validator.StringResponse

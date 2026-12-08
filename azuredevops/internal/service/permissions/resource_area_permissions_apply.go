@@ -10,7 +10,6 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -43,10 +42,9 @@ func areaPermissionsNotFound(err error) bool {
 // surfaces as an error the callers recognise with areaPermissionsNotFound.
 func newAreaPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, projectID, path string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		c,
 		securityhelper.SecurityNamespaceIDValues.CSS,
-		func(_ *sdkschema.ResourceData, clients *client.AggregatedClient) (string, error) {
+		func(clients *client.AggregatedClient) (string, error) {
 			return securityhelper.CreateClassificationNodeSecurityToken(
 				ctx,
 				clients.WorkItemTrackingClient,

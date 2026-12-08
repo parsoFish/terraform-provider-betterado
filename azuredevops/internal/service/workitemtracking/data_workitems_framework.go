@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -98,7 +99,7 @@ func (d *WorkItemsDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 				Optional:    true,
 				Description: "The ID of the project. Needed with `query_id`; with `wiql` it scopes `@project`.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"ids": schema.SetAttribute{
@@ -121,7 +122,7 @@ func (d *WorkItemsDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 				Optional:    true,
 				Description: "The ID of a saved query. The work items it returns are read. Needs `project_id`.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 					stringvalidator.AlsoRequires(path.MatchRoot("project_id")),
 				},
 			},

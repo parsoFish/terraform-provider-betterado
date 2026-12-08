@@ -166,7 +166,7 @@ func TestAccServicePrincipalEntitlement_projectEntitlements(t *testing.T) {
 
 // checkServicePrincipalEntitlementExists verifies that the service principal entitlement
 // (1) exists in the state, (2) exists in AzDO, and (3) has the correct OriginId.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkServicePrincipalEntitlementExists(expectedServicePrincipalId string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources["betterado_service_principal_entitlement.service_principal"]
@@ -229,7 +229,7 @@ func checkServicePrincipalEntitlementLicense(expectedServicePrincipalId, expecte
 
 // checkServicePrincipalEntitlementDestroyed verifies that all service principal
 // entitlements referenced in the state are destroyed after terraform destroy.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkServicePrincipalEntitlementDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {

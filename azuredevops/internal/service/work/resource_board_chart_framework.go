@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -47,7 +48,7 @@ func (r *BoardChartResource) Metadata(_ context.Context, _ resource.MetadataRequ
 }
 
 func (r *BoardChartResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(boardChartUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	segmentValidator := stringvalidator.RegexMatches(boardChartSegmentPattern, "must not be empty or contain a slash")
 	resp.Schema = schema.Schema{
 		Description: "Manages the settings of one chart of a team's board, such as the `cumulativeFlow` chart of the `Stories` board. " +

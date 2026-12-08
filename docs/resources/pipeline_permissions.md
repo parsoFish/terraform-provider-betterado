@@ -3,12 +3,12 @@
 page_title: "betterado_pipeline_permissions Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the authoritative set of pipelines that are authorised to use one resource (service connection, variable group, environment, agent queue, secure file or repository). Applying it authorises exactly the listed pipelines and revokes any other; destroying it revokes the authorisations it holds. Do not manage the same resource with betterado_pipeline_authorization as well.
+  Manages the whole set of pipelines that are authorised to use one resource (service connection, variable group, environment, agent queue, secure file or repository). It is authoritative: applying it authorises exactly the listed pipelines and revokes every other, including one authorised outside Terraform (a plan warning names those that the plan does not show), and destroying it revokes the authorisations it holds. Do not manage the same resource with betterado_pipeline_authorization as well, which manages one entry of the same set: the two undo each other on every apply.
 ---
 
 # betterado_pipeline_permissions (Resource)
 
-Manages the authoritative set of pipelines that are authorised to use one resource (service connection, variable group, environment, agent queue, secure file or repository). Applying it authorises exactly the listed pipelines and revokes any other; destroying it revokes the authorisations it holds. Do not manage the same resource with `betterado_pipeline_authorization` as well.
+Manages the whole set of pipelines that are authorised to use one resource (service connection, variable group, environment, agent queue, secure file or repository). It is authoritative: applying it authorises exactly the listed pipelines and revokes every other, including one authorised outside Terraform (a plan warning names those that the plan does not show), and destroying it revokes the authorisations it holds. Do not manage the same resource with `betterado_pipeline_authorization` as well, which manages one entry of the same set: the two undo each other on every apply.
 
 ## Example Usage
 

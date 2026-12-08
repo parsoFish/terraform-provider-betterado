@@ -3,10 +3,7 @@ package build
 // datasource_build_definition_framework.go — terraform-plugin-framework implementation of
 // data.betterado_build_definition.
 //
-// The SDKv2 DataBuildDefinition() in data_build_definition.go remains in place
-// but its "betterado_build_definition" entry is removed from provider.go DataSourcesMap
-// (commented with a migration note) to avoid "Invalid Provider Server Combination".
-// The framework data source is registered in framework_provider.go DataSources().
+// The data source is registered in framework_provider.go DataSources().
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 
@@ -211,7 +208,7 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 						"secret_value": schema.StringAttribute{
 							Computed:    true,
 							Sensitive:   true,
-							Description: "The secret value of the variable.",
+							Description: "The secret value of the variable. Always empty: the service does not return the value of a secret variable.",
 						},
 						"is_secret": schema.BoolAttribute{
 							Computed:    true,

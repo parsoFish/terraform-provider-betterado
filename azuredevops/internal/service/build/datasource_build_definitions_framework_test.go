@@ -40,15 +40,6 @@ func TestBuildDefinitions_SchemaAndMetadata(t *testing.T) {
 	assert.Equal(t, "betterado_build_definitions", resp.TypeName)
 }
 
-func TestBuildDefinitions_GUIDPattern(t *testing.T) {
-	t.Parallel()
-	assert.True(t, buildDefinitionsGUIDPattern.MatchString("5d58cc01-7c75-450c-be18-a388ddb129ec"))
-	assert.True(t, buildDefinitionsGUIDPattern.MatchString("5D58CC01-7C75-450C-BE18-A388DDB129EC"))
-	for _, bad := range []string{"", "not-a-guid", "5d58cc017c75450cbe18a388ddb129ec", "5d58cc01-7c75-450c-be18-a388ddb129ec "} {
-		assert.False(t, buildDefinitionsGUIDPattern.MatchString(bad), bad)
-	}
-}
-
 func TestBuildDefinitions_ArgsMapEveryFilter(t *testing.T) {
 	t.Parallel()
 	cfg := build05DefinitionsConfig()

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -21,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // subscriptionDiagnosticsPriorKey is the private-state key that holds the switches the
@@ -105,7 +105,7 @@ func (r *servicehookSubscriptionDiagnosticsResource) Schema(_ context.Context, _
 				MarkdownDescription: "The id (a UUID) of the service hook subscription. Changing it creates a new resource.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(subscriptionIDPattern, "must be a subscription id (a UUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"delivery_results":   diagnosticSettingAttribute("retaining the results of each delivery. The service rejects writes to it for the consumers this provider manages (webhook and storage queue subscriptions; it is always on), so it is read-only", false),

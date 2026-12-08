@@ -117,7 +117,6 @@ var secretDataSourceExceptions = []secretDataSourceException{
 	{"betterado_variable_group", "variable.secret_value", "declared Sensitive; Read never sets it (the service does not return a secret variable's value), so it is always empty"},
 	{"betterado_build_definition", "variable.secret_value", "declared Sensitive; Read never sets it (the service does not return a secret variable's value), so it is always empty"},
 	{"betterado_serviceendpoint_dockerregistry", "docker_password", "declared Sensitive; Read never sets it (the service does not return the password), so it is always null"},
-	{"betterado_check_azure_function", "function_key", "declared Sensitive; Read sets it from the check's key input only when the service returns it"},
 }
 
 // secretNameViolations returns one message per breach of rule 5 in entries.

@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/maven"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &feedMavenPackageVersionDataSource{}
@@ -57,7 +58,7 @@ func (d *feedMavenPackageVersionDataSource) Schema(_ context.Context, _ datasour
 			},
 			"project_id": schema.StringAttribute{
 				Optional: true, Description: "The ID of the project the feed belongs to. Omit for an organisation-scoped feed.",
-				Validators: []validator.String{stringIsUUID()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"group_id": schema.StringAttribute{
 				Required: true, Description: "The Maven group id of the package.",

@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &workitemtrackingprocessPermissionsDataSource{}
@@ -51,7 +52,7 @@ func (d *workitemtrackingprocessPermissionsDataSource) Schema(_ context.Context,
 				Required:    true,
 				Description: "The ID of the process.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witProcessPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{

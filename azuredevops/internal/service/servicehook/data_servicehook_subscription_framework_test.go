@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
@@ -156,4 +157,22 @@ func TestUnitServicehookSubscriptionDataSource_Configure(t *testing.T) {
 	resp = &datasource.ConfigureResponse{}
 	d.Configure(context.Background(), datasource.ConfigureRequest{ProviderData: agg}, resp)
 	assert.Same(t, agg, d.client)
+}
+
+// consumer_inputs holds webhook addresses and headers the service returns in clear text, even when they
+// are credentials, so every one of them is Sensitive (rule 5 of AGENTS.md): the data source for one
+// subscription, the filter and the nested attribute of the list.
+func TestUnitServicehookSubscriptionDataSources_ConsumerInputsAreSensitive(t *testing.T) {
+	ctx := context.Background()
+	var one datasource.SchemaResponse
+	NewServicehookSubscriptionDataSource().Schema(ctx, datasource.SchemaRequest{}, &one)
+	assert.True(t, one.Schema.Attributes["consumer_inputs"].IsSensitive(), "betterado_servicehook_subscription")
+
+	var many datasource.SchemaResponse
+	NewServicehookSubscriptionsDataSource().Schema(ctx, datasource.SchemaRequest{}, &many)
+	assert.True(t, many.Schema.Attributes["consumer_inputs"].IsSensitive(), "the filter of betterado_servicehook_subscriptions")
+	list, ok := many.Schema.Attributes["subscriptions"].(schema.ListNestedAttribute)
+	require.True(t, ok)
+	assert.True(t, list.NestedObject.Attributes["consumer_inputs"].IsSensitive(), "the subscriptions of betterado_servicehook_subscriptions")
+	assert.Contains(t, list.NestedObject.Attributes["consumer_inputs"].GetDescription(), "does not class as secret")
 }

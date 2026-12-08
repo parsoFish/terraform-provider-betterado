@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // teamFieldValuesPriorKey is the private-state key that holds the area paths the
@@ -51,7 +52,7 @@ func (r *TeamFieldValuesResource) Metadata(_ context.Context, _ resource.Metadat
 }
 
 func (r *TeamFieldValuesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(teamFieldValuesUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	replace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		Description: "Adopts the area paths a team already owns when it is created, recording them, and puts the " +

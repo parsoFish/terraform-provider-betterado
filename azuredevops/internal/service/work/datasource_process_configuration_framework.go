@@ -3,9 +3,7 @@ package work
 import (
 	"context"
 	"fmt"
-	"regexp"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -16,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -23,8 +22,6 @@ var (
 	_ datasource.DataSource              = (*ProcessConfigurationDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*ProcessConfigurationDataSource)(nil)
 )
-
-var processConfigurationUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // ProcessConfigurationDataSource implements the betterado_work_process_configuration
 // data source: the read-only process configuration of a project (its backlog
@@ -111,7 +108,7 @@ func (d *ProcessConfigurationDataSource) Schema(_ context.Context, _ datasource.
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The UUID of the project.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(processConfigurationUUIDPattern, "must be a valid UUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"id": schema.StringAttribute{
 				Computed:    true,

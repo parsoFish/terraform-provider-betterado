@@ -3,7 +3,6 @@ package notification
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -19,6 +18,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // ── Plan modifier helpers ─────────────────────────────────────────────────────
@@ -76,9 +76,6 @@ var (
 	_ resource.ResourceWithModifyPlan     = &notificationSubscriptionResource{}
 	_ resource.ResourceWithValidateConfig = &notificationSubscriptionResource{}
 )
-
-// notifSubUUIDPattern matches the canonical textual form of a UUID.
-var notifSubUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // notificationSubscriptionResource is the terraform-plugin-framework implementation of
 // betterado_notification_subscription.
@@ -159,7 +156,7 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 				Description: "The ID (UUID) of the Azure DevOps project that scopes this subscription. Omit it for a " +
 					"subscription scoped to the whole organization. Changing it forces a new subscription.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(notifSubUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					notifSubScopeRequiresReplace(),
@@ -178,7 +175,7 @@ func (r *notificationSubscriptionResource) Schema(_ context.Context, _ resource.
 				Description: "The identity ID (UUID, not the descriptor) of the user, group or team that receives the notifications. " +
 					"The service cannot change the subscriber of a subscription, so changing it forces a new subscription.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(notifSubUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					notifRequiresReplace(),

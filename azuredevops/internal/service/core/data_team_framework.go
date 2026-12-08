@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -15,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -69,10 +69,7 @@ func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -89,10 +86,7 @@ func (d *TeamDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Computed:    true,
 				Description: "The ID (GUID) of the team. Exactly one of `name` or `team_id` must be set.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"description": schema.StringAttribute{
@@ -189,31 +183,21 @@ func (d *TeamDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 	model.Name, model.Description = listedTeamNameAndDescription(listed)
 
 	// Members.
-	membersSet, err := getTeamMembers(d.client, team)
+	members, err := getTeamMembers(d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team members", err.Error())
 		return
 	}
-	memberList := membersSet.List()
-	memberStrings := make([]string, len(memberList))
-	for i, m := range memberList {
-		memberStrings[i] = m.(string)
-	}
-	membersVal, _ := types.SetValueFrom(ctx, types.StringType, memberStrings)
+	membersVal, _ := types.SetValueFrom(ctx, types.StringType, members)
 	model.Members = membersVal
 
 	// Administrators.
-	adminsSet, err := getTeamAdministrators(nil, d.client, team)
+	admins, err := getTeamAdministrators(d.client, team)
 	if err != nil {
 		resp.Diagnostics.AddError("reading team administrators", err.Error())
 		return
 	}
-	adminList := adminsSet.List()
-	adminStrings := make([]string, len(adminList))
-	for i, a := range adminList {
-		adminStrings[i] = a.(string)
-	}
-	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, adminStrings)
+	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, admins)
 	model.Administrators = adminsVal
 
 	// Descriptor.

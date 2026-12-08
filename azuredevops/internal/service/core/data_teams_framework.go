@@ -3,10 +3,8 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -15,6 +13,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -92,10 +91,7 @@ func (d *TeamsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 				Optional:    true,
 				Description: "UUID of the project; if omitted the teams of every project in the organisation are listed in a single call.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"top": schema.Int64Attribute{
@@ -200,12 +196,12 @@ func (d *TeamsDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 			return
 		}
 
-		membersSet, err := getTeamMembers(d.client, team)
+		members, err := getTeamMembers(d.client, team)
 		if err != nil {
 			resp.Diagnostics.AddError("reading team members", err.Error())
 			return
 		}
-		adminsSet, err := getTeamAdministrators(nil, d.client, team)
+		admins, err := getTeamAdministrators(d.client, team)
 		if err != nil {
 			resp.Diagnostics.AddError("reading team administrators", err.Error())
 			return
@@ -220,7 +216,7 @@ func (d *TeamsDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 			return
 		}
 
-		obj, diags := flattenTeamsDataSourceItem(ctx, team, *descriptor.Value, teamsDataSourceStrings(membersSet.List()), teamsDataSourceStrings(adminsSet.List()))
+		obj, diags := flattenTeamsDataSourceItem(ctx, team, *descriptor.Value, members, admins)
 		resp.Diagnostics.Append(diags...)
 		if resp.Diagnostics.HasError() {
 			return

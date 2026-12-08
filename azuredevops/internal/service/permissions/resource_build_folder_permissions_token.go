@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
@@ -109,10 +108,9 @@ func newBuildFolderPermissionsNamespace(ctx context.Context, c *client.Aggregate
 
 func newBuildFolderPermissionsNamespaceForToken(c *client.AggregatedClient, token string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		c,
 		securityhelper.SecurityNamespaceIDValues.Build,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+		func(_ *client.AggregatedClient) (string, error) {
 			return token, nil
 		},
 	)

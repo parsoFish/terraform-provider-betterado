@@ -3,13 +3,11 @@
 package dashboard
 
 import (
-	"context"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -182,26 +180,6 @@ func TestUnitDashboardWidgetMismatch(t *testing.T) {
 		mutate(got)
 		assert.Equal(t, name, dashboardWidgetMismatch(got, want), "the stale read is detected by %s", name)
 	}
-}
-
-func TestUnitDashboardWidgetValidators(t *testing.T) {
-	check := func(v validator.String, value types.String) bool {
-		resp := &validator.StringResponse{}
-		v.ValidateString(context.Background(), validator.StringRequest{ConfigValue: value}, resp)
-		return resp.Diagnostics.HasError()
-	}
-
-	assert.False(t, check(dashboardWidgetUUIDValidator(), types.StringValue(dashboardWidgetTestDashboard)))
-	assert.True(t, check(dashboardWidgetUUIDValidator(), types.StringValue("not-a-uuid")))
-	assert.True(t, check(dashboardWidgetUUIDValidator(), types.StringValue("")))
-
-	assert.False(t, check(dashboardWidgetJSONValidator(), types.StringValue(`{"a":[1,2]}`)))
-	assert.False(t, check(dashboardWidgetJSONValidator(), types.StringUnknown()))
-	assert.False(t, check(dashboardWidgetJSONValidator(), types.StringNull()))
-	assert.True(t, check(dashboardWidgetJSONValidator(), types.StringValue(`{"a":`)))
-	assert.True(t, check(dashboardWidgetJSONValidator(), types.StringValue("")))
-	assert.NotEmpty(t, dashboardWidgetJSONValidator().Description(context.Background()))
-	assert.NotEmpty(t, dashboardWidgetJSONValidator().MarkdownDescription(context.Background()))
 }
 
 func TestUnitDashboardWidgetLock_SerialisesOneDashboard(t *testing.T) {

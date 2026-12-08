@@ -550,7 +550,7 @@ func (r *gitRepositoryBranchResource) resolveRefToCommitID(repoID string, m gitR
 	}
 }
 
-// updateRefsFramework is the framework-layer equivalent of updateRefs (SDKv2).
+// updateRefsFramework updates the refs of a repository and returns the first failed result as an error.
 func updateRefsFramework(clients *client.AggregatedClient, args git.UpdateRefsArgs) error {
 	updateRefResults, err := clients.GitReposClient.UpdateRefs(clients.Ctx, args)
 	if err != nil {

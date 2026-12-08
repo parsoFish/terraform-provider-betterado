@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -54,7 +53,7 @@ resource "betterado_project_permissions" "test" {
 // entry of a principal on a project sets: every action of the Project namespace
 // as allow, deny or notset. found is false when the project has no entry for it.
 func projectPermissionsAccExplicit(c *client.AggregatedClient, projectID, principal string) (perms map[string]string, found bool, err error) {
-	sn, err := securityhelper.NewSecurityNamespace(nil, c, securityhelper.SecurityNamespaceIDValues.Project,
+	sn, err := securityhelper.NewSecurityNamespace(c, securityhelper.SecurityNamespaceIDValues.Project,
 		projectPermissionsAccTokenCreator(projectID))
 	if err != nil {
 		return nil, false, err
@@ -103,7 +102,7 @@ func projectPermissionsAccExplicit(c *client.AggregatedClient, projectID, princi
 }
 
 func projectPermissionsAccTokenCreator(projectID string) securityhelper.TokenCreatorFunc {
-	return func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+	return func(_ *client.AggregatedClient) (string, error) {
 		return projectPermissionsAccTokenPrefix + projectID, nil
 	}
 }

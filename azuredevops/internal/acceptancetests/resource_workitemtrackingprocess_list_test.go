@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -15,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 func TestAccWorkitemtrackingprocessList_Basic(t *testing.T) {
@@ -178,8 +178,7 @@ func captureListEvidence(tfNode string) resource.TestCheckFunc {
 }
 
 // checkListDestroyed verifies that all lists referenced in the state are destroyed.
-// Builds the client directly from environment variables so this works regardless
-// of whether the test uses SDKv2 or ProtoV6ProviderFactories (mux).
+// Builds the client directly from environment variables.
 func checkListDestroyed(s *terraform.State) error {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

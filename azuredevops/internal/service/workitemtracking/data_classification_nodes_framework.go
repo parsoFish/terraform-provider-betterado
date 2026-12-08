@@ -18,6 +18,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -73,7 +74,7 @@ func (d *ClassificationNodesDataSource) Schema(_ context.Context, _ datasource.S
 				Required:    true,
 				Description: "The ID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"ids": schema.SetAttribute{

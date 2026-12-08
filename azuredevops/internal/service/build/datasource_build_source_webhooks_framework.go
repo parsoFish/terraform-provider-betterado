@@ -7,7 +7,6 @@ package build
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -17,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -27,8 +27,6 @@ var (
 	_ datasource.DataSource              = (*BuildSourceWebhooksDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*BuildSourceWebhooksDataSource)(nil)
 )
-
-var buildSourceWebhooksUUIDPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // BuildSourceWebhooksDataSource is the framework data source for data.betterado_build_source_webhooks.
 type BuildSourceWebhooksDataSource struct {
@@ -81,9 +79,7 @@ func (d *BuildSourceWebhooksDataSource) Schema(_ context.Context, _ datasource.S
 			"service_endpoint_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the service connection to query the provider with. Omit it for providers that use none, such as `TfsGit`.",
-				Validators: []validator.String{stringvalidator.RegexMatches(
-					buildSourceWebhooksUUIDPattern, "value must be a valid UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
-				)},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"repository": schema.StringAttribute{
 				Optional:    true,

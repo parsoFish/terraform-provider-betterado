@@ -173,26 +173,6 @@ func TestGroupResource_ImplementsImportState(t *testing.T) {
 	assert.Equal(t, testGroupDescriptor, id.ValueString())
 }
 
-func TestUUIDString_Validator(t *testing.T) {
-	cases := map[string]bool{
-		"22222222-2222-2222-2222-222222222222": true,
-		"not-a-uuid":                           false,
-		"2222":                                 false,
-	}
-	for value, valid := range cases {
-		resp := &validator.StringResponse{}
-		uuidString().ValidateString(context.Background(), validator.StringRequest{
-			Path: path.Root("scope"), ConfigValue: types.StringValue(value),
-		}, resp)
-		assert.Equal(t, !valid, resp.Diagnostics.HasError(), value)
-	}
-	for _, v := range []types.String{types.StringNull(), types.StringUnknown()} {
-		resp := &validator.StringResponse{}
-		uuidString().ValidateString(context.Background(), validator.StringRequest{Path: path.Root("scope"), ConfigValue: v}, resp)
-		assert.False(t, resp.Diagnostics.HasError(), "null and unknown values are not validated")
-	}
-}
-
 func TestGroupResource_ScopeRejectsNonUUIDAtPlan(t *testing.T) {
 	s := groupSchema(t)
 	scope, ok := s.Attributes["scope"].(schema.StringAttribute)

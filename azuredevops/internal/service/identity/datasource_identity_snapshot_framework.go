@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -63,7 +64,7 @@ func (d *identitySnapshotDataSource) Schema(_ context.Context, _ datasource.Sche
 			"scope_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The UUID of the identity scope to take the snapshot of.",
-				Validators:  []validator.String{identitySnapshotUUIDValidator{}},
+				Validators:  []validator.String{validate.UUIDString()},
 			},
 			"scopes": schema.ListNestedAttribute{
 				Computed:    true,

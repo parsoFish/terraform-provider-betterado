@@ -1,4 +1,4 @@
-//go:build all || data_git_commits || data_git_merge_bases || data_git_pull_request_iterations || data_git_pull_request_reviewers || resource_git_pull_request_iteration_status
+//go:build all || data_git_commits || data_git_merge_bases || data_git_pull_request_iterations || data_git_pull_request_reviewers
 
 package acceptancetests
 

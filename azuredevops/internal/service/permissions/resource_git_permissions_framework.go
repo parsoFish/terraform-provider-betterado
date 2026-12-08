@@ -21,6 +21,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -55,10 +56,7 @@ type gitPermissionsModel struct {
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
 
-var (
-	gitPermissionsUUIDRegex     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	gitPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
-)
+var gitPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
 
 func (r *gitPermissionsFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_git_permissions"
@@ -80,7 +78,7 @@ func (r *gitPermissionsFrameworkResource) Schema(ctx context.Context, _ resource
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(gitPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"repository_id": schema.StringAttribute{
@@ -89,7 +87,7 @@ func (r *gitPermissionsFrameworkResource) Schema(ctx context.Context, _ resource
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(gitPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"branch_name": schema.StringAttribute{

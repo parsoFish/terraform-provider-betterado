@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &feedIdsDataSource{}
@@ -65,7 +66,7 @@ func (d *feedIdsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"project_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of a project. When set, only that project's feeds are listed. Omit to list the organisation's feeds, which include the feeds of every project the caller can see.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"feeds": schema.ListNestedAttribute{
 				Computed:    true,

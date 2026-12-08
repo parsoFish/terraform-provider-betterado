@@ -18,8 +18,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
@@ -35,11 +35,8 @@ const (
 	releaseFolderPermissionsSyncInterval = 5 * time.Second
 )
 
-var (
-	releaseFolderPermissionsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	// A folder path is `\` (the root) or `\Name` / `\Name\Sub`: backslash separated, rooted, with no trailing separator.
-	releaseFolderPermissionsPathPattern = regexp.MustCompile(`^\\([^\\/]+(\\[^\\/]+)*)?$`)
-)
+// A folder path is `\` (the root) or `\Name` / `\Name\Sub`: backslash separated, rooted, with no trailing separator.
+var releaseFolderPermissionsPathPattern = regexp.MustCompile(`^\\([^\\/]+(\\[^\\/]+)*)?$`)
 
 // Ensure interface compliance.
 var (
@@ -98,7 +95,7 @@ func (r *releaseFolderPermissionsFrameworkResource) Schema(_ context.Context, _ 
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(releaseFolderPermissionsUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"path": schema.StringAttribute{
@@ -197,10 +194,9 @@ func releaseFolderPermissionsParseID(id string) (projectID, folderPath, principa
 func (r *releaseFolderPermissionsFrameworkResource) newSecurityNamespace(model *releaseFolderPermissionsModel) (*securityhelper.SecurityNamespace, error) {
 	token := releaseFolderPermissionsToken(model.ProjectID.ValueString(), model.Path.ValueString())
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		r.client,
 		securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil },
+		func(_ *client.AggregatedClient) (string, error) { return token, nil },
 	)
 }
 

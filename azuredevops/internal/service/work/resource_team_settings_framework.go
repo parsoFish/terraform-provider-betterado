@@ -23,6 +23,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // teamSettingsPriorKey is the private state key that holds the settings the team
@@ -53,7 +54,7 @@ func (r *TeamSettingsResource) Metadata(_ context.Context, _ resource.MetadataRe
 }
 
 func (r *TeamSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(teamSettingsUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	resp.Schema = schema.Schema{
 		Description: "Manages the settings of one team: its backlog iteration, default iteration, bugs behaviour, " +
 			"working days and backlog levels. Every team has these settings from the day it is created, so creating the " +

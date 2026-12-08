@@ -19,6 +19,7 @@ import (
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -57,7 +58,7 @@ func (r *TaskboardCardRulesResource) Metadata(_ context.Context, _ resource.Meta
 }
 
 func (r *TaskboardCardRulesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(taskboardCardRulesUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	resp.Schema = schema.Schema{
 		Description: "Manages the card styling and tag colour rules of a team's taskboard. " +
 			"The service cannot return these rules, so this resource cannot adopt them on create or restore them on destroy: " +

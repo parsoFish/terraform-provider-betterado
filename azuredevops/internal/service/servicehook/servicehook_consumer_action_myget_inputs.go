@@ -5,6 +5,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // mygetFeedMaxLength is the limit the service puts on a MyGet feed identifier.
@@ -37,7 +38,7 @@ func mygetSourceInput(attr, key, description string) consumerActionInput {
 		Description: description,
 		Required:    true,
 		Validators: []validator.String{
-			stringvalidator.RegexMatches(uuidRegexp, "must be a GUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+			validate.UUIDStringCanonical(),
 		},
 	}
 }

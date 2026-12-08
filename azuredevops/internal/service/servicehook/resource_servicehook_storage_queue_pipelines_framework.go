@@ -11,7 +11,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -116,7 +116,11 @@ func (r *servicehookStorageQueuePipelinesResource) Read(ctx context.Context, req
 		return
 	}
 
-	subscriptionID := converter.UUID(model.ID.ValueString())
+	subscriptionUUID, subscriptionIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !subscriptionIDParsed {
+		return
+	}
+	subscriptionID := &subscriptionUUID
 	subscription, err := r.client.ServiceHooksClient.GetSubscription(r.client.Ctx, servicehooks.GetSubscriptionArgs{
 		SubscriptionId: subscriptionID,
 	})
@@ -193,7 +197,11 @@ func (r *servicehookStorageQueuePipelinesResource) Delete(ctx context.Context, r
 		return
 	}
 
-	subscriptionID := converter.UUID(model.ID.ValueString())
+	subscriptionUUID, subscriptionIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !subscriptionIDParsed {
+		return
+	}
+	subscriptionID := &subscriptionUUID
 	if err := r.client.ServiceHooksClient.DeleteSubscription(r.client.Ctx, servicehooks.DeleteSubscriptionArgs{
 		SubscriptionId: subscriptionID,
 	}); err != nil {
@@ -204,5 +212,8 @@ func (r *servicehookStorageQueuePipelinesResource) Delete(ctx context.Context, r
 // ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *servicehookStorageQueuePipelinesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), req.ID); !parsed {
+		return
+	}
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }

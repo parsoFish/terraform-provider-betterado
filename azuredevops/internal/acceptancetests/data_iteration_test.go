@@ -17,7 +17,7 @@ import (
 )
 
 // getIterationDirectClient builds an AggregatedClient from AZDO env vars.
-// ProtoV6ProviderFactories does not expose Meta(), so evidence helpers build their own.
+// The provider the test harness starts runs in another process, so checks build their own client.
 func getIterationDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

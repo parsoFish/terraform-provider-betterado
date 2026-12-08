@@ -16,9 +16,6 @@ import (
 // identityGroupNonBlank matches a string with at least one non-space character.
 var identityGroupNonBlank = regexp.MustCompile(`\S`)
 
-// identityGroupUUIDPattern matches a canonical UUID.
-var identityGroupUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // identityGroupQueryMembershipValues are the values the service accepts for
 // the queryMembership parameter of GET _apis/identities/{identityId}.
 var identityGroupQueryMembershipValues = []string{"none", "direct", "expanded", "expandedUp", "expandedDown"}

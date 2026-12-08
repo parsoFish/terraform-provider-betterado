@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -80,7 +81,7 @@ func (d *identityGroupDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Required:    true,
 				Description: "The ID (UUID) of the project the group belongs to.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(identityGroupUUIDPattern, "must be a UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"descriptor": schema.StringAttribute{

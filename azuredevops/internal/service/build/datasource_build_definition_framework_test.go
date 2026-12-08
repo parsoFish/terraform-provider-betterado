@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -89,4 +90,14 @@ func TestBuildDefinitionDataSourceFramework_Schema(t *testing.T) {
 			assert.True(t, a.IsComputed(), "%q must be Computed", nestedName)
 		}
 	}
+}
+
+// The service never returns the value of a secret variable, so the data source's secret_value is always
+// empty; its description says so rather than promising a secret.
+func TestBuildDefinitionDataSource_SecretValueDescriptionSaysItIsAlwaysEmpty(t *testing.T) {
+	var resp datasource.SchemaResponse
+	NewBuildDefinitionDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
+	variable, ok := resp.Schema.Attributes["variable"].(schema.SetNestedAttribute)
+	require.True(t, ok)
+	require.Contains(t, variable.NestedObject.Attributes["secret_value"].GetDescription(), "Always empty")
 }

@@ -1,8 +1,6 @@
 package work
 
 import (
-	"regexp"
-
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -11,9 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-var taskboardColumnsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // taskboardColumnsMinColumns is the fewest columns the service accepts: it
 // answers "Taskboard columns count 0 is less than the minimum columns 2 allowed".
@@ -31,7 +28,7 @@ const (
 )
 
 func taskboardColumnsUUIDValidators() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(taskboardColumnsUUIDPattern, "must be a valid UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 func taskboardColumnsResourceSchema() schema.Schema {

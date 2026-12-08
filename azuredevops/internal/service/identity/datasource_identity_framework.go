@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -74,7 +75,7 @@ func (d *identityDataSource) Schema(_ context.Context, _ datasource.SchemaReques
 				Optional:    true,
 				Computed:    true,
 				Description: "The identity id (storage key). Set it to look the identity up by id; otherwise it is the id of the identity found.",
-				Validators:  []validator.String{identityUUIDValidator{}},
+				Validators:  []validator.String{validate.UUIDString()},
 			},
 			"descriptor": schema.StringAttribute{
 				Optional:    true,

@@ -9,9 +9,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/licensingreads"
 )
 
@@ -54,6 +56,7 @@ func (d *LicensingAccountEntitlementDataSource) Schema(_ context.Context, _ data
 	attrs["user_id"] = schema.StringAttribute{
 		Optional:    true,
 		Computed:    true,
+		Validators:  []validator.String{validate.UUIDString()},
 		Description: "Id of the user whose licence to read. Set either user_id or me.",
 	}
 	attrs["me"] = schema.BoolAttribute{

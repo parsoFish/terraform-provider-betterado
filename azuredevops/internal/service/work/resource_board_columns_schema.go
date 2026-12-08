@@ -1,8 +1,6 @@
 package work
 
 import (
-	"regexp"
-
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	datasourceschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -12,9 +10,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-var boardColumnsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 const (
 	boardColumnsResourceDescription = "Manages the columns of one board of one Azure DevOps team: their order, type, work-in-progress limit, " +
@@ -29,7 +26,7 @@ const (
 )
 
 func boardColumnsUUIDValidators() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(boardColumnsUUIDPattern, "must be a valid UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 func boardColumnsTypeValidators() []validator.String {

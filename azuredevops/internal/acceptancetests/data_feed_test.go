@@ -18,10 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
-// ── Legacy SDKv2-path data source tests ───────────────────────────────────────
-// These are kept but now use the mux provider so the betterado_feed resource
-// (framework) and the betterado_feed data source (also framework) are both
-// available in the same Terraform config.
+// ── Feed data source tests ────────────────────────────────────────────────────
 
 func TestAccFeedDataSource_byName(t *testing.T) {
 	name := testutils.GenerateResourceName()
