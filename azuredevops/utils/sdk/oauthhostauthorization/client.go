@@ -4,12 +4,9 @@
 // models (delegatedauthorization) but no client methods.
 //
 // One route serves several methods, chosen by the query parameters the request
-// carries (the service's Allow header, read live, answers PATCH with none,
-// POST and DELETE with clientId, and GET with hostId):
+// carries; this client only issues the read:
 //
 //	GET    ?hostId=<organisation id>   the host authorizations of the organisation
-//	POST   ?clientId=<registration id> authorize the organisation for an OAuth app
-//	DELETE ?clientId=<registration id> withdraw that authorization
 //
 // Requests go to an explicit URL, so no resource-area discovery (an OPTIONS
 // probe that can answer 401 on vssps for a PAT scoped to one organisation) is
@@ -45,16 +42,13 @@ const (
 	byteOrderMark         = "\xef\xbb\xbf"
 )
 
-// Client reads and writes the host authorizations of the organisation.
+// Client reads the host authorizations of the organisation. It never writes: a
+// host authorization lets an app act for the organisation's people.
 type Client interface {
 	// HostID returns the id of the organisation, which the service names the host.
 	HostID(ctx context.Context) (uuid.UUID, error)
 	// ListHostAuthorizations returns every host authorization of a host.
 	ListHostAuthorizations(ctx context.Context, hostID uuid.UUID) ([]delegatedauthorization.HostAuthorization, error)
-	// AuthorizeHost authorizes the organisation for an OAuth app registration.
-	AuthorizeHost(ctx context.Context, registrationID uuid.UUID) (*delegatedauthorization.HostAuthorizationDecision, error)
-	// RevokeHostAuthorization withdraws the authorization of an OAuth app registration.
-	RevokeHostAuthorization(ctx context.Context, registrationID uuid.UUID) error
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -98,14 +92,6 @@ func (u UnavailableClient) ListHostAuthorizations(context.Context, uuid.UUID) ([
 	return nil, u.err()
 }
 
-// AuthorizeHost implements Client.
-func (u UnavailableClient) AuthorizeHost(context.Context, uuid.UUID) (*delegatedauthorization.HostAuthorizationDecision, error) {
-	return nil, u.err()
-}
-
-// RevokeHostAuthorization implements Client.
-func (u UnavailableClient) RevokeHostAuthorization(context.Context, uuid.UUID) error { return u.err() }
-
 // HostID implements Client.
 func (c *ClientImpl) HostID(ctx context.Context) (uuid.UUID, error) {
 	raw, err := send(ctx, c.Organization, http.MethodGet, c.OrganizationURL+connectionDataPath, connectionDataAPIVersion)
@@ -143,34 +129,6 @@ func (c *ClientImpl) ListHostAuthorizations(ctx context.Context, hostID uuid.UUI
 		return nil, fmt.Errorf("decoding the host authorizations: %w", err)
 	}
 	return page.Value, nil
-}
-
-// AuthorizeHost implements Client.
-func (c *ClientImpl) AuthorizeHost(ctx context.Context, registrationID uuid.UUID) (*delegatedauthorization.HostAuthorizationDecision, error) {
-	if registrationID == uuid.Nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "registrationID"}
-	}
-	raw, err := send(ctx, c.Vssps, http.MethodPost, c.hostAuthorizationURL("clientId", registrationID), hostAuthorizationAPIVersion)
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) == 0 {
-		return nil, errors.New("the service answered with no authorization decision")
-	}
-	var decision delegatedauthorization.HostAuthorizationDecision
-	if err := json.Unmarshal(raw, &decision); err != nil {
-		return nil, fmt.Errorf("decoding the authorization decision: %w", err)
-	}
-	return &decision, nil
-}
-
-// RevokeHostAuthorization implements Client.
-func (c *ClientImpl) RevokeHostAuthorization(ctx context.Context, registrationID uuid.UUID) error {
-	if registrationID == uuid.Nil {
-		return &azuredevops.ArgumentNilError{ArgumentName: "registrationID"}
-	}
-	_, err := send(ctx, c.Vssps, http.MethodDelete, c.hostAuthorizationURL("clientId", registrationID), hostAuthorizationAPIVersion)
-	return err
 }
 
 func (c *ClientImpl) hostAuthorizationURL(param string, id uuid.UUID) string {

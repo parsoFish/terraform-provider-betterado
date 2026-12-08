@@ -119,30 +119,6 @@ func TestOrgSettingsReads_ListOAuthAppRegistrations_Empty(t *testing.T) {
 	assert.Empty(t, registrations)
 }
 
-func TestOrgSettingsReads_GetEntraAppInfo(t *testing.T) {
-	s := newOrgSettingsReadsServer(t, http.StatusOK, `{"appId":"abc","tenantCount":3,"enabled":true,"nested":{"a":1},"none":null}`)
-	info, err := s.client().GetEntraAppInfo(context.Background())
-	require.NoError(t, err)
-	require.NotNil(t, info)
-	assert.JSONEq(t, `{"appId":"abc","tenantCount":3,"enabled":true,"nested":{"a":1},"none":null}`, info.JSON)
-	assert.Equal(t, map[string]string{"appId": "abc", "tenantCount": "3", "enabled": "true", "none": ""}, info.Properties)
-	assert.Equal(t, "/_apis/DelegatedAuth/EntraAppInfo", s.last(t).URL.Path)
-	assert.Contains(t, s.last(t).Header.Get("Accept"), "api-version=7.2-preview.1")
-}
-
-func TestOrgSettingsReads_GetEntraAppInfo_NoBodyAndNotFound(t *testing.T) {
-	s := newOrgSettingsReadsServer(t, http.StatusOK, ``)
-	info, err := s.client().GetEntraAppInfo(context.Background())
-	require.NoError(t, err)
-	assert.Nil(t, info)
-
-	s = newOrgSettingsReadsServer(t, http.StatusNotFound, `{"count":1,"value":{"Message":"No HTTP resource was found"}}`)
-	_, err = s.client().GetEntraAppInfo(context.Background())
-	require.Error(t, err)
-	assert.True(t, HasStatus(err, http.StatusNotFound))
-	assert.False(t, HasStatus(err, http.StatusBadRequest))
-}
-
 func TestOrgSettingsReads_PolicyInformation(t *testing.T) {
 	s := newOrgSettingsReadsServer(t, http.StatusOK, `{"name":"Policy.AllowAnonymousAccess","description":"d","moreInfoLink":"https://learn.example/x"}`)
 	info, err := s.client().GetOrganizationPolicyInformation(context.Background(), "Policy.AllowAnonymousAccess")
@@ -152,10 +128,9 @@ func TestOrgSettingsReads_PolicyInformation(t *testing.T) {
 	assert.Contains(t, s.last(t).Header.Get("Accept"), "api-version=7.1-preview.1")
 
 	empty := newOrgSettingsReadsServer(t, http.StatusOK, `{}`)
-	info, err = empty.client().GetTenantPolicyInformation(context.Background(), "Policy.X")
+	info, err = empty.client().GetOrganizationPolicyInformation(context.Background(), "Policy.X")
 	require.NoError(t, err)
 	assert.Equal(t, "Policy.X", info.Name, "the name asked for stands in when the answer carries none")
-	assert.Equal(t, "/_apis/TenantPolicy/PolicyInformation/Policy.X", empty.last(t).URL.Path)
 }
 
 func TestOrgSettingsReads_PolicyInformation_UnknownNameIsADescriptionlessAnswer(t *testing.T) {
@@ -171,16 +146,8 @@ func TestOrgSettingsReads_PolicyInformation_EscapesTheNameAndRejectsAnEmptyOne(t
 	require.NoError(t, err)
 	assert.Equal(t, "/_apis/OrganizationPolicy/PolicyInformation/a%2Fb%20c", s.last(t).URL.EscapedPath())
 
-	_, err = s.client().GetTenantPolicyInformation(context.Background(), "  ")
+	_, err = s.client().GetOrganizationPolicyInformation(context.Background(), "  ")
 	require.Error(t, err)
-}
-
-func TestOrgSettingsReads_TenantPolicyInformation_BadRequestKeepsTheMessage(t *testing.T) {
-	s := newOrgSettingsReadsServer(t, http.StatusBadRequest, `{"$id":"1","message":"Tenant Policy X does not exsits.","typeKey":"TenantPolicyBadRequestException"}`)
-	_, err := s.client().GetTenantPolicyInformation(context.Background(), "X")
-	require.Error(t, err)
-	assert.True(t, HasStatus(err, http.StatusBadRequest))
-	assert.Contains(t, err.Error(), "does not exsits")
 }
 
 func TestOrgSettingsReads_UnavailableClient(t *testing.T) {
@@ -191,11 +158,7 @@ func TestOrgSettingsReads_UnavailableClient(t *testing.T) {
 	assert.ErrorIs(t, err, boom)
 	_, err = c.ListOAuthAppRegistrations(ctx)
 	assert.ErrorIs(t, err, boom)
-	_, err = c.GetEntraAppInfo(ctx)
-	assert.ErrorIs(t, err, boom)
 	_, err = c.GetOrganizationPolicyInformation(ctx, "x")
-	assert.ErrorIs(t, err, boom)
-	_, err = c.GetTenantPolicyInformation(ctx, "x")
 	assert.ErrorIs(t, err, boom)
 	_, err = UnavailableClient{}.ListAuditStreams(ctx)
 	assert.Error(t, err)

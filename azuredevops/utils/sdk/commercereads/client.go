@@ -1,7 +1,7 @@
 // Package commercereads holds the read-only Commerce routes the vendored
 // azure-devops-go-api commerce package has models for but no client: the
-// commerce package, the meter routes and the offer subscription route. It lives
-// outside "internal" because azdosdkmocks depends on it.
+// commerce package and the meter route. It lives outside "internal" because
+// azdosdkmocks depends on it.
 package commercereads
 
 import (
@@ -17,9 +17,8 @@ import (
 var ResourceAreaId, _ = uuid.Parse("365d9dcd-4492-4ae3-b5ba-ad0ff4ab74b3") //nolint:errcheck
 
 const (
-	offerSubscriptionLocationID = "e8950ce5-80bc-421f-b093-033c18fd3d79"
-	commercePackageLocationID   = "e8135f49-a1dc-4135-80f4-120bbfc2acf0"
-	metersLocationID            = "afb09d56-7740-4eb0-867f-792021fab7c9"
+	commercePackageLocationID = "e8135f49-a1dc-4135-80f4-120bbfc2acf0"
+	metersLocationID          = "afb09d56-7740-4eb0-867f-792021fab7c9"
 
 	apiVersion = "7.1-preview.1"
 )
@@ -44,8 +43,6 @@ type Client interface {
 	GetCommercePackage(context.Context) (*commerce.ICommercePackage, error)
 	// GetMeter returns the usage of one resource by name.
 	GetMeter(context.Context, GetMeterArgs) (*MeterUsage, error)
-	// GetOfferSubscription returns the offer subscription of one resource by name.
-	GetOfferSubscription(context.Context, GetOfferSubscriptionArgs) (*commerce.OfferSubscription, error)
 }
 
 // ClientImpl talks to the Commerce service.
@@ -64,12 +61,6 @@ func NewClient(ctx context.Context, connection *azuredevops.Connection) (Client,
 
 // GetMeterArgs are the arguments of GetMeter.
 type GetMeterArgs struct {
-	// (required) Name of the resource, for example Build.
-	ResourceName *string
-}
-
-// GetOfferSubscriptionArgs are the arguments of GetOfferSubscription.
-type GetOfferSubscriptionArgs struct {
 	// (required) Name of the resource, for example Build.
 	ResourceName *string
 }
@@ -109,20 +100,6 @@ func (client *ClientImpl) GetMeter(ctx context.Context, args GetMeterArgs) (*Met
 		return nil, err
 	}
 	var out MeterUsage
-	err = client.Client.UnmarshalBody(resp, &out)
-	return &out, err
-}
-
-func (client *ClientImpl) GetOfferSubscription(ctx context.Context, args GetOfferSubscriptionArgs) (*commerce.OfferSubscription, error) {
-	routeValues, err := resourceNameRoute(args.ResourceName, "args.ResourceName")
-	if err != nil {
-		return nil, err
-	}
-	resp, err := client.send(ctx, offerSubscriptionLocationID, routeValues)
-	if err != nil {
-		return nil, err
-	}
-	var out commerce.OfferSubscription
 	err = client.Client.UnmarshalBody(resp, &out)
 	return &out, err
 }
