@@ -79,6 +79,20 @@ func TestAccPipelinePermissions_lifecycle(t *testing.T) {
 // hclPipelinePermissions declares an endpoint, three pipelines in the default repository of the
 // fixture project, and the permissions resource with the given all_pipelines flag and id list.
 func hclPipelinePermissions(projectID, endpointName, pipelineName, allPipelines, ids string) string {
+	return hclPipelinePermissionsFixtures(projectID, endpointName, pipelineName) + fmt.Sprintf(`
+resource "betterado_pipeline_permissions" "test" {
+  project_id    = %[1]q
+  resource_type = "endpoint"
+  resource_id   = betterado_serviceendpoint_generic.test.id
+  all_pipelines = %[2]s
+  pipeline_ids  = %[3]s
+}
+`, projectID, allPipelines, ids)
+}
+
+// hclPipelinePermissionsFixtures declares an endpoint and three pipelines in the default repository of
+// the fixture project.
+func hclPipelinePermissionsFixtures(projectID, endpointName, pipelineName string) string {
 	return checkTaskEndpointHCL(projectID, endpointName) + fmt.Sprintf(`
 data "betterado_git_repository" "test" {
   project_id = %[1]q
@@ -114,15 +128,97 @@ resource "betterado_build_definition" "c" {
     yml_path  = "azure-pipelines.yml"
   }
 }
-
-resource "betterado_pipeline_permissions" "test" {
-  project_id    = %[1]q
-  resource_type = "endpoint"
-  resource_id   = betterado_serviceendpoint_generic.test.id
-  all_pipelines = %[4]s
-  pipeline_ids  = %[5]s
+`, projectID, pipelineName, SharedFixtureProjectName)
 }
-`, projectID, pipelineName, SharedFixtureProjectName, allPipelines, ids)
+
+// TestAccPipelinePermissions_revokesWhatWasAuthorisedOutsideTerraform authorises a pipeline on the endpoint
+// outside Terraform, then creates the authoritative resource naming another pipeline only. The plan shows
+// one resource to create and warns (the test harness does not surface plan warnings; the unit tests assert
+// the warning) that the first pipeline will lose its authorisation; the apply revokes it.
+func TestAccPipelinePermissions_revokesWhatWasAuthorisedOutsideTerraform(t *testing.T) {
+	projectID := SharedFixtureProjectID(t)
+	endpointName := testutils.GenerateResourceName()
+	pipelineName := testutils.GenerateResourceName()
+	node := "betterado_pipeline_permissions.test"
+	var endpointID string
+	var outsidePipelineID int
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             pipelinePermissionsLiveDestroyed("betterado_pipeline_permissions"),
+		Steps: []resource.TestStep{
+			{
+				Config: hclPipelinePermissionsFixtures(projectID, endpointName, pipelineName),
+				Check: func(s *terraform.State) error {
+					endpoint, ok := s.RootModule().Resources["betterado_serviceendpoint_generic.test"]
+					if !ok {
+						return fmt.Errorf("the endpoint is not in the state")
+					}
+					endpointID = endpoint.Primary.ID
+					a, ok := s.RootModule().Resources["betterado_build_definition.a"]
+					if !ok {
+						return fmt.Errorf("pipeline a is not in the state")
+					}
+					id, err := strconv.Atoi(a.Primary.ID)
+					outsidePipelineID = id
+					return err
+				},
+			},
+			{
+				PreConfig: func() { pipelinePermissionsAuthoriseOutside(t, projectID, endpointID, outsidePipelineID) },
+				Config:    hclPipelinePermissions(projectID, endpointName, pipelineName, "false", `[betterado_build_definition.b.id]`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "pipeline_ids.#", "1"),
+					pipelinePermissionsLiveIs(node, false, []string{"betterado_build_definition.b"}),
+				),
+			},
+			{
+				Config:             hclPipelinePermissions(projectID, endpointName, pipelineName, "false", `[betterado_build_definition.b.id]`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
+// pipelinePermissionsAuthoriseOutside authorises a pipeline on the endpoint the way a person in the portal
+// would, and waits until the service reports it.
+func pipelinePermissionsAuthoriseOutside(t *testing.T, projectID, endpointID string, pipelineID int) {
+	t.Helper()
+	clients, err := testutils.GetADOClientsFromEnv()
+	if err != nil {
+		t.Fatalf("direct client: %v", err)
+	}
+	resourceType := "endpoint"
+	authorized := true
+	if _, err := clients.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(clients.Ctx, pipelinepermissions.UpdatePipelinePermisionsForResourceArgs{
+		Project: &projectID, ResourceType: &resourceType, ResourceId: &endpointID,
+		ResourceAuthorization: &pipelinepermissions.ResourcePipelinePermissions{
+			Pipelines: &[]pipelinepermissions.PipelinePermission{{Id: &pipelineID, Authorized: &authorized}},
+		},
+	}); err != nil {
+		t.Fatalf("authorising pipeline %d outside Terraform: %v", pipelineID, err)
+	}
+	err = testutils.EventuallyGone(func() error {
+		got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx, pipelinepermissions.GetPipelinePermissionsForResourceArgs{
+			Project: &projectID, ResourceType: &resourceType, ResourceId: &endpointID,
+		})
+		if err != nil {
+			return err
+		}
+		if got != nil && got.Pipelines != nil {
+			for _, p := range *got.Pipelines {
+				if p.Id != nil && *p.Id == pipelineID && p.Authorized != nil && *p.Authorized {
+					return nil
+				}
+			}
+		}
+		return fmt.Errorf("the service does not yet report pipeline %d as authorised", pipelineID)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // pipelinePermissionsLiveGet reads the permissions of the resource behind a node from the API.

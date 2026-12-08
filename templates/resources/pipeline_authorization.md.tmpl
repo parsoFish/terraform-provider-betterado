@@ -2,14 +2,14 @@
 page_title: "betterado_pipeline_authorization Resource - betterado"
 subcategory: "Build"
 description: |-
-  Manages pipeline authorization for a resource in an Azure DevOps project.
+  Manages one entry of the pipeline authorisation of a resource (service connection, variable group, environment, agent queue, secure file or repository): it authorises one pipeline (or all pipelines, without pipeline_id) to use the resource and leaves every other entry alone. Do not manage the same resource with betterado_pipeline_permissions as well: that resource owns the whole set and revokes every pipeline it does not name, so the two undo each other on every apply.
 ---
 
 # betterado_pipeline_authorization (Resource)
 
-Manages pipeline authorization for a protected resource (such as a service connection,
-agent pool, environment, or variable group) in Azure DevOps. Authorized pipelines
-may access the resource without per-run approval prompts.
+Manages one entry of the pipeline authorisation of a resource (service connection, variable group, environment, agent queue, secure file or repository): it authorises one pipeline (or all pipelines, without `pipeline_id`) to use the resource and leaves every other entry alone. Do not manage the same resource with `betterado_pipeline_permissions` as well: that resource owns the whole set and revokes every pipeline it does not name, so the two undo each other on every apply.
+
+Authorised pipelines may access the resource without per-run approval prompts.
 
 ## Example Usage
 

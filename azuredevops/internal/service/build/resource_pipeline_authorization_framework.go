@@ -72,7 +72,10 @@ func (r *PipelineAuthorizationResource) Metadata(_ context.Context, req resource
 
 func (r *PipelineAuthorizationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages pipeline authorization for a resource in an Azure DevOps project.",
+		Description: "Manages one entry of the pipeline authorisation of a resource (service connection, variable group, environment, agent queue, secure file or repository): " +
+			"it authorises one pipeline (or all pipelines, without `pipeline_id`) to use the resource and leaves every other entry alone. " +
+			"Do not manage the same resource with `betterado_pipeline_permissions` as well: that resource owns the whole set and revokes every pipeline it does not name, " +
+			"so the two undo each other on every apply.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
