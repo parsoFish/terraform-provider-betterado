@@ -3,12 +3,12 @@
 page_title: "betterado_profile Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the settings of the signed-in identity's Azure DevOps profile (me). The profile always exists: creating the resource adopts it and writes the configured settings, and destroying the resource only stops managing it, it does not revert anything. A setting that is not configured is left as the service has it. The profile belongs to a real person: configure only what you mean to change.
+  Manages the settings of the signed-in identity's Azure DevOps profile (me). The profile always exists, so creating the resource adopts it (the current display name, e-mail address, country, offers consent and profile state are recorded) and writes the configured settings, and destroying the resource puts the recorded settings back. An imported resource has no recorded settings: destroying it leaves the profile as it is. The service never returns language and phone_number, so they cannot be recorded and are not restored. A setting that is not configured is left as the service has it. The profile belongs to a real person: configure only what you mean to change.
 ---
 
 # betterado_profile (Resource)
 
-Manages the settings of the signed-in identity's Azure DevOps profile (`me`). The profile always exists: creating the resource adopts it and writes the configured settings, and destroying the resource only stops managing it, it does not revert anything. A setting that is not configured is left as the service has it. The profile belongs to a real person: configure only what you mean to change.
+Manages the settings of the signed-in identity's Azure DevOps profile (`me`). The profile always exists, so creating the resource adopts it (the current display name, e-mail address, country, offers consent and profile state are recorded) and writes the configured settings, and destroying the resource puts the recorded settings back. An imported resource has no recorded settings: destroying it leaves the profile as it is. The service never returns `language` and `phone_number`, so they cannot be recorded and are not restored. A setting that is not configured is left as the service has it. The profile belongs to a real person: configure only what you mean to change.
 
 ## Example Usage
 

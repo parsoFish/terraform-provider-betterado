@@ -3,12 +3,12 @@
 page_title: "betterado_advanced_security_repository_enablement Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the Advanced Security settings of one repository: GitHub Secret Protection and GitHub Code Security with its features. Enabling either bills the organisation per active committer, and needs an Azure subscription linked to it. Destroying the resource switches Secret Protection and Code Security off.
+  Adopts the Advanced Security settings the repository already has when it is created (recording them) and puts the recorded settings back when it is destroyed; an imported resource has no recorded settings, so destroy leaves them as they are. The settings are GitHub Secret Protection and GitHub Code Security with its features. Enabling either bills the organisation per active committer, and needs an Azure subscription linked to it.
 ---
 
 # betterado_advanced_security_repository_enablement (Resource)
 
-Manages the Advanced Security settings of one repository: GitHub Secret Protection and GitHub Code Security with its features. Enabling either bills the organisation per active committer, and needs an Azure subscription linked to it. Destroying the resource switches Secret Protection and Code Security off.
+Adopts the Advanced Security settings the repository already has when it is created (recording them) and puts the recorded settings back when it is destroyed; an imported resource has no recorded settings, so destroy leaves them as they are. The settings are GitHub Secret Protection and GitHub Code Security with its features. Enabling either bills the organisation per active committer, and needs an Azure subscription linked to it.
 
 ## Example Usage
 

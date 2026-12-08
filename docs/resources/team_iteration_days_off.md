@@ -3,12 +3,12 @@
 page_title: "betterado_team_iteration_days_off Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the days the whole team is off in one of its iterations. The resource owns the complete list: the ranges named here replace the ones the iteration has, and destroying the resource clears the list. The iteration must already be one of the team's iterations.
+  Adopts the days the whole team is off in one of its iterations when it is created, recording the list the iteration has, and puts the recorded list back when it is destroyed; a resource that was imported has no record, so destroying it leaves the days off as they are. The resource owns the complete list while it exists: the ranges named here replace the ones the iteration has. The iteration must already be one of the team's iterations.
 ---
 
 # betterado_team_iteration_days_off (Resource)
 
-Manages the days the whole team is off in one of its iterations. The resource owns the complete list: the ranges named here replace the ones the iteration has, and destroying the resource clears the list. The iteration must already be one of the team's iterations.
+Adopts the days the whole team is off in one of its iterations when it is created, recording the list the iteration has, and puts the recorded list back when it is destroyed; a resource that was imported has no record, so destroying it leaves the days off as they are. The resource owns the complete list while it exists: the ranges named here replace the ones the iteration has. The iteration must already be one of the team's iterations.
 
 ## Example Usage
 

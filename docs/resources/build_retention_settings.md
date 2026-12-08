@@ -3,12 +3,12 @@
 page_title: "betterado_build_retention_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the build retention settings of a project: how long runs, artifacts and pull request runs are kept, and how many runs are kept per protected branch. A project always has these settings, so creating the resource takes them over and destroying it puts back the values the project had before. A value left unset is not managed.
+  Manages the build retention settings of a project: how long runs, artifacts and pull request runs are kept, and how many runs are kept per protected branch. A project always has these settings, so creating the resource adopts them (it records their current values) and destroying it restores the recorded values; a resource that was imported has no recorded values and leaves the settings as they are. A value left unset is not managed.
 ---
 
 # betterado_build_retention_settings (Resource)
 
-Manages the build retention settings of a project: how long runs, artifacts and pull request runs are kept, and how many runs are kept per protected branch. A project always has these settings, so creating the resource takes them over and destroying it puts back the values the project had before. A value left unset is not managed.
+Manages the build retention settings of a project: how long runs, artifacts and pull request runs are kept, and how many runs are kept per protected branch. A project always has these settings, so creating the resource adopts them (it records their current values) and destroying it restores the recorded values; a resource that was imported has no recorded values and leaves the settings as they are. A value left unset is not managed.
 
 ## Example Usage
 

@@ -3,12 +3,12 @@
 page_title: "betterado_test_point_tester Resource - betterado"
 subcategory: ""
 description: |-
-  Assigns a tester to an existing test point. The point itself is created by the service when a test case is added to a suite; this resource adopts it and manages only its tester. Destroying the resource hands the point back to the tester it had before Terraform assigned one; the test plan API has no documented way to leave a point unassigned, so a point that had no tester keeps the assigned one.
+  Assigns a tester to an existing test point. The point itself is created by the service when a test case is added to a suite; this resource adopts it (it records the tester the point has) and manages only its tester. Destroying the resource restores the recorded tester; a resource that was imported has no recorded tester and leaves the point as it is, and the test plan API has no documented way to leave a point unassigned, so a point that had no tester keeps the assigned one.
 ---
 
 # betterado_test_point_tester (Resource)
 
-Assigns a tester to an existing test point. The point itself is created by the service when a test case is added to a suite; this resource adopts it and manages only its tester. Destroying the resource hands the point back to the tester it had before Terraform assigned one; the test plan API has no documented way to leave a point unassigned, so a point that had no tester keeps the assigned one.
+Assigns a tester to an existing test point. The point itself is created by the service when a test case is added to a suite; this resource adopts it (it records the tester the point has) and manages only its tester. Destroying the resource restores the recorded tester; a resource that was imported has no recorded tester and leaves the point as it is, and the test plan API has no documented way to leave a point unassigned, so a point that had no tester keeps the assigned one.
 
 ## Example Usage
 

@@ -3,12 +3,12 @@
 page_title: "betterado_notification_subscription_user_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages one user's opt-in or opt-out of a shared (team or default) Azure DevOps notification subscription. The service has no delete for these settings: destroying the resource opts the user back in.
+  Manages one user's opt-in or opt-out of a shared (team or default) Azure DevOps notification subscription. The choice always exists, so creating the resource adopts it (the current choice is recorded) and destroying the resource puts the recorded choice back. An imported resource has no recorded choice: destroying it leaves the choice as it is.
 ---
 
 # betterado_notification_subscription_user_settings (Resource)
 
-Manages one user's opt-in or opt-out of a shared (team or default) Azure DevOps notification subscription. The service has no delete for these settings: destroying the resource opts the user back in.
+Manages one user's opt-in or opt-out of a shared (team or default) Azure DevOps notification subscription. The choice always exists, so creating the resource adopts it (the current choice is recorded) and destroying the resource puts the recorded choice back. An imported resource has no recorded choice: destroying it leaves the choice as it is.
 
 ## Example Usage
 

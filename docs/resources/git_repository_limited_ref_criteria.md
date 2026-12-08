@@ -3,12 +3,12 @@
 page_title: "betterado_git_repository_limited_ref_criteria Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the ref visibility settings (limited ref criteria) of a Git repository in Azure DevOps: the exact refs and ref namespaces a client that asks for limited refs is shown. Destroying the resource clears both lists.
+  Adopts the ref visibility settings (limited ref criteria) a Git repository already has when it is created (recording both lists) and puts the recorded lists back when it is destroyed; an imported resource has no recorded lists, so destroy leaves them as they are. The settings hold the exact refs and ref namespaces a client that asks for limited refs is shown.
 ---
 
 # betterado_git_repository_limited_ref_criteria (Resource)
 
-Manages the ref visibility settings (limited ref criteria) of a Git repository in Azure DevOps: the exact refs and ref namespaces a client that asks for limited refs is shown. Destroying the resource clears both lists.
+Adopts the ref visibility settings (limited ref criteria) a Git repository already has when it is created (recording both lists) and puts the recorded lists back when it is destroyed; an imported resource has no recorded lists, so destroy leaves them as they are. The settings hold the exact refs and ref namespaces a client that asks for limited refs is shown.
 
 ## Example Usage
 
