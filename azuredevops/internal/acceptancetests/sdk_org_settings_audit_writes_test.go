@@ -17,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/stretchr/testify/assert"
@@ -57,56 +56,6 @@ func orgSettingsAuditTestImage(t *testing.T) []byte {
 	var encoded bytes.Buffer
 	require.NoError(t, png.Encode(&encoded, canvas))
 	return encoded.Bytes()
-}
-
-// orgSettingsAuditPolicyFlip is the write of one boolean policy: it flips the
-// organisation's own value, restores it in cleanup and reads it back.
-func orgSettingsAuditPolicyFlip(t *testing.T, name string, read func() (string, bool, error), write func(bool) error) {
-	t.Helper()
-	prior, defined, err := read()
-	require.NoError(t, err)
-	if !defined {
-		t.Skipf("policy %s has no value of its own, so it could not be restored to unset", name)
-	}
-	priorValue, isBool := organizationpolicy.PolicyValue(prior).Bool()
-	if !isBool {
-		t.Skipf("policy %s is not a boolean policy", name)
-	}
-	t.Cleanup(func() {
-		if err := write(priorValue); err != nil {
-			t.Errorf("restoring policy %s to %t: %v", name, priorValue, err)
-			return
-		}
-		restored, _, err := read()
-		require.NoError(t, err)
-		assert.EqualValues(t, strings.ToLower(prior), strings.ToLower(restored), "policy %s read back after the restore", name)
-	})
-	require.NoError(t, write(!priorValue))
-	flipped, _, err := read()
-	require.NoError(t, err)
-	got, _ := organizationpolicy.PolicyValue(flipped).Bool()
-	assert.Equal(t, !priorValue, got, "policy %s read back after the write", name)
-}
-
-// AZDO_TEST_ORG_WRITE_ORG_POLICY names a boolean organisation policy whose own
-// value is set; the test flips it and puts it back.
-func TestAccOrgSettingsAuditSDK_WriteOrganizationPolicy(t *testing.T) {
-	name := orgSettingsAuditWriteOptIn(t, "ORG_POLICY")
-	connection := orgSettingsAuditSDKConnection(t)
-	ctx := context.Background()
-	client := organizationpolicy.NewClient(connection)
-	orgSettingsAuditPolicyFlip(t, name,
-		func() (string, bool, error) {
-			policy, err := client.GetPolicy(ctx, organizationpolicy.GetPolicyArgs{PolicyName: &name})
-			if err != nil || policy == nil || policy.Value == nil {
-				return "", false, err
-			}
-			defined := policy.IsValueUndefined == nil || !*policy.IsValueUndefined
-			return string(*policy.Value), defined, nil
-		},
-		func(value bool) error {
-			return client.UpdatePolicy(ctx, organizationpolicy.UpdatePolicyArgs{PolicyName: &name, Value: &value})
-		})
 }
 
 // orgSettingsAuditOrganizationName is the organisation name of the service URL.

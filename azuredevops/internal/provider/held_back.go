@@ -4,7 +4,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/audit"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/delegatedauthorization"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationpolicy"
 )
 
 // heldBackResources lists resource types that are not served by the provider
@@ -14,7 +13,6 @@ import (
 // back into resources() once an acceptance test has run.
 func heldBackResources() []func() resource.Resource {
 	return []func() resource.Resource{
-		organizationpolicy.NewOrganizationPolicyResource,
 		delegatedauthorization.NewOAuthHostAuthorizationResource,
 		delegatedauthorization.NewOAuthAppRegistrationResource,
 		audit.NewAuditStreamResource,
