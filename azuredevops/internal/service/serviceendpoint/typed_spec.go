@@ -84,7 +84,8 @@ type endpointSpec struct {
 	// the write's own response (the service is eventually consistent, so state
 	// is never read back straight after a write). Nil keeps the plan and sets
 	// authorization to the scheme sent.
-	WriteState func(ctx context.Context, plan endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, diag.Diagnostics)
+	// An error it returns is reported as a failure to read the written endpoint.
+	WriteState func(ctx context.Context, plan endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error)
 	// Refresh updates state from a read. Nil refreshes the shared attributes
 	// only.
 	Refresh func(ctx context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics)

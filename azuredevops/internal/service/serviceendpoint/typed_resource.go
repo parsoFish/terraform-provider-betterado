@@ -146,14 +146,19 @@ func authorizationMap(ctx context.Context, scheme string) types.Map {
 // writeState builds the state after a write: the kind's own WriteState, else
 // the response read the way a read reads it (Style.WriteFromResponse), else
 // the plan with the scheme that was sent.
-func (r *endpointResource) writeState(ctx context.Context, plan endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, diag.Diagnostics) {
+func (r *endpointResource) writeState(ctx context.Context, verb string, plan endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, diag.Diagnostics) {
+	var diags diag.Diagnostics
 	switch {
 	case r.spec.WriteState != nil:
-		return r.spec.WriteState(ctx, plan, written, wire)
+		state, err := r.spec.WriteState(ctx, plan, written, wire)
+		if err != nil {
+			diags.AddError("Error reading the "+verb+" "+r.spec.subject(), err.Error())
+		}
+		return state, diags
 	case r.spec.Style.WriteFromResponse:
 		return r.refresh(ctx, plan, written)
 	}
-	return plan.with(attrEndpointAuth, authorizationMap(ctx, wire.Scheme)), nil
+	return plan.with(attrEndpointAuth, authorizationMap(ctx, wire.Scheme)), diags
 }
 
 func (s endpointSpec) expand(ctx context.Context, plan endpointValues) (endpointWire, diag.Diagnostics) {
@@ -193,7 +198,7 @@ func (r *endpointResource) Create(ctx context.Context, req resource.CreateReques
 		resp.Diagnostics.AddError("Error creating "+r.spec.subject(), detail)
 		return
 	}
-	state, diags := r.writeState(ctx, plan, created, wire)
+	state, diags := r.writeState(ctx, "created", plan, created, wire)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -314,7 +319,7 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 		written = *updated
 	}
 	written.Id = &endpointID
-	state, diags := r.writeState(ctx, plan, &written, wire)
+	state, diags := r.writeState(ctx, "updated", plan, &written, wire)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
