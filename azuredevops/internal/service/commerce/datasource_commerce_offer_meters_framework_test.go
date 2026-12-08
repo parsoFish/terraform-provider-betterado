@@ -78,7 +78,6 @@ func TestCommerceOfferMetersDataSource_Read_Named(t *testing.T) {
 	assert.Equal(t, "none", build.DisabledReason.ValueString())
 	assert.True(t, build.DisabledResourceActionLink.IsNull())
 	assert.Equal(t, "2027-01-01T00:00:00Z", build.ResetDate.ValueString())
-	assert.True(t, build.MeterID.IsNull(), "the named route carries no definition fields")
 	assert.Equal(t, "Artifacts", out.Meters[1].Name.ValueString())
 }
 
@@ -105,6 +104,25 @@ func TestCommerceOfferMetersDataSource_ResourceNamesIsRequiredAndNotEmpty(t *tes
 	assert.True(t, validate().HasError(), "an empty resource_names is rejected")
 	assert.False(t, validate("Build").HasError())
 	assert.False(t, validate("Build", "Artifacts").HasError())
+}
+
+// A meters item carries exactly what the named route answers: no offer-meter
+// definition attribute that could never be set.
+func TestCommerceOfferMetersDataSource_MeterItemAttributes(t *testing.T) {
+	var resp datasource.SchemaResponse
+	NewCommerceOfferMetersDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
+	meters, ok := resp.Schema.Attributes["meters"].(schema.ListNestedAttribute)
+	require.True(t, ok)
+	got := make([]string, 0, len(meters.NestedObject.Attributes))
+	for name, attr := range meters.NestedObject.Attributes {
+		got = append(got, name)
+		assert.True(t, attr.IsComputed(), name)
+		assert.NotEmpty(t, attr.GetDescription(), name)
+	}
+	assert.ElementsMatch(t, []string{
+		"name", "included_quantity", "committed_quantity", "maximum_quantity",
+		"is_useable", "is_paid_billing_enabled", "disabled_reason", "disabled_resource_action_link", "reset_date",
+	}, got)
 }
 
 func TestCommerceOfferMetersDataSource_Read_Errors(t *testing.T) {

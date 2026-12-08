@@ -33,9 +33,12 @@ func NewCommerceOfferMetersDataSource() datasource.DataSource {
 }
 
 // commerceOfferMeterItemModel is one element of meters: the quantities and the
-// usage state of one named resource.
+// usage state of one named resource, as the named meters route answers them.
 type commerceOfferMeterItemModel struct {
-	commerceOfferMeterModel
+	Name                       types.String `tfsdk:"name"`
+	IncludedQuantity           types.Int64  `tfsdk:"included_quantity"`
+	CommittedQuantity          types.Int64  `tfsdk:"committed_quantity"`
+	MaximumQuantity            types.Int64  `tfsdk:"maximum_quantity"`
 	IsUseable                  types.Bool   `tfsdk:"is_useable"`
 	IsPaidBillingEnabled       types.Bool   `tfsdk:"is_paid_billing_enabled"`
 	DisabledReason             types.String `tfsdk:"disabled_reason"`
@@ -55,12 +58,18 @@ func (d *CommerceOfferMetersDataSource) Metadata(_ context.Context, _ datasource
 }
 
 func (d *CommerceOfferMetersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	attrs := commerceOfferMeterAttributes()
-	attrs["is_useable"] = schema.BoolAttribute{Computed: true, Description: "Whether the resource can be used (named resources only)."}
-	attrs["is_paid_billing_enabled"] = schema.BoolAttribute{Computed: true, Description: "Whether paid billing is enabled on the resource (named resources only)."}
-	attrs["disabled_reason"] = schema.StringAttribute{Computed: true, Description: "Why the resource is disabled, or none (named resources only)."}
-	attrs["disabled_resource_action_link"] = schema.StringAttribute{Computed: true, Description: "Link to the action that fixes a disabled resource (named resources only)."}
-	attrs["reset_date"] = schema.StringAttribute{Computed: true, Description: "When the quantities next reset, RFC 3339 (named resources only)."}
+	shared := commerceOfferMeterAttributes()
+	attrs := map[string]schema.Attribute{
+		"name":                          shared["name"],
+		"included_quantity":             shared["included_quantity"],
+		"committed_quantity":            shared["committed_quantity"],
+		"maximum_quantity":              shared["maximum_quantity"],
+		"is_useable":                    schema.BoolAttribute{Computed: true, Description: "Whether the resource can be used."},
+		"is_paid_billing_enabled":       schema.BoolAttribute{Computed: true, Description: "Whether paid billing is enabled on the resource."},
+		"disabled_reason":               schema.StringAttribute{Computed: true, Description: "Why the resource is disabled, or none."},
+		"disabled_resource_action_link": schema.StringAttribute{Computed: true, Description: "Link to the action that fixes a disabled resource."},
+		"reset_date":                    schema.StringAttribute{Computed: true, Description: "When the quantities next reset, RFC 3339."},
+	}
 	resp.Schema = schema.Schema{
 		Description: "Reads the named meters from the Commerce meters route: for each name, its quantities and state. For every meter of the organization use betterado_commerce_package (offer_meters).",
 		Attributes: map[string]schema.Attribute{
@@ -120,12 +129,10 @@ func (d *CommerceOfferMetersDataSource) Read(ctx context.Context, req datasource
 // commerceOfferMeterUsageFlatten maps the named meter route's answer.
 func commerceOfferMeterUsageFlatten(in *commercereads.MeterUsage) commerceOfferMeterItemModel {
 	return commerceOfferMeterItemModel{
-		commerceOfferMeterModel: commerceOfferMeterModel{
-			Name:              types.StringPointerValue(in.Name),
-			IncludedQuantity:  commerceOfferInt64(in.IncludedQuantity),
-			CommittedQuantity: commerceOfferInt64(in.CommittedQuantity),
-			MaximumQuantity:   commerceOfferInt64(in.MaximumQuantity),
-		},
+		Name:                       types.StringPointerValue(in.Name),
+		IncludedQuantity:           commerceOfferInt64(in.IncludedQuantity),
+		CommittedQuantity:          commerceOfferInt64(in.CommittedQuantity),
+		MaximumQuantity:            commerceOfferInt64(in.MaximumQuantity),
 		IsUseable:                  types.BoolPointerValue(in.IsUseable),
 		IsPaidBillingEnabled:       types.BoolPointerValue(in.IsPaidBillingEnabled),
 		DisabledReason:             types.StringPointerValue(in.DisabledReason),
