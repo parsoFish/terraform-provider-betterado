@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
@@ -26,7 +27,6 @@ var (
 )
 
 var (
-	serviceDefinitionUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	serviceDefinitionTypePattern = regexp.MustCompile(`^[^/\s]+$`)
 )
 
@@ -44,7 +44,7 @@ func (r *serviceDefinitionResource) Metadata(_ context.Context, req resource.Met
 }
 
 func serviceDefinitionUUIDValidator() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(serviceDefinitionUUIDPattern, "must be a UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 // serviceDefinitionOptionalString is an optional text the server stores as given.

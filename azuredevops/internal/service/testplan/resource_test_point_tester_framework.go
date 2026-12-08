@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
@@ -97,7 +98,7 @@ func (r *TestPointTesterResource) Schema(_ context.Context, _ resource.SchemaReq
 				Required:    true,
 				Description: "The id (a GUID) of the identity to assign as the tester.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(testPointTesterIdentity, "must be an identity id (a GUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"tester_display_name": schema.StringAttribute{

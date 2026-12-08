@@ -20,6 +20,7 @@ import (
 	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -89,10 +90,7 @@ func (r *releaseDefinitionPermissionsFrameworkResource) Schema(ctx context.Conte
 					rdpRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{

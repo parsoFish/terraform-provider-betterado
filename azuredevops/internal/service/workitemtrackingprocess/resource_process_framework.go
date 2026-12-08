@@ -132,10 +132,7 @@ var processUUIDRegexp = regexp.MustCompile(
 
 // processUUIDValidator uses terraform-plugin-framework-validators to validate
 // that a string attribute is a well-formed UUID.
-var processUUIDValidator = stringvalidator.RegexMatches(
-	processUUIDRegexp,
-	"value must be a valid UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
-)
+var processUUIDValidator = validate.UUIDStringCanonical()
 
 // ── Resource struct ───────────────────────────────────────────────────────────
 

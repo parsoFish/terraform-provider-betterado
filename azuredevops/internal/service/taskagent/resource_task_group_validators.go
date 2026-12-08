@@ -5,11 +5,11 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
 	taskGroupNonBlankPattern = regexp.MustCompile(`\S`)
-	taskGroupUUIDPattern     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
 // taskGroupNotBlank rejects an empty or whitespace-only string, as the SDKv2
@@ -20,5 +20,5 @@ func taskGroupNotBlank() validator.String {
 
 // taskGroupUUIDString rejects a string that is not a UUID, as validation.IsUUID did.
 func taskGroupUUIDString() validator.String {
-	return stringvalidator.RegexMatches(taskGroupUUIDPattern, "must be a valid UUID")
+	return validate.UUIDStringCanonical()
 }

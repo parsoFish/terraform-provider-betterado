@@ -19,6 +19,7 @@ import (
 	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -73,7 +74,7 @@ func (r *taggingPermissionsFrameworkResource) Schema(ctx context.Context, _ reso
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(taggingUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{

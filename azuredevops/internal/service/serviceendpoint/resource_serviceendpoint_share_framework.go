@@ -3,12 +3,10 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -19,6 +17,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -38,8 +37,6 @@ const (
 	// serviceEndpointShareImportParts is the number of segments of an import ID.
 	serviceEndpointShareImportParts = 3
 )
-
-var serviceEndpointShareUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // ServiceEndpointShareResource is the terraform-plugin-framework implementation
 // of betterado_serviceendpoint_share: one service connection shared into one
@@ -70,7 +67,7 @@ func (r *ServiceEndpointShareResource) Metadata(_ context.Context, req resource.
 }
 
 func serviceEndpointShareUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(serviceEndpointShareUUIDPattern, "must be a UUID")
+	return validate.UUIDStringCanonical()
 }
 
 func (r *ServiceEndpointShareResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {

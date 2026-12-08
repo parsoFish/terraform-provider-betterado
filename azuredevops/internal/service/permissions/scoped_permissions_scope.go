@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -30,7 +31,7 @@ func scopedPermissionsUUIDAttribute(required bool, description string) schema.St
 			stringplanmodifier.RequiresReplace(),
 		},
 		Validators: []validator.String{
-			stringvalidator.RegexMatches(scopedPermissionsUUID, "must be a valid UUID"),
+			validate.UUIDStringCanonical(),
 		},
 	}
 }

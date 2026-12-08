@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // ── stringNotWhiteSpace ───────────────────────────────────────────────────────
@@ -55,10 +56,7 @@ var uuidRegexp = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0
 // stringIsUUID returns a validator.String that rejects non-UUID values.
 // Uses stringvalidator.RegexMatches from terraform-plugin-framework-validators.
 func stringIsUUID() validator.String {
-	return stringvalidator.RegexMatches(
-		uuidRegexp,
-		"value must be a valid UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
-	)
+	return validate.UUIDStringCanonical()
 }
 
 // ── stringOneOf ───────────────────────────────────────────────────────────────

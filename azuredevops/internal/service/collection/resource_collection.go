@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgcollection"
 )
@@ -99,7 +100,7 @@ func (r *collectionResource) Schema(_ context.Context, _ resource.SchemaRequest,
 					stringplanmodifier.UseStateForUnknown(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(collectionUUIDRE, "must be a UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"tenant_id":           collectionComputedString("The id of the Entra tenant the organization is connected to, when it is."),

@@ -3,10 +3,8 @@ package work
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"time"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -18,6 +16,7 @@ import (
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -25,8 +24,6 @@ var (
 	_ datasource.DataSource              = (*DeliveryPlansDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*DeliveryPlansDataSource)(nil)
 )
-
-var deliveryPlansUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // DeliveryPlansDataSource implements the betterado_delivery_plans data source: the
 // delivery plans (timeline views) of a project. Read-only. The service's list
@@ -102,7 +99,7 @@ func (d *DeliveryPlansDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The UUID of the project.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(deliveryPlansUUIDPattern, "must be a valid UUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"plans": schema.ListNestedAttribute{
 				Computed:    true,

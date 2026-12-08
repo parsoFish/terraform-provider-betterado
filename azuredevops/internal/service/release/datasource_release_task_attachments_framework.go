@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -77,7 +78,7 @@ func (d *releaseTaskAttachmentsDataSource) Schema(_ context.Context, _ datasourc
 				Required:    true,
 				Description: "The ID of the plan of the deploy phase (the runPlanId of the phase in the release stage).",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(releaseTaskAttachmentsUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"type": schema.StringAttribute{

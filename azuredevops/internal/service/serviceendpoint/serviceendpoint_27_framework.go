@@ -38,7 +38,6 @@ const (
 )
 
 var (
-	se27UUIDRegexp     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	se27NonBlankRegexp = regexp.MustCompile(`\S`)
 	se27HTTPURLRegexp  = regexp.MustCompile(`^https?://\S+$`)
 )
@@ -198,7 +197,7 @@ func se27ProjectIDAttribute() schema.Attribute {
 		Description:   "The ID of the project.",
 		PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 		Validators: []validator.String{
-			stringvalidator.RegexMatches(se27UUIDRegexp, "must be a valid project ID (a UUID)"),
+			validate.UUIDStringCanonical(),
 		},
 	}
 }

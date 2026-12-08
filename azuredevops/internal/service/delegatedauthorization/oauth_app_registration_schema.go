@@ -12,13 +12,13 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
 	oauthAppRegistrationURLPattern    = regexp.MustCompile(`^https?://\S+$`)
 	oauthAppRegistrationRedirectRegex = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:\S+$`)
 	oauthAppRegistrationScopesPattern = regexp.MustCompile(`^\S+( \S+)*$`)
-	oauthAppRegistrationUUIDPattern   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
 func oauthAppRegistrationURLValidators() []validator.String {
@@ -115,7 +115,7 @@ func oauthAppRegistrationSchema() schema.Schema {
 				ElementType: types.StringType,
 				Description: "The tenant ids allowed to use the application, as UUIDs.",
 				Validators: []validator.Set{setvalidator.ValueStringsAre(
-					stringvalidator.RegexMatches(oauthAppRegistrationUUIDPattern, "must be a UUID"),
+					validate.UUIDStringCanonical(),
 				)},
 				PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
 			},

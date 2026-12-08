@@ -5,13 +5,13 @@ import (
 	"regexp"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/entitlementreads"
 )
 
@@ -66,7 +66,7 @@ func (d *LicensingUserExtensionEntitlementsDataSource) Schema(_ context.Context,
 			"user_id": schema.StringAttribute{
 				Required:    true,
 				Description: "Id (a UUID) of the user, as in the id of a betterado_user_entitlements entry.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(licensingUserExtensionUUIDPattern, "must be a UUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"extensions": schema.ListNestedAttribute{
 				Computed:    true,

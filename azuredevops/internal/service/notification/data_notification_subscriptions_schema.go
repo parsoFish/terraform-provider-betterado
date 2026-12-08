@@ -6,11 +6,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // notificationSubscriptionsUUIDPattern matches the canonical text form of a UUID.
@@ -73,7 +73,7 @@ type notificationSubscriptionsItemModel struct {
 }
 
 func notificationSubscriptionsUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(notificationSubscriptionsUUIDPattern, "value must be a UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)")
+	return validate.UUIDStringCanonical()
 }
 
 func notificationSubscriptionsSchema() schema.Schema {

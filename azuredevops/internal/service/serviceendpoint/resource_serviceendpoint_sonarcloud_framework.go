@@ -19,6 +19,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -44,7 +45,6 @@ const (
 )
 
 var (
-	serviceEndpointSonarCloudUUIDPattern     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	serviceEndpointSonarCloudNonBlankPattern = regexp.MustCompile(`\S`)
 )
 
@@ -86,7 +86,7 @@ func (r *ServiceEndpointSonarCloudResource) Schema(_ context.Context, _ resource
 				Description:   "The ID of the project.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(serviceEndpointSonarCloudUUIDPattern, "must be a UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"service_endpoint_name": schema.StringAttribute{

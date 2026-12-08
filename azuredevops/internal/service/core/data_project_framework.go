@@ -16,6 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -79,7 +80,7 @@ func (d *ProjectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Description: "The project ID to look up. Exactly one of project_id and name must be set.",
 				Validators: []validator.String{
 					stringvalidator.ExactlyOneOf(path.MatchRoot("name")),
-					stringvalidator.RegexMatches(projectIDPattern, "must be a project id (a UUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{

@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"sort"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -16,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // teamMembersDataSourcePageSize is how many members one request asks for.
@@ -68,7 +68,7 @@ func (d *TeamMembersDataSource) Metadata(_ context.Context, _ datasource.Metadat
 
 func (d *TeamMembersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	uuidValidator := []validator.String{
-		stringvalidator.RegexMatches(teamMembersDataSourceUUID, "must be a valid UUID"),
+		validate.UUIDStringCanonical(),
 	}
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read the members of an Azure DevOps team, with their identity details.",

@@ -116,3 +116,20 @@ func TestUUIDStringOrEmpty(t *testing.T) {
 	require.True(t, validateRunUUIDValidator(t, UUIDStringOrEmpty(), "service_endpoint_id", types.StringValue("Contoso Web")).HasError())
 	require.True(t, validateRunUUIDValidator(t, UUIDString(), "service_endpoint_id", types.StringValue("")).HasError(), "UUIDString rejects the empty string")
 }
+
+func TestUUIDStringCanonical(t *testing.T) {
+	for _, ok := range []string{validateTestUUID, strings.ToUpper(validateTestUUID)} {
+		require.False(t, validateRunUUIDValidator(t, UUIDStringCanonical(), "feed_id", types.StringValue(ok)).HasError(), ok)
+	}
+	// uuid.Parse takes these; the canonical validator does not, and says what it wants.
+	for _, bad := range []string{"{" + validateTestUUID + "}", "urn:uuid:" + validateTestUUID, strings.ReplaceAll(validateTestUUID, "-", ""), "", "Contoso Web"} {
+		diags := validateRunUUIDValidator(t, UUIDStringCanonical(), "feed_id", types.StringValue(bad))
+		require.True(t, diags.HasError(), "%q", bad)
+		require.Contains(t, diags[0].Detail(), "feed_id")
+		require.Contains(t, diags[0].Detail(), "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
+	}
+	require.False(t, validateRunUUIDValidator(t, UUIDStringCanonical(), "feed_id", types.StringUnknown()).HasError())
+	require.False(t, validateRunUUIDValidator(t, UUIDStringCanonical(), "feed_id", types.StringNull()).HasError())
+	// And UUIDString keeps taking the forms uuid.Parse takes, which is what 2.0.2's MustParse took.
+	require.False(t, validateRunUUIDValidator(t, UUIDString(), "project_id", types.StringValue("{"+validateTestUUID+"}")).HasError())
+}

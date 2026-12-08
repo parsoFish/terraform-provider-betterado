@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &servicehookPermissionsDataSource{}
@@ -50,7 +51,7 @@ func (d *servicehookPermissionsDataSource) Schema(_ context.Context, _ datasourc
 				Optional:    true,
 				Description: "The ID of the project. Without it the organisation-wide token is read.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(servicehookPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{

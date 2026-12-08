@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -14,6 +13,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // boardColumnSuggestedValuesOrganizationID is the id of the data source when it reads the
@@ -60,7 +60,7 @@ func (d *BoardColumnSuggestedValuesDataSource) Schema(_ context.Context, _ datas
 			"project_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The UUID of the project. Leave it out to read the column names of the whole organization.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(boardChartUUIDPattern, "must be a valid UUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"values": schema.ListNestedAttribute{
 				Computed:    true,

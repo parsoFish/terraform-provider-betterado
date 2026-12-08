@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -95,7 +96,7 @@ func (d *WorkItemQueriesDataSource) Schema(_ context.Context, _ datasource.Schem
 				Required:    true,
 				Description: "The ID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"depth": schema.Int64Attribute{
@@ -151,7 +152,7 @@ func (d *WorkItemQueriesDataSource) Schema(_ context.Context, _ datasource.Schem
 				Description: fmt.Sprintf("The IDs of the queries to read, at most %d. A query that does not exist is an error.", witQueriesMaxBatchIDs),
 				Validators: []validator.Set{
 					setvalidator.SizeBetween(1, witQueriesMaxBatchIDs),
-					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID")),
+					setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"queries": schema.ListNestedAttribute{

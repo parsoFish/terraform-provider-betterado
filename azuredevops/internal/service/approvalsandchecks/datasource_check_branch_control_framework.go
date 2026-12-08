@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -59,7 +60,7 @@ func (d *BranchControlDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The id of the project the check belongs to.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(branchControlUUIDPattern, "must be a project id (a UUID)")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"id": schema.StringAttribute{
 				Optional:    true,

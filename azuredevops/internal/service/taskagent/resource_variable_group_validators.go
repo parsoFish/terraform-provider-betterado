@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -27,7 +28,7 @@ var (
 
 // variableGroupUUIDValidator rejects a value that is not a canonical UUID at plan time.
 func variableGroupUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(variableGroupUUIDPattern, "must be a valid UUID")
+	return validate.UUIDStringCanonical()
 }
 
 // variableGroupNonBlankValidator rejects an empty or whitespace-only value.

@@ -24,14 +24,13 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
 	_ resource.Resource                = &securityACLResource{}
 	_ resource.ResourceWithConfigure   = &securityACLResource{}
 	_ resource.ResourceWithImportState = &securityACLResource{}
-
-	securityACLUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 	// The service is eventually consistent after an ACL write: the resource polls
 	// the read until it reflects the write. Variables so the unit tests can shorten them.
@@ -99,7 +98,7 @@ func (r *securityACLResource) Schema(_ context.Context, _ resource.SchemaRequest
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(securityACLUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"token": schema.StringAttribute{

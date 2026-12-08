@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -15,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -54,7 +54,7 @@ func (r *OAuthHostAuthorizationResource) Schema(_ context.Context, _ resource.Sc
 				Required:      true,
 				Description:   "The ID (UUID) of the OAuth app registration to authorize the organisation for. Changing it replaces the authorization.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []validator.String{stringvalidator.RegexMatches(oauthHostAuthorizationUUIDPattern, "must be a UUID")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"host_id": schema.StringAttribute{
 				Computed:      true,

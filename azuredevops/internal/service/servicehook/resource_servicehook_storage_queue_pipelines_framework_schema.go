@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Constraints published by the live azureStorageQueue/enqueue input descriptors.
@@ -179,7 +180,7 @@ func (r *servicehookStorageQueuePipelinesResource) Schema(_ context.Context, _ r
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "project_id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"account_name": schema.StringAttribute{
@@ -247,14 +248,14 @@ func (r *servicehookStorageQueuePipelinesResource) Schema(_ context.Context, _ r
 				Optional:    true,
 				Description: "The ID of the team (a GUID) passed as the publisher's `teamId` input.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "team_id must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"subscriber_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the subscriber identity (a GUID) passed as the publisher's `subscriberId` input.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "subscriber_id must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"created_by":                sqpComputedString("The ID of the identity that created the subscription.", true),

@@ -13,6 +13,7 @@ import (
 	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSourceWithConfigure = &taggingPermissionsDataSource{}
@@ -55,7 +56,7 @@ func (d *taggingPermissionsDataSource) Schema(_ context.Context, _ datasource.Sc
 				Optional:    true,
 				Description: "The id of the project whose tagging token is read. Unset reads the organisation root token.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(taggingUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{

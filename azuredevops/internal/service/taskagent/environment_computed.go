@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/taskagent/validate"
+	uuidvalidate "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // environmentExpandResources asks GetEnvironmentById to include the resource references.
@@ -28,7 +29,7 @@ var environmentNonBlankPattern = regexp.MustCompile(`\S`)
 
 // environmentProjectIDValidator rejects a project_id that is not a UUID.
 func environmentProjectIDValidator() validator.String {
-	return stringvalidator.RegexMatches(environmentProjectIDPattern, "must be a project id (a UUID)")
+	return uuidvalidate.UUIDStringCanonical()
 }
 
 // environmentNonBlankValidator rejects an empty or whitespace-only string.

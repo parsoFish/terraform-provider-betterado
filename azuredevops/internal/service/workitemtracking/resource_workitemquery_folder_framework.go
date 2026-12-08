@@ -19,6 +19,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -121,7 +122,7 @@ func (r *WorkItemQueryFolderResource) Schema(_ context.Context, _ resource.Schem
 					wiqfStringRequiresReplace{},
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -135,7 +136,7 @@ func (r *WorkItemQueryFolderResource) Schema(_ context.Context, _ resource.Schem
 				Optional:    true,
 				Description: "The ID of the parent folder. Mutually exclusive with 'area'. Changing it moves the folder in place.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"area": schema.StringAttribute{

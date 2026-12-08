@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
@@ -36,7 +37,6 @@ const (
 )
 
 var (
-	releaseFolderPermissionsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	// A folder path is `\` (the root) or `\Name` / `\Name\Sub`: backslash separated, rooted, with no trailing separator.
 	releaseFolderPermissionsPathPattern = regexp.MustCompile(`^\\([^\\/]+(\\[^\\/]+)*)?$`)
 )
@@ -98,7 +98,7 @@ func (r *releaseFolderPermissionsFrameworkResource) Schema(_ context.Context, _ 
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(releaseFolderPermissionsUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"path": schema.StringAttribute{

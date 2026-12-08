@@ -22,6 +22,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -99,7 +100,7 @@ func (r *ExtensionAssignmentResource) Schema(_ context.Context, _ resource.Schem
 				Required:      true,
 				Description:   "The id of the organization user to assign the extension to (the `id` of the user's account entitlement). Changing it replaces the resource.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []validator.String{stringvalidator.RegexMatches(licensingExtensionAssignmentUserIDRegexp, "must be a user id (a UUID)")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"licensing_source": schema.StringAttribute{
 				Optional:      true,

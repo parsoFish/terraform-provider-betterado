@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // identityMembershipQueryValues are the QueryMembership values the Identity
@@ -23,7 +24,7 @@ var identityMembershipUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA
 // identityMembershipIDValidators validate an identity id given by the user.
 func identityMembershipIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(identityMembershipUUIDPattern, "must be an identity id (a GUID)"),
+		validate.UUIDStringCanonical(),
 	}
 }
 

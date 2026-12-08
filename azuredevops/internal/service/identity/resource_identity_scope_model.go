@@ -8,6 +8,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // identityScopeModel is the tfsdk model of betterado_identity_scope.
@@ -32,7 +33,7 @@ var identityScopeUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4
 
 // identityScopeUUIDValidator rejects a value that is not a canonical UUID at plan time.
 func identityScopeUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(identityScopeUUIDPattern, "must be a valid UUID")
+	return validate.UUIDStringCanonical()
 }
 
 // identityScopeNonBlankValidator rejects an empty or whitespace-only value.

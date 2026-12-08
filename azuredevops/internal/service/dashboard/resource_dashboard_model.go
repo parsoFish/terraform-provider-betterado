@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // dashboardIDPattern matches the canonical 8-4-4-4-12 form of a UUID. The
@@ -24,7 +25,7 @@ var dashboardTeamIDPattern = regexp.MustCompile(`^$|` + dashboardIDPattern.Strin
 // ImportState parse the attribute as.
 func dashboardIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(dashboardIDPattern, "must be a UUID (for example 6ddb680c-093d-4953-9561-2266eb7af800)"),
+		validate.UUIDStringCanonical(),
 	}
 }
 

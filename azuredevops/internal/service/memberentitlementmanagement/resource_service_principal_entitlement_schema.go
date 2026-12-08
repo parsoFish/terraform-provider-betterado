@@ -2,7 +2,6 @@ package memberentitlementmanagement
 
 import (
 	"context"
-	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -15,12 +14,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
-var servicePrincipalEntitlementUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 func servicePrincipalEntitlementUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(servicePrincipalEntitlementUUIDPattern, "must be a UUID")
+	return validate.UUIDStringCanonical()
 }
 
 // servicePrincipalEntitlementAccountLicenseTypes are the values converter.AccountLicenseType accepts.

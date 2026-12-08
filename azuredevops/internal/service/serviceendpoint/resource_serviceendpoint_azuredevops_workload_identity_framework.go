@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -155,14 +156,14 @@ func (r *ServiceEndpointAzureDevOpsWorkloadIdentityResource) Schema(_ context.Co
 				Required:    true,
 				Description: "The client ID of the workload identity.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(se27UUIDRegexp, "must be a client ID (a UUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"tenant_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the Microsoft Entra tenant.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(se27UUIDRegexp, "must be a tenant ID (a UUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"is_draft": serviceEndpointWorkloadIdentityComputedBool("Whether the service connection is a draft, created without every detail it needs."),

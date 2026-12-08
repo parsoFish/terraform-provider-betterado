@@ -19,6 +19,7 @@ import (
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // ── Compile-time interface checks ─────────────────────────────────────────────
@@ -184,7 +185,7 @@ func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 					"Needed for repositories outside Azure Repos. Changing this forces a new resource.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(pipelineGUIDPattern, "must be a service connection ID (a GUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"yaml_path": schema.StringAttribute{

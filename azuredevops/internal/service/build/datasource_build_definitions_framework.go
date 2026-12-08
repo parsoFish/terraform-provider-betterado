@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -143,7 +144,7 @@ func (d *BuildDefinitionsDataSource) Schema(_ context.Context, _ datasource.Sche
 			"task_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "Only definitions that use the task with this ID (a GUID).",
-				Validators:  []validator.String{stringvalidator.RegexMatches(buildDefinitionsGUIDPattern, "must be a GUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"yaml_filename": schema.StringAttribute{
 				Optional:    true,

@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -106,7 +107,7 @@ func (r *ServiceEndpointAzureClassicResource) Schema(_ context.Context, _ resour
 				Required:    true,
 				Description: "The ID of the Azure subscription, from the publish settings file.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(se27UUIDRegexp, "must be a subscription ID (a UUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"subscription_name": schema.StringAttribute{

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -18,12 +19,11 @@ import (
 var approvalTargetResourceTypes = []string{"endpoint", "environment", "queue", "repository", "securefile", "variablegroup"}
 
 var (
-	approvalUUIDPattern     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	approvalNotBlankPattern = regexp.MustCompile(`\S`)
 )
 
 func approvalUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(approvalUUIDPattern, "must be a valid UUID")
+	return validate.UUIDStringCanonical()
 }
 
 func approvalNotBlankValidator() validator.String {

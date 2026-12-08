@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -15,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -51,7 +51,7 @@ func (d *servicehookNotificationDataSource) Schema(_ context.Context, _ datasour
 		Required:    true,
 		Description: "The ID (a UUID) of the subscription the notification belongs to.",
 		Validators: []validator.String{
-			stringvalidator.RegexMatches(uuidRegexp, "subscription_id must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)"),
+			validate.UUIDStringCanonical(),
 		},
 	}
 	attrs["notification_id"] = schema.Int64Attribute{

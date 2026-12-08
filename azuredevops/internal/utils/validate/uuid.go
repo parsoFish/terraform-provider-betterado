@@ -3,6 +3,7 @@ package validate
 import (
 	"context"
 	"fmt"
+	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -44,12 +45,22 @@ func isProjectIDPath(attr path.Path) bool {
 type uuidStringValidator struct {
 	// emptyOK lets "" through, for an optional attribute the resource treats as unset when it is empty.
 	emptyOK bool
+	// canonical limits the accepted forms to xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx (either case), for a value that
+	// is sent to the service as typed; uuid.Parse alone also takes braces, a urn: prefix and 32 digits.
+	canonical bool
 }
+
+// canonicalUUID is the 8-4-4-4-12 form, in either case.
+var canonicalUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // UUIDString returns a validator.String that rejects, at plan time, a value
 // that is not a UUID. A null or unknown value is left to a later phase. The
 // message carries the project_id hint when the attribute is named project_id.
 func UUIDString() validator.String { return uuidStringValidator{} }
+
+// UUIDStringCanonical is UUIDString for a value the provider sends to the service as typed (a path segment or a
+// query value) rather than parsing: only xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx is accepted, in either case.
+func UUIDStringCanonical() validator.String { return uuidStringValidator{canonical: true} }
 
 // UUIDStringOrEmpty is UUIDString for an optional lookup attribute that the data source or resource treats as
 // unset when it is "" (a service_endpoint_id given alongside a name, say), so an existing configuration
@@ -73,6 +84,11 @@ func (v uuidStringValidator) ValidateString(_ context.Context, req validator.Str
 	}
 	value := req.ConfigValue.ValueString()
 	if v.emptyOK && value == "" {
+		return
+	}
+	if v.canonical && !canonicalUUID.MatchString(value) {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid UUID",
+			uuidProblem(req.Path, value, fmt.Errorf("expected the form xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")))
 		return
 	}
 	if _, err := uuid.Parse(value); err != nil {

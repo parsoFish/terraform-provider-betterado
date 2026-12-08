@@ -18,6 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -77,7 +78,7 @@ func (r *ConnectedServiceResource) Schema(_ context.Context, _ resource.SchemaRe
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The id of the project.",
-				Validators:    []validator.String{stringvalidator.RegexMatches(connectedServiceProjectIDPattern, "must be a valid UUID")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: replace,
 			},
 			"name": schema.StringAttribute{

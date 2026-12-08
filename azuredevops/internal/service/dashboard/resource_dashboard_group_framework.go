@@ -18,6 +18,7 @@ import (
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardgroup"
 )
 
@@ -39,7 +40,7 @@ func dashboardGroupNameValidators() []validator.String {
 
 func dashboardGroupIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(dashboardGroupUUID, "must be an id in the form 00000000-0000-0000-0000-000000000000"),
+		validate.UUIDStringCanonical(),
 	}
 }
 

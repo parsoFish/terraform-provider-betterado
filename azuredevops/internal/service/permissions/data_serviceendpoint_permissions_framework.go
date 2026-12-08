@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &serviceendpointPermissionsDataSource{}
@@ -51,14 +52,14 @@ func (d *serviceendpointPermissionsDataSource) Schema(_ context.Context, _ datas
 				Required:    true,
 				Description: "The ID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(serviceendpointPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"serviceendpoint_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the service endpoint. Without it the project-wide token is read.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(serviceendpointPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{
