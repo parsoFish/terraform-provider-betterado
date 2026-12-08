@@ -18,3 +18,15 @@ resource "betterado_pipeline_authorization" "example" {
   resource_id = betterado_agent_queue.example.id
   type        = "queue"
 }
+
+# A betterado_resource_authorization (removed in 3.0.0) with authorized = true is carried over by a
+# moved block (Terraform 1.8 or later); its definition_id is the pipeline_id here, and type is required.
+# Delete the old resource block:
+#
+# moved {
+#   from = betterado_resource_authorization.example
+#   to   = betterado_pipeline_authorization.example
+# }
+#
+# Older Terraform: run `terraform state rm betterado_resource_authorization.example`, then
+# `terraform import betterado_pipeline_authorization.example <project_id>/queue/<queue_id>`.
