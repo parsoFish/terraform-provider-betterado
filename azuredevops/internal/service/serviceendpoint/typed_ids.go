@@ -53,14 +53,17 @@ func parseProjectAsAttributeError(d *diag.Diagnostics, v string) (uuid.UUID, boo
 	return parsed, true
 }
 
-// parseProjectAsBuildError reports a project id that is not a UUID as a failure to build the request.
-func parseProjectAsBuildError(d *diag.Diagnostics, v string) (uuid.UUID, bool) {
-	parsed, err := uuid.Parse(v)
-	if err != nil {
-		d.AddError("Error building service endpoint", fmt.Sprintf("project_id %q is not a UUID: %s", v, err))
-		return uuid.Nil, false
+// parseProjectInBuild reports a project id that is not a UUID the way a failure to build the request is
+// reported, under the given summary.
+func parseProjectInBuild(summary string) func(d *diag.Diagnostics, v string) (uuid.UUID, bool) {
+	return func(d *diag.Diagnostics, v string) (uuid.UUID, bool) {
+		parsed, err := uuid.Parse(v)
+		if err != nil {
+			d.AddError(summary, fmt.Sprintf("project_id %q is not a UUID: %s", v, err))
+			return uuid.Nil, false
+		}
+		return parsed, true
 	}
-	return parsed, true
 }
 
 func (s endpointSpec) parseProject(d *diag.Diagnostics, v string) (uuid.UUID, bool) {

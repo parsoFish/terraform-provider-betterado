@@ -9,6 +9,26 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
+type serviceEndpointExternalTFSAuthPersonalModel struct {
+	PersonalAccessToken types.String `tfsdk:"personal_access_token"`
+}
+
+type serviceEndpointExternalTFSAuthBasicModel struct {
+	Username types.String `tfsdk:"username"`
+	Password types.String `tfsdk:"password"`
+}
+
+type serviceEndpointExternalTFSModel struct {
+	ID                  types.String                                  `tfsdk:"id"`
+	ProjectID           types.String                                  `tfsdk:"project_id"`
+	ServiceEndpointName types.String                                  `tfsdk:"service_endpoint_name"`
+	Description         types.String                                  `tfsdk:"description"`
+	ConnectionURL       types.String                                  `tfsdk:"connection_url"`
+	AuthPersonal        []serviceEndpointExternalTFSAuthPersonalModel `tfsdk:"auth_personal"`
+	AuthBasic           []serviceEndpointExternalTFSAuthBasicModel    `tfsdk:"auth_basic"`
+	Authorization       types.Map                                     `tfsdk:"authorization"`
+}
+
 type serviceEndpointOpenshiftModel struct {
 	ID                       types.String            `tfsdk:"id"`
 	ProjectID                types.String            `tfsdk:"project_id"`

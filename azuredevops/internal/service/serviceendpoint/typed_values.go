@@ -105,3 +105,12 @@ func storeEndpointValues(ctx context.Context, s objectSetter, attrTypes map[stri
 	diags.Append(s.Set(ctx, obj)...)
 	return diags
 }
+
+// list returns the list attribute name; a missing one is null.
+func (v endpointValues) list(name string) types.List {
+	l, ok := v[name].(types.List)
+	if !ok {
+		return types.ListNull(types.StringType)
+	}
+	return l
+}
