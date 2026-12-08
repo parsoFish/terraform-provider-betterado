@@ -19,8 +19,6 @@ import (
 var (
 	_ datasource.DataSource              = (*OrganizationPolicyInformationDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*OrganizationPolicyInformationDataSource)(nil)
-	_ datasource.DataSource              = (*TenantPolicyInformationDataSource)(nil)
-	_ datasource.DataSourceWithConfigure = (*TenantPolicyInformationDataSource)(nil)
 )
 
 // orgSettingsReadsPolicyNamePattern is the shape of a policy name, for example
@@ -147,35 +145,5 @@ func (d *OrganizationPolicyInformationDataSource) Read(ctx context.Context, req 
 	orgSettingsReadsReadPolicyInformation(ctx, d.client, req, resp, "organization",
 		func(ctx context.Context, c readsclient.Client, name string) (*readsclient.PolicyInformation, error) {
 			return c.GetOrganizationPolicyInformation(ctx, name)
-		})
-}
-
-// NewTenantPolicyInformationDataSource is the constructor for the framework provider.
-func NewTenantPolicyInformationDataSource() datasource.DataSource {
-	return &TenantPolicyInformationDataSource{}
-}
-
-// TenantPolicyInformationDataSource is the terraform-plugin-framework
-// implementation of the betterado_tenant_policy_information data source.
-type TenantPolicyInformationDataSource struct {
-	client *client.AggregatedClient
-}
-
-func (d *TenantPolicyInformationDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_tenant_policy_information"
-}
-
-func (d *TenantPolicyInformationDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	resp.Schema = orgSettingsReadsPolicyInformationSchema("Use this data source to read the description the service holds for a tenant policy name. Tenant policies exist only for an organisation connected to a Microsoft Entra tenant: for any other organisation, and for a name the service does not know, the read fails with the service's answer.")
-}
-
-func (d *TenantPolicyInformationDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
-	d.client = orgSettingsReadsConfigure(req, resp)
-}
-
-func (d *TenantPolicyInformationDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
-	orgSettingsReadsReadPolicyInformation(ctx, d.client, req, resp, "tenant",
-		func(ctx context.Context, c readsclient.Client, name string) (*readsclient.PolicyInformation, error) {
-			return c.GetTenantPolicyInformation(ctx, name)
 		})
 }

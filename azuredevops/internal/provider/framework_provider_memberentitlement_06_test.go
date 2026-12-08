@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	frameworkprovider "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/provider"
 	"github.com/stretchr/testify/require"
 )
@@ -18,10 +17,9 @@ import (
 func TestFrameworkProvider_HasMemberentitlement06LicensingDataSources(t *testing.T) {
 	p := frameworkprovider.NewFrameworkProvider("test")
 	prov, ok := p.(interface {
-		Resources(context.Context) []func() resource.Resource
 		DataSources(context.Context) []func() datasource.DataSource
 	})
-	require.True(t, ok, "framework provider must implement Resources() and DataSources()")
+	require.True(t, ok, "framework provider must implement DataSources()")
 
 	registered := map[string]bool{}
 	for _, factory := range prov.DataSources(context.Background()) {
@@ -38,22 +36,4 @@ func TestFrameworkProvider_HasMemberentitlement06LicensingDataSources(t *testing
 	} {
 		require.True(t, registered[name], "framework provider must register the %s data source", name)
 	}
-}
-
-// TestFrameworkProvider_HasMemberentitlement06ExtensionAssignmentResource asserts that the
-// licensing extension assignment resource is held back.
-func TestFrameworkProvider_HasMemberentitlement06ExtensionAssignmentResource(t *testing.T) {
-	p := frameworkprovider.NewFrameworkProvider("test")
-	prov, ok := p.(interface {
-		Resources(context.Context) []func() resource.Resource
-	})
-	require.True(t, ok, "framework provider must implement Resources()")
-
-	registered := map[string]bool{}
-	for _, factory := range prov.Resources(context.Background()) {
-		var metaResp resource.MetadataResponse
-		factory().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
-		registered[metaResp.TypeName] = true
-	}
-	require.False(t, registered["betterado_licensing_extension_assignment"], "betterado_licensing_extension_assignment is held back and must not be registered")
 }

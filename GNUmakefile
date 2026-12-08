@@ -3,6 +3,7 @@ UNITTEST?=$$(go list ./... |grep -v 'vendor')
 PKG_NAME=azuredevops
 TESTTIMEOUT=180m
 TESTTAGS=all
+SDK_FORK=third_party/azure-devops-go-api/azuredevops/v7
 
 ifeq ($(GOPATH),)
 	GOPATH:=$(shell go env GOPATH)
@@ -68,9 +69,12 @@ lint:
 # (almost all *_test.go files are tagged `all || <area>`). The acceptance test
 # package is not run (it needs credentials) but must still compile, which
 # `go vet` with the same tags proves. Passing tests print nothing: no -v.
+# The SDK fork is a module of its own, so `go test ./...` here never reaches the
+# tests of the clients this repository added to it: the last line runs them.
 test: fmtcheck
 	go vet -tags "$(TESTTAGS)" ./azuredevops/internal/acceptancetests/
 	./scripts/unittest.sh "$(TESTTAGS)"
+	cd $(SDK_FORK) && GOFLAGS=-mod=mod go test -count=1 ./...
 
 testacc: fmtcheck
 	@echo "==> Sourcing .env file if available"

@@ -78,24 +78,11 @@ func TestCommerceReads_GetMeter(t *testing.T) {
 	assert.Equal(t, 2027, got.ResetDate.Time.Year())
 }
 
-func TestCommerceReads_GetOfferSubscription(t *testing.T) {
-	var gotPath string
-	c := commerceReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		commerceReadsWrite(t, w, `{"offerMeter":`+commerceReadsMeterJSON+`,"committedQuantity":3,"includedQuantity":5,"maximumQuantity":9,"trialExpiryDate":"2026-12-31T00:00:00Z"}`)
-	})
-	got, err := c.GetOfferSubscription(context.Background(), GetOfferSubscriptionArgs{ResourceName: commerceReadsStr("Build")})
-	require.NoError(t, err)
-	assert.Equal(t, "/_apis/Commerce/OfferSubscription/Build", gotPath)
-	assert.Equal(t, 3, *got.CommittedQuantity)
-	assert.Equal(t, 2026, got.TrialExpiryDate.Time.Year())
-}
-
 func TestCommerceReads_ResourceNameIsRequired(t *testing.T) {
 	c := commerceReadsTestClient(t, func(http.ResponseWriter, *http.Request) { t.Fatal("no request expected") })
 	_, err := c.GetMeter(context.Background(), GetMeterArgs{})
 	require.Error(t, err)
-	_, err = c.GetOfferSubscription(context.Background(), GetOfferSubscriptionArgs{ResourceName: commerceReadsStr("")})
+	_, err = c.GetMeter(context.Background(), GetMeterArgs{ResourceName: commerceReadsStr("")})
 	require.Error(t, err)
 }
 
@@ -104,7 +91,7 @@ func TestCommerceReads_DeprecatedRouteErrorIsReturned(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 		commerceReadsWrite(t, w, `{"message":"Deprecated SPS API"}`)
 	})
-	_, err := c.GetOfferSubscription(context.Background(), GetOfferSubscriptionArgs{ResourceName: commerceReadsStr("Build")})
+	_, err := c.GetMeter(context.Background(), GetMeterArgs{ResourceName: commerceReadsStr("Build")})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Deprecated SPS API")
 }

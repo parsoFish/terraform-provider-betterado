@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -15,13 +14,6 @@ import (
 
 // oauthHostAuthorizationUUIDPattern matches the text form of a UUID.
 var oauthHostAuthorizationUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
-// Bounds on waiting for the host authorization list to show an authorization
-// the service has just granted. Variables so a test can shorten them.
-var (
-	oauthHostAuthorizationPollInterval = 2 * time.Second
-	oauthHostAuthorizationPollTimeout  = 60 * time.Second
-)
 
 // oauthHostAuthorizationModel is the state of the resource and the shape of
 // the data source.
@@ -88,51 +80,4 @@ func oauthHostAuthorizationByRegistration(id uuid.UUID) func(delegatedauthorizat
 	return func(item delegatedauthorization.HostAuthorization) bool {
 		return item.RegistrationId != nil && *item.RegistrationId == id
 	}
-}
-
-// oauthHostAuthorizationAwait polls the list until it shows the authorization,
-// because a read taken straight after the grant can still miss it.
-func oauthHostAuthorizationAwait(ctx context.Context, c oauthhostauthorization.Client, id uuid.UUID) (*delegatedauthorization.HostAuthorization, error) {
-	ctx, cancel := context.WithTimeout(ctx, oauthHostAuthorizationPollTimeout)
-	defer cancel()
-	for {
-		item, err := oauthHostAuthorizationFind(ctx, c, oauthHostAuthorizationByID(id))
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, fmt.Errorf("timed out after %s waiting for host authorization %s to be listed", oauthHostAuthorizationPollTimeout, id)
-			}
-			return nil, err
-		}
-		if item != nil {
-			return item, nil
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("timed out after %s waiting for host authorization %s to be listed", oauthHostAuthorizationPollTimeout, id)
-		case <-time.After(oauthHostAuthorizationPollInterval):
-		}
-	}
-}
-
-// oauthHostAuthorizationDecisionError reports why the service refused to
-// authorize the organisation, or nil when it granted the authorization.
-func oauthHostAuthorizationDecisionError(decision *delegatedauthorization.HostAuthorizationDecision) error {
-	if decision == nil {
-		return errors.New("the service returned no authorization decision")
-	}
-	refusal := ""
-	if decision.HostAuthorizationError != nil {
-		refusal = string(*decision.HostAuthorizationError)
-	}
-	flagged := decision.HasError != nil && *decision.HasError
-	if flagged || (refusal != "" && refusal != string(delegatedauthorization.HostAuthorizationErrorValues.None)) {
-		if refusal == "" {
-			refusal = "unknown"
-		}
-		return fmt.Errorf("the service refused the authorization: %s", refusal)
-	}
-	if decision.HostAuthorizationId == nil {
-		return errors.New("the service granted no host authorization id")
-	}
-	return nil
 }

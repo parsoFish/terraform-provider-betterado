@@ -48,10 +48,12 @@ prerequisite, most first:
 The work is to run each group once in an organisation that has the prerequisite,
 and to move the item to "implemented" in its parity record.
 
-Twelve types go one step further: nothing of theirs has ever run live, so 3.0.0
-does not serve them. They are listed under "Held back from 3.0.0" in the gap
-registry, each with what it needs; serving one again is a one-line change in
-`azuredevops/internal/provider/held_back.go` and a minor release.
+One type goes one step further: `betterado_audit_stream` has never run live, so it
+is not served until the operator decides whether a stream may be created in the test
+organisation (the service starts it enabled and the provider disables it a request
+later). It is listed under "Held back from 3.0.0" in the gap registry. 3.0.0 leaves it
+for no later version: it is served or removed before the release. The other
+held-back types were run or ruled on and are listed under "Removed before 3.0.0".
 
 ### 2. Blocked items
 
@@ -86,8 +88,6 @@ None of this changes what a user sees. In rough order of value:
 - **One destroy behaviour for settings that always exist** (rule 6): today some
   resources restore the recorded value, some reset to defaults, some empty the object
   and some leave it. Aligning them is a behaviour change to call out in a minor.
-- **Two resources over one object:** `betterado_extension_install` is deprecated in
-  favour of `betterado_extension` and goes in the next major.
 - **Files over 800 lines:** `service/release/resource_release_definition_framework.go`
   (about 5,100), `provider/framework_provider.go`, `client/client.go`.
 - A read of a permissions resource straight after a write can lag on the service
