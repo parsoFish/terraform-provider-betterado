@@ -87,8 +87,7 @@ None of this changes what a user sees. In rough order of value:
   resources restore the recorded value, some reset to defaults, some empty the object
   and some leave it. Aligning them is a behaviour change to call out in a minor.
 - **Two resources over one object:** `betterado_location_service_definition` and
-  `betterado_service_definition`; `betterado_extension_install` is deprecated in
-  favour of `betterado_extension` and goes in the next major.
+  `betterado_service_definition`.
 - **Files over 800 lines:** `service/release/resource_release_definition_framework.go`
   (about 5,100), `provider/framework_provider.go`, `client/client.go`.
 - **Repository clutter:** the `*-gap-matrix.md` files superseded by the parity
