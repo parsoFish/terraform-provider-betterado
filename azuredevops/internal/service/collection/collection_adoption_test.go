@@ -3,8 +3,12 @@
 package collection
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"image"
+	"image/color"
+	"image/png"
 	"reflect"
 	"testing"
 	"time"
@@ -221,4 +225,27 @@ func TestCollectionPropertiesAdoption_UpdateAdoptsANameAddedLater(t *testing.T) 
 	got, _, _ := adoption.Recorded[adoption.Bag](context.Background(), respStore, collectionPropertiesPriorKey)
 	require.NotNil(t, got["later"])
 	require.Equal(t, "before", *got["later"])
+}
+
+func TestCollectionAvatarSameImage_ComparesPixelsNotEncodings(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for x := 0; x < 4; x++ {
+		for y := 0; y < 4; y++ {
+			img.Set(x, y, color.RGBA{R: uint8(x * 40), G: uint8(y * 40), B: 7, A: 255})
+		}
+	}
+	encode := func(level png.CompressionLevel) string {
+		var buf bytes.Buffer
+		require.NoError(t, (&png.Encoder{CompressionLevel: level}).Encode(&buf, img))
+		return base64.StdEncoding.EncodeToString(buf.Bytes())
+	}
+	fast, best := encode(png.BestSpeed), encode(png.BestCompression)
+	require.NotEqual(t, fast, best, "the two encodings differ")
+	require.True(t, collectionAvatarSameImage(fast, best))
+
+	img.Set(1, 1, color.RGBA{A: 255})
+	require.False(t, collectionAvatarSameImage(fast, encode(png.BestSpeed)), "a changed pixel is another picture")
+	require.False(t, collectionAvatarSameImage("not-base64!", fast))
+	require.True(t, collectionAvatarSameImage(base64.StdEncoding.EncodeToString([]byte("x")), base64.StdEncoding.EncodeToString([]byte("x"))))
+	require.False(t, collectionAvatarSameImage(base64.StdEncoding.EncodeToString([]byte("x")), base64.StdEncoding.EncodeToString([]byte("y"))))
 }

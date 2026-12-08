@@ -34,6 +34,31 @@ func collectionAvatarTestImage(t testing.TB, c color.RGBA) []byte {
 	return buf.Bytes()
 }
 
+// collectionAvatarSamePicture reports whether two served images are the same
+// picture: the service re-encodes every upload, so the bytes never match, the
+// size and pixels do.
+func collectionAvatarSamePicture(a, b []byte) bool {
+	imgA, errA := png.Decode(bytes.NewReader(a))
+	imgB, errB := png.Decode(bytes.NewReader(b))
+	if errA != nil || errB != nil {
+		return bytes.Equal(a, b)
+	}
+	if imgA.Bounds().Size() != imgB.Bounds().Size() {
+		return false
+	}
+	ba, bb := imgA.Bounds(), imgB.Bounds()
+	for y := 0; y < ba.Dy(); y++ {
+		for x := 0; x < ba.Dx(); x++ {
+			r1, g1, b1, a1 := imgA.At(ba.Min.X+x, ba.Min.Y+y).RGBA()
+			r2, g2, b2, a2 := imgB.At(bb.Min.X+x, bb.Min.Y+y).RGBA()
+			if r1 != r2 || g1 != g2 || b1 != b2 || a1 != a2 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func collectionAvatarResourceConfig(value string) string {
 	return fmt.Sprintf(`
 resource "betterado_collection_avatar" "test" {
@@ -60,7 +85,7 @@ func TestAccCollectionAvatar_basic(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		now, err := live.GetAvatar(context.Background(), own.ID)
-		if err == nil && bytes.Equal(now.Data, prior.Data) {
+		if err == nil && collectionAvatarSamePicture(now.Data, prior.Data) {
 			return
 		}
 		if err := live.SetAvatar(context.Background(), own.ID, prior.Data); err != nil {
@@ -72,7 +97,7 @@ func TestAccCollectionAvatar_basic(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if !bytes.Equal(now.Data, prior.Data) {
+			if !collectionAvatarSamePicture(now.Data, prior.Data) {
 				return fmt.Errorf("the organization avatar is not the one served before the test yet")
 			}
 			return nil
@@ -100,7 +125,7 @@ func TestAccCollectionAvatar_basic(t *testing.T) {
 				if err != nil {
 					return err
 				}
-				if !bytes.Equal(now.Data, prior.Data) {
+				if !collectionAvatarSamePicture(now.Data, prior.Data) {
 					return fmt.Errorf("the organization avatar is not the one served before the test after destroy (%d bytes, want %d)", len(now.Data), len(prior.Data))
 				}
 				return nil

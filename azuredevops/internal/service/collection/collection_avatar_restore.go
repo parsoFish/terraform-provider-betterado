@@ -1,9 +1,12 @@
 package collection
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
+	"image"
+	"image/png"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 
@@ -61,9 +64,47 @@ func (r *collectionAvatarResource) restorePrior(ctx context.Context, store adopt
 			}
 			return collectionAvatarPrior{Image: base64.StdEncoding.EncodeToString(img.Data)}, nil
 		},
-		Matches:  func(want, got collectionAvatarPrior) bool { return want.Image == got.Image },
+		Matches:  func(want, got collectionAvatarPrior) bool { return collectionAvatarSameImage(want.Image, got.Image) },
 		Gone:     orgcollection.IsNotFound,
 		Timeout:  cfg.timeout,
 		Interval: cfg.interval,
 	})
+}
+
+// collectionAvatarSameImage reports whether two recorded images (base64) are the
+// same picture. The service re-encodes every upload, so the bytes of a restored
+// avatar differ from the recorded ones; two PNGs are the same picture when their
+// size and every pixel agree. Anything that is not a PNG is compared by bytes.
+func collectionAvatarSameImage(a, b string) bool {
+	if a == b {
+		return true
+	}
+	rawA, errA := base64.StdEncoding.DecodeString(a)
+	rawB, errB := base64.StdEncoding.DecodeString(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	imgA, errA := png.Decode(bytes.NewReader(rawA))
+	imgB, errB := png.Decode(bytes.NewReader(rawB))
+	if errA != nil || errB != nil {
+		return false
+	}
+	return collectionAvatarSamePixels(imgA, imgB)
+}
+
+func collectionAvatarSamePixels(a, b image.Image) bool {
+	if a.Bounds().Size() != b.Bounds().Size() {
+		return false
+	}
+	ba, bb := a.Bounds(), b.Bounds()
+	for y := 0; y < ba.Dy(); y++ {
+		for x := 0; x < ba.Dx(); x++ {
+			ar, ag, ab, aa := a.At(ba.Min.X+x, ba.Min.Y+y).RGBA()
+			br, bg, bbb, ba2 := b.At(bb.Min.X+x, bb.Min.Y+y).RGBA()
+			if ar != br || ag != bg || ab != bbb || aa != ba2 {
+				return false
+			}
+		}
+	}
+	return true
 }
