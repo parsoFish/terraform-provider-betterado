@@ -1,123 +1,74 @@
 # Releasing `betterado` to the Terraform Registry
 
-This provider publishes to the public Terraform Registry under the
-`parsoFish/betterado` namespace. Releases are cut by pushing a semver tag; the
-[`release.yml`](../.github/workflows/release.yml) GitHub Actions workflow runs
-[GoReleaser](../.goreleaser.yml) to build, checksum, GPG-sign, and publish the
-provider archives to a GitHub Release, which the registry then ingests.
+The provider is published under `parsoFish/betterado`. **Merging a pull request
+that changes `PROVIDER_VERSION.txt` publishes.** Nobody pushes a tag by hand.
 
-The repo-side rig (GoReleaser config, release workflow, registry manifest,
-version wiring, docs tooling) is already in place. The steps below are the
-**one-time setup** and the **per-release** procedure — they require human action
-(key material, account access, pushing a tag) and are not automated.
+## How a release happens
 
-## One-time setup
+1. A push to `main` that touches `CHANGELOG.md` runs
+   [`tag-on-changelog.yml`](../.github/workflows/tag-on-changelog.yml). It reads
+   `PROVIDER_VERSION.txt` and, if the tag `v<version>` does not exist yet,
+   creates it and starts `release.yml` for that tag. With an unchanged version
+   it does nothing, so ordinary pull requests publish nothing.
+2. [`release.yml`](../.github/workflows/release.yml) runs
+   [GoReleaser](../.goreleaser.yml): 13 archives (linux, windows, darwin,
+   freebsd), `SHA256SUMS`, its GPG signature and the registry manifest, attached
+   to a GitHub release.
+3. The Terraform Registry ingests the GitHub release within a few minutes.
 
-### 1. Generate a GPG signing key
+A published version cannot be changed or replaced. A mistake is fixed by the
+next patch version.
 
-The registry verifies the `SHA256SUMS` signature against a public key registered
-under your namespace.
+## The release pull request
 
-```bash
-gpg --full-generate-key      # RSA, 4096 bits, no expiry (or your policy)
-gpg --list-secret-keys --keyid-format LONG   # note the key ID / fingerprint
+Branch `release/<version>`, from `main`, changing only:
 
-# Export the PUBLIC key (added to the registry, below):
-gpg --armor --export <KEY_ID> > betterado-public.gpg
+- `PROVIDER_VERSION.txt`: the new version.
+- `CHANGELOG.md`: `## [Unreleased]` becomes `## [<version>] - <date>`, with an
+  "Upgrading from <previous>" section for a major version; an empty
+  `## [Unreleased]` stays on top.
+- For a major version, the version constraint of the install snippet:
+  `README.md`, `templates/index.md.tmpl`, `examples/provider/provider.tf`, and
+  the regenerated `docs/index.md`.
 
-# Export the PRIVATE key (added to GitHub secrets, below):
-gpg --armor --export-secret-keys <KEY_ID> > betterado-private.gpg
-```
+Everything else the release contains is already on `main`.
 
-### 2. Add GitHub Actions secrets
+## Checklist
 
-In the GitHub repo: **Settings → Secrets and variables → Actions → New
-repository secret**:
+| Step | Who | Check |
+|---|---|---|
+| `main` is green on its head: `test`, `go-lint`, `terrafmt`, `depscheck` | agent | `gh run list --branch main` |
+| Docs match the schema | agent | `make docs` leaves the tree unchanged |
+| The release build works | agent | `goreleaser check` and `goreleaser release --snapshot --clean --skip=sign` (builds everything into `dist/`, publishes nothing) |
+| Release branch is up to date with `main` and its checks are green on that exact commit | agent | `gh pr checks <number>` |
+| Read the changelog section, above all "Upgrading from" | maintainer | |
+| **Merge the release pull request, with a merge commit** | **maintainer only** | |
+| The tag exists and the `release` run succeeded | agent | `git ls-remote --tags origin v<version>`; `gh run list --workflow release.yml --limit 1` |
+| The GitHub release has 13 archives, `SHA256SUMS`, `SHA256SUMS.sig` and `_manifest.json` | agent | `gh release view v<version>` |
+| The registry lists the version with protocol `6.0` | agent | `https://registry.terraform.io/v1/providers/parsoFish/betterado/versions` |
+| It installs: `terraform init` in an empty folder with `version = "<version>"` | agent | the signature is verified during `init` |
+| It plans: `terraform plan` of `demo/standing/` with the registry build | maintainer, or an agent with the test credentials | no changes expected |
 
-| Secret name       | Value                                              |
-|-------------------|----------------------------------------------------|
-| `GPG_PRIVATE_KEY` | full contents of `betterado-private.gpg`           |
-| `PASSPHRASE`      | the passphrase you set when generating the key     |
+## When something goes wrong
 
-`GITHUB_TOKEN` is provided automatically by Actions — do not add it.
+- **The `release` run fails before a GitHub release exists** (signing key,
+  runner): fix the cause and start `release.yml` again for the same tag
+  (Actions, "Run workflow", `tag` = `v<version>`). Nothing was published.
+- **The tagged code cannot be built, or the release is wrong:** do not move or
+  reuse the tag. Fix on `main` by an ordinary pull request and release the next
+  patch version.
+- **A version is published and broken:** release a patch version that fixes it
+  and say so at the top of its changelog section. A registry version cannot be
+  withdrawn from the repository side.
 
-> Delete the exported `*.gpg` files from disk once the secrets are stored.
+## One-time setup (done; kept for a new key or a new namespace)
 
-### 3. Register on the Terraform Registry
-
-1. Sign in to <https://registry.terraform.io> with the GitHub account that owns
-   (or can publish) `parsoFish/terraform-provider-betterado`.
-2. **Publish → Provider**, select the `terraform-provider-betterado` repo, and
-   confirm the `parsoFish` namespace.
-3. Under the namespace **Settings → GPG Keys**, paste the contents of
-   `betterado-public.gpg`.
-
-The registry is now ready to ingest releases.
-
-## Per-release procedure
-
-1. **Generate / refresh docs** (first release, or after schema changes):
-
-   ```bash
-   make docs            # runs tfplugindocs generate into docs/
-   ```
-
-   On the very first run, migrate the inherited legacy `website/docs/` content
-   into the modern `docs/` layout, then generate:
-
-   ```bash
-   go install github.com/hashicorp/terraform-plugin-docs/cmd/tfplugindocs@v0.20.0
-   tfplugindocs migrate --provider-name betterado   # website/ -> docs/ (one time)
-   make docs
-   ```
-
-   Review the diff, commit `docs/`.
-
-2. **Update the changelog** — move the `## 0.1.0 (Unreleased)` heading in
-   [`CHANGELOG.md`](../CHANGELOG.md) to the release version + date, and add a new
-   Unreleased section above it.
-
-3. **Tag and push** — the tag drives the GoReleaser version:
-
-   ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-
-4. **Watch the release** — the `release` workflow runs GoReleaser. On success the
-   GitHub Release for `v0.1.0` contains:
-   - `terraform-provider-betterado_0.1.0_<os>_<arch>.zip` (per platform)
-   - `terraform-provider-betterado_0.1.0_SHA256SUMS`
-   - `terraform-provider-betterado_0.1.0_SHA256SUMS.sig`
-   - `terraform-provider-betterado_0.1.0_manifest.json`
-
-5. **Verify ingestion** — within a few minutes the version appears at
-   <https://registry.terraform.io/providers/parsoFish/betterado>. Confirm it is
-   installable:
-
-   ```hcl
-   terraform {
-     required_providers {
-       betterado = {
-         source  = "parsoFish/betterado"
-         version = "~> 0.1.0"
-       }
-     }
-   }
-   ```
-
-   ```bash
-   terraform init     # downloads + signature-verifies the provider
-   ```
-
-## Local validation before tagging
-
-```bash
-go build -mod=vendor .                 # entry point compiles
-goreleaser check                       # validates .goreleaser.yml
-goreleaser release --snapshot --clean  # dry-run build of all artifacts (no publish)
-```
-
-`--snapshot` produces the full archive + checksum set under `dist/` without
-needing a tag or pushing anything — use it to confirm the matrix and naming
-before cutting the real tag.
+1. A GPG key for signing: `gpg --full-generate-key`, then export the public key
+   (`gpg --armor --export <KEY_ID>`) and the private key
+   (`gpg --armor --export-secret-keys <KEY_ID>`).
+2. Repository secrets (Settings, Secrets and variables, Actions):
+   `GPG_PRIVATE_KEY` (the exported private key) and `PASSPHRASE`. Delete the
+   exported files afterwards.
+3. On <https://registry.terraform.io>: sign in with the GitHub account that owns
+   the repository, publish the provider, and add the public key under the
+   namespace's GPG keys.

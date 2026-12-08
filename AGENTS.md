@@ -1,12 +1,10 @@
 # terraform-provider-betterado
 
-A GitHub fork of `microsoft/terraform-provider-azuredevops` that ships the
-resources Microsoft never released: **classic release pipelines**
-(`betterado_release_definition`, `betterado_release_folder`) via the Release
-Management REST API at `vsrm.dev.azure.com`, and **task groups**
-(`betterado_task_group`), on top of the full upstream ADO provider. Pure
-terraform-plugin-framework provider (protocol 6, no mux). Module:
-`github.com/parsoFish/terraform-provider-betterado`. Resource prefix: `betterado_`.
+A GitHub fork of `microsoft/terraform-provider-azuredevops` whose north star is a
+resource or data source for everything in Azure DevOps that can be managed
+declaratively, including what Microsoft never released (classic release
+pipelines, task groups). Pure terraform-plugin-framework provider (protocol 6, no
+mux). Module: `github.com/parsoFish/terraform-provider-betterado`. Prefix: `betterado_`.
 
 ## Build, test, lint — exact commands
 
@@ -22,130 +20,120 @@ make terrafmt     # terrafmt fmt on HCL in tests + examples
 make test && golangci-lint run ./azuredevops/... && make terrafmt-check
 # Live acceptance (requires creds — see below):
 TF_ACC=1 go test -tags all -run TestAcc<Name> ./azuredevops/internal/acceptancetests/...
-make clean-cache  # reclaim build cache when disk is tight
 ```
 
 Live credentials come from `secrets.env` (gitignored):
-`AZDO_ORG_SERVICE_URL`, `AZDO_PERSONAL_ACCESS_TOKEN`, `TF_ACC=1`.
+`AZDO_ORG_SERVICE_URL`, `AZDO_PERSONAL_ACCESS_TOKEN`, `TF_ACC=1`. Never print or commit it.
 
 ## Quality gate
 
-Every change must hold **two gates**:
+1. **CI (offline):** `unit-test.yml` (`make test`: every unit test with `-tags all`, the
+   acceptance package vetted so it must compile), `golint.yml` (`golangci-lint run ./azuredevops/...`,
+   whole tree, no build tags, no `--new-from-rev`), `terrafmt.yml`, `depscheck.yml` (`go mod tidy` +
+   `go mod vendor` leave the tree unchanged). Test files carry `//go:build all || <area>`: a helper
+   used only by tagged tests is reported `unused` unless its file carries its callers' tags.
+2. **Live acceptance (`TF_ACC=1`):** scoped to the `TestAcc*` names you added or changed.
+   Without credentials acceptance tests skip and report ok: that is not a pass.
 
-1. **CI-equivalent (offline):** the command above; no `TF_ACC`, no creds. CI
-   (`.github/workflows/`) runs `golint.yml` (`golangci-lint run -v ./azuredevops/...`,
-   golangci-lint v2, `.golangci.yml`), `unit-test.yml` (`make test`: every unit test with `-tags all`,
-   the acceptance package only vetted so it must compile), `terrafmt.yml` and `depscheck.yml`
-   (`make depscheck`: `go mod tidy` + `go mod vendor` must leave `go.mod`, `go.sum`,
-   `vendor/` unchanged). Lint covers the WHOLE `azuredevops` tree with NO build tags and
-   NO `--new-from-rev`. Test files carry `//go:build all || <area>`, so a helper used only
-   by tagged tests is reported as `unused` unless its file carries the union of its
-   callers' tags (see `acceptancetests/group_helpers_test.go`).
-2. **Live acceptance (TF_ACC=1):** scope to the specific `TestAcc*` name.
-   Shape: apply → provider read-back → idempotency re-plan (`ExpectNonEmptyPlan: false`) → clean destroy.
+## Provider rules
 
-**Never** run bare `go test ./...` with live creds unset — acceptance tests skip
-cleanly and return ok, producing a false-pass with no live verification.
+Eight rules. Each says what it prevents (all of it happened here) and how it is checked.
+Grounded in HashiCorp's provider design principles, versioning, deprecation, sensitive
+state and testing pages (`developer.hashicorp.com/terraform/plugin`).
+
+1. **One type per object, served only once it has run.** A resource is one object a person
+   declares; no second type manages or reads the same object. A type whose acceptance test has
+   never run against a live organisation stays in `internal/provider/held_back.go`.
+   *Prevents:* two types for one installed extension; types built on routes nobody observed.
+   *Check:* `held_back_test.go`; at review, name the existing type that covers the object.
+2. **Schema shape is a contract.** Between major versions nothing is removed, renamed, retyped
+   or newly required. Deprecate (`DeprecationMessage`) in a minor, remove in the next major. New
+   schemas use nested attributes; an existing one keeps its shape. A change old state cannot
+   decode ships with a state upgrader and a test from the old state.
+   *Prevents:* 2.0.0 turned documented blocks into attributes and 3.0.0 had to break users again.
+   *Check:* diff `terraform providers schema -json` against the last tag before a release.
+3. **The plan tells the truth.** Invalid input is rejected at plan time by a validator. Anything
+   an apply changes beyond what the plan shows is a plan warning, or is not done. Bad input
+   never panics (`uuid.MustParse` on configuration is a defect).
+   *Prevents:* permissions cleared silently by `replace`; a crash on a project name.
+   *Check:* a unit test per validator and per warning.
+4. **Read is the truth; no error is dropped.** Read on a 404 removes the resource from state and
+   Delete on a 404 succeeds. Every error and diagnostic is returned. State is written from what
+   the service answered. Waiting for a write to settle uses the shared helper, not a new loop.
+   *Prevents:* a swallowed read error on import; a hundred private wait functions.
+   *Check:* `errcheck` (blank assignments included) and `nilerr` in `.golangci.yml`.
+5. **Secrets are marked and never read back.** An attribute that holds a credential is
+   `Sensitive`; no data source returns a secret value.
+   *Prevents:* a token and a kubeconfig printed in plans since 2.0.2.
+   *Check:* `framework_provider_sensitive_test.go`, and the same assertion beside each new secret.
+6. **Settings that always exist are adopted and put back.** A resource over an object the service
+   always has adopts it on create and, on destroy, restores the value recorded at adoption. Its
+   description says both in its first sentences.
+   *Prevents:* four different destroy behaviours across the settings resources.
+   *Check:* the acceptance test's destroy check reads the prior value back.
+7. **Verified means it ran.** An acceptance test applies, reads back through the API, re-plans
+   empty, updates, imports with `ImportStateVerify`, and destroys. A test that cannot run skips
+   naming what it needs, and the item is recorded "not live-verified", never "verified".
+   *Prevents:* a pull request check that skipped 742 of 750 unit test files; resources with no import.
+   *Check:* `make test`; the test's shape at review.
+8. **One way to do each thing.** The vendored SDK client first; a small client under
+   `azuredevops/utils/sdk/<area>/` only for a route it lacks; no raw HTTP in a resource. Docs
+   pages are generated (`make docs`), never hand-edited. Every example validates alone. Files
+   stay under 800 lines.
+   *Prevents:* copies of one poll loop in every package; examples that did not match the schema.
+   *Check:* `make docs` leaves the tree unchanged; `terraform validate` of the example.
 
 ## Conventions
 
 ### Implementation pattern
-- Everything is terraform-plugin-framework. No SDK v2 resource is registered:
-  `azuredevops/provider.go` keeps an SDK v2 `Provider()` with empty resource maps (tests
-  only); add nothing there. Four old SDK v2 files in `service/build/` are unregistered.
 - Files in `azuredevops/internal/service/<area>/`: `resource_<name>_framework.go`
-  (`NewXResource() resource.Resource`), `data_<name>_framework.go` or
-  `datasource_<name>_framework.go`; large ones split into `_schema`, `_model`,
-  `_flatten`, `_expand`, `_validators` files. Models use `tfsdk:` tags.
-- `expand*` functions map model → API struct; `flatten*` map API struct → model.
-  Each nested layer (stages, deploy_phases, approvals, conditions, …) gets its own pair.
-  Small example: `service/release/resource_release_folder_framework.go`.
+  (`NewXResource() resource.Resource`), `data_<name>_framework.go`; large ones split into
+  `_schema`, `_model`, `_flatten`, `_expand`, `_validators`. `expand*` maps model to API struct,
+  `flatten*` the reverse. Small example: `service/release/resource_release_folder_framework.go`.
 - Register the constructor in `resources()` / `dataSources()` in
-  `azuredevops/internal/provider/framework_provider.go`, add a registration test next
-  to `framework_provider_*_test.go`, and `examples/resources/betterado_<name>/resource.tf`.
-- A REST route the vendored SDK has no client for gets a small client in
-  `azuredevops/utils/sdk/<area>/` (e.g. `tagging`).
-- The SDK is a fork in `third_party/azure-devops-go-api/azuredevops/v7` (`replace` in
-  `go.mod`). `vendor/` holds a copy that must stay byte-identical: after editing the
-  fork run `go mod vendor` and commit both.
-- Acceptance tests live in `azuredevops/internal/acceptancetests/`: serve the provider with
-  `ProtoV6ProviderFactories: testutils.GetProviderFactories()`, name with `testutils.GenerateResourceName()`.
+  `azuredevops/internal/provider/framework_provider.go`, add a registration test beside
+  `framework_provider_*_test.go`, and `examples/resources/betterado_<name>/resource.tf`.
+- The SDK is a fork in `third_party/azure-devops-go-api/azuredevops/v7` (`replace` in `go.mod`).
+  `vendor/` holds a byte-identical copy: after editing the fork run `go mod vendor`, commit both.
+- `azuredevops/provider.go` keeps an SDK v2 `Provider()` with empty maps (tests only); add
+  nothing there. Four old SDK v2 files in `service/build/` are unregistered.
 
-### Schema shapes
-| Use case | Framework type |
-|---|---|
-| Single nested object | `SingleNestedAttribute` |
-| Ordered list of objects | `ListNestedAttribute` (e.g. release `stages`) |
-| Unordered collection | `SetNestedAttribute` |
-| Simple map | `MapAttribute` |
-
-Older resources (e.g. `betterado_build_definition`) keep `ListNestedBlock`; keep a
-resource's existing shape, since changing it breaks users' HCL.
-
-### Fixture discipline
-Write fixtures with **non-default** values for every field. Verify Create and
-Update via read-back (idempotency re-plan). **No test run creates or deletes a
-project.** `t.Cleanup` handles cleanup on the normal path; `make sweep` is the backstop.
-- Project-level fixtures go in the shared project `betterado-standing-demo`
-  (`SharedReleaseFixture`, `SharedFixtureProjectID`, `ResolveFixtureProjectID`); never create one.
-- A test needing a project of its own declares `resource "betterado_project"` and runs
-  with `AZDO_TEST_PROJECT_POOL=1`: `GetProviderFactories()` then LEASES a free project from
-  the fixed range `betterado-acc-pool-01..NN` (rename under a machine-local file lock;
-  see `testutils/project_pool.go`), and Delete renames it back, leaving it live. Without
-  the variable the create is real; project-resource tests use `GetProviderFactoriesNoPool()`.
-- A leased project is not pristine: release only renames it, so state a Terraform
-  destroy does not reset survives between leases. Assert only on what the test created.
-- Env: `AZDO_TEST_PROJECT_POOL` (`1`), `AZDO_TEST_PROJECT_POOL_SIZE` (default 24, max 99),
-  `AZDO_TEST_PROJECT_POOL_RELEASE_TAG`, `AZDO_TEST_PROJECT_POOL_STATUS` (`1`),
-  `AZDO_TEST_RUN_TAG` (1–8 lowercase alphanumerics inside generated names),
-  `AZDO_TEST_SWEEP_KEEP_PROJECTS` (comma-separated real projects the sweeper never touches).
-- Maintenance, run with `-run` in `acceptancetests/`: `TestAccProjectPoolRelease` (with the
-  release tag set) returns a dead run's leased projects to the range;
-  `TestAccProjectPoolStatus` logs the range in counts. `make sweep` returns leaked fixture
-  projects to the range when `AZDO_TEST_PROJECT_POOL=1`, else deletes them; run it between runs.
-- Tests that add a user, group or service principal entitlement, or need a paid access
-  level, skip unless an opt-in variable is set: `AZDO_TEST_AAD_USER_EMAIL`,
+### Fixtures and the live organisation
+- Fixtures use **non-default** values for every field and generated names
+  (`testutils.GenerateResourceName()`); serve the provider with `testutils.GetProviderFactories()`.
+- **No test creates or deletes a project.** Project-level fixtures go in the shared project
+  `betterado-standing-demo` (`SharedFixtureProjectID`, `ResolveFixtureProjectID`). A test that
+  needs its own project declares `betterado_project` and runs with `AZDO_TEST_PROJECT_POOL=1`:
+  it leases one of `betterado-acc-pool-01..NN` and releases it by renaming it back
+  (`testutils/project_pool.go`). A leased project is not pristine: assert only on what the test made.
+- Other projects of the organisation are never read, written, or named in anything committed.
+- **Restorable only:** a test may change an organisation-wide setting only if it records the
+  prior value and puts it back. No test adds a user, a group or a licence, or touches billing;
+  such tests skip unless their opt-in variable is set (`AZDO_TEST_AAD_USER_EMAIL`,
   `AZDO_TEST_AAD_GROUP_ID`, `AZDO_TEST_AAD_SERVICE_PRINCIPAL_OBJECT_ID`,
-  `AZDO_TEST_TESTPLAN_LICENCE` (Basic + Test Plans), `AZDO_TEST_ADVSEC_BILLING_OK`. Copy that `t.Skip`.
+  `AZDO_TEST_TESTPLAN_LICENCE`, `AZDO_TEST_ADVSEC_BILLING_OK`). Copy that `t.Skip`.
+- Pool variables and maintenance tests (`TestAccProjectPoolRelease`, `TestAccProjectPoolStatus`,
+  `make sweep`) are described at the top of `testutils/project_pool.go`.
 
-### Commit and history
-- Conventional commits: `feat(scope): …`, `fix(scope): …`; commit your work; leave git history intact — **no resets**.
-- Each cycle's demo is committed under `forge/history/<initiative-id>/demo/` (forge writes the
-  in-PR demo there). The plan + verdict are forge-owned and central (ADR 035) — not in this repo.
+### Commits and releases
+- Conventional commits (`feat(scope): …`, `fix(scope): …`); history stays intact, no resets.
+- Each user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md`, in terms of
+  what a person upgrading sees or must do; run `make docs` when a schema changes.
+- **A change to `PROVIDER_VERSION.txt` publishes** when it reaches `main`. Only the release pull
+  request changes it, and only the maintainer merges that. See `docs/RELEASING.md`.
 
-### Release process
-- In-cycle: draft entries under `## [Unreleased]` in `CHANGELOG.md`; run `make docs`.
-- **Bumping `PROVIDER_VERSION.txt` publishes.** `tag-on-changelog.yml` runs on a push to `main`
-  touching `CHANGELOG.md`, tags `v<PROVIDER_VERSION.txt>` if that tag is new and dispatches
-  `release.yml` (GoReleaser). Bump it only in the release pull request; agents never tag.
-- `make docs` (tfplugindocs) restores only `docs/guides/`. The five hand-kept pages
-  (`git ls-files 'docs/**/betterado_*'`) are not generated, so it deletes them and does
-  not restore them: `git checkout --` those paths. Never hand-edit generated pages.
+## Key technical note
 
-## Key technical notes
+Two API hosts: core operations use `dev.azure.com`, release operations
+`vsrm.dev.azure.com`; the SDK routes by client type. Quirks of one API (the release
+definition's stale-revision 400, computed artifact keys) are documented where the code handles them.
 
-- **Two API hosts:** core operations use `dev.azure.com`; release operations use
-  `vsrm.dev.azure.com`. The Go SDK routes by client type (`ReleaseClient` vs
-  `TaskAgentClient` on `AggregatedClient`).
-- **404 in Read → treat as deleted:** `resp.State.RemoveResource(ctx)` and return.
-  Never error on a 404 — it means the resource was deleted outside Terraform.
-- **Stale-revision update:** a release definition update with an outdated revision returns
-  HTTP 400 (`InvalidRequestException`, "old copy of the release pipeline") — not 409.
-  Detect this, re-read for the current revision, and retry once.
-- **Artifact `definition_reference`:** the API returns extra computed keys not in user
-  config. `flattenArtifactsFramework` drops `apiComputedArtifactKeys` to prevent a perpetual diff.
-- **Disk discipline:** `go build ./...` and `go vet ./...` on the whole tree
-  generate multi-GB build caches. Always scope builds and tests to the package under change.
+## Layout
 
-## Layout and where knowledge lives
-
-- `azuredevops/internal/{provider,service/<area>,client,acceptancetests}`, `azuredevops/utils/sdk/<area>/`,
-  `third_party/azure-devops-go-api/` (SDK fork); `testutils/` holds factories, project pool, fixtures.
-- `docs/` — generated registry docs (`resources/`, `data-sources/`), hand-written `guides/`, API references,
-  `gap-registry.md` (coverage per area), generated `<area>-parity.md` records. `examples/` — HCL the docs embed.
-- `.forge/skills/` — reusable project-action recipes (scaffolder, API explorer, demo runner, …).
-- `.forge/project.json` — forge contract: CI gate command, acceptance gate env requirements,
-  release process steps. `roadmap.md` — the planning frontier.
-- The project **brain** is forge-owned and central (ADR 035), at
-  `brain/projects/terraform-provider-betterado/` in the forge repo. Planners encode its knowledge
-  into work items — dev-loop/reviewer agents work from the WIs, not from the brain directly.
+- `azuredevops/internal/{provider,service/<area>,client,acceptancetests}`,
+  `azuredevops/utils/sdk/<area>/`, `third_party/azure-devops-go-api/` (SDK fork).
+- `docs/`: generated registry pages (`resources/`, `data-sources/`), hand-written `guides/`,
+  `gap-registry.md` (coverage per area, held-back and blocked items), `<area>-parity.md` records.
+  `examples/`: the HCL the pages embed. `roadmap.md`: what is next.
+- `.forge/skills/`: recipes for recurring jobs (scaffold a resource, explore an API, write an
+  acceptance test, regenerate docs).
