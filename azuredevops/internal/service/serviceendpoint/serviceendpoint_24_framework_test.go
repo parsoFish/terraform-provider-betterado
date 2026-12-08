@@ -50,11 +50,11 @@ func se24Cases() []se24Case {
 			name:        "black_duck",
 			newResource: NewServiceEndpointBlackDuckResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointBlackDuckResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointBlackDuckDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointBlackDuckDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "blackducksca",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -81,11 +81,11 @@ func se24Cases() []se24Case {
 			name:        "checkmarx_one",
 			newResource: NewServiceEndpointCheckMarxOneResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointCheckMarxOneResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointCheckMarxOneDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointCheckMarxOneDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "CheckmarxASTService",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -117,11 +117,11 @@ func se24Cases() []se24Case {
 			name:        "checkmarx_sast",
 			newResource: NewServiceEndpointCheckMarxSASTResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointCheckMarxSASTResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointCheckMarxSASTDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointCheckMarxSASTDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "Checkmarx-Endpoint",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -252,7 +252,7 @@ func TestSE24CheckMarxOne_ImportAPIKeyEndpoint(t *testing.T) {
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 
 	r := NewServiceEndpointCheckMarxOneResource()
-	r.(*ServiceEndpointCheckMarxOneResource).client = agg
+	r.(*endpointResource).client = agg
 	imp := runImport(t, r, se24ImportID())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
 	read := runReadFrom(t, r, imp.State)

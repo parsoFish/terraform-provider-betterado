@@ -48,11 +48,11 @@ func se23ResourceCases() []se23ResourceCase {
 			name:        "visualstudiomarketplace",
 			newResource: NewServiceEndpointVisualStudioMarketplaceResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointVisualStudioMarketplaceResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointVisualStudioMarketplaceDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointVisualStudioMarketplaceDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "TFSMarketplacePublishing",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -76,11 +76,11 @@ func se23ResourceCases() []se23ResourceCase {
 			name:        "artifactory",
 			newResource: NewServiceEndpointArtifactoryResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointArtifactoryResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointArtifactoryDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointArtifactoryDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "artifactoryService",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {

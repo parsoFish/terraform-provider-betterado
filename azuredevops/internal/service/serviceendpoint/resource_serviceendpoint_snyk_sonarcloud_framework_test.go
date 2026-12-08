@@ -93,7 +93,7 @@ func se21SetResourceClientWithCore(t *testing.T, r resource.Resource) (*azdosdkm
 	t.Helper()
 	se, co, agg := newImportMocks(t)
 	switch v := r.(type) {
-	case *ServiceEndpointSnykResource:
+	case *endpointResource:
 		v.client = agg
 	case *ServiceEndpointSonarCloudResource:
 		v.client = agg

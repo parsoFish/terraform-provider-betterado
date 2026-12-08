@@ -1,0 +1,148 @@
+package serviceendpoint
+
+import (
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
+)
+
+const defaultAuthorizationDescription = "Specifies the authorization scheme and parameters."
+
+// resourceSchema is the schema of the kind's resource: the shared attributes,
+// then the kind's own, which replace a shared one of the same name.
+func (s endpointSpec) resourceSchema() rschema.Schema {
+	attrs := map[string]rschema.Attribute{
+		attrEndpointID:   endpointIDAttribute(),
+		attrEndpointProj: s.projectIDAttribute(),
+		attrEndpointName: s.nameAttribute(),
+		attrEndpointDesc: s.descriptionAttribute(),
+		attrEndpointAuth: s.authorizationAttribute(),
+	}
+	for name, a := range s.Attributes {
+		attrs[name] = a
+	}
+	return rschema.Schema{Description: s.Description, Attributes: attrs, Blocks: s.Blocks}
+}
+
+func (s endpointSpec) resourceAttrTypes() map[string]attr.Type {
+	return s.resourceSchema().Type().(types.ObjectType).AttrTypes
+}
+
+func endpointIDAttribute() rschema.Attribute {
+	return rschema.StringAttribute{
+		Computed:      true,
+		Description:   "The ID of the service endpoint.",
+		PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+	}
+}
+
+func (s endpointSpec) projectIDAttribute() rschema.Attribute {
+	check := validate.UUIDString()
+	if s.Common.ProjectIDCanonical {
+		check = validate.UUIDStringCanonical()
+	}
+	return rschema.StringAttribute{
+		Required:      true,
+		Description:   "The ID of the project.",
+		Validators:    []validator.String{check},
+		PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+	}
+}
+
+func (s endpointSpec) nameAttribute() rschema.Attribute {
+	return rschema.StringAttribute{
+		Required:    true,
+		Description: "The Service Endpoint name.",
+		Validators:  s.Common.NameValidators,
+	}
+}
+
+func (s endpointSpec) descriptionAttribute() rschema.Attribute {
+	return rschema.StringAttribute{
+		Optional:    true,
+		Computed:    true,
+		Default:     stringdefault.StaticString(endpointDefaultDS),
+		Description: "The Service Endpoint description.",
+		Validators:  s.Common.DescriptionValidators,
+	}
+}
+
+func (s endpointSpec) authorizationAttribute() rschema.Attribute {
+	desc := s.Common.AuthorizationDescription
+	if desc == "" {
+		desc = defaultAuthorizationDescription
+	}
+	return rschema.MapAttribute{Computed: true, ElementType: types.StringType, Description: desc}
+}
+
+// dataSchema is the schema of the kind's data source.
+func (s endpointSpec) dataSchema() dschema.Schema {
+	attrs := map[string]dschema.Attribute{
+		attrEndpointProj: dschema.StringAttribute{
+			Required:    true,
+			Description: "The project ID or project name.",
+		},
+		attrDataEndpoint: dschema.StringAttribute{
+			Optional:    true,
+			Validators:  []validator.String{validate.UUIDStringOrEmpty()},
+			Computed:    true,
+			Description: "The service endpoint ID. Exactly one of service_endpoint_id or service_endpoint_name must be set.",
+		},
+		attrEndpointName: dschema.StringAttribute{
+			Optional:    true,
+			Computed:    true,
+			Description: "The service endpoint name. Exactly one of service_endpoint_id or service_endpoint_name must be set.",
+		},
+		attrEndpointDesc: dschema.StringAttribute{
+			Computed:    true,
+			Description: "The Service Endpoint description.",
+		},
+		attrEndpointAuth: dschema.MapAttribute{
+			Computed:    true,
+			ElementType: types.StringType,
+			Description: "Specifies the authorization scheme.",
+		},
+	}
+	for name, a := range s.DataAttributes {
+		attrs[name] = a
+	}
+	return dschema.Schema{Description: s.DataDescription, Attributes: attrs}
+}
+
+func (s endpointSpec) dataAttrTypes() map[string]attr.Type {
+	return s.dataSchema().Type().(types.ObjectType).AttrTypes
+}
+
+// ── attribute constructors the kinds share ───────────────────────────────────
+
+// endpointString is an Optional or Required string attribute.
+func requiredString(description string, validators ...validator.String) rschema.StringAttribute {
+	return rschema.StringAttribute{Required: true, Description: description, Validators: validators}
+}
+
+func optionalString(description string, validators ...validator.String) rschema.StringAttribute {
+	return rschema.StringAttribute{Optional: true, Description: description, Validators: validators}
+}
+
+func requiredSecret(description string, validators ...validator.String) rschema.StringAttribute {
+	return rschema.StringAttribute{Required: true, Sensitive: true, Description: description, Validators: validators}
+}
+
+func optionalSecret(description string, validators ...validator.String) rschema.StringAttribute {
+	return rschema.StringAttribute{Optional: true, Sensitive: true, Description: description, Validators: validators}
+}
+
+// computedString is a Computed-only string attribute of a data source.
+func dataString(description string) dschema.StringAttribute {
+	return dschema.StringAttribute{Computed: true, Description: description}
+}
+
+func dataBool(description string) dschema.BoolAttribute {
+	return dschema.BoolAttribute{Computed: true, Description: description}
+}

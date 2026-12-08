@@ -38,7 +38,7 @@ func seArgoCDAwsResourceCases() []seArgoCDAwsResourceCase {
 			name:        "argocd",
 			newResource: NewServiceEndpointArgoCDResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointArgoCDResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -272,7 +272,7 @@ func seArgoCDAwsDataSourceCases() []seArgoCDAwsDataSourceCase {
 			name:  "argocd",
 			newDS: NewServiceEndpointArgoCDDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointArgoCDDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "argocd",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {

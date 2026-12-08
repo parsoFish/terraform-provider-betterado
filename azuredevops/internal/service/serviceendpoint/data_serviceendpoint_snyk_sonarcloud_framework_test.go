@@ -76,7 +76,7 @@ func se21SetDataSourceClient(t *testing.T, ds datasource.DataSource) *azdosdkmoc
 	t.Helper()
 	se, _, agg := newImportMocks(t)
 	switch d := ds.(type) {
-	case *ServiceEndpointSnykDataSource:
+	case *endpointDataSource:
 		d.client = agg
 	case *ServiceEndpointSonarCloudDataSource:
 		d.client = agg

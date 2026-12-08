@@ -77,7 +77,7 @@ func typedResourceCases() []typedResourceCase {
 			name:        "generic",
 			newResource: NewServiceEndpointGenericResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointGenericResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -103,7 +103,7 @@ func typedResourceCases() []typedResourceCase {
 			name:        "checkmarx_sca",
 			newResource: NewServiceEndpointCheckMarxSCAResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointCheckMarxSCAResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -138,7 +138,7 @@ func typedResourceCases() []typedResourceCase {
 			name:        "dynamics_lifecycle_services",
 			newResource: NewServiceEndpointDynamicsLifecycleServicesResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointDynamicsLifecycleServicesResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
