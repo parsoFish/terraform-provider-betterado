@@ -19,7 +19,7 @@ tools:
 	go install github.com/bflad/tfproviderlint/cmd/tfproviderlint@latest
 	go install github.com/katbyte/terrafmt@latest
 	go install mvdan.cc/gofumpt@latest
-	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b "$(GOPATH)/bin" v1.64.8
+	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b "$(GOPATH)/bin" v2.12.2
 
 build: fmtcheck depscheck
 	go install

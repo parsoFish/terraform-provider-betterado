@@ -16,7 +16,7 @@ import (
 // TestProjectFramework_FeaturesAbsence_Documented verifies AC4/AC5:
 // the framework betterado_project resource schema MUST NOT contain a
 // "features" attribute (the attribute was deliberately removed in the
-// framework migration; see docs/core-gap-matrix.md and CHANGELOG.md
+// framework migration; see docs/core-parity.md and CHANGELOG.md
 // BREAKING CHANGES section). Feature management is the exclusive
 // responsibility of betterado_project_features.
 //
@@ -34,7 +34,7 @@ func TestProjectFramework_FeaturesAbsence_Documented(t *testing.T) {
 			"the attribute was deliberately removed during the SDKv2→framework migration "+
 			"(breaking deferral). Feature management belongs exclusively to "+
 			"betterado_project_features. "+
-			"See docs/core-gap-matrix.md and CHANGELOG.md BREAKING CHANGES.")
+			"See docs/core-parity.md and CHANGELOG.md BREAKING CHANGES.")
 }
 
 // TestProjectFeaturesFramework_SchemaHasValidators verifies AC5 complementary:

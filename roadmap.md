@@ -91,9 +91,6 @@ None of this changes what a user sees. In rough order of value:
   favour of `betterado_extension` and goes in the next major.
 - **Files over 800 lines:** `service/release/resource_release_definition_framework.go`
   (about 5,100), `provider/framework_provider.go`, `client/client.go`.
-- **Repository clutter that is left:** `docs/contributing.md` (the upstream text) and
-  `.forge/quality_gate_cmd` (it describes an older scope).
-  `GNUmakefile`'s `tools` target installs an older `golangci-lint` than CI runs.
 - A read of a permissions resource straight after a write can lag on the service
   under parallel load; the resources poll, but a bounded wait is not a guarantee.
 

@@ -6,9 +6,8 @@ secrets.env
 bin/
 
 # forge orchestration scratch (preflight C2). The .forge/ runtime dir
-# (work-items/, verdicts, etc.) must never land in a PR; the committed
-# config file (.forge/quality_gate_cmd) is force-tracked via `git add -f` so it
-# survives this ignore.
+# (work-items/, verdicts, etc.) must never land in a PR; only .forge/skills/ is
+# committed.
 .forge/work-items/
 .forge/.create-complete
 AGENT.md
