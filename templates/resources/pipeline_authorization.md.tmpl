@@ -19,8 +19,15 @@ may access the resource without per-run approval prompts.
 
 ## Import
 
-Pipeline authorizations are imported using `projectID/resourceType/resourceID/pipelineID`:
+Pipeline authorizations are imported using `<project_id>/<type>/<resource_id>` for an authorization of
+all pipelines, and `<project_id>/<type>/<resource_id>;pipeline_id=<pipeline_id>` for one pipeline. The
+optional `;pipeline_project_id=<project_id>` names the project the pipeline is in when it is not
+`project_id`.
 
 ```shell
-terraform import betterado_pipeline_authorization.example 00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001/42
+# All pipelines
+terraform import betterado_pipeline_authorization.example 00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001
+
+# One pipeline
+terraform import betterado_pipeline_authorization.example 00000000-0000-0000-0000-000000000000/endpoint/00000000-0000-0000-0000-000000000001;pipeline_id=42
 ```

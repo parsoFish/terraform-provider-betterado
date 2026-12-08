@@ -29,4 +29,5 @@ resource "betterado_pipeline_authorization" "example" {
 # }
 #
 # Older Terraform: run `terraform state rm betterado_resource_authorization.example`, then
-# `terraform import betterado_pipeline_authorization.example <project_id>/queue/<queue_id>`.
+# `terraform import betterado_pipeline_authorization.example <project_id>/queue/<queue_id>` (add
+# `;pipeline_id=<definition_id>` when the old resource had a definition_id).
