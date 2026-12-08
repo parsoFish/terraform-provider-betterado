@@ -24,6 +24,7 @@ var (
 	_ resource.ResourceWithConfigValidators = (*endpointResource)(nil)
 	_ resource.ResourceWithValidateConfig   = (*endpointResource)(nil)
 	_ resource.ResourceWithModifyPlan       = (*endpointResource)(nil)
+	_ resource.ResourceWithMoveState        = (*endpointResource)(nil)
 )
 
 // endpointResource is the resource behind every typed service endpoint.
@@ -83,6 +84,13 @@ func (r *endpointResource) ModifyPlan(ctx context.Context, req resource.ModifyPl
 	}
 }
 
+func (r *endpointResource) MoveState(ctx context.Context) []resource.StateMover {
+	if r.spec.MoveState == nil {
+		return nil
+	}
+	return r.spec.MoveState(ctx)
+}
+
 func notConfigured(d *diag.Diagnostics) {
 	d.AddError("Provider not configured", "The provider has not been configured.")
 }
@@ -135,10 +143,15 @@ func authorizationMap(ctx context.Context, scheme string) types.Map {
 	return m
 }
 
-// writeState builds the state after a write.
-func (s endpointSpec) writeState(ctx context.Context, plan endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, diag.Diagnostics) {
-	if s.WriteState != nil {
-		return s.WriteState(ctx, plan, written, wire)
+// writeState builds the state after a write: the kind's own WriteState, else
+// the response read the way a read reads it (Style.WriteFromResponse), else
+// the plan with the scheme that was sent.
+func (r *endpointResource) writeState(ctx context.Context, plan endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, diag.Diagnostics) {
+	switch {
+	case r.spec.WriteState != nil:
+		return r.spec.WriteState(ctx, plan, written, wire)
+	case r.spec.Style.WriteFromResponse:
+		return r.refresh(ctx, plan, written)
 	}
 	return plan.with(attrEndpointAuth, authorizationMap(ctx, wire.Scheme)), nil
 }
@@ -180,7 +193,7 @@ func (r *endpointResource) Create(ctx context.Context, req resource.CreateReques
 		resp.Diagnostics.AddError("Error creating "+r.spec.subject(), detail)
 		return
 	}
-	state, diags := r.spec.writeState(ctx, plan, created, wire)
+	state, diags := r.writeState(ctx, plan, created, wire)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -301,7 +314,7 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 		written = *updated
 	}
 	written.Id = &endpointID
-	state, diags := r.spec.writeState(ctx, plan, &written, wire)
+	state, diags := r.writeState(ctx, plan, &written, wire)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return

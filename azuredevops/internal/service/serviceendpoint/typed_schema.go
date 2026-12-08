@@ -1,12 +1,13 @@
 package serviceendpoint
 
 import (
+	"context"
+
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
@@ -18,7 +19,7 @@ const defaultAuthorizationDescription = "Specifies the authorization scheme and 
 // then the kind's own, which replace a shared one of the same name.
 func (s endpointSpec) resourceSchema() rschema.Schema {
 	attrs := map[string]rschema.Attribute{
-		attrEndpointID:   endpointIDAttribute(),
+		attrEndpointID:   s.endpointIDAttribute(),
 		attrEndpointProj: s.projectIDAttribute(),
 		attrEndpointName: s.nameAttribute(),
 		attrEndpointDesc: s.descriptionAttribute(),
@@ -34,11 +35,11 @@ func (s endpointSpec) resourceAttrTypes() map[string]attr.Type {
 	return s.resourceSchema().Type().(types.ObjectType).AttrTypes
 }
 
-func endpointIDAttribute() rschema.Attribute {
+func (s endpointSpec) endpointIDAttribute() rschema.Attribute {
 	return rschema.StringAttribute{
 		Computed:      true,
-		Description:   "The ID of the service endpoint.",
-		PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+		Description:   s.commonText("The ID of the service endpoint."),
+		PlanModifiers: []planmodifier.String{endpointUseStateForUnknown{}},
 	}
 }
 
@@ -49,16 +50,16 @@ func (s endpointSpec) projectIDAttribute() rschema.Attribute {
 	}
 	return rschema.StringAttribute{
 		Required:      true,
-		Description:   "The ID of the project.",
+		Description:   s.commonText("The ID of the project."),
 		Validators:    []validator.String{check},
-		PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+		PlanModifiers: []planmodifier.String{endpointRequiresReplace{}},
 	}
 }
 
 func (s endpointSpec) nameAttribute() rschema.Attribute {
 	return rschema.StringAttribute{
 		Required:    true,
-		Description: "The Service Endpoint name.",
+		Description: s.commonText("The Service Endpoint name."),
 		Validators:  s.Common.NameValidators,
 	}
 }
@@ -68,7 +69,7 @@ func (s endpointSpec) descriptionAttribute() rschema.Attribute {
 		Optional:    true,
 		Computed:    true,
 		Default:     stringdefault.StaticString(endpointDefaultDS),
-		Description: "The Service Endpoint description.",
+		Description: s.commonText("The Service Endpoint description."),
 		Validators:  s.Common.DescriptionValidators,
 	}
 }
@@ -78,7 +79,7 @@ func (s endpointSpec) authorizationAttribute() rschema.Attribute {
 	if desc == "" {
 		desc = defaultAuthorizationDescription
 	}
-	return rschema.MapAttribute{Computed: true, ElementType: types.StringType, Description: desc}
+	return rschema.MapAttribute{Computed: true, ElementType: types.StringType, Description: s.commonText(desc)}
 }
 
 // dataSchema is the schema of the kind's data source.
@@ -145,4 +146,51 @@ func dataString(description string) dschema.StringAttribute {
 
 func dataBool(description string) dschema.BoolAttribute {
 	return dschema.BoolAttribute{Computed: true, Description: description}
+}
+
+// ── plan modifiers ───────────────────────────────────────────────────────────
+
+// endpointRequiresReplace forces a new endpoint when the value changes. It is a plain value so that two
+// schemas built from the same specification compare equal.
+type endpointRequiresReplace struct{}
+
+func (endpointRequiresReplace) Description(_ context.Context) string {
+	return "forces replacement when value changes"
+}
+
+func (endpointRequiresReplace) MarkdownDescription(_ context.Context) string {
+	return "forces replacement when value changes"
+}
+
+func (endpointRequiresReplace) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if req.StateValue.IsNull() || req.PlanValue.Equal(req.StateValue) {
+		return
+	}
+	resp.RequiresReplace = true
+}
+
+// endpointUseStateForUnknown keeps the prior value of a computed attribute an update does not change.
+type endpointUseStateForUnknown struct{}
+
+func (endpointUseStateForUnknown) Description(_ context.Context) string {
+	return "uses prior state value when unknown"
+}
+
+func (endpointUseStateForUnknown) MarkdownDescription(_ context.Context) string {
+	return "uses prior state value when unknown"
+}
+
+func (endpointUseStateForUnknown) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if !req.PlanValue.IsUnknown() || req.StateValue.IsNull() {
+		return
+	}
+	resp.PlanValue = req.StateValue
+}
+
+// commonText is the description of a shared attribute: some kinds have always shipped them undescribed.
+func (s endpointSpec) commonText(text string) string {
+	if s.Common.Undescribed {
+		return ""
+	}
+	return text
 }

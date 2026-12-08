@@ -74,6 +74,9 @@ type endpointSpec struct {
 	ValidateConfig   func(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse)
 	ModifyPlan       func(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse)
 
+	// MoveState lets a `moved` block carry the state of a removed type to the kind.
+	MoveState func(ctx context.Context) []resource.StateMover
+
 	// Expand maps a plan to what the kind sends. A diagnostic it returns is
 	// reported as it is; expandError wraps a plain error the usual way.
 	Expand func(ctx context.Context, plan endpointValues) (endpointWire, diag.Diagnostics)
@@ -118,6 +121,8 @@ type endpointCommon struct {
 	// description.
 	NameValidators        []validator.String
 	DescriptionValidators []validator.String
+	// Undescribed leaves the shared attributes without a description.
+	Undescribed bool
 	// AuthorizationDescription describes the computed authorization map.
 	AuthorizationDescription string
 }
@@ -159,6 +164,9 @@ type endpointStyle struct {
 	// UpdateNoResultDetail, when set, raises it when an update returns no
 	// endpoint.
 	UpdateNoResultDetail string
+	// WriteFromResponse builds the state after a write from the plan and the
+	// response, read the way a read reads it.
+	WriteFromResponse bool
 	// DeleteToleratesGone makes Delete succeed when the service says the
 	// endpoint is gone.
 	DeleteToleratesGone bool

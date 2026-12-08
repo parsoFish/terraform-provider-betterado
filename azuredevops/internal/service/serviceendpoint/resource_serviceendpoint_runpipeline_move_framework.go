@@ -15,13 +15,12 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/statemove"
 )
-
-var _ resource.ResourceWithMoveState = (*ServiceEndpointRunPipelineResource)(nil)
 
 const (
 	// seRunPipelineMoveSourceType is the removed type this resource takes over.
@@ -55,8 +54,8 @@ func seRunPipelineMoveSourceSchema() *schema.Schema {
 	}}
 }
 
-// MoveState accepts the state of a betterado_serviceendpoint_azuredevops resource of this provider.
-func (r *ServiceEndpointRunPipelineResource) MoveState(context.Context) []resource.StateMover {
+// seRunPipelineMoveState accepts the state of a betterado_serviceendpoint_azuredevops resource of this provider.
+func seRunPipelineMoveState(context.Context) []resource.StateMover {
 	return []resource.StateMover{{
 		SourceSchema: seRunPipelineMoveSourceSchema(),
 		StateMover:   seRunPipelineMoveFromAzureDevOps,
@@ -134,17 +133,21 @@ func seRunPipelineMoveFromAzureDevOps(ctx context.Context, req resource.MoveStat
 		)
 	}
 
-	model := serviceEndpointRunPipelineModel{
-		ID:                  types.StringValue(endpointID.String()),
-		ProjectID:           source.ProjectID,
-		ServiceEndpointName: source.ServiceEndpointName,
-		Description:         source.Description,
-		OrganizationName:    types.StringValue(organization),
-		Authorization:       source.Authorization,
-		AuthPersonal:        []seRunPipelinePATModel{},
-	}
+	spec := serviceEndpointRunPipelineSpec()
+	patType := spec.resourceAttrTypes()["auth_personal"].(types.SetType).ElemType
+	patElems := []attr.Value{}
 	if !source.PersonalAccessToken.IsNull() && !source.PersonalAccessToken.IsUnknown() {
-		model.AuthPersonal = append(model.AuthPersonal, seRunPipelinePATModel{PAT: source.PersonalAccessToken})
+		patElems = append(patElems, types.ObjectValueMust(patType.(types.ObjectType).AttrTypes,
+			map[string]attr.Value{"personal_access_token": source.PersonalAccessToken}))
 	}
-	resp.Diagnostics.Append(resp.TargetState.Set(ctx, &model)...)
+	target := endpointValues{
+		attrEndpointID:      types.StringValue(endpointID.String()),
+		attrEndpointProj:    source.ProjectID,
+		attrEndpointName:    source.ServiceEndpointName,
+		attrEndpointDesc:    source.Description,
+		"organization_name": types.StringValue(organization),
+		attrEndpointAuth:    source.Authorization,
+		"auth_personal":     types.SetValueMust(patType, patElems),
+	}
+	resp.Diagnostics.Append(storeEndpointValues(ctx, &resp.TargetState, spec.resourceAttrTypes(), target)...)
 }

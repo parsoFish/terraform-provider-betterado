@@ -44,7 +44,7 @@ func serviceEndpoint15ResourceCases() []serviceEndpoint15ResourceCase {
 			name:        "azure_service_bus",
 			newResource: NewServiceEndpointAzureServiceBusResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAzureServiceBusResource).client = c
+				r.(*endpointResource).client = c
 			},
 			scheme: "None",
 			endpoint: &serviceendpoint.ServiceEndpoint{
@@ -225,7 +225,7 @@ func serviceEndpoint15DataCases() []serviceEndpoint15DataCase {
 			name:  "azure_service_bus",
 			newDS: NewServiceEndpointAzureServiceBusDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointAzureServiceBusDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "AzureServiceBus",
 			scheme:   "None",

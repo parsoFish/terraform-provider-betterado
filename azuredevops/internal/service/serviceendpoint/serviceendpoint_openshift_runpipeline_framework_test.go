@@ -92,10 +92,10 @@ func seOpenshiftRunPipelineCases() []seOpenshiftRunPipelineCase {
 			newResource: NewServiceEndpointRunPipelineResource,
 			newDS:       NewServiceEndpointRunPipelineDataSource,
 			setClient: func(r resource.Resource, c *seOpenshiftRunPipelineClients) {
-				r.(*ServiceEndpointRunPipelineResource).client = c.agg
+				r.(*endpointResource).client = c.agg
 			},
 			setDSClient: func(d datasource.DataSource, c *seOpenshiftRunPipelineClients) {
-				d.(*ServiceEndpointRunPipelineDataSource).client = c.agg
+				d.(*endpointDataSource).client = c.agg
 			},
 			endpointTyp: "azdoapi",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -251,7 +251,7 @@ func TestSeOpenshiftRunPipeline_ReadKeepsBlockSecrets(t *testing.T) {
 		c := newSeOpenshiftRunPipelineClients(t)
 		c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(seOpenshiftRunPipelineCases()[1].endpoint(), nil)
 		r := NewServiceEndpointRunPipelineResource()
-		r.(*ServiceEndpointRunPipelineResource).client = c.agg
+		r.(*endpointResource).client = c.agg
 		model := serviceEndpointRunPipelineModel{
 			ID: types.StringValue(importTestEndpointID.String()), ProjectID: types.StringValue(importTestProjectID.String()),
 			ServiceEndpointName: types.StringValue("old"), Description: types.StringValue("old"),
