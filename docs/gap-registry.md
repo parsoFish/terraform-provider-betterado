@@ -75,6 +75,17 @@ These types are built, unit-tested and counted in the table above, but the provi
 | `data.betterado_tenant_policy_information` | an organisation backed by Microsoft Entra ID (answers 400 otherwise) |
 | `data.betterado_commerce_offer_subscription` | a route that answers (the service answers 400, deprecated) |
 
+## Removed before 3.0.0
+
+These types were removed after the comparison was made (operator's ruling of 2026-12-08). Rows in the parity records that name them describe work that was done and then taken out; the replacement covers the same API items.
+
+| Removed | Why | Use instead |
+|---|---|---|
+| `betterado_resource_authorization` | deprecated since before 2.0.2 | `betterado_pipeline_authorization` |
+| `betterado_serviceendpoint_azuredevops` (resource and data source) | deprecated since before 2.0.2 | `betterado_serviceendpoint_runpipeline` |
+| `data.betterado_task_hub_license` | read the same route as `data.betterado_hub_license`, with fewer arguments | `data.betterado_hub_license` |
+| `data.betterado_service_definitions` | read the same registry as `data.betterado_location_service_definitions`, with fewer arguments | `data.betterado_location_service_definitions` |
+
 ## Out-of-scope classes
 
 | Class | Items |

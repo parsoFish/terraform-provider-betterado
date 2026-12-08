@@ -3,12 +3,12 @@
 page_title: "betterado_serviceendpoint_azuredevops_workload_identity Resource - betterado"
 subcategory: ""
 description: |-
-  Manages an Azure DevOps Service Connection that authenticates to Azure DevOps with workload identity federation (endpoint type workloadidentityuser). To connect to Azure DevOps with a personal access token, use betterado_serviceendpoint_azuredevops.
+  Manages an Azure DevOps Service Connection that authenticates to Azure DevOps with workload identity federation (endpoint type workloadidentityuser). To connect to Azure DevOps with a personal access token, use betterado_serviceendpoint_runpipeline.
 ---
 
 # betterado_serviceendpoint_azuredevops_workload_identity (Resource)
 
-Manages an Azure DevOps Service Connection that authenticates to Azure DevOps with workload identity federation (endpoint type `workloadidentityuser`). To connect to Azure DevOps with a personal access token, use `betterado_serviceendpoint_azuredevops`.
+Manages an Azure DevOps Service Connection that authenticates to Azure DevOps with workload identity federation (endpoint type `workloadidentityuser`). To connect to Azure DevOps with a personal access token, use `betterado_serviceendpoint_runpipeline`.
 
 ## Example Usage
 
