@@ -85,7 +85,7 @@ func TestGitRepositoryUpgrade_changingPlaceholderParentDoesNotReplace(t *testing
 	r := upgradetest.Run(t, c)
 	assert.Empty(t, r.Errors)
 	assert.Empty(t, r.RequiresReplace, "a parent the service never saw must not replace the repository")
-	assert.Equal(t, []string{`AttributeName("parent_repository_id")`}, r.Diffs)
+	assert.Equal(t, []string{"parent_repository_id"}, r.Diffs)
 }
 
 // A configured parent on a repository that is not a fork is ignored by the service: the plan
@@ -108,7 +108,7 @@ func TestGitRepositoryUpgrade_forkParent(t *testing.T) {
 	changed := gitRepositoryUpgradeCase(t, true, "Fork", testParentUUID.String(), "44444444-4444-4444-4444-444444444444")
 	got := upgradetest.Run(t, changed)
 	assert.Empty(t, got.Errors)
-	assert.Equal(t, []string{`AttributeName("parent_repository_id")`}, got.RequiresReplace)
+	assert.Equal(t, []string{"parent_repository_id"}, got.RequiresReplace)
 }
 
 // A repository that is not a fork becomes one only through a new repository.
