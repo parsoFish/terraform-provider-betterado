@@ -531,7 +531,7 @@ resource "betterado_variable_group" "test" {
 		config string
 		expect string
 	}{
-		{"invalid project_id", cfg("not-a-uuid", "g", plainVariable), `must be a valid UUID`},
+		{"invalid project_id", cfg("not-a-uuid", "g", plainVariable), `"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 		{"blank name", cfg(zeroUUID, "   ", plainVariable), `must not be empty or blank`},
 		{"no variable", cfg(zeroUUID, "g", ``), `must have a configuration value`},
 		{"two key_vault blocks", cfg(zeroUUID, "g", plainVariable+`
@@ -542,7 +542,7 @@ resource "betterado_variable_group" "test" {
 		{"blank key_vault name", cfg(zeroUUID, "g", plainVariable+`
   key_vault = [{ name = " ", service_endpoint_id = "00000000-0000-0000-0000-000000000000" }]`), `must not be empty or blank`},
 		{"key_vault service_endpoint_id not a UUID", cfg(zeroUUID, "g", plainVariable+`
-  key_vault = [{ name = "v", service_endpoint_id = "nope" }]`), `must be a valid UUID`},
+  key_vault = [{ name = "v", service_endpoint_id = "nope" }]`), `"nope"\s+given\s+for\s+"key_vault\[0\]\.service_endpoint_id"\s+is\s+not\s+a\s+UUID`},
 		{"value conflicts with key_vault", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `value = "x"`)+kvBlock), `cannot be set on a variable when key_vault`},
 		{"is_secret conflicts with key_vault", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `is_secret = true`, `secret_value = "x"`)+kvBlock), `cannot be set on a variable when key_vault`},
 		{"value mixed with is_secret", cfg(zeroUUID, "g", variableBlock(`name = "a"`, `value = "x"`, `is_secret = true`, `secret_value = "y"`)), `can have either only`},

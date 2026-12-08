@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -22,6 +24,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,10 +37,65 @@ const (
 	autoReviewersTestReviewer = "99999999-aaaa-bbbb-cccc-000000000001"
 )
 
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type autoReviewersModel struct {
+	ID        types.String `tfsdk:"id"`
+	ProjectID types.String `tfsdk:"project_id"`
+	Enabled   types.Bool   `tfsdk:"enabled"`
+	Blocking  types.Bool   `tfsdk:"blocking"`
+	Settings  types.List   `tfsdk:"settings"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+type autoReviewersSettingsModel struct {
+	AutoReviewerIDs          types.List   `tfsdk:"auto_reviewer_ids"`
+	PathFilters              types.List   `tfsdk:"path_filters"`
+	Message                  types.String `tfsdk:"message"`
+	SubmitterCanVote         types.Bool   `tfsdk:"submitter_can_vote"`
+	MinimumNumberOfReviewers types.Int64  `tfsdk:"minimum_number_of_reviewers"`
+	Scope                    types.List   `tfsdk:"scope"`
+}
+
+func autoReviewersSettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"auto_reviewer_ids":           types.ListType{ElemType: types.StringType},
+		"path_filters":                types.ListType{ElemType: types.StringType},
+		"message":                     types.StringType,
+		"submitter_can_vote":          types.BoolType,
+		"minimum_number_of_reviewers": types.Int64Type,
+		"scope":                       types.ListType{ElemType: types.ObjectType{AttrTypes: scopeAttrTypes()}},
+	}
+}
+
+func expandAutoReviewers(ctx context.Context, m *autoReviewersModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, autoReviewersSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenAutoReviewers(ctx context.Context, m *autoReviewersModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, autoReviewersSpec, m, pc, *projectID)
+}
+
+func autoReviewersMatchTypeValidators() []validator.String {
+	return policytest.MatchTypeAttribute(autoReviewersSpec).Validators
+}
+
+func autoReviewersMatchTypeDefault() defaults.String {
+	return policytest.MatchTypeAttribute(autoReviewersSpec).Default
+}
+
 // ── harness ──────────────────────────────────────────────────────────────────
 
 type autoReviewersHarness struct {
-	r      *AutoReviewersResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema resource.SchemaResponse
 }
@@ -46,7 +104,7 @@ func newAutoReviewersHarness(t *testing.T) autoReviewersHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := &AutoReviewersResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	r := policytest.NewResource(autoReviewersSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := autoReviewersHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -416,7 +474,7 @@ func TestUnitAutoReviewers_Read_PopulatesTheEnvelopeAttributes(t *testing.T) {
 // ── policy-035: the data source ──────────────────────────────────────────────
 
 type autoReviewersDataHarness struct {
-	d      *AutoReviewersDataSource
+	d      datasource.DataSource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema datasource.SchemaResponse
 }
@@ -425,7 +483,7 @@ func newAutoReviewersDataHarness(t *testing.T) autoReviewersDataHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := &AutoReviewersDataSource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	d := policytest.NewDataSource(autoReviewersSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := autoReviewersDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)

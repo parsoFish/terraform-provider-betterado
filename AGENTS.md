@@ -75,13 +75,16 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
    empty, updates, imports with `ImportStateVerify`, and destroys. A test that cannot run skips
    naming what it needs, and the item is recorded "not live-verified", never "verified".
    *Prevents:* a pull request check that skipped 742 of 750 unit test files; resources with no import.
-   *Check:* `make test`; the test's shape at review.
+   *Check:* `make test`; the test's shape at review. For the records:
+   `TestParityRecordsCiteOnlyTestsThatExist`, `TestParityRecordsNameOnlyServedTypes` and
+   `TestParityRecordCountsAddUp` (`azuredevops/internal/provider/records_parity_test.go`).
 8. **One way to do each thing.** The vendored SDK client first; a small client under
    `azuredevops/utils/sdk/<area>/` only for a route it lacks; no raw HTTP in a resource. Docs
-   pages are generated (`make docs`), never hand-edited. Every example validates alone. Files
-   stay under 800 lines.
+   pages are generated (`make docs`), never hand-edited. Every example validates alone. Hand-written Go
+   files stay under 800 lines; files carrying the generated-code header (`// Code generated ... DO NOT EDIT.`,
+   such as the MockGen mocks in `azdosdkmocks/`) are exempt.
    *Prevents:* copies of one poll loop in every package; examples that did not match the schema.
-   *Check:* `make docs` leaves the tree unchanged; `make examples-check` validates every served type's example folder alone.
+   *Check:* `make docs` leaves the tree unchanged; `make examples-check` validates every served type's example folder alone; `TestRepoRule8HandWrittenGoFilesUnder800Lines` (`repo_rules_test.go`, run by `make test`) lists every non-generated `.go` file over 800 lines.
 
 ## Conventions
 
@@ -133,7 +136,7 @@ definition's stale-revision 400, computed artifact keys) are documented where th
 - `azuredevops/internal/{provider,service/<area>,client,acceptancetests}`,
   `azuredevops/utils/sdk/<area>/`, `third_party/azure-devops-go-api/` (SDK fork).
 - `docs/`: generated registry pages (`resources/`, `data-sources/`), hand-written `guides/`,
-  `gap-registry.md` (coverage per area, held-back and blocked items), `<area>-parity.md` records.
+  `gap-registry.md` (coverage per area, blocked and removed items), `<area>-parity.md` records.
   `examples/`: the HCL the pages embed. `demo/standing/`: a whole-surface demo against the
   standing project. `roadmap.md`: what is next.
 - `.forge/skills/`: recipes for recurring jobs (scaffold a resource, explore an API, write an

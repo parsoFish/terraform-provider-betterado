@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
@@ -183,21 +184,21 @@ func statusCheckDataModelFromAPI(ctx context.Context, pc *policy.PolicyConfigura
 		return statusCheckDataModel{}, diags
 	}
 
-	var shared statusCheckModel
-	diags.Append(flattenStatusCheck(ctx, &shared, pc, &projectID)...)
+	shared, d := statusCheckSpec.Flatten(ctx, policybase.Values{}, pc, projectID)
+	diags.Append(d...)
 	if diags.HasError() {
 		return statusCheckDataModel{}, diags
 	}
 	return statusCheckDataModel{
-		ID:                  shared.ID,
-		ProjectID:           shared.ProjectID,
+		ID:                  shared.String("id"),
+		ProjectID:           shared.String("project_id"),
 		PolicyID:            types.Int64Value(int64(policyID)),
-		Enabled:             shared.Enabled,
-		Blocking:            shared.Blocking,
-		IsEnterpriseManaged: shared.IsEnterpriseManaged,
-		Revision:            shared.Revision,
-		CreatedBy:           shared.CreatedBy,
-		CreatedDate:         shared.CreatedDate,
-		Settings:            shared.Settings,
+		Enabled:             shared.Bool("enabled"),
+		Blocking:            shared.Bool("blocking"),
+		IsEnterpriseManaged: shared.Bool("is_enterprise_managed"),
+		Revision:            shared.Int64("revision"),
+		CreatedBy:           shared.String("created_by"),
+		CreatedDate:         shared.String("created_date"),
+		Settings:            shared.List("settings"),
 	}, diags
 }

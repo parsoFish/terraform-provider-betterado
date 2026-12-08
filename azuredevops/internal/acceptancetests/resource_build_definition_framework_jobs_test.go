@@ -345,7 +345,7 @@ func TestAccBuildDefinition_Framework_classicJobsValidation(t *testing.T) {
       task_version_spec = "1.*"
     }
   }`,
-			wantErr: "task_id must be a GUID",
+			wantErr: `"nope" given for "jobs[0].steps[0].task_id" is not a UUID`,
 		},
 	}
 	for label, c := range cases {

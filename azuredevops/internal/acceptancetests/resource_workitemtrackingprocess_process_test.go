@@ -59,6 +59,10 @@ func TestAccWorkitemtrackingprocessProcess_Basic(t *testing.T) {
 // projects that adopt the process after it was created: the project is created
 // from the process, so the list is only populated by the refresh that follows.
 func TestAccWorkitemtrackingprocessProcess_Projects(t *testing.T) {
+	// The project is created from a custom process, which the project pool cannot
+	// serve, and the organisation has no free project slot.
+	testutils.SkipIfProjectPoolEnabled(t)
+
 	processName := testutils.GenerateResourceName()
 	projectName := testutils.GenerateResourceName()
 	tfNode := "betterado_workitemtrackingprocess_process.test"

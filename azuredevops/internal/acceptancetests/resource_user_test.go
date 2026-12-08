@@ -313,7 +313,7 @@ func TestAccUserResource_invalidConfig(t *testing.T) {
 			invalid(fmt.Sprintf("  mail_address   = %q\n  update_mapping = { origin_id = \"x\" }", identities), "(?s)Invalid Attribute Combination"),
 			invalid("  update_mapping = { origin_id = \"x\", principal_name = \"y@example.invalid\" }", "(?s)Invalid Attribute Combination"),
 			invalid("  update_mapping = {}", "(?s)Invalid Attribute Combination"),
-			invalid(fmt.Sprintf("  mail_address = %q\n  user_id      = \"not-a-uuid\"", identities), "(?s)Invalid UUID"),
+			invalid(fmt.Sprintf("  mail_address = %q\n  user_id      = \"not-a-uuid\"", identities), `"not-a-uuid"\s+given\s+for\s+"user_id"\s+is\s+not\s+a\s+UUID`),
 		},
 	})
 }

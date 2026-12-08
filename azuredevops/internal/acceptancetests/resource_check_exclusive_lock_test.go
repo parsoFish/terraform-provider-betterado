@@ -179,7 +179,7 @@ func TestAccCheckExclusiveLock_validation(t *testing.T) {
 		{"timeout above the limit", "timeout = 43201", projectID, "endpoint", `(?s)timeout.*between 1 and 43200`},
 		{"timeout of zero", "timeout = 0", projectID, "endpoint", `(?s)timeout.*between 1 and 43200`},
 		{"unknown lock behaviour", `lock_behavior = "parallel"`, projectID, "endpoint", `(?s)lock_behavior.*sequential`},
-		{"project id not a UUID", "", "Fabrikam", "endpoint", `(?s)project_id.*valid UUID`},
+		{"project id not a UUID", "", "Fabrikam", "endpoint", `"Fabrikam"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 		{"unknown target type", "", projectID, "agentpool", `(?s)target_resource_type.*endpoint`},
 	}
 	steps := make([]resource.TestStep, 0, len(invalid))

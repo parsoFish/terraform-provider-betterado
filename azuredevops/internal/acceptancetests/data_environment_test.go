@@ -191,7 +191,7 @@ func TestAccEnvironment_dataSource_invalidArguments(t *testing.T) {
   project_id     = "not-a-uuid"
   environment_id = 1
 }`,
-			expect: `(?s)must be a project id \(a UUID\)`,
+			expect: `"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`,
 		},
 	}
 	for label, tc := range cases {

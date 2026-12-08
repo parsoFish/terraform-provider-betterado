@@ -109,8 +109,8 @@ resource "betterado_environment_resource_kubernetes" "test" {
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
-			{Config: hcl("not-a-uuid", validID, `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`project_id must be a UUID`)},
-			{Config: hcl(validID, "not-a-uuid", `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`service_endpoint_id must be a UUID`)},
+			{Config: hcl("not-a-uuid", validID, `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`)},
+			{Config: hcl(validID, "not-a-uuid", `["a"]`), PlanOnly: true, ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"service_endpoint_id"\s+is\s+not\s+a\s+UUID`)},
 			{Config: hcl(validID, validID, `["a", ""]`), PlanOnly: true, ExpectError: regexp.MustCompile(`(?s)string length must be at least 1`)},
 		},
 	})

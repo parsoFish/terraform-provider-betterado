@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -22,6 +24,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,10 +36,55 @@ const (
 	commentResolutionTestRepo    = "11111111-2222-3333-4444-555555555555"
 )
 
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type commentResolutionModel struct {
+	ID        types.String `tfsdk:"id"`
+	ProjectID types.String `tfsdk:"project_id"`
+	Enabled   types.Bool   `tfsdk:"enabled"`
+	Blocking  types.Bool   `tfsdk:"blocking"`
+	Settings  types.List   `tfsdk:"settings"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+type commentResolutionSettingsModel struct {
+	Scope types.List `tfsdk:"scope"`
+}
+
+func commentResolutionSettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"scope": types.ListType{ElemType: types.ObjectType{AttrTypes: scopeAttrTypes()}},
+	}
+}
+
+func expandCommentResolution(ctx context.Context, m *commentResolutionModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, commentResolutionSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenCommentResolution(ctx context.Context, m *commentResolutionModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, commentResolutionSpec, m, pc, *projectID)
+}
+
+func commentResolutionMatchTypeValidators() []validator.String {
+	return policytest.MatchTypeAttribute(commentResolutionSpec).Validators
+}
+
+func commentResolutionMatchTypeDefault() defaults.String {
+	return policytest.MatchTypeAttribute(commentResolutionSpec).Default
+}
+
 // ── harness ──────────────────────────────────────────────────────────────────
 
 type commentResolutionHarness struct {
-	r      *CommentResolutionResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema resource.SchemaResponse
 }
@@ -45,7 +93,7 @@ func newCommentResolutionHarness(t *testing.T) commentResolutionHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := &CommentResolutionResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	r := policytest.NewResource(commentResolutionSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := commentResolutionHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -391,7 +439,7 @@ func TestUnitCommentResolution_Read_OtherErrorsAreReturned(t *testing.T) {
 // ── policy-042: the data source ──────────────────────────────────────────────
 
 type commentResolutionDataHarness struct {
-	d      *CommentResolutionDataSource
+	d      datasource.DataSource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema datasource.SchemaResponse
 }
@@ -400,7 +448,7 @@ func newCommentResolutionDataHarness(t *testing.T) commentResolutionDataHarness 
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := &CommentResolutionDataSource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	d := policytest.NewDataSource(commentResolutionSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := commentResolutionDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)

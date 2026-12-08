@@ -379,21 +379,36 @@ func projectFeaturesWasNotFound(err error) bool {
 
 // ── Process template helpers ──────────────────────────────────────────────────
 
+// projectProcessTemplateLookupTimeout bounds the wait for a process template to
+// appear in the process list: a custom process created a moment earlier is not
+// always listed yet.
+var projectProcessTemplateLookupTimeout = 2 * time.Minute
+
 // lookupProcessTemplateID returns the UUID string of the process template with
-// the given name (case-insensitive).
+// the given name (case-insensitive). A name that is not listed is retried until
+// projectProcessTemplateLookupTimeout, because the service lists a newly created
+// process after a delay; a failure of the list call is returned at once.
 func lookupProcessTemplateID(clients *client.AggregatedClient, templateName string) (string, error) {
-	processes, err := clients.CoreClient.GetProcesses(clients.Ctx, adocore.GetProcessesArgs{})
+	var id string
+	err := retry.RetryContext(clients.Ctx, projectProcessTemplateLookupTimeout, func() *retry.RetryError {
+		processes, err := clients.CoreClient.GetProcesses(clients.Ctx, adocore.GetProcessesArgs{})
+		if err != nil {
+			return retry.NonRetryableError(err)
+		}
+		if processes != nil {
+			for _, p := range *processes {
+				if p.Name != nil && p.Id != nil && strings.EqualFold(*p.Name, templateName) {
+					id = p.Id.String()
+					return nil
+				}
+			}
+		}
+		return retry.RetryableError(fmt.Errorf("No process template found"))
+	})
 	if err != nil {
 		return "", err
 	}
-
-	for _, p := range *processes {
-		if strings.EqualFold(*p.Name, templateName) {
-			return p.Id.String(), nil
-		}
-	}
-
-	return "", fmt.Errorf("No process template found")
+	return id, nil
 }
 
 // lookupProcessTemplateName returns the name of the process template with the

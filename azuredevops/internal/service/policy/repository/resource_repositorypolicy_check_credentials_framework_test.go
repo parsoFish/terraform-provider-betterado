@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -16,10 +17,38 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type checkCredentialsModel struct {
+	ID            types.String `tfsdk:"id"`
+	ProjectID     types.String `tfsdk:"project_id"`
+	Enabled       types.Bool   `tfsdk:"enabled"`
+	Blocking      types.Bool   `tfsdk:"blocking"`
+	RepositoryIDs types.List   `tfsdk:"repository_ids"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+func expandCheckCredentials(ctx context.Context, m *checkCredentialsModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, checkCredentialsSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenCheckCredentials(ctx context.Context, m *checkCredentialsModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, checkCredentialsSpec, m, pc, *projectID)
+}
 
 const checkCredentialsTestProject = "11111111-1111-1111-1111-111111111111"
 
@@ -66,7 +95,7 @@ func checkCredentialsTestAPI(id, revision int) *policy.PolicyConfiguration {
 }
 
 type checkCredentialsTestHarness struct {
-	r      *CheckCredentialsResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema schema.Schema
 }
@@ -75,7 +104,7 @@ func newCheckCredentialsTestHarness(t *testing.T) checkCredentialsTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return checkCredentialsTestHarness{
-		r:      &CheckCredentialsResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}},
+		r:      policytest.NewResource(checkCredentialsSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
 		mock:   mock,
 		schema: checkCredentialsTestSchema(t),
 	}

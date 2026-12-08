@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -22,6 +24,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,10 +36,71 @@ const (
 	minReviewersTestRepo    = "11111111-2222-3333-4444-555555555555"
 )
 
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type minReviewersModel struct {
+	ID        types.String `tfsdk:"id"`
+	ProjectID types.String `tfsdk:"project_id"`
+	Enabled   types.Bool   `tfsdk:"enabled"`
+	Blocking  types.Bool   `tfsdk:"blocking"`
+	Settings  types.List   `tfsdk:"settings"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+type minReviewersSettingsModel struct {
+	ReviewerCount                     types.Int64 `tfsdk:"reviewer_count"`
+	SubmitterCanVote                  types.Bool  `tfsdk:"submitter_can_vote"`
+	AllowCompletionWithRejectsOrWaits types.Bool  `tfsdk:"allow_completion_with_rejects_or_waits"`
+	OnLastIterationRequireVote        types.Bool  `tfsdk:"on_last_iteration_require_vote"`
+	OnEachIterationRequireVote        types.Bool  `tfsdk:"on_each_iteration_require_vote"`
+	OnPushResetApprovedVotes          types.Bool  `tfsdk:"on_push_reset_approved_votes"`
+	OnPushResetAllVotes               types.Bool  `tfsdk:"on_push_reset_all_votes"`
+	LastPusherCannotApprove           types.Bool  `tfsdk:"last_pusher_cannot_approve"`
+	Scope                             types.List  `tfsdk:"scope"`
+}
+
+func minReviewersSettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"reviewer_count":                         types.Int64Type,
+		"submitter_can_vote":                     types.BoolType,
+		"allow_completion_with_rejects_or_waits": types.BoolType,
+		"on_last_iteration_require_vote":         types.BoolType,
+		"on_each_iteration_require_vote":         types.BoolType,
+		"on_push_reset_approved_votes":           types.BoolType,
+		"on_push_reset_all_votes":                types.BoolType,
+		"last_pusher_cannot_approve":             types.BoolType,
+		"scope":                                  types.ListType{ElemType: types.ObjectType{AttrTypes: scopeAttrTypes()}},
+	}
+}
+
+func expandMinReviewers(ctx context.Context, m *minReviewersModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, minReviewersSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenMinReviewers(ctx context.Context, m *minReviewersModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, minReviewersSpec, m, pc, *projectID)
+}
+
+func minReviewersMatchTypeValidators() []validator.String {
+	return policytest.MatchTypeAttribute(minReviewersSpec).Validators
+}
+
+func minReviewersMatchTypeDefault() defaults.String {
+	return policytest.MatchTypeAttribute(minReviewersSpec).Default
+}
+
 // ── harness ──────────────────────────────────────────────────────────────────
 
 type minReviewersHarness struct {
-	r      *MinReviewersResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema resource.SchemaResponse
 }
@@ -45,7 +109,7 @@ func newMinReviewersHarness(t *testing.T) minReviewersHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := &MinReviewersResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	r := policytest.NewResource(minReviewersSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := minReviewersHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -428,7 +492,7 @@ func TestUnitMinReviewers_ExpandSendsOnlyKeysTheServiceKnows(t *testing.T) {
 // ── policy-021: the data source ──────────────────────────────────────────────
 
 type minReviewersDataHarness struct {
-	d      *MinReviewersDataSource
+	d      datasource.DataSource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema datasource.SchemaResponse
 }
@@ -437,7 +501,7 @@ func newMinReviewersDataHarness(t *testing.T) minReviewersDataHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := &MinReviewersDataSource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	d := policytest.NewDataSource(minReviewersSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := minReviewersDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
