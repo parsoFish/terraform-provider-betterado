@@ -102,9 +102,10 @@ func releaseFolderPermissionsSpec() scopedPermissionsSpec {
 		Token: func(scope map[string]string) (string, error) {
 			return releaseFolderPermissionsToken(scope["project_id"], scope["path"]), nil
 		},
-		PollInterval: releaseFolderPermissionsSyncInterval,
-		PollTimeout:  releaseFolderPermissionsSyncTimeout,
-		Exists:       releaseFolderPermissionsExists,
+		WriteNamespaceError: "creating security namespace",
+		PollInterval:        releaseFolderPermissionsSyncInterval,
+		PollTimeout:         releaseFolderPermissionsSyncTimeout,
+		Exists:              releaseFolderPermissionsExists,
 		Missing: func(scope map[string]string) string {
 			return fmt.Sprintf("release folder %q does not exist in project %s", scope["path"], scope["project_id"])
 		},

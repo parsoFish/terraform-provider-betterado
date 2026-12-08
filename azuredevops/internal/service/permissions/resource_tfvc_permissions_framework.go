@@ -87,6 +87,7 @@ func tfvcPermissionsSpec() scopedPermissionsSpec {
 				Description: permissionsReplaceDescription("this path"),
 			},
 		},
+		WriteNamespaceError: "creating security namespace",
 		Token: func(scope map[string]string) (string, error) {
 			return tfvcPermissionsToken(scope["project_id"], scope["path"])
 		},

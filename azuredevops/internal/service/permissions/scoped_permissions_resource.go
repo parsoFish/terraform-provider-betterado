@@ -74,6 +74,8 @@ type scopedPermissionsSpec struct {
 	ImportSummary string
 	// ImportLeavesReplace makes an import leave replace null (the next Read sets it).
 	ImportLeavesReplace bool
+	// WriteNamespaceError, when set, prefixes the error of building the token on Create and Update.
+	WriteNamespaceError string
 }
 
 // scopedPermissionsTiming is how long and how often Apply and Clear poll.
@@ -276,6 +278,9 @@ func (r *scopedPermissionsResource) write(ctx context.Context, op string, plan t
 	}
 	sn, token, err := r.namespace(v)
 	if err != nil {
+		if r.spec.WriteNamespaceError != "" {
+			err = fmt.Errorf("%s: %w", r.spec.WriteNamespaceError, err)
+		}
 		diags.AddError(op+" error", err.Error())
 		return
 	}

@@ -102,9 +102,10 @@ func projectItemPermissionsSpec(kind projectItemPermissionsKind) scopedPermissio
 		Token: func(scope map[string]string) (string, error) {
 			return kind.Token(scope["project_id"], scope[idName]), nil
 		},
-		PollInterval:  projectItemPermissionsPollInterval,
-		PollTimeout:   projectItemPermissionsPollTimeout,
-		ImportSummary: "Invalid import id",
+		WriteNamespaceError: "creating security namespace",
+		PollInterval:        projectItemPermissionsPollInterval,
+		PollTimeout:         projectItemPermissionsPollTimeout,
+		ImportSummary:       "Invalid import id",
 		ParseImport: func(id string) (scopedPermissionsImport, error) {
 			projectID, itemID, principal, err := projectItemPermissionsParseImportID(kind, id)
 			if err != nil {
