@@ -13,6 +13,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/require"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
@@ -149,4 +150,27 @@ func TestProfileAvatarDeleteImportedResourceLeavesTheAvatar(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	require.Zero(t, f.deletes)
 	require.Empty(t, f.sets)
+}
+
+func TestProfileAvatarDeleteAFailedReadBeforeTheRestoreIsAnErrorNotARestore(t *testing.T) {
+	f := newProfileAvatarFake()
+	f.current = profileavatar.Avatar{Value: "aW1n", TimeStamp: "t-ours"}
+	f.getErr = errors.New("unavailable")
+	resp := profileAvatarAdoptionDelete(t, profileAvatarTestResource(f), profileAvatarTestStateModel("aW1n"), &profileAvatarPrior{Image: "b2xk"})
+	require.True(t, resp.Diagnostics.HasError())
+	require.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "reading the avatar before")
+	require.Empty(t, f.sets, "nothing was uploaded")
+}
+
+func TestProfileAvatarDeleteTheImageTerraformWroteDoesNotCountAsTheRestoredOne(t *testing.T) {
+	f := newProfileAvatarFake()
+	f.current = profileavatar.Avatar{Value: "aW1n", TimeStamp: "t-other"}
+	r := profileAvatarTestResource(f)
+	r.settle = profileAvatarSettle{timeout: 30 * time.Millisecond, interval: time.Millisecond}
+	// Terraform's own image had the stamp the restore upload comes back with.
+	state := profileAvatarTestStateModel("aW1n")
+	state.TimeStamp = types.StringValue("tb2xk")
+	resp := profileAvatarAdoptionDelete(t, r, state, &profileAvatarPrior{Image: "b2xk"})
+	require.True(t, resp.Diagnostics.HasError())
+	require.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "could not be put back")
 }

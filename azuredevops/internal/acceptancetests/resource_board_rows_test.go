@@ -22,6 +22,11 @@ const (
     { name = "Expedite", color = "#00aa00" },
     {},
     { name = "Waiting", color = "#0000ff" },`
+	// The third step removes a lane: its id is gone, so destroy has to re-create
+	// any recorded lane the board no longer holds.
+	boardRowsAccThird = `
+    { name = "Expedite", color = "#00aa00" },
+    {},`
 	boardRowsAccNoDefault = `
     { name = "Expedite" },`
 )
@@ -83,6 +88,14 @@ func TestAccBoardRows_basic(t *testing.T) {
 				Config:             boardRowsAccConfig(boardRowsAccSecond),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: boardRowsAccConfig(boardRowsAccThird),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(boardRowsAccNode, "rows.#", "2"),
+					boardRowsAccLiveRow(boardRowsAccNode, 0, "Expedite", "#00aa00"),
+					boardRowsAccLiveRow(boardRowsAccNode, 1, "", ""),
+				),
 			},
 			// Import by project_id/team_id/board.
 			{

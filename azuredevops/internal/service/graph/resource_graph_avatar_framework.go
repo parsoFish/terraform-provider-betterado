@@ -58,9 +58,10 @@ func (r *graphAvatarResource) Schema(_ context.Context, _ resource.SchemaRequest
 		Description: "Manages the custom avatar image of an Azure DevOps subject (user, service principal or group). " +
 			"Every subject has an avatar (a generated one until a custom image is set), so creating the resource adopts it: the " +
 			"avatar the subject has is recorded and then replaced by the configured image. Destroying the resource puts the " +
-			"recorded avatar back (a custom image is uploaded again as the service serves it, which is re-encoded; a generated " +
-			"avatar is restored by deleting the custom one). An imported resource has no recorded avatar, so destroying it " +
-			"leaves the avatar as it is.",
+			"recorded avatar back: a custom image is uploaded again, a generated avatar is restored by deleting the custom one. " +
+			"The service re-encodes images, so the image bytes cannot be compared; the restore is confirmed by reading back that " +
+			"a generated avatar is served again, or that an uploaded one is served whose time stamp differs from the time stamp of " +
+			"the image Terraform wrote. An imported resource has no recorded avatar, so destroying it leaves the avatar as it is.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -217,7 +218,7 @@ func (r *graphAvatarResource) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, state.SubjectDescriptor.ValueString())...)
+	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, state.SubjectDescriptor.ValueString(), state.TimeStamp.ValueString())...)
 }
 
 func (r *graphAvatarResource) setAvatar(_ context.Context, descriptor, imageBase64 string) error {

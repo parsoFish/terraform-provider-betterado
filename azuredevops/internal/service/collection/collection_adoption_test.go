@@ -54,6 +54,10 @@ func collectionAdoptionDelete[T any](t *testing.T, r resource.Resource, state T,
 		require.False(t, d.HasError())
 		require.NotEmpty(t, raw, "Create recorded nothing under %q", key)
 		require.False(t, store.SetKey(context.Background(), key, raw).HasError())
+		// Anything else Create recorded travels with it.
+		if own, d := from.GetKey(context.Background(), collectionAvatarOwnStampKey); !d.HasError() && len(own) > 0 {
+			require.False(t, store.SetKey(context.Background(), collectionAvatarOwnStampKey, own).HasError())
+		}
 	}
 	r.Delete(context.Background(), req, resp)
 	return resp
@@ -245,4 +249,32 @@ func TestCollectionPropertiesAdoption_UpdateAdoptsANameAddedLater(t *testing.T) 
 	got, _, _ := adoption.Recorded[adoption.Bag](context.Background(), respStore, collectionPropertiesPriorKey)
 	require.NotNil(t, got["later"])
 	require.Equal(t, "before", *got["later"])
+}
+
+func TestCollectionAvatarAdoption_AFailedReadBeforeTheRestoreIsAnErrorNotARestore(t *testing.T) {
+	f := newCollectionFake()
+	f.avatar, f.custom = []byte("what-the-org-had"), true
+	r := collectionAvatarTestResource(f)
+	_, store := collectionAdoptionCreate(t, resource.Resource(r), collectionAvatarTestPlan("new-avatar"))
+	sets := len(f.avatarSets)
+	f.avatarErr = collectionTestStatusError(500)
+	del := collectionAdoptionDelete(t, resource.Resource(r), collectionAvatarTestState("new-avatar"), store, collectionAvatarPriorKey)
+	require.True(t, del.Diagnostics.HasError())
+	require.Contains(t, del.Diagnostics.Errors()[0].Detail(), "reading the avatar before")
+	require.Len(t, f.avatarSets, sets, "nothing was uploaded")
+}
+
+func TestCollectionAvatarAdoption_TheImageTerraformWroteDoesNotCountAsTheRestoredOne(t *testing.T) {
+	f := newCollectionFake()
+	f.avatar, f.custom = []byte("what-the-org-had"), true
+	r := collectionAvatarTestResource(f)
+	r.settle.timeout = 30 * time.Millisecond
+	resp, store := collectionAdoptionCreate(t, resource.Resource(r), collectionAvatarTestPlan("new-avatar"))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	// Someone else changed the avatar after Terraform wrote it; the restore upload
+	// then comes back with the stamp of Terraform's own image.
+	f.stamp = 0
+	del := collectionAdoptionDelete(t, resource.Resource(r), collectionAvatarTestState("new-avatar"), store, collectionAvatarPriorKey)
+	require.True(t, del.Diagnostics.HasError(), "a stamp equal to the one Terraform's image had is not a restore")
+	require.Contains(t, del.Diagnostics.Errors()[0].Detail(), "could not be put back")
 }

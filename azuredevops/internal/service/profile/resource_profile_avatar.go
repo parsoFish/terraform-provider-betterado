@@ -58,7 +58,8 @@ func (r *profileAvatarResource) Metadata(_ context.Context, req resource.Metadat
 func (r *profileAvatarResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the avatar image of an Azure DevOps profile. Every profile has an avatar (a generated one until a custom image is set), so creating the resource adopts it: the avatar the profile has is recorded and then replaced by the configured image. " +
-			"Destroying the resource puts the recorded avatar back (a custom image is uploaded again as the service serves it, which is re-encoded; a generated avatar is restored by resetting the custom one). " +
+			"Destroying the resource puts the recorded avatar back: a custom image is uploaded again, a generated avatar is restored by resetting the custom one. " +
+			"The service re-encodes images, so the image bytes cannot be compared; the restore is confirmed by reading back that a generated avatar is served again, or that an uploaded one is served whose time stamp differs from the time stamp of the image Terraform wrote. " +
 			"An imported resource has no recorded avatar, so destroying it leaves the avatar as it is. " +
 			"The service re-encodes an uploaded image, so `value` is kept as configured and is not compared with the stored image on refresh; " +
 			"a reset outside Terraform (the avatar becomes auto-generated again) removes the resource from state.",
@@ -287,7 +288,7 @@ func (r *profileAvatarResource) Delete(ctx context.Context, req resource.DeleteR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, state.ProfileID.ValueString())...)
+	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, state.ProfileID.ValueString(), state.TimeStamp.ValueString())...)
 }
 
 func (r *profileAvatarResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

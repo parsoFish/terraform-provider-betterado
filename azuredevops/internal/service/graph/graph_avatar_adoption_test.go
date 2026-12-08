@@ -201,3 +201,32 @@ func TestGraphAvatarResource_Delete_ImportedResourceLeavesTheAvatar(t *testing.T
 	resp := graphAvatarDelete(t, r, graphAvatarModel(graphAvatarTestImage, "2026-12-04T09:00:00Z", nil), nil)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
+
+func TestGraphAvatarResource_Delete_AFailedReadBeforeTheRestoreIsAnErrorNotARestore(t *testing.T) {
+	r, mock := graphAvatarResourceUnderTest(t)
+	mock.EXPECT().GetAvatar(gomock.Any(), gomock.Any()).Return(nil, errors.New("unavailable"))
+	// no SetAvatar expectation: an upload would fail the test
+
+	resp := graphAvatarDelete(t, r, graphAvatarModel(graphAvatarTestImage, "2026-12-04T09:00:00Z", nil),
+		&graphAvatarPrior{Image: base64.StdEncoding.EncodeToString([]byte("x"))})
+
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "reading the avatar before")
+}
+
+func TestGraphAvatarResource_Delete_TheImageTerraformWroteDoesNotCountAsTheRestoredOne(t *testing.T) {
+	r, mock := graphAvatarResourceUnderTest(t)
+	graphAvatarConvergeTimeout = 20 * time.Millisecond
+	mock.EXPECT().SetAvatar(gomock.Any(), gomock.Any()).Return(nil)
+	// Before the restore someone else's image is served; afterwards the stamp is
+	// the one Terraform's own image had.
+	graphAvatarServeSequence(mock,
+		graphAvatarServed(false, "2026-12-04T08:30:00Z"),
+		graphAvatarServed(false, "2026-12-04T09:00:00Z"))
+
+	resp := graphAvatarDelete(t, r, graphAvatarModel(graphAvatarTestImage, "2026-12-04T09:00:00Z", nil),
+		&graphAvatarPrior{Image: base64.StdEncoding.EncodeToString([]byte("x"))})
+
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "could not be put back")
+}

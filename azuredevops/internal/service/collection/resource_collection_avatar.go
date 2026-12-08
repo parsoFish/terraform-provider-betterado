@@ -53,7 +53,8 @@ func (r *collectionAvatarResource) Schema(_ context.Context, _ resource.SchemaRe
 	resp.Schema = schema.Schema{
 		Description: "Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. " +
 			"Every organization has an avatar (a generated one until an image is set), so creating the resource adopts it: the avatar the organization serves is recorded and then replaced by the configured image. " +
-			"Destroying the resource puts the recorded avatar back: an uploaded image is uploaded again (the service re-encodes it), a generated avatar is restored by resetting the avatar. " +
+			"Destroying the resource puts the recorded avatar back: an uploaded image is uploaded again, a generated avatar is restored by resetting the avatar. " +
+			"The service re-encodes images, so the image bytes cannot be compared; the restore is confirmed by reading back that a generated avatar is served again, or that an uploaded one is served whose stamp (ETag) differs from the stamp of the image Terraform wrote. " +
 			"An imported resource has no recorded avatar, so destroying it leaves the avatar as it is. The service re-encodes an uploaded image, so after a refresh " +
 			"`value` is only replaced when the served image no longer is the one this resource last saw (drift).",
 		Attributes: map[string]schema.Attribute{
@@ -192,6 +193,7 @@ func (r *collectionAvatarResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 	plan.apply(img)
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, collectionAvatarOwnStampKey, img.Stamp)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -248,6 +250,7 @@ func (r *collectionAvatarResource) Update(ctx context.Context, req resource.Upda
 	plan.ID = state.ID
 	plan.CollectionID = state.CollectionID
 	plan.apply(img)
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, collectionAvatarOwnStampKey, img.Stamp)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
