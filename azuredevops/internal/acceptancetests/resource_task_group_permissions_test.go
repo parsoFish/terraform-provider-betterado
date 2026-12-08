@@ -79,7 +79,57 @@ func TestAccTaskGroupPermissions_basic(t *testing.T) {
 	})
 }
 
+// TestAccTaskGroupPermissions_replace proves what replace does: with replace = false a permission the
+// configuration stops naming is kept, with replace = true it is cleared from the principal's entry. The
+// replace = true step is written in mixed case, which must not show a change on the next plan.
+func TestAccTaskGroupPermissions_replace(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	groupName := testutils.GenerateResourceName()
+	tfNode := "betterado_task_group_permissions.test"
+	var remember tgpIdentity
+	replaced := hclTaskGroupPermissionsExtra(name, groupName, "replace = true", map[string]string{"Administer": "Allow"})
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             tgpCheckDestroyed(&remember),
+		Steps: []resource.TestStep{
+			{
+				Config: hclTaskGroupPermissionsExtra(name, groupName, "replace = false", map[string]string{"Administer": "allow", "Edit": "deny"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "false"),
+					tgpCheckLive(tfNode, map[string]string{"Administer": "allow", "Edit": "deny"}, &remember),
+				),
+			},
+			{
+				// Merge: Edit is no longer named and is left as it is.
+				Config: hclTaskGroupPermissionsExtra(name, groupName, "replace = false", map[string]string{"Administer": "allow"}),
+				Check:  tgpCheckLive(tfNode, map[string]string{"Administer": "allow", "Edit": "deny"}, &remember),
+			},
+			{
+				// Replace: whatever the configuration does not name is cleared from the entry.
+				Config: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "true"),
+					resource.TestCheckResourceAttr(tfNode, "permissions.Administer", "Allow"),
+					tgpCheckLive(tfNode, map[string]string{"Administer": "allow", "Edit": "notset"}, &remember),
+				),
+			},
+			{
+				Config:             replaced,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 func hclTaskGroupPermissions(name, groupName string, permissions map[string]string) string {
+	return hclTaskGroupPermissionsExtra(name, groupName, "", permissions)
+}
+
+// hclTaskGroupPermissionsExtra is hclTaskGroupPermissions with more arguments of the resource, such as replace.
+func hclTaskGroupPermissionsExtra(name, groupName, extra string, permissions map[string]string) string {
 	var lines []string
 	for action, value := range permissions {
 		lines = append(lines, fmt.Sprintf("    %s = %q", action, value))
@@ -118,12 +168,13 @@ resource "betterado_task_group_permissions" "test" {
   project_id    = betterado_task_group.test.project_id
   task_group_id = betterado_task_group.test.id
   principal     = betterado_group.test.descriptor
+  %[5]s
 
   permissions = {
 %[4]s
   }
 }
-`, name, groupName, SharedFixtureProjectName, strings.Join(lines, "\n"))
+`, name, groupName, SharedFixtureProjectName, strings.Join(lines, "\n"), extra)
 }
 
 const (

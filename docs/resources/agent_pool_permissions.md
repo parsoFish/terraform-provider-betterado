@@ -73,7 +73,7 @@ resource "betterado_agent_pool_permissions" "queue" {
 - `agent_pool_id` (String) The ID of an organisation agent pool. Conflicts with `project_id` and `queue_id`.
 - `project_id` (String) The ID of a project. Without `queue_id` the permissions apply to every agent queue of the project.
 - `queue_id` (String) The ID of one agent queue of `project_id`.
-- `replace` (Boolean) Replace the principal's existing permissions on the token (true) or merge with them (false). Defaults to `true`.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this token that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 
 ### Read-Only
 

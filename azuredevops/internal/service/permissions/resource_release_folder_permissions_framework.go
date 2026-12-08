@@ -142,7 +142,7 @@ func (r *releaseFolderPermissionsFrameworkResource) Schema(_ context.Context, _ 
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(true),
-				Description: "If true (default), replaces the existing ACE of the principal. If false, merges with it.",
+				Description: permissionsReplaceDescription("this folder"),
 			},
 		},
 	}
@@ -405,8 +405,10 @@ func (r *releaseFolderPermissionsFrameworkResource) applyPermissions(ctx context
 	for action, value := range planned {
 		want[securityhelper.ActionName(action)] = securityhelper.PermissionType(strings.ToLower(value))
 	}
+	replace := model.Replace.ValueBool()
 	if err := sn.SetPrincipalPermissions(&[]securityhelper.SetPrincipalPermission{{
-		Replace: model.Replace.ValueBool(),
+		Replace:       replace,
+		DropUnmanaged: replace,
 		PrincipalPermission: securityhelper.PrincipalPermission{
 			SubjectDescriptor: principal,
 			Permissions:       want,
@@ -422,7 +424,7 @@ func (r *releaseFolderPermissionsFrameworkResource) applyPermissions(ctx context
 		if err != nil {
 			return fmt.Errorf("polling permissions: %w", err)
 		}
-		if releaseFolderPermissionsSynced(current, want) {
+		if releaseFolderPermissionsSynced(current, want, replace) {
 			break
 		}
 		if !time.Now().Add(r.syncInterval).Before(deadline) {
@@ -439,8 +441,9 @@ func (r *releaseFolderPermissionsFrameworkResource) applyPermissions(ctx context
 	return nil
 }
 
-// releaseFolderPermissionsSynced reports whether the single principal's permissions read back match the wanted ones.
-func releaseFolderPermissionsSynced(current *[]securityhelper.PrincipalPermission, want map[securityhelper.ActionName]securityhelper.PermissionType) bool {
+// releaseFolderPermissionsSynced reports whether the single principal's permissions read back match the wanted ones;
+// with dropUnmanaged (replace) no other permission may still be set.
+func releaseFolderPermissionsSynced(current *[]securityhelper.PrincipalPermission, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool) bool {
 	if current == nil || len(*current) != 1 {
 		return false
 	}
@@ -448,6 +451,13 @@ func releaseFolderPermissionsSynced(current *[]securityhelper.PrincipalPermissio
 		got, ok := (*current)[0].Permissions[action]
 		if !ok || !strings.EqualFold(string(value), string(got)) {
 			return false
+		}
+	}
+	if dropUnmanaged {
+		for action, got := range (*current)[0].Permissions {
+			if _, named := want[action]; !named && got != securityhelper.PermissionTypeValues.NotSet {
+				return false
+			}
 		}
 	}
 	return true

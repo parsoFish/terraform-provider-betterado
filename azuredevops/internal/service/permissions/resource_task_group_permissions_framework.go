@@ -120,7 +120,7 @@ func (r *taskGroupPermissionsFrameworkResource) Schema(_ context.Context, _ reso
 				Optional:    true,
 				Computed:    true,
 				Default:     ppStaticBool(true),
-				Description: "Whether the permissions replace the ones the principal already has on the task group. Defaults to true.",
+				Description: permissionsReplaceDescription("the task group"),
 			},
 		},
 	}
@@ -277,8 +277,10 @@ func (r *taskGroupPermissionsFrameworkResource) applyPermissions(ctx context.Con
 	for action, value := range configPerms {
 		permMap[securityhelper.ActionName(action)] = securityhelper.PermissionType(strings.ToLower(value))
 	}
+	replace := model.Replace.ValueBool()
 	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace: model.Replace.ValueBool(),
+		Replace:       replace,
+		DropUnmanaged: replace,
 		PrincipalPermission: securityhelper.PrincipalPermission{
 			SubjectDescriptor: principal,
 			Permissions:       permMap,
@@ -293,7 +295,7 @@ func (r *taskGroupPermissionsFrameworkResource) applyPermissions(ctx context.Con
 		want[action] = strings.ToLower(value)
 	}
 	interval, timeout := r.pollTiming()
-	err = taskGroupPermissionsWait(ctx, want, interval, timeout,
+	err = taskGroupPermissionsWait(ctx, want, replace, interval, timeout,
 		func() (map[string]string, error) { return taskGroupPermissionsCurrent(sn, principal) })
 	if err != nil {
 		return err
@@ -344,8 +346,10 @@ func taskGroupPermissionsCurrent(sn *securityhelper.SecurityNamespace, principal
 	return current, nil
 }
 
-// taskGroupPermissionsFilter keeps the tracked actions of the current permissions. Without a
-// tracked set (after an import) it keeps every explicitly allowed or denied action.
+// taskGroupPermissionsFilter keeps the tracked actions of the current permissions; a value that differs
+// from the tracked one only in letter case keeps the tracked spelling, so "Allow" in the configuration
+// does not show a change against the service's "allow". Without a tracked set (after an import) it keeps
+// every explicitly allowed or denied action.
 func taskGroupPermissionsFilter(current map[string]string, tracked map[string]string) map[string]string {
 	filtered := map[string]string{}
 	for action, value := range current {
@@ -355,8 +359,8 @@ func taskGroupPermissionsFilter(current map[string]string, tracked map[string]st
 			}
 			continue
 		}
-		if _, ok := tracked[action]; ok {
-			filtered[action] = value
+		if prior, ok := tracked[action]; ok {
+			filtered[action] = permissionsValueKeepingCase(prior, value)
 		}
 	}
 	return filtered
@@ -364,7 +368,7 @@ func taskGroupPermissionsFilter(current map[string]string, tracked map[string]st
 
 // taskGroupPermissionsWait polls read until it reports every wanted action with its wanted
 // value, because the service can still serve the old ACL for a few seconds after a write.
-func taskGroupPermissionsWait(ctx context.Context, want map[string]string, interval, timeout time.Duration, read func() (map[string]string, error)) error {
+func taskGroupPermissionsWait(ctx context.Context, want map[string]string, dropUnmanaged bool, interval, timeout time.Duration, read func() (map[string]string, error)) error {
 	deadline := time.Now().Add(timeout)
 	var last map[string]string
 	for {
@@ -373,7 +377,7 @@ func taskGroupPermissionsWait(ctx context.Context, want map[string]string, inter
 			return fmt.Errorf("polling permissions: %w", err)
 		}
 		last = current
-		if taskGroupPermissionsReached(want, current) {
+		if taskGroupPermissionsReached(want, current, dropUnmanaged) {
 			return nil
 		}
 		if time.Now().Add(interval).After(deadline) {
@@ -388,8 +392,9 @@ func taskGroupPermissionsWait(ctx context.Context, want map[string]string, inter
 }
 
 // taskGroupPermissionsReached reports whether current holds every wanted action with its wanted
-// value; a wanted notset also holds when the action is absent.
-func taskGroupPermissionsReached(want, current map[string]string) bool {
+// value; a wanted notset also holds when the action is absent. With dropUnmanaged (replace) every
+// action that is not wanted must also read as not set.
+func taskGroupPermissionsReached(want, current map[string]string, dropUnmanaged bool) bool {
 	for action, value := range want {
 		got, ok := current[action]
 		if !ok {
@@ -402,5 +407,5 @@ func taskGroupPermissionsReached(want, current map[string]string) bool {
 			return false
 		}
 	}
-	return true
+	return !dropUnmanaged || len(permissionsUnnamedStillSet(want, current)) == 0
 }

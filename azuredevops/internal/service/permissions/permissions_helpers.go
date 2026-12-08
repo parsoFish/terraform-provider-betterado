@@ -6,6 +6,7 @@ package permissions
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/ahmetb/go-linq"
@@ -84,4 +85,27 @@ func getQueryIDsFromPath(ctx context.Context, wiqClient workitemtracking.Client,
 		}
 	}
 	return &ret, nil
+}
+
+// permissionsUnnamedStillSet lists, sorted, the actions that current shows as allowed or denied and that want does
+// not name. After a write with replace = true none must be left: the write started from nothing.
+func permissionsUnnamedStillSet(want, current map[string]string) []string {
+	var left []string
+	for action, value := range current {
+		if _, named := want[action]; !named && !strings.EqualFold(value, "notset") {
+			left = append(left, action)
+		}
+	}
+	sort.Strings(left)
+	return left
+}
+
+// permissionsValueKeepingCase is what a read puts in state for an action: the value state already holds when the
+// service's value differs from it only in letter case ("Allow" against "allow"), so a configuration written in
+// mixed case does not show a change on every plan; otherwise the service's value.
+func permissionsValueKeepingCase(prior, read string) string {
+	if strings.EqualFold(prior, read) {
+		return prior
+	}
+	return read
 }

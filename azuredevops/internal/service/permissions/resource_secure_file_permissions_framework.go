@@ -120,7 +120,7 @@ func (r *secureFilePermissionsFrameworkResource) Schema(_ context.Context, _ res
 				Optional:    true,
 				Computed:    true,
 				Default:     ppStaticBool(true),
-				Description: "Whether the permissions replace the ones the principal already has on the secure file. Defaults to true.",
+				Description: permissionsReplaceDescription("the secure file"),
 			},
 		},
 	}
@@ -277,8 +277,10 @@ func (r *secureFilePermissionsFrameworkResource) applyPermissions(ctx context.Co
 	for action, value := range configPerms {
 		permMap[securityhelper.ActionName(action)] = securityhelper.PermissionType(strings.ToLower(value))
 	}
+	replace := model.Replace.ValueBool()
 	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace: model.Replace.ValueBool(),
+		Replace:       replace,
+		DropUnmanaged: replace,
 		PrincipalPermission: securityhelper.PrincipalPermission{
 			SubjectDescriptor: principal,
 			Permissions:       permMap,
@@ -293,7 +295,7 @@ func (r *secureFilePermissionsFrameworkResource) applyPermissions(ctx context.Co
 		want[action] = strings.ToLower(value)
 	}
 	interval, timeout := r.pollTiming()
-	err = secureFilePermissionsWait(ctx, want, interval, timeout,
+	err = secureFilePermissionsWait(ctx, want, replace, interval, timeout,
 		func() (map[string]string, error) { return secureFilePermissionsCurrent(sn, principal) })
 	if err != nil {
 		return err
@@ -344,8 +346,10 @@ func secureFilePermissionsCurrent(sn *securityhelper.SecurityNamespace, principa
 	return current, nil
 }
 
-// secureFilePermissionsFilter keeps the tracked actions of the current permissions. Without a
-// tracked set (after an import) it keeps every explicitly allowed or denied action.
+// secureFilePermissionsFilter keeps the tracked actions of the current permissions; a value that differs
+// from the tracked one only in letter case keeps the tracked spelling, so "Allow" in the configuration
+// does not show a change against the service's "allow". Without a tracked set (after an import) it keeps
+// every explicitly allowed or denied action.
 func secureFilePermissionsFilter(current map[string]string, tracked map[string]string) map[string]string {
 	filtered := map[string]string{}
 	for action, value := range current {
@@ -355,8 +359,8 @@ func secureFilePermissionsFilter(current map[string]string, tracked map[string]s
 			}
 			continue
 		}
-		if _, ok := tracked[action]; ok {
-			filtered[action] = value
+		if prior, ok := tracked[action]; ok {
+			filtered[action] = permissionsValueKeepingCase(prior, value)
 		}
 	}
 	return filtered
@@ -364,7 +368,7 @@ func secureFilePermissionsFilter(current map[string]string, tracked map[string]s
 
 // secureFilePermissionsWait polls read until it reports every wanted action with its wanted
 // value, because the service can still serve the old ACL for a few seconds after a write.
-func secureFilePermissionsWait(ctx context.Context, want map[string]string, interval, timeout time.Duration, read func() (map[string]string, error)) error {
+func secureFilePermissionsWait(ctx context.Context, want map[string]string, dropUnmanaged bool, interval, timeout time.Duration, read func() (map[string]string, error)) error {
 	deadline := time.Now().Add(timeout)
 	var last map[string]string
 	for {
@@ -373,7 +377,7 @@ func secureFilePermissionsWait(ctx context.Context, want map[string]string, inte
 			return fmt.Errorf("polling permissions: %w", err)
 		}
 		last = current
-		if secureFilePermissionsReached(want, current) {
+		if secureFilePermissionsReached(want, current, dropUnmanaged) {
 			return nil
 		}
 		if time.Now().Add(interval).After(deadline) {
@@ -388,8 +392,9 @@ func secureFilePermissionsWait(ctx context.Context, want map[string]string, inte
 }
 
 // secureFilePermissionsReached reports whether current holds every wanted action with its wanted
-// value; a wanted notset also holds when the action is absent.
-func secureFilePermissionsReached(want, current map[string]string) bool {
+// value; a wanted notset also holds when the action is absent. With dropUnmanaged (replace) every
+// action that is not wanted must also read as not set.
+func secureFilePermissionsReached(want, current map[string]string, dropUnmanaged bool) bool {
 	for action, value := range want {
 		got, ok := current[action]
 		if !ok {
@@ -402,5 +407,5 @@ func secureFilePermissionsReached(want, current map[string]string) bool {
 			return false
 		}
 	}
-	return true
+	return !dropUnmanaged || len(permissionsUnnamedStillSet(want, current)) == 0
 }

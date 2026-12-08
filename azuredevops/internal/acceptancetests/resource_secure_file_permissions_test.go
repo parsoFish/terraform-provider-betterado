@@ -145,7 +145,58 @@ func TestAccSecureFilePermissions_basic(t *testing.T) {
 	})
 }
 
+// TestAccSecureFilePermissions_replace proves what replace does: with replace = false a permission the
+// configuration stops naming is kept, with replace = true it is cleared from the principal's entry. The
+// replace = true step is written in mixed case, which must not show a change on the next plan.
+func TestAccSecureFilePermissions_replace(t *testing.T) {
+	testutils.PreCheck(t, nil)
+	projectID, fileID := sfpUploadSecureFile(t)
+	groupName := testutils.GenerateResourceName()
+	tfNode := "betterado_secure_file_permissions.test"
+	var remember sfpIdentityDescriptors
+	replaced := hclSecureFilePermissionsExtra(projectID, fileID, groupName, "replace = true", map[string]string{"View": "Allow"})
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             sfpCheckDestroyed(projectID, fileID, &remember),
+		Steps: []resource.TestStep{
+			{
+				Config: hclSecureFilePermissionsExtra(projectID, fileID, groupName, "replace = false", map[string]string{"View": "allow", "Use": "deny"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "false"),
+					sfpCheckLive(tfNode, projectID, fileID, map[string]string{"View": "allow", "Use": "deny"}, &remember),
+				),
+			},
+			{
+				// Merge: Use is no longer named and is left as it is.
+				Config: hclSecureFilePermissionsExtra(projectID, fileID, groupName, "replace = false", map[string]string{"View": "allow"}),
+				Check:  sfpCheckLive(tfNode, projectID, fileID, map[string]string{"View": "allow", "Use": "deny"}, &remember),
+			},
+			{
+				// Replace: whatever the configuration does not name is cleared from the entry.
+				Config: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "true"),
+					resource.TestCheckResourceAttr(tfNode, "permissions.View", "Allow"),
+					sfpCheckLive(tfNode, projectID, fileID, map[string]string{"View": "allow", "Use": "notset"}, &remember),
+				),
+			},
+			{
+				Config:             replaced,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 func hclSecureFilePermissions(projectID, fileID, groupName string, permissions map[string]string) string {
+	return hclSecureFilePermissionsExtra(projectID, fileID, groupName, "", permissions)
+}
+
+// hclSecureFilePermissionsExtra is hclSecureFilePermissions with more arguments of the resource, such as replace.
+func hclSecureFilePermissionsExtra(projectID, fileID, groupName, extra string, permissions map[string]string) string {
 	var lines []string
 	for action, value := range permissions {
 		lines = append(lines, fmt.Sprintf("    %s = %q", action, value))
@@ -160,12 +211,13 @@ resource "betterado_secure_file_permissions" "test" {
   project_id     = %[1]q
   secure_file_id = %[2]q
   principal      = betterado_group.test.descriptor
+  %[5]s
 
   permissions = {
 %[4]s
   }
 }
-`, projectID, fileID, groupName, strings.Join(lines, "\n"))
+`, projectID, fileID, groupName, strings.Join(lines, "\n"), extra)
 }
 
 // sfpACE is the allow and deny bits of one identity on the secure file, read straight from the API.

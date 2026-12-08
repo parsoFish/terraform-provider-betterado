@@ -54,7 +54,7 @@ resource "betterado_environment_permissions" "example" {
 ### Optional
 
 - `environment_id` (String) The ID of one environment. When omitted the permissions apply to every environment of the project.
-- `replace` (Boolean) Replace the principal's existing permissions on the token (true) or merge with them (false). Defaults to `true`.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this token that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 
 ### Read-Only
 

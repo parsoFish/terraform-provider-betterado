@@ -81,15 +81,29 @@ func TestUnitTaskGroupPermissions_Filter(t *testing.T) {
 
 func TestUnitTaskGroupPermissions_Reached(t *testing.T) {
 	current := map[string]string{"Administer": "allow", "Edit": "deny"}
-	assert.True(t, taskGroupPermissionsReached(map[string]string{"Administer": "allow", "Edit": "deny"}, current))
-	assert.True(t, taskGroupPermissionsReached(map[string]string{"Delete": "notset"}, current), "an absent action reads as notset")
-	assert.False(t, taskGroupPermissionsReached(map[string]string{"Administer": "deny"}, current))
-	assert.False(t, taskGroupPermissionsReached(map[string]string{"Delete": "allow"}, current))
+	assert.True(t, taskGroupPermissionsReached(map[string]string{"Administer": "allow", "Edit": "deny"}, current, false))
+	assert.True(t, taskGroupPermissionsReached(map[string]string{"Delete": "notset"}, current, false), "an absent action reads as notset")
+	assert.False(t, taskGroupPermissionsReached(map[string]string{"Administer": "deny"}, current, false))
+	assert.False(t, taskGroupPermissionsReached(map[string]string{"Delete": "allow"}, current, false))
+}
+
+func TestUnitTaskGroupPermissions_Reached_ReplaceNeedsEveryUnnamedActionNotSet(t *testing.T) {
+	current := map[string]string{"Administer": "allow", "Edit": "deny", "Delete": "notset"}
+	assert.True(t, taskGroupPermissionsReached(map[string]string{"Administer": "allow", "Edit": "deny"}, current, true))
+	assert.False(t, taskGroupPermissionsReached(map[string]string{"Administer": "allow"}, current, true), "Edit is not named and is still set")
+	assert.True(t, taskGroupPermissionsReached(map[string]string{"Administer": "allow"}, current, false), "without replace unnamed actions are left alone")
+}
+
+func TestUnitTaskGroupPermissions_Filter_KeepsTheSpellingOfTheTrackedValue(t *testing.T) {
+	current := map[string]string{"Administer": "allow", "Edit": "deny"}
+	assert.Equal(t, map[string]string{"Administer": "Allow", "Edit": "deny"},
+		taskGroupPermissionsFilter(current, map[string]string{"Administer": "Allow", "Edit": "allow"}),
+		"Allow is kept, and a value that really differs is the service's")
 }
 
 func TestUnitTaskGroupPermissions_Wait_RetriesAStaleRead(t *testing.T) {
 	reads := 0
-	err := taskGroupPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, taskGroupPermsPollInterval, time.Minute,
+	err := taskGroupPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, false, taskGroupPermsPollInterval, time.Minute,
 		func() (map[string]string, error) {
 			reads++
 			if reads < 3 {
@@ -102,7 +116,7 @@ func TestUnitTaskGroupPermissions_Wait_RetriesAStaleRead(t *testing.T) {
 }
 
 func TestUnitTaskGroupPermissions_Wait_TimesOutWithAClearError(t *testing.T) {
-	err := taskGroupPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, taskGroupPermsPollInterval, 20*time.Millisecond,
+	err := taskGroupPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, false, taskGroupPermsPollInterval, 20*time.Millisecond,
 		func() (map[string]string, error) { return map[string]string{"Administer": "notset"}, nil })
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "did not read back as written")
@@ -110,14 +124,14 @@ func TestUnitTaskGroupPermissions_Wait_TimesOutWithAClearError(t *testing.T) {
 
 func TestUnitTaskGroupPermissions_Wait_ReturnsAReadError(t *testing.T) {
 	boom := errors.New("boom")
-	err := taskGroupPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, taskGroupPermsPollInterval, time.Minute,
+	err := taskGroupPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, false, taskGroupPermsPollInterval, time.Minute,
 		func() (map[string]string, error) { return nil, boom })
 	require.ErrorIs(t, err, boom)
 }
 
 func TestUnitTaskGroupPermissions_Wait_StopsWhenTheContextIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	err := taskGroupPermissionsWait(ctx, map[string]string{"Administer": "allow"}, time.Hour, 2*time.Hour,
+	err := taskGroupPermissionsWait(ctx, map[string]string{"Administer": "allow"}, false, time.Hour, 2*time.Hour,
 		func() (map[string]string, error) {
 			cancel()
 			return map[string]string{}, nil

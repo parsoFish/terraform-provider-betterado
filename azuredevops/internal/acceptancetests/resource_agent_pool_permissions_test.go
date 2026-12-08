@@ -70,6 +70,51 @@ func TestAccAgentPoolPermissions_poolScope(t *testing.T) {
 	})
 }
 
+// TestAccAgentPoolPermissions_replace proves what replace does: with replace = false a permission the
+// configuration stops naming is kept, with replace = true it is cleared from the principal's entry.
+func TestAccAgentPoolPermissions_replace(t *testing.T) {
+	poolName := testutils.GenerateResourceName()
+	groupName := testutils.GenerateResourceName()
+	tf := "betterado_agent_pool_permissions.test"
+	legacy := ""
+	const evidence = "acceptance-resource-agent-pool-permissions"
+	replaced := hclAgentPoolPermissionsPoolExtra(poolName, groupName, "replace = true", map[string]string{"View": "allow"})
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             sp20AccCheckACEGone(sp20DistributedTaskNS, sp20AccTokenFromResource("betterado_agent_pool_permissions"), &legacy),
+		Steps: []resource.TestStep{
+			{
+				Config: hclAgentPoolPermissionsPoolExtra(poolName, groupName, "replace = false", map[string]string{"View": "allow", "Listen": "deny"}),
+				Check: resource.ComposeTestCheckFunc(
+					sp20AccRememberLegacyDescriptor("betterado_group.principal", &legacy),
+					resource.TestCheckResourceAttr(tf, "replace", "false"),
+					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, evidence, map[string]string{"View": "allow", "Listen": "deny"}),
+				),
+			},
+			{
+				// Merge: Listen is no longer named and is left as it is.
+				Config: hclAgentPoolPermissionsPoolExtra(poolName, groupName, "replace = false", map[string]string{"View": "allow"}),
+				Check:  sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, evidence, map[string]string{"View": "allow", "Listen": "deny"}),
+			},
+			{
+				// Replace: whatever the configuration does not name is cleared from the entry.
+				Config: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tf, "replace", "true"),
+					sp20AccCheckServerPermissions(tf, sp20DistributedTaskNS, evidence, map[string]string{"View": "allow", "Listen": "notset"}),
+				),
+			},
+			{
+				Config:             replaced,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 // TestAccAgentPoolPermissions_queueScope sets a group's permissions on one
 // agent queue of the standing fixture project.
 func TestAccAgentPoolPermissions_queueScope(t *testing.T) {
@@ -112,6 +157,11 @@ func TestAccAgentPoolPermissions_queueScope(t *testing.T) {
 }
 
 func hclAgentPoolPermissionsPool(poolName, groupName string, perms map[string]string) string {
+	return hclAgentPoolPermissionsPoolExtra(poolName, groupName, "", perms)
+}
+
+// hclAgentPoolPermissionsPoolExtra is hclAgentPoolPermissionsPool with more arguments of the resource, such as replace.
+func hclAgentPoolPermissionsPoolExtra(poolName, groupName, extra string, perms map[string]string) string {
 	return hclEnvironmentPermissionsFixture(groupName) + fmt.Sprintf(`
 resource "betterado_agent_pool" "test" {
   name           = %[1]q
@@ -123,11 +173,12 @@ resource "betterado_agent_pool" "test" {
 resource "betterado_agent_pool_permissions" "test" {
   agent_pool_id = betterado_agent_pool.test.id
   principal     = betterado_group.principal.descriptor
+  %[3]s
   permissions = {
     %[2]s
   }
 }
-`, poolName, sp20AccHclPermissions(perms))
+`, poolName, sp20AccHclPermissions(perms), extra)
 }
 
 func hclAgentPoolPermissionsQueue(poolName, groupName string, perms map[string]string) string {

@@ -23,7 +23,7 @@ queue, approve, and manage the release.
 ### Optional
 
 - `release_definition_id` (Number) The ID of the release definition. If omitted, permissions apply at project level.
-- `replace` (Boolean) If true (default), the principal's entry on the token is replaced: permissions not listed in `permissions` are cleared. If false, the listed permissions are merged into the entry the principal already holds.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this token that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only

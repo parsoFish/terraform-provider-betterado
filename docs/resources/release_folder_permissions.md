@@ -52,7 +52,7 @@ resource "betterado_release_folder_permissions" "example" {
 
 ### Optional
 
-- `replace` (Boolean) If true (default), replaces the existing ACE of the principal. If false, merges with it.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this folder that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 
 ### Read-Only
 

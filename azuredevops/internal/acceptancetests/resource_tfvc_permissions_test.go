@@ -79,7 +79,57 @@ func TestAccTfvcPermissions_lifecycle(t *testing.T) {
 	})
 }
 
+// TestAccTfvcPermissions_replace proves what replace does: with replace = false a permission the
+// configuration stops naming is kept, with replace = true it is cleared from the principal's entry. The
+// replace = true step is written in mixed case, which must not show a change on the next plan. Like the
+// lifecycle test it works on a path of the shared fixture project: the ACL of a path is data the service
+// accepts whether or not the project uses TFVC.
+func TestAccTfvcPermissions_replace(t *testing.T) {
+	folder := testutils.GenerateResourceName()
+	node := "betterado_tfvc_permissions.test"
+	replaced := hclTfvcPermissionsExtra(folder, "replace = true", map[string]string{"Read": "Allow"})
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkTfvcPermissionsDestroyed(node),
+		Steps: []resource.TestStep{
+			{
+				Config: hclTfvcPermissionsExtra(folder, "replace = false", map[string]string{"Read": "allow", "Checkin": "deny"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "replace", "false"),
+					checkTfvcPermissionsLive(node, tfvcPermsAccBitRead, tfvcPermsAccBitCheckin),
+				),
+			},
+			{
+				// Merge: Checkin is no longer named and is left as it is.
+				Config: hclTfvcPermissionsExtra(folder, "replace = false", map[string]string{"Read": "allow"}),
+				Check:  checkTfvcPermissionsLive(node, tfvcPermsAccBitRead, tfvcPermsAccBitCheckin),
+			},
+			{
+				// Replace: whatever the configuration does not name is cleared from the entry.
+				Config: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(node, "replace", "true"),
+					resource.TestCheckResourceAttr(node, "permissions.Read", "Allow"),
+					checkTfvcPermissionsLive(node, tfvcPermsAccBitRead, 0),
+				),
+			},
+			{
+				Config:             replaced,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 func hclTfvcPermissions(folder string, perms map[string]string) string {
+	return hclTfvcPermissionsExtra(folder, "", perms)
+}
+
+// hclTfvcPermissionsExtra is hclTfvcPermissions with more arguments of the resource, such as replace.
+func hclTfvcPermissionsExtra(folder, extra string, perms map[string]string) string {
 	var lines []string
 	for _, k := range []string{"Read", "Checkin", "Merge", "Label"} {
 		if v, ok := perms[k]; ok {
@@ -100,11 +150,12 @@ resource "betterado_tfvc_permissions" "test" {
   project_id = data.betterado_project.project.id
   path       = %[2]q
   principal  = data.betterado_group.readers.descriptor
+  %[4]s
   permissions = {
 %[3]s
   }
 }
-`, SharedFixtureProjectName, folder, strings.Join(lines, "\n"))
+`, SharedFixtureProjectName, folder, strings.Join(lines, "\n"), extra)
 }
 
 // tfvcPermissionsLiveACL reads the ACL of the resource's token straight from the API.
