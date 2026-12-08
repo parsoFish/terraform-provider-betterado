@@ -59,7 +59,7 @@ Read-Only:
 - `action_description` (String) The service's description of the action the subscription performs.
 - `consumer_action_id` (String) The action of the consumer.
 - `consumer_id` (String) The consumer that receives the event.
-- `consumer_inputs` (Map of String) Every non-secret input of the consumer action the service returns that has a value.
+- `consumer_inputs` (Map of String) Every non-secret input of the consumer action the service returns that has a value. The service returns an input it does not class as secret in clear text even when its value is a credential (the `url` of a Slack, Teams or Zapier subscription, `httpHeaders` of a webhook), so keep such values out of the configuration of the subscription.
 - `event_description` (String) The service's description of the event the subscription listens to.
 - `event_type` (String) The event type the subscription listens to.
 - `id` (String) The subscription ID.

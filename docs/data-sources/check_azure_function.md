@@ -41,7 +41,7 @@ output "function_url" {
 - `completion_event` (String) `Callback` or `ApiResponse`.
 - `display_name` (String) The name shown for the check.
 - `function_url` (String) The URL of the Azure Function.
-- `headers` (String) The request headers, as a JSON object.
+- `headers` (String) The request headers, as a JSON object. The service stores and returns them in clear text, so they are shown in state: a credential does not belong here (see `function_key` and `variable_group_name` of the resource).
 - `method` (String) The HTTP method of the request.
 - `query_parameters` (String) The query string appended to the function URL.
 - `retry_interval` (Number) The minutes between evaluations while the check has not passed.

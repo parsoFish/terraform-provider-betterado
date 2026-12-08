@@ -8977,7 +8977,6 @@ data_source betterado_servicehook_notification details nested comp single
 data_source betterado_servicehook_notification details.completed_date string comp -
 data_source betterado_servicehook_notification details.consumer_action_id string comp -
 data_source betterado_servicehook_notification details.consumer_id string comp -
-data_source betterado_servicehook_notification details.consumer_inputs map(string) comp,sens -
 data_source betterado_servicehook_notification details.dequeued_date string comp -
 data_source betterado_servicehook_notification details.error_detail string comp -
 data_source betterado_servicehook_notification details.error_message string comp -
@@ -8988,7 +8987,6 @@ data_source betterado_servicehook_notification details.processed_date string com
 data_source betterado_servicehook_notification details.publisher_id string comp -
 data_source betterado_servicehook_notification details.publisher_inputs map(string) comp -
 data_source betterado_servicehook_notification details.queued_date string comp -
-data_source betterado_servicehook_notification details.request string comp,sens -
 data_source betterado_servicehook_notification details.request_attempts number comp -
 data_source betterado_servicehook_notification details.request_duration number comp -
 data_source betterado_servicehook_notification details.response string comp -
@@ -9009,7 +9007,6 @@ data_source betterado_servicehook_notifications notifications.details nested com
 data_source betterado_servicehook_notifications notifications.details.completed_date string comp -
 data_source betterado_servicehook_notifications notifications.details.consumer_action_id string comp -
 data_source betterado_servicehook_notifications notifications.details.consumer_id string comp -
-data_source betterado_servicehook_notifications notifications.details.consumer_inputs map(string) comp,sens -
 data_source betterado_servicehook_notifications notifications.details.dequeued_date string comp -
 data_source betterado_servicehook_notifications notifications.details.error_detail string comp -
 data_source betterado_servicehook_notifications notifications.details.error_message string comp -
@@ -9020,7 +9017,6 @@ data_source betterado_servicehook_notifications notifications.details.processed_
 data_source betterado_servicehook_notifications notifications.details.publisher_id string comp -
 data_source betterado_servicehook_notifications notifications.details.publisher_inputs map(string) comp -
 data_source betterado_servicehook_notifications notifications.details.queued_date string comp -
-data_source betterado_servicehook_notifications notifications.details.request string comp,sens -
 data_source betterado_servicehook_notifications notifications.details.request_attempts number comp -
 data_source betterado_servicehook_notifications notifications.details.request_duration number comp -
 data_source betterado_servicehook_notifications notifications.details.response string comp -
@@ -9047,7 +9043,6 @@ data_source betterado_servicehook_notifications_summary notifications.details ne
 data_source betterado_servicehook_notifications_summary notifications.details.completed_date string comp -
 data_source betterado_servicehook_notifications_summary notifications.details.consumer_action_id string comp -
 data_source betterado_servicehook_notifications_summary notifications.details.consumer_id string comp -
-data_source betterado_servicehook_notifications_summary notifications.details.consumer_inputs map(string) comp,sens -
 data_source betterado_servicehook_notifications_summary notifications.details.dequeued_date string comp -
 data_source betterado_servicehook_notifications_summary notifications.details.error_detail string comp -
 data_source betterado_servicehook_notifications_summary notifications.details.error_message string comp -
@@ -9058,7 +9053,6 @@ data_source betterado_servicehook_notifications_summary notifications.details.pr
 data_source betterado_servicehook_notifications_summary notifications.details.publisher_id string comp -
 data_source betterado_servicehook_notifications_summary notifications.details.publisher_inputs map(string) comp -
 data_source betterado_servicehook_notifications_summary notifications.details.queued_date string comp -
-data_source betterado_servicehook_notifications_summary notifications.details.request string comp,sens -
 data_source betterado_servicehook_notifications_summary notifications.details.request_attempts number comp -
 data_source betterado_servicehook_notifications_summary notifications.details.request_duration number comp -
 data_source betterado_servicehook_notifications_summary notifications.details.response string comp -

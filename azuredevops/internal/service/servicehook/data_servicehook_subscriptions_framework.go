@@ -105,7 +105,7 @@ func (d *servicehookSubscriptionsDataSource) Schema(_ context.Context, _ datasou
 					},
 					"consumer_inputs": schema.MapAttribute{
 						Computed: true, ElementType: types.StringType,
-						Description: "Every non-secret input of the consumer action the service returns that has a value.",
+						Description: "Every non-secret input of the consumer action the service returns that has a value. The service returns an input it does not class as secret in clear text even when its value is a credential (the `url` of a Slack, Teams or Zapier subscription, `httpHeaders` of a webhook), so keep such values out of the configuration of the subscription.",
 					},
 					"status":             computed("The status of the subscription."),
 					"resource_version":   computed("The version of the event payload resource the consumer receives."),

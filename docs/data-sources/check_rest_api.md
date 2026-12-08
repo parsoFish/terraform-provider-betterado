@@ -64,7 +64,7 @@ output "check_method" {
 - `connected_service_name_selector` (String) The kind of service connection the check uses: connectedServiceName or connectedServiceNameARM.
 - `created_by` (String) The display name of the identity that configured the check.
 - `created_on` (String) The time the check was configured (RFC 3339, UTC).
-- `headers` (String) The request headers, as JSON.
+- `headers` (String) The request headers, as JSON. The service stores and returns them in clear text, so they are shown in state: a credential does not belong here (see `connected_service_name` and `variable_group_name` of the resource).
 - `issue` (Attributes) The error or warning the service reports for the check configuration; null when it reports none. (see [below for nested schema](#nestedatt--issue))
 - `method` (String) The HTTP method of the call.
 - `modified_by` (String) The display name of the identity that last modified the check.

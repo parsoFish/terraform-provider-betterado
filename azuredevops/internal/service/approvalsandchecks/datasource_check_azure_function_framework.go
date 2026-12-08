@@ -45,7 +45,7 @@ func (d *AzureFunctionCheckDataSource) Schema(_ context.Context, _ datasource.Sc
 	attrs := taskCheckTypedDataSourceAttributes()
 	attrs["function_url"] = schema.StringAttribute{Computed: true, Description: "The URL of the Azure Function."}
 	attrs["method"] = schema.StringAttribute{Computed: true, Description: "The HTTP method of the request."}
-	attrs["headers"] = schema.StringAttribute{Computed: true, Description: "The request headers, as a JSON object."}
+	attrs["headers"] = schema.StringAttribute{Computed: true, Description: "The request headers, as a JSON object. The service stores and returns them in clear text, so they are shown in state: a credential does not belong here (see `function_key` and `variable_group_name` of the resource)."}
 	attrs["query_parameters"] = schema.StringAttribute{Computed: true, Description: "The query string appended to the function URL."}
 	attrs["body"] = schema.StringAttribute{Computed: true, Description: "The request body."}
 	attrs["completion_event"] = schema.StringAttribute{Computed: true, Description: "`Callback` or `ApiResponse`."}

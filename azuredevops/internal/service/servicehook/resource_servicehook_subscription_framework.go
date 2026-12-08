@@ -93,7 +93,7 @@ func (r *servicehookSubscriptionResource) Schema(_ context.Context, _ resource.S
 			"consumer_inputs": schema.MapAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
-				Description: "Inputs of the consumer action, for example `url` for `webHooks`. Only the keys set here are tracked.",
+				Description: "Inputs of the consumer action, for example `url` for `webHooks`. Only the keys set here are tracked. The service stores and returns an input it does not class as secret in clear text, shown in plans and state, even when its value is a credential (the `url` of a Slack, Teams or Zapier subscription, `httpHeaders` of a webhook): set such a value in `sensitive_consumer_inputs`.",
 			},
 			"sensitive_consumer_inputs": schema.MapAttribute{
 				Optional:    true,
