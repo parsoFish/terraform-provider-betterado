@@ -131,9 +131,10 @@ func aclPermissionsACLSettled(details *securityhelper.PrincipalACEDetails, want 
 		return true
 	case aclWaitAcceptsNotSet:
 		return details.ACLExists || aclPermissionsAllNotSetTypes(want)
-	default:
+	case aclWaitNeedsACL:
 		return details.ACLExists
 	}
+	return details.ACLExists
 }
 
 // aclPermissionsUnsynced names the permissions the ACE does not show as wanted yet. With dropUnmanaged

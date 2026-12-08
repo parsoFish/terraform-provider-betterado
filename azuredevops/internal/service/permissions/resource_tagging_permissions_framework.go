@@ -231,18 +231,7 @@ func (r *taggingPermissionsFrameworkResource) Delete(ctx context.Context, req re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	notsetMap := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(configPerms))
-	for action := range configPerms {
-		notsetMap[securityhelper.ActionName(action)] = securityhelper.PermissionTypeValues.NotSet
-	}
-	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace: true,
-		PrincipalPermission: securityhelper.PrincipalPermission{
-			SubjectDescriptor: principal,
-			Permissions:       notsetMap,
-		},
-	}}
-	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
+	if err := permissionsClearEntry(sn, principal, configPerms); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("removing principal permissions: %s", err))
 	}
 }

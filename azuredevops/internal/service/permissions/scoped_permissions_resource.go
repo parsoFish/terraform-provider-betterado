@@ -368,11 +368,11 @@ func (r *scopedPermissionsResource) Delete(ctx context.Context, req resource.Del
 		resp.Diagnostics.AddError("Delete error", err.Error())
 		return
 	}
-	clear := scopedPermissionsClearDefault
+	clearEntry := scopedPermissionsClearDefault
 	if r.spec.Clear != nil {
-		clear = r.spec.Clear
+		clearEntry = r.spec.Clear
 	}
-	if err := clear(ctx, sn, v.Principal, v.Permissions, r.timing()); err != nil {
+	if err := clearEntry(ctx, sn, v.Principal, v.Permissions, r.timing()); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("removing principal permissions: %s", err))
 	}
 }
