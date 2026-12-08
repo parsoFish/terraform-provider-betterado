@@ -262,6 +262,10 @@ func (r *workItemTypeResource) Create(ctx context.Context, req resource.CreateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	colorAPI := witColorToAPI(model.Color.ValueString())
 	createReq := workitemtrackingprocess.CreateProcessWorkItemTypeRequest{
@@ -278,7 +282,7 @@ func (r *workItemTypeResource) Create(ctx context.Context, req resource.CreateRe
 	}
 
 	created, err := r.client.WorkItemTrackingProcessClient.CreateProcessWorkItemType(ctx, workitemtrackingprocess.CreateProcessWorkItemTypeArgs{
-		ProcessId:    converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:    processUUID,
 		WorkItemType: &createReq,
 	})
 	if err != nil {
@@ -313,6 +317,9 @@ func (r *workItemTypeResource) Read(ctx context.Context, req resource.ReadReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	resp.Diagnostics.Append(r.refreshModel(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
@@ -339,10 +346,17 @@ func (r *workItemTypeResource) Update(ctx context.Context, req resource.UpdateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	var state workItemTypeResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), state.ProcessID.ValueString())
+	if !processUUIDParsed {
 		return
 	}
 
@@ -358,7 +372,7 @@ func (r *workItemTypeResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 
 	_, err := r.client.WorkItemTrackingProcessClient.UpdateProcessWorkItemType(ctx, workitemtrackingprocess.UpdateProcessWorkItemTypeArgs{
-		ProcessId:          converter.UUID(state.ProcessID.ValueString()),
+		ProcessId:          processUUID,
 		WitRefName:         &referenceName,
 		WorkItemTypeUpdate: updateReq,
 	})
@@ -392,10 +406,14 @@ func (r *workItemTypeResource) Delete(ctx context.Context, req resource.DeleteRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	referenceName := model.ID.ValueString()
 	err := r.client.WorkItemTrackingProcessClient.DeleteProcessWorkItemType(ctx, workitemtrackingprocess.DeleteProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: &referenceName,
 	})
 	if err != nil {
@@ -431,9 +449,13 @@ func (r *workItemTypeResource) refreshModel(ctx context.Context, model *workItem
 	var diags diag.Diagnostics
 
 	referenceName := model.ID.ValueString()
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&diags, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return diags
+	}
 	processID := model.ProcessID.ValueString()
 
-	wit, err := witFetchAll(ctx, r.client, processID, referenceName)
+	wit, err := witFetchAll(ctx, r.client, processUUID, referenceName)
 	if err != nil {
 		if witNotFound(err) {
 			model.ID = types.StringValue("")

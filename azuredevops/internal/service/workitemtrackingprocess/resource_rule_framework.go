@@ -360,8 +360,11 @@ func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	conditions, diags := expandRuleConditions(ctx, model.Conditions)
@@ -384,7 +387,7 @@ func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 
 	args := workitemtrackingprocess.AddProcessWorkItemTypeRuleArgs{
-		ProcessId:         converter.UUID(processID),
+		ProcessId:         processUUID,
 		WitRefName:        &witRefName,
 		ProcessRuleCreate: ruleRequest,
 	}
@@ -427,8 +430,11 @@ func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	ruleID := model.ID.ValueString()
 
@@ -439,7 +445,7 @@ func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 
 	args := workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		RuleId:     &ruleUUID,
 	}
@@ -482,8 +488,11 @@ func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := plan.ProcessID.ValueString()
 	witRefName := plan.WorkItemTypeID.ValueString()
 	ruleID := state.ID.ValueString()
 
@@ -514,7 +523,7 @@ func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 
 	args := workitemtrackingprocess.UpdateProcessWorkItemTypeRuleArgs{
-		ProcessId:   converter.UUID(processID),
+		ProcessId:   processUUID,
 		WitRefName:  &witRefName,
 		RuleId:      &ruleUUID,
 		ProcessRule: ruleUpdate,
@@ -552,8 +561,11 @@ func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	ruleID := model.ID.ValueString()
 
@@ -564,7 +576,7 @@ func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	}
 
 	args := workitemtrackingprocess.DeleteProcessWorkItemTypeRuleArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		RuleId:     &ruleUUID,
 	}

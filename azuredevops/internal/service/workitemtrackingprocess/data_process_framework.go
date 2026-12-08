@@ -10,12 +10,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -159,6 +159,10 @@ func (d *processDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		return
 	}
 
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 	processID := model.ID.ValueString()
 	expandStr := "none"
 	if !model.Expand.IsNull() && !model.Expand.IsUnknown() && model.Expand.ValueString() != "" {
@@ -168,7 +172,7 @@ func (d *processDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	model.Expand = types.StringValue(expandStr)
 
 	process, err := d.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
-		ProcessTypeId: converter.UUID(processID),
+		ProcessTypeId: processUUID,
 		Expand:        &expand,
 	})
 	if err != nil {

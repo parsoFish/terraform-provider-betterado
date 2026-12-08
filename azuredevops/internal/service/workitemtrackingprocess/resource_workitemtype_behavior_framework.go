@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -23,6 +25,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -136,9 +139,10 @@ func (r *workItemTypeBehaviorResource) Configure(_ context.Context, req resource
 	r.client = c
 }
 
-func witTypeBehaviorKeyOf(m workItemTypeBehaviorResourceModel) witTypeBehaviorKey {
+func witTypeBehaviorKeyOf(m workItemTypeBehaviorResourceModel, process *uuid.UUID) witTypeBehaviorKey {
 	return witTypeBehaviorKey{
 		processID:    m.ProcessID.ValueString(),
+		process:      process,
 		workItemType: m.WorkItemTypeID.ValueString(),
 		behavior:     m.BehaviorRefName.ValueString(),
 	}
@@ -226,10 +230,14 @@ func (r *workItemTypeBehaviorResource) Create(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	key := witTypeBehaviorKeyOf(plan)
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
+	key := witTypeBehaviorKeyOf(plan, processUUID)
 
 	created, err := r.client.WorkItemTrackingProcessClient.AddBehaviorToWorkItemType(ctx, workitemtrackingprocess.AddBehaviorToWorkItemTypeArgs{
-		ProcessId:              converter.UUID(key.processID),
+		ProcessId:              key.process,
 		WitRefNameForBehaviors: converter.String(key.workItemType),
 		Behavior:               witTypeBehaviorBody(key, plan.IsDefault),
 	})
@@ -263,7 +271,11 @@ func (r *workItemTypeBehaviorResource) Read(ctx context.Context, req resource.Re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	key := witTypeBehaviorKeyOf(state)
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), state.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
+	key := witTypeBehaviorKeyOf(state, processUUID)
 
 	got, err := r.client.WorkItemTrackingProcessClient.GetBehaviorForWorkItemType(ctx, key.getArgs())
 	if err != nil {
@@ -293,10 +305,14 @@ func (r *workItemTypeBehaviorResource) Update(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	key := witTypeBehaviorKeyOf(plan)
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
+	key := witTypeBehaviorKeyOf(plan, processUUID)
 
 	updated, err := r.client.WorkItemTrackingProcessClient.UpdateBehaviorToWorkItemType(ctx, workitemtrackingprocess.UpdateBehaviorToWorkItemTypeArgs{
-		ProcessId:              converter.UUID(key.processID),
+		ProcessId:              key.process,
 		WitRefNameForBehaviors: converter.String(key.workItemType),
 		Behavior:               witTypeBehaviorBody(key, plan.IsDefault),
 	})
@@ -326,7 +342,11 @@ func (r *workItemTypeBehaviorResource) Delete(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	key := witTypeBehaviorKeyOf(state)
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), state.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
+	key := witTypeBehaviorKeyOf(state, processUUID)
 
 	if err := r.client.WorkItemTrackingProcessClient.RemoveBehaviorFromWorkItemType(ctx, key.removeArgs()); err != nil {
 		if utils.ResponseWasNotFound(err) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -332,6 +333,10 @@ func (r *controlResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	controlBody, diags := expandControl(ctx, model)
 	resp.Diagnostics.Append(diags...)
@@ -341,7 +346,6 @@ func (r *controlResource) Create(ctx context.Context, req resource.CreateRequest
 	control := *controlBody
 	control.Id = converter.String(model.ControlID.ValueString())
 
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 
@@ -392,6 +396,9 @@ func (r *controlResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	if err := r.readControlIntoModel(ctx, &model); err != nil {
 		if utils.ResponseWasNotFound(err) {
@@ -419,10 +426,13 @@ func (r *controlResource) Update(ctx context.Context, req resource.UpdateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	plan.ID = currentState.ID
 	controlID := plan.ID.ValueString()
-	processID := converter.UUID(plan.ProcessID.ValueString())
 	witRefName := plan.WorkItemTypeID.ValueString()
 	groupID := plan.GroupID.ValueString()
 
@@ -484,9 +494,12 @@ func (r *controlResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	controlID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 
@@ -536,8 +549,11 @@ func (r *controlResource) ImportState(ctx context.Context, req resource.ImportSt
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 func (r *controlResource) readControlIntoModel(ctx context.Context, model *controlResourceModel) error {
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return uuidErr
+	}
 	controlID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.GroupID.ValueString()
 

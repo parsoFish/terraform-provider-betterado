@@ -78,3 +78,23 @@ func ParseUUIDAttribute(diags *diag.Diagnostics, attr path.Path, value string) (
 	}
 	return parsed, true
 }
+
+// ParseUUIDAttributePtr is ParseUUIDAttribute for the SDK argument structs, which take a *uuid.UUID. It
+// returns nil when it has added the error.
+func ParseUUIDAttributePtr(diags *diag.Diagnostics, attr path.Path, value string) (*uuid.UUID, bool) {
+	parsed, ok := ParseUUIDAttribute(diags, attr, value)
+	if !ok {
+		return nil, false
+	}
+	return &parsed, true
+}
+
+// ParseUUIDPtr parses an id that a helper without a diagnostics value received as a string, and returns an
+// error naming the attribute (name) when it is not a UUID.
+func ParseUUIDPtr(name, value string) (*uuid.UUID, error) {
+	parsed, err := uuid.Parse(value)
+	if err != nil {
+		return nil, fmt.Errorf("%s", uuidProblem(path.Root(name), value, err))
+	}
+	return &parsed, nil
+}

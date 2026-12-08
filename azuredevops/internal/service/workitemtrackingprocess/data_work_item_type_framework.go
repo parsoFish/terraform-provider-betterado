@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -143,10 +144,14 @@ func (d *workItemTypeDataSource) Read(ctx context.Context, req datasource.ReadRe
 		return
 	}
 
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 	processID := model.ProcessID.ValueString()
 	referenceName := model.ReferenceName.ValueString()
 
-	wit, err := witFetchAll(ctx, d.client, processID, referenceName)
+	wit, err := witFetchAll(ctx, d.client, processUUID, referenceName)
 	if err != nil {
 		if witNotFound(err) {
 			resp.Diagnostics.AddError("Not found", fmt.Sprintf("work item type %s in process %s not found", referenceName, processID))

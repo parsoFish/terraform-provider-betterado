@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // errPageNotFound means the page (or its work item type) no longer exists.
@@ -125,7 +126,10 @@ func pageReflectsWrite(want, got pageResourceModel) bool {
 // It returns errPageNotFound only when the page or its work item type is gone;
 // every other failure is returned as is.
 func (r *pageResource) readPage(ctx context.Context, model pageResourceModel) (pageResourceModel, error) {
-	processID := converter.UUID(model.ProcessID.ValueString())
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return pageResourceModel{}, uuidErr
+	}
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	workItemType, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{

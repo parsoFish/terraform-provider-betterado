@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -224,6 +225,9 @@ func (r *inheritedPageResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	pageID := model.PageID.ValueString()
 
@@ -269,6 +273,9 @@ func (r *inheritedPageResource) Read(ctx context.Context, req resource.ReadReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	if err := r.readIntoModel(ctx, &model); err != nil {
 		if errors.Is(err, errInheritedPageGone) {
@@ -297,6 +304,9 @@ func (r *inheritedPageResource) Update(ctx context.Context, req resource.UpdateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	plan.ID = currentState.ID
 
@@ -323,9 +333,12 @@ func (r *inheritedPageResource) Delete(ctx context.Context, req resource.DeleteR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	pageID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	err := r.client.WorkItemTrackingProcessClient.RemovePage(ctx, workitemtrackingprocess.RemovePageArgs{
@@ -371,8 +384,12 @@ func (r *inheritedPageResource) ImportState(ctx context.Context, req resource.Im
 
 // getPage fetches the work item type layout and returns the page with the given ID (or nil).
 func (r *inheritedPageResource) getPage(ctx context.Context, processID, witRefName, pageID string) (*workitemtrackingprocess.Page, error) {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", processID)
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	workItemType, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
 	})
@@ -449,8 +466,11 @@ func inheritedPageReflects(page *workitemtrackingprocess.Page, want inheritedPag
 // them to the layout it serves (verified live: a page patched with visible=false and order=3
 // still reads visible=true and its original order), so neither is exposed as a setting.
 func (r *inheritedPageResource) applyCustomisation(ctx context.Context, model *inheritedPageResourceModel) error {
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return uuidErr
+	}
 	pageID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	if _, err := r.client.WorkItemTrackingProcessClient.UpdatePage(ctx, workitemtrackingprocess.UpdatePageArgs{

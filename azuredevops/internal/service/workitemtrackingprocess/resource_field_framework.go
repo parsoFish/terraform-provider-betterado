@@ -252,6 +252,10 @@ func (r *fieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
@@ -278,7 +282,7 @@ func (r *fieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 
 	args := workitemtrackingprocess.AddFieldToWorkItemTypeArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		Field:      fieldRequest,
 	}
@@ -298,7 +302,7 @@ func (r *fieldResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 
 	settled, err := r.settleField(ctx, createdField, workitemtrackingprocess.GetWorkItemTypeFieldArgs{
-		ProcessId:    converter.UUID(processID),
+		ProcessId:    processUUID,
 		WitRefName:   &witRefName,
 		FieldRefName: createdField.ReferenceName,
 		Expand:       &workitemtrackingprocess.ProcessWorkItemTypeFieldsExpandLevelValues.All,
@@ -326,13 +330,16 @@ func (r *fieldResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	fieldRefName := model.FieldID.ValueString()
 
 	args := workitemtrackingprocess.GetWorkItemTypeFieldArgs{
-		ProcessId:    converter.UUID(processID),
+		ProcessId:    processUUID,
 		WitRefName:   &witRefName,
 		FieldRefName: &fieldRefName,
 		Expand:       &workitemtrackingprocess.ProcessWorkItemTypeFieldsExpandLevelValues.All,
@@ -370,8 +377,11 @@ func (r *fieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := plan.ProcessID.ValueString()
 	witRefName := plan.WorkItemTypeID.ValueString()
 	fieldRefName := plan.FieldID.ValueString()
 
@@ -394,7 +404,7 @@ func (r *fieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 
 	args := workitemtrackingprocess.UpdateWorkItemTypeFieldArgs{
-		ProcessId:    converter.UUID(processID),
+		ProcessId:    processUUID,
 		WitRefName:   &witRefName,
 		FieldRefName: &fieldRefName,
 		Field:        fieldUpdate,
@@ -407,7 +417,7 @@ func (r *fieldResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 
 	settled, err := r.settleField(ctx, updatedField, workitemtrackingprocess.GetWorkItemTypeFieldArgs{
-		ProcessId:    converter.UUID(processID),
+		ProcessId:    processUUID,
 		WitRefName:   &witRefName,
 		FieldRefName: &fieldRefName,
 		Expand:       &workitemtrackingprocess.ProcessWorkItemTypeFieldsExpandLevelValues.All,
@@ -435,13 +445,16 @@ func (r *fieldResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	fieldRefName := model.FieldID.ValueString()
 
 	args := workitemtrackingprocess.RemoveWorkItemTypeFieldArgs{
-		ProcessId:    converter.UUID(processID),
+		ProcessId:    processUUID,
 		WitRefName:   &witRefName,
 		FieldRefName: &fieldRefName,
 	}

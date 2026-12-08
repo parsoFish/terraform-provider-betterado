@@ -82,3 +82,29 @@ func TestParseUUIDAttribute(t *testing.T) {
 	require.True(t, isAttr, "the diagnostic is attached to the attribute")
 	require.True(t, attrDiag.Path().Equal(path.Root("project_id")))
 }
+
+func TestParseUUIDAttributePtr(t *testing.T) {
+	var diags diag.Diagnostics
+	got, ok := ParseUUIDAttributePtr(&diags, path.Root("process_id"), validateTestUUID)
+	require.True(t, ok)
+	require.NotNil(t, got)
+	require.Equal(t, validateTestUUID, got.String())
+
+	got, ok = ParseUUIDAttributePtr(&diags, path.Root("process_id"), "Fabrikam Agile")
+	require.False(t, ok)
+	require.Nil(t, got)
+	require.True(t, diags.HasError())
+	require.Contains(t, diags[0].Detail(), "process_id")
+}
+
+func TestParseUUIDPtr(t *testing.T) {
+	got, err := ParseUUIDPtr("process_id", validateTestUUID)
+	require.NoError(t, err)
+	require.Equal(t, validateTestUUID, got.String())
+
+	got, err = ParseUUIDPtr("process_id", "Fabrikam Agile")
+	require.Error(t, err)
+	require.Nil(t, got)
+	require.Contains(t, err.Error(), "process_id")
+	require.Contains(t, err.Error(), "UUID")
+}

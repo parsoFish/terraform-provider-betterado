@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -159,9 +160,13 @@ func (d *workItemTypesDataSource) Read(ctx context.Context, req datasource.ReadR
 		return
 	}
 
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 	processID := model.ProcessID.ValueString()
 
-	wits, err := witTypesFetchExpanded(ctx, d.client, processID)
+	wits, err := witTypesFetchExpanded(ctx, d.client, processUUID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading work item types for process %s: %s", processID, err))
 		return

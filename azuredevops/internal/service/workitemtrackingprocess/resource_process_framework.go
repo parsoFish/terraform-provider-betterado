@@ -289,11 +289,15 @@ func (r *processResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	parentProcessUUID, parentProcessUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("parent_process_type_id"), model.ParentProcessTypeID.ValueString())
+	if !parentProcessUUIDParsed {
+		return
+	}
 
 	createModel := &workitemtrackingprocess.CreateProcessModel{
 		Name:                converter.String(model.Name.ValueString()),
 		Description:         converter.String(model.Description.ValueString()),
-		ParentProcessTypeId: converter.UUID(model.ParentProcessTypeID.ValueString()),
+		ParentProcessTypeId: parentProcessUUID,
 	}
 	if !model.ReferenceName.IsNull() && !model.ReferenceName.IsUnknown() && model.ReferenceName.ValueString() != "" {
 		createModel.ReferenceName = converter.String(model.ReferenceName.ValueString())
@@ -369,10 +373,14 @@ func (r *processResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	processID := model.ID.ValueString()
 	process, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
-		ProcessTypeId: converter.UUID(processID),
+		ProcessTypeId: processUUID,
 		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 	})
 	if err != nil {
@@ -405,6 +413,9 @@ func (r *processResource) Update(ctx context.Context, req resource.UpdateRequest
 	var stateModel processResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &stateModel)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), stateModel.ID.ValueString()); !parsed {
 		return
 	}
 
@@ -463,9 +474,13 @@ func (r *processResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	idUUID, idUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !idUUIDParsed {
+		return
+	}
 
 	err := r.client.WorkItemTrackingProcessClient.DeleteProcessById(ctx, workitemtrackingprocess.DeleteProcessByIdArgs{
-		ProcessTypeId: converter.UUID(model.ID.ValueString()),
+		ProcessTypeId: idUUID,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting process: %s", err))
@@ -475,7 +490,8 @@ func (r *processResource) Delete(ctx context.Context, req resource.DeleteRequest
 // ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *processResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), req.ID); !parsed {
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), req.ID)
+	if !processUUIDParsed {
 		return
 	}
 	processID := req.ID
@@ -483,7 +499,7 @@ func (r *processResource) ImportState(ctx context.Context, req resource.ImportSt
 		ID: types.StringValue(processID),
 	}
 	process, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
-		ProcessTypeId: converter.UUID(processID),
+		ProcessTypeId: processUUID,
 		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 	})
 	if err != nil {
