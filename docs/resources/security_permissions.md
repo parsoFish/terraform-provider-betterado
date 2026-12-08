@@ -64,7 +64,7 @@ variable "project_id" {
 
 ### Optional
 
-- `replace` (Boolean) Replace existing permissions (true) or merge with existing (false).
+- `replace` (Boolean) When true (the default) permissions the principal holds on this token that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
