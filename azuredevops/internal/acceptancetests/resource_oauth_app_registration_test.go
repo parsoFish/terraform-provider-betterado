@@ -95,7 +95,6 @@ func oauthAppRegistrationCaptureEvidence(node string) resource.TestCheckFunc {
 // resource is then removed. A registration a dead earlier run of this tag left
 // behind is deleted by id before the test starts.
 func TestAccOAuthAppRegistration_complete(t *testing.T) {
-	testutils.SkipHeldBack(t, "betterado_oauth_app_registration")
 	testutils.PreCheck(t, nil)
 	oauthAppSweepLeftovers(t)
 	t.Cleanup(func() { oauthAppSweepLeftovers(t) })
@@ -187,7 +186,6 @@ const oauthAppRegistrationMediumTrustKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIB
 // medium trust client authenticates with. The key is a placeholder, never a
 // real certificate. Same sweep of leftovers as the complete test.
 func TestAccOAuthAppRegistration_mediumTrust(t *testing.T) {
-	testutils.SkipHeldBack(t, "betterado_oauth_app_registration")
 	testutils.PreCheck(t, nil)
 	oauthAppSweepLeftovers(t)
 	t.Cleanup(func() { oauthAppSweepLeftovers(t) })

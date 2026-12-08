@@ -12,15 +12,14 @@ import (
 )
 
 const (
-	servedResourceCount   = 300
+	servedResourceCount   = 301
 	servedDataSourceCount = 522
 )
 
-// heldBackResourceNames are the three types that have never run against a real
+// heldBackResourceNames are the two types that have never run against a real
 // organisation and are not served in 3.0.0 until they have.
 var heldBackResourceNames = []string{
 	"betterado_oauth_host_authorization",
-	"betterado_oauth_app_registration",
 	"betterado_audit_stream",
 }
 
@@ -43,12 +42,12 @@ func TestHeldBack_NotServed(t *testing.T) {
 	}
 }
 
-func TestHeldBack_ListStillBuildsTheThreeTypes(t *testing.T) {
+func TestHeldBack_ListStillBuildsTheTwoTypes(t *testing.T) {
 	gotResources := heldBackTestResourceNames(t, heldBackResources())
 	sort.Strings(gotResources)
 	wantResources := append([]string(nil), heldBackResourceNames...)
 	sort.Strings(wantResources)
-	require.Equal(t, wantResources, gotResources, "heldBackResources() must build exactly the three held-back resources")
+	require.Equal(t, wantResources, gotResources, "heldBackResources() must build exactly the two held-back resources")
 }
 
 func TestHeldBack_ServedCounts(t *testing.T) {

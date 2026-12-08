@@ -643,6 +643,7 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		collection.NewCollectionPropertiesResource,
 		work.NewTaskboardCardSettingsResource,
 		work.NewTaskboardCardRulesResource,
+		delegatedauthorization.NewOAuthAppRegistrationResource,
 	}
 }
 
