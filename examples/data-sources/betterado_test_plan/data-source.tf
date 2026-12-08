@@ -6,3 +6,8 @@ data "betterado_test_plan" "example" {
 output "plan_revision" {
   value = data.betterado_test_plan.example.revision
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}

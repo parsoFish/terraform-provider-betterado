@@ -52,6 +52,14 @@ terrafmt:
 terrafmt-check:
 	./scripts/terrafmt.sh
 
+# Provider rule 8: every example folder validates alone. Builds the provider,
+# runs `terraform validate` on each folder under examples/resources and
+# examples/data-sources through a development override (offline, no credentials),
+# and skips the types listed in azuredevops/internal/provider/held_back.go.
+# Needs terraform and jq.
+examples-check:
+	./scripts/examples-check.sh
+
 lint:
 	@echo "==> Checking source code against linters..."
 	golangci-lint run ./...
@@ -131,4 +139,4 @@ docs:
 	@echo "==> Restoring hand-written docs/guides/ (tfplugindocs deletes it)..."
 	git checkout -- docs/guides/
 
-.PHONY: build test testacc vet fmt fmtcheck lint tools test-compile clean clean-cache docs
+.PHONY: build test testacc vet fmt fmtcheck lint tools test-compile clean clean-cache docs examples-check

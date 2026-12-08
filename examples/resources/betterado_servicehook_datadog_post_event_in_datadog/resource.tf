@@ -14,3 +14,9 @@ resource "betterado_servicehook_datadog_post_event_in_datadog" "example" {
   api_key      = var.datadog_api_key # kept from this configuration; the service never returns it
   account_type = "eu"
 }
+
+variable "datadog_api_key" {
+  type        = string
+  description = "Datadog API key."
+  sensitive   = true
+}
