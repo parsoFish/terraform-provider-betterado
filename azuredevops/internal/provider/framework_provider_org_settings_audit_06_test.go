@@ -13,7 +13,7 @@ import (
 )
 
 // TestFrameworkProvider_HasOrgSettingsAudit06OAuthHostAuthorization asserts the
-// OAuth host authorization resource and data source are registered.
+// OAuth host authorization data source is registered and the resource is held back.
 func TestFrameworkProvider_HasOrgSettingsAudit06OAuthHostAuthorization(t *testing.T) {
 	p := frameworkprovider.NewFrameworkProvider("test")
 	prov, ok := p.(interface {
@@ -29,7 +29,7 @@ func TestFrameworkProvider_HasOrgSettingsAudit06OAuthHostAuthorization(t *testin
 		require.False(t, resources[metaResp.TypeName], "%s is registered twice", metaResp.TypeName)
 		resources[metaResp.TypeName] = true
 	}
-	require.True(t, resources["betterado_oauth_host_authorization"], "betterado_oauth_host_authorization must be registered in Resources()")
+	require.False(t, resources["betterado_oauth_host_authorization"], "betterado_oauth_host_authorization is held back and must not be registered in Resources()")
 
 	dataSources := map[string]bool{}
 	for _, factory := range prov.DataSources(context.Background()) {

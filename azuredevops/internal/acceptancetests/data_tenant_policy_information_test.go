@@ -38,6 +38,7 @@ func tenantPolicyInformationName() string {
 // any other organisation it answers 400 "does not exist" for every name and the
 // test skips.
 func TestAccDataTenantPolicyInformation_read(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_tenant_policy_information")
 	name := tenantPolicyInformationName()
 	node := "data.betterado_tenant_policy_information.known"
 	config := fmt.Sprintf(`data "betterado_tenant_policy_information" "known" {
@@ -83,6 +84,7 @@ func TestAccDataTenantPolicyInformation_read(t *testing.T) {
 // does not know fails the read with the service's answer. It holds on an
 // organisation with a tenant and on one without.
 func TestAccDataTenantPolicyInformation_unknownName(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_tenant_policy_information")
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),

@@ -48,6 +48,7 @@ resource "betterado_collection" "test" {
 // without an opt-in. It checks the computed fields, idempotency and import, and
 // that the organization is still there after destroy.
 func TestAccCollection_adopt(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_collection")
 	const addr = "betterado_collection.test"
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -105,6 +106,7 @@ func TestAccCollection_adopt(t *testing.T) {
 // AZDO_TEST_ORG_WRITE_COLLECTION is set: the organization's name and URL belong to
 // the people who use it and the rename cannot be undone from inside the test.
 func TestAccCollection_rename(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_collection")
 	if os.Getenv(collectionRenameOptIn) == "" {
 		t.Skipf("%s not set: renaming the organization changes its URL for everyone", collectionRenameOptIn)
 	}
@@ -126,6 +128,7 @@ func TestAccCollection_rename(t *testing.T) {
 // identity's id: ownership of the organization belongs to people, and the
 // credentials this test runs with can lose their access when it is handed over.
 func TestAccCollection_transferOwnership(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_collection")
 	newOwner := os.Getenv(collectionOwnerOptIn)
 	if newOwner == "" {
 		t.Skipf("%s not set: transferring the organization changes who owns it and may lock the credentials out", collectionOwnerOptIn)

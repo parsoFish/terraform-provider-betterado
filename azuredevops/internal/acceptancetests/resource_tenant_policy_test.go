@@ -36,6 +36,7 @@ func tenantPolicyResourceConfig(policyName string, value bool) string {
 // original value back even when a step fails, and reads it back. A policy that has no value
 // cannot be unset, so the test skips for it instead of leaving one behind.
 func TestAccTenantPolicy_basic(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_tenant_policy")
 	policyName := os.Getenv(tenantPolicyWriteEnv)
 	if policyName == "" {
 		t.Skipf("Skip test: %s not set (it names the tenant policy this test may flip and restore)", tenantPolicyWriteEnv)

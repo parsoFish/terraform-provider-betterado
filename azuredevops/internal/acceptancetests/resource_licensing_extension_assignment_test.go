@@ -28,6 +28,7 @@ const (
 // Taking a seat of a paid extension is billed, so it runs only when the operator names an
 // extension and a user in the environment.
 func TestAccLicensingExtensionAssignment_Basic(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_licensing_extension_assignment")
 	extensionID := os.Getenv(licensingExtensionAssignmentAccExtensionEnv)
 	userID := os.Getenv(licensingExtensionAssignmentAccUserEnv)
 	if extensionID == "" || userID == "" {

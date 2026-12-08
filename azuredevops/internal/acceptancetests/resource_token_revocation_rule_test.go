@@ -62,6 +62,7 @@ resource "betterado_token_revocation_rule" "test" {
 // through the API and the data source, replaces it with another cutoff, imports
 // it and checks that destroying it deletes the rule.
 func TestAccTokenRevocationRule_basic(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_token_revocation_rule")
 	scope := tokenRevocationRuleScope(t)
 	tf := "betterado_token_revocation_rule.test"
 
@@ -105,6 +106,7 @@ func TestAccTokenRevocationRule_basic(t *testing.T) {
 // TestAccTokenRevocationRule_defaultCutoff leaves the cutoff out: the service
 // then uses the time of the call, and the state holds that time.
 func TestAccTokenRevocationRule_defaultCutoff(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_token_revocation_rule")
 	scope := tokenRevocationRuleScope(t)
 	tf := "betterado_token_revocation_rule.test"
 

@@ -12,7 +12,7 @@ import (
 )
 
 // TestFrameworkProvider_HasTokenRevocationRuleResource asserts that the token
-// revocation rule resource is registered.
+// revocation rule resource is held back.
 func TestFrameworkProvider_HasTokenRevocationRuleResource(t *testing.T) {
 	p := frameworkprovider.NewFrameworkProvider("test")
 	prov, ok := p.(interface {
@@ -26,5 +26,5 @@ func TestFrameworkProvider_HasTokenRevocationRuleResource(t *testing.T) {
 		factory().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
 		registered[metaResp.TypeName] = true
 	}
-	require.True(t, registered["betterado_token_revocation_rule"], "framework provider must register the betterado_token_revocation_rule resource")
+	require.False(t, registered["betterado_token_revocation_rule"], "betterado_token_revocation_rule is held back and must not be registered")
 }

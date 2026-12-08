@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestFrameworkProvider_HasOrgSettingsAudit05Resources asserts that the organization policy resource is registered.
+// TestFrameworkProvider_HasOrgSettingsAudit05Resources asserts that the organization policy resource is held back.
 func TestFrameworkProvider_HasOrgSettingsAudit05Resources(t *testing.T) {
 	p := frameworkprovider.NewFrameworkProvider("test")
 	prov, ok := p.(interface {
@@ -27,7 +27,7 @@ func TestFrameworkProvider_HasOrgSettingsAudit05Resources(t *testing.T) {
 		registered[metaResp.TypeName] = true
 	}
 	for _, name := range []string{"betterado_organization_policy"} {
-		require.True(t, registered[name], "framework provider must register the %s resource", name)
+		require.False(t, registered[name], "%s is held back and must not be registered as a resource", name)
 	}
 }
 

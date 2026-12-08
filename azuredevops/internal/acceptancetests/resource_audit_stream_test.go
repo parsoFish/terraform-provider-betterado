@@ -135,6 +135,7 @@ data "betterado_audit_stream" "test" {
 // example domain, is never enabled by the test, and is removed. Skipped unless
 // AZDO_TEST_ORG_WRITE_AUDIT_STREAM is set.
 func TestAccAuditStream_complete(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_audit_stream")
 	auditStreamRequireWriteOptIn(t)
 
 	name := testutils.GenerateResourceName()
@@ -199,6 +200,7 @@ func TestAccAuditStream_complete(t *testing.T) {
 // provider must refuse before any request is sent. It writes nothing, so it
 // runs without the opt-in.
 func TestAccAuditStream_rejectsInvalidConfiguration(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_audit_stream")
 	name := testutils.GenerateResourceName()
 	invalid := func(body string) string {
 		return fmt.Sprintf(`

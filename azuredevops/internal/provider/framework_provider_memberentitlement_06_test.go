@@ -41,7 +41,7 @@ func TestFrameworkProvider_HasMemberentitlement06LicensingDataSources(t *testing
 }
 
 // TestFrameworkProvider_HasMemberentitlement06ExtensionAssignmentResource asserts that the
-// licensing extension assignment resource is registered.
+// licensing extension assignment resource is held back.
 func TestFrameworkProvider_HasMemberentitlement06ExtensionAssignmentResource(t *testing.T) {
 	p := frameworkprovider.NewFrameworkProvider("test")
 	prov, ok := p.(interface {
@@ -55,5 +55,5 @@ func TestFrameworkProvider_HasMemberentitlement06ExtensionAssignmentResource(t *
 		factory().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &metaResp)
 		registered[metaResp.TypeName] = true
 	}
-	require.True(t, registered["betterado_licensing_extension_assignment"], "framework provider must register the betterado_licensing_extension_assignment resource")
+	require.False(t, registered["betterado_licensing_extension_assignment"], "betterado_licensing_extension_assignment is held back and must not be registered")
 }

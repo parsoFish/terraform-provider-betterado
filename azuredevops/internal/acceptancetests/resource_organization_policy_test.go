@@ -34,6 +34,7 @@ func organizationPolicyResourceConfig(policyName string, value bool) string {
 // and, on destroy, checks the value is the one it had before the test. A cleanup writes the
 // original value back even when a step fails, and reads it back.
 func TestAccOrganizationPolicy_basic(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_organization_policy")
 	policyName := os.Getenv(organizationPolicyWriteEnv)
 	if policyName == "" {
 		t.Skipf("Skip test: %s not set (it names the organization policy this test may flip and restore)", organizationPolicyWriteEnv)

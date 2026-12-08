@@ -62,6 +62,7 @@ func oauthWhitelistEntryListed(t *testing.T, want oauthwhitelist.Entry) (bool, e
 // TestAccOAuthWhitelistEntry_listReadable reads the organization's OAuth
 // whitelist through the provider's own client. It writes nothing.
 func TestAccOAuthWhitelistEntry_listReadable(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_oauth_whitelist_entry")
 	c := oauthWhitelistEntryLiveClient(t)
 	listed, err := c.ListEntries(context.Background())
 	if err != nil {
@@ -78,6 +79,7 @@ func TestAccOAuthWhitelistEntry_listReadable(t *testing.T) {
 // it. It skips unless AZDO_TEST_ORG_WRITE_OAUTH_WHITELIST and
 // AZDO_TEST_OAUTH_WHITELIST_ENTRY (the entry, as a JSON object) are set.
 func TestAccOAuthWhitelistEntry_complete(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_oauth_whitelist_entry")
 	if os.Getenv(oauthWhitelistEntryWriteOptIn) == "" {
 		t.Skipf("%s not set: whitelisting an OAuth application changes who can get into the organization", oauthWhitelistEntryWriteOptIn)
 	}

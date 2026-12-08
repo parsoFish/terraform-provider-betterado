@@ -12,7 +12,7 @@ import (
 )
 
 // TestFrameworkProvider_HasOAuthWhitelistEntryResource asserts the OAuth
-// whitelist entry resource is registered once (org-settings-audit-150).
+// whitelist entry resource is held back (org-settings-audit-150).
 func TestFrameworkProvider_HasOAuthWhitelistEntryResource(t *testing.T) {
 	prov := frameworkprovider.NewFrameworkProvider("test")
 	withResources, ok := prov.(interface {
@@ -26,5 +26,5 @@ func TestFrameworkProvider_HasOAuthWhitelistEntryResource(t *testing.T) {
 		factory().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
 		registered[meta.TypeName]++
 	}
-	require.Equal(t, 1, registered["betterado_oauth_whitelist_entry"], "betterado_oauth_whitelist_entry must be registered once in Resources()")
+	require.Zero(t, registered["betterado_oauth_whitelist_entry"], "betterado_oauth_whitelist_entry is held back and must not be registered in Resources()")
 }
