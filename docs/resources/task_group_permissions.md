@@ -66,7 +66,7 @@ resource "betterado_task_group_permissions" "example" {
 
 ### Optional
 
-- `replace` (Boolean) Whether the permissions replace the ones the principal already has on the task group. Defaults to true.
+- `replace` (Boolean) When true (the default) permissions the principal holds on the task group that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 
 ### Read-Only
 

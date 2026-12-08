@@ -65,7 +65,7 @@ resource "betterado_tfvc_permissions" "folder" {
 ### Optional
 
 - `path` (String) The path inside the project's TFVC repository, relative to the project root (for example "src/app"). Leave unset for the root of the project.
-- `replace` (Boolean) Whether the listed permissions replace the principal's entry (true, the default) or are merged into it.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this path that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 
 ### Read-Only
 

@@ -51,7 +51,7 @@ resource "betterado_secure_file_permissions" "example" {
 
 ### Optional
 
-- `replace` (Boolean) Whether the permissions replace the ones the principal already has on the secure file. Defaults to true.
+- `replace` (Boolean) When true (the default) permissions the principal holds on the secure file that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 
 ### Read-Only
 

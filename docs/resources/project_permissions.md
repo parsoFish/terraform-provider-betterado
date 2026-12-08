@@ -52,7 +52,7 @@ resource "betterado_project_permissions" "example" {
 
 ### Optional
 
-- `replace` (Boolean) If true (default), the entry of the principal on the project ends up holding exactly the permissions in `permissions`: every permission bit not named there is cleared. If false, only the named permissions change and the others are left as they are.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this project that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only

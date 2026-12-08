@@ -51,7 +51,7 @@ resource "betterado_tagging_permissions" "example" {
 ### Optional
 
 - `project_id` (String)
-- `replace` (Boolean) When true (the default) the principal's entry is replaced: permissions not named in `permissions` are cleared. When false the entry is merged and unnamed permissions are kept.
+- `replace` (Boolean) When true (the default) permissions the principal holds on this token that `permissions` does not name are cleared; when false they are kept and only the named ones change.
 - `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
