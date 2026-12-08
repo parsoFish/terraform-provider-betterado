@@ -25,7 +25,7 @@ resource "betterado_git_repository_file" "example" {
 resource "betterado_git_repository_file" "logo" {
   repository_id  = betterado_git_repository.example.id
   file           = "assets/logo.png"
-  content_base64 = filebase64("${path.module}/logo.png")
+  content_base64 = var.logo_base64
   branch         = "refs/heads/main"
 }
 
@@ -39,4 +39,9 @@ resource "betterado_git_repository_file" "gitignore" {
     name = "Terraform.gitignore"
     type = "gitignore"
   }
+}
+
+variable "logo_base64" {
+  type        = string
+  description = "Base64-encoded content of the logo image."
 }

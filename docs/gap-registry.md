@@ -85,6 +85,7 @@ These types and attributes were removed after the comparison was made (operator'
 | `betterado_serviceendpoint_azuredevops` (resource and data source) | deprecated since before 2.0.2 | `betterado_serviceendpoint_runpipeline` |
 | `data.betterado_task_hub_license` | read the same route as `data.betterado_hub_license`, with fewer arguments | `data.betterado_hub_license` |
 | `data.betterado_service_definitions` | read the same registry as `data.betterado_location_service_definitions`, with fewer arguments | `data.betterado_location_service_definitions` |
+| `betterado_service_definition` (resource and data source) | managed and read the same registry entry, over the same three routes, as `betterado_location_service_definition`; the schemas differed by one attribute (`preview_fault_in`), which the kept types carry. New since 2.0.2, so there is no state to migrate | `betterado_location_service_definition` (resource and data source) |
 | `betterado_git_pull_request_iteration_status` | a status written to an iteration is the same object, in the same id space, as a status of the pull request (the service shows it through both routes) | `betterado_git_pull_request_status` with `iteration_id` |
 | `betterado_repository_policy_secrets_scanning_alt` (resource and data source) | the service lists two policy types with the same name and description; no difference between them can be observed and none is documented, so only the first is modelled | `betterado_repository_policy_secrets_scanning` |
 | `data.betterado_check_azure_function` attribute `function_key`; `settings_json` of `data.betterado_check_configuration`, `data.betterado_check_configurations` and `data.betterado_check_configurations_query` | the service echoes the function key (and may echo secret request headers) in clear text; no data source returns a secret value | the resource `betterado_check_azure_function` still holds the key; the typed check data sources return the other settings |
@@ -99,7 +100,3 @@ These types and attributes were removed after the comparison was made (operator'
 | REST navigation metadata | 146 |
 | not served on Azure DevOps Services | 137 |
 | credential minting | 36 |
-
-## Earlier records
-
-The `*-gap-matrix.md` files in this folder are the earlier, hand-derived comparisons. Each carries a banner pointing at the parity record that supersedes its row statuses; they are kept for their field-level notes.

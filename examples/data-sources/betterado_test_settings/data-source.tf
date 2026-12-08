@@ -7,3 +7,8 @@ data "betterado_test_settings" "default" {
 output "default_test_settings_name" {
   value = data.betterado_test_settings.default.name
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}

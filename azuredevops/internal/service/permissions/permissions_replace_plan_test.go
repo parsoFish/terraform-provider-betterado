@@ -161,6 +161,30 @@ func TestPermissionsReplaceWarnings_namesTheActionsThatWillBeCleared(t *testing.
 	assert.Contains(t, detail, "replace = false")
 }
 
+func TestPermissionsReplaceWarnings_namesTheBitsThatHaveNoActionName(t *testing.T) {
+	// the namespace names bits 1, 2 and 4; the entry also holds allow 0x8 and deny 0x10
+	f := newPermissionsReplaceFakes(t)
+	f.holds(permissionsReplaceBitRead|permissionsReplaceBitWrite|0x8, 0x10)
+
+	warnings := warningsOf(t, permissionsReplaceWarnings(context.Background(), "betterado_widget_permissions",
+		permissionsReplaceTestTarget(true, map[string]string{"GENERIC_READ": "allow"}), f.namespace()))
+
+	require.Len(t, warnings, 1)
+	assert.Contains(t, warnings[0].Detail(), "GENERIC_WRITE, plus 2 further bits the namespace gives no action name (1 allow bit 0x8, 1 deny bit 0x10)")
+}
+
+func TestPermissionsReplaceWarnings_anEntryHoldingOnlyBitsWithoutAnActionNameStillWarns(t *testing.T) {
+	f := newPermissionsReplaceFakes(t)
+	f.holds(permissionsReplaceBitRead, 0x10)
+
+	warnings := warningsOf(t, permissionsReplaceWarnings(context.Background(), "betterado_widget_permissions",
+		permissionsReplaceTestTarget(true, map[string]string{"GENERIC_READ": "allow"}), f.namespace()))
+
+	require.Len(t, warnings, 1)
+	assert.Contains(t, warnings[0].Detail(), "1 bit the namespace gives no action name (1 deny bit 0x10)")
+	assert.NotContains(t, warnings[0].Detail(), "further")
+}
+
 func TestPermissionsReplaceWarnings_silentWhenNothingWouldBeCleared(t *testing.T) {
 	for name, perms := range map[string]map[string]string{
 		"every held action is named":           {"GENERIC_READ": "allow", "GENERIC_WRITE": "deny"},

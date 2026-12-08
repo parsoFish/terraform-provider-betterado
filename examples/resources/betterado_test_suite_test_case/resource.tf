@@ -33,3 +33,8 @@ resource "betterado_test_suite_test_case" "login" {
     betterado_test_configuration.firefox.id,
   ]
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}

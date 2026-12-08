@@ -17,3 +17,9 @@ resource "betterado_servicehook_grafana_add_annotation" "example" {
 
   annotation_deployment_duration_window = true
 }
+
+variable "grafana_api_token" {
+  type        = string
+  description = "Grafana API token."
+  sensitive   = true
+}

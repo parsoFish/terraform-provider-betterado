@@ -27,9 +27,15 @@ resource "betterado_serviceendpoint_servicefabric" "example" {
   certificate {
     server_certificate_lookup     = "Thumbprint"
     server_certificate_thumbprint = "0123456789ABCDEF0123456789ABCDEF01234567"
-    client_certificate            = filebase64("client.pfx")
+    client_certificate            = var.client_certificate_base64
     client_certificate_password   = "password"
   }
+}
+
+variable "client_certificate_base64" {
+  type        = string
+  description = "Base64-encoded content of the client certificate (.pfx)."
+  sensitive   = true
 }
 ```
 

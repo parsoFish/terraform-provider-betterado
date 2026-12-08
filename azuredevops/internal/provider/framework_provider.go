@@ -52,7 +52,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/reporting"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/securityroles"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicedefinition"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/servicehook"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/settings"
@@ -434,7 +433,6 @@ func (p *BetteradoFrameworkProvider) resources() []func() resource.Resource {
 		work.NewTeamIterationDaysOffResource,
 		advancedsecurity.NewRepositoryEnablementResource,
 		tfvc.NewTfvcFileResource,
-		servicedefinition.NewServiceDefinitionResource,
 		work.NewTeamMemberCapacityResource,
 		serviceendpoint.NewServiceEndpointArgoCDResource,
 		serviceendpoint.NewServiceEndpointArtifactoryResource,
@@ -756,7 +754,6 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		approvalsandchecks.NewCheckConfigurationDataSource,
 		approvalsandchecks.NewCheckConfigurationsDataSource,
 		approvalsandchecks.NewCheckConfigurationsQueryDataSource,
-		servicedefinition.NewServiceDefinitionDataSource,
 		wiki.NewWikiPagesDataSource,
 		serviceendpoint.NewServiceEndpointArgoCDDataSource,
 		serviceendpoint.NewServiceEndpointAwsDataSource,
@@ -1161,6 +1158,7 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		oauthwhitelist.NewOAuthWhitelistEntriesDataSource,
 		organizationpolicy.NewOrganizationPoliciesDataSource,
 		settings.NewSettingsEntriesDataSource,
+		location.NewServiceDefinitionDataSource,
 		location.NewServiceDefinitionsDataSource,
 		tfvc.NewBranchesDataSource,
 		tfvc.NewChangesetDataSource,

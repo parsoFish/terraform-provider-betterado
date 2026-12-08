@@ -86,16 +86,10 @@ None of this changes what a user sees. In rough order of value:
 - **One destroy behaviour for settings that always exist** (rule 6): today some
   resources restore the recorded value, some reset to defaults, some empty the object
   and some leave it. Aligning them is a behaviour change to call out in a minor.
-- **Two resources over one object:** `betterado_location_service_definition` and
-  `betterado_service_definition`; `betterado_extension_install` is deprecated in
+- **Two resources over one object:** `betterado_extension_install` is deprecated in
   favour of `betterado_extension` and goes in the next major.
 - **Files over 800 lines:** `service/release/resource_release_definition_framework.go`
   (about 5,100), `provider/framework_provider.go`, `client/client.go`.
-- **Repository clutter:** the `*-gap-matrix.md` files superseded by the parity
-  records, `docs/feature-plan.md`, `docs/api-coverage-roadmap.md`, `docs/roadmap.md`,
-  `docs/contributing.md` (the upstream text), `forge/history/`, `demo/INIT-*`, and
-  `.forge/project.json` with `.forge/quality_gate_cmd` (both describe an older scope).
-  `GNUmakefile`'s `tools` target installs an older `golangci-lint` than CI runs.
 - A read of a permissions resource straight after a write can lag on the service
   under parallel load; the resources poll, but a bounded wait is not a guarantee.
 

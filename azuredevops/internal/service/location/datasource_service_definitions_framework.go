@@ -110,7 +110,7 @@ func (d *ServiceDefinitionsDataSource) Read(ctx context.Context, req datasource.
 			resp.Diagnostics.AddAttributeError(path.Root("identifier"), "Invalid identifier", err.Error())
 			return
 		}
-		def, ok, err := serviceDefinitionGet(ctx, lc, serviceType, identifier)
+		def, ok, err := serviceDefinitionGet(ctx, lc, serviceType, identifier, types.BoolNull())
 		if err != nil {
 			resp.Diagnostics.AddError("Error reading service definition", err.Error())
 			return
@@ -157,12 +157,12 @@ func serviceDefinitionDSItems(ctx context.Context, defs []location.ServiceDefini
 		if !serviceDefinitionFound(&defs[i]) {
 			continue
 		}
-		model, d := serviceDefinitionFlatten(ctx, &defs[i])
+		model, d := serviceDefinitionFlatten(ctx, &defs[i], nil)
 		diags.Append(d...)
 		if d.HasError() {
 			continue
 		}
-		obj, d := types.ObjectValueFrom(ctx, serviceDefinitionObjectTypes, model)
+		obj, d := types.ObjectValueFrom(ctx, serviceDefinitionObjectTypes, serviceDefinitionItemOf(model))
 		diags.Append(d...)
 		values = append(values, obj)
 	}

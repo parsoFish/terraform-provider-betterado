@@ -41,3 +41,18 @@ resource "betterado_test_suite" "requirement" {
   suite_type      = "requirementTestSuite"
   requirement_id  = var.requirement_work_item_id
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}
+
+variable "tester_identity_id" {
+  type        = string
+  description = "Identity id of the tester."
+}
+
+variable "requirement_work_item_id" {
+  type        = number
+  description = "Id of the requirement work item."
+}

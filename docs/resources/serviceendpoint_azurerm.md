@@ -38,7 +38,7 @@ resource "betterado_serviceendpoint_azurerm" "publish_profile" {
   azurerm_spn_tenantid                   = "00000000-0000-0000-0000-000000000000"
   azurerm_subscription_name              = "Example Subscription"
   resource_id                            = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/example-rg/providers/Microsoft.Web/sites/example-app"
-  publish_profile                        = file("${path.module}/publish-profile.xml")
+  publish_profile                        = var.publish_profile_xml
 }
 
 # Scoped to an Azure Machine Learning workspace.
@@ -55,6 +55,12 @@ resource "betterado_serviceendpoint_azurerm" "ml_workspace" {
     serviceprincipalid  = "00000000-0000-0000-0000-000000000000"
     serviceprincipalkey = "client-secret"
   }
+}
+
+variable "publish_profile_xml" {
+  type        = string
+  description = "Content of the web app publish profile file."
+  sensitive   = true
 }
 ```
 

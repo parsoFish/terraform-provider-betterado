@@ -38,7 +38,7 @@ Everything else the release contains is already on `main`.
 | Step | Who | Check |
 |---|---|---|
 | `main` is green on its head: `test`, `go-lint`, `terrafmt`, `depscheck` | agent | `gh run list --branch main` |
-| Docs match the schema | agent | `make docs` leaves the tree unchanged |
+| Docs match the schema, and it breaks nothing | agent | `make docs` leaves the tree unchanged; `TestFrameworkProvider_SchemaContract` passes (baseline regenerated, `schema_breaks_allowed.txt` empty except in a major) |
 | The release build works | agent | `goreleaser check` and `goreleaser release --snapshot --clean --skip=sign` (builds everything into `dist/`, publishes nothing) |
 | Release branch is up to date with `main` and its checks are green on that exact commit | agent | `gh pr checks <number>` |
 | Read the changelog section, above all "Upgrading from" | maintainer | |
