@@ -66,10 +66,20 @@ func permissionsReplaceWarnings(_ context.Context, typeName string, target permi
 		return replaceplan.Unchecked(typeName, principal, err)
 	}
 
-	var held []string
+	definitions, err := sn.GetActionDefinitions()
+	if err != nil {
+		return replaceplan.Unchecked(typeName, principal, err)
+	}
+	defined := make([]int, 0, len(*definitions))
+	for _, definition := range *definitions {
+		if definition.Bit != nil {
+			defined = append(defined, *definition.Bit)
+		}
+	}
+	held := replaceplan.UnnamedBits(details.ExplicitAllow, details.ExplicitDeny, defined)
 	for action, value := range details.Explicit {
 		if value != securityhelper.PermissionTypeValues.NotSet {
-			held = append(held, string(action))
+			held.Actions = append(held.Actions, string(action))
 		}
 	}
 	return replaceplan.Cleared(typeName, principal, sn.GetToken(), held, named)

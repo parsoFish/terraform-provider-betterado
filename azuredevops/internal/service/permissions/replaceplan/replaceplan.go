@@ -9,6 +9,7 @@ package replaceplan
 
 import (
 	"fmt"
+	"math/bits"
 	"sort"
 	"strings"
 
@@ -53,28 +54,80 @@ func PlanChangesTheResource(req resource.ModifyPlanRequest) bool {
 	return req.State.Raw.IsNull() || !req.Plan.Raw.Equal(req.State.Raw)
 }
 
-// Cleared returns the warning for the actions the principal holds on the token (held: every action
-// with an allow or a deny) that the permissions map does not name, or nothing when it names them all.
-// Naming an action as notset is naming it: the configuration then says what becomes of it.
-func Cleared(typeName, principal, token string, held []string, named map[string]attr.Value) diag.Diagnostics {
+// Held is what a principal's entry on a token holds: the actions it has allowed or denied, and the
+// bits it holds that the namespace gives no action name (an entry can: replace = true clears them too).
+type Held struct {
+	// Actions is every action with an allow or a deny.
+	Actions []string
+	// UnnamedAllow and UnnamedDeny are the allow and deny bits no action of the namespace covers.
+	UnnamedAllow, UnnamedDeny int
+}
+
+// UnnamedBits returns the bits of the entry's allow and deny masks that no action covers: definedBits
+// holds the bit mask of every action the namespace names. Its Actions are left to the caller.
+func UnnamedBits(allow, deny int, definedBits []int) Held {
+	covered := 0
+	for _, bit := range definedBits {
+		covered |= bit
+	}
+	return Held{UnnamedAllow: allow &^ covered, UnnamedDeny: deny &^ covered}
+}
+
+// Cleared returns the warning for what the principal holds on the token that the permissions map does
+// not name: the held actions it does not name, and every bit that has no action name. It returns nothing
+// when there is none. Naming an action as notset is naming it: the configuration then says what becomes of it.
+func Cleared(typeName, principal, token string, held Held, named map[string]attr.Value) diag.Diagnostics {
 	var cleared []string
-	for _, action := range held {
+	for _, action := range held.Actions {
 		if _, isNamed := named[action]; !isNamed {
 			cleared = append(cleared, action)
 		}
 	}
-	if len(cleared) == 0 {
+	unnamed := unnamedBitsText(held, len(cleared) > 0)
+	if len(cleared) == 0 && unnamed == "" {
 		return nil
 	}
 	sort.Strings(cleared)
+	list := strings.Join(cleared, ", ")
+	if unnamed != "" && list != "" {
+		list += ", plus "
+	}
 	var diags diag.Diagnostics
 	diags.AddWarning(
 		fmt.Sprintf("%s will clear permissions its configuration does not name", typeName),
-		fmt.Sprintf("replace is true (the default), so applying this change clears what %s holds on %s that `permissions` does not name: %s. "+
+		fmt.Sprintf("replace is true (the default), so applying this change clears what %s holds on %s that `permissions` does not name: %s%s. "+
 			"Set replace = false to keep them, or name them in `permissions`.",
-			principal, token, strings.Join(cleared, ", ")),
+			principal, token, list, unnamed),
 	)
 	return diags
+}
+
+// unnamedBitsText says how many bits without an action name are held, allow and deny counted apart:
+// "3 further bits the namespace gives no action name (1 allow bit 0x10, 2 deny bits 0x60)".
+func unnamedBitsText(held Held, further bool) string {
+	allow, deny := bits.OnesCount(uint(held.UnnamedAllow)), bits.OnesCount(uint(held.UnnamedDeny))
+	if allow+deny == 0 {
+		return ""
+	}
+	var parts []string
+	if allow > 0 {
+		parts = append(parts, fmt.Sprintf("%d allow %s 0x%x", allow, bitNoun(allow), held.UnnamedAllow))
+	}
+	if deny > 0 {
+		parts = append(parts, fmt.Sprintf("%d deny %s 0x%x", deny, bitNoun(deny), held.UnnamedDeny))
+	}
+	prefix := ""
+	if further {
+		prefix = "further "
+	}
+	return fmt.Sprintf("%d %s%s the namespace gives no action name (%s)", allow+deny, prefix, bitNoun(allow+deny), strings.Join(parts, ", "))
+}
+
+func bitNoun(n int) string {
+	if n == 1 {
+		return "bit"
+	}
+	return "bits"
 }
 
 // Unchecked returns the warning that the check could not be made because reading the principal's

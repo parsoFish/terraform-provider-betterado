@@ -45,36 +45,40 @@ func (r *securityPermissionsFrameworkResource) replaceWarnings(ctx context.Conte
 	principal := model.Principal.ValueString()
 	token := model.Token.ValueString()
 
-	held, err := r.heldActions(ctx, model.NamespaceID.ValueString(), token, principal)
+	held, err := r.heldBy(ctx, model.NamespaceID.ValueString(), token, principal)
 	if err != nil {
 		return replaceplan.Unchecked(securityPermissionsReplaceTypeName, principal, err)
 	}
 	return replaceplan.Cleared(securityPermissionsReplaceTypeName, principal, token, held, model.Permissions.Elements())
 }
 
-// heldActions lists the actions the principal has allowed or denied on the token. A principal the service
-// does not know is a failed read here: the apply fails on it, so there is nothing to list.
-func (r *securityPermissionsFrameworkResource) heldActions(ctx context.Context, namespace, token, principal string) ([]string, error) {
+// heldBy reads what the principal holds on the token: the actions it has allowed or denied, and the bits
+// the namespace gives no action name. A principal the service does not know is a failed read here: the
+// apply fails on it, so there is nothing to list.
+func (r *securityPermissionsFrameworkResource) heldBy(ctx context.Context, namespace, token, principal string) (replaceplan.Held, error) {
 	namespaceID, err := uuid.Parse(namespace)
 	if err != nil {
-		return nil, fmt.Errorf("invalid namespace_id: %w", err)
+		return replaceplan.Held{}, fmt.Errorf("invalid namespace_id: %w", err)
 	}
 	descriptor, err := resolveIdentityDescriptor(r.client, principal)
 	if err != nil {
-		return nil, err
+		return replaceplan.Held{}, err
 	}
 	actions, err := r.getActionMap(namespaceID)
 	if err != nil {
-		return nil, err
+		return replaceplan.Held{}, err
 	}
 	snap, err := r.readSnapshot(ctx, namespaceID, token, descriptor)
 	if err != nil {
-		return nil, fmt.Errorf("querying ACL: %w", err)
+		return replaceplan.Held{}, fmt.Errorf("querying ACL: %w", err)
 	}
-	held := securityPermissionsFromBits(snap.Allow, snap.Deny, actions)
-	names := make([]string, 0, len(held))
-	for name := range held {
-		names = append(names, name)
+	defined := make([]int, 0, len(actions))
+	for _, bit := range actions {
+		defined = append(defined, bit)
 	}
-	return names, nil
+	held := replaceplan.UnnamedBits(snap.Allow, snap.Deny, defined)
+	for name := range securityPermissionsFromBits(snap.Allow, snap.Deny, actions) {
+		held.Actions = append(held.Actions, name)
+	}
+	return held, nil
 }

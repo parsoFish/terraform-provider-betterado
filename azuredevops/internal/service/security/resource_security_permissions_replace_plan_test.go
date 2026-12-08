@@ -79,6 +79,51 @@ func TestSecurityPermissionsModifyPlan_NamesWhatAReplaceWillClear(t *testing.T) 
 	assert.Contains(t, detail, "replace = false")
 }
 
+// An entry can hold a bit the namespace has no action name for; replace = true clears it too.
+func TestSecurityPermissionsModifyPlan_NamesTheBitsThatHaveNoActionName(t *testing.T) {
+	t.Parallel()
+	// the namespace names bits 1, 2, 4 and 8; the entry also holds allow 0x10 and deny 0x20 and 0x40
+	t.Run("alongside an action that is not named in the configuration", func(t *testing.T) {
+		f := newSecurityPermissionsFakeService(t)
+		f.principalResolves()
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+			Return(securityPermissionsACLs(1|2|0x10, 0x20|0x40, nil), nil).AnyTimes()
+
+		warnings := securityPermissionsReplacePlanWarnings(t,
+			securityPermissionsReplacePlanModifyPlan(t, f.resource, securityPermissionsReplacePlanOf(t, nil), securityPermissionsReplacePlanNoState(t)))
+
+		require.Len(t, warnings, 1)
+		detail := warnings[0].Detail()
+		assert.Contains(t, detail, "GENERIC_WRITE")
+		assert.Contains(t, detail, "3 further bits the namespace gives no action name (1 allow bit 0x10, 2 deny bits 0x60)")
+		assert.NotContains(t, detail, "GENERIC_READ", "a named action is not cleared")
+	})
+
+	t.Run("an entry that holds only such bits still warns", func(t *testing.T) {
+		f := newSecurityPermissionsFakeService(t)
+		f.principalResolves()
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+			Return(securityPermissionsACLs(0x10, 0, nil), nil).AnyTimes()
+
+		warnings := securityPermissionsReplacePlanWarnings(t,
+			securityPermissionsReplacePlanModifyPlan(t, f.resource, securityPermissionsReplacePlanOf(t, nil), securityPermissionsReplacePlanNoState(t)))
+
+		require.Len(t, warnings, 1)
+		detail := warnings[0].Detail()
+		assert.Contains(t, detail, "1 bit the namespace gives no action name (1 allow bit 0x10)")
+		assert.NotContains(t, detail, "further")
+	})
+
+	t.Run("bits a named action covers are not unnamed", func(t *testing.T) {
+		f := newSecurityPermissionsFakeService(t)
+		f.principalResolves()
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
+			Return(securityPermissionsACLs(1, 0, nil), nil).AnyTimes()
+
+		assert.Empty(t, securityPermissionsReplacePlanModifyPlan(t, f.resource, securityPermissionsReplacePlanOf(t, nil), securityPermissionsReplacePlanNoState(t)))
+	})
+}
+
 func TestSecurityPermissionsModifyPlan_AnUpdateWarnsAndAnUnchangedPlanDoesNot(t *testing.T) {
 	t.Parallel()
 	f := newSecurityPermissionsFakeService(t)

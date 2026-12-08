@@ -17,6 +17,9 @@ type PrincipalACEDetails struct {
 	InheritPermissions *bool
 	// Explicit are the permissions set by the principal's own ACE on the token.
 	Explicit map[ActionName]PermissionType
+	// ExplicitAllow and ExplicitDeny are the raw bit masks of the principal's own ACE, which also hold
+	// any bit the namespace has no action name for.
+	ExplicitAllow, ExplicitDeny int
 	// Effective are the explicit and inherited permissions combined; nil without extended information.
 	Effective map[ActionName]PermissionType
 	// Inherited are the permissions inherited from parent tokens; nil without extended information.
@@ -58,7 +61,8 @@ func (sn *SecurityNamespace) GetPrincipalACEDetails(principal string) (*Principa
 	if ace == nil {
 		return details, nil
 	}
-	details.Explicit = principalACEBits(actions, principalACEInt(ace.Allow), principalACEInt(ace.Deny))
+	details.ExplicitAllow, details.ExplicitDeny = principalACEInt(ace.Allow), principalACEInt(ace.Deny)
+	details.Explicit = principalACEBits(actions, details.ExplicitAllow, details.ExplicitDeny)
 	if ext := ace.ExtendedInfo; ext != nil {
 		details.Effective = principalACEBits(actions, principalACEInt(ext.EffectiveAllow), principalACEInt(ext.EffectiveDeny))
 		details.Inherited = principalACEBits(actions, principalACEInt(ext.InheritedAllow), principalACEInt(ext.InheritedDeny))
