@@ -36,7 +36,7 @@ func TestFrameworkProvider_RemovedTypesAreNotServed(t *testing.T) {
 	}
 
 	for _, name := range []string{
-		"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops", "betterado_service_definition",
+		"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops", "betterado_service_definition", "betterado_extension_install",
 		"betterado_git_pull_request_iteration_status", "betterado_repository_policy_secrets_scanning_alt",
 		// Removed before 3.0.0 because they cannot run in the organisations the provider is tested in.
 		"betterado_tenant_policy", "betterado_licensing_extension_assignment", "betterado_collection", "betterado_token_revocation_rule", "betterado_oauth_whitelist_entry", "betterado_organization_policy", "betterado_oauth_app_registration", "betterado_oauth_host_authorization",
@@ -52,7 +52,7 @@ func TestFrameworkProvider_RemovedTypesAreNotServed(t *testing.T) {
 	}
 
 	// Replacements, and the deprecated type that stays for one more major version.
-	for _, name := range []string{"betterado_pipeline_authorization", "betterado_serviceendpoint_runpipeline", "betterado_extension", "betterado_extension_install", "betterado_task_hub_license", "betterado_location_service_definition", "betterado_git_pull_request_status", "betterado_repository_policy_secrets_scanning"} {
+	for _, name := range []string{"betterado_pipeline_authorization", "betterado_serviceendpoint_runpipeline", "betterado_extension", "betterado_task_hub_license", "betterado_location_service_definition", "betterado_git_pull_request_status", "betterado_repository_policy_secrets_scanning"} {
 		require.True(t, resources[name], "%s must be registered in Resources()", name)
 	}
 	// betterado_tenant_policy stays as a data source: it read live (an organisation with no Entra tenant answers null).

@@ -9,13 +9,10 @@
 package licensing
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
@@ -44,10 +41,6 @@ type Client interface {
 	GetExtensionStatusForUsers(context.Context, GetExtensionStatusForUsersArgs) (*map[string]ExtensionAssignmentDetails, error)
 	// [Preview API] Get the extensions assigned to one user, keyed by extension id.
 	GetExtensionsAssignedToUser(context.Context, GetExtensionsAssignedToUserArgs) (*map[string]interface{}, error)
-	// [Preview API] Assign an extension to users.
-	AssignExtensionToUsers(context.Context, AssignExtensionToUsersArgs) (*[]ExtensionOperationResult, error)
-	// [Preview API] Revoke an extension from users.
-	RevokeExtensionFromUsers(context.Context, RevokeExtensionFromUsersArgs) (*[]ExtensionOperationResult, error)
 }
 
 type ClientImpl struct {
@@ -251,72 +244,4 @@ func (client *ClientImpl) GetExtensionsAssignedToUser(ctx context.Context, args 
 type GetExtensionsAssignedToUserArgs struct {
 	// (required) ID of the user.
 	UserId *uuid.UUID
-}
-
-// [Preview API] Assign an extension to users. The service answers one result per user.
-func (client *ClientImpl) AssignExtensionToUsers(ctx context.Context, args AssignExtensionToUsersArgs) (*[]ExtensionOperationResult, error) {
-	if args.Body == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Body"}
-	}
-	body, marshalErr := json.Marshal(*args.Body)
-	if marshalErr != nil {
-		return nil, marshalErr
-	}
-
-	locationId, _ := uuid.Parse("8cec75ea-044f-4245-ab0d-a82dafcc85ea")
-	resp, err := client.Client.Send(ctx, http.MethodPut, locationId, licensingApiVersion, nil, nil, bytes.NewReader(body), "application/json", "application/json", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var responseValue []ExtensionOperationResult
-	err = client.Client.UnmarshalCollectionBody(resp, &responseValue)
-	return &responseValue, err
-}
-
-// Arguments for the AssignExtensionToUsers function
-type AssignExtensionToUsersArgs struct {
-	// (required) The extension and the users to assign it to.
-	Body *ExtensionAssignment
-}
-
-// [Preview API] Revoke an extension from users: a DELETE on the extension entitlements route, the
-// extension and the users given as query parameters. The route and its parameters are not part of
-// the public SDKs and have not been exercised against the service (no extension with seats exists
-// in the test organisation).
-func (client *ClientImpl) RevokeExtensionFromUsers(ctx context.Context, args RevokeExtensionFromUsersArgs) (*[]ExtensionOperationResult, error) {
-	if args.ExtensionId == nil || *args.ExtensionId == "" {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.ExtensionId"}
-	}
-	if args.UserIds == nil || len(*args.UserIds) == 0 {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.UserIds"}
-	}
-	ids := make([]string, 0, len(*args.UserIds))
-	for _, id := range *args.UserIds {
-		ids = append(ids, id.String())
-	}
-	queryParams := url.Values{}
-	queryParams.Add("extensionId", *args.ExtensionId)
-	queryParams.Add("userIds", strings.Join(ids, ","))
-
-	locationId, _ := uuid.Parse("8cec75ea-044f-4245-ab0d-a82dafcc85ea")
-	resp, err := client.Client.Send(ctx, http.MethodDelete, locationId, licensingApiVersion, nil, queryParams, nil, "", "application/json", nil)
-	if err != nil {
-		return nil, err
-	}
-
-	var responseValue []ExtensionOperationResult
-	if resp.StatusCode == http.StatusNoContent || resp.ContentLength == 0 {
-		return &responseValue, nil
-	}
-	err = client.Client.UnmarshalCollectionBody(resp, &responseValue)
-	return &responseValue, err
-}
-
-// Arguments for the RevokeExtensionFromUsers function
-type RevokeExtensionFromUsersArgs struct {
-	// (required) Gallery id of the extension, "<publisher>.<extension>".
-	ExtensionId *string
-	// (required) The users to revoke the extension from.
-	UserIds *[]uuid.UUID
 }

@@ -72,6 +72,7 @@ These types and attributes were removed after the comparison was made (operator'
 |---|---|---|
 | `betterado_resource_authorization` | deprecated since before 2.0.2 | `betterado_pipeline_authorization` |
 | `betterado_serviceendpoint_azuredevops` (resource and data source) | deprecated since before 2.0.2 | `betterado_serviceendpoint_runpipeline` |
+| `betterado_extension_install` | managed the same installed extension as `betterado_extension` (one type per object); not deprecated in a 2.x release | `betterado_extension` (state moves with a `moved` block) |
 | `data.betterado_task_hub_license` | read the same route as `data.betterado_hub_license`, with fewer arguments | `data.betterado_hub_license` |
 | `data.betterado_service_definitions` | read the same registry as `data.betterado_location_service_definitions`, with fewer arguments | `data.betterado_location_service_definitions` |
 | `betterado_tenant_policy` (resource) | needs an organisation backed by Microsoft Entra ID; the test organisation has none and a write needs a tenant administrator | `data.betterado_tenant_policy` (read only; it answers null without a tenant) |

@@ -12,8 +12,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"net/http"
@@ -30,12 +28,8 @@ type Client interface {
 	GetPersonalAccessToken(context.Context, GetPersonalAccessTokenArgs) (*TokenAdminSessionTokenResult, error)
 	// [Preview API] Lists the revocation rules of the organisation (TokenRevocation/Rules).
 	ListRevocationRules(context.Context) (*[]TokenRevocationRule, error)
-	// [Preview API] Deletes one revocation rule (TokenRevocation/Rules/{ruleId}).
-	DeleteRevocationRule(context.Context, DeleteRevocationRuleArgs) error
 	// [Preview API] Lists of all the session token details of the personal access tokens (PATs) for a particular user.
 	ListPersonalAccessTokens(context.Context, ListPersonalAccessTokensArgs) (*TokenAdminPagedSessionTokens, error)
-	// [Preview API] Revokes one personal access token (PAT) by its access token key.
-	RevokePersonalAccessToken(context.Context, RevokePersonalAccessTokenArgs) error
 	// [Preview API] Revokes the listed OAuth authorizations.
 	RevokeAuthorizations(context.Context, RevokeAuthorizationsArgs) error
 }
@@ -185,60 +179,6 @@ type GetPersonalAccessTokenArgs struct {
 	IsPublic *bool
 }
 
-// [Preview API] Revokes one personal access token (PAT) by its access token key.
-// The route is POST only and takes the key and isPublic the way GetPersonalAccessToken does. That request shape is
-// carried over from the lookup route; it has not been exercised against a live organisation, because revoking a
-// token cannot be undone. An answer that reports HasError is returned as an error.
-func (client *ClientImpl) RevokePersonalAccessToken(ctx context.Context, args RevokePersonalAccessTokenArgs) error {
-	if args.AccessTokenKey == nil || *args.AccessTokenKey == "" {
-		return &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "args.AccessTokenKey"}
-	}
-	queryParams := url.Values{}
-	queryParams.Add("isPublic", strconv.FormatBool(args.IsPublic != nil && *args.IsPublic))
-	body, marshalErr := json.Marshal(*args.AccessTokenKey)
-	if marshalErr != nil {
-		return marshalErr
-	}
-	locationId, _ := uuid.Parse("55687c95-c811-41e7-889f-25afb03eda19")
-	resp, err := client.Client.Send(ctx, http.MethodPost, locationId, "7.1-preview.1", nil, queryParams, bytes.NewReader(body), "application/json", "application/json", nil)
-	if err != nil {
-		return err
-	}
-
-	// An empty answer is a success; an answer that reports an error is not.
-	answer, readErr := io.ReadAll(resp.Body)
-	if closeErr := resp.Body.Close(); readErr == nil {
-		readErr = closeErr
-	}
-	if readErr != nil {
-		return readErr
-	}
-	answer = bytes.TrimSpace(answer)
-	if len(answer) == 0 {
-		return nil
-	}
-	var responseValue TokenAdminSessionTokenResult
-	if err := json.Unmarshal(answer, &responseValue); err != nil {
-		return err
-	}
-	if responseValue.HasError != nil && *responseValue.HasError {
-		reason := "unknown error"
-		if responseValue.SessionTokenError != nil {
-			reason = *responseValue.SessionTokenError
-		}
-		return fmt.Errorf("the service did not revoke the token: %s", reason)
-	}
-	return nil
-}
-
-// Arguments for the RevokePersonalAccessToken function
-type RevokePersonalAccessTokenArgs struct {
-	// (required) The access token key of the personal access token to revoke.
-	AccessTokenKey *string
-	// (optional) Set to false for PAT tokens and true for SSH tokens. Defaults to false.
-	IsPublic *bool
-}
-
 // [Preview API] Lists the revocation rules of the organisation. The list of the test organisation is empty
 // ({"count":0,"value":[]}), so the shape of a rule is taken from the create request.
 func (client *ClientImpl) ListRevocationRules(ctx context.Context) (*[]TokenRevocationRule, error) {
@@ -251,27 +191,4 @@ func (client *ClientImpl) ListRevocationRules(ctx context.Context) (*[]TokenRevo
 	var responseValue []TokenRevocationRule
 	err = client.Client.UnmarshalCollectionBody(resp, &responseValue)
 	return &responseValue, err
-}
-
-// [Preview API] Deletes one revocation rule. Deleting a rule lets the tokens it rejected work again.
-func (client *ClientImpl) DeleteRevocationRule(ctx context.Context, args DeleteRevocationRuleArgs) error {
-	if args.RuleId == nil || *args.RuleId == "" {
-		return &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "args.RuleId"}
-	}
-	routeValues := make(map[string]string)
-	routeValues["ruleId"] = *args.RuleId
-
-	locationId, _ := uuid.Parse("03923358-d412-40ba-a63f-36a1836c7706")
-	_, err := client.Client.Send(ctx, http.MethodDelete, locationId, "7.1-preview.1", routeValues, nil, nil, "", "application/json", nil)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-// Arguments for the DeleteRevocationRule function
-type DeleteRevocationRuleArgs struct {
-	// (required) The id of the rule to delete.
-	RuleId *string
 }
