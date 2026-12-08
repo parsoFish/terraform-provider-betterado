@@ -11,21 +11,21 @@
 **File:** brain/projects/terraform-provider-betterado/profile.md
 
 The stat line under `## API-coverage discipline` cites a stale writable-gap count
-from before the normalization run. The 31 normalized gap matrices show
-release-definition now has 0 writable gaps open (all previously gap-open writable
+from before the normalization run. The release-definition parity record shows
+it now has 0 writable gaps open (all previously gap-open writable
 fields were implemented in INIT-2026-06-17 / INIT-2026-06-19); the 25 remaining
 deferred items are all read-only computed fields.
 
 old:
 ```
-The release_definition surface has a field-by-field gap matrix at
-`docs/release-definition-gap-matrix.md` (93 mapped / 8 writable gaps open).
+The release_definition surface has a parity record at
+`docs/release-parity.md` (93 mapped / 8 writable gaps open).
 ```
 
 new:
 ```
-The release_definition surface has a field-by-field gap matrix at
-`docs/release-definition-gap-matrix.md` (132 fields mapped / 0 writable gaps open /
+The release_definition surface has a parity record at
+`docs/release-parity.md` (132 fields mapped / 0 writable gaps open /
 25 gap-deferred read-only computed fields). Gap-deferred items are all server-generated
 read-only metadata (createdBy, modifiedBy, url, badgeUrl, etc.) with no declarative value.
 ```

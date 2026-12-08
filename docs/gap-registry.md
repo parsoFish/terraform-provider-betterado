@@ -96,7 +96,3 @@ These types were removed after the comparison was made (operator's ruling of 202
 | REST navigation metadata | 146 |
 | not served on Azure DevOps Services | 137 |
 | credential minting | 36 |
-
-## Earlier records
-
-The `*-gap-matrix.md` files in this folder are the earlier, hand-derived comparisons. Each carries a banner pointing at the parity record that supersedes its row statuses; they are kept for their field-level notes.

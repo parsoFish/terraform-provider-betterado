@@ -1,6 +1,6 @@
 # taskagent — verified parity record
 
-Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (vendored SDK, live route listing) against this provider, and from the outcome of each item's implementation. It supersedes the row statuses in the older gap matrices for this area. Do not edit by hand.
+Generated 2026-12-07 from a source-derived comparison of the Azure DevOps API (vendored SDK, live route listing) against this provider, and from the outcome of each item's implementation. Do not edit by hand.
 
 | Status | Items |
 |---|---:|
