@@ -55,17 +55,17 @@ func TestAccCheckTask_lifecycle(t *testing.T) {
 					resource.TestCheckResourceAttrSet(node, "id"),
 					resource.TestCheckResourceAttr(node, "display_name", displayName),
 					resource.TestCheckResourceAttr(node, "target_resource_type", "endpoint"),
-					resource.TestCheckResourceAttr(node, "definition_id", checkTaskQueryWorkItemsDefinitionID),
-					resource.TestCheckResourceAttr(node, "definition_name", "queryWorkItems"),
-					resource.TestCheckResourceAttr(node, "definition_version", checkTaskQueryWorkItemsVersion),
-					resource.TestCheckResourceAttr(node, "inputs.queryId", checkTaskQueryWorkItemsQueryID),
-					resource.TestCheckResourceAttr(node, "inputs.maxThreshold", "0"),
-					resource.TestCheckResourceAttr(node, "inputs.minThreshold", "0"),
+					resource.TestCheckResourceAttr(node, "definition_id", checkTaskGateDefinitionID),
+					resource.TestCheckResourceAttr(node, "definition_name", checkTaskGateName),
+					resource.TestCheckResourceAttr(node, "definition_version", checkTaskGateVersion),
+					resource.TestCheckResourceAttr(node, "inputs.ConnectedServiceName", checkTaskGateConnection),
+					resource.TestCheckResourceAttr(node, "inputs.ResourceGroupName", "rg-initial"),
+					resource.TestCheckResourceAttr(node, "inputs.RetryDuration", "00:02:00"),
 					resource.TestCheckNoResourceAttr(node, "linked_variable_group"),
 					resource.TestCheckResourceAttr(node, "retry_interval", "0"),
 					resource.TestCheckResourceAttr(node, "timeout", "1440"),
-					checkTaskLiveInputs(node, checkTaskQueryWorkItemsDefinitionID,
-						map[string]string{"queryId": checkTaskQueryWorkItemsQueryID, "maxThreshold": "0", "minThreshold": "0"},
+					checkTaskLiveInputs(node, checkTaskGateDefinitionID,
+						map[string]string{"ConnectedServiceName": checkTaskGateConnection, "ResourceGroupName": "rg-initial", "RetryDuration": "00:02:00"},
 						map[string]interface{}{"displayName": displayName}),
 					checkTaskLiveEvidence("acceptance-resource-check-task", node),
 				),
@@ -81,14 +81,14 @@ func TestAccCheckTask_lifecycle(t *testing.T) {
 				Config: hclCheckTask(projectID, endpointName, groupName, renamed, true),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(node, "display_name", renamed),
-					resource.TestCheckResourceAttr(node, "inputs.maxThreshold", "5"),
-					resource.TestCheckResourceAttr(node, "inputs.minThreshold", "1"),
+					resource.TestCheckResourceAttr(node, "inputs.ResourceGroupName", "rg-updated"),
+					resource.TestCheckResourceAttr(node, "inputs.RetryDuration", "00:05:00"),
 					resource.TestCheckResourceAttr(node, "linked_variable_group", groupName),
 					resource.TestCheckResourceAttr(node, "retry_interval", "20"),
 					resource.TestCheckResourceAttr(node, "timeout", "200"),
 					checkTaskLiveTimeout(node, 200),
-					checkTaskLiveInputs(node, checkTaskQueryWorkItemsDefinitionID,
-						map[string]string{"maxThreshold": "5", "minThreshold": "1"},
+					checkTaskLiveInputs(node, checkTaskGateDefinitionID,
+						map[string]string{"ResourceGroupName": "rg-updated", "RetryDuration": "00:05:00"},
 						map[string]interface{}{"displayName": renamed, "linkedVariableGroup": groupName, "retryInterval": 20}),
 				),
 			},
@@ -109,17 +109,17 @@ func TestAccCheckTask_lifecycle(t *testing.T) {
 
 func hclCheckTask(projectID, endpointName, groupName, displayName string, updated bool) string {
 	inputs := fmt.Sprintf(`{
-    queryId      = %q
-    maxThreshold = "0"
-    minThreshold = "0"
-  }`, checkTaskQueryWorkItemsQueryID)
+    ConnectedServiceName = %q
+    ResourceGroupName    = "rg-initial"
+    RetryDuration        = "00:02:00"
+  }`, checkTaskGateConnection)
 	linkedGroup, retry, timeout := "null", 0, 1440
 	if updated {
 		inputs = fmt.Sprintf(`{
-    queryId      = %q
-    maxThreshold = "5"
-    minThreshold = "1"
-  }`, checkTaskQueryWorkItemsQueryID)
+    ConnectedServiceName = %q
+    ResourceGroupName    = "rg-updated"
+    RetryDuration        = "00:05:00"
+  }`, checkTaskGateConnection)
 		linkedGroup, retry, timeout = "betterado_variable_group.test.name", 20, 200
 	}
 	return checkTaskEndpointHCL(projectID, endpointName) + checkTaskVariableGroupHCL(projectID, groupName) + fmt.Sprintf(`
@@ -129,12 +129,12 @@ resource "betterado_check_task" "test" {
   target_resource_type  = "endpoint"
   display_name          = %[2]q
   definition_id         = %[3]q
-  definition_name       = "queryWorkItems"
+  definition_name       = %[9]q
   definition_version    = %[8]q
   inputs                = %[4]s
   linked_variable_group = %[5]s
   retry_interval        = %[6]d
   timeout               = %[7]d
 }
-`, projectID, displayName, checkTaskQueryWorkItemsDefinitionID, inputs, linkedGroup, retry, timeout, checkTaskQueryWorkItemsVersion)
+`, projectID, displayName, checkTaskGateDefinitionID, inputs, linkedGroup, retry, timeout, checkTaskGateVersion, checkTaskGateName)
 }

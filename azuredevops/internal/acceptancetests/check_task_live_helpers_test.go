@@ -20,12 +20,13 @@ import (
 // checkTaskAzureFunctionDefinitionID is the task definition of the Invoke Azure Function check.
 const checkTaskAzureFunctionDefinitionID = "537fdb7a-a601-4537-aa70-92645a2b5ce4"
 
-// checkTaskQueryWorkItemsDefinitionID is the task definition of the Query work items gate, which no typed
-// check type owns: betterado_check_task manages it. checkTaskQueryWorkItemsQueryID is a placeholder query id
-// (the service does not evaluate it until a pipeline runs).
+// The Azure Policy gate is a task definition that no typed check type owns, so betterado_check_task
+// manages it. Its inputs are placeholders: the service does not evaluate them until a pipeline runs.
 const (
-	checkTaskQueryWorkItemsDefinitionID = "f1e4b0e6-017e-4819-8a48-ef19ae96e289"
-	checkTaskQueryWorkItemsQueryID      = "11111111-2222-4333-8444-555555555555"
+	checkTaskGateDefinitionID = "8ba74703-e94f-4a35-814e-fc21f44578a2"
+	checkTaskGateName         = "AzurePolicyCheckGate"
+	checkTaskGateVersion      = "0.280.0"
+	checkTaskGateConnection   = "11111111-2222-4333-8444-555555555555"
 )
 
 // checkTaskLiveCheck reads the check behind a resource node straight from the API.
@@ -180,10 +181,3 @@ func checkTaskHCLString(v string) string {
 	}
 	return strconv.Quote(v)
 }
-
-var checkTaskQueryWorkItemsVersion = func() string {
-	if v := os.Getenv("C19S_QW_VERSION"); v != "" {
-		return v
-	}
-	return "0.1.0"
-}()
