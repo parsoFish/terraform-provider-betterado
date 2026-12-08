@@ -1,8 +1,7 @@
 package security
 
 // namespace_token_helpers.go holds the shared token-template registry and helper
-// functions used by both the SDKv2 (removed) and framework implementations of
-// betterado_security_namespace_token.
+// functions of betterado_security_namespace_token.
 
 import (
 	"fmt"

@@ -11,7 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -114,7 +113,7 @@ func CheckGitPermissionProjectExists(expectedName string) resource.TestCheckFunc
 			return fmt.Errorf("Did not find a project in the TF state")
 		}
 
-		clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
+		clients := testutils.GetCheckClient()
 		id := resource.Primary.ID
 		project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
 			ProjectId:           &id,

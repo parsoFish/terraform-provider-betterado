@@ -16,11 +16,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -195,7 +195,7 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 		},
 		Blocks: map[string]schema.Block{
 			// variable is a ListNestedBlock (not a Set) so that:
-			//   1. the HCL is the block syntax the SDKv2 resource took and the docs show:
+			//   1. the HCL is the block syntax provider 2.0.2 took and the docs show:
 			//      variable { name = "..." ... }; the stored state is the same list of objects;
 			//   2. the list uses positional indexing, which avoids the set-hash bug where
 			//      Default values applied to nested sensitive attributes change the

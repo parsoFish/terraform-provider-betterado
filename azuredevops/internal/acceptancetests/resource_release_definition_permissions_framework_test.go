@@ -28,7 +28,7 @@ func TestAccReleaseDefinitionPermissionsFramework(t *testing.T) {
 	fixture := SharedReleaseFixture(t)
 	tfNodeRoot := "betterado_release_definition_permissions.fw_permissions"
 
-	// All writable ReleaseManagement2 ACL bits (mirrors SDKv2 test coverage).
+	// All writable ReleaseManagement2 ACL bits.
 	// Values must be lowercase to match the PermissionTypeValues constants
 	// ("allow", "deny", "notset") — the provider stores and reads back lowercase.
 	allPerms := map[string]string{

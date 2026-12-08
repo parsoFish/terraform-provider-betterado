@@ -43,9 +43,9 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
 
 1. **One type per object, served only once it has run.** A resource is one object a person
    declares; no second type manages or reads the same object. A type whose acceptance test has
-   never run against a live organisation stays in `internal/provider/held_back.go`.
+   never run against a live organisation is not served: it is run live first, or removed.
    *Prevents:* two types for one installed extension; types built on routes nobody observed.
-   *Check:* `held_back_test.go`; at review, name the existing type that covers the object.
+   *Check:* `framework_provider_removed_types_test.go`, `served_counts_test.go`; at review, name the existing type that covers the object.
 2. **Schema shape is a contract.** Between major versions nothing is removed, renamed, retyped
    or newly required. Deprecate (`DeprecationMessage`) in a minor, remove in the next major. New
    schemas use nested attributes; an existing one keeps its shape. A change old state cannot
@@ -95,8 +95,8 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
   `framework_provider_*_test.go`, and `examples/resources/betterado_<name>/resource.tf`.
 - The SDK is a fork in `third_party/azure-devops-go-api/azuredevops/v7` (`replace` in `go.mod`).
   `vendor/` holds a byte-identical copy: after editing the fork run `go mod vendor`, commit both.
-- `azuredevops/provider.go` keeps an SDK v2 `Provider()` with empty maps (tests only); add
-  nothing there. Four old SDK v2 files in `service/build/` are unregistered.
+- Nothing imports `terraform-plugin-sdk/v2` (it stays in `go.mod` only as an indirect
+  requirement of `terraform-plugin-testing`); waits use `azuredevops/internal/utils/retry`.
 
 ### Fixtures and the live organisation
 - Fixtures use **non-default** values for every field and generated names

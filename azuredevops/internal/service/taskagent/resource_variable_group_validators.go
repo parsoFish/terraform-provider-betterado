@@ -1,8 +1,8 @@
 package taskagent
 
 // resource_variable_group_validators.go — plan-time validation for
-// betterado_variable_group and its data source: the checks the SDKv2 resource
-// carried and the framework migration dropped.
+// betterado_variable_group and its data source: the checks provider 2.0.2
+// enforced.
 
 import (
 	"context"

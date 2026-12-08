@@ -6,10 +6,6 @@
 # under examples/resources and examples/data-sources. Offline: validate never
 # configures the provider, so no credentials are read and no network is used.
 #
-# Types that are built but not served (azuredevops/internal/provider/held_back.go)
-# are skipped. The list is read from that file's own functions at run time, never
-# kept a second time here.
-#
 # A folder fails on any error or warning (the development-override notice
 # aside), and when it lacks the file name the docs generator embeds
 # (resource.tf, data-source.tf) or holds any other .tf file. Every served type
@@ -24,7 +20,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JOBS="${EXAMPLES_CHECK_JOBS:-$(nproc 2>/dev/null || echo 4)}"
 PROVIDER_SOURCE="parsoFish/betterado"
-HELD_BACK_TEST="TestExamplesCheckHeldBackTypeNames"
 START="$(date +%s)"
 
 for tool in go terraform jq; do
@@ -46,43 +41,6 @@ provider_installation {
   direct {}
 }
 EOF
-
-# Ask the provider package which types it holds back. A throwaway test is
-# compiled into the package through `go test -overlay`; nothing is written to
-# the working tree.
-echo "==> Reading the held-back types from azuredevops/internal/provider/held_back.go"
-HELD_TEST_FILE="$ROOT/azuredevops/internal/provider/zz_examples_check_held_back_test.go"
-cat >"$WORK/held_back_test.go" <<EOF
-package provider
-
-import (
-	"context"
-	"fmt"
-	"testing"
-
-	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
-)
-
-func $HELD_BACK_TEST(t *testing.T) {
-	ctx := context.Background()
-	for _, newResource := range heldBackResources() {
-		var resp resource.MetadataResponse
-		newResource().Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-		fmt.Printf("HELD_BACK resources/%s\n", resp.TypeName)
-	}
-	for _, newDataSource := range heldBackDataSources() {
-		var resp datasource.MetadataResponse
-		newDataSource().Metadata(ctx, datasource.MetadataRequest{ProviderTypeName: "betterado"}, &resp)
-		fmt.Printf("HELD_BACK data-sources/%s\n", resp.TypeName)
-	}
-}
-EOF
-printf '{"Replace": {"%s": "%s"}}\n' "$HELD_TEST_FILE" "$WORK/held_back_test.go" >"$WORK/overlay.json"
-(cd "$ROOT" && go test -count=1 -v -overlay="$WORK/overlay.json" -run "^$HELD_BACK_TEST\$" ./azuredevops/internal/provider/ >"$WORK/held_back.out" 2>&1) \
-  || { cat "$WORK/held_back.out" >&2; echo "examples-check: could not read the held-back types" >&2; exit 2; }
-sed -n 's/^HELD_BACK //p' "$WORK/held_back.out" | sort -u >"$WORK/held_back.txt"
-[ -s "$WORK/held_back.txt" ] || { echo "examples-check: held_back.go yielded no types" >&2; exit 2; }
 
 # expected_file <kind>: the file name tfplugindocs embeds for the kind.
 expected_file() { if [ "$1" = resources ]; then echo resource.tf; else echo data-source.tf; fi; }
@@ -136,21 +94,16 @@ jq -r '.provider_schemas | to_entries[0].value
 [ -s "$WORK/served.txt" ] || { echo "examples-check: the provider serves no types" >&2; exit 2; }
 
 : >"$WORK/folders.txt"
-SKIPPED=0
 for kind in resources data-sources; do
   for d in "$ROOT/examples/$kind"/*/; do
     [ -d "$d" ] || continue
     type="$kind/$(basename "$d")"
-    if grep -qxF "$type" "$WORK/held_back.txt"; then
-      SKIPPED=$((SKIPPED + 1))
-      continue
-    fi
     echo "examples/$type" >>"$WORK/folders.txt"
   done
 done
 
 TOTAL="$(wc -l <"$WORK/folders.txt")"
-echo "==> Validating $TOTAL example folders ($SKIPPED skipped) with $JOBS jobs"
+echo "==> Validating $TOTAL example folders with $JOBS jobs"
 xargs -P "$JOBS" -I{} bash -c 'validate_one "$1"' _ {} <"$WORK/folders.txt"
 
 cat "$WORK"/results/* | { grep '^FAIL ' || true; } | sort >"$WORK/failures.txt"
@@ -173,5 +126,5 @@ done <"$WORK/served.txt"
 sort -o "$WORK/failures.txt" "$WORK/failures.txt"
 FAILED="$(wc -l <"$WORK/failures.txt")"
 sed 's/^FAIL /  /' "$WORK/failures.txt"
-echo "examples-check: $TOTAL folders, $FAILED failures, $SKIPPED skipped (held back), $(wc -l <"$WORK/served.txt") served types, $(($(date +%s) - START))s"
+echo "examples-check: $TOTAL folders, $FAILED failures, $(wc -l <"$WORK/served.txt") served types, $(($(date +%s) - START))s"
 [ "$FAILED" -eq 0 ]

@@ -56,14 +56,6 @@ Generated 2026-12-07. The coverage of the `betterado` provider against the Azure
 | security-permissions-175 | Security and permissions | `data.betterado_security_namespace_token` |  | EventSubscription (58b176e7) has no documented token format and no ACL exists in the organisation to read the shape from; a template would be a guess. Unblock: a documented token or an observed ACL. |
 | work-boards-210 | Work and boards | `betterado_team_automation_rules` |  | PATCH {project}/{team}/_apis/work/automationrules exists (live GET: 405, Allow: PATCH; 404 at 7.2-preview.1) but its payload is documented nowhere in the repo, SDK or census and cannot be discovered with GET-only access outside Terraform; needs the request body captured from portal traffic (Boards settings > Automation) before a resource or test can be written. |
 
-## Held back from 3.0.0
-
-This type is built, unit-tested and counted in the table above, but the provider does not serve it yet: no request of its has ever succeeded against a live organisation. Its code, tests and example are in the repository (`azuredevops/internal/provider/held_back.go`). 3.0.0 leaves it for no later version: it is run live and served, or removed before the release.
-
-| Type | What it needs before it is served |
-|---|---|
-| `betterado_audit_stream` | the operator's decision whether a stream may be created live: the service starts a new stream enabled and the provider disables it with a second request, so for a moment the stream is enabled (its endpoint is a name that never resolves) |
-
 ## Removed before 3.0.0
 
 These types were removed after the comparison was made (operator's ruling of 2026-12-08). Rows in the parity records that name them describe work that was done and then taken out; the replacement covers the same API items.
@@ -82,6 +74,7 @@ These types were removed after the comparison was made (operator's ruling of 202
 | `betterado_organization_policy` | every policy it can write governs how people or tokens get in, so the only one safe to write briefly (`Policy.AllowRequestAccessToken`, the request-access setting) was tried: the service does not list it for the test organisation (the policy list answers "not in the organisation's policy list"), so no write was made and none can be tested | `data.betterado_organization_policy`, `data.betterado_organization_policies` (read only) |
 | `betterado_oauth_app_registration` | the one live create the provider tried (a confidential client with a made-up name, scope `vso.work` and example-domain redirect URIs, secret discarded) was refused by the service with "Registration details is required."; Microsoft has announced the retirement of Azure DevOps OAuth app registration | `data.betterado_oauth_app_registration`, `data.betterado_oauth_app_registrations` (read only) |
 | `betterado_oauth_host_authorization` | needs an OAuth app registration to authorise, and none can be created (see `betterado_oauth_app_registration`) | `data.betterado_oauth_host_authorization` (read only) |
+| `betterado_audit_stream` | the service starts a new stream enabled, and the provider could only disable it with a second request, so a stream would be enabled for a moment before the provider could stop it; the operator's ruling is that a test creates it disabled, which the service does not allow, so no live test could run | `data.betterado_audit_stream`, `data.betterado_audit_streams` (read only) |
 | `betterado_token_revocation_rule` | a rule can revoke the provider's own token and cannot be undone | `data.betterado_token_revocation_rules` (read only) |
 | `data.betterado_entra_app_info` | needs an Entra-backed organisation; the service answers 404 otherwise | none |
 | `data.betterado_tenant_policy_information` | needs an Entra-backed organisation; the service answers 400 otherwise | `data.betterado_organization_policy_information` for organisation policies |

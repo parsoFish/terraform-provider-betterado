@@ -16,8 +16,8 @@ import (
 )
 
 // getFieldDirectClient builds an AggregatedClient directly from AZDO env vars.
-// ProtoV6ProviderFactories does not expose Meta(), so CheckDestroy functions must
-// build their own client.
+// The provider the test harness starts runs in another process, so CheckDestroy
+// functions build their own client.
 func getFieldDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
@@ -639,7 +639,7 @@ func checkFieldAndListDestroyed(s *terraform.State) error {
 // *after* terraform destroys the resource but *before* the state is wiped clean. The service can still
 // serve a deleted field for a few seconds, so the lookup is retried until it reports not found.
 func checkFieldDestroyed(s *terraform.State) error {
-	// ProtoV6ProviderFactories does not expose Meta(), so we build a direct client.
+	// Build a direct client.
 	clients, err := getFieldDirectClient()
 	if err != nil {
 		return fmt.Errorf("checkFieldDestroyed: failed to build ADO client: %v", err)

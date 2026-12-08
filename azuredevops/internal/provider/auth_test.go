@@ -167,7 +167,7 @@ func TestResolveFrameworkAuthNoCredential(t *testing.T) {
 
 // TestResolveFrameworkAuthEnvVarFallbacks verifies that ARM_CLIENT_ID,
 // ARM_TENANT_ID, ARM_USE_CLI, ARM_USE_MSI, ARM_USE_OIDC env vars are applied
-// when config attrs are absent, matching SDKv2 MultiEnvDefaultFunc semantics.
+// when config attrs are absent, as provider 2.0.2 did (first non-empty variable wins).
 func TestResolveFrameworkAuthEnvVarFallbacks(t *testing.T) {
 	// Set env vars that should be picked up as fallbacks.
 	t.Setenv("ARM_CLIENT_ID", "env-client-id")
@@ -206,7 +206,7 @@ func TestResolveFrameworkAuthEnvVarFallbacks(t *testing.T) {
 }
 
 // TestResolveFrameworkAuthUseCLIDefault verifies AC9 / that when ARM_USE_CLI
-// is unset, use_cli defaults to true (matching SDKv2 DefaultFunc behaviour).
+// is unset, use_cli defaults to true (as in provider 2.0.2).
 func TestResolveFrameworkAuthUseCLIDefault(t *testing.T) {
 	t.Setenv("AZDO_PERSONAL_ACCESS_TOKEN", "")
 	t.Setenv("ARM_USE_CLI", "") // explicitly unset

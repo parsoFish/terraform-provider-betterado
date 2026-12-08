@@ -17,7 +17,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
@@ -322,8 +321,7 @@ func (r *releaseDefinitionPermissionsFrameworkResource) Delete(ctx context.Conte
 
 // newSecurityNamespace builds a SecurityNamespace for the ReleaseManagement2
 // namespace using the token derived from model.
-// The TokenCreatorFunc signature requires *schema.ResourceData but this framework
-// resource bypasses SDKv2 — we pass nil for d and capture the token via closure.
+// The token is captured by closure.
 func (r *releaseDefinitionPermissionsFrameworkResource) newSecurityNamespace(model *releaseDefinitionPermissionsModel) (*securityhelper.SecurityNamespace, error) {
 	return newReleaseDefinitionPermissionsNamespace(r.client, model)
 }
@@ -333,11 +331,10 @@ func (r *releaseDefinitionPermissionsFrameworkResource) newSecurityNamespace(mod
 func newReleaseDefinitionPermissionsNamespace(c *client.AggregatedClient, model *releaseDefinitionPermissionsModel) (*securityhelper.SecurityNamespace, error) {
 	token := buildReleaseDefinitionToken(model)
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		c,
 		securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
-		// TokenCreatorFunc — ignores *sdkschema.ResourceData (nil); returns captured token.
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+		// TokenCreatorFunc — returns the captured token.
+		func(_ *client.AggregatedClient) (string, error) {
 			return token, nil
 		},
 	)

@@ -114,8 +114,7 @@ func (processRequiresReplace) PlanModifyString(_ context.Context, req planmodifi
 
 // processNonWhiteSpaceValidator is a package-level alias that uses
 // terraform-plugin-framework-validators/stringvalidator.RegexMatches to
-// reject values that are empty or whitespace-only. Mirrors the SDKv2
-// validation.StringIsNotWhiteSpace behaviour.
+// reject values that are empty or whitespace-only, as provider 2.0.2 did.
 var processNonWhiteSpaceValidator = stringvalidator.RegexMatches(
 	regexp.MustCompile(`\S`),
 	"value must contain at least one non-whitespace character",
@@ -123,7 +122,7 @@ var processNonWhiteSpaceValidator = stringvalidator.RegexMatches(
 
 // processUUIDRegexp matches a UUID in xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx form.
 // Used with stringvalidator.RegexMatches (from terraform-plugin-framework-validators)
-// to restore the SDKv2 validation.IsUUID behaviour.
+// to keep rejecting values that are not UUIDs, as provider 2.0.2 did.
 var processUUIDRegexp = regexp.MustCompile(
 	`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`,
 )

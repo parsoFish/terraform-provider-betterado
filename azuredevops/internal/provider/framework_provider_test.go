@@ -374,11 +374,9 @@ func TestFrameworkProvider_HasPipelineApprovalResources(t *testing.T) {
 }
 
 // TestFrameworkProvider_MuxFree verifies that the pure-framework provider can be
-// instantiated and serves resources without requiring SDKv2 mux. This is the
-// post-mux-cutover sanity check for WI-4.
+// instantiated and serves resources on its own.
 func TestFrameworkProvider_MuxFree(t *testing.T) {
-	// Verify the framework provider can be instantiated and serves resources
-	// without requiring SDKv2 mux. This is the post-mux-cutover sanity check.
+	// Verify the framework provider can be instantiated and serves resources on its own.
 	p := frameworkprovider.NewFrameworkProvider("test")
 	require.NotNil(t, p, "NewFrameworkProvider must return a non-nil provider")
 

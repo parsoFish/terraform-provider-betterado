@@ -198,7 +198,7 @@ func (r *ProjectFeaturesResource) Update(ctx context.Context, req resource.Updat
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete restores all managed features to "enabled" (matching SDKv2 behaviour).
+// Delete restores all managed features to "enabled", as provider 2.0.2 did.
 func (r *ProjectFeaturesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var model projectFeaturesModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
@@ -280,8 +280,8 @@ func featuresFromMap(ctx context.Context, m types.Map) (map[string]string, diag.
 }
 
 // readFeaturesIntoModel fetches the current feature states from ADO and updates
-// model.Features with only the keys already present in model.Features (matching
-// SDKv2 filter behaviour — we only track what the config declares). found is
+// model.Features with only the keys already present in model.Features (as
+// provider 2.0.2 did: we only track what the config declares). found is
 // false, with no error, when the project no longer exists.
 func (r *ProjectFeaturesResource) readFeaturesIntoModel(ctx context.Context, model *projectFeaturesModel) (found bool, diags diag.Diagnostics) {
 	projectID := model.ProjectID.ValueString()

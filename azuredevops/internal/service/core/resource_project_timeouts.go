@@ -2,7 +2,7 @@ package core
 
 // resource_project_timeouts.go — the configurable timeouts block of betterado_project.
 //
-// The block keeps the shape the SDKv2 resource exposed:
+// The block keeps the shape provider 2.0.2 exposed:
 //
 //	timeouts {
 //	  create = "30m"

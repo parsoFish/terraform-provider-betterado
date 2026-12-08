@@ -3,11 +3,7 @@ package build
 // resource_pipeline_authorization_framework.go — terraform-plugin-framework implementation of
 // betterado_pipeline_authorization.
 //
-// The SDKv2 ResourcePipelineAuthorization() in resource_pipeline_authorization.go remains
-// in place for state-file compatibility. The mux serves new apply/plan calls through this
-// framework resource once it is registered in framework_provider.go Resources().
-// The SDKv2 "betterado_pipeline_authorization" entry in provider.go ResourcesMap is removed
-// (commented with a migration note) to avoid "Invalid Provider Server Combination".
+// The resource is registered in framework_provider.go Resources().
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 //

@@ -16,7 +16,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
@@ -254,10 +253,9 @@ func (r *secureFilePermissionsFrameworkResource) ImportState(ctx context.Context
 func (r *secureFilePermissionsFrameworkResource) newSecurityNamespace(model *secureFilePermissionsModel) (*securityhelper.SecurityNamespace, error) {
 	token := secureFilePermissionsToken(model.ProjectID.ValueString(), model.SecureFileID.ValueString())
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		r.client,
 		securityhelper.SecurityNamespaceIDValues.Library,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+		func(_ *client.AggregatedClient) (string, error) {
 			return token, nil
 		},
 	)

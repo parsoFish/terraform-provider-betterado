@@ -2,7 +2,7 @@
 #
 # Aligns with PM scope-guard documented in
 # brain/projects/terraform-provider-betterado/themes/council-constraints.md:
-# PM/agentic work only touches azuredevops/internal/service/* + provider.go +
+# PM/agentic work only touches azuredevops/internal/service/* + azuredevops/internal/provider/* +
 # azdosdkmocks/* (read-only) + sibling upstream tests as gomock patterns.
 # Everything else is dependency / build / generated-docs noise.
 

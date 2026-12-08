@@ -3,9 +3,6 @@ package build
 // resource_build_definition_framework.go — terraform-plugin-framework implementation of
 // betterado_build_definition.
 //
-// The SDKv2 ResourceBuildDefinition() in resource_build_definition.go remains in place
-// but its "betterado_build_definition" entry is removed from provider.go ResourcesMap
-// (commented with a migration note) to avoid "Invalid Provider Server Combination".
 // The framework resource is registered in framework_provider.go Resources().
 //
 // No build tag on this production file — only _test.go files carry //go:build.

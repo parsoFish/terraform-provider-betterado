@@ -21,8 +21,7 @@ import (
 )
 
 // getWikiDirectClient builds an AggregatedClient from AZDO env vars.
-// Used by CheckDestroy because ProtoV6ProviderFactories does not wire the
-// SDKv2 provider singleton's Meta.
+// Used by CheckDestroy: the provider the test harness starts runs in another process.
 func getWikiDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
@@ -341,16 +340,15 @@ func TestAccWikiResource_validation(t *testing.T) {
 	})
 }
 
-// checkWikiDestroyed is the SDKv2-compatible CheckDestroy used by resource_wiki_page_test.go,
-// which still runs with Providers: testutils.GetProviders(). It uses the provider singleton's
-// Meta() rather than building a direct client, so it works in the non-muxed test cases.
+// checkWikiDestroyed is the CheckDestroy used by resource_wiki_page_test.go. It uses the shared
+// check client (testutils.GetCheckClient) rather than building a direct client.
 func checkWikiDestroyed(resourceType string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		for _, res := range s.RootModule().Resources {
 			if res.Type != resourceType {
 				continue
 			}
-			clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
+			clients := testutils.GetCheckClient()
 			_, err := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(res.Primary.ID)})
 			if err == nil {
 				return fmt.Errorf("found wiki that should have been deleted")

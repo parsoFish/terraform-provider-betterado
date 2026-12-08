@@ -19,7 +19,7 @@ import (
 const secRoleEnvironmentScope = "distributedtask.environmentreferencerole"
 
 // secRoleDirectClient builds an AggregatedClient from the AZDO env vars; the
-// ProtoV6 provider does not expose Meta(), so read-back helpers build their own.
+// provider the test harness starts runs in another process, so read-back helpers build their own.
 func secRoleDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),

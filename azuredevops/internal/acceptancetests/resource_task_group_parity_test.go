@@ -39,8 +39,8 @@ const (
 	taskGroupPlanCaseTask    = `[{ display_name = "Echo Step", task_id = "d9bafed4-0b18-4f58-968d-86655b4d2ce9", task_version = "2.*" }]`
 )
 
-// TestAccTaskGroup_planValidators proves the plan-time constraints the SDKv2
-// resource had are enforced again: every case is rejected before anything is created.
+// TestAccTaskGroup_planValidators proves the plan-time constraints are
+// enforced: every case is rejected before anything is created.
 func TestAccTaskGroup_planValidators(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	notBlank := regexp.MustCompile(`must\s+not\s+be\s+empty\s+or\s+consist\s+only\s+of\s+whitespace`)
