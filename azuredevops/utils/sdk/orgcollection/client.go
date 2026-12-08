@@ -66,7 +66,8 @@ type PropertyPatchOperation struct {
 	Value interface{} `json:"value,omitempty"`
 }
 
-// Client reads and writes the collection record, avatar and property bag.
+// Client reads the collection record and reads and writes its avatar and
+// property bag. It never renames the collection or transfers its owner.
 type Client interface {
 	// GetCollection reads the record of the collection the credentials belong to.
 	GetCollection(ctx context.Context) (*Collection, error)
@@ -75,14 +76,6 @@ type Client interface {
 	// it only when asked for every property name, and it holds the organization's
 	// own policy settings next to anything written through PatchProperties.
 	GetCollectionWithProperties(ctx context.Context) (*Collection, error)
-	// RenameCollection PATCHes the collection's name and returns the record the
-	// service answers with, or nil when the answer carries none.
-	RenameCollection(ctx context.Context, collectionID, name string) (*Collection, error)
-	// TransferOwnership PATCHes the collection's owner to the identity with the
-	// given id and returns the record the service answers with, or nil when the
-	// answer carries none. The wire shape ({"owner": id}) mirrors the record's own
-	// field and is not confirmed against a live transfer.
-	TransferOwnership(ctx context.Context, collectionID, ownerID string) (*Collection, error)
 	// GetAvatar reads the collection's avatar image.
 	GetAvatar(ctx context.Context, collectionID string) (*Image, error)
 	// SetAvatar uploads image (raw bytes) as the collection's avatar.
@@ -227,48 +220,6 @@ func (c *ClientImpl) getMe(ctx context.Context, query url.Values) (*Collection, 
 	}
 	if collection.ID == "" {
 		return nil, errors.New("organization collection GET: the response carries no collection id")
-	}
-	return &collection, nil
-}
-
-// RenameCollection PATCHes the collection's name.
-func (c *ClientImpl) RenameCollection(ctx context.Context, collectionID, name string) (*Collection, error) {
-	return c.patchCollection(ctx, collectionID, struct {
-		Name string `json:"name"`
-	}{Name: name})
-}
-
-// TransferOwnership PATCHes the collection's owner.
-func (c *ClientImpl) TransferOwnership(ctx context.Context, collectionID, ownerID string) (*Collection, error) {
-	if strings.TrimSpace(ownerID) == "" {
-		return nil, errors.New("organization collection PATCH: owner id is empty")
-	}
-	return c.patchCollection(ctx, collectionID, struct {
-		Owner string `json:"owner"`
-	}{Owner: ownerID})
-}
-
-// patchCollection PATCHes the collection record with a partial record. It
-// returns the record the service answers with, or nil when the answer is not one.
-func (c *ClientImpl) patchCollection(ctx context.Context, collectionID string, partial interface{}) (*Collection, error) {
-	target, err := c.collectionURL(collectionID, "", nil)
-	if err != nil {
-		return nil, err
-	}
-	body, err := json.Marshal(partial)
-	if err != nil {
-		return nil, fmt.Errorf("organization collection PATCH: encoding body: %w", err)
-	}
-	resp, err := c.do(ctx, http.MethodPatch, target, "application/json", "application/json", body)
-	if err != nil {
-		return nil, err
-	}
-	if len(bytes.TrimSpace(resp.data)) == 0 {
-		return nil, nil
-	}
-	var collection Collection
-	if err := json.Unmarshal(resp.data, &collection); err != nil || collection.ID == "" {
-		return nil, nil //nolint:nilerr // an answer that is not a collection record carries no state: the caller polls
 	}
 	return &collection, nil
 }

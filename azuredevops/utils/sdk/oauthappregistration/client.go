@@ -33,12 +33,10 @@ const (
 	httpsScheme        = "https://"
 )
 
-// Client reads and writes OAuth application registrations.
+// Client reads OAuth application registrations. It never writes: the service
+// answered the one create the provider tried with "Registration details is required."
 type Client interface {
-	CreateRegistration(ctx context.Context, args CreateRegistrationArgs) (*delegatedauthorization.Registration, error)
-	UpdateRegistration(ctx context.Context, args UpdateRegistrationArgs) (*delegatedauthorization.Registration, error)
 	GetRegistration(ctx context.Context, args GetRegistrationArgs) (*delegatedauthorization.Registration, error)
-	DeleteRegistration(ctx context.Context, args DeleteRegistrationArgs) error
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -85,39 +83,6 @@ func NewClientWithBaseURL(connection *azuredevops.Connection, baseURL string) Cl
 	return &ClientImpl{Client: *vssps.GetClientByUrl(baseURL), BaseURL: strings.TrimRight(baseURL, "/")}
 }
 
-// CreateRegistrationArgs are the arguments of CreateRegistration.
-type CreateRegistrationArgs struct {
-	// (required) The registration to create.
-	Registration *delegatedauthorization.Registration
-}
-
-// CreateRegistration registers an OAuth application. The response carries the
-// client secret the service mints; callers must not keep it.
-func (c *ClientImpl) CreateRegistration(ctx context.Context, args CreateRegistrationArgs) (*delegatedauthorization.Registration, error) {
-	if args.Registration == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Registration"}
-	}
-	return c.send(ctx, http.MethodPost, registrationPath, args.Registration)
-}
-
-// UpdateRegistrationArgs are the arguments of UpdateRegistration.
-type UpdateRegistrationArgs struct {
-	// (required) The registration to write; its RegistrationId names the target.
-	Registration *delegatedauthorization.Registration
-}
-
-// UpdateRegistration replaces the writable fields of a registration. The
-// service may answer with the registration or with an empty body (nil).
-func (c *ClientImpl) UpdateRegistration(ctx context.Context, args UpdateRegistrationArgs) (*delegatedauthorization.Registration, error) {
-	if args.Registration == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Registration"}
-	}
-	if args.Registration.RegistrationId == nil {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.Registration.RegistrationId"}
-	}
-	return c.send(ctx, http.MethodPut, registrationPath, args.Registration)
-}
-
 // GetRegistrationArgs are the arguments of GetRegistration.
 type GetRegistrationArgs struct {
 	// (required) The registration (client) id.
@@ -130,38 +95,13 @@ func (c *ClientImpl) GetRegistration(ctx context.Context, args GetRegistrationAr
 	if args.RegistrationId == nil {
 		return nil, &azuredevops.ArgumentNilError{ArgumentName: "args.RegistrationId"}
 	}
-	return c.send(ctx, http.MethodGet, registrationPath+"/"+args.RegistrationId.String(), nil)
+	return c.get(ctx, registrationPath+"/"+args.RegistrationId.String())
 }
 
-// DeleteRegistrationArgs are the arguments of DeleteRegistration.
-type DeleteRegistrationArgs struct {
-	// (required) The registration (client) id.
-	RegistrationId *uuid.UUID
-}
-
-// DeleteRegistration deletes a registration.
-func (c *ClientImpl) DeleteRegistration(ctx context.Context, args DeleteRegistrationArgs) error {
-	if args.RegistrationId == nil {
-		return &azuredevops.ArgumentNilError{ArgumentName: "args.RegistrationId"}
-	}
-	_, err := c.send(ctx, http.MethodDelete, registrationPath+"/"+args.RegistrationId.String(), nil)
-	return err
-}
-
-// send issues one request and decodes the registration in the response, nil
-// when the body is empty.
-func (c *ClientImpl) send(ctx context.Context, method, path string, body *delegatedauthorization.Registration) (*delegatedauthorization.Registration, error) {
-	var reader io.Reader
-	mediaType := ""
-	if body != nil {
-		payload, err := json.Marshal(body)
-		if err != nil {
-			return nil, fmt.Errorf("encoding the registration: %w", err)
-		}
-		reader = bytes.NewReader(payload)
-		mediaType = "application/json"
-	}
-	req, err := c.Client.CreateRequestMessage(ctx, method, c.BaseURL+path, apiVersion, reader, mediaType, "application/json", nil)
+// get issues one GET and decodes the registration in the response, nil when
+// the body is empty.
+func (c *ClientImpl) get(ctx context.Context, path string) (*delegatedauthorization.Registration, error) {
+	req, err := c.Client.CreateRequestMessage(ctx, http.MethodGet, c.BaseURL+path, apiVersion, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}

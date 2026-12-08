@@ -25,9 +25,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JOBS="${EXAMPLES_CHECK_JOBS:-$(nproc 2>/dev/null || echo 4)}"
 PROVIDER_SOURCE="parsoFish/betterado"
 HELD_BACK_TEST="TestExamplesCheckHeldBackTypeNames"
-# Types removed in 3.0.0 by another lane; their folder is skipped until that lane
-# lands, and this entry is deleted with it.
-REMOVED_IN_3_0_0="resources/betterado_extension_install"
 START="$(date +%s)"
 
 for tool in go terraform jq; do
@@ -144,7 +141,7 @@ for kind in resources data-sources; do
   for d in "$ROOT/examples/$kind"/*/; do
     [ -d "$d" ] || continue
     type="$kind/$(basename "$d")"
-    if grep -qxF "$type" "$WORK/held_back.txt" || [ "$type" = "$REMOVED_IN_3_0_0" ]; then
+    if grep -qxF "$type" "$WORK/held_back.txt"; then
       SKIPPED=$((SKIPPED + 1))
       continue
     fi
@@ -176,5 +173,5 @@ done <"$WORK/served.txt"
 sort -o "$WORK/failures.txt" "$WORK/failures.txt"
 FAILED="$(wc -l <"$WORK/failures.txt")"
 sed 's/^FAIL /  /' "$WORK/failures.txt"
-echo "examples-check: $TOTAL folders, $FAILED failures, $SKIPPED skipped (held back or removed), $(wc -l <"$WORK/served.txt") served types, $(($(date +%s) - START))s"
+echo "examples-check: $TOTAL folders, $FAILED failures, $SKIPPED skipped (held back), $(wc -l <"$WORK/served.txt") served types, $(($(date +%s) - START))s"
 [ "$FAILED" -eq 0 ]

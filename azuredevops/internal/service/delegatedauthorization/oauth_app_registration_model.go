@@ -1,8 +1,6 @@
 package delegatedauthorization
 
 import (
-	"context"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,16 +39,6 @@ type oauthAppRegistrationModel struct {
 	ValidFrom                            types.String `tfsdk:"valid_from"`
 	SecretValidTo                        types.String `tfsdk:"secret_valid_to"`
 	SecretVersionID                      types.String `tfsdk:"secret_version_id"`
-}
-
-// oauthAppRegistrationClientTypes are the client types the service defines.
-var oauthAppRegistrationClientTypes = []string{
-	string(delegatedauthorization.ClientTypeValues.Confidential),
-	string(delegatedauthorization.ClientTypeValues.Public),
-	string(delegatedauthorization.ClientTypeValues.MediumTrust),
-	string(delegatedauthorization.ClientTypeValues.HighTrust),
-	string(delegatedauthorization.ClientTypeValues.FullTrust),
-	string(delegatedauthorization.ClientTypeValues.Application),
 }
 
 // oauthAppRegistrationOptionalString is the value of an optional string
@@ -161,147 +149,4 @@ func oauthAppRegistrationFromAPI(reg *delegatedauthorization.Registration, prior
 	m.TenantIDs, d = oauthAppRegistrationStringSet(tenants, prior.TenantIDs)
 	diags.Append(d...)
 	return m, diags
-}
-
-// oauthAppRegistrationSettle builds the state after a write: a value the
-// configuration fixed stays as planned, everything the plan left unknown comes
-// from the registration the write returned, and the server-assigned
-// attributes always do.
-func oauthAppRegistrationSettle(plan oauthAppRegistrationModel, reg *delegatedauthorization.Registration) (oauthAppRegistrationModel, diag.Diagnostics) {
-	m, diags := oauthAppRegistrationFromAPI(reg, oauthAppRegistrationModel{})
-	keepString := func(planned types.String, fromAPI *types.String) {
-		if !planned.IsUnknown() {
-			*fromAPI = planned
-		}
-	}
-	keepString(plan.RegistrationName, &m.RegistrationName)
-	keepString(plan.RegistrationDescription, &m.RegistrationDescription)
-	keepString(plan.RegistrationLocation, &m.RegistrationLocation)
-	keepString(plan.OrganizationName, &m.OrganizationName)
-	keepString(plan.OrganizationLocation, &m.OrganizationLocation)
-	keepString(plan.RegistrationLogoSecureLocation, &m.RegistrationLogoSecureLocation)
-	keepString(plan.RegistrationPrivacyStatementLocation, &m.RegistrationPrivacyStatementLocation)
-	keepString(plan.RegistrationTermsOfServiceLocation, &m.RegistrationTermsOfServiceLocation)
-	keepString(plan.Scopes, &m.Scopes)
-	keepString(plan.ResponseTypes, &m.ResponseTypes)
-	keepString(plan.ClientType, &m.ClientType)
-	keepString(plan.PublicKey, &m.PublicKey)
-	keepString(plan.Issuer, &m.Issuer)
-	keepString(plan.SetupURI, &m.SetupURI)
-	if !plan.RedirectURIs.IsUnknown() {
-		m.RedirectURIs = plan.RedirectURIs
-	}
-	if !plan.TenantIDs.IsUnknown() {
-		m.TenantIDs = plan.TenantIDs
-	}
-	return m, diags
-}
-
-func oauthAppRegistrationPlannedString(v types.String) *string {
-	if v.IsNull() || v.IsUnknown() {
-		return nil
-	}
-	s := v.ValueString()
-	return &s
-}
-
-func oauthAppRegistrationPlannedStrings(ctx context.Context, set types.Set) ([]string, diag.Diagnostics) {
-	if set.IsNull() || set.IsUnknown() {
-		return nil, nil
-	}
-	var out []string
-	diags := set.ElementsAs(ctx, &out, false)
-	return out, diags
-}
-
-// oauthAppRegistrationExpand builds the request body from the plan: only
-// values the plan holds are sent. id is set for an update.
-func oauthAppRegistrationExpand(ctx context.Context, plan oauthAppRegistrationModel, id *uuid.UUID) (*delegatedauthorization.Registration, diag.Diagnostics) {
-	var diags diag.Diagnostics
-	reg := &delegatedauthorization.Registration{
-		RegistrationId:                       id,
-		RegistrationName:                     oauthAppRegistrationPlannedString(plan.RegistrationName),
-		RegistrationDescription:              oauthAppRegistrationPlannedString(plan.RegistrationDescription),
-		RegistrationLocation:                 oauthAppRegistrationPlannedString(plan.RegistrationLocation),
-		OrganizationName:                     oauthAppRegistrationPlannedString(plan.OrganizationName),
-		OrganizationLocation:                 oauthAppRegistrationPlannedString(plan.OrganizationLocation),
-		RegistrationLogoSecureLocation:       oauthAppRegistrationPlannedString(plan.RegistrationLogoSecureLocation),
-		RegistrationPrivacyStatementLocation: oauthAppRegistrationPlannedString(plan.RegistrationPrivacyStatementLocation),
-		RegistrationTermsOfServiceLocation:   oauthAppRegistrationPlannedString(plan.RegistrationTermsOfServiceLocation),
-		Scopes:                               oauthAppRegistrationPlannedString(plan.Scopes),
-		ResponseTypes:                        oauthAppRegistrationPlannedString(plan.ResponseTypes),
-		PublicKey:                            oauthAppRegistrationPlannedString(plan.PublicKey),
-		Issuer:                               oauthAppRegistrationPlannedString(plan.Issuer),
-		SetupUri:                             oauthAppRegistrationPlannedString(plan.SetupURI),
-	}
-	if s := oauthAppRegistrationPlannedString(plan.ClientType); s != nil {
-		ct := delegatedauthorization.ClientType(*s)
-		reg.ClientType = &ct
-	}
-	redirects, d := oauthAppRegistrationPlannedStrings(ctx, plan.RedirectURIs)
-	diags.Append(d...)
-	if redirects != nil {
-		reg.RedirectUris = &redirects
-	}
-	tenants, d := oauthAppRegistrationPlannedStrings(ctx, plan.TenantIDs)
-	diags.Append(d...)
-	if tenants != nil {
-		ids := make([]uuid.UUID, 0, len(tenants))
-		for _, t := range tenants {
-			parsed, err := uuid.Parse(t)
-			if err != nil {
-				diags.AddError("Invalid tenant id", fmt.Sprintf("tenant_ids element %q is not a UUID: %s", t, err))
-				continue
-			}
-			ids = append(ids, parsed)
-		}
-		reg.TenantIds = &ids
-	}
-	return reg, diags
-}
-
-// oauthAppRegistrationMatchesPlan reports whether a registration read from the
-// service already holds every value the plan fixed. It decides whether a read
-// taken after a write still shows the old registration.
-func oauthAppRegistrationMatchesPlan(ctx context.Context, plan oauthAppRegistrationModel, reg *delegatedauthorization.Registration) bool {
-	if reg == nil {
-		return false
-	}
-	got, diags := oauthAppRegistrationFromAPI(reg, plan)
-	if diags.HasError() {
-		return false
-	}
-	pairs := [][2]types.String{
-		{plan.RegistrationName, got.RegistrationName},
-		{plan.RegistrationDescription, got.RegistrationDescription},
-		{plan.RegistrationLocation, got.RegistrationLocation},
-		{plan.OrganizationName, got.OrganizationName},
-		{plan.OrganizationLocation, got.OrganizationLocation},
-		{plan.RegistrationLogoSecureLocation, got.RegistrationLogoSecureLocation},
-		{plan.RegistrationPrivacyStatementLocation, got.RegistrationPrivacyStatementLocation},
-		{plan.RegistrationTermsOfServiceLocation, got.RegistrationTermsOfServiceLocation},
-		{plan.Scopes, got.Scopes},
-		{plan.ResponseTypes, got.ResponseTypes},
-		{plan.ClientType, got.ClientType},
-		{plan.PublicKey, got.PublicKey},
-		{plan.Issuer, got.Issuer},
-		{plan.SetupURI, got.SetupURI},
-	}
-	for _, p := range pairs {
-		if p[0].IsNull() || p[0].IsUnknown() {
-			continue
-		}
-		if p[0].ValueString() != p[1].ValueString() {
-			return false
-		}
-	}
-	for _, s := range [][2]types.Set{{plan.RedirectURIs, got.RedirectURIs}, {plan.TenantIDs, got.TenantIDs}} {
-		if s[0].IsNull() || s[0].IsUnknown() {
-			continue
-		}
-		if !s[0].Equal(s[1]) {
-			return false
-		}
-	}
-	return true
 }

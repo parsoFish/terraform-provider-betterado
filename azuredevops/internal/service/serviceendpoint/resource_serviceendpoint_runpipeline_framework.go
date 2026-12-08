@@ -204,8 +204,8 @@ func (r *ServiceEndpointRunPipelineResource) Create(ctx context.Context, req res
 	name := plan.ServiceEndpointName.ValueString()
 	description := plan.Description.ValueString()
 	org := plan.OrganizationName.ValueString()
-	serviceURL := fmt.Sprintf("https://dev.azure.com/%s", org)
-	releaseURL := fmt.Sprintf("https://vsrm.dev.azure.com/%s", org)
+	serviceURL := seRunPipelineServiceURL(org)
+	releaseURL := seRunPipelineReleaseURL(org)
 
 	pat := ""
 	if len(plan.AuthPersonal) > 0 {
@@ -330,8 +330,8 @@ func (r *ServiceEndpointRunPipelineResource) Update(ctx context.Context, req res
 	name := plan.ServiceEndpointName.ValueString()
 	description := plan.Description.ValueString()
 	org := plan.OrganizationName.ValueString()
-	serviceURL := fmt.Sprintf("https://dev.azure.com/%s", org)
-	releaseURL := fmt.Sprintf("https://vsrm.dev.azure.com/%s", org)
+	serviceURL := seRunPipelineServiceURL(org)
+	releaseURL := seRunPipelineReleaseURL(org)
 
 	pat := ""
 	if len(plan.AuthPersonal) > 0 {
@@ -407,19 +407,54 @@ func seRunPipelineBuildAuthMap(ctx context.Context, scheme string) types.Map {
 	return m
 }
 
-// seRunPipelineOrganizationFromURL returns the organization name of a service endpoint URL of the form
-// https://dev.azure.com/<organization>, empty when the URL has no such path.
+const (
+	// seRunPipelineServiceHost is the host of an organization's service URL, which is written as
+	// https://dev.azure.com/<organization>.
+	seRunPipelineServiceHost = "dev.azure.com"
+	// seRunPipelineReleaseHost is the host of the release API.
+	seRunPipelineReleaseHost = "vsrm.dev.azure.com"
+	// seRunPipelineLegacyHostSuffix ends the host of the legacy organization address,
+	// https://<organization>.visualstudio.com.
+	seRunPipelineLegacyHostSuffix = ".visualstudio.com"
+)
+
+// seRunPipelineServiceURL is the URL a run pipeline endpoint is written with for the organization.
+func seRunPipelineServiceURL(organization string) string {
+	return "https://" + seRunPipelineServiceHost + "/" + organization
+}
+
+// seRunPipelineReleaseURL is the release API URL a run pipeline endpoint is written with.
+func seRunPipelineReleaseURL(organization string) string {
+	return "https://" + seRunPipelineReleaseHost + "/" + organization
+}
+
+// seRunPipelineOrganizationFromURL returns the organization name of a service endpoint URL, or an
+// empty string when the URL is not an organization address. Two forms are organization addresses:
+// https://dev.azure.com/<organization> (a trailing slash is allowed) and the legacy
+// https://<organization>.visualstudio.com. Any other host, a path on the legacy host, or more than
+// one path segment on dev.azure.com is not.
 func seRunPipelineOrganizationFromURL(raw *string) string {
 	if raw == nil {
 		return ""
 	}
-	u, err := url.Parse(*raw)
+	u, err := url.Parse(strings.TrimSpace(*raw))
 	if err != nil {
 		return ""
 	}
-	org := strings.Trim(u.Path, "/")
-	if strings.Contains(org, "/") {
-		return ""
+	host := strings.ToLower(u.Hostname())
+	path := strings.Trim(u.Path, "/")
+	switch {
+	case host == seRunPipelineServiceHost:
+		if path == "" || strings.Contains(path, "/") {
+			return ""
+		}
+		return path
+	case strings.HasSuffix(host, seRunPipelineLegacyHostSuffix):
+		organization := strings.TrimSuffix(host, seRunPipelineLegacyHostSuffix)
+		if organization == "" || strings.Contains(organization, ".") || path != "" {
+			return ""
+		}
+		return organization
 	}
-	return org
+	return ""
 }

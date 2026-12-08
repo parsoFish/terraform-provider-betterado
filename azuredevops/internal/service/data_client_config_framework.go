@@ -58,7 +58,7 @@ func (d *ClientConfigDataSource) Metadata(_ context.Context, _ datasource.Metada
 
 func (d *ClientConfigDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Use this data source to access the configuration of the AzureDevOps provider.",
+		Description: "Reads the organization the provider is configured for: its name and URL, and the owner, status, tenant, region, creation and update times and property bags the service holds for it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
