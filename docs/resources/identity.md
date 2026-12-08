@@ -3,12 +3,12 @@
 page_title: "betterado_identity Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the settings an Azure DevOps identity carries: its custom display name and properties. The identity must exist; it is not created or deleted by this resource. Creating the resource adopts the identity's settings: the custom display name (when one is configured) and what the identity holds for each managed property name are recorded, and destroying the resource puts the recorded values back and removes only the properties the identity did not hold before. An imported resource has no record, so destroying it leaves the identity as it is. Requires the permission to manage identities.
+  Manages the settings an Azure DevOps identity carries: its custom display name and properties. The identity must exist; it is not created or deleted by this resource. Creating the resource adopts the identity's settings: the custom display name (when one is configured) and what the identity holds for each managed property name are recorded, and destroying the resource puts the recorded values back and removes only the properties the identity did not hold before. An imported resource has no record, so destroying it leaves the identity as it is. The recorded prior values are kept in the resource's state (as private data) until it is destroyed. Requires the permission to manage identities.
 ---
 
 # betterado_identity (Resource)
 
-Manages the settings an Azure DevOps identity carries: its custom display name and properties. The identity must exist; it is not created or deleted by this resource. Creating the resource adopts the identity's settings: the custom display name (when one is configured) and what the identity holds for each managed property name are recorded, and destroying the resource puts the recorded values back and removes only the properties the identity did not hold before. An imported resource has no record, so destroying it leaves the identity as it is. Requires the permission to manage identities.
+Manages the settings an Azure DevOps identity carries: its custom display name and properties. The identity must exist; it is not created or deleted by this resource. Creating the resource adopts the identity's settings: the custom display name (when one is configured) and what the identity holds for each managed property name are recorded, and destroying the resource puts the recorded values back and removes only the properties the identity did not hold before. An imported resource has no record, so destroying it leaves the identity as it is. The recorded prior values are kept in the resource's state (as private data) until it is destroyed. Requires the permission to manage identities.
 
 ## Example Usage
 

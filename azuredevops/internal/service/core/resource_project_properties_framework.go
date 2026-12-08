@@ -60,6 +60,7 @@ func (r *ProjectPropertiesResource) Schema(_ context.Context, _ resource.SchemaR
 		Description: "Manages custom key/value properties of an Azure DevOps project. " +
 			"Creating the resource adopts the property names it manages: what the project holds for each name is recorded, and destroying the resource puts the recorded values back and removes only the names the project did not hold before. " +
 			"An imported resource has no record, so destroying it leaves the properties as they are. " +
+			"The recorded prior values are kept in the resource's state (as private data) until it is destroyed. " +
 			"The `System.*` properties the service owns and the project tags (see `betterado_project_tags`) are not managed here. " +
 			"Importing by project id adopts every other property of the project.",
 		Attributes: map[string]schema.Attribute{

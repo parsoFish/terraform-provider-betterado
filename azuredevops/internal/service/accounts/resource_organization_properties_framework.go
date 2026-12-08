@@ -68,6 +68,7 @@ func (r *organizationPropertiesResource) Schema(_ context.Context, _ resource.Sc
 		Description: "Manages properties of the Azure DevOps organization the provider is configured for. " +
 			"Creating the resource adopts the listed names: what the organization holds for each name is recorded, and destroying the resource puts the recorded values back and removes only the names the organization did not hold before. " +
 			"An imported resource has no record, so destroying it leaves the properties as they are. " +
+			"The recorded prior values are kept in the resource's state (as private data) until it is destroyed. " +
 			"Only the properties listed here are managed: other properties are left alone. " +
 			"The service has no route to read a property bag, so each listed property is read back from the organization record by name.",
 		Attributes: map[string]schema.Attribute{

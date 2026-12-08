@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sort"
+	"time"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
@@ -98,14 +99,24 @@ func (r *TeamIterationCapacityResource) restorePlan(key teamIterationCapacityKey
 			return err
 		},
 		Get: func(ctx context.Context) ([]teamIterationCapacityPriorMember, error) {
-			got, err := r.client.WorkClient.GetCapacitiesWithIdentityRefAndTotals(ctx, key.getArgs())
-			if err != nil {
-				if utils.ResponseWasStatusCode(err, http.StatusBadRequest) {
-					return nil, nil // the route can answer a freshly written iteration with an error for a moment
+			// The route can answer a freshly written iteration with a 400 for a moment: read again
+			// until it answers, and if it never does return that error. An empty answer is not
+			// made up for it: "no capacity" is a read the service served, and matches an empty record.
+			deadline := time.Now().Add(teamIterationCapacityPollTimeout)
+			for {
+				got, err := r.client.WorkClient.GetCapacitiesWithIdentityRefAndTotals(ctx, key.getArgs())
+				if err == nil {
+					return teamIterationCapacityPriorOf(got), nil
 				}
-				return nil, err
+				if !utils.ResponseWasStatusCode(err, http.StatusBadRequest) || !time.Now().Before(deadline) {
+					return nil, err
+				}
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-time.After(teamIterationCapacityPollInterval):
+				}
 			}
-			return teamIterationCapacityPriorOf(got), nil
 		},
 		Matches: func(want, got []teamIterationCapacityPriorMember) bool {
 			refs := teamIterationCapacityPriorRefs(got)

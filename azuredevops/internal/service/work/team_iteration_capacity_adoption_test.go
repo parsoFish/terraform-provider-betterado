@@ -5,14 +5,18 @@ package work
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -26,12 +30,19 @@ const teamIterationCapacityAdoptionCarol = "77777777-7777-7777-7777-777777777777
 type teamIterationCapacityAdoptionService struct {
 	live     []azwork.TeamMemberCapacityIdentityRef
 	replaces int
+	// readErr, when set, answers every read once it returns a non-nil error.
+	readErr func() error
 }
 
 func teamIterationCapacityAdoptionFake(work *azdosdkmocks.MockWorkClient, initial []azwork.TeamMemberCapacityIdentityRef, failReplace func(n int) error) *teamIterationCapacityAdoptionService {
 	svc := &teamIterationCapacityAdoptionService{live: initial}
 	work.EXPECT().GetCapacitiesWithIdentityRefAndTotals(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(context.Context, azwork.GetCapacitiesWithIdentityRefAndTotalsArgs) (*azwork.TeamCapacity, error) {
+			if svc.readErr != nil {
+				if err := svc.readErr(); err != nil {
+					return nil, err
+				}
+			}
 			members := append([]azwork.TeamMemberCapacityIdentityRef(nil), svc.live...)
 			return teamIterationCapacityTestAPI(0, 0, members...), nil
 		},
@@ -202,4 +213,30 @@ func TestTeamIterationCapacityResource_Delete_AGoneIterationIsDone(t *testing.T)
 	require.False(t, created.Diagnostics.HasError(), "%v", created.Diagnostics)
 	deleted := teamIterationCapacityAdoptionDelete(t, r, created)
 	require.False(t, deleted.Diagnostics.HasError(), "%v", deleted.Diagnostics)
+}
+
+// An iteration that held no capacity has an empty record, which an empty read matches: a read-back
+// that keeps failing must therefore be an error, not an empty answer.
+func TestTeamIterationCapacityResource_Delete_AReadBackThatKeepsFailingIsAnErrorEvenForAnEmptyRecord(t *testing.T) {
+	oldTimeout, oldInterval := teamIterationCapacityPollTimeout, teamIterationCapacityPollInterval
+	t.Cleanup(func() { teamIterationCapacityPollTimeout, teamIterationCapacityPollInterval = oldTimeout, oldInterval })
+	teamIterationCapacityPollTimeout = 50 * time.Millisecond
+	teamIterationCapacityPollInterval = time.Millisecond
+	r, work := teamIterationCapacityTestNewResource(t)
+	svc := teamIterationCapacityAdoptionFake(work, []azwork.TeamMemberCapacityIdentityRef{
+		teamIterationCapacityTestAPIMember(teamIterationCapacityTestAlice, nil),
+		teamIterationCapacityTestAPIMember(teamIterationCapacityTestBob, nil),
+	}, nil)
+	created := teamIterationCapacityAdoptionCreate(t, r)
+	require.False(t, created.Diagnostics.HasError(), "%v", created.Diagnostics)
+
+	svc.readErr = func() error {
+		if svc.replaces >= 2 { // after the restore write
+			return azuredevops.WrappedError{StatusCode: converter.Int(http.StatusBadRequest), Message: converter.String("the iteration is not ready")}
+		}
+		return nil
+	}
+	deleted := teamIterationCapacityAdoptionDelete(t, r, created)
+	require.True(t, deleted.Diagnostics.HasError(), "a read-back that never succeeded confirms nothing")
+	assert.Contains(t, deleted.Diagnostics.Errors()[0].Detail(), "the iteration is not ready")
 }

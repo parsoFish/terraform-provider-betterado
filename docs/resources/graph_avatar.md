@@ -3,12 +3,12 @@
 page_title: "betterado_graph_avatar Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the custom avatar image of an Azure DevOps subject (user, service principal or group). Every subject has an avatar (a generated one until a custom image is set), so creating the resource adopts it: the avatar the subject has is recorded and then replaced by the configured image. Destroying the resource puts the recorded avatar back (a custom image is uploaded again as the service serves it, which is re-encoded; a generated avatar is restored by deleting the custom one). An imported resource has no recorded avatar, so destroying it leaves the avatar as it is.
+  Manages the custom avatar image of an Azure DevOps subject (user, service principal or group). Every subject has an avatar (a generated one until a custom image is set), so creating the resource adopts it: the avatar the subject has is recorded and then replaced by the configured image. Destroying the resource puts the recorded avatar back: a custom image is uploaded again, a generated avatar is restored by deleting the custom one. The service re-encodes images, so the image bytes cannot be compared; the restore is confirmed by reading back that a generated avatar is served again, or that an uploaded one is served whose time stamp differs from the time stamp of the image Terraform wrote. An imported resource has no recorded avatar, so destroying it leaves the avatar as it is.
 ---
 
 # betterado_graph_avatar (Resource)
 
-Manages the custom avatar image of an Azure DevOps subject (user, service principal or group). Every subject has an avatar (a generated one until a custom image is set), so creating the resource adopts it: the avatar the subject has is recorded and then replaced by the configured image. Destroying the resource puts the recorded avatar back (a custom image is uploaded again as the service serves it, which is re-encoded; a generated avatar is restored by deleting the custom one). An imported resource has no recorded avatar, so destroying it leaves the avatar as it is.
+Manages the custom avatar image of an Azure DevOps subject (user, service principal or group). Every subject has an avatar (a generated one until a custom image is set), so creating the resource adopts it: the avatar the subject has is recorded and then replaced by the configured image. Destroying the resource puts the recorded avatar back: a custom image is uploaded again, a generated avatar is restored by deleting the custom one. The service re-encodes images, so the image bytes cannot be compared; the restore is confirmed by reading back that a generated avatar is served again, or that an uploaded one is served whose time stamp differs from the time stamp of the image Terraform wrote. An imported resource has no recorded avatar, so destroying it leaves the avatar as it is.
 
 ## Example Usage
 
