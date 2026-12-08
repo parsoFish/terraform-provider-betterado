@@ -46,10 +46,10 @@ func bbValue(t *testing.T, vals map[string]any) (resource.SchemaResponse, tftype
 	return sResp, tftypes.NewValue(typ, out)
 }
 
-func bbResource(t *testing.T, ctrl *gomock.Controller) (*ServiceEndpointBitBucketResource, *azdosdkmocks.MockServiceendpointClient) {
+func bbResource(t *testing.T, ctrl *gomock.Controller) (*endpointResource, *azdosdkmocks.MockServiceendpointClient) {
 	t.Helper()
 	se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
-	r := &ServiceEndpointBitBucketResource{client: &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()}}
+	r := endpointResourceWithClient(serviceEndpointBitBucketSpec(), &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()})
 	return r, se
 }
 

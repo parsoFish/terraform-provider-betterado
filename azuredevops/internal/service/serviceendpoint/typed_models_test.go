@@ -9,6 +9,21 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
+type serviceEndpointBitBucketModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	ServiceEndpointName  types.String `tfsdk:"service_endpoint_name"`
+	Description          types.String `tfsdk:"description"`
+	Username             types.String `tfsdk:"username"`
+	Password             types.String `tfsdk:"password"`
+	Email                types.String `tfsdk:"email"`
+	APIToken             types.String `tfsdk:"api_token"`
+	OAuthConfigurationID types.String `tfsdk:"oauth_configuration_id"`
+	DisplayName          types.String `tfsdk:"display_name"`
+	AvatarURL            types.String `tfsdk:"avatar_url"`
+	Authorization        types.Map    `tfsdk:"authorization"`
+}
+
 type serviceEndpointExternalTFSAuthPersonalModel struct {
 	PersonalAccessToken types.String `tfsdk:"personal_access_token"`
 }
