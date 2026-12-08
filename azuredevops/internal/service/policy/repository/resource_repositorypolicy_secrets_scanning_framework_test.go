@@ -27,6 +27,22 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+// ── typed fixtures: the state of the resources as the tests write it ─────────
+
+// secretsScanningModel is the state model of the secrets scanning resources
+// and data sources.
+type secretsScanningModel struct {
+	ID                  types.String `tfsdk:"id"`
+	ProjectID           types.String `tfsdk:"project_id"`
+	Enabled             types.Bool   `tfsdk:"enabled"`
+	Blocking            types.Bool   `tfsdk:"blocking"`
+	RepositoryIDs       types.List   `tfsdk:"repository_ids"`
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
 const (
 	secretsScanningTestProject = "11111111-1111-1111-1111-111111111111"
 	secretsScanningTestRepo    = "22222222-2222-2222-2222-222222222222"
