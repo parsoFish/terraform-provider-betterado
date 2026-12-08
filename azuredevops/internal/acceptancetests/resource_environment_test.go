@@ -304,7 +304,7 @@ func TestAccEnvironment_invalidArguments(t *testing.T) {
 		"name with a forbidden character": {projectID, "bad/name", `(?s)Invalid environment name`},
 		"empty name":                      {projectID, "", `(?s)must not be empty`},
 		"name too long":                   {projectID, strings.Repeat("a", 128), `(?s)Invalid environment name`},
-		"project id not a uuid":           {"not-a-uuid", "fine", `(?s)must be a project id \(a UUID\)`},
+		"project id not a uuid":           {"not-a-uuid", "fine", `"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 	}
 	for label, tc := range cases {
 		t.Run(label, func(t *testing.T) {
