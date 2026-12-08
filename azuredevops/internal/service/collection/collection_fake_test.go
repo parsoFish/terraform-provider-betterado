@@ -185,6 +185,7 @@ func collectionTestCreate[T any](t *testing.T, r resource.Resource, plan T) (*re
 	t.Helper()
 	s := collectionTestSchema(t, r)
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s.Schema, Raw: collectionTestObject[T](t, s, nil)}}
+	collectionAdoptionStore(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: s.Schema, Raw: collectionTestObject(t, s, &plan)}}, resp)
 	var out T
 	if !resp.Diagnostics.HasError() {
@@ -212,10 +213,13 @@ func collectionTestUpdate[T any](t *testing.T, r resource.Resource, state, plan 
 	t.Helper()
 	s := collectionTestSchema(t, r)
 	resp := &resource.UpdateResponse{State: tfsdk.State{Schema: s.Schema, Raw: collectionTestObject(t, s, &state)}}
-	r.Update(context.Background(), resource.UpdateRequest{
+	req := resource.UpdateRequest{
 		Plan:  tfsdk.Plan{Schema: s.Schema, Raw: collectionTestObject(t, s, &plan)},
 		State: tfsdk.State{Schema: s.Schema, Raw: collectionTestObject(t, s, &state)},
-	}, resp)
+	}
+	collectionAdoptionStore(t, &req)
+	collectionAdoptionStore(t, resp)
+	r.Update(context.Background(), req, resp)
 	var out T
 	if !resp.Diagnostics.HasError() {
 		require.False(t, resp.State.Get(context.Background(), &out).HasError())
@@ -228,7 +232,9 @@ func collectionTestDelete[T any](t *testing.T, r resource.Resource, state T) *re
 	t.Helper()
 	s := collectionTestSchema(t, r)
 	resp := &resource.DeleteResponse{State: tfsdk.State{Schema: s.Schema, Raw: collectionTestObject(t, s, &state)}}
-	r.Delete(context.Background(), resource.DeleteRequest{State: tfsdk.State{Schema: s.Schema, Raw: collectionTestObject(t, s, &state)}}, resp)
+	req := resource.DeleteRequest{State: tfsdk.State{Schema: s.Schema, Raw: collectionTestObject(t, s, &state)}}
+	collectionAdoptionStore(t, &req)
+	r.Delete(context.Background(), req, resp)
 	return resp
 }
 

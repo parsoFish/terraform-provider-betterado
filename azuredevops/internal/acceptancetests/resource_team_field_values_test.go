@@ -213,7 +213,7 @@ func TestAccTeamFieldValuesResource_basic(t *testing.T) {
 	tf := "betterado_team_field_values.test"
 	one, two := teamFieldValuesAccAreaPath(areaOne), teamFieldValuesAccAreaPath(areaTwo)
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamFieldValuesAccCheckDestroyed,
@@ -265,7 +265,7 @@ func TestAccTeamFieldValuesResource_basic(t *testing.T) {
 // TestAccTeamFieldValuesResource_defaultMustBeAValue asserts the provider rejects, at
 // plan time, a default that is not one of the area paths.
 func TestAccTeamFieldValuesResource_defaultMustBeAValue(t *testing.T) {
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
@@ -434,7 +434,7 @@ resource "betterado_team_field_values" "test" {
 }
 `, areaOne, areaTwo)
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             teamFieldValuesAccCheckRestored(&prior),

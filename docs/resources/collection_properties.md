@@ -3,12 +3,12 @@
 page_title: "betterado_collection_properties Resource - betterado"
 subcategory: ""
 description: |-
-  Manages properties in the property bag of the Azure DevOps organization (collection) the provider's credentials belong to. Only the keys listed in properties are managed; other properties in the bag (the organization's own policy settings live there) are left alone, and destroying the resource removes only the managed keys. The service treats keys case-insensitively and stores them with the first letter upper-cased; the keys stay as configured here. Import by <collection id>/<key>[,<key>...]: only the named keys are managed.
+  Manages properties in the property bag of the Azure DevOps organization (collection) the provider's credentials belong to. Creating the resource adopts the bag: what it holds for each listed key is recorded, and destroying the resource puts the recorded values back (as strings) and removes only the keys the bag did not hold before. An imported resource has no record, so destroying it leaves the properties as they are. Only the keys listed in properties are managed; other properties in the bag (the organization's own policy settings live there) are left alone. The service treats keys case-insensitively and stores them with the first letter upper-cased; the keys stay as configured here. Import by <collection id>/<key>[,<key>...]: only the named keys are managed.
 ---
 
 # betterado_collection_properties (Resource)
 
-Manages properties in the property bag of the Azure DevOps organization (collection) the provider's credentials belong to. Only the keys listed in `properties` are managed; other properties in the bag (the organization's own policy settings live there) are left alone, and destroying the resource removes only the managed keys. The service treats keys case-insensitively and stores them with the first letter upper-cased; the keys stay as configured here. Import by `<collection id>/<key>[,<key>...]`: only the named keys are managed.
+Manages properties in the property bag of the Azure DevOps organization (collection) the provider's credentials belong to. Creating the resource adopts the bag: what it holds for each listed key is recorded, and destroying the resource puts the recorded values back (as strings) and removes only the keys the bag did not hold before. An imported resource has no record, so destroying it leaves the properties as they are. Only the keys listed in `properties` are managed; other properties in the bag (the organization's own policy settings live there) are left alone. The service treats keys case-insensitively and stores them with the first letter upper-cased; the keys stay as configured here. Import by `<collection id>/<key>[,<key>...]`: only the named keys are managed.
 
 ## Example Usage
 

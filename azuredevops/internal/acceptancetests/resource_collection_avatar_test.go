@@ -5,9 +5,7 @@ package acceptancetests
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"image"
 	"image/color"
@@ -94,18 +92,16 @@ func TestAccCollectionAvatar_basic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		// Destroy puts the avatar the organization served before the resource
+		// adopted it back: it is read back through the API.
 		CheckDestroy: func(_ *terraform.State) error {
 			return testutils.EventuallyGone(func() error {
 				now, err := live.GetAvatar(context.Background(), own.ID)
 				if err != nil {
 					return err
 				}
-				if servedTestDigest == "" {
-					return fmt.Errorf("the update step recorded no served avatar digest to compare against")
-				}
-				sum := sha256.Sum256(now.Data)
-				if hex.EncodeToString(sum[:]) == servedTestDigest {
-					return fmt.Errorf("the organization avatar is still the test image (sha256 %s)", servedTestDigest)
+				if !bytes.Equal(now.Data, prior.Data) {
+					return fmt.Errorf("the organization avatar is not the one served before the test after destroy (%d bytes, want %d)", len(now.Data), len(prior.Data))
 				}
 				return nil
 			})

@@ -3,12 +3,12 @@
 page_title: "betterado_collection_avatar Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. Destroying the resource resets the avatar to the default one. The service re-encodes an uploaded image, so after a refresh value is only replaced when the served image no longer is the one this resource last saw (drift).
+  Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. Every organization has an avatar (a generated one until an image is set), so creating the resource adopts it: the avatar the organization serves is recorded and then replaced by the configured image. Destroying the resource puts the recorded avatar back by uploading it again (the service gives no sign of a generated default, so a default avatar comes back as the same picture uploaded as an image). An imported resource has no recorded avatar, so destroying it leaves the avatar as it is. The service re-encodes an uploaded image, so after a refresh value is only replaced when the served image no longer is the one this resource last saw (drift).
 ---
 
 # betterado_collection_avatar (Resource)
 
-Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. Destroying the resource resets the avatar to the default one. The service re-encodes an uploaded image, so after a refresh `value` is only replaced when the served image no longer is the one this resource last saw (drift).
+Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. Every organization has an avatar (a generated one until an image is set), so creating the resource adopts it: the avatar the organization serves is recorded and then replaced by the configured image. Destroying the resource puts the recorded avatar back by uploading it again (the service gives no sign of a generated default, so a default avatar comes back as the same picture uploaded as an image). An imported resource has no recorded avatar, so destroying it leaves the avatar as it is. The service re-encodes an uploaded image, so after a refresh `value` is only replaced when the served image no longer is the one this resource last saw (drift).
 
 ## Example Usage
 

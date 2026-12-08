@@ -21,6 +21,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgcollection"
 )
 
@@ -63,7 +64,9 @@ func (r *collectionPropertiesResource) Metadata(_ context.Context, req resource.
 func (r *collectionPropertiesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages properties in the property bag of the Azure DevOps organization (collection) the provider's credentials belong to. " +
-			"Only the keys listed in `properties` are managed; other properties in the bag (the organization's own policy settings live there) are left alone, and destroying the resource removes only the managed keys. " +
+			"Creating the resource adopts the bag: what it holds for each listed key is recorded, and destroying the resource puts the recorded values back (as strings) and removes only the keys the bag did not hold before. " +
+			"An imported resource has no record, so destroying it leaves the properties as they are. " +
+			"Only the keys listed in `properties` are managed; other properties in the bag (the organization's own policy settings live there) are left alone. " +
 			"The service treats keys case-insensitively and stores them with the first letter upper-cased; the keys stay as configured here. " +
 			"Import by `<collection id>/<key>[,<key>...]`: only the named keys are managed.",
 		Attributes: map[string]schema.Attribute{
@@ -299,8 +302,30 @@ func (r *collectionPropertiesResource) Create(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Resolving the collection failed", err.Error())
 		return
 	}
+	// The properties may already be in the bag: record what it holds for the
+	// managed names before the write, so that destroy can put it back.
+	_, current, err := r.bag(ctx)
+	if err != nil {
+		resp.Diagnostics.AddError("Reading the collection property bag before setting it failed", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(r.recordNames(ctx, resp.Private, planned, current)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if err := r.collections.PatchProperties(ctx, collectionID, collectionPropertiesDiff(nil, planned)); err != nil {
 		resp.Diagnostics.AddError("Setting the collection properties failed", err.Error())
+		return
+	}
+	// The write is accepted: keep the resource (and its record) tracked even
+	// when waiting for the bag to show it fails.
+	kept, diags := collectionPropertiesState(collectionID, planned)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 	bag, err := r.settled(ctx, planned, nil)
@@ -373,6 +398,11 @@ func (r *collectionPropertiesResource) Update(ctx context.Context, req resource.
 		return
 	}
 	collectionID := prior.ID.ValueString()
+	// Names the configuration adds now are adopted like the first ones.
+	resp.Diagnostics.Append(r.recordAdded(ctx, resp.Private, planned)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if ops := collectionPropertiesDiff(previous, planned); len(ops) > 0 {
 		if err := r.collections.PatchProperties(ctx, collectionID, ops); err != nil {
 			resp.Diagnostics.AddError("Updating the collection properties failed", err.Error())
@@ -415,17 +445,7 @@ func (r *collectionPropertiesResource) Delete(ctx context.Context, req resource.
 	if len(managed) == 0 {
 		return
 	}
-	collectionID := prior.ID.ValueString()
-	// Every managed key is removed without a read first: the service accepts the
-	// removal of a key that is not there, and a read from a replica that lags a
-	// write could miss a key that is, and leave it behind.
-	if err := r.collections.PatchProperties(ctx, collectionID, collectionPropertiesDiff(managed, nil)); err != nil {
-		resp.Diagnostics.AddError("Removing the collection properties failed", err.Error())
-		return
-	}
-	if _, err := r.settled(ctx, nil, collectionSortedKeys(managed)); err != nil {
-		resp.Diagnostics.AddError("The collection properties did not disappear", err.Error())
-	}
+	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, prior.ID.ValueString(), managed)...)
 }
 
 func (r *collectionPropertiesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
