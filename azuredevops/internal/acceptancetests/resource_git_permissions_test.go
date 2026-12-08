@@ -217,20 +217,3 @@ resource "betterado_git_permissions" "test" {
   }
 }`
 }
-
-data "betterado_client_config" "test" {}
-
-data "betterado_identity_user" "test" {
-  name = "${betterado_project.test.name} Build Service (${compact(split("/", data.betterado_client_config.test.organization_url))[2]})"
-}
-
-resource "betterado_git_permissions" "test" {
-  project_id = betterado_project.test.id
-  principal  = data.betterado_identity_user.test.subject_descriptor
-  permissions = {
-    CreateRepository = "Deny"
-    DeleteRepository = "Allow"
-    RenameRepository = "NotSet"
-  }
-}`, projectName)
-}
