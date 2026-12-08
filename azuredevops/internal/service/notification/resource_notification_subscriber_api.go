@@ -114,14 +114,6 @@ func notificationSubscriberDescribeSent(sent *notificationapi.NotificationSubscr
 	return fmt.Sprintf("delivery preference %s and email %s", pref, email)
 }
 
-// notificationSubscriberCreate adopts the subscriber: it records the settings
-// found, applies the configured ones and returns state built from the write's
-// own settled read (the service can serve a stale read straight after a write,
-// and a stale write response).
-func notificationSubscriberCreate(ctx context.Context, c *client.AggregatedClient, plan *notificationSubscriberModel) (notificationSubscriberPrior, *notificationSubscriberModel, error) {
-	return notificationSubscriberAdopt(ctx, c, plan, notificationSubscriberAdoptHooks{})
-}
-
 // notificationSubscriberAdoptHooks are the points of an adoption where the resource saves what
 // would be lost if a later step failed. Both are optional.
 type notificationSubscriberAdoptHooks struct {
@@ -131,8 +123,10 @@ type notificationSubscriberAdoptHooks struct {
 	written func()
 }
 
-// notificationSubscriberAdopt is notificationSubscriberCreate with hooks, so that the record and
-// the state are saved before the wait that follows the write.
+// notificationSubscriberAdopt adopts the subscriber: it records the settings found, applies the
+// configured ones and returns state built from the write's own settled read (the service can serve
+// a stale read straight after a write, and a stale write response). The hooks let the resource save
+// the record and the state before the wait that follows the write.
 func notificationSubscriberAdopt(ctx context.Context, c *client.AggregatedClient, plan *notificationSubscriberModel, hooks notificationSubscriberAdoptHooks) (notificationSubscriberPrior, *notificationSubscriberModel, error) {
 	id := plan.SubscriberID.ValueString()
 	current, err := notificationSubscriberGet(ctx, c, id)
