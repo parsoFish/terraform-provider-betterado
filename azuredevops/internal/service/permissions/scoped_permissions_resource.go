@@ -116,7 +116,7 @@ func (r *scopedPermissionsResource) Schema(_ context.Context, _ resource.SchemaR
 			Optional:    true,
 			Computed:    true,
 			Default:     booldefault.StaticBool(true),
-			Description: "Replace the principal's existing permissions on the token (true) or merge with them (false). Defaults to `true`.",
+			Description: permissionsReplaceDescription("this token"),
 		},
 	}
 	for name, a := range r.spec.ScopeAttributes {
@@ -197,7 +197,7 @@ func (r *scopedPermissionsResource) write(ctx context.Context, op string, plan t
 		diags.AddError(op+" error", err.Error())
 		return
 	}
-	if err := scopedPermissionsApply(ctx, r.client, t, v.Permissions, v.Replace); err != nil {
+	if err := scopedPermissionsApply(ctx, r.client, t, v.Permissions, v.Replace, v.Replace); err != nil {
 		diags.AddError(op+" error", err.Error())
 		return
 	}

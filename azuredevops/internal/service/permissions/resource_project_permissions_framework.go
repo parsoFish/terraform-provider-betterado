@@ -116,7 +116,7 @@ func (r *projectPermissionsFrameworkResource) Schema(ctx context.Context, _ reso
 				Optional:    true,
 				Computed:    true,
 				Default:     ppStaticBool(true),
-				Description: "If true (default), the entry of the principal on the project ends up holding exactly the permissions in `permissions`: every permission bit not named there is cleared. If false, only the named permissions change and the others are left as they are.",
+				Description: permissionsReplaceDescription("this project"),
 			},
 			"inherit_permissions": schema.BoolAttribute{
 				Computed:    true,

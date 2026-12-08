@@ -79,15 +79,29 @@ func TestUnitSecureFilePermissions_Filter(t *testing.T) {
 
 func TestUnitSecureFilePermissions_Reached(t *testing.T) {
 	current := map[string]string{"View": "allow", "Use": "deny"}
-	assert.True(t, secureFilePermissionsReached(map[string]string{"View": "allow", "Use": "deny"}, current))
-	assert.True(t, secureFilePermissionsReached(map[string]string{"Owner": "notset"}, current), "an absent action reads as notset")
-	assert.False(t, secureFilePermissionsReached(map[string]string{"View": "deny"}, current))
-	assert.False(t, secureFilePermissionsReached(map[string]string{"Owner": "allow"}, current))
+	assert.True(t, secureFilePermissionsReached(map[string]string{"View": "allow", "Use": "deny"}, current, false))
+	assert.True(t, secureFilePermissionsReached(map[string]string{"Owner": "notset"}, current, false), "an absent action reads as notset")
+	assert.False(t, secureFilePermissionsReached(map[string]string{"View": "deny"}, current, false))
+	assert.False(t, secureFilePermissionsReached(map[string]string{"Owner": "allow"}, current, false))
+}
+
+func TestUnitSecureFilePermissions_Reached_ReplaceNeedsEveryUnnamedActionNotSet(t *testing.T) {
+	current := map[string]string{"View": "allow", "Use": "deny", "Owner": "notset"}
+	assert.True(t, secureFilePermissionsReached(map[string]string{"View": "allow", "Use": "deny"}, current, true))
+	assert.False(t, secureFilePermissionsReached(map[string]string{"View": "allow"}, current, true), "Use is not named and is still set")
+	assert.True(t, secureFilePermissionsReached(map[string]string{"View": "allow"}, current, false), "without replace unnamed actions are left alone")
+}
+
+func TestUnitSecureFilePermissions_Filter_KeepsTheSpellingOfTheTrackedValue(t *testing.T) {
+	current := map[string]string{"View": "allow", "Use": "deny"}
+	assert.Equal(t, map[string]string{"View": "Allow", "Use": "deny"},
+		secureFilePermissionsFilter(current, map[string]string{"View": "Allow", "Use": "allow"}),
+		"Allow is kept, and a value that really differs is the service's")
 }
 
 func TestUnitSecureFilePermissions_Wait_RetriesAStaleRead(t *testing.T) {
 	reads := 0
-	err := secureFilePermissionsWait(context.Background(), map[string]string{"View": "allow"}, secureFilePermsPollInterval, time.Minute,
+	err := secureFilePermissionsWait(context.Background(), map[string]string{"View": "allow"}, false, secureFilePermsPollInterval, time.Minute,
 		func() (map[string]string, error) {
 			reads++
 			if reads < 3 {
@@ -100,7 +114,7 @@ func TestUnitSecureFilePermissions_Wait_RetriesAStaleRead(t *testing.T) {
 }
 
 func TestUnitSecureFilePermissions_Wait_TimesOutWithAClearError(t *testing.T) {
-	err := secureFilePermissionsWait(context.Background(), map[string]string{"View": "allow"}, secureFilePermsPollInterval, 20*time.Millisecond,
+	err := secureFilePermissionsWait(context.Background(), map[string]string{"View": "allow"}, false, secureFilePermsPollInterval, 20*time.Millisecond,
 		func() (map[string]string, error) { return map[string]string{"View": "notset"}, nil })
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "did not read back as written")
@@ -108,14 +122,14 @@ func TestUnitSecureFilePermissions_Wait_TimesOutWithAClearError(t *testing.T) {
 
 func TestUnitSecureFilePermissions_Wait_ReturnsAReadError(t *testing.T) {
 	boom := errors.New("boom")
-	err := secureFilePermissionsWait(context.Background(), map[string]string{"View": "allow"}, secureFilePermsPollInterval, time.Minute,
+	err := secureFilePermissionsWait(context.Background(), map[string]string{"View": "allow"}, false, secureFilePermsPollInterval, time.Minute,
 		func() (map[string]string, error) { return nil, boom })
 	require.ErrorIs(t, err, boom)
 }
 
 func TestUnitSecureFilePermissions_Wait_StopsWhenTheContextIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	err := secureFilePermissionsWait(ctx, map[string]string{"View": "allow"}, time.Hour, 2*time.Hour,
+	err := secureFilePermissionsWait(ctx, map[string]string{"View": "allow"}, false, time.Hour, 2*time.Hour,
 		func() (map[string]string, error) {
 			cancel()
 			return map[string]string{}, nil

@@ -133,7 +133,7 @@ func (r *releaseDefinitionPermissionsFrameworkResource) Schema(ctx context.Conte
 				Optional:    true,
 				Computed:    true,
 				Default:     rdpStaticBool(true),
-				Description: "If true (default), the principal's entry on the token is replaced: permissions not listed in `permissions` are cleared. If false, the listed permissions are merged into the entry the principal already holds.",
+				Description: permissionsReplaceDescription("this token"),
 			},
 			"inherit_permissions": schema.BoolAttribute{
 				Computed:    true,

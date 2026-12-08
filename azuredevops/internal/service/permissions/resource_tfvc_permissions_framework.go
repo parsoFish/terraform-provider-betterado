@@ -116,7 +116,7 @@ func (r *tfvcPermissionsFrameworkResource) Schema(_ context.Context, _ resource.
 				Optional:    true,
 				Computed:    true,
 				Default:     ppStaticBool(true),
-				Description: "Whether the listed permissions replace the principal's entry (true, the default) or are merged into it.",
+				Description: permissionsReplaceDescription("this path"),
 			},
 		},
 	}
@@ -312,7 +312,7 @@ func (r *tfvcPermissionsFrameworkResource) newSecurityNamespace(model *tfvcPermi
 }
 
 // tfvcPermissionsFromACE reads the permissions of the single principal out of the ACL. With configured
-// names it keeps only those; with none (an import) it keeps every permission that is not NotSet.
+// names it keeps only those, in the letter case the configuration spells them; with none (an import) it keeps every permission that is not NotSet.
 func tfvcPermissionsFromACE(ctx context.Context, principalPermissions *[]securityhelper.PrincipalPermission, configPerms map[string]string) (types.Map, diag.Diagnostics) {
 	found := map[string]string{}
 	for _, pp := range *principalPermissions {
@@ -323,8 +323,8 @@ func tfvcPermissionsFromACE(ctx context.Context, principalPermissions *[]securit
 				}
 				continue
 			}
-			if _, ok := configPerms[string(action)]; ok {
-				found[string(action)] = string(perm)
+			if prior, ok := configPerms[string(action)]; ok {
+				found[string(action)] = permissionsValueKeepingCase(prior, string(perm))
 			}
 		}
 	}
@@ -345,8 +345,10 @@ func (r *tfvcPermissionsFrameworkResource) applyPermissions(ctx context.Context,
 	for k, v := range configPerms {
 		permMap[securityhelper.ActionName(k)] = securityhelper.PermissionType(strings.ToLower(v))
 	}
+	replace := model.Replace.ValueBool()
 	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace: model.Replace.ValueBool(),
+		Replace:       replace,
+		DropUnmanaged: replace,
 		PrincipalPermission: securityhelper.PrincipalPermission{
 			SubjectDescriptor: principal,
 			Permissions:       permMap,
@@ -355,7 +357,7 @@ func (r *tfvcPermissionsFrameworkResource) applyPermissions(ctx context.Context,
 	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
 		return fmt.Errorf("setting principal permissions: %w", err)
 	}
-	if err := tfvcPermissionsWaitForSync(ctx, sn, principal, permMap); err != nil {
+	if err := tfvcPermissionsWaitForSync(ctx, sn, principal, permMap, replace); err != nil {
 		return err
 	}
 	model.ID = types.StringValue(fmt.Sprintf("%s/%s", sn.GetToken(), principal))
@@ -363,16 +365,17 @@ func (r *tfvcPermissionsFrameworkResource) applyPermissions(ctx context.Context,
 }
 
 // tfvcPermissionsWaitForSync polls the ACL until it shows every permission that was written, because
-// the service answers a read straight after a write with the previous entry. It gives up with an
-// error after tfvcPermissionsSyncTimeout.
-func tfvcPermissionsWaitForSync(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType) error {
+// the service answers a read straight after a write with the previous entry. With dropUnmanaged (replace)
+// every permission that is not written must also read as not set. It gives up with an error after
+// tfvcPermissionsSyncTimeout.
+func tfvcPermissionsWaitForSync(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool) error {
 	deadline := time.Now().Add(tfvcPermissionsSyncTimeout)
 	for {
 		current, err := sn.GetPrincipalPermissions(&[]string{principal})
 		if err != nil {
 			return fmt.Errorf("polling permissions: %w", err)
 		}
-		if tfvcPermissionsMatch(current, want) {
+		if tfvcPermissionsMatch(current, want, dropUnmanaged) {
 			return nil
 		}
 		if time.Now().After(deadline) {
@@ -386,8 +389,9 @@ func tfvcPermissionsWaitForSync(ctx context.Context, sn *securityhelper.Security
 	}
 }
 
-// tfvcPermissionsMatch reports whether the one principal read back holds every wanted permission.
-func tfvcPermissionsMatch(current *[]securityhelper.PrincipalPermission, want map[securityhelper.ActionName]securityhelper.PermissionType) bool {
+// tfvcPermissionsMatch reports whether the one principal read back holds every wanted permission and, with
+// dropUnmanaged, no other.
+func tfvcPermissionsMatch(current *[]securityhelper.PrincipalPermission, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool) bool {
 	if current == nil || len(*current) == 0 {
 		// no entry at all reads as every permission NotSet
 		for _, w := range want {
@@ -404,6 +408,13 @@ func tfvcPermissionsMatch(current *[]securityhelper.PrincipalPermission, want ma
 		got, ok := (*current)[0].Permissions[key]
 		if !ok || !strings.EqualFold(string(w), string(got)) {
 			return false
+		}
+	}
+	if dropUnmanaged {
+		for action, got := range (*current)[0].Permissions {
+			if _, named := want[action]; !named && got != securityhelper.PermissionTypeValues.NotSet {
+				return false
+			}
 		}
 	}
 	return true

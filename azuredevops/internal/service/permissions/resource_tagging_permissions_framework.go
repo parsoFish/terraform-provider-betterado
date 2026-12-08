@@ -102,7 +102,7 @@ func (r *taggingPermissionsFrameworkResource) Schema(ctx context.Context, _ reso
 				Optional:    true,
 				Computed:    true,
 				Default:     ppStaticBool(true),
-				Description: "When true (the default) the principal's entry is replaced: permissions not named in `permissions` are cleared. When false the entry is merged and unnamed permissions are kept.",
+				Description: permissionsReplaceDescription("this token"),
 			},
 			"inherit_permissions": schema.BoolAttribute{
 				Computed:    true,

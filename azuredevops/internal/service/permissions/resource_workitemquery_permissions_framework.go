@@ -117,7 +117,7 @@ func (r *workitemqueryPermissionsFrameworkResource) Schema(ctx context.Context, 
 				Optional:    true,
 				Computed:    true,
 				Default:     ppStaticBool(true),
-				Description: "With `true` (the default) the principal's entry on the query folder is replaced: permissions not named in `permissions` are cleared. With `false` the named permissions are merged into the existing entry and every other permission is left as it is.",
+				Description: permissionsReplaceDescription("this query folder"),
 			},
 			"inherit_permissions": schema.BoolAttribute{
 				Computed:    true,

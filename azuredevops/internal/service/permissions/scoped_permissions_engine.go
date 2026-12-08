@@ -60,8 +60,9 @@ func scopedPermissionsNormalise(perms map[string]string) (map[securityhelper.Act
 	return out, nil
 }
 
-// scopedPermissionsApply writes the ACE and waits until the read reflects it.
-func scopedPermissionsApply(ctx context.Context, c *client.AggregatedClient, t scopedPermissionsTarget, perms map[string]string, replace bool) error {
+// scopedPermissionsApply writes the ACE and waits until the read reflects it. With dropUnmanaged (replace) the
+// write starts from an empty entry, so a permission the principal holds and perms does not name is cleared.
+func scopedPermissionsApply(ctx context.Context, c *client.AggregatedClient, t scopedPermissionsTarget, perms map[string]string, replace, dropUnmanaged bool) error {
 	want, err := scopedPermissionsNormalise(perms)
 	if err != nil {
 		return err
@@ -71,7 +72,8 @@ func scopedPermissionsApply(ctx context.Context, c *client.AggregatedClient, t s
 		return fmt.Errorf("creating security namespace helper: %w", err)
 	}
 	err = sn.SetPrincipalPermissions(&[]securityhelper.SetPrincipalPermission{{
-		Replace: replace,
+		Replace:       replace,
+		DropUnmanaged: dropUnmanaged,
 		PrincipalPermission: securityhelper.PrincipalPermission{
 			SubjectDescriptor: t.Principal,
 			Permissions:       want,
@@ -80,11 +82,12 @@ func scopedPermissionsApply(ctx context.Context, c *client.AggregatedClient, t s
 	if err != nil {
 		return fmt.Errorf("setting principal permissions: %w", err)
 	}
-	return scopedPermissionsWait(ctx, sn, t.Principal, want)
+	return scopedPermissionsWait(ctx, sn, t.Principal, want, dropUnmanaged)
 }
 
-// scopedPermissionsWait polls until every wanted action reads back as wanted.
-func scopedPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType) error {
+// scopedPermissionsWait polls until every wanted action reads back as wanted and, with dropUnmanaged, every
+// other action reads as not set.
+func scopedPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool) error {
 	deadline := time.Now().Add(scopedPermissionsPollTimeout)
 	matched := 0
 	for {
@@ -92,7 +95,7 @@ func scopedPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNames
 		if err != nil {
 			return fmt.Errorf("polling permissions: %w", err)
 		}
-		diff := scopedPermissionsDiff(want, current, found)
+		diff := scopedPermissionsDiff(want, current, found, dropUnmanaged)
 		if diff == "" {
 			matched++
 			if matched >= scopedPermissionsConfirmations {
@@ -112,8 +115,9 @@ func scopedPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNames
 	}
 }
 
-// scopedPermissionsDiff describes the wanted actions that do not read back as wanted.
-func scopedPermissionsDiff(want map[securityhelper.ActionName]securityhelper.PermissionType, current map[string]string, found bool) string {
+// scopedPermissionsDiff describes the wanted actions that do not read back as wanted and, with dropUnmanaged,
+// the unwanted ones that are still set.
+func scopedPermissionsDiff(want map[securityhelper.ActionName]securityhelper.PermissionType, current map[string]string, found, dropUnmanaged bool) string {
 	var diffs []string
 	for action, w := range want {
 		got := string(securityhelper.PermissionTypeValues.NotSet)
@@ -124,6 +128,15 @@ func scopedPermissionsDiff(want map[securityhelper.ActionName]securityhelper.Per
 		}
 		if !strings.EqualFold(string(w), got) {
 			diffs = append(diffs, fmt.Sprintf("%s wanted %s got %s", action, w, got))
+		}
+	}
+	if dropUnmanaged && found {
+		wanted := make(map[string]string, len(want))
+		for action, w := range want {
+			wanted[string(action)] = string(w)
+		}
+		for _, action := range permissionsUnnamedStillSet(wanted, current) {
+			diffs = append(diffs, fmt.Sprintf("%s wanted %s got %s", action, securityhelper.PermissionTypeValues.NotSet, current[action]))
 		}
 	}
 	sort.Strings(diffs)
@@ -200,5 +213,5 @@ func scopedPermissionsClear(ctx context.Context, c *client.AggregatedClient, t s
 	for action := range declared {
 		notset[action] = string(securityhelper.PermissionTypeValues.NotSet)
 	}
-	return scopedPermissionsApply(ctx, c, t, notset, true)
+	return scopedPermissionsApply(ctx, c, t, notset, true, false)
 }
