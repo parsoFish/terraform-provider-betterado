@@ -8,8 +8,7 @@ sources.
 History: this demo was written for provider v0.2.0, when nested collections were
 HCL blocks. It has been converted to the 3.0.0 syntax: nested collections are
 attributes (`stages = [{ … }]`) and variables are a map keyed by name.
-`versions.tf` requires `>= 3.0.0`. Unlike the per-initiative demos under
-`demo/INIT-*/`, it covers the whole surface.
+`versions.tf` requires `>= 3.0.0`. It covers the whole surface.
 
 ## What it showcases
 

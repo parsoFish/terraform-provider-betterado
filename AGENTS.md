@@ -134,6 +134,7 @@ definition's stale-revision 400, computed artifact keys) are documented where th
   `azuredevops/utils/sdk/<area>/`, `third_party/azure-devops-go-api/` (SDK fork).
 - `docs/`: generated registry pages (`resources/`, `data-sources/`), hand-written `guides/`,
   `gap-registry.md` (coverage per area, held-back and blocked items), `<area>-parity.md` records.
-  `examples/`: the HCL the pages embed. `roadmap.md`: what is next.
+  `examples/`: the HCL the pages embed. `demo/standing/`: a whole-surface demo against the
+  standing project. `roadmap.md`: what is next.
 - `.forge/skills/`: recipes for recurring jobs (scaffold a resource, explore an API, write an
   acceptance test, regenerate docs).
