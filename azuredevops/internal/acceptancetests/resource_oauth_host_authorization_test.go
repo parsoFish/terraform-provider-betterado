@@ -142,6 +142,7 @@ data "betterado_oauth_host_authorization" "by_id" {
 // writable attribute and replaces the authorization when changed, so there is
 // no update step.
 func TestAccOAuthHostAuthorization_complete(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_oauth_host_authorization")
 	registrationID := oauthHostAuthorizationRequireOptIn(t)
 
 	node := "betterado_oauth_host_authorization.test"

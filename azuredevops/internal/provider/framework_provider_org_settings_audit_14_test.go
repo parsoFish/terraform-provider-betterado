@@ -13,7 +13,8 @@ import (
 
 // TestFrameworkProvider_HasOrgSettingsAudit14DataSources asserts the
 // organisation settings read data sources are registered, each once
-// (org-settings-audit-009, -079, -131, -142, -149).
+// (org-settings-audit-009, -079, -131, -142, -149); the Entra app info and
+// tenant policy information data sources are held back.
 func TestFrameworkProvider_HasOrgSettingsAudit14DataSources(t *testing.T) {
 	prov := frameworkprovider.NewFrameworkProvider("test")
 	withDataSources, ok := prov.(interface {
@@ -30,10 +31,11 @@ func TestFrameworkProvider_HasOrgSettingsAudit14DataSources(t *testing.T) {
 	for _, typeName := range []string{
 		"betterado_audit_streams",
 		"betterado_oauth_app_registrations",
-		"betterado_entra_app_info",
 		"betterado_organization_policy_information",
-		"betterado_tenant_policy_information",
 	} {
 		require.Equal(t, 1, registered[typeName], "%s must be registered once in DataSources()", typeName)
+	}
+	for _, typeName := range []string{"betterado_entra_app_info", "betterado_tenant_policy_information"} {
+		require.Zero(t, registered[typeName], "%s is held back and must not be registered in DataSources()", typeName)
 	}
 }

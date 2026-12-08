@@ -21,6 +21,7 @@ const commerceOfferSubscriptionAccEnv = "AZDO_TEST_COMMERCE_OFFER_SUBSCRIPTION_N
 // of a named resource. The route answers 400 "Deprecated SPS API" on the live
 // organization, so the test runs only where an operator names a resource it serves.
 func TestAccCommerceOfferSubscriptionDataSource_basic(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_commerce_offer_subscription")
 	name := os.Getenv(commerceOfferSubscriptionAccEnv)
 	if name == "" {
 		t.Skip("the offer subscription route answers 400 Deprecated SPS API on this organization; " + commerceOfferSubscriptionAccEnv + " not set")

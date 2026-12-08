@@ -19,6 +19,7 @@ import (
 // other organisation it answers 404 and the test skips. The captured answer is
 // not written to the evidence folder: it may name a tenant.
 func TestAccDataEntraAppInfo_read(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_entra_app_info")
 	node := "data.betterado_entra_app_info.info"
 	config := `data "betterado_entra_app_info" "info" {}`
 

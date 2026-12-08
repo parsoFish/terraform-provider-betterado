@@ -105,6 +105,7 @@ func oauthAppRegistrationCaptureEvidence(node string) resource.TestCheckFunc {
 // AZDO_TEST_ORG_WRITE_OAUTH_APP is set: a registration is an access path into
 // the organisation and the service may no longer accept new ones.
 func TestAccOAuthAppRegistration_complete(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_oauth_app_registration")
 	oauthAppRegistrationRequireWriteOptIn(t)
 
 	name := testutils.GenerateResourceName()
@@ -193,6 +194,7 @@ const oauthAppRegistrationMediumTrustKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIB
 // medium trust client authenticates with. The key is a placeholder, never a
 // real certificate. Same opt-in as the complete test.
 func TestAccOAuthAppRegistration_mediumTrust(t *testing.T) {
+	testutils.SkipHeldBack(t, "betterado_oauth_app_registration")
 	oauthAppRegistrationRequireWriteOptIn(t)
 
 	name := testutils.GenerateResourceName()
