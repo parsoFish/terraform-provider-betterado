@@ -73,7 +73,7 @@ func TestAccDeploymentGroup_validation(t *testing.T) {
 			{
 				Config:      hclDeploymentGroupLiteral("not-a-uuid", "web"),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`must be a valid UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`),
 			},
 			{
 				Config:      hclDeploymentGroupLiteral("00000000-0000-0000-0000-000000000000", "   "),

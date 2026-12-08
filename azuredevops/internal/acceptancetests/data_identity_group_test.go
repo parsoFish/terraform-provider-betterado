@@ -127,7 +127,7 @@ data "betterado_identity_group" "test" {
   project_id = "not-a-uuid"
   name       = "Contributors"
 }`,
-				ExpectError: regexp.MustCompile(`must\s+be\s+a\s+UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`),
 			},
 			{
 				Config: hclIdentityGroupAccConfig("Contributors", `
