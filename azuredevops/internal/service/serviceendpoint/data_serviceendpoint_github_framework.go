@@ -168,7 +168,7 @@ func (d *ServiceEndpointGitHubDataSource) Read(ctx context.Context, req datasour
 			}
 		}
 	}
-	config.Authorization = seGitHubBuildAuthMap(ctx, scheme)
+	config.Authorization = authorizationMap(ctx, scheme)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }

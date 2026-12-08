@@ -29,6 +29,29 @@ type serviceEndpointExternalTFSModel struct {
 	Authorization       types.Map                                     `tfsdk:"authorization"`
 }
 
+type serviceEndpointGitHubModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	ServiceEndpointName  types.String `tfsdk:"service_endpoint_name"`
+	Description          types.String `tfsdk:"description"`
+	PersonalAccessToken  types.String `tfsdk:"personal_access_token"`
+	OAuthConfigurationID types.String `tfsdk:"oauth_configuration_id"`
+	InstallationName     types.String `tfsdk:"installation_name"`
+	AppConfigurationID   types.String `tfsdk:"app_configuration_id"`
+	Authorization        types.Map    `tfsdk:"authorization"`
+
+	AuthPersonal []seGitHubAuthPersonalModel `tfsdk:"auth_personal"`
+	AuthOAuth    []seGitHubAuthOAuthModel    `tfsdk:"auth_oauth"`
+}
+
+type seGitHubAuthPersonalModel struct {
+	PersonalAccessToken types.String `tfsdk:"personal_access_token"`
+}
+
+type seGitHubAuthOAuthModel struct {
+	OAuthConfigurationID types.String `tfsdk:"oauth_configuration_id"`
+}
+
 type serviceEndpointOpenshiftModel struct {
 	ID                       types.String            `tfsdk:"id"`
 	ProjectID                types.String            `tfsdk:"project_id"`
