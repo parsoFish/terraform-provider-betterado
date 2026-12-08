@@ -49,3 +49,36 @@ type serviceEndpointRunPipelineModel struct {
 type seRunPipelinePATModel struct {
 	PAT types.String `tfsdk:"personal_access_token"`
 }
+
+type serviceEndpointServiceFabricModel struct {
+	ID                   types.String               `tfsdk:"id"`
+	ProjectID            types.String               `tfsdk:"project_id"`
+	ServiceEndpointName  types.String               `tfsdk:"service_endpoint_name"`
+	Description          types.String               `tfsdk:"description"`
+	ClusterEndpoint      types.String               `tfsdk:"cluster_endpoint"`
+	Authorization        types.Map                  `tfsdk:"authorization"`
+	Certificate          []seServiceFabricCertModel `tfsdk:"certificate"`
+	AzureActiveDirectory []seServiceFabricAADModel  `tfsdk:"azure_active_directory"`
+	None                 []seServiceFabricNoneModel `tfsdk:"none"`
+}
+
+type seServiceFabricCertModel struct {
+	ServerCertificateLookup     types.String `tfsdk:"server_certificate_lookup"`
+	ServerCertificateThumbprint types.String `tfsdk:"server_certificate_thumbprint"`
+	ServerCertificateCommonName types.String `tfsdk:"server_certificate_common_name"`
+	ClientCertificate           types.String `tfsdk:"client_certificate"`
+	ClientCertificatePassword   types.String `tfsdk:"client_certificate_password"`
+}
+
+type seServiceFabricAADModel struct {
+	ServerCertificateLookup     types.String `tfsdk:"server_certificate_lookup"`
+	ServerCertificateThumbprint types.String `tfsdk:"server_certificate_thumbprint"`
+	ServerCertificateCommonName types.String `tfsdk:"server_certificate_common_name"`
+	Username                    types.String `tfsdk:"username"`
+	Password                    types.String `tfsdk:"password"`
+}
+
+type seServiceFabricNoneModel struct {
+	Unsecured  types.Bool   `tfsdk:"unsecured"`
+	ClusterSPN types.String `tfsdk:"cluster_spn"`
+}
