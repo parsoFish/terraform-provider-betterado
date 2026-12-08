@@ -195,18 +195,7 @@ func (r *aclPermissionsResource) Delete(ctx context.Context, req resource.Delete
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	notsetMap := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(configPerms))
-	for action := range configPerms {
-		notsetMap[securityhelper.ActionName(action)] = securityhelper.PermissionTypeValues.NotSet
-	}
-	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace: true,
-		PrincipalPermission: securityhelper.PrincipalPermission{
-			SubjectDescriptor: v.Principal,
-			Permissions:       notsetMap,
-		},
-	}}
-	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
+	if err := permissionsClearEntry(sn, v.Principal, configPerms); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("removing principal permissions: %s", err))
 	}
 }

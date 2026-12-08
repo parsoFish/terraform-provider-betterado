@@ -26,6 +26,15 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
+type releaseFolderPermissionsModel struct {
+	ID          types.String `tfsdk:"id"`
+	ProjectID   types.String `tfsdk:"project_id"`
+	Path        types.String `tfsdk:"path"`
+	Principal   types.String `tfsdk:"principal"`
+	Permissions types.Map    `tfsdk:"permissions"`
+	Replace     types.Bool   `tfsdk:"replace"`
+}
+
 const (
 	releaseFolderPermsTestPrincipal  = "vssgp.Uy0xLTk"
 	releaseFolderPermsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9"
@@ -39,7 +48,7 @@ type releaseFolderPermsFixture struct {
 	security *azdosdkmocks.MockSecurityClient
 	identity *azdosdkmocks.MockIdentityClient
 	release  *azdosdkmocks.MockReleaseClient
-	res      *releaseFolderPermissionsFrameworkResource
+	res      *scopedPermissionsResource
 }
 
 func newReleaseFolderPermsFixture(t *testing.T) *releaseFolderPermsFixture {
@@ -50,9 +59,9 @@ func newReleaseFolderPermsFixture(t *testing.T) *releaseFolderPermsFixture {
 		identity: azdosdkmocks.NewMockIdentityClient(ctrl),
 		release:  azdosdkmocks.NewMockReleaseClient(ctrl),
 	}
-	f.res = NewReleaseFolderPermissionsResource().(*releaseFolderPermissionsFrameworkResource)
-	f.res.syncInterval = time.Millisecond
-	f.res.syncTimeout = 50 * time.Millisecond
+	f.res = NewReleaseFolderPermissionsResource().(*scopedPermissionsResource)
+	f.res.pollInterval = time.Millisecond
+	f.res.pollTimeout = 50 * time.Millisecond
 	f.res.client = &client.AggregatedClient{
 		SecurityClient: f.security,
 		IdentityClient: f.identity,

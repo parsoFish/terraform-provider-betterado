@@ -10,6 +10,7 @@ import (
 	"log"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -46,6 +47,46 @@ type scopedPermissionsSpec struct {
 	ParseToken func(token string) (map[string]string, error)
 	// ImportExample is a sample import id for the error message.
 	ImportExample string
+
+	// The fields below are for a type whose service behaves differently from the default engine in
+	// scoped_permissions_engine.go; each is optional and the default is the engine's behaviour.
+
+	// Shared replaces the shared attributes ("id", "principal", "permissions", "replace") a type words
+	// or validates differently.
+	Shared map[string]schema.Attribute
+	// PollInterval and PollTimeout are the timings Apply and Clear are given; zero lets them use their own.
+	PollInterval, PollTimeout time.Duration
+	// Exists reports whether the object the token hangs on exists; Create refuses to write when it does
+	// not (with Missing), Read removes the resource.
+	Exists  func(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (bool, error)
+	Missing func(scope map[string]string) string
+	// Apply writes the planned permissions and waits until the service reports them.
+	Apply func(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, planned map[string]string, replace bool, timing scopedPermissionsTiming) error
+	// ReadBack returns the permissions state holds for the principal on the token. declared is nil when
+	// state does not name any (a Read straight after an import); found is false when the resource is gone.
+	ReadBack func(sn *securityhelper.SecurityNamespace, principal string, declared map[string]string) (current map[string]string, found bool, err error)
+	// Clear sets the declared permissions back to "notset".
+	Clear func(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, declared map[string]string, timing scopedPermissionsTiming) error
+	// ParseImport splits an import ID into its scope values, its principal and the id to put in state;
+	// nil means "<token>/<principal>" parsed with ParseToken, the id being the import ID.
+	ParseImport func(importID string) (scopedPermissionsImport, error)
+	// ImportSummary is the summary of the diagnostic for an import ID that does not parse.
+	ImportSummary string
+	// ImportLeavesReplace makes an import leave replace null (the next Read sets it).
+	ImportLeavesReplace bool
+}
+
+// scopedPermissionsTiming is how long and how often Apply and Clear poll.
+type scopedPermissionsTiming struct {
+	Interval, Timeout time.Duration
+}
+
+// scopedPermissionsImport is a parsed import ID of a type that has its own.
+type scopedPermissionsImport struct {
+	Scope     map[string]string
+	Principal string
+	// ID is the id to put in state.
+	ID string
 }
 
 var (
@@ -56,6 +97,8 @@ var (
 type scopedPermissionsResource struct {
 	spec   scopedPermissionsSpec
 	client *client.AggregatedClient
+	// pollInterval and pollTimeout, when set, override the spec's timings (the unit tests shorten them).
+	pollInterval, pollTimeout time.Duration
 }
 
 var (
@@ -119,6 +162,9 @@ func (r *scopedPermissionsResource) Schema(_ context.Context, _ resource.SchemaR
 			Description: permissionsReplaceDescription("this token"),
 		},
 	}
+	for name, a := range r.spec.Shared {
+		attrs[name] = a
+	}
 	for name, a := range r.spec.ScopeAttributes {
 		attrs[name] = a
 	}
@@ -144,7 +190,7 @@ func (r *scopedPermissionsResource) Configure(_ context.Context, req resource.Co
 // values reads the shared and scope attributes from a plan or state.
 func (r *scopedPermissionsResource) values(ctx context.Context, g scopedPermissionsAttrGetter) (scopedPermissionsValues, diag.Diagnostics) {
 	var diags diag.Diagnostics
-	v := scopedPermissionsValues{Scope: map[string]string{}, Permissions: map[string]string{}}
+	v := scopedPermissionsValues{Scope: map[string]string{}}
 	var principal types.String
 	var perms types.Map
 	var replace types.Bool
@@ -175,6 +221,31 @@ func (r *scopedPermissionsResource) target(v scopedPermissionsValues) (scopedPer
 	return scopedPermissionsTarget{Namespace: r.spec.Namespace, Token: token, Principal: v.Principal}, token, nil
 }
 
+// namespace opens the namespace on the token of the scope values.
+func (r *scopedPermissionsResource) namespace(v scopedPermissionsValues) (*securityhelper.SecurityNamespace, string, error) {
+	t, token, err := r.target(v)
+	if err != nil {
+		return nil, "", err
+	}
+	sn, err := t.namespace(r.client)
+	if err != nil {
+		return nil, "", fmt.Errorf("creating security namespace helper: %w", err)
+	}
+	return sn, token, nil
+}
+
+// timing is the poll timing Apply and Clear are given: the resource's when set, else the spec's.
+func (r *scopedPermissionsResource) timing() scopedPermissionsTiming {
+	t := scopedPermissionsTiming{Interval: r.spec.PollInterval, Timeout: r.spec.PollTimeout}
+	if r.pollInterval > 0 {
+		t.Interval = r.pollInterval
+	}
+	if r.pollTimeout > 0 {
+		t.Timeout = r.pollTimeout
+	}
+	return t
+}
+
 func (r *scopedPermissionsResource) notConfigured(diags *diag.Diagnostics, op string) bool {
 	if r.client == nil {
 		diags.AddError("Client not configured", fmt.Sprintf("betterado_%s %s: provider client not configured", r.spec.TypeSuffix, op))
@@ -192,12 +263,28 @@ func (r *scopedPermissionsResource) write(ctx context.Context, op string, plan t
 	if diags.HasError() {
 		return
 	}
-	t, token, err := r.target(v)
+	if op == "Create" && r.spec.Exists != nil {
+		exists, err := r.spec.Exists(ctx, r.client, v.Scope)
+		if err != nil {
+			diags.AddError(op+" error", err.Error())
+			return
+		}
+		if !exists {
+			diags.AddError(op+" error", r.spec.Missing(v.Scope))
+			return
+		}
+	}
+	sn, token, err := r.namespace(v)
 	if err != nil {
 		diags.AddError(op+" error", err.Error())
 		return
 	}
-	if err := scopedPermissionsApply(ctx, r.client, t, v.Permissions, v.Replace, v.Replace); err != nil {
+	if r.spec.Apply != nil {
+		err = r.spec.Apply(ctx, sn, v.Principal, v.Permissions, v.Replace, r.timing())
+	} else {
+		err = scopedPermissionsApply(ctx, sn, v.Principal, v.Permissions, v.Replace, v.Replace)
+	}
+	if err != nil {
 		diags.AddError(op+" error", err.Error())
 		return
 	}
@@ -222,18 +309,33 @@ func (r *scopedPermissionsResource) Read(ctx context.Context, req resource.ReadR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	t, _, err := r.target(v)
+	if r.spec.Exists != nil {
+		exists, err := r.spec.Exists(ctx, r.client, v.Scope)
+		if err != nil {
+			resp.Diagnostics.AddError("Read error", err.Error())
+			return
+		}
+		if !exists {
+			resp.State.RemoveResource(ctx)
+			return
+		}
+	}
+	sn, _, err := r.namespace(v)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
-	current, found, err := scopedPermissionsRead(r.client, t, v.Permissions)
+	readBack := scopedPermissionsRead
+	if r.spec.ReadBack != nil {
+		readBack = r.spec.ReadBack
+	}
+	current, found, err := readBack(sn, v.Principal, v.Permissions)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
 	}
 	if !found {
-		log.Printf("[INFO] betterado_%s: ACL for token %q not found; removing from state", r.spec.TypeSuffix, t.Token)
+		log.Printf("[INFO] betterado_%s: ACL for token %q not found; removing from state", r.spec.TypeSuffix, sn.GetToken())
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -243,6 +345,13 @@ func (r *scopedPermissionsResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("permissions"), permMap)...)
+	if r.spec.ImportLeavesReplace {
+		var replace types.Bool
+		resp.Diagnostics.Append(resp.State.GetAttribute(ctx, path.Root("replace"), &replace)...)
+		if replace.IsNull() || replace.IsUnknown() {
+			resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
+		}
+	}
 }
 
 func (r *scopedPermissionsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
@@ -254,35 +363,60 @@ func (r *scopedPermissionsResource) Delete(ctx context.Context, req resource.Del
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	t, _, err := r.target(v)
+	sn, _, err := r.namespace(v)
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", err.Error())
 		return
 	}
-	if err := scopedPermissionsClear(ctx, r.client, t, v.Permissions); err != nil {
+	clear := scopedPermissionsClearDefault
+	if r.spec.Clear != nil {
+		clear = r.spec.Clear
+	}
+	if err := clear(ctx, sn, v.Principal, v.Permissions, r.timing()); err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("removing principal permissions: %s", err))
 	}
 }
 
-// ImportState accepts `<token>/<principal>`, the resource id.
-func (r *scopedPermissionsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	idx := strings.LastIndex(req.ID, "/")
-	if idx <= 0 || idx == len(req.ID)-1 {
-		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("expected `<token>/<principal>` (for example %q), got %q", r.spec.ImportExample, req.ID))
-		return
+// scopedPermissionsClearDefault is the clear of the default engine.
+func scopedPermissionsClearDefault(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, declared map[string]string, _ scopedPermissionsTiming) error {
+	return scopedPermissionsClear(ctx, sn, principal, declared)
+}
+
+// parseImport splits an import ID: through the spec's ParseImport, or as "<token>/<principal>".
+func (r *scopedPermissionsResource) parseImport(id string) (scopedPermissionsImport, error) {
+	if r.spec.ParseImport != nil {
+		return r.spec.ParseImport(id)
 	}
-	token, principal := req.ID[:idx], req.ID[idx+1:]
-	scope, err := r.spec.ParseToken(token)
+	idx := strings.LastIndex(id, "/")
+	if idx <= 0 || idx == len(id)-1 {
+		return scopedPermissionsImport{}, fmt.Errorf("expected `<token>/<principal>` (for example %q), got %q", r.spec.ImportExample, id)
+	}
+	scope, err := r.spec.ParseToken(id[:idx])
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid import ID", err.Error())
+		return scopedPermissionsImport{}, err
+	}
+	return scopedPermissionsImport{Scope: scope, Principal: id[idx+1:], ID: id}, nil
+}
+
+// ImportState accepts `<token>/<principal>`, the resource id, or the ID format the spec parses.
+func (r *scopedPermissionsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	imported, err := r.parseImport(req.ID)
+	if err != nil {
+		summary := "Invalid import ID"
+		if r.spec.ImportSummary != "" {
+			summary = r.spec.ImportSummary
+		}
+		resp.Diagnostics.AddError(summary, err.Error())
 		return
 	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("principal"), principal)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), imported.ID)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("principal"), imported.Principal)...)
+	if !r.spec.ImportLeavesReplace {
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
+	}
 	for _, name := range r.spec.ScopeNames {
 		val := types.StringNull()
-		if s := scope[name]; s != "" {
+		if s := imported.Scope[name]; s != "" {
 			val = types.StringValue(s)
 		}
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(name), val)...)

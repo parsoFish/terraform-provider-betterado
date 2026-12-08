@@ -97,16 +97,16 @@ func permissionsReplaceWriters() []struct {
 		scope map[string]attr.Value
 	}{
 		{"secure_file", func(c *client.AggregatedClient) resource.Resource {
-			return &secureFilePermissionsFrameworkResource{client: c, pollInterval: time.Millisecond, pollTimeout: 5 * time.Second}
+			return &scopedPermissionsResource{spec: secureFilePermissionsSpec(), client: c, pollInterval: time.Millisecond, pollTimeout: 5 * time.Second}
 		}, map[string]attr.Value{"project_id": project, "secure_file_id": types.StringValue(permissionsReplaceTestUUID)}},
 		{"task_group", func(c *client.AggregatedClient) resource.Resource {
-			return &taskGroupPermissionsFrameworkResource{client: c, pollInterval: time.Millisecond, pollTimeout: 5 * time.Second}
+			return &scopedPermissionsResource{spec: taskGroupPermissionsSpec(), client: c, pollInterval: time.Millisecond, pollTimeout: 5 * time.Second}
 		}, map[string]attr.Value{"project_id": project, "task_group_id": types.StringValue(permissionsReplaceTestUUID)}},
 		{"tfvc", func(c *client.AggregatedClient) resource.Resource {
-			return &tfvcPermissionsFrameworkResource{client: c}
+			return &scopedPermissionsResource{spec: tfvcPermissionsSpec(), client: c}
 		}, map[string]attr.Value{"project_id": project}},
 		{"release_folder", func(c *client.AggregatedClient) resource.Resource {
-			return &releaseFolderPermissionsFrameworkResource{client: c, syncInterval: time.Millisecond, syncTimeout: 5 * time.Second}
+			return &scopedPermissionsResource{spec: releaseFolderPermissionsSpec(), client: c, pollInterval: time.Millisecond, pollTimeout: 5 * time.Second}
 		}, map[string]attr.Value{"project_id": project, "path": types.StringValue(releaseFolderPermissionsRootPath)}},
 		{"environment", func(c *client.AggregatedClient) resource.Resource {
 			r := NewEnvironmentPermissionsResource()

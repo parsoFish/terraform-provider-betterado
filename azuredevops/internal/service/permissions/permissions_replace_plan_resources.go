@@ -20,10 +20,6 @@ var (
 	_ resource.ResourceWithModifyPlan = &releaseDefinitionPermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &taggingPermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &workitemqueryPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &secureFilePermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &taskGroupPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &tfvcPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &releaseFolderPermissionsFrameworkResource{}
 	_ resource.ResourceWithModifyPlan = &scopedPermissionsResource{}
 )
 
@@ -73,46 +69,6 @@ func (r *workitemqueryPermissionsFrameworkResource) ModifyPlan(ctx context.Conte
 		},
 		func(ctx context.Context, m *workitemqueryPermissionsModel) (*securityhelper.SecurityNamespace, error) {
 			return newWorkItemQueryPermissionsNamespaceForPath(ctx, r.client, m.ProjectID.ValueString(), m.Path.ValueString())
-		})
-}
-
-func (r *secureFilePermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_secure_file_permissions", r.client,
-		func(m *secureFilePermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.SecureFileID}}
-		},
-		func(_ context.Context, m *secureFilePermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
-		})
-}
-
-func (r *taskGroupPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_task_group_permissions", r.client,
-		func(m *taskGroupPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.TaskGroupID}}
-		},
-		func(_ context.Context, m *taskGroupPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
-		})
-}
-
-func (r *tfvcPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_tfvc_permissions", r.client,
-		func(m *tfvcPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.Path}}
-		},
-		func(_ context.Context, m *tfvcPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
-		})
-}
-
-func (r *releaseFolderPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_release_folder_permissions", r.client,
-		func(m *releaseFolderPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.Path}}
-		},
-		func(_ context.Context, m *releaseFolderPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
 		})
 }
 

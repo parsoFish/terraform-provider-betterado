@@ -4,27 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
-)
-
-var (
-	_ resource.Resource                = &tfvcPermissionsFrameworkResource{}
-	_ resource.ResourceWithImportState = &tfvcPermissionsFrameworkResource{}
 )
 
 const (
@@ -39,72 +30,49 @@ var (
 	// tfvcPermissionsPollInterval is the wait between two reads while the service catches up with a write.
 	tfvcPermissionsPollInterval = 3 * time.Second
 
-	tfvcPermissionsUUIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	// tfvcPermissionsPathRE rejects a path that is blank or a full server path ("$/...").
 	tfvcPermissionsPathRE = regexp.MustCompile(`^[^$\s]`)
 )
 
-type tfvcPermissionsFrameworkResource struct {
-	client *client.AggregatedClient
-}
-
 // NewTfvcPermissionsResource returns a new framework resource for betterado_tfvc_permissions.
 func NewTfvcPermissionsResource() resource.Resource {
-	return &tfvcPermissionsFrameworkResource{}
+	return &scopedPermissionsResource{spec: tfvcPermissionsSpec()}
 }
 
-type tfvcPermissionsModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProjectID   types.String `tfsdk:"project_id"`
-	Path        types.String `tfsdk:"path"`
-	Principal   types.String `tfsdk:"principal"`
-	Permissions types.Map    `tfsdk:"permissions"`
-	Replace     types.Bool   `tfsdk:"replace"`
-}
-
-func (r *tfvcPermissionsFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_tfvc_permissions"
-}
-
-func (r *tfvcPermissionsFrameworkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	resp.Schema = schema.Schema{
+func tfvcPermissionsSpec() scopedPermissionsSpec {
+	return scopedPermissionsSpec{
+		TypeSuffix:  "tfvc_permissions",
 		Description: "Manages the permissions of one principal on a path of the Team Foundation Version Control (TFVC) repository of a project: the VersionControlItems security namespace.",
-		Attributes: map[string]schema.Attribute{
-			"id": schema.StringAttribute{
-				Computed:    true,
-				Description: "The ACL token and the principal, as \"<token>/<principal>\".",
-				PlanModifiers: []planmodifier.String{
-					ppUseStateForUnknownString(),
-				},
-			},
+		Namespace:   securityhelper.SecurityNamespaceIDValues.VersionControlItems,
+		ScopeNames:  []string{"project_id", "path"},
+		ScopeAttributes: map[string]schema.Attribute{
 			"project_id": schema.StringAttribute{
-				Required:    true,
-				Description: "The ID of the project that holds the TFVC repository.",
-				PlanModifiers: []planmodifier.String{
-					ppRequiresReplaceString(),
-				},
-				Validators: []validator.String{
-					validate.UUIDStringCanonical(),
-				},
+				Required:      true,
+				Description:   "The ID of the project that holds the TFVC repository.",
+				PlanModifiers: []planmodifier.String{ppRequiresReplaceString()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"path": schema.StringAttribute{
-				Optional:    true,
-				Description: "The path inside the project's TFVC repository, relative to the project root (for example \"src/app\"). Leave unset for the root of the project.",
-				PlanModifiers: []planmodifier.String{
-					ppRequiresReplaceString(),
-				},
+				Optional:      true,
+				Description:   "The path inside the project's TFVC repository, relative to the project root (for example \"src/app\"). Leave unset for the root of the project.",
+				PlanModifiers: []planmodifier.String{ppRequiresReplaceString()},
 				Validators: []validator.String{
 					stringvalidator.RegexMatches(tfvcPermissionsPathRE, "must be a path relative to the project root, not blank and not starting with \"$\""),
 				},
 			},
+		},
+		Shared: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Computed:      true,
+				Description:   "The ACL token and the principal, as \"<token>/<principal>\".",
+				PlanModifiers: []planmodifier.String{ppUseStateForUnknownString()},
+			},
 			"principal": schema.StringAttribute{
-				Required:    true,
-				Description: "The subject descriptor of the group or user the permissions apply to.",
-				PlanModifiers: []planmodifier.String{
-					ppRequiresReplaceString(),
-				},
+				Required:      true,
+				Description:   "The subject descriptor of the group or user the permissions apply to.",
+				PlanModifiers: []planmodifier.String{ppRequiresReplaceString()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(regexp.MustCompile(`\S`), "must not be empty or consist entirely of whitespace"),
+					stringvalidator.RegexMatches(aclPermissionsNotBlankRegex, "must not be empty or consist entirely of whitespace"),
 				},
 			},
 			"permissions": schema.MapAttribute{
@@ -119,133 +87,47 @@ func (r *tfvcPermissionsFrameworkResource) Schema(_ context.Context, _ resource.
 				Description: permissionsReplaceDescription("this path"),
 			},
 		},
-	}
-}
-
-func (r *tfvcPermissionsFrameworkResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-	c, ok := req.ProviderData.(*client.AggregatedClient)
-	if !ok {
-		resp.Diagnostics.AddError("Unexpected provider data type", fmt.Sprintf("Expected *client.AggregatedClient, got %T", req.ProviderData))
-		return
-	}
-	r.client = c
-}
-
-func (r *tfvcPermissionsFrameworkResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var model tfvcPermissionsModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if err := r.applyPermissions(ctx, &model); err != nil {
-		resp.Diagnostics.AddError("Create error", err.Error())
-		return
-	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-func (r *tfvcPermissionsFrameworkResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var model tfvcPermissionsModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	sn, err := r.newSecurityNamespace(&model)
-	if err != nil {
-		resp.Diagnostics.AddError("Read error", err.Error())
-		return
-	}
-	principalPermissions, err := sn.GetPrincipalPermissions(&[]string{model.Principal.ValueString()})
-	if err != nil {
-		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
-		return
-	}
-	if principalPermissions == nil {
-		log.Printf("[INFO] betterado_tfvc_permissions: ACL token %q not found; removing from state", sn.GetToken())
-		resp.State.RemoveResource(ctx)
-		return
-	}
-	// A configured resource reports the permissions it manages; an imported one (no
-	// permissions in state yet) reports every permission that is set.
-	var configPerms map[string]string
-	if !model.Permissions.IsNull() && !model.Permissions.IsUnknown() {
-		configPerms = map[string]string{}
-		resp.Diagnostics.Append(model.Permissions.ElementsAs(ctx, &configPerms, false)...)
-		if resp.Diagnostics.HasError() {
-			return
-		}
-	}
-	permMap, diags := tfvcPermissionsFromACE(ctx, principalPermissions, configPerms)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	model.Permissions = permMap
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-func (r *tfvcPermissionsFrameworkResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var model tfvcPermissionsModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	if err := r.applyPermissions(ctx, &model); err != nil {
-		resp.Diagnostics.AddError("Update error", err.Error())
-		return
-	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
-}
-
-func (r *tfvcPermissionsFrameworkResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var model tfvcPermissionsModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	sn, err := r.newSecurityNamespace(&model)
-	if err != nil {
-		resp.Diagnostics.AddError("Delete error", err.Error())
-		return
-	}
-	configPerms := map[string]string{}
-	resp.Diagnostics.Append(model.Permissions.ElementsAs(ctx, &configPerms, false)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	notset := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(configPerms))
-	for action := range configPerms {
-		notset[securityhelper.ActionName(action)] = securityhelper.PermissionTypeValues.NotSet
-	}
-	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace: true,
-		PrincipalPermission: securityhelper.PrincipalPermission{
-			SubjectDescriptor: model.Principal.ValueString(),
-			Permissions:       notset,
+		Token: func(scope map[string]string) (string, error) {
+			return tfvcPermissionsToken(scope["project_id"], scope["path"])
 		},
-	}}
-	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
-		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("removing principal permissions: %s", err))
-	}
-}
-
-// ImportState accepts "<token>/<principal>" (the resource id), where the token is
-// "$/<project id>[/<path>]" and the principal is a subject descriptor, which never contains a slash.
-func (r *tfvcPermissionsFrameworkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	projectID, tfvcPath, principal, err := tfvcPermissionsParseID(req.ID)
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid import ID", err.Error())
-		return
-	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("project_id"), projectID)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("principal"), principal)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
-	if tfvcPath != "" {
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("path"), tfvcPath)...)
+		ParseImport: func(id string) (scopedPermissionsImport, error) {
+			projectID, itemPath, principal, err := tfvcPermissionsParseID(id)
+			if err != nil {
+				return scopedPermissionsImport{}, err
+			}
+			return scopedPermissionsImport{Scope: map[string]string{"project_id": projectID, "path": itemPath}, Principal: principal, ID: id}, nil
+		},
+		Apply: func(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, planned map[string]string, replace bool, _ scopedPermissionsTiming) error {
+			permMap := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(planned))
+			for action, value := range planned {
+				permMap[securityhelper.ActionName(action)] = securityhelper.PermissionType(strings.ToLower(value))
+			}
+			setPerm := []securityhelper.SetPrincipalPermission{{
+				Replace:       replace,
+				DropUnmanaged: replace,
+				PrincipalPermission: securityhelper.PrincipalPermission{
+					SubjectDescriptor: principal,
+					Permissions:       permMap,
+				},
+			}}
+			if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
+				return fmt.Errorf("setting principal permissions: %w", err)
+			}
+			return tfvcPermissionsWaitForSync(ctx, sn, principal, permMap, replace)
+		},
+		ReadBack: func(sn *securityhelper.SecurityNamespace, principal string, declared map[string]string) (map[string]string, bool, error) {
+			principalPermissions, err := sn.GetPrincipalPermissions(&[]string{principal})
+			if err != nil {
+				return nil, false, fmt.Errorf("getting principal permissions: %w", err)
+			}
+			if principalPermissions == nil {
+				return nil, false, nil
+			}
+			return tfvcPermissionsFromACE(principalPermissions, declared), true, nil
+		},
+		Clear: func(_ context.Context, sn *securityhelper.SecurityNamespace, principal string, declared map[string]string, _ scopedPermissionsTiming) error {
+			return permissionsClearEntry(sn, principal, declared)
+		},
 	}
 }
 
@@ -265,7 +147,7 @@ func tfvcPermissionsParseID(id string) (projectID, itemPath, principal string, e
 		}
 	}
 	projectID = segments[0]
-	if !tfvcPermissionsUUIDRE.MatchString(projectID) {
+	if !permissionsUUIDRegex.MatchString(projectID) {
 		return "", "", "", fmt.Errorf("import ID %q: the project must be given by its ID (a UUID), got %q", id, projectID)
 	}
 	principal = segments[len(segments)-1]
@@ -292,27 +174,9 @@ func tfvcPermissionsToken(projectID, itemPath string) (string, error) {
 	return token + "/" + rel, nil
 }
 
-func (r *tfvcPermissionsFrameworkResource) newSecurityNamespace(model *tfvcPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-	itemPath := ""
-	if !model.Path.IsNull() && !model.Path.IsUnknown() {
-		itemPath = model.Path.ValueString()
-	}
-	token, err := tfvcPermissionsToken(model.ProjectID.ValueString(), itemPath)
-	if err != nil {
-		return nil, err
-	}
-	return securityhelper.NewSecurityNamespace(
-		r.client,
-		securityhelper.SecurityNamespaceIDValues.VersionControlItems,
-		func(_ *client.AggregatedClient) (string, error) {
-			return token, nil
-		},
-	)
-}
-
 // tfvcPermissionsFromACE reads the permissions of the single principal out of the ACL. With configured
 // names it keeps only those, in the letter case the configuration spells them; with none (an import) it keeps every permission that is not NotSet.
-func tfvcPermissionsFromACE(ctx context.Context, principalPermissions *[]securityhelper.PrincipalPermission, configPerms map[string]string) (types.Map, diag.Diagnostics) {
+func tfvcPermissionsFromACE(principalPermissions *[]securityhelper.PrincipalPermission, configPerms map[string]string) map[string]string {
 	found := map[string]string{}
 	for _, pp := range *principalPermissions {
 		for action, perm := range pp.Permissions {
@@ -327,40 +191,7 @@ func tfvcPermissionsFromACE(ctx context.Context, principalPermissions *[]securit
 			}
 		}
 	}
-	return types.MapValueFrom(ctx, types.StringType, found)
-}
-
-func (r *tfvcPermissionsFrameworkResource) applyPermissions(ctx context.Context, model *tfvcPermissionsModel) error {
-	sn, err := r.newSecurityNamespace(model)
-	if err != nil {
-		return fmt.Errorf("creating security namespace: %w", err)
-	}
-	principal := model.Principal.ValueString()
-	configPerms := map[string]string{}
-	if diags := model.Permissions.ElementsAs(ctx, &configPerms, false); diags.HasError() {
-		return errors.New("reading permissions from plan")
-	}
-	permMap := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(configPerms))
-	for k, v := range configPerms {
-		permMap[securityhelper.ActionName(k)] = securityhelper.PermissionType(strings.ToLower(v))
-	}
-	replace := model.Replace.ValueBool()
-	setPerm := []securityhelper.SetPrincipalPermission{{
-		Replace:       replace,
-		DropUnmanaged: replace,
-		PrincipalPermission: securityhelper.PrincipalPermission{
-			SubjectDescriptor: principal,
-			Permissions:       permMap,
-		},
-	}}
-	if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
-		return fmt.Errorf("setting principal permissions: %w", err)
-	}
-	if err := tfvcPermissionsWaitForSync(ctx, sn, principal, permMap, replace); err != nil {
-		return err
-	}
-	model.ID = types.StringValue(fmt.Sprintf("%s/%s", sn.GetToken(), principal))
-	return nil
+	return found
 }
 
 // tfvcPermissionsWaitForSync polls the ACL until it shows every permission that was written, because

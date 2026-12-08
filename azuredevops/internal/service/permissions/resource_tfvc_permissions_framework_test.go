@@ -23,6 +23,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type tfvcPermissionsModel struct {
+	ID          types.String `tfsdk:"id"`
+	ProjectID   types.String `tfsdk:"project_id"`
+	Path        types.String `tfsdk:"path"`
+	Principal   types.String `tfsdk:"principal"`
+	Permissions types.Map    `tfsdk:"permissions"`
+	Replace     types.Bool   `tfsdk:"replace"`
+}
+
 const (
 	tfvcPermsProject    = "7b3a1c52-8a1f-4a63-b4a5-0c2f1f0f6e11"
 	tfvcPermsDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1-1"

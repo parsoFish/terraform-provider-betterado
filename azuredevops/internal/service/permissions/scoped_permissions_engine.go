@@ -60,27 +60,23 @@ func scopedPermissionsNormalise(perms map[string]string) (map[securityhelper.Act
 
 // scopedPermissionsApply writes the ACE and waits until the read reflects it. With dropUnmanaged (replace) the
 // write starts from an empty entry, so a permission the principal holds and perms does not name is cleared.
-func scopedPermissionsApply(ctx context.Context, c *client.AggregatedClient, t scopedPermissionsTarget, perms map[string]string, replace, dropUnmanaged bool) error {
+func scopedPermissionsApply(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, perms map[string]string, replace, dropUnmanaged bool) error {
 	want, err := scopedPermissionsNormalise(perms)
 	if err != nil {
 		return err
-	}
-	sn, err := t.namespace(c)
-	if err != nil {
-		return fmt.Errorf("creating security namespace helper: %w", err)
 	}
 	err = sn.SetPrincipalPermissions(&[]securityhelper.SetPrincipalPermission{{
 		Replace:       replace,
 		DropUnmanaged: dropUnmanaged,
 		PrincipalPermission: securityhelper.PrincipalPermission{
-			SubjectDescriptor: t.Principal,
+			SubjectDescriptor: principal,
 			Permissions:       want,
 		},
 	}})
 	if err != nil {
 		return fmt.Errorf("setting principal permissions: %w", err)
 	}
-	return scopedPermissionsWait(ctx, sn, t.Principal, want, dropUnmanaged)
+	return scopedPermissionsWait(ctx, sn, principal, want, dropUnmanaged)
 }
 
 // scopedPermissionsWait polls until every wanted action reads back as wanted and, with dropUnmanaged, every
@@ -167,12 +163,8 @@ func scopedPermissionsReadAll(sn *securityhelper.SecurityNamespace, principal st
 // the declared actions are returned; with none declared (an import) every
 // allowed or denied action is. found is false when the token has no ACL (the
 // scope was deleted), which the caller treats as gone.
-func scopedPermissionsRead(c *client.AggregatedClient, t scopedPermissionsTarget, declared map[string]string) (map[string]string, bool, error) {
-	sn, err := t.namespace(c)
-	if err != nil {
-		return nil, false, fmt.Errorf("creating security namespace helper: %w", err)
-	}
-	all, found, err := scopedPermissionsReadAll(sn, t.Principal)
+func scopedPermissionsRead(sn *securityhelper.SecurityNamespace, principal string, declared map[string]string) (map[string]string, bool, error) {
+	all, found, err := scopedPermissionsReadAll(sn, principal)
 	if err != nil {
 		return nil, false, fmt.Errorf("getting principal permissions: %w", err)
 	}
@@ -200,8 +192,8 @@ func scopedPermissionsRead(c *client.AggregatedClient, t scopedPermissionsTarget
 
 // scopedPermissionsClear sets the declared actions back to notset and waits
 // until they read back that way.
-func scopedPermissionsClear(ctx context.Context, c *client.AggregatedClient, t scopedPermissionsTarget, declared map[string]string) error {
-	if _, found, err := scopedPermissionsRead(c, t, declared); err != nil {
+func scopedPermissionsClear(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, declared map[string]string) error {
+	if _, found, err := scopedPermissionsRead(sn, principal, declared); err != nil {
 		return err
 	} else if !found {
 		// The scope (and its ACL) is already gone: nothing to clear.
@@ -211,5 +203,5 @@ func scopedPermissionsClear(ctx context.Context, c *client.AggregatedClient, t s
 	for action := range declared {
 		notset[action] = string(securityhelper.PermissionTypeValues.NotSet)
 	}
-	return scopedPermissionsApply(ctx, c, t, notset, true, false)
+	return scopedPermissionsApply(ctx, sn, principal, notset, true, false)
 }

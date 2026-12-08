@@ -12,6 +12,7 @@ import (
 	"github.com/ahmetb/go-linq"
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
+	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -108,4 +109,20 @@ func permissionsValueKeepingCase(prior, read string) string {
 		return prior
 	}
 	return read
+}
+
+// permissionsClearEntry sets the named permissions of the principal on the token back to "notset", the
+// way every permissions resource that does not wait for it clears its entry on destroy.
+func permissionsClearEntry(sn *securityhelper.SecurityNamespace, principal string, declared map[string]string) error {
+	notset := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(declared))
+	for action := range declared {
+		notset[securityhelper.ActionName(action)] = securityhelper.PermissionTypeValues.NotSet
+	}
+	return sn.SetPrincipalPermissions(&[]securityhelper.SetPrincipalPermission{{
+		Replace: true,
+		PrincipalPermission: securityhelper.PrincipalPermission{
+			SubjectDescriptor: principal,
+			Permissions:       notset,
+		},
+	}})
 }
