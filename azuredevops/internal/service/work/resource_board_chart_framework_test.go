@@ -48,6 +48,15 @@ func boardChartTestResource(mock *azdosdkmocks.MockWorkClient) *BoardChartResour
 	return &BoardChartResource{client: &client.AggregatedClient{WorkClient: mock}, settle: boardChartTestFastSettle}
 }
 
+// boardChartTestCreate creates through the framework server, which hands the resource
+// the private state that records the settings the chart had.
+func boardChartTestCreate(t *testing.T, ctx context.Context, r *BoardChartResource, plan boardChartModel) *resource.CreateResponse {
+	t.Helper()
+	h := newWorkAdoptionHarness(t, "betterado_board_chart", r.client, func() resource.Resource { return r })
+	raw, _, diags := h.create(ctx, boardChartTestPlan(t, plan).Raw)
+	return &resource.CreateResponse{State: tfsdk.State{Schema: boardChartTestSchema(t), Raw: raw}, Diagnostics: diags}
+}
+
 func boardChartTestModel(start *string, hideIn, hideOut bool) boardChartModel {
 	m := boardChartModel{
 		ID:                 types.StringUnknown(),
@@ -142,8 +151,7 @@ func TestBoardChartResource_Create_SendsEveryKeyAndBuildsStateFromTheResponse(t 
 	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(boardChartTestStart, true, false), nil).AnyTimes()
 
 	r := boardChartTestResource(mock)
-	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, true, false))}, resp)
+	resp := boardChartTestCreate(t, context.Background(), r, boardChartTestModel(&start, true, false))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var got boardChartModel
@@ -168,8 +176,7 @@ func TestBoardChartResource_Create_WithoutStartDateSendsNull(t *testing.T) {
 	)
 	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(nil, false, false), nil).AnyTimes()
 	r := boardChartTestResource(mock)
-	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(nil, false, false))}, resp)
+	resp := boardChartTestCreate(t, context.Background(), r, boardChartTestModel(nil, false, false))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var got boardChartModel
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
@@ -195,8 +202,7 @@ func TestBoardChartResource_Create_WaitsForAStaleRead(t *testing.T) {
 	).AnyTimes()
 
 	r := boardChartTestResource(mock)
-	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, true, true))}, resp)
+	resp := boardChartTestCreate(t, context.Background(), r, boardChartTestModel(&start, true, true))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, 4, gets)
 	var got boardChartModel
@@ -225,8 +231,7 @@ func TestBoardChartResource_Create_WaitsForAReadEvenWhenTheResponseIsRight(t *te
 	).AnyTimes()
 
 	r := boardChartTestResource(mock)
-	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, true, false))}, resp)
+	resp := boardChartTestCreate(t, context.Background(), r, boardChartTestModel(&start, true, false))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.Equal(t, 3, gets)
 }
@@ -239,7 +244,7 @@ func TestBoardChartResource_Create_NeedsReadsInARowToAgree(t *testing.T) {
 	start := boardChartTestStart
 	mock.EXPECT().UpdateBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(boardChartTestStart, true, false), nil)
 	fresh, stale := boardChartTestAPIChart(boardChartTestStart, true, false), boardChartTestAPIChart(nil, false, false)
-	sequence := []*work.BoardChart{fresh, stale, fresh, fresh}
+	sequence := []*work.BoardChart{stale, fresh, stale, fresh, fresh} // the first read is the one before the write
 	gets := 0
 	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, _ work.GetBoardChartArgs) (*work.BoardChart, error) {
@@ -249,10 +254,9 @@ func TestBoardChartResource_Create_NeedsReadsInARowToAgree(t *testing.T) {
 	).AnyTimes()
 
 	r := boardChartTestResource(mock)
-	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, true, false))}, resp)
+	resp := boardChartTestCreate(t, context.Background(), r, boardChartTestModel(&start, true, false))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, 4, gets, "the first match was followed by a stale read, so two more were needed")
+	assert.Equal(t, 5, gets, "the first match was followed by a stale read, so two more were needed")
 }
 
 func TestBoardChartResource_Create_TimesOutWhenReadsStayStale(t *testing.T) {
@@ -264,8 +268,7 @@ func TestBoardChartResource_Create_TimesOutWhenReadsStayStale(t *testing.T) {
 
 	r := boardChartTestResource(mock)
 	r.settle = boardChartSettleConfig{timeout: 30 * time.Millisecond, interval: time.Millisecond}
-	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, false, false))}, resp)
+	resp := boardChartTestCreate(t, context.Background(), r, boardChartTestModel(&start, false, false))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "timed out")
 }
@@ -281,8 +284,7 @@ func TestBoardChartResource_Create_StopsWhenTheContextEnds(t *testing.T) {
 	r.settle = boardChartSettleConfig{timeout: time.Minute, interval: time.Millisecond}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
-	r.Create(ctx, resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&start, false, false))}, resp)
+	resp := boardChartTestCreate(t, ctx, r, boardChartTestModel(&start, false, false))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "stopped while waiting")
 }
@@ -290,10 +292,10 @@ func TestBoardChartResource_Create_StopsWhenTheContextEnds(t *testing.T) {
 func TestBoardChartResource_Create_ReturnsTheWriteError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(nil, false, false), nil)
 	mock.EXPECT().UpdateBoardChart(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 	r := boardChartTestResource(mock)
-	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(nil, false, false))}, resp)
+	resp := boardChartTestCreate(t, context.Background(), r, boardChartTestModel(nil, false, false))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }
@@ -301,10 +303,10 @@ func TestBoardChartResource_Create_ReturnsTheWriteError(t *testing.T) {
 func TestBoardChartResource_Create_RejectsAMalformedStartDate(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	mock.EXPECT().GetBoardChart(gomock.Any(), gomock.Any()).Return(boardChartTestAPIChart(nil, false, false), nil)
 	bad := "next monday"
 	r := boardChartTestResource(mock)
-	resp := &resource.CreateResponse{State: boardChartTestEmptyState(t)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: boardChartTestPlan(t, boardChartTestModel(&bad, false, false))}, resp)
+	resp := boardChartTestCreate(t, context.Background(), r, boardChartTestModel(&bad, false, false))
 	require.True(t, resp.Diagnostics.HasError())
 }
 
@@ -374,36 +376,6 @@ func TestBoardChartResource_Update_ClearsTheStartDate(t *testing.T) {
 	require.False(t, resp.State.Get(context.Background(), &got).HasError())
 	assert.True(t, got.StartDate.IsNull())
 	assert.True(t, got.HideIncomingColumn.ValueBool())
-}
-
-func TestBoardChartResource_Delete_PutsTheDefaultsBack(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	mock.EXPECT().UpdateBoardChart(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, args work.UpdateBoardChartArgs) (*work.BoardChart, error) {
-			assert.Equal(t, map[string]interface{}{
-				boardChartKeyStartDate: nil, boardChartKeyHideIn: false, boardChartKeyHideOut: false,
-			}, *args.Chart.Settings)
-			return boardChartTestAPIChart(nil, false, false), nil
-		},
-	)
-	start := boardChartTestStart
-	resp := &resource.DeleteResponse{}
-	boardChartTestResource(mock).Delete(context.Background(),
-		resource.DeleteRequest{State: boardChartTestState(t, boardChartTestStored(&start, true, true))}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestBoardChartResource_Delete_NotFoundIsFine_OtherErrorsAreNot(t *testing.T) {
-	for status, wantErr := range map[int]bool{http.StatusNotFound: false, http.StatusInternalServerError: true} {
-		ctrl := gomock.NewController(t)
-		mock := azdosdkmocks.NewMockWorkClient(ctrl)
-		mock.EXPECT().UpdateBoardChart(gomock.Any(), gomock.Any()).Return(nil, boardChartTestHTTPError(status))
-		resp := &resource.DeleteResponse{}
-		boardChartTestResource(mock).Delete(context.Background(),
-			resource.DeleteRequest{State: boardChartTestState(t, boardChartTestStored(nil, false, false))}, resp)
-		assert.Equal(t, wantErr, resp.Diagnostics.HasError(), "status %d", status)
-	}
 }
 
 func TestBoardChartResource_ImportState(t *testing.T) {

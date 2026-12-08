@@ -19,7 +19,8 @@ import (
 
 // TestAccBoardCardRulesResource_rules sets fill and tag style rules on the
 // Stories board of the fixture project's default team, reads them back from the
-// service, changes them, and checks the board has no rules once destroyed. A
+// service, changes them, and checks the board holds the rules it held before once
+// destroyed (the resource adopts the rules on create and restores them). A
 // team created by the test cannot be used: until a backlog iteration is chosen
 // for it the service refuses every board read (TF400497). The rules of a board
 // are one singleton, so the test runs serially.
@@ -30,11 +31,13 @@ func TestAccBoardCardRulesResource_rules(t *testing.T) {
 	projectID := ResolveFixtureProjectID(t)
 	tf := "betterado_board_card_rules.test"
 	ruleName := testutils.GenerateResourceName()
+	teamID := boardAdoptionAccDefaultTeamID(t, projectID)
+	prior := boardCardRulesAccRecord(t, projectID, teamID, "Stories")
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkBoardCardRulesDestroyed("Stories"),
+		CheckDestroy:             checkBoardCardRulesRestored(projectID, teamID, "Stories", prior),
 		Steps: []resource.TestStep{
 			{
 				Config: hclBoardCardRulesFirst(projectID, ruleName),
@@ -412,30 +415,82 @@ func getBoardCardRulesLive(projectID, teamID, board string) (*adowork.BoardCardR
 	return got, nil
 }
 
-// checkBoardCardRulesDestroyed asserts that the board holds no rules once the
-// resource is destroyed: the board stays, its rules go.
-func checkBoardCardRulesDestroyed(board string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		for _, rs := range s.RootModule().Resources {
-			if rs.Type != "betterado_board_card_rules" {
-				continue
+// boardCardRulesAccRecord reads the rules the board has before the test and puts
+// them back when the test ends, whatever happened to Terraform: the resource
+// adopts the rules a board has and restores them on destroy, and the test checks
+// that with checkBoardCardRulesRestored.
+func boardCardRulesAccRecord(t *testing.T, projectID, teamID, board string) map[string][]adowork.Rule {
+	t.Helper()
+	got, err := getBoardCardRulesLive(projectID, teamID, board)
+	if err != nil {
+		t.Fatalf("reading the card rules of board %q before the test: %v", board, err)
+	}
+	prior := map[string][]adowork.Rule{}
+	if got.Rules != nil {
+		for kind, rules := range *got.Rules {
+			if len(rules) > 0 {
+				prior[kind] = rules
 			}
-			attrs := rs.Primary.Attributes
-			return testutils.EventuallyGone(func() error {
-				got, err := getBoardCardRulesLive(attrs["project_id"], attrs["team_id"], board)
-				if err != nil {
-					return err
+		}
+	}
+	t.Cleanup(func() {
+		clients, err := testutils.GetDirectClient()
+		if err != nil {
+			t.Errorf("building the client to restore the card rules of board %q: %v", board, err)
+			return
+		}
+		body := map[string][]adowork.Rule{"fill": {}, "tagStyle": {}}
+		for kind, rules := range prior {
+			kept := make([]adowork.Rule, 0, len(rules))
+			for _, rule := range rules {
+				rule.Clauses = nil
+				kept = append(kept, rule)
+			}
+			body[kind] = kept
+		}
+		if _, err := clients.WorkClient.UpdateBoardCardRuleSettings(clients.Ctx, adowork.UpdateBoardCardRuleSettingsArgs{
+			Project: converter.String(projectID), Team: converter.String(teamID), Board: converter.String(board),
+			BoardCardRuleSettings: &adowork.BoardCardRuleSettings{Rules: &body},
+		}); err != nil {
+			t.Errorf("restoring the card rules of board %q (they must be put back by hand): %v", board, err)
+		}
+	})
+	return prior
+}
+
+// checkBoardCardRulesRestored asserts that, once the resource is destroyed, the
+// board holds the rules it held before the test: the prior value read back through
+// the API (rule 6 of AGENTS.md).
+func checkBoardCardRulesRestored(projectID, teamID, board string, prior map[string][]adowork.Rule) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		return testutils.EventuallyGone(func() error {
+			got, err := getBoardCardRulesLive(projectID, teamID, board)
+			if err != nil {
+				return err
+			}
+			now := map[string][]adowork.Rule{}
+			if got.Rules != nil {
+				now = *got.Rules
+			}
+			for kind := range now {
+				if len(now[kind]) != len(prior[kind]) {
+					return fmt.Errorf("board %q holds %d %s rules after destroy, it held %d before", board, len(now[kind]), kind, len(prior[kind]))
 				}
-				if got.Rules != nil {
-					for kind, rules := range *got.Rules {
-						if len(rules) > 0 {
-							return fmt.Errorf("board %q still has %d %s rules after destroy", board, len(rules), kind)
-						}
+			}
+			for kind, want := range prior {
+				have := now[kind]
+				if len(have) != len(want) {
+					return fmt.Errorf("board %q holds %d %s rules after destroy, it held %d before", board, len(have), kind, len(want))
+				}
+				for i := range want {
+					if converter.ToString(have[i].Name, "") != converter.ToString(want[i].Name, "") ||
+						!strings.EqualFold(converter.ToString(have[i].IsEnabled, ""), converter.ToString(want[i].IsEnabled, "")) ||
+						!strings.EqualFold(converter.ToString(have[i].Filter, ""), converter.ToString(want[i].Filter, "")) {
+						return fmt.Errorf("%s rule %d is %+v after destroy, it was %+v before", kind, i, have[i], want[i])
 					}
 				}
-				return nil
-			})
-		}
-		return nil
+			}
+			return nil
+		})
 	}
 }

@@ -15,10 +15,11 @@ var boardRowsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0
 
 const (
 	boardRowsResourceDescription = "Manages the swimlanes (rows) of one board of one Azure DevOps team. " +
-		"The swimlanes are a settings singleton of the team's board, so the resource replaces the whole set on every apply. " +
+		"Every board has swimlanes from the day it is created, so creating the resource adopts them: it records the swimlanes the board has " +
+		"and replaces the set with the one in the configuration. Destroying the resource puts the recorded swimlanes back " +
+		"(a resource that was imported has no record and leaves the swimlanes as they are). " +
 		"The board's default lane is the row without a name: it always exists and cannot be named or removed, but it can be " +
-		"moved among the others and given a colour. Destroying the resource removes every named swimlane " +
-		"(the cards in them fall back to the default lane) and leaves the default lane."
+		"moved among the others and given a colour."
 	boardRowsDataSourceDescription = "Use this data source to read the swimlanes (rows) of one board of an Azure DevOps team."
 	boardRowsBoardDescription      = "The name or the id of the board, for example `Stories`. Changing it forces a new resource."
 	boardRowsRowsDescription       = "The swimlanes, top to bottom. The default lane is the row with no name."

@@ -14,10 +14,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -47,9 +49,11 @@ func (r *BoardOptionsResource) Schema(_ context.Context, _ resource.SchemaReques
 	uuidValidator := stringvalidator.RegexMatches(boardListsUUIDPattern, "must be a valid UUID")
 	resp.Schema = schema.Schema{
 		Description: "Sets the options of one team's board with the Set Board Options call of the Work API. " +
+			"The service cannot return the options of a board, so this resource cannot adopt them on create or restore them on destroy: " +
+			"nothing is recorded, and destroying the resource (or an imported one) leaves the last written options in place. " +
 			"The API reference documents neither the keys nor a way to read the options back (the board itself does not return them), " +
 			"so the provider keeps what the configuration says and cannot detect a change made outside Terraform. " +
-			"Removing a key from the map does not unset it, and destroying the resource only forgets it: the API has no call that deletes options.",
+			"Removing a key from the map does not unset it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -101,11 +105,11 @@ func (r *BoardOptionsResource) Create(ctx context.Context, req resource.CreateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.write(ctx, plan); err != nil {
+	plan.ID = types.StringValue(boardOptionsResourceID(plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString()))
+	if err := r.write(ctx, plan, &resp.State); err != nil {
 		resp.Diagnostics.AddError("Setting the board options", err.Error())
 		return
 	}
-	plan.ID = types.StringValue(boardOptionsResourceID(plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString()))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -140,16 +144,18 @@ func (r *BoardOptionsResource) Update(ctx context.Context, req resource.UpdateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if err := r.write(ctx, plan); err != nil {
+	if err := r.write(ctx, plan, nil); err != nil {
 		resp.Diagnostics.AddError("Updating the board options", err.Error())
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete forgets the resource: the API has no call that removes board options.
+// Delete leaves the options as they were last written: the service cannot return them, so create
+// recorded nothing to put back, and it has no call that removes them. An imported resource does
+// the same.
 func (r *BoardOptionsResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
-	log.Printf("[DEBUG] betterado_board_options: the API cannot delete board options, the resource is only removed from state")
+	log.Printf("[DEBUG] betterado_board_options: the options cannot be read back, so none were recorded; leaving the last written options in place")
 }
 
 // ImportState adopts the options of a board by "<project_id>/<team_id>/<board>". The options are
@@ -168,8 +174,10 @@ func (r *BoardOptionsResource) ImportState(ctx context.Context, req resource.Imp
 }
 
 // write sends the planned options and checks the service's answer against them. The state is the
-// plan: there is no read to build it from, so no stale read can contradict it.
-func (r *BoardOptionsResource) write(ctx context.Context, plan boardOptionsModel) error {
+// plan: there is no read to build it from, so no stale read can contradict it. When kept is not nil
+// the plan is saved to it as soon as the service has accepted the write, before the answer is
+// checked, so that a rejected answer still leaves the written options tracked.
+func (r *BoardOptionsResource) write(ctx context.Context, plan boardOptionsModel, kept *tfsdk.State) error {
 	var options map[string]string
 	if diags := plan.Options.ElementsAs(ctx, &options, false); diags.HasError() {
 		return fmt.Errorf("reading the options of the configuration: %v", diags)
@@ -182,6 +190,11 @@ func (r *BoardOptionsResource) write(ctx context.Context, plan boardOptionsModel
 	})
 	if err != nil {
 		return err
+	}
+	if kept != nil {
+		if diags := adoption.Keep(ctx, kept, &plan); diags.HasError() {
+			return fmt.Errorf("saving the state of the options that were just written: %s", diags.Errors()[0].Detail())
+		}
 	}
 	return boardOptionsCheckEcho(options, echo)
 }

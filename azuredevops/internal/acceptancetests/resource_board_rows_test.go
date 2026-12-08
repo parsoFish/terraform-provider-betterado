@@ -27,14 +27,15 @@ const (
 )
 
 // The swimlanes are one singleton of the default team's Epics board: the test is
-// serial and puts the lanes back when it ends.
+// serial, and destroying the resource puts back the lanes the board held before (the
+// destroy check reads them through the API; the test also restores them when it ends).
 func TestAccBoardRows_basic(t *testing.T) {
-	boardRowsAccRestore(t, boardRowsAccBoard)
+	prior := boardRowsAccRestore(t, boardRowsAccBoard)
 	var expediteID string
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             boardRowsAccCheckDestroyed,
+		CheckDestroy:             boardRowsAccCheckRestored(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: boardRowsAccConfig(boardRowsAccFirst),
