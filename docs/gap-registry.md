@@ -85,6 +85,7 @@ These types were removed after the comparison was made (operator's ruling of 202
 | `betterado_serviceendpoint_azuredevops` (resource and data source) | deprecated since before 2.0.2 | `betterado_serviceendpoint_runpipeline` |
 | `data.betterado_task_hub_license` | read the same route as `data.betterado_hub_license`, with fewer arguments | `data.betterado_hub_license` |
 | `data.betterado_service_definitions` | read the same registry as `data.betterado_location_service_definitions`, with fewer arguments | `data.betterado_location_service_definitions` |
+| `betterado_service_definition` (resource and data source) | managed and read the same registry entry, over the same three routes, as `betterado_location_service_definition`; the schemas differed by one attribute (`preview_fault_in`), which the kept types carry. New since 2.0.2, so there is no state to migrate | `betterado_location_service_definition` (resource and data source) |
 
 ## Out-of-scope classes
 
