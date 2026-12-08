@@ -70,9 +70,10 @@ func TestRetryContext_aCancelledContextReturnsTheLastErrorOrItsOwn(t *testing.T)
 	require.ErrorIs(t, err, context.Canceled)
 
 	busy := errors.New("busy")
+	// Cancelled while waiting to retry: the last attempt's error comes back.
 	ctx2, cancel2 := context.WithCancel(context.Background())
+	time.AfterFunc(150*time.Millisecond, cancel2)
 	err = RetryContext(ctx2, time.Minute, func() *RetryError {
-		cancel2()
 		return RetryableError(busy)
 	})
 	require.ErrorIs(t, err, busy)

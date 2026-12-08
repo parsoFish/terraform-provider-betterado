@@ -2089,7 +2089,7 @@ func gateTaskBaseAttributes() map[string]schema.Attribute {
 // -------------------------------------------------------------------------
 
 // Configure captures the provider-configured AggregatedClient.
-// WI-5 wires the client into framework_provider.go; until then this is a no-op.
+// It is a no-op until the provider has configured a client.
 func (r *releaseDefinitionFrameworkResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	if req.ProviderData == nil {
 		return
@@ -2954,7 +2954,7 @@ func expandEnvironmentOptionsFramework(ctx context.Context, list types.List) (*r
 		return nil, nil
 	}
 	m := models[0]
-	//nolint:staticcheck // deprecated ADO fields preserved for SDK v2 parity
+	//nolint:staticcheck // deprecated ADO fields preserved, as in provider 2.0.2
 	opts := &releaseapi.EnvironmentOptions{
 		EmailNotificationType:        converter.String(m.EmailNotificationType.ValueString()),
 		SkipArtifactsDownload:        converter.Bool(m.SkipArtifactsDownload.ValueBool()),
@@ -3462,7 +3462,7 @@ func flattenEnvironmentOptionsFramework(opts *releaseapi.EnvironmentOptions) (ty
 	if opts == nil {
 		return types.ListValueMust(elemType, []attr.Value{}), nil
 	}
-	//nolint:staticcheck // deprecated ADO fields preserved for SDK v2 parity
+	//nolint:staticcheck // deprecated ADO fields preserved, as in provider 2.0.2
 	emailType := ""
 	if opts.EmailNotificationType != nil { //nolint:staticcheck
 		emailType = *opts.EmailNotificationType //nolint:staticcheck
@@ -4740,7 +4740,7 @@ func expandTriggersFramework(ctx context.Context, list types.List) ([]interface{
 
 // expandCdArtifactTriggerConditionsFramework builds the triggerConditions slice for a
 // cd_artifact_trigger, incorporating branch_filters, tag_filter, use_build_definition_branch,
-// and create_release_on_build_tagging. Mirrors expandArtifactTriggerConditions from the SDK v2 file.
+// and create_release_on_build_tagging. Keeps the trigger conditions provider 2.0.2 built.
 func expandCdArtifactTriggerConditionsFramework(ctx context.Context, cd cdArtifactTriggerModel) []map[string]interface{} {
 	if explicit, ok := releaseDefinitionExpandCdTriggerConditions(ctx, cd.TriggerConditions); ok {
 		return explicit

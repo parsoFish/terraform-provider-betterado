@@ -305,7 +305,7 @@ func (d *gitRepositoriesDataSource) Read(ctx context.Context, req datasource.Rea
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// computeGitRepositoriesID mirrors the SDKv2 ID logic: sha1 over joined repo names.
+// computeGitRepositoriesID keeps the ID provider 2.0.2 computed: sha1 over joined repo names.
 func computeGitRepositoriesID(projectID string, repoNames []string) string {
 	names := make([]string, len(repoNames))
 	copy(names, repoNames)

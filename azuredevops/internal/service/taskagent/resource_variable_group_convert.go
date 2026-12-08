@@ -100,7 +100,7 @@ func (r *VariableGroupResource) expandToParams(ctx context.Context, plan *variab
 			params.Type = converter.String(azureKeyVaultType)
 
 			// searchAzureKVSecrets expects variables as []interface{} with a "name" key
-			// in each element (matches the SDKv2 TypeSet element format).
+			// in each element (the element format provider 2.0.2 used).
 			kvVarList := make([]interface{}, 0, len(variableElems))
 			for _, v := range variableElems {
 				kvVarList = append(kvVarList, map[string]interface{}{

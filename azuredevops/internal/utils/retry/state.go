@@ -2,8 +2,17 @@
 // until an object reaches a target state (StateChangeConf), or retry a function
 // until it stops failing (RetryContext). It is standard library only and keeps
 // the polling semantics resources were written against: the first refresh runs
-// at once (after Delay), later ones back off from MinTimeout to ten seconds, and
-// a refresh that is running when the timeout falls is allowed to finish.
+// at once (after Delay) and later ones back off from MinTimeout to ten seconds.
+//
+// Refreshes run in a goroutine of their own, so a wait never takes longer than
+// its Timeout plus a 30 second grace period, whatever a refresh does. A refresh
+// still running when the timeout falls gets the grace period to finish: if it
+// reaches a target state the wait succeeds; if it fails, or ends in another
+// state, the wait returns a *TimeoutError wrapping that error; if it is still
+// running when the grace period ends the wait returns a *TimeoutError and the
+// refresh is abandoned (it keeps running to completion, its result discarded).
+// A cancelled context ends the wait at once with the context's error, the same
+// way. Refresh functions should therefore be safe to outlive the wait.
 package retry
 
 import (
@@ -21,6 +30,10 @@ const (
 	// maxPollInterval is the longest PollInterval that is honoured.
 	maxPollInterval = 180 * time.Second
 )
+
+// refreshGracePeriod is how long a refresh that is still running when the
+// timeout falls may take to finish. A variable so tests can shorten it.
+var refreshGracePeriod = 30 * time.Second
 
 // StateRefreshFunc refreshes the watched object. result is returned to the
 // caller when the target state is reached; a nil result means "not found".
@@ -62,6 +75,17 @@ func nextWait(wait, minTimeout, pollInterval time.Duration, backoff bool) time.D
 	return wait
 }
 
+// waitEvent is what the refresh goroutine tells the waiter. A progress event
+// (neither done nor failed) carries the last state and result seen; the final
+// event is either done, or carries the error that ended the wait. Events are the
+// only way anything travels from the goroutine to the waiter.
+type waitEvent struct {
+	result interface{}
+	state  string
+	err    error
+	done   bool
+}
+
 // WaitForStateContext polls Refresh until it reports a Target state and returns
 // that refresh's result.
 //
@@ -69,8 +93,22 @@ func nextWait(wait, minTimeout, pollInterval time.Duration, backoff bool) time.D
 // Pending is an UnexpectedStateError (when Pending is empty any state is
 // pending). Running past Timeout is a TimeoutError; a cancelled ctx ends the
 // wait with its error. With no Target, a nil result means the object is gone and
-// is the success. conf is not modified.
+// is the success. conf is not modified, and a ctx that is already cancelled
+// never calls Refresh. See the package documentation for a refresh that is
+// still running at the timeout.
 func (c *StateChangeConf) WaitForStateContext(ctx context.Context) (interface{}, error) {
+	result, _, err := c.wait(ctx)
+	return result, err
+}
+
+// wait is WaitForStateContext that also returns the result of the last refresh
+// that was not final: RetryContext reads the error of its last failed attempt
+// from there.
+func (c *StateChangeConf) wait(ctx context.Context) (final, lastProgress interface{}, err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+
 	conf := *c
 	if conf.NotFoundChecks == 0 {
 		conf.NotFoundChecks = defaultNotFoundChecks
@@ -79,88 +117,152 @@ func (c *StateChangeConf) WaitForStateContext(ctx context.Context) (interface{},
 		conf.ContinuousTargetOccurence = 1
 	}
 
+	events := make(chan waitEvent, 1)
+	stop := make(chan struct{})    // closed to make the goroutine stop after the refresh it is in
+	abandon := make(chan struct{}) // closed when the waiter has returned: nothing reads events any more
+	defer close(abandon)
+	go conf.poll(events, stop, abandon)
+
 	timeout := time.NewTimer(conf.Timeout)
 	defer timeout.Stop()
 
 	var lastState string
-	timedOut := func() error {
-		return &TimeoutError{LastState: lastState, Timeout: conf.Timeout, ExpectedState: conf.Target}
-	}
-	// pause waits d (not at all for d <= 0) and reports why the wait must end, if it must.
-	pause := func(d time.Duration) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
+	for {
 		select {
+		case ev, ok := <-events:
+			if !ok {
+				return nil, lastProgress, &TimeoutError{LastState: lastState, Timeout: conf.Timeout, ExpectedState: conf.Target}
+			}
+			if ev.done || ev.err != nil {
+				return ev.result, lastProgress, ev.err
+			}
+			lastState, lastProgress = ev.state, ev.result
+		case <-ctx.Done():
+			close(stop)
+			return nil, lastProgress, ctx.Err()
 		case <-timeout.C:
-			return timedOut()
-		default:
+			close(stop)
+			return graceWait(ctx, conf, events, lastState, lastProgress)
 		}
+	}
+}
+
+// graceWait gives the refresh that was running at the timeout until
+// refreshGracePeriod to finish.
+func graceWait(ctx context.Context, conf StateChangeConf, events <-chan waitEvent, lastState string, lastProgress interface{}) (interface{}, interface{}, error) {
+	grace := time.NewTimer(refreshGracePeriod)
+	defer grace.Stop()
+
+	var lastErr error
+	for {
+		select {
+		case ev, ok := <-events:
+			if !ok {
+				return nil, lastProgress, &TimeoutError{LastError: lastErr, LastState: lastState, Timeout: conf.Timeout, ExpectedState: conf.Target}
+			}
+			if ev.done {
+				return ev.result, lastProgress, nil
+			}
+			lastState = ev.state
+			if ev.err != nil {
+				lastErr = ev.err
+			} else {
+				lastProgress = ev.result
+			}
+		case <-ctx.Done():
+			return nil, lastProgress, &TimeoutError{LastError: lastErr, LastState: lastState, Timeout: conf.Timeout, ExpectedState: conf.Target}
+		case <-grace.C:
+			return nil, lastProgress, &TimeoutError{LastError: lastErr, LastState: lastState, Timeout: conf.Timeout, ExpectedState: conf.Target}
+		}
+	}
+}
+
+// poll is the refresh goroutine. It sends a progress event after every refresh
+// that does not end the wait and a final event (done, or the error) when one
+// does, then closes events. It stops at the next pause once stop is closed, and
+// drops what it cannot deliver once abandon is closed.
+func (c *StateChangeConf) poll(events chan<- waitEvent, stop, abandon <-chan struct{}) {
+	defer close(events)
+	send := func(ev waitEvent) {
+		select {
+		case events <- ev:
+		case <-abandon:
+		}
+	}
+	// pause waits d and reports whether the goroutine should go on.
+	pause := func(d time.Duration) bool {
 		if d <= 0 {
-			return nil
+			select {
+			case <-stop:
+				return false
+			default:
+				return true
+			}
 		}
 		t := time.NewTimer(d)
 		defer t.Stop()
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-timeout.C:
-			return timedOut()
+		case <-stop:
+			return false
 		case <-t.C:
-			return nil
+			return true
 		}
 	}
 
-	if err := pause(conf.Delay); err != nil {
-		return nil, err
+	if !pause(c.Delay) {
+		return
 	}
 
 	var wait time.Duration // the first refresh follows at once
 	notFound := 0
 	targetOccurence := 0
 	for {
-		if err := pause(wait); err != nil {
-			return nil, err
+		if !pause(wait) {
+			return
 		}
 		if wait == 0 {
 			wait = firstWait
 		}
 
-		res, state, err := conf.Refresh()
-		lastState = state
+		res, state, err := c.Refresh()
 		if err != nil {
-			return res, err
+			send(waitEvent{result: res, state: state, err: err})
+			return
 		}
 
 		// Waiting for the absence of a thing.
-		if res == nil && len(conf.Target) == 0 {
+		if res == nil && len(c.Target) == 0 {
 			targetOccurence++
-			if conf.ContinuousTargetOccurence == targetOccurence {
-				return res, nil
+			if c.ContinuousTargetOccurence == targetOccurence {
+				send(waitEvent{result: res, state: state, done: true})
+				return
 			}
+			send(waitEvent{result: res, state: state})
 			continue
 		}
 
 		if res == nil {
 			notFound++
-			if notFound > conf.NotFoundChecks {
-				return res, &NotFoundError{Retries: notFound}
+			if notFound > c.NotFoundChecks {
+				send(waitEvent{result: res, state: state, err: &NotFoundError{Retries: notFound}})
+				return
 			}
 		} else {
 			notFound = 0
 			found := false
 
-			for _, allowed := range conf.Target {
+			for _, allowed := range c.Target {
 				if state == allowed {
 					found = true
 					targetOccurence++
-					if conf.ContinuousTargetOccurence == targetOccurence {
-						return res, nil
+					if c.ContinuousTargetOccurence == targetOccurence {
+						send(waitEvent{result: res, state: state, done: true})
+						return
 					}
 				}
 			}
 
-			for _, allowed := range conf.Pending {
+			for _, allowed := range c.Pending {
 				if state == allowed {
 					found = true
 					targetOccurence = 0
@@ -168,11 +270,13 @@ func (c *StateChangeConf) WaitForStateContext(ctx context.Context) (interface{},
 				}
 			}
 
-			if !found && len(conf.Pending) > 0 {
-				return res, &UnexpectedStateError{State: state, ExpectedState: conf.Target}
+			if !found && len(c.Pending) > 0 {
+				send(waitEvent{result: res, state: state, err: &UnexpectedStateError{State: state, ExpectedState: c.Target}})
+				return
 			}
 		}
 
-		wait = nextWait(wait, conf.MinTimeout, conf.PollInterval, targetOccurence == 0)
+		send(waitEvent{result: res, state: state})
+		wait = nextWait(wait, c.MinTimeout, c.PollInterval, targetOccurence == 0)
 	}
 }

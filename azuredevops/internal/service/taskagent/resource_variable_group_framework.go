@@ -195,7 +195,7 @@ func (r *VariableGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 		},
 		Blocks: map[string]schema.Block{
 			// variable is a ListNestedBlock (not a Set) so that:
-			//   1. the HCL is the block syntax the SDKv2 resource took and the docs show:
+			//   1. the HCL is the block syntax provider 2.0.2 took and the docs show:
 			//      variable { name = "..." ... }; the stored state is the same list of objects;
 			//   2. the list uses positional indexing, which avoids the set-hash bug where
 			//      Default values applied to nested sensitive attributes change the

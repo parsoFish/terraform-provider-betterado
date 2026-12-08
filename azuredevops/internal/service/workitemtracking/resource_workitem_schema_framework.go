@@ -47,7 +47,7 @@ func workItemSchema() schema.Schema {
 			"description": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
-				// TODO: Remove Computed in a major release — matches SDKv2 behaviour.
+				// TODO: Remove Computed in a major release — provider 2.0.2 behaved this way.
 				PlanModifiers: []planmodifier.String{workItemUseStateForUnknown()},
 			},
 			"project_id": schema.StringAttribute{
