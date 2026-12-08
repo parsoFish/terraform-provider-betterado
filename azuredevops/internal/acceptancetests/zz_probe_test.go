@@ -6,10 +6,10 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"encoding/json"
 	"testing"
 
-	"github.com/google/uuid"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
@@ -20,15 +20,27 @@ func TestAccZZProbeTaskVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	impl := clients.PipelinesChecksClientExtras.(*pipelineschecksextras.ClientImpl)
-	loc := uuid.MustParse("60aac929-f0cd-4301-9e52-2d04f9e1e13b")
-	q := url.Values{}
-	resp, err := impl.Client.Send(context.Background(), http.MethodGet, loc, "7.1-preview.1", map[string]string{"taskId": "f1e4b0e6-017e-4819-8a48-ef19ae96e289"}, q, nil, "", "application/json", nil)
+	req, err := impl.Client.CreateRequestMessage(context.Background(), http.MethodGet, os.Getenv("AZDO_ORG_SERVICE_URL")+"/_apis/distributedtask/tasks", "7.1-preview.1", nil, "", "application/json", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := io.ReadAll(resp.Body)
-	if len(b) > 1500 {
-		b = b[:1500]
+	resp, err := impl.Client.SendRequest(req)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("PROBE %s", b)
+	var out struct{ Value []map[string]interface{} }
+	raw, _ := io.ReadAll(resp.Body)
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range out.Value {
+		if r, _ := d["runsOn"].([]interface{}); len(r) > 0 {
+			for _, x := range r {
+				if x == "ServerGate" || x == "Server" {
+					t.Logf("PROBE %v %v %v %v", d["id"], d["name"], d["version"], r)
+				}
+			}
+		}
+	}
+	return
 }
