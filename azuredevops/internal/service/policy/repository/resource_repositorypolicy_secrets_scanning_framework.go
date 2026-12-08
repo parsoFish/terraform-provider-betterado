@@ -23,8 +23,8 @@ var (
 )
 
 // SecretsScanningResource is the framework implementation of
-// betterado_repository_policy_secrets_scanning and its _alt twin: the policy
-// that rejects pushes containing credentials or secrets.
+// betterado_repository_policy_secrets_scanning: the policy that rejects pushes
+// containing credentials or secrets.
 type SecretsScanningResource struct {
 	client  *client.AggregatedClient
 	flavour secretsScanningFlavour
@@ -34,12 +34,6 @@ type SecretsScanningResource struct {
 // (policy type ec003f37-8db0-4e10-992a-a2895045752c).
 func NewSecretsScanningResource() resource.Resource {
 	return &SecretsScanningResource{flavour: secretsScanningPrimary}
-}
-
-// NewSecretsScanningAltResource returns betterado_repository_policy_secrets_scanning_alt
-// (policy type 90f9629b-664b-4804-a560-dd79b0c628f8).
-func NewSecretsScanningAltResource() resource.Resource {
-	return &SecretsScanningResource{flavour: secretsScanningAlternate}
 }
 
 func (r *SecretsScanningResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -61,7 +55,9 @@ func (r *SecretsScanningResource) Configure(_ context.Context, req resource.Conf
 
 func (r *SecretsScanningResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: fmt.Sprintf("Manages the secrets scanning restriction policy (policy type %s), which rejects pushes that contain credentials or secrets, for a project or for chosen repositories.", r.flavour.typeID),
+		Description: fmt.Sprintf("Manages the secrets scanning restriction policy (policy type %s), which rejects pushes that contain credentials or secrets, for a project or for chosen repositories. "+
+			"The service lists a second policy type with the same name and description (%s) that nothing documents and that behaves the same; "+
+			"this resource manages the first only and refuses a configuration of the other.", r.flavour.typeID, secretsScanningUnmanagedTwinID),
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,

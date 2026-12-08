@@ -40,7 +40,6 @@ func TestFrameworkProvider_HasPolicy15Types(t *testing.T) {
 
 	for _, name := range []string{
 		"betterado_repository_policy_secrets_scanning",
-		"betterado_repository_policy_secrets_scanning_alt",
 	} {
 		require.True(t, resources[name], "%s must be registered in Resources()", name)
 		require.True(t, dataSources[name], "%s must be registered in DataSources()", name)

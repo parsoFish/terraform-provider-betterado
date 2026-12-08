@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -31,14 +32,19 @@ const (
 	secretsScanningTestRepo    = "22222222-2222-2222-2222-222222222222"
 )
 
-// secretsScanningTestFlavours runs a test body once for each of the two policy types.
+// secretsScanningUnmanagedTwin is the second policy type the service lists under the same name; it is not
+// managed, and a configuration of it must be refused.
+var secretsScanningUnmanagedTwin = secretsScanningFlavour{
+	typeName: "unmanaged twin",
+	typeID:   uuid.MustParse(secretsScanningUnmanagedTwinID),
+	label:    "unmanaged twin",
+}
+
+// secretsScanningTestFlavours runs a test body for the managed policy type.
 func secretsScanningTestFlavours(t *testing.T, body func(t *testing.T, flavour secretsScanningFlavour, newResource func() resource.Resource, newDataSource func() datasource.DataSource)) {
 	t.Helper()
 	t.Run("primary", func(t *testing.T) {
 		body(t, secretsScanningPrimary, NewSecretsScanningResource, NewSecretsScanningDataSource)
-	})
-	t.Run("alt", func(t *testing.T) {
-		body(t, secretsScanningAlternate, NewSecretsScanningAltResource, NewSecretsScanningAltDataSource)
 	})
 }
 
@@ -251,10 +257,7 @@ func TestUnitSecretsScanning_Read_OtherErrorsAreNotTreatedAsGone(t *testing.T) {
 
 func TestUnitSecretsScanning_Read_RefusesAConfigurationOfAnotherPolicyType(t *testing.T) {
 	secretsScanningTestFlavours(t, func(t *testing.T, flavour secretsScanningFlavour, newResource func() resource.Resource, _ func() datasource.DataSource) {
-		other := secretsScanningAlternate
-		if flavour == secretsScanningAlternate {
-			other = secretsScanningPrimary
-		}
+		other := secretsScanningUnmanagedTwin
 		h := newSecretsScanningTestHarness(t, newResource)
 		h.mock.EXPECT().GetPolicyConfiguration(gomock.Any(), gomock.Any()).Return(secretsScanningTestAPI(other, 41, 1, true), nil)
 		m := secretsScanningTestPlan(true)
@@ -330,10 +333,7 @@ func TestUnitSecretsScanning_DataSource_ReadsAndChecksTheType(t *testing.T) {
 		assert.True(t, got.Enabled.ValueBool())
 		assert.Equal(t, "Ada Lovelace", got.CreatedBy.ValueString())
 
-		other := secretsScanningAlternate
-		if flavour == secretsScanningAlternate {
-			other = secretsScanningPrimary
-		}
+		other := secretsScanningUnmanagedTwin
 		resp, _ = read(t, secretsScanningTestAPI(other, 41, 4, true), nil, "41")
 		require.True(t, resp.Diagnostics.HasError())
 		assert.Equal(t, "Unexpected policy type", resp.Diagnostics.Errors()[0].Summary())

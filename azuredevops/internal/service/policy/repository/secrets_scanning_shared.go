@@ -14,12 +14,15 @@ import (
 )
 
 // The service lists two policy types named "Secrets scanning restriction", with
-// the same description; which one is current is not documented, so both are
-// modelled, each as its own resource and data source.
-var (
-	SecretsScanning    = uuid.MustParse("ec003f37-8db0-4e10-992a-a2895045752c")
-	SecretsScanningAlt = uuid.MustParse("90f9629b-664b-4804-a560-dd79b0c628f8")
-)
+// the same description (ec003f37-... and 90f9629b-...). Nothing documents which
+// is current, and no difference between them can be observed: both create, both
+// coexist on one scope, both take the same settings and answer the same shape.
+// Only the first is modelled (rule 1 of AGENTS.md: one type per object); a
+// configuration of the other is refused by flattenSecretsScanning.
+var SecretsScanning = uuid.MustParse("ec003f37-8db0-4e10-992a-a2895045752c")
+
+// secretsScanningUnmanagedTwinID is the second policy type of that name; it is named in the description only.
+const secretsScanningUnmanagedTwinID = "90f9629b-664b-4804-a560-dd79b0c628f8"
 
 // secretsScanningModel is the state model shared by the secrets scanning
 // resources and data sources.
@@ -35,25 +38,18 @@ type secretsScanningModel struct {
 	CreatedDate         types.String `tfsdk:"created_date"`
 }
 
-// secretsScanningFlavour names one of the two secrets scanning policy types.
+// secretsScanningFlavour names the secrets scanning policy type the resource and data source manage.
 type secretsScanningFlavour struct {
 	typeName string // the Terraform type name, shared by resource and data source
 	typeID   uuid.UUID
 	label    string // used in diagnostics
 }
 
-var (
-	secretsScanningPrimary = secretsScanningFlavour{
-		typeName: "betterado_repository_policy_secrets_scanning",
-		typeID:   SecretsScanning,
-		label:    "repository policy secrets scanning",
-	}
-	secretsScanningAlternate = secretsScanningFlavour{
-		typeName: "betterado_repository_policy_secrets_scanning_alt",
-		typeID:   SecretsScanningAlt,
-		label:    "repository policy secrets scanning (alt)",
-	}
-)
+var secretsScanningPrimary = secretsScanningFlavour{
+	typeName: "betterado_repository_policy_secrets_scanning",
+	typeID:   SecretsScanning,
+	label:    "repository policy secrets scanning",
+}
 
 // expandSecretsScanning builds the API object for a write. The policy's only
 // setting is its scope.

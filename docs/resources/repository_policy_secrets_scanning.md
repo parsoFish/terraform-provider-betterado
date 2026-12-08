@@ -3,12 +3,12 @@
 page_title: "betterado_repository_policy_secrets_scanning Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the secrets scanning restriction policy (policy type ec003f37-8db0-4e10-992a-a2895045752c), which rejects pushes that contain credentials or secrets, for a project or for chosen repositories.
+  Manages the secrets scanning restriction policy (policy type ec003f37-8db0-4e10-992a-a2895045752c), which rejects pushes that contain credentials or secrets, for a project or for chosen repositories. The service lists a second policy type with the same name and description (90f9629b-664b-4804-a560-dd79b0c628f8) that nothing documents and that behaves the same; this resource manages the first only and refuses a configuration of the other.
 ---
 
 # betterado_repository_policy_secrets_scanning (Resource)
 
-Manages the secrets scanning restriction policy (policy type ec003f37-8db0-4e10-992a-a2895045752c), which rejects pushes that contain credentials or secrets, for a project or for chosen repositories.
+Manages the secrets scanning restriction policy (policy type ec003f37-8db0-4e10-992a-a2895045752c), which rejects pushes that contain credentials or secrets, for a project or for chosen repositories. The service lists a second policy type with the same name and description (90f9629b-664b-4804-a560-dd79b0c628f8) that nothing documents and that behaves the same; this resource manages the first only and refuses a configuration of the other.
 
 ## Example Usage
 

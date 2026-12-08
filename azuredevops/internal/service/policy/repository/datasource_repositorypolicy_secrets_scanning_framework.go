@@ -35,11 +35,6 @@ func NewSecretsScanningDataSource() datasource.DataSource {
 	return &SecretsScanningDataSource{flavour: secretsScanningPrimary}
 }
 
-// NewSecretsScanningAltDataSource returns the betterado_repository_policy_secrets_scanning_alt data source.
-func NewSecretsScanningAltDataSource() datasource.DataSource {
-	return &SecretsScanningDataSource{flavour: secretsScanningAlternate}
-}
-
 func (d *SecretsScanningDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
 	resp.TypeName = d.flavour.typeName
 }
