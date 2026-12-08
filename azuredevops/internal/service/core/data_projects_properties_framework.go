@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/projectproperties"
 )
 
@@ -83,7 +84,7 @@ func (d *ProjectsPropertiesDataSource) Schema(_ context.Context, _ datasource.Sc
 				Description: "The ids of the projects to read the properties of. A project that does not exist is an error.",
 				Validators: []validator.Set{
 					setvalidator.SizeAtLeast(1),
-					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(projectIDPattern, "must be a project id (a UUID)")),
+					setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"keys": schema.ListAttribute{

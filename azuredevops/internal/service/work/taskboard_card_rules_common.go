@@ -3,7 +3,6 @@ package work
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -21,8 +20,6 @@ const (
 	// taskboardCardRulesKindTagStyle is a tag colour rule, selected by the tag its name gives.
 	taskboardCardRulesKindTagStyle = "tagStyle"
 )
-
-var taskboardCardRulesUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // taskboardCardRulesRuleModel is one taskboard card styling rule. The service
 // keeps the rules in a map keyed by the kind of rule (`fill`, `tagStyle`);

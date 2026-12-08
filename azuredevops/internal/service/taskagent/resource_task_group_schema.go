@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // ── Schema ────────────────────────────────────────────────────────────────────
@@ -30,7 +31,7 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			// ── Top-level scalars ──────────────────────────────────────────
 			"project_id": schema.StringAttribute{
 				Required:   true,
-				Validators: []validator.String{taskGroupUUIDString()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},
@@ -190,7 +191,7 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Computed: true,
 				Description: "The id of the task group this one is a draft of; empty when it is not a draft. " +
 					"Set it to create the group as a draft of that task group; changing it replaces the group.",
-				Validators: []validator.String{taskGroupUUIDString()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplaceIfConfigured(),
@@ -353,7 +354,7 @@ func (r *TaskGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"display_name": schema.StringAttribute{Required: true, Validators: []validator.String{taskGroupNotBlank()}},
-						"task_id":      schema.StringAttribute{Required: true, Validators: []validator.String{taskGroupUUIDString()}},
+						"task_id":      schema.StringAttribute{Required: true, Validators: []validator.String{validate.UUIDStringCanonical()}},
 						"task_version": schema.StringAttribute{Required: true, Validators: []validator.String{taskGroupNotBlank()}},
 						"task_definition_type": schema.StringAttribute{
 							Optional: true,

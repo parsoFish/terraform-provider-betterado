@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &iterationPermissionsDataSource{}
@@ -52,7 +53,7 @@ func (d *iterationPermissionsDataSource) Schema(_ context.Context, _ datasource.
 				Required:    true,
 				Description: "The ID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(iterationPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"path": schema.StringAttribute{

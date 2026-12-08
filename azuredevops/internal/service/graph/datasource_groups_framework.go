@@ -16,6 +16,7 @@ import (
 	graphapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -84,6 +85,7 @@ func (d *groupsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest,
 			},
 			"project_id": schema.StringAttribute{
 				Optional:    true,
+				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
 				Description: "The ID of the project to scope the group lookup. If omitted, collection-level groups are returned.",
 			},
 			"subject_types": schema.SetAttribute{

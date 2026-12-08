@@ -2,7 +2,6 @@ package wiki
 
 import (
 	"context"
-	"fmt"
 	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -10,32 +9,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var wikiPageUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // ── Schema validators ─────────────────────────────────────────────────────────
-
-// wikiPageUUIDValidator validates that a string is a valid UUID.
-type wikiPageUUIDValidator struct{}
-
-func (v wikiPageUUIDValidator) Description(_ context.Context) string {
-	return "value must be a valid UUID"
-}
-
-func (v wikiPageUUIDValidator) MarkdownDescription(_ context.Context) string {
-	return "value must be a valid UUID"
-}
-
-func (v wikiPageUUIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	val := req.ConfigValue.ValueString()
-	if !wikiPageUUIDPattern.MatchString(val) {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid UUID", fmt.Sprintf("%q is not a valid UUID", val))
-	}
-}
 
 // wikiPageNotEmptyValidator validates that a string is not empty.
 type wikiPageNotEmptyValidator struct{}
@@ -74,7 +53,7 @@ func (r *WikiPageResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Description: "The ID of the project that holds the wiki. Changing this forces a new resource.",
 				Required:    true,
 				Validators: []validator.String{
-					wikiPageUUIDValidator{},
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					wikiRequiresReplace(),
@@ -84,7 +63,7 @@ func (r *WikiPageResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Description: "The ID of the wiki that holds the page. Changing this forces a new resource.",
 				Required:    true,
 				Validators: []validator.String{
-					wikiPageUUIDValidator{},
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					wikiRequiresReplace(),

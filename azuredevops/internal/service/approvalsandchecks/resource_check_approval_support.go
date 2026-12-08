@@ -17,14 +17,7 @@ import (
 // approvalTargetResourceTypes are the resource types an approval can be placed on.
 var approvalTargetResourceTypes = []string{"endpoint", "environment", "queue", "repository", "securefile", "variablegroup"}
 
-var (
-	approvalUUIDPattern     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	approvalNotBlankPattern = regexp.MustCompile(`\S`)
-)
-
-func approvalUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(approvalUUIDPattern, "must be a valid UUID")
-}
+var approvalNotBlankPattern = regexp.MustCompile(`\S`)
 
 func approvalNotBlankValidator() validator.String {
 	return stringvalidator.RegexMatches(approvalNotBlankPattern, "must not be blank")

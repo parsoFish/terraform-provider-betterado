@@ -20,6 +20,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -101,7 +102,7 @@ func (d *servicehookNotificationsSummaryDataSource) Schema(_ context.Context, _ 
 				ElementType: types.StringType,
 				Description: "Restrict the query to these subscriptions (UUIDs).",
 				Validators: []validator.Set{
-					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(uuidRegexp, "must be a valid UUID (e.g. 00000000-0000-0000-0000-000000000000)")),
+					setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"publisher_id": schema.StringAttribute{

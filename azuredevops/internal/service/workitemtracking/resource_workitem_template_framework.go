@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -65,7 +66,7 @@ func (r *WorkItemTemplateResource) Schema(_ context.Context, _ resource.SchemaRe
 				Description:   "The ID of the project the team belongs to.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"team_id": schema.StringAttribute{
@@ -73,7 +74,7 @@ func (r *WorkItemTemplateResource) Schema(_ context.Context, _ resource.SchemaRe
 				Description:   "The ID of the team the template belongs to. The project's default team is a team like any other.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{

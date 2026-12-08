@@ -7,9 +7,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -76,7 +78,7 @@ func (d *PipelineApprovalDataSource) Schema(_ context.Context, _ datasource.Sche
 		Attributes: map[string]schema.Attribute{
 			"id":               pipelineApprovalDataString("The approval ID (same as `approval_id`)."),
 			"project_id":       schema.StringAttribute{Required: true, MarkdownDescription: "The ID or name of the project."},
-			"approval_id":      schema.StringAttribute{Required: true, MarkdownDescription: "UUID of the approval."},
+			"approval_id":      schema.StringAttribute{Required: true, Validators: []validator.String{validate.UUIDString()}, MarkdownDescription: "UUID of the approval."},
 			"status":           pipelineApprovalDataString("The overall status of the approval."),
 			"comment":          pipelineApprovalDataString("The comment recorded with the decision, when a step carries one."),
 			"created_on":       pipelineApprovalDataString("When the approval was created (RFC 3339)."),

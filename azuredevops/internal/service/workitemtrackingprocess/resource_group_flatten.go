@@ -17,6 +17,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // errGroupNotFound means the group (or the process / work item type holding it)
@@ -28,7 +29,10 @@ var errGroupNotFound = errors.New("group not found")
 // work item type) is reported as errGroupNotFound; every other failure is returned
 // as is.
 func (r *groupResource) readGroupIntoModel(ctx context.Context, model *groupResourceModel) error {
-	processID := converter.UUID(model.ProcessID.ValueString())
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return uuidErr
+	}
 	witRefName := model.WorkItemTypeID.ValueString()
 	groupID := model.ID.ValueString()
 

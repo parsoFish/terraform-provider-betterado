@@ -38,31 +38,6 @@ func featureAvailabilityFlagStateValidator() validator.String {
 	return stringvalidator.OneOf(featureAvailabilityFlagStates()...)
 }
 
-// featureAvailabilityFlagUserIDValidator requires a user id to be a UUID.
-func featureAvailabilityFlagUserIDValidator() validator.String {
-	return featureAvailabilityUUIDValidator{}
-}
-
-type featureAvailabilityUUIDValidator struct{}
-
-func (featureAvailabilityUUIDValidator) Description(_ context.Context) string {
-	return "value must be a valid UUID"
-}
-
-func (v featureAvailabilityUUIDValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (featureAvailabilityUUIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if _, err := uuid.Parse(req.ConfigValue.ValueString()); err != nil {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid user id",
-			fmt.Sprintf("Expected a UUID, got %q: %s", req.ConfigValue.ValueString(), err))
-	}
-}
-
 // featureAvailabilityFlagView is the provider's view of one FeatureFlag.
 type featureAvailabilityFlagView struct {
 	Name           string

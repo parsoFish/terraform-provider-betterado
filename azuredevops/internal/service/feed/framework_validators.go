@@ -52,15 +52,6 @@ func (v stringNotWhiteSpaceValidator) ValidateString(_ context.Context, req vali
 
 var uuidRegexp = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// stringIsUUID returns a validator.String that rejects non-UUID values.
-// Uses stringvalidator.RegexMatches from terraform-plugin-framework-validators.
-func stringIsUUID() validator.String {
-	return stringvalidator.RegexMatches(
-		uuidRegexp,
-		"value must be a valid UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
-	)
-}
-
 // ── stringOneOf ───────────────────────────────────────────────────────────────
 
 // stringOneOf returns a validator.String that rejects values not in the set.

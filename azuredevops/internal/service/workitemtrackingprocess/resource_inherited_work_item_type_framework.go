@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -29,6 +30,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -98,7 +100,7 @@ func (r *inheritedWorkItemTypeResource) Schema(_ context.Context, _ resource.Sch
 			"process_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The ID of the derived process the work item type belongs to.",
-				Validators:    []validator.String{processUUIDValidator},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"reference_name": schema.StringAttribute{
@@ -164,9 +166,13 @@ func (r *inheritedWorkItemTypeResource) Configure(_ context.Context, req resourc
 
 // get reads the work item type without expansions.
 func (r *inheritedWorkItemTypeResource) get(ctx context.Context, processID, referenceName string) (*workitemtrackingprocess.ProcessWorkItemType, error) {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", processID)
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	expand := workitemtrackingprocess.GetWorkItemTypeExpandValues.None
 	wit, err := r.client.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &referenceName,
 		Expand:     &expand,
 	})
@@ -180,6 +186,10 @@ func (r *inheritedWorkItemTypeResource) get(ctx context.Context, processID, refe
 }
 
 func (r *inheritedWorkItemTypeResource) adopt(ctx context.Context, processID string, system *workitemtrackingprocess.ProcessWorkItemType, model inheritedWorkItemTypeModel) (*workitemtrackingprocess.ProcessWorkItemType, error) {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", processID)
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	if system.Name == nil || system.ReferenceName == nil {
 		return nil, fmt.Errorf("work item type %s has no name", model.ReferenceName.ValueString())
 	}
@@ -207,7 +217,7 @@ func (r *inheritedWorkItemTypeResource) adopt(ctx context.Context, processID str
 		}
 	}
 	wit, err := r.client.WorkItemTrackingProcessClient.CreateProcessWorkItemType(ctx, workitemtrackingprocess.CreateProcessWorkItemTypeArgs{
-		ProcessId:    converter.UUID(processID),
+		ProcessId:    processUUID,
 		WorkItemType: request,
 	})
 	if err != nil {
@@ -220,8 +230,12 @@ func (r *inheritedWorkItemTypeResource) adopt(ctx context.Context, processID str
 }
 
 func (r *inheritedWorkItemTypeResource) patch(ctx context.Context, processID, referenceName string, update *workitemtrackingprocess.UpdateProcessWorkItemTypeRequest) (*workitemtrackingprocess.ProcessWorkItemType, error) {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", processID)
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	wit, err := r.client.WorkItemTrackingProcessClient.UpdateProcessWorkItemType(ctx, workitemtrackingprocess.UpdateProcessWorkItemTypeArgs{
-		ProcessId:          converter.UUID(processID),
+		ProcessId:          processUUID,
 		WitRefName:         &referenceName,
 		WorkItemTypeUpdate: update,
 	})
@@ -242,6 +256,9 @@ func (r *inheritedWorkItemTypeResource) Create(ctx context.Context, req resource
 	var model inheritedWorkItemTypeModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
 		return
 	}
 	processID, referenceName := model.ProcessID.ValueString(), model.ReferenceName.ValueString()
@@ -303,6 +320,9 @@ func (r *inheritedWorkItemTypeResource) Read(ctx context.Context, req resource.R
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	wit, err := r.get(ctx, model.ProcessID.ValueString(), model.ID.ValueString())
 	if err != nil {
@@ -328,6 +348,9 @@ func (r *inheritedWorkItemTypeResource) Update(ctx context.Context, req resource
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString()); !parsed {
 		return
 	}
 	processID, referenceName := prior.ProcessID.ValueString(), prior.ID.ValueString()
@@ -363,6 +386,10 @@ func (r *inheritedWorkItemTypeResource) Delete(ctx context.Context, req resource
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 	processID, referenceName := model.ProcessID.ValueString(), model.ID.ValueString()
 
 	raw, diags := req.Private.GetKey(ctx, inheritedWitPrivateKey)
@@ -386,7 +413,7 @@ func (r *inheritedWorkItemTypeResource) Delete(ctx context.Context, req resource
 	var err error
 	if private.Adopted {
 		err = r.client.WorkItemTrackingProcessClient.DeleteProcessWorkItemType(ctx, workitemtrackingprocess.DeleteProcessWorkItemTypeArgs{
-			ProcessId:  converter.UUID(processID),
+			ProcessId:  processUUID,
 			WitRefName: &referenceName,
 		})
 	} else {

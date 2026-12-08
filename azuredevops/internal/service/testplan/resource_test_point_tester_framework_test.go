@@ -349,9 +349,4 @@ func TestUnitTestPointTesterResource_Validators(t *testing.T) {
 	for _, bad := range []string{"", "0", "01", "-1", "1a"} {
 		assert.False(t, testPointTesterNumericID.MatchString(bad), bad)
 	}
-	assert.True(t, testPointTesterIdentity.MatchString(test09TesterA))
-	assert.True(t, testPointTesterIdentity.MatchString("AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA"))
-	for _, bad := range []string{"", "ada", "1111111-1111-1111-1111-111111111111", "11111111-1111-1111-1111-11111111111g"} {
-		assert.False(t, testPointTesterIdentity.MatchString(bad), bad)
-	}
 }

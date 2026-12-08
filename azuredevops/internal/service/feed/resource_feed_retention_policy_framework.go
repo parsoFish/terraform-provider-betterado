@@ -17,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance at compile time.
@@ -76,7 +77,7 @@ func (r *feedRetentionPolicyFrameworkResource) Schema(_ context.Context, _ resou
 					requiresReplace(),
 				},
 				Validators: []validator.String{
-					stringIsUUID(),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"project_id": schema.StringAttribute{
@@ -86,7 +87,7 @@ func (r *feedRetentionPolicyFrameworkResource) Schema(_ context.Context, _ resou
 					requiresReplace(),
 				},
 				Validators: []validator.String{
-					stringIsUUID(),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"count_limit": schema.Int64Attribute{

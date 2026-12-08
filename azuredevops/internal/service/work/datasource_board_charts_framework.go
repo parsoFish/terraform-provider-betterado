@@ -13,6 +13,7 @@ import (
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -47,7 +48,7 @@ func (d *BoardChartsDataSource) Metadata(_ context.Context, _ datasource.Metadat
 }
 
 func (d *BoardChartsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(boardListsUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to list the charts of a team's board, such as the `cumulativeFlow` chart of the `Stories` board. Use `betterado_board_chart` to read the settings of one of them.",
 		Attributes: map[string]schema.Attribute{

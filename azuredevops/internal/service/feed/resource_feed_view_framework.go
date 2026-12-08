@@ -14,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -67,13 +68,13 @@ func (r *feedViewResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Required:      true,
 				Description:   "The ID (UUID) of the feed the view belongs to. Changing it recreates the view.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Optional:      true,
 				Description:   "The ID (UUID) of the project the feed belongs to. Omit for an organisation-scoped feed. Changing it recreates the view.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Required:    true,

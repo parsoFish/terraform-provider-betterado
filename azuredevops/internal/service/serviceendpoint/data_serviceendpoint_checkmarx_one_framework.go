@@ -5,8 +5,10 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -55,6 +57,7 @@ func (d *ServiceEndpointCheckMarxOneDataSource) Schema(_ context.Context, _ data
 			},
 			"service_endpoint_id": schema.StringAttribute{
 				Optional:    true,
+				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
 				Computed:    true,
 				Description: "The service endpoint ID. Exactly one of service_endpoint_id or service_endpoint_name must be set.",
 			},

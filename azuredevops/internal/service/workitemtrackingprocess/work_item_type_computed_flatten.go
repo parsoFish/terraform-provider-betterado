@@ -9,13 +9,13 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // witProcessWorkItemTypeNotFoundKey is the type key the service returns when the work item type
@@ -31,10 +31,10 @@ func witNotFound(err error) bool {
 // witFetchAll reads the work item type once per expansion the API offers (it accepts one expand
 // value per request) and returns the layout response with states and behaviors merged in. The
 // returned error is the SDK error unwrapped, so callers can test it with witNotFound.
-func witFetchAll(ctx context.Context, c *client.AggregatedClient, processID, referenceName string) (*workitemtrackingprocess.ProcessWorkItemType, error) {
+func witFetchAll(ctx context.Context, c *client.AggregatedClient, processID *uuid.UUID, referenceName string) (*workitemtrackingprocess.ProcessWorkItemType, error) {
 	get := func(expand workitemtrackingprocess.GetWorkItemTypeExpand) (*workitemtrackingprocess.ProcessWorkItemType, error) {
 		return c.WorkItemTrackingProcessClient.GetProcessWorkItemType(ctx, workitemtrackingprocess.GetProcessWorkItemTypeArgs{
-			ProcessId:  converter.UUID(processID),
+			ProcessId:  processID,
 			WitRefName: &referenceName,
 			Expand:     &expand,
 		})

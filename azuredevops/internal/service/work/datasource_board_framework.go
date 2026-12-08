@@ -3,7 +3,6 @@ package work
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -18,6 +17,7 @@ import (
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -26,8 +26,6 @@ var (
 	_ datasource.DataSourceWithConfigure        = (*BoardDataSource)(nil)
 	_ datasource.DataSourceWithConfigValidators = (*BoardDataSource)(nil)
 )
-
-var boardDSUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // BoardDataSource implements the betterado_board data source: one Kanban board
 // of a team (the board of a backlog level such as Stories, Features or Epics).
@@ -113,7 +111,7 @@ func (d *BoardDataSource) ConfigValidators(_ context.Context) []datasource.Confi
 }
 
 func (d *BoardDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(boardDSUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read one Kanban board of an Azure DevOps team: the board of a backlog level such as Stories, Features or Epics. Boards are created by the platform, one per backlog level, and cannot be created or deleted through the API.",
 		Attributes: map[string]schema.Attribute{

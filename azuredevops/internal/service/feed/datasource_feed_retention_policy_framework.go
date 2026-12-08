@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance at compile time.
@@ -50,12 +51,12 @@ func (d *feedRetentionPolicyDataSource) Schema(_ context.Context, _ datasource.S
 			"feed_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the feed whose retention policy is read.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The project ID (UUID) for a project-scoped feed. Omit for org-scoped feeds.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"count_limit": schema.Int64Attribute{
 				Computed:    true,

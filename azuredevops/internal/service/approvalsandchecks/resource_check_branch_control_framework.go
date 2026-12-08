@@ -18,11 +18,9 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
-
-// branchControlUUIDPattern matches a project id.
-var branchControlUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // branchControlNotBlankPattern matches a string with at least one non-space character.
 var branchControlNotBlankPattern = regexp.MustCompile(`\S`)
@@ -70,7 +68,7 @@ func (r *BranchControlResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
-				Validators:    []validator.String{stringvalidator.RegexMatches(branchControlUUIDPattern, "must be a project id (a UUID)")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
 			"target_resource_id": schema.StringAttribute{

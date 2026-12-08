@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -135,20 +134,6 @@ func TestGitPullRequestReviewerSchema_isValid(t *testing.T) {
 		attr := resp.Schema.Attributes[name]
 		assert.True(t, attr.IsComputed() && attr.IsOptional(), "%s is optional and computed", name)
 	}
-}
-
-func TestGitPullRequestReviewerUUIDValidator(t *testing.T) {
-	run := func(value types.String) bool {
-		resp := &validator.StringResponse{}
-		gitPullRequestReviewerUUIDValidator{}.ValidateString(context.Background(), validator.StringRequest{ConfigValue: value}, resp)
-		return resp.Diagnostics.HasError()
-	}
-	assert.False(t, run(types.StringValue(gitPullRequestReviewerTestIdentity)))
-	assert.False(t, run(types.StringUnknown()))
-	assert.False(t, run(types.StringNull()))
-	assert.True(t, run(types.StringValue("not-a-guid")))
-	assert.True(t, run(types.StringValue("")))
-	assert.True(t, run(types.StringValue("someone@example.test")))
 }
 
 func TestParseGitPullRequestReviewerImportID(t *testing.T) {

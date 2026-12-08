@@ -10,15 +10,18 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -134,6 +137,7 @@ func (r *systemControlResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					systemControlRequiresReplaceString{},
@@ -229,11 +233,15 @@ func (r *systemControlResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	controlID := model.ControlID.ValueString()
 
 	updatedControl, err := r.client.WorkItemTrackingProcessClient.UpdateSystemControl(ctx, workitemtrackingprocess.UpdateSystemControlArgs{
-		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: converter.String(model.WorkItemTypeID.ValueString()),
 		ControlId:  &controlID,
 		Control:    systemControlExpand(&model),
@@ -268,6 +276,9 @@ func (r *systemControlResource) Read(ctx context.Context, req resource.ReadReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	if err := r.readIntoModel(ctx, &model); err != nil {
 		if errors.Is(err, errSystemControlNotCustomised) {
@@ -295,12 +306,16 @@ func (r *systemControlResource) Update(ctx context.Context, req resource.UpdateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	plan.ID = currentState.ID
 	controlID := plan.ID.ValueString()
 
 	updatedControl, err := r.client.WorkItemTrackingProcessClient.UpdateSystemControl(ctx, workitemtrackingprocess.UpdateSystemControlArgs{
-		ProcessId:  converter.UUID(plan.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: converter.String(plan.WorkItemTypeID.ValueString()),
 		ControlId:  &controlID,
 		Control:    systemControlExpand(&plan),
@@ -332,11 +347,15 @@ func (r *systemControlResource) Delete(ctx context.Context, req resource.DeleteR
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	controlID := model.ID.ValueString()
 
 	_, err := r.client.WorkItemTrackingProcessClient.DeleteSystemControl(ctx, workitemtrackingprocess.DeleteSystemControlArgs{
-		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: converter.String(model.WorkItemTypeID.ValueString()),
 		ControlId:  &controlID,
 	})
@@ -381,8 +400,11 @@ func (r *systemControlResource) ImportState(ctx context.Context, req resource.Im
 var errSystemControlNotCustomised = errors.New("system control is not customised")
 
 func (r *systemControlResource) readIntoModel(ctx context.Context, model *systemControlResourceModel) error {
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return uuidErr
+	}
 	controlID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	controls, err := r.client.WorkItemTrackingProcessClient.GetSystemControls(ctx, workitemtrackingprocess.GetSystemControlsArgs{

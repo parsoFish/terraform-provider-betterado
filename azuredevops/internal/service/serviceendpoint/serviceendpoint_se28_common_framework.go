@@ -18,6 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Shared pieces of the Chef, Docker Host, GitHub Enterprise Cloud and OCI
@@ -214,6 +215,7 @@ func se28ResourceBase() map[string]schema.Attribute {
 		},
 		"project_id": schema.StringAttribute{
 			Required:      true,
+			Validators:    []validator.String{validate.UUIDString()},
 			Description:   "The ID of the project.",
 			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 		},
@@ -257,6 +259,7 @@ func se28DataBase() map[string]dsschema.Attribute {
 		},
 		"service_endpoint_id": dsschema.StringAttribute{
 			Optional:    true,
+			Validators:  []validator.String{validate.UUIDStringOrEmpty()},
 			Computed:    true,
 			Description: "The service endpoint ID. Exactly one of service_endpoint_id or service_endpoint_name must be set.",
 		},

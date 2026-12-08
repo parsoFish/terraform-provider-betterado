@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -51,7 +52,7 @@ func (d *WorkItemQueryFolderDataSource) Schema(_ context.Context, _ datasource.S
 				Required:    true,
 				Description: "The ID of the project the folder belongs to.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"id": schema.StringAttribute{
@@ -59,7 +60,7 @@ func (d *WorkItemQueryFolderDataSource) Schema(_ context.Context, _ datasource.S
 				Computed:    true,
 				Description: "The ID of the folder. Exactly one of 'id' and 'path' must be set.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"path": schema.StringAttribute{

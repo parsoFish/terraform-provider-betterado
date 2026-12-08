@@ -8,7 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 )
@@ -145,25 +144,6 @@ func identityRecordPickOne(records *[]identity.Identity, key string) (*identity.
 		return &found[0], nil
 	default:
 		return nil, fmt.Errorf("%s matches %d identities, expected one", key, len(found))
-	}
-}
-
-// identityUUIDValidator rejects a string that is not a UUID at plan time.
-type identityUUIDValidator struct{}
-
-func (identityUUIDValidator) Description(_ context.Context) string { return "value must be a UUID" }
-
-func (v identityUUIDValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (identityUUIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if _, err := uuid.Parse(req.ConfigValue.ValueString()); err != nil {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid identity id",
-			fmt.Sprintf("%q is not a valid UUID: %s", req.ConfigValue.ValueString(), err))
 	}
 }
 

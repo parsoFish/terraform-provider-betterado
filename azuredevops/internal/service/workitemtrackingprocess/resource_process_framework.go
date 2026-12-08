@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -19,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -120,20 +122,6 @@ var processNonWhiteSpaceValidator = stringvalidator.RegexMatches(
 	"value must contain at least one non-whitespace character",
 )
 
-// processUUIDRegexp matches a UUID in xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx form.
-// Used with stringvalidator.RegexMatches (from terraform-plugin-framework-validators)
-// to keep rejecting values that are not UUIDs, as provider 2.0.2 did.
-var processUUIDRegexp = regexp.MustCompile(
-	`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`,
-)
-
-// processUUIDValidator uses terraform-plugin-framework-validators to validate
-// that a string attribute is a well-formed UUID.
-var processUUIDValidator = stringvalidator.RegexMatches(
-	processUUIDRegexp,
-	"value must be a valid UUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)",
-)
-
 // ── Resource struct ───────────────────────────────────────────────────────────
 
 // processResource is the terraform-plugin-framework implementation of
@@ -197,7 +185,7 @@ func (r *processResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers: []planmodifier.String{
 					processRequiresReplaceMod(),
 				},
-				Validators: []validator.String{processUUIDValidator},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"reference_name": schema.StringAttribute{
 				Optional:    true,
@@ -286,11 +274,15 @@ func (r *processResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	parentProcessUUID, parentProcessUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("parent_process_type_id"), model.ParentProcessTypeID.ValueString())
+	if !parentProcessUUIDParsed {
+		return
+	}
 
 	createModel := &workitemtrackingprocess.CreateProcessModel{
 		Name:                converter.String(model.Name.ValueString()),
 		Description:         converter.String(model.Description.ValueString()),
-		ParentProcessTypeId: converter.UUID(model.ParentProcessTypeID.ValueString()),
+		ParentProcessTypeId: parentProcessUUID,
 	}
 	if !model.ReferenceName.IsNull() && !model.ReferenceName.IsUnknown() && model.ReferenceName.ValueString() != "" {
 		createModel.ReferenceName = converter.String(model.ReferenceName.ValueString())
@@ -366,10 +358,14 @@ func (r *processResource) Read(ctx context.Context, req resource.ReadRequest, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	processID := model.ID.ValueString()
 	process, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
-		ProcessTypeId: converter.UUID(processID),
+		ProcessTypeId: processUUID,
 		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 	})
 	if err != nil {
@@ -402,6 +398,9 @@ func (r *processResource) Update(ctx context.Context, req resource.UpdateRequest
 	var stateModel processResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &stateModel)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), stateModel.ID.ValueString()); !parsed {
 		return
 	}
 
@@ -460,9 +459,13 @@ func (r *processResource) Delete(ctx context.Context, req resource.DeleteRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	idUUID, idUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !idUUIDParsed {
+		return
+	}
 
 	err := r.client.WorkItemTrackingProcessClient.DeleteProcessById(ctx, workitemtrackingprocess.DeleteProcessByIdArgs{
-		ProcessTypeId: converter.UUID(model.ID.ValueString()),
+		ProcessTypeId: idUUID,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting process: %s", err))
@@ -472,12 +475,16 @@ func (r *processResource) Delete(ctx context.Context, req resource.DeleteRequest
 // ── ImportState ───────────────────────────────────────────────────────────────
 
 func (r *processResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), req.ID)
+	if !processUUIDParsed {
+		return
+	}
 	processID := req.ID
 	model := processResourceModel{
 		ID: types.StringValue(processID),
 	}
 	process, err := r.client.WorkItemTrackingProcessClient.GetProcessByItsId(ctx, workitemtrackingprocess.GetProcessByItsIdArgs{
-		ProcessTypeId: converter.UUID(processID),
+		ProcessTypeId: processUUID,
 		Expand:        &workitemtrackingprocess.GetProcessExpandLevelValues.Projects,
 	})
 	if err != nil {

@@ -25,11 +25,6 @@ var (
 	variableGroupBlankRegexp = regexp.MustCompile(`\S`)
 )
 
-// variableGroupUUIDValidator rejects a value that is not a canonical UUID at plan time.
-func variableGroupUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(variableGroupUUIDPattern, "must be a valid UUID")
-}
-
 // variableGroupNonBlankValidator rejects an empty or whitespace-only value.
 func variableGroupNonBlankValidator() validator.String {
 	return stringvalidator.RegexMatches(variableGroupBlankRegexp, "must not be empty or blank")

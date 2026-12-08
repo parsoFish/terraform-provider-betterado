@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
 )
 
@@ -88,7 +89,7 @@ func (d *taskDefinitionDataSource) Schema(_ context.Context, _ datasource.Schema
 			Required:    true,
 			Description: "The id (UUID) of the task.",
 			Validators: []validator.String{
-				stringvalidator.RegexMatches(regexp.MustCompile(taskDefinitionUUIDPattern), "must be a UUID"),
+				validate.UUIDStringCanonical(),
 			},
 		},
 		"version": schema.StringAttribute{

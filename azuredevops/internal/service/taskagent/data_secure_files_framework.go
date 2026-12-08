@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentlibrary"
 )
 
@@ -71,7 +72,7 @@ func (d *SecureFilesDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project whose secure files are listed.",
-				Validators:  []validator.String{variableGroupUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"names": schema.ListAttribute{
 				Optional:    true,
@@ -88,7 +89,7 @@ func (d *SecureFilesDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 				Description: "Keeps the secure files with one of these ids.",
 				Validators: []validator.List{
 					listvalidator.SizeAtLeast(1),
-					listvalidator.ValueStringsAre(variableGroupUUIDValidator()),
+					listvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"action_filter": schema.StringAttribute{

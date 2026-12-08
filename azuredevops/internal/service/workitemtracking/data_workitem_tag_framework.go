@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -52,7 +53,7 @@ func (d *WorkItemTagDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 				Computed:    true,
 				Description: "The ID of the tag definition. Exactly one of `id` or `name` must be set.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+					validate.UUIDStringCanonical(),
 					stringvalidator.ExactlyOneOf(path.MatchRoot("name")),
 				},
 			},
@@ -60,7 +61,7 @@ func (d *WorkItemTagDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 				Required:    true,
 				Description: "The ID of the project the tag belongs to.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witMiscUUIDRegexp, witMiscUUIDMessage),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{

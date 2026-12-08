@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -59,7 +60,7 @@ func (d *notificationSubscriptionUserSettingsDataSource) Schema(_ context.Contex
 				Required:    true,
 				Description: "The identity id (a GUID) of the user.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(notificationUserSettingsUUIDPattern, "must be a GUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"opted_out": schema.BoolAttribute{

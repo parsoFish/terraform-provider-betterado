@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strconv"
 	"time"
 
@@ -20,6 +19,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -123,10 +123,7 @@ func (r *StatusCheckResource) Schema(_ context.Context, _ resource.SchemaRequest
 							Validators: []validator.String{
 								stringvalidator.Any(
 									stringvalidator.OneOf(""),
-									stringvalidator.RegexMatches(
-										regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-										"must be empty or a valid UUID",
-									),
+									validate.UUIDStringCanonical(),
 								),
 							},
 						},
