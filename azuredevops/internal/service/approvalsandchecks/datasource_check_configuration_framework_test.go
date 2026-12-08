@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
@@ -119,7 +120,6 @@ func TestUnitCheckConfigurationData_ReadByID(t *testing.T) {
 	assert.Equal(t, "Contoso gate", got.DisplayName.ValueString())
 	assert.EqualValues(t, 1440, got.Timeout.ValueInt64())
 	assert.EqualValues(t, 3, got.Version.ValueInt64())
-	assert.JSONEq(t, `{"displayName":"Contoso gate","definitionRef":{"id":"abc"}}`, got.SettingsJSON.ValueString())
 	assert.Equal(t, "Ada Lovelace", got.CreatedBy.ValueString())
 	assert.Equal(t, "2026-12-04T09:30:00Z", got.CreatedOn.ValueString())
 	assert.True(t, got.ModifiedBy.IsNull(), "an absent modifier is null, not empty")
@@ -164,16 +164,33 @@ func TestUnitCheckConfigurationData_RejectsNonNumericID(t *testing.T) {
 	require.True(t, resp.Diagnostics.HasError())
 }
 
-func TestUnitCheckConfigurationData_SettingsAreSensitiveAndAbsentSettingsAreNull(t *testing.T) {
-	var sch datasource.SchemaResponse
-	(&CheckConfigurationDataSource{}).Schema(context.Background(), datasource.SchemaRequest{}, &sch)
-	assert.True(t, sch.Schema.Attributes["settings_json"].IsSensitive(), "request headers in settings can carry secrets")
+// The settings of a check can hold a secret the service echoes (the function key of an Invoke Azure
+// Function check, the headers of a REST API check), and a data source returns no secret value: none of
+// the three check configuration data sources has an attribute that carries the settings.
+func TestUnitCheckConfigurationData_ReturnsNoSettingsThatCouldHoldASecret(t *testing.T) {
+	ctx := context.Background()
+	var one datasource.SchemaResponse
+	NewCheckConfigurationDataSource().Schema(ctx, datasource.SchemaRequest{}, &one)
+	assert.NotContains(t, one.Schema.Attributes, "settings_json")
 
+	for name, d := range map[string]datasource.DataSource{
+		"betterado_check_configurations":       NewCheckConfigurationsDataSource(),
+		"betterado_check_configurations_query": NewCheckConfigurationsQueryDataSource(),
+	} {
+		var many datasource.SchemaResponse
+		d.Schema(ctx, datasource.SchemaRequest{}, &many)
+		list, ok := many.Schema.Attributes["checks"].(schema.ListNestedAttribute)
+		require.True(t, ok, "%s lists its checks", name)
+		assert.NotContains(t, list.NestedObject.Attributes, "settings_json", name)
+		assert.Contains(t, list.NestedObject.Attributes, "display_name", name)
+	}
+}
+
+func TestUnitCheckConfigurationData_AbsentSettingsGiveNoDisplayName(t *testing.T) {
 	check := checkConfigTestCheck(1, "x", "queue", "5")
 	check.Settings = nil
 	entry, err := flattenCheckConfigEntry(&check)
 	require.NoError(t, err)
-	assert.True(t, entry.SettingsJSON.IsNull())
 	assert.True(t, entry.DisplayName.IsNull())
 }
 

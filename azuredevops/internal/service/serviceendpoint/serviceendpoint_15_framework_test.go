@@ -411,3 +411,11 @@ func TestServiceEndpoint15_DockerRegistryDataSourceExposesDescription(t *testing
 	assert.Equal(t, "docker desc", stringAttr(t, resp.State, "description").ValueString())
 	assert.Equal(t, "Others", stringAttr(t, resp.State, "registry_type").ValueString())
 }
+
+// The service never returns the password of a Docker registry connection, so the data source's
+// docker_password is always empty; its description says so rather than promising a secret.
+func TestServiceEndpointDockerRegistryDataSource_PasswordDescriptionSaysItIsAlwaysEmpty(t *testing.T) {
+	var resp datasource.SchemaResponse
+	NewServiceEndpointDockerRegistryDataSource().Schema(context.Background(), datasource.SchemaRequest{}, &resp)
+	require.Contains(t, resp.Schema.Attributes["docker_password"].GetDescription(), "Always empty")
+}
