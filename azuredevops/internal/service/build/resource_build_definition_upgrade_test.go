@@ -118,16 +118,11 @@ func buildDefinitionUpgradeCase(t *testing.T) upgradetest.Case {
 }
 
 // The state 2.0.2 wrote for a variable spells out every default; the configuration does not. The
-// first plan shows the variable set changed, but applying it writes nothing to the service (the
-// mock has no UpdateDefinition: a call would fail the test) and the plan after it is empty.
-func TestBuildDefinitionUpgrade_variableSpellingSettlesWithoutAWrite(t *testing.T) {
-	first, second := upgradetest.Settles(t, buildDefinitionUpgradeCase(t))
-	assert.Contains(t, topLevelDiffs(first.Diffs), "variable")
-	for _, kept := range []string{"quality", "type", "uri", "web_url", "latest_build", "latest_completed_build", "draft_of", "name", "path", "repository", "ci_trigger"} {
-		assert.NotContains(t, topLevelDiffs(first.Diffs), kept, "%s must not show as changed or unknown:\n%s", kept, first)
-	}
-	assert.Empty(t, first.RequiresReplace)
-	assert.True(t, second.Empty(), "the plan after the apply must be empty:\n%s", second)
+// first plan is empty all the same: the variable blocks mean what the service holds, including a
+// secret variable whose value the service never returns (state keeps the configured value).
+func TestBuildDefinitionUpgrade_variableSpellingPlansNothing(t *testing.T) {
+	r := upgradetest.AssertEmptyPlan(t, buildDefinitionUpgradeCase(t))
+	assert.Empty(t, r.RequiresReplace)
 }
 
 // A second plan of a definition this release wrote itself is empty at once.

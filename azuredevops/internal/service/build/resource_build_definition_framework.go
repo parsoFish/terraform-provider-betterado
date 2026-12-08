@@ -35,6 +35,7 @@ var (
 	_ resource.ResourceWithImportState    = &BuildDefinitionResource{}
 	_ resource.ResourceWithConfigure      = &BuildDefinitionResource{}
 	_ resource.ResourceWithValidateConfig = &BuildDefinitionResource{}
+	_ resource.ResourceWithModifyPlan     = &BuildDefinitionResource{}
 )
 
 // BuildDefinitionResource is the framework resource for betterado_build_definition.
@@ -403,14 +404,6 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 	defID, err := strconv.Atoi(defIDStr)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid ID", fmt.Sprintf("betterado_build_definition: invalid ID %q: %s", defIDStr, err))
-		return
-	}
-
-	// A state written by 2.0.2 spells out every default of a variable block; when that is all the
-	// plan changes, state takes the configured spelling and the service is not written to.
-	if bdFwOnlyVariableSpellingChanged(req.Plan.Raw, req.State.Raw) {
-		state.Variable = plan.Variable
-		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 		return
 	}
 

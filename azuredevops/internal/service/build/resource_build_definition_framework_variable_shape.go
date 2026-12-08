@@ -3,13 +3,28 @@ package build
 // resource_build_definition_framework_variable_shape.go — a state written by 2.0.2 spells every
 // attribute of a `variable` block out (`is_secret = false`, `allow_override = true`, `value = ""`,
 // `secret_value = ""`), while a configuration names only what it means. A set element cannot
-// carry a schema default, so the plan shows the variable set as changed until an apply writes the
-// configured shape into state. The change is in spelling only: it must not become a write of the
-// whole definition (a new revision) to a service that already holds exactly that.
+// carry a schema default, so the plan would show the variable set as changed. The change is in
+// spelling only, so ModifyPlan plans the state itself: no write of the whole definition (a new
+// revision) to a service that already holds exactly that, and nothing "known after apply".
 
 import (
+	"context"
+
+	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
+
+// ModifyPlan plans nothing when the configuration differs from state only in how the variable
+// blocks are spelled: the plan is the state, so the service is not written to and nothing shows
+// as "known after apply".
+func (r *BuildDefinitionResource) ModifyPlan(_ context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
+		return
+	}
+	if bdFwOnlyVariableSpellingChanged(req.Plan.Raw, req.State.Raw) && !req.Plan.Raw.Equal(req.State.Raw) {
+		resp.Plan.Raw = req.State.Raw.Copy()
+	}
+}
 
 const bdFwVariableAttr = "variable"
 
