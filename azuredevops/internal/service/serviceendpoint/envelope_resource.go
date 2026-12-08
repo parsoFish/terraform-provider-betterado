@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types/basetypes"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/statedefaults"
 )
 
 // envelopeResource gives a typed service endpoint resource the envelope
@@ -395,6 +396,7 @@ func (e *envelopeResource) setEnvelope(ctx context.Context, state *tfsdk.State, 
 // state's when unset.
 var envelopeStableAttrs = map[string]bool{
 	envAttrCreatedBy: true, envAttrCreationDate: true, envAttrOwner: true, envAttrIsDisabled: true,
+	envAttrIsShared: true, envAttrReadersGroup: true,
 }
 
 // plannedValue returns a known, non-null planned value of an envelope attribute.
@@ -492,6 +494,10 @@ func (e *envelopeResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 	resp.State.Raw = raw
 	resp.Diagnostics.Append(e.setEnvelope(ctx, &resp.State, call.captured(), nil)...)
+	// A flag only the provider holds (delete_service_principal, accept_untrusted_certs, ...) is
+	// null in a state written before it existed and the service returns nothing for it: give it
+	// the value a new connection has, so the first plan after an upgrade is empty.
+	resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State)...)
 }
 
 func (e *envelopeResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

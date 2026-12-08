@@ -212,9 +212,28 @@ func (h *harness) run(prior, config tftypes.Value) (Result, applyInput) {
 	}
 	sort.Strings(res.Diffs)
 	for _, p := range plan.RequiresReplace {
-		res.RequiresReplace = append(res.RequiresReplace, shortPath(p))
+		if replaceStands(p, planned, refreshed) {
+			res.RequiresReplace = append(res.RequiresReplace, shortPath(p))
+		}
 	}
 	return res, in
+}
+
+// replaceStands is Terraform core's test of an attribute a plan asks to replace for: it counts
+// only when the attribute's final planned value is not the prior one (a modifier that asked for
+// a replacement while the value was still unknown does not, once a later one restored it).
+func replaceStands(p *tftypes.AttributePath, planned, prior tftypes.Value) bool {
+	plannedAt, _, err1 := tftypes.WalkAttributePath(planned, p)
+	priorAt, _, err2 := tftypes.WalkAttributePath(prior, p)
+	if err1 != nil || err2 != nil {
+		return true
+	}
+	pv, ok1 := plannedAt.(tftypes.Value)
+	rv, ok2 := priorAt.(tftypes.Value)
+	if !ok1 || !ok2 {
+		return true
+	}
+	return !pv.IsFullyKnown() || !pv.Equal(rv)
 }
 
 // shortPath writes an attribute path as a.b[0].c; the elements of a set are not written out.
@@ -252,6 +271,19 @@ func (r Result) RefreshedString(t *testing.T, name string) (string, bool) {
 	var s string
 	require.NoError(t, v.As(&s))
 	return s, true
+}
+
+// RefreshedBool returns a top-level bool attribute of the refreshed state and whether it is set.
+func (r Result) RefreshedBool(t *testing.T, name string) (value, set bool) {
+	t.Helper()
+	require.NotNil(t, r.Refreshed.Type(), "the state was not refreshed")
+	v, ok := objectValues(r.Refreshed)[name]
+	require.True(t, ok, "no attribute %q", name)
+	if v.IsNull() {
+		return false, false
+	}
+	require.NoError(t, v.As(&value))
+	return value, true
 }
 
 func (r *Result) collect(diags []*tfprotov6.Diagnostic) {
