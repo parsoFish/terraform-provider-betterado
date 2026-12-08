@@ -14,7 +14,12 @@ Manages the avatar image of the Azure DevOps organization (collection) the provi
 
 ```terraform
 resource "betterado_collection_avatar" "example" {
-  value = filebase64("${path.module}/organization.png")
+  value = var.organization_avatar_base64
+}
+
+variable "organization_avatar_base64" {
+  type        = string
+  description = "Base64-encoded PNG or JPEG image."
 }
 ```
 

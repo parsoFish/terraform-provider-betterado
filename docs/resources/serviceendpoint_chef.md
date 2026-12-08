@@ -23,7 +23,13 @@ resource "betterado_serviceendpoint_chef" "example" {
   description           = "Managed by Terraform"
   url                   = "https://chef.example.com/organizations/example"
   username              = "node-name"
-  password              = file("client.pem")
+  password              = var.chef_client_key
+}
+
+variable "chef_client_key" {
+  type        = string
+  description = "PEM content of the Chef client key."
+  sensitive   = true
 }
 ```
 

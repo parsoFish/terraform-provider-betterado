@@ -13,6 +13,15 @@ Reads one package of an Azure DevOps Artifacts feed, found either by its package
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
+resource "betterado_feed" "example" {
+  name       = "fabrikam-packages"
+  project_id = betterado_project.example.id
+}
+
 # By name and protocol.
 data "betterado_feed_package" "by_name" {
   feed_id       = betterado_feed.example.id

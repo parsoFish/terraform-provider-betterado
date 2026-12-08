@@ -58,7 +58,7 @@ func serviceDefinitionsSeeded() *serviceDefinitionFake {
 
 func serviceDefinitionsIDs(t *testing.T, resp *datasource.ReadResponse) []string {
 	t.Helper()
-	var defs []serviceDefinitionModel
+	var defs []serviceDefinitionItemModel
 	var list types.List
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("definitions"), &list).HasError())
 	require.False(t, list.ElementsAs(context.Background(), &defs, false).HasError())
@@ -93,7 +93,7 @@ func TestServiceDefinitionsDataSource_ReadsOneDefinitionWithItsMappingsAndProper
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var list types.List
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("definitions"), &list).HasError())
-	var defs []serviceDefinitionModel
+	var defs []serviceDefinitionItemModel
 	require.False(t, list.ElementsAs(context.Background(), &defs, false).HasError())
 	require.Len(t, defs, 1)
 	require.Equal(t, "first", defs[0].DisplayName.ValueString())

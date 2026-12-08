@@ -85,6 +85,7 @@ These types were removed after the comparison was made (operator's ruling of 202
 | `data.betterado_entra_app_info` | needs an Entra-backed organisation; the service answers 404 otherwise | none |
 | `data.betterado_tenant_policy_information` | needs an Entra-backed organisation; the service answers 400 otherwise | `data.betterado_organization_policy_information` for organisation policies |
 | `data.betterado_commerce_offer_subscription` | the service answers 400, the route is deprecated | `data.betterado_commerce_package` (carries the offer subscriptions) |
+| `betterado_service_definition` (resource and data source) | managed and read the same registry entry, over the same three routes, as `betterado_location_service_definition`; the schemas differed by one attribute (`preview_fault_in`), which the kept types carry. New since 2.0.2, so there is no state to migrate | `betterado_location_service_definition` (resource and data source) |
 
 ## Out-of-scope classes
 
@@ -96,7 +97,3 @@ These types were removed after the comparison was made (operator's ruling of 202
 | REST navigation metadata | 146 |
 | not served on Azure DevOps Services | 137 |
 | credential minting | 36 |
-
-## Earlier records
-
-The `*-gap-matrix.md` files in this folder are the earlier, hand-derived comparisons. Each carries a banner pointing at the parity record that supersedes its row statuses; they are kept for their field-level notes.

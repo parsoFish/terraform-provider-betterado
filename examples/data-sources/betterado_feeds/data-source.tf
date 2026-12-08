@@ -1,3 +1,7 @@
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
 # The feeds of a project the caller administers; omit project_id for every feed
 # of the organisation and feed_role for every feed the caller can see.
 data "betterado_feeds" "example" {

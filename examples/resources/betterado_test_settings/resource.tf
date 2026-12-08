@@ -16,3 +16,8 @@ resource "betterado_test_settings" "example" {
     </TestSettings>
   XML
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}
