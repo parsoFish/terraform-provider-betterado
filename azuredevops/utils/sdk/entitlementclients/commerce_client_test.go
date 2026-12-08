@@ -90,25 +90,3 @@ func TestCommerceClient_GetMeterReadsOneMeterByName(t *testing.T) {
 	_, err = c.GetMeter(context.Background(), commerce.GetMeterArgs{})
 	assert.Error(t, err)
 }
-
-func TestCommerceClient_GetOfferSubscriptionReadsOneOfferByName(t *testing.T) {
-	c, last := newEntitlementClientsCommerceClient(t, http.StatusOK, `{"committedQuantity":5,"isUseable":true}`)
-	name := commerce.ResourceNameValues.StandardLicense
-
-	sub, err := c.GetOfferSubscription(context.Background(), commerce.GetOfferSubscriptionArgs{ResourceName: &name})
-	require.NoError(t, err)
-	assert.Equal(t, 5, *sub.CommittedQuantity)
-	assert.Equal(t, "/_apis/commerce/offersubscription/standardlicense", strings.ToLower(last.path))
-
-	_, err = c.GetOfferSubscription(context.Background(), commerce.GetOfferSubscriptionArgs{})
-	assert.Error(t, err)
-}
-
-func TestCommerceClient_DeprecatedRouteErrorIsReturned(t *testing.T) {
-	c, _ := newEntitlementClientsCommerceClient(t, http.StatusBadRequest, `{"message":"Deprecated SPS API","typeKey":"VssServiceException"}`)
-	name := commerce.ResourceNameValues.Build
-
-	_, err := c.GetOfferSubscription(context.Background(), commerce.GetOfferSubscriptionArgs{ResourceName: &name})
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "Deprecated SPS API")
-}

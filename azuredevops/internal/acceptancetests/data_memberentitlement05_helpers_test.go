@@ -1,4 +1,4 @@
-//go:build all || data_licensing_account_entitlement || data_licensing_account_entitlements || data_commerce_package || data_commerce_offer_meters || data_commerce_offer_subscription || data_group_entitlement_members
+//go:build all || data_licensing_account_entitlement || data_licensing_account_entitlements || data_commerce_package || data_commerce_offer_meters || data_group_entitlement_members
 
 package acceptancetests
 

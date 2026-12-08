@@ -38,10 +38,6 @@ func (f *organizationPoliciesFakeClient) GetPolicyInformation(context.Context, a
 	return nil, errors.New("the data source never reads policy information")
 }
 
-func (f *organizationPoliciesFakeClient) UpdatePolicy(context.Context, adoorganizationpolicy.UpdatePolicyArgs) error {
-	return errors.New("the data source never writes")
-}
-
 func organizationPoliciesValue(text string) *adoorganizationpolicy.PolicyValue {
 	v := adoorganizationpolicy.PolicyValue(text)
 	return &v

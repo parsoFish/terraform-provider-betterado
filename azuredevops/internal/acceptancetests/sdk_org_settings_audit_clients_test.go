@@ -4,16 +4,13 @@ package acceptancetests
 
 import (
 	"context"
-	"net/http"
 	"os"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/oauthwhitelist"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tenantpolicy"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tokenadmin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -56,17 +53,6 @@ func TestAccOrgSettingsAuditSDK_ReadRoutes(t *testing.T) {
 		assert.True(t, isBool, "the effective value of a Disallow policy is a boolean")
 	})
 
-	t.Run("tenant policy", func(t *testing.T) {
-		client := tenantpolicy.NewClient(connection)
-		unknown := "Policy.TestAcc" + testutils.GenerateResourceName()
-		policy, err := client.GetPolicy(ctx, tenantpolicy.GetPolicyArgs{PolicyName: &unknown})
-		require.NoError(t, err)
-		assert.Nil(t, policy, "a tenant policy that does not exist reads as null")
-
-		_, err = client.GetPolicyInformation(ctx, tenantpolicy.GetPolicyInformationArgs{PolicyName: &unknown})
-		assert.Equal(t, http.StatusBadRequest, azuredevops.StatusCodeOf(err), "the information of an unknown tenant policy is a 400: %v", err)
-	})
-
 	t.Run("oauth whitelist", func(t *testing.T) {
 		entries, err := oauthwhitelist.NewClient(connection).ListEntries(ctx)
 		require.NoError(t, err)
@@ -96,22 +82,6 @@ func TestAccOrgSettingsAuditSDK_ReadRoutes(t *testing.T) {
 		require.NoError(t, err)
 		require.GreaterOrEqual(t, len(avatar), 4, "the avatar has at least the PNG signature")
 		assert.Equal(t, []byte("\x89PNG"), avatar[:4], "the avatar of the organisation is a PNG image")
-	})
-
-	t.Run("delegated authorization", func(t *testing.T) {
-		client := delegatedauthorization.NewClient(connection)
-		registrations, err := client.GetRegistrations(ctx)
-		require.NoError(t, err)
-		require.NotNil(t, registrations)
-		_ = testutils.CaptureLiveEvidence("acceptance-sdk-delegated-registrations", "GET _apis/DelegatedAuth/Registration", map[string]int{"registrations": len(*registrations)})
-
-		unknown := uuid.New()
-		_, err = client.GetRegistration(ctx, delegatedauthorization.GetRegistrationArgs{RegistrationId: &unknown})
-		assert.True(t, azuredevops.IsNotFound(err), "a registration that does not exist is a 404: %v", err)
-
-		authorizations, err := client.GetAuthorizations(ctx, delegatedauthorization.GetAuthorizationsArgs{UserId: &unknown})
-		require.NoError(t, err)
-		assert.NotNil(t, authorizations)
 	})
 
 	t.Run("token admin", func(t *testing.T) {

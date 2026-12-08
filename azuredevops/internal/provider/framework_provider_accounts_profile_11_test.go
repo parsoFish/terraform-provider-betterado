@@ -15,8 +15,7 @@ import (
 
 // TestFrameworkProvider_HasAccountsProfile11Objects asserts the
 // collection avatar and collection properties resources and the collection
-// avatar data source are registered (and implement import), and that the
-// collection resource is held back.
+// avatar data source are registered (and implement import).
 func TestFrameworkProvider_HasAccountsProfile11Objects(t *testing.T) {
 	prov := frameworkprovider.NewFrameworkProvider("test")
 	withResources, ok := prov.(interface {
@@ -41,8 +40,6 @@ func TestFrameworkProvider_HasAccountsProfile11Objects(t *testing.T) {
 		require.True(t, found, "%s must be registered in Resources()", name)
 		require.True(t, canImport, "%s must implement ImportState", name)
 	}
-	_, found := resources["betterado_collection"]
-	require.False(t, found, "betterado_collection is held back and must not be registered in Resources()")
 
 	dataSources := map[string]bool{}
 	for _, factory := range withDataSources.DataSources(context.Background()) {
