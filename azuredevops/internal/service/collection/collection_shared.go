@@ -1,6 +1,7 @@
 // Package collection holds the resources and data sources of the Organization
-// area's Collections routes: the collection record (the Azure DevOps
-// organization itself), its avatar and its property bag.
+// area's Collections routes: the avatar and the property bag of the collection
+// (the Azure DevOps organization itself). Nothing here renames the
+// organization or transfers its owner.
 package collection
 
 import (

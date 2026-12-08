@@ -72,11 +72,10 @@ type Information struct {
 	MoreInfoLink string
 }
 
-// Client reads and writes the organisation policies.
+// Client reads the organisation policies.
 type Client interface {
 	GetPolicy(ctx context.Context, name string) (*Policy, error)
 	GetPolicyInformation(ctx context.Context, name string) (*Information, error)
-	SetPolicy(ctx context.Context, name string, value bool) error
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -109,9 +108,6 @@ func (u UnavailableClient) GetPolicy(context.Context, string) (*Policy, error) {
 func (u UnavailableClient) GetPolicyInformation(context.Context, string) (*Information, error) {
 	return nil, u.err()
 }
-
-// SetPolicy implements Client.
-func (u UnavailableClient) SetPolicy(context.Context, string, bool) error { return u.err() }
 
 type wirePolicy struct {
 	Name             string `json:"name"`
@@ -218,30 +214,4 @@ func (c *ClientImpl) GetPolicyInformation(ctx context.Context, name string) (*In
 		return nil, fmt.Errorf("decoding the information of policy %q: %w", name, err)
 	}
 	return &Information{Name: name, Description: wire.Description, MoreInfoLink: wire.MoreInfoLink}, nil
-}
-
-// SetPolicy implements Client. The body {"policy":{"name":...,"value":...}} is
-// the shape of the web client's call; it has not been confirmed against the
-// live service, because no write was made to the organisation while the client
-// was built (every policy governs how people or tokens get in).
-func (c *ClientImpl) SetPolicy(ctx context.Context, name string, value bool) error {
-	if strings.TrimSpace(name) == "" {
-		return &azuredevops.ArgumentNilError{ArgumentName: "name"}
-	}
-	loc, err := uuid.Parse(policiesLocationID)
-	if err != nil {
-		return err
-	}
-	body, err := json.Marshal(map[string]any{"policy": map[string]any{"name": name, "value": value}})
-	if err != nil {
-		return err
-	}
-	resp, err := c.Client.Send(ctx, http.MethodPatch, loc, apiVersion, map[string]string{"policyName": url.PathEscape(name)}, nil, bytes.NewReader(body), "application/json", "application/json", nil)
-	if err != nil {
-		return fmt.Errorf("setting policy %q: %w", name, err)
-	}
-	if resp != nil && resp.Body != nil {
-		_ = resp.Body.Close()
-	}
-	return nil
 }

@@ -80,37 +80,11 @@ func TestOAuthHostAuthorizationClient_ListReturnsTheServiceError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestOAuthHostAuthorizationClient_AuthorizePostsTheClientIdAndDecodesTheDecision(t *testing.T) {
-	var got http.Request
-	body := `{"hasError":false,"hostAuthorizationId":"` + oauthHostAuthorizationClientTestID.String() + `","registrationId":"` + oauthHostAuthorizationClientTestRegistration.String() + `"}`
-	decision, err := oauthHostAuthorizationClientTestServer(t, http.StatusOK, body, &got).AuthorizeHost(context.Background(), oauthHostAuthorizationClientTestRegistration)
-	require.NoError(t, err)
-	assert.Equal(t, http.MethodPost, got.Method)
-	assert.Equal(t, oauthHostAuthorizationClientTestRegistration.String(), got.URL.Query().Get("clientId"))
-	assert.Equal(t, oauthHostAuthorizationClientTestID, *decision.HostAuthorizationId)
-}
-
-func TestOAuthHostAuthorizationClient_AuthorizeRejectsAnEmptyAnswer(t *testing.T) {
-	var got http.Request
-	_, err := oauthHostAuthorizationClientTestServer(t, http.StatusOK, ``, &got).AuthorizeHost(context.Background(), oauthHostAuthorizationClientTestRegistration)
-	require.Error(t, err)
-}
-
-func TestOAuthHostAuthorizationClient_RevokeDeletesByClientId(t *testing.T) {
-	var got http.Request
-	require.NoError(t, oauthHostAuthorizationClientTestServer(t, http.StatusNoContent, ``, &got).RevokeHostAuthorization(context.Background(), oauthHostAuthorizationClientTestRegistration))
-	assert.Equal(t, http.MethodDelete, got.Method)
-	assert.Equal(t, oauthHostAuthorizationClientTestRegistration.String(), got.URL.Query().Get("clientId"))
-}
-
 func TestOAuthHostAuthorizationClient_NilIdsAreRefusedBeforeAnyRequest(t *testing.T) {
 	var got http.Request
 	c := oauthHostAuthorizationClientTestServer(t, http.StatusOK, `{}`, &got)
 	_, err := c.ListHostAuthorizations(context.Background(), uuid.Nil)
 	require.Error(t, err)
-	_, err = c.AuthorizeHost(context.Background(), uuid.Nil)
-	require.Error(t, err)
-	require.Error(t, c.RevokeHostAuthorization(context.Background(), uuid.Nil))
 	assert.Empty(t, got.Method, "no request was sent")
 }
 
@@ -120,7 +94,4 @@ func TestOAuthHostAuthorizationClient_UnavailableClientAnswersEveryCall(t *testi
 	require.Error(t, err)
 	_, err = u.ListHostAuthorizations(context.Background(), oauthHostAuthorizationClientTestHost)
 	require.Error(t, err)
-	_, err = u.AuthorizeHost(context.Background(), oauthHostAuthorizationClientTestRegistration)
-	require.Error(t, err)
-	require.Error(t, u.RevokeHostAuthorization(context.Background(), oauthHostAuthorizationClientTestRegistration))
 }

@@ -58,22 +58,11 @@ Generated 2026-12-07. The coverage of the `betterado` provider against the Azure
 
 ## Held back from 3.0.0
 
-These types are built, unit-tested and counted in the table above, but the provider does not serve them in 3.0.0: no request of theirs has ever succeeded against a live organisation, and several can lock an organisation out or cost money when applied. Their code, tests and examples are in the repository (`azuredevops/internal/provider/held_back.go`). A type is re-admitted in a minor release once its acceptance test has run in an organisation that has what it needs.
+This type is built, unit-tested and counted in the table above, but the provider does not serve it yet: no request of its has ever succeeded against a live organisation. Its code, tests and example are in the repository (`azuredevops/internal/provider/held_back.go`). 3.0.0 leaves it for no later version: it is run live and served, or removed before the release.
 
 | Type | What it needs before it is served |
 |---|---|
-| `betterado_organization_policy` | a live write and restore of one organisation policy |
-| `betterado_tenant_policy` | an organisation backed by Microsoft Entra ID |
-| `betterado_oauth_host_authorization` | a live write in an organisation where it can be undone |
-| `betterado_oauth_app_registration` | a live create and delete of a registration |
-| `betterado_audit_stream` | a live create of a disabled stream to a made-up endpoint |
-| `betterado_licensing_extension_assignment` | an extension with assignable seats (paid) |
-| `betterado_token_revocation_rule` | a live create with a scope the signing-in token does not hold; the rule id shape observed |
-| `betterado_oauth_whitelist_entry` | the entry payload observed on a live organisation |
-| `betterado_collection` | a throwaway organisation (it can rename the organisation and transfer its owner) |
-| `data.betterado_entra_app_info` | an organisation backed by Microsoft Entra ID (answers 404 otherwise) |
-| `data.betterado_tenant_policy_information` | an organisation backed by Microsoft Entra ID (answers 400 otherwise) |
-| `data.betterado_commerce_offer_subscription` | a route that answers (the service answers 400, deprecated) |
+| `betterado_audit_stream` | the operator's decision whether a stream may be created live: the service starts a new stream enabled and the provider disables it with a second request, so for a moment the stream is enabled (its endpoint is a name that never resolves) |
 
 ## Removed before 3.0.0
 
@@ -85,6 +74,17 @@ These types and attributes were removed after the comparison was made (operator'
 | `betterado_serviceendpoint_azuredevops` (resource and data source) | deprecated since before 2.0.2 | `betterado_serviceendpoint_runpipeline` |
 | `data.betterado_task_hub_license` | read the same route as `data.betterado_hub_license`, with fewer arguments | `data.betterado_hub_license` |
 | `data.betterado_service_definitions` | read the same registry as `data.betterado_location_service_definitions`, with fewer arguments | `data.betterado_location_service_definitions` |
+| `betterado_tenant_policy` (resource) | needs an organisation backed by Microsoft Entra ID; the test organisation has none and a write needs a tenant administrator | `data.betterado_tenant_policy` (read only; it answers null without a tenant) |
+| `betterado_licensing_extension_assignment` | assigning an extension spends paid seats, which is never exercised | none |
+| `betterado_collection` | could rename the organisation and transfer its owner, which cannot be undone safely | `betterado_collection_avatar`, `betterado_collection_properties` |
+| `betterado_oauth_whitelist_entry` | the entry's fields have never been seen (the list is empty) and cannot be learned with read-only requests, so no test can be written; a write changes who can get into the organisation | `data.betterado_oauth_whitelist_entries` (read only) |
+| `betterado_organization_policy` | every policy it can write governs how people or tokens get in, so the only one safe to write briefly (`Policy.AllowRequestAccessToken`, the request-access setting) was tried: the service does not list it for the test organisation (the policy list answers "not in the organisation's policy list"), so no write was made and none can be tested | `data.betterado_organization_policy`, `data.betterado_organization_policies` (read only) |
+| `betterado_oauth_app_registration` | the one live create the provider tried (a confidential client with a made-up name, scope `vso.work` and example-domain redirect URIs, secret discarded) was refused by the service with "Registration details is required."; Microsoft has announced the retirement of Azure DevOps OAuth app registration | `data.betterado_oauth_app_registration`, `data.betterado_oauth_app_registrations` (read only) |
+| `betterado_oauth_host_authorization` | needs an OAuth app registration to authorise, and none can be created (see `betterado_oauth_app_registration`) | `data.betterado_oauth_host_authorization` (read only) |
+| `betterado_token_revocation_rule` | a rule can revoke the provider's own token and cannot be undone | `data.betterado_token_revocation_rules` (read only) |
+| `data.betterado_entra_app_info` | needs an Entra-backed organisation; the service answers 404 otherwise | none |
+| `data.betterado_tenant_policy_information` | needs an Entra-backed organisation; the service answers 400 otherwise | `data.betterado_organization_policy_information` for organisation policies |
+| `data.betterado_commerce_offer_subscription` | the service answers 400, the route is deprecated | `data.betterado_commerce_package` (carries the offer subscriptions) |
 | `betterado_service_definition` (resource and data source) | managed and read the same registry entry, over the same three routes, as `betterado_location_service_definition`; the schemas differed by one attribute (`preview_fault_in`), which the kept types carry. New since 2.0.2, so there is no state to migrate | `betterado_location_service_definition` (resource and data source) |
 | `betterado_git_pull_request_iteration_status` | a status written to an iteration is the same object, in the same id space, as a status of the pull request (the service shows it through both routes) | `betterado_git_pull_request_status` with `iteration_id` |
 | `betterado_repository_policy_secrets_scanning_alt` (resource and data source) | the service lists two policy types with the same name and description; no difference between them can be observed and none is documented, so only the first is modelled | `betterado_repository_policy_secrets_scanning` |

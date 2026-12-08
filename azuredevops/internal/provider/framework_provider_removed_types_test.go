@@ -35,10 +35,19 @@ func TestFrameworkProvider_RemovedTypesAreNotServed(t *testing.T) {
 		dataSources[meta.TypeName] = true
 	}
 
-	for _, name := range []string{"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops", "betterado_service_definition", "betterado_git_pull_request_iteration_status", "betterado_repository_policy_secrets_scanning_alt"} {
+	for _, name := range []string{
+		"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops", "betterado_service_definition",
+		"betterado_git_pull_request_iteration_status", "betterado_repository_policy_secrets_scanning_alt",
+		// Removed before 3.0.0 because they cannot run in the organisations the provider is tested in.
+		"betterado_tenant_policy", "betterado_licensing_extension_assignment", "betterado_collection", "betterado_token_revocation_rule", "betterado_oauth_whitelist_entry", "betterado_organization_policy", "betterado_oauth_app_registration", "betterado_oauth_host_authorization",
+	} {
 		require.False(t, resources[name], "%s is removed and must not be registered in Resources()", name)
 	}
-	for _, name := range []string{"betterado_serviceendpoint_azuredevops", "betterado_service_definition", "betterado_service_definitions", "betterado_task_hub_license", "betterado_repository_policy_secrets_scanning_alt"} {
+	for _, name := range []string{
+		"betterado_serviceendpoint_azuredevops", "betterado_service_definition", "betterado_service_definitions", "betterado_task_hub_license",
+		"betterado_repository_policy_secrets_scanning_alt",
+		"betterado_entra_app_info", "betterado_tenant_policy_information", "betterado_commerce_offer_subscription",
+	} {
 		require.False(t, dataSources[name], "%s is removed and must not be registered in DataSources()", name)
 	}
 
@@ -46,7 +55,8 @@ func TestFrameworkProvider_RemovedTypesAreNotServed(t *testing.T) {
 	for _, name := range []string{"betterado_pipeline_authorization", "betterado_serviceendpoint_runpipeline", "betterado_extension", "betterado_extension_install", "betterado_task_hub_license", "betterado_location_service_definition", "betterado_git_pull_request_status", "betterado_repository_policy_secrets_scanning"} {
 		require.True(t, resources[name], "%s must be registered in Resources()", name)
 	}
-	for _, name := range []string{"betterado_location_service_definition", "betterado_location_service_definitions", "betterado_hub_license", "betterado_repository_policy_secrets_scanning"} {
+	// betterado_tenant_policy stays as a data source: it read live (an organisation with no Entra tenant answers null).
+	for _, name := range []string{"betterado_location_service_definition", "betterado_location_service_definitions", "betterado_hub_license", "betterado_tenant_policy", "betterado_repository_policy_secrets_scanning"} {
 		require.True(t, dataSources[name], "%s must be registered in DataSources()", name)
 	}
 }

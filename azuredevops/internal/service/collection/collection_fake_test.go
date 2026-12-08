@@ -30,21 +30,12 @@ type collectionFake struct {
 	pending []func()
 	left    int
 
-	renameResponds bool
-	getErr         error
-	renameErr      error
-	ownerErr       error
-	ownerResponds  bool
-	avatarErr      error
-	setErr         error
-	deleteErr      error
-	patchErr       error
+	getErr    error
+	avatarErr error
+	setErr    error
+	deleteErr error
+	patchErr  error
 
-	renames      []string
-	transfers    []string
-	wroteOwner   string
-	wroteName    string
-	calls        []string
 	avatarSets   [][]byte
 	avatarDelete int
 	patches      [][]orgcollection.PropertyPatchOperation
@@ -103,47 +94,6 @@ func (f *collectionFake) GetCollectionWithProperties(context.Context) (*orgcolle
 		c.Properties[k] = v
 	}
 	return &c, nil
-}
-
-func (f *collectionFake) RenameCollection(_ context.Context, _, name string) (*orgcollection.Collection, error) {
-	if f.renameErr != nil {
-		return nil, f.renameErr
-	}
-	f.renames = append(f.renames, name)
-	f.calls = append(f.calls, "rename")
-	f.wroteName = name
-	f.queue(func() { f.record.Name = name })
-	if f.renameResponds {
-		// The service's answer carries everything written so far, as the service's own state.
-		c := f.record
-		c.Name = name
-		if f.wroteOwner != "" {
-			c.Owner = f.wroteOwner
-		}
-		return &c, nil
-	}
-	return nil, nil
-}
-
-func (f *collectionFake) TransferOwnership(_ context.Context, _, ownerID string) (*orgcollection.Collection, error) {
-	if f.ownerErr != nil {
-		return nil, f.ownerErr
-	}
-	f.transfers = append(f.transfers, ownerID)
-	f.calls = append(f.calls, "transfer")
-	// The service answers with the owner id in lower case whatever was sent.
-	served := strings.ToLower(ownerID)
-	f.wroteOwner = served
-	f.queue(func() { f.record.Owner = served })
-	if f.ownerResponds {
-		c := f.record
-		c.Owner = served
-		if f.wroteName != "" {
-			c.Name = f.wroteName
-		}
-		return &c, nil
-	}
-	return nil, nil
 }
 
 func (f *collectionFake) GetAvatar(context.Context, string) (*orgcollection.Image, error) {

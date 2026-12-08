@@ -1,4 +1,4 @@
-//go:build all || data_group_entitlements || data_group_licensing_rule || data_group_licensing_rules || data_licensing_account_usage || data_licensing_account_assigned_extensions || resource_licensing_extension_assignment
+//go:build all || data_group_entitlements || data_group_licensing_rule || data_group_licensing_rules || data_licensing_account_usage || data_licensing_account_assigned_extensions
 
 package acceptancetests
 
