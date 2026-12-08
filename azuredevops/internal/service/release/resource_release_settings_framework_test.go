@@ -360,6 +360,22 @@ func TestReleaseSettings_Delete_ReportsAValueTheServiceKeeps(t *testing.T) {
 	assert.Contains(t, diags.Errors()[0].Detail(), `"retain_build":true`)
 }
 
+// A project whose service held no retain_build when the settings were adopted
+// cannot have one removed again: destroy succeeds with a warning that names it.
+func TestReleaseSettings_Delete_APriorWithoutAValueWarnsAndSucceeds(t *testing.T) {
+	ctx := context.Background()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mock := azdosdkmocks.NewMockReleasesettingsClient(ctrl) // any call fails the test
+	r, _ := releaseSettingsTestResource(t, mock)
+	store := releaseOrgPipelineSettingsFakePrivate{}
+	require.False(t, adoption.Record(ctx, store, releaseSettingsPriorKey, releaseSettingsPrior{}).HasError())
+	diags := r.restore(ctx, releaseSettingsTestProject, store)
+	require.False(t, diags.HasError(), "%v", diags)
+	require.Len(t, diags.Warnings(), 1)
+	assert.Contains(t, diags.Warnings()[0].Detail(), "retain_build")
+}
+
 // An imported resource has no record: Delete leaves the settings as they are.
 func TestReleaseSettings_Delete_ImportedLeavesTheSettings(t *testing.T) {
 	ctrl := gomock.NewController(t)

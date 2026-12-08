@@ -60,6 +60,14 @@ func (r *releaseSettingsResource) create(ctx context.Context, plan *releaseSetti
 
 // restore puts the recorded retain_build back and reads it back.
 func (r *releaseSettingsResource) restore(ctx context.Context, projectID string, store adoption.Store) diag.Diagnostics {
+	if recorded, found, diags := adoption.Recorded[releaseSettingsPrior](ctx, store, releaseSettingsPriorKey); diags.HasError() {
+		return diags
+	} else if found && recorded.RetainBuild == nil {
+		// The service cannot unset retain_build: leave the value and say so.
+		diags.AddWarning(fmt.Sprintf("Release settings of project %s left as written", projectID),
+			"the service held no retain_build value when the settings were adopted and cannot unset one, so the value Terraform wrote stays")
+		return diags
+	}
 	read := func(ctx context.Context) (*releaseapi.ReleaseSettings, error) {
 		return r.client.ReleaseSettingsClient.GetReleaseSettings(ctx, releasesettings.GetReleaseSettingsArgs{Project: &projectID})
 	}
@@ -70,9 +78,6 @@ func (r *releaseSettingsResource) restore(ctx context.Context, projectID string,
 			current, err := read(ctx)
 			if err != nil {
 				return err
-			}
-			if want.RetainBuild == nil {
-				return fmt.Errorf("the service held no retain_build value when the settings were adopted and cannot unset one")
 			}
 			restored, diags := releaseSettingsApply(ctx, current, &releaseSettingsModel{
 				Retention: releaseSettingsRetentionWithRetainBuild(*want.RetainBuild),

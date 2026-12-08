@@ -122,6 +122,9 @@ func Restore[T any](ctx context.Context, store Store, p Plan[T]) diag.Diagnostic
 	}
 	if !found {
 		log.Printf("[DEBUG] adoption: no value was recorded for the %s (imported), leaving it as it is", p.What)
+		diags.AddWarning("No recorded value for the "+p.What,
+			"this resource has no adoption record (it was imported, or its state was written by an older version of the provider), "+
+				"so destroying it leaves the "+p.What+" as Terraform last wrote it")
 		return diags
 	}
 	title := "Restoring the " + p.What

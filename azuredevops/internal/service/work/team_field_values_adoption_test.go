@@ -154,7 +154,7 @@ func TestTeamFieldValuesResource_Delete_ImportedResourceLeavesTheAreaPaths(t *te
 	mock := azdosdkmocks.NewMockWorkClient(ctrl) // no expectation: any call fails the test
 	deleted := teamFieldValuesAdoptionDelete(t, teamFieldValuesTestResource(mock), nil)
 	require.False(t, deleted.Diagnostics.HasError(), "%v", deleted.Diagnostics)
-	assert.Empty(t, deleted.Diagnostics.Warnings())
+	assert.Len(t, deleted.Diagnostics.Warnings(), 1, "destroy says the area paths stay as written")
 }
 
 func TestTeamFieldValuesResource_Delete_TeamGoneIsNotAnError(t *testing.T) {

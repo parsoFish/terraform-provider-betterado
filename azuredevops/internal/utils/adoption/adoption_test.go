@@ -114,8 +114,12 @@ func TestAdoptionRestore_putsTheRecordedValueBackAndReadsItBack(t *testing.T) {
 func TestAdoptionRestore_importedResourceLeavesTheValue(t *testing.T) {
 	live := adoptionPrior{Days: 99}
 	puts := 0
-	if d := adoption.Restore(context.Background(), newMemoryStore(), adoptionPlan(&live, &puts)); d.HasError() {
+	d := adoption.Restore(context.Background(), newMemoryStore(), adoptionPlan(&live, &puts))
+	if d.HasError() {
 		t.Fatalf("Restore: %v", d)
+	}
+	if len(d.Warnings()) != 1 {
+		t.Fatalf("destroy without a record must warn once that the setting stays as written: %v", d)
 	}
 	if puts != 0 || live.Days != 99 {
 		t.Fatalf("an imported resource must leave the value: puts=%d live=%+v", puts, live)
