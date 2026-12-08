@@ -108,3 +108,11 @@ func TestParseUUIDPtr(t *testing.T) {
 	require.Contains(t, err.Error(), "process_id")
 	require.Contains(t, err.Error(), "UUID")
 }
+
+func TestUUIDStringOrEmpty(t *testing.T) {
+	require.False(t, validateRunUUIDValidator(t, UUIDStringOrEmpty(), "service_endpoint_id", types.StringValue("")).HasError())
+	require.False(t, validateRunUUIDValidator(t, UUIDStringOrEmpty(), "service_endpoint_id", types.StringValue(validateTestUUID)).HasError())
+	require.False(t, validateRunUUIDValidator(t, UUIDStringOrEmpty(), "service_endpoint_id", types.StringUnknown()).HasError())
+	require.True(t, validateRunUUIDValidator(t, UUIDStringOrEmpty(), "service_endpoint_id", types.StringValue("Contoso Web")).HasError())
+	require.True(t, validateRunUUIDValidator(t, UUIDString(), "service_endpoint_id", types.StringValue("")).HasError(), "UUIDString rejects the empty string")
+}

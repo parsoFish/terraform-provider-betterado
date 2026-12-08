@@ -9,10 +9,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/groupentitlementmembers"
 )
 
@@ -91,6 +93,7 @@ func (d *GroupEntitlementMembersDataSource) Schema(_ context.Context, _ datasour
 			},
 			"group_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "Id of the group entitlement, as exported by betterado_group_entitlement.",
 			},
 			"members": schema.ListNestedAttribute{

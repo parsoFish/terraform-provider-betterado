@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Shared pieces of the App Center, AWS for Terraform, Azure Classic, Azure
@@ -426,6 +427,7 @@ func se27DataAttributes(extra map[string]dsschema.Attribute) map[string]dsschema
 		},
 		"service_endpoint_id": dsschema.StringAttribute{
 			Optional:    true,
+			Validators:  []validator.String{validate.UUIDStringOrEmpty()},
 			Computed:    true,
 			Description: "The service endpoint ID. Exactly one of service_endpoint_id or service_endpoint_name must be set.",
 		},

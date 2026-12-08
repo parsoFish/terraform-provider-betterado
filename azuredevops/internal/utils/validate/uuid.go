@@ -41,14 +41,25 @@ func isProjectIDPath(attr path.Path) bool {
 }
 
 // uuidStringValidator rejects a configured string that is not a UUID.
-type uuidStringValidator struct{}
+type uuidStringValidator struct {
+	// emptyOK lets "" through, for an optional attribute the resource treats as unset when it is empty.
+	emptyOK bool
+}
 
 // UUIDString returns a validator.String that rejects, at plan time, a value
 // that is not a UUID. A null or unknown value is left to a later phase. The
 // message carries the project_id hint when the attribute is named project_id.
 func UUIDString() validator.String { return uuidStringValidator{} }
 
-func (uuidStringValidator) Description(_ context.Context) string {
+// UUIDStringOrEmpty is UUIDString for an optional lookup attribute that the data source or resource treats as
+// unset when it is "" (a service_endpoint_id given alongside a name, say), so an existing configuration
+// that sets it to "" keeps working.
+func UUIDStringOrEmpty() validator.String { return uuidStringValidator{emptyOK: true} }
+
+func (v uuidStringValidator) Description(_ context.Context) string {
+	if v.emptyOK {
+		return "value must be a UUID (or empty)"
+	}
 	return "value must be a UUID"
 }
 
@@ -56,11 +67,14 @@ func (v uuidStringValidator) MarkdownDescription(ctx context.Context) string {
 	return v.Description(ctx)
 }
 
-func (uuidStringValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+func (v uuidStringValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
 	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
 		return
 	}
 	value := req.ConfigValue.ValueString()
+	if v.emptyOK && value == "" {
+		return
+	}
 	if _, err := uuid.Parse(value); err != nil {
 		resp.Diagnostics.AddAttributeError(req.Path, "Invalid UUID", uuidProblem(req.Path, value, err))
 	}

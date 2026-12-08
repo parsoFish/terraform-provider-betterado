@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // regexpHTTPSURL matches an http:// or https:// URL, or an empty string (for optional fields).
@@ -109,6 +110,7 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
+				Validators:    []validator.String{validate.UUIDString()},
 				Description:   "The ID of the project the repository belongs to.",
 				PlanModifiers: []planmodifier.String{gitRequiresReplace()},
 			},

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // elasticPoolResourceAttributes is the schema of betterado_elastic_pool.
@@ -90,9 +91,10 @@ func elasticPoolResourceAttributes() map[string]schema.Attribute {
 			Description: "Setting this value to true will automatically update Azure Pipelines agents.",
 		},
 		"project_id": schema.StringAttribute{
-			Optional: true,
-			Computed: true,
-			Default:  defaultString(""),
+			Optional:   true,
+			Validators: []validator.String{validate.UUIDStringOrEmpty()},
+			Computed:   true,
+			Default:    defaultString(""),
 			Description: "The ID of the project (optional). When set, the service creates a queue for the pool in this project " +
 				"and `agent_queue_id` holds it. The queue is created with the pool only, so changing this forces a new pool.",
 			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
