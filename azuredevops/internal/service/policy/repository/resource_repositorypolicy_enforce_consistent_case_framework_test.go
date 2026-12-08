@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -17,10 +18,56 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type enforceConsistentCaseModel struct {
+	ID                    types.String `tfsdk:"id"`
+	ProjectID             types.String `tfsdk:"project_id"`
+	Enabled               types.Bool   `tfsdk:"enabled"`
+	Blocking              types.Bool   `tfsdk:"blocking"`
+	RepositoryIDs         types.List   `tfsdk:"repository_ids"`
+	EnforceConsistentCase types.Bool   `tfsdk:"enforce_consistent_case"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+
+	// The other settings of the Git repository settings policy type; null is unset.
+	AllowedForkTargets                   types.Int64 `tfsdk:"allowed_fork_targets"`
+	BreadcrumbDays                       types.Int64 `tfsdk:"breadcrumb_days"`
+	CopilotReviewEffortLevel             types.Int64 `tfsdk:"copilot_review_effort_level"`
+	CopilotReviewerEnabled               types.Bool  `tfsdk:"copilot_reviewer_enabled"`
+	DetectRenameFalsePositivesByDefault  types.Bool  `tfsdk:"detect_rename_false_positives_by_default"`
+	GvfsAllowedVersionRanges             types.List  `tfsdk:"gvfs_allowed_version_ranges"`
+	GvfsExemptUsers                      types.List  `tfsdk:"gvfs_exempt_users"`
+	GvfsOnly                             types.Bool  `tfsdk:"gvfs_only"`
+	InheritPullRequestCreationMode       types.Bool  `tfsdk:"inherit_pull_request_creation_mode"`
+	OptimizedByDefault                   types.Bool  `tfsdk:"optimized_by_default"`
+	RejectDotGit                         types.Bool  `tfsdk:"reject_dot_git"`
+	RepoPullRequestAsDraftByDefault      types.Bool  `tfsdk:"repo_pull_request_as_draft_by_default"`
+	RepoPullRequestAutoCompleteByDefault types.Bool  `tfsdk:"repo_pull_request_auto_complete_by_default"`
+	RevertEnabled                        types.Bool  `tfsdk:"revert_enabled"`
+	StrictVoteMode                       types.Bool  `tfsdk:"strict_vote_mode"`
+}
+
+func expandEnforceConsistentCase(ctx context.Context, m *enforceConsistentCaseModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, enforceConsistentCaseSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenEnforceConsistentCase(ctx context.Context, m *enforceConsistentCaseModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, enforceConsistentCaseSpec, m, pc, *projectID)
+}
 
 const enforceCaseTestProject = "11111111-1111-1111-1111-111111111111"
 
@@ -75,7 +122,7 @@ func enforceCaseTestAPI(id, revision int, enforce bool) *policy.PolicyConfigurat
 }
 
 type enforceCaseTestHarness struct {
-	r      *EnforceConsistentCaseResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema schema.Schema
 }
@@ -84,7 +131,7 @@ func newEnforceCaseTestHarness(t *testing.T) enforceCaseTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return enforceCaseTestHarness{
-		r:      &EnforceConsistentCaseResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}},
+		r:      policytest.NewResource(enforceConsistentCaseSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
 		mock:   mock,
 		schema: enforceCaseTestSchema(t),
 	}
@@ -252,17 +299,17 @@ func TestUnitEnforceConsistentCase_Schema_NewAttributes(t *testing.T) {
 
 // ── the data source ──────────────────────────────────────────────────────────
 
-func enforceCaseTestDataSource(t *testing.T) (*EnforceConsistentCaseDataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
+func enforceCaseTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := &EnforceConsistentCaseDataSource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	ds := policytest.NewDataSource(enforceConsistentCaseSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)
 	return ds, mock, sresp
 }
 
-func enforceCaseTestDataRead(t *testing.T, ds *EnforceConsistentCaseDataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
+func enforceCaseTestDataRead(t *testing.T, ds datasource.DataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
 	t.Helper()
 	cfg := tfsdk.Config{Schema: sresp.Schema}
 	st := tfsdk.State{Schema: sresp.Schema}

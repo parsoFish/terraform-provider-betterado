@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -22,6 +24,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,10 +36,63 @@ const (
 	mergeTypesTestRepo    = "11111111-2222-3333-4444-555555555555"
 )
 
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type mergeTypesModel struct {
+	ID        types.String `tfsdk:"id"`
+	ProjectID types.String `tfsdk:"project_id"`
+	Enabled   types.Bool   `tfsdk:"enabled"`
+	Blocking  types.Bool   `tfsdk:"blocking"`
+	Settings  types.List   `tfsdk:"settings"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+type mergeTypesSettingsModel struct {
+	AllowSquash               types.Bool `tfsdk:"allow_squash"`
+	AllowRebaseAndFastForward types.Bool `tfsdk:"allow_rebase_and_fast_forward"`
+	AllowBasicNoFastForward   types.Bool `tfsdk:"allow_basic_no_fast_forward"`
+	AllowRebaseWithMerge      types.Bool `tfsdk:"allow_rebase_with_merge"`
+	Scope                     types.List `tfsdk:"scope"`
+}
+
+func mergeTypesSettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"allow_squash":                  types.BoolType,
+		"allow_rebase_and_fast_forward": types.BoolType,
+		"allow_basic_no_fast_forward":   types.BoolType,
+		"allow_rebase_with_merge":       types.BoolType,
+		"scope":                         types.ListType{ElemType: types.ObjectType{AttrTypes: scopeAttrTypes()}},
+	}
+}
+
+func expandMergeTypes(ctx context.Context, m *mergeTypesModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, mergeTypesSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenMergeTypes(ctx context.Context, m *mergeTypesModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, mergeTypesSpec, m, pc, *projectID)
+}
+
+func mergeTypesMatchTypeValidators() []validator.String {
+	return policytest.MatchTypeAttribute(mergeTypesSpec).Validators
+}
+
+func mergeTypesMatchTypeDefault() defaults.String {
+	return policytest.MatchTypeAttribute(mergeTypesSpec).Default
+}
+
 // ── harness ──────────────────────────────────────────────────────────────────
 
 type mergeTypesHarness struct {
-	r      *MergeTypesResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema resource.SchemaResponse
 }
@@ -45,7 +101,7 @@ func newMergeTypesHarness(t *testing.T) mergeTypesHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := &MergeTypesResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	r := policytest.NewResource(mergeTypesSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := mergeTypesHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -386,7 +442,7 @@ func TestUnitMergeTypes_ExpandSendsTheMergeStrategyKeys(t *testing.T) {
 // ── policy-049: the data source ──────────────────────────────────────────────
 
 type mergeTypesDataHarness struct {
-	d      *MergeTypesDataSource
+	d      datasource.DataSource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema datasource.SchemaResponse
 }
@@ -395,7 +451,7 @@ func newMergeTypesDataHarness(t *testing.T) mergeTypesDataHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := &MergeTypesDataSource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	d := policytest.NewDataSource(mergeTypesSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := mergeTypesDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)

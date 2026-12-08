@@ -15,6 +15,50 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+// caseEnforceBoolField and caseEnforceIntField reach the model field of a
+// settings table entry.
+func caseEnforceBoolField(t *testing.T, s caseEnforceSetting, m *enforceConsistentCaseModel) *types.Bool {
+	t.Helper()
+	f := map[string]*types.Bool{
+		"copilot_reviewer_enabled":                 &m.CopilotReviewerEnabled,
+		"detect_rename_false_positives_by_default": &m.DetectRenameFalsePositivesByDefault,
+		"gvfs_only":                                  &m.GvfsOnly,
+		"inherit_pull_request_creation_mode":         &m.InheritPullRequestCreationMode,
+		"optimized_by_default":                       &m.OptimizedByDefault,
+		"reject_dot_git":                             &m.RejectDotGit,
+		"repo_pull_request_as_draft_by_default":      &m.RepoPullRequestAsDraftByDefault,
+		"repo_pull_request_auto_complete_by_default": &m.RepoPullRequestAutoCompleteByDefault,
+		"revert_enabled":                             &m.RevertEnabled,
+		"strict_vote_mode":                           &m.StrictVoteMode,
+	}[s.attr]
+	if f == nil {
+		t.Fatalf("setting %s has no entry in caseEnforceBoolField", s.attr)
+	}
+	return f
+}
+
+func caseEnforceIntField(t *testing.T, s caseEnforceSetting, m *enforceConsistentCaseModel) *types.Int64 {
+	t.Helper()
+	f := map[string]*types.Int64{
+		"allowed_fork_targets":        &m.AllowedForkTargets,
+		"breadcrumb_days":             &m.BreadcrumbDays,
+		"copilot_review_effort_level": &m.CopilotReviewEffortLevel,
+	}[s.attr]
+	if f == nil {
+		t.Fatalf("setting %s has no entry in caseEnforceIntField", s.attr)
+	}
+	return f
+}
+
+// caseEnforceResourceSettingsAttributes are the resource attributes of the extra settings.
+func caseEnforceResourceSettingsAttributes() map[string]schema.Attribute {
+	attrs := map[string]schema.Attribute{}
+	for _, f := range caseEnforceSettingFields() {
+		attrs[f.Attr] = f.Schema
+	}
+	return attrs
+}
+
 // enforceCaseTestAllSettings is what the service returns for a policy with every extra setting set;
 // versions come back as objects, ids lowercased.
 func enforceCaseTestAllSettings() map[string]interface{} {
@@ -110,10 +154,10 @@ func TestUnitEnforceConsistentCase_Settings_NullKeysAreUnset(t *testing.T) {
 	var m enforceConsistentCaseModel
 	require.False(t, flattenEnforceConsistentCase(ctx, &m, pc, &project).HasError())
 	for _, s := range caseEnforceBoolSettings {
-		assert.True(t, s.field(&m).IsNull(), s.attr)
+		assert.True(t, caseEnforceBoolField(t, s, &m).IsNull(), s.attr)
 	}
 	for _, s := range caseEnforceIntSettings {
-		assert.True(t, s.field(&m).IsNull(), s.attr)
+		assert.True(t, caseEnforceIntField(t, s, &m).IsNull(), s.attr)
 	}
 	assert.True(t, m.GvfsExemptUsers.IsNull())
 	assert.True(t, m.GvfsAllowedVersionRanges.IsNull())
@@ -263,4 +307,18 @@ func TestUnitEnforceConsistentCaseDataSource_DecodesTheExtraSettings(t *testing.
 	for name := range enforceCaseTestSchema(t).Attributes {
 		assert.Contains(t, sresp.Schema.Attributes, name)
 	}
+}
+
+func TestUnitEnforceConsistentCase_Settings_ReportsEveryBadSettingInOnePass(t *testing.T) {
+	project := enforceCaseTestProject
+	pc := enforceCaseTestAPI(41, 1, true)
+	settings := enforceCaseTestAllSettings()
+	settings["rejectDotGit"] = "yes"
+	settings["breadcrumbDays"] = 7.5
+	settings["gvfsExemptUsers"] = []interface{}{5.0}
+	settings["gvfsAllowedVersionRanges"] = []interface{}{"x"}
+	pc.Settings = settings
+	var m enforceConsistentCaseModel
+	diags := flattenEnforceConsistentCase(context.Background(), &m, pc, &project)
+	assert.GreaterOrEqual(t, diags.ErrorsCount(), 4, "%v", diags)
 }

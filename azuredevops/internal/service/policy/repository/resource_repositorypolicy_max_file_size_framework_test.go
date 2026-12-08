@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -18,10 +19,40 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type maxFileSizeModel struct {
+	ID            types.String  `tfsdk:"id"`
+	ProjectID     types.String  `tfsdk:"project_id"`
+	Enabled       types.Bool    `tfsdk:"enabled"`
+	Blocking      types.Bool    `tfsdk:"blocking"`
+	RepositoryIDs types.List    `tfsdk:"repository_ids"`
+	MaxFileSize   types.Float64 `tfsdk:"max_file_size"`
+
+	UseUncompressedSize types.Bool   `tfsdk:"use_uncompressed_size"`
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+func expandMaxFileSize(ctx context.Context, m *maxFileSizeModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, maxFileSizeSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenMaxFileSize(ctx context.Context, m *maxFileSizeModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, maxFileSizeSpec, m, pc, *projectID)
+}
 
 const maxFileSizeTestProject = "11111111-1111-1111-1111-111111111111"
 
@@ -72,7 +103,7 @@ func maxFileSizeTestAPI(id, revision int, sizeBytes float64) *policy.PolicyConfi
 func strPtrMaxFileSizeTest(s string) *string { return &s }
 
 type maxFileSizeTestHarness struct {
-	r      *MaxFileSizeResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema schema.Schema
 }
@@ -81,7 +112,7 @@ func newMaxFileSizeTestHarness(t *testing.T) maxFileSizeTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return maxFileSizeTestHarness{
-		r:      &MaxFileSizeResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}},
+		r:      policytest.NewResource(maxFileSizeSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
 		mock:   mock,
 		schema: maxFileSizeTestSchema(t),
 	}
@@ -291,17 +322,17 @@ func TestUnitMaxFileSize_Schema_NewAttributes(t *testing.T) {
 
 // ── the data source ──────────────────────────────────────────────────────────
 
-func maxFileSizeTestDataSource(t *testing.T) (*MaxFileSizeDataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
+func maxFileSizeTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := &MaxFileSizeDataSource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	ds := policytest.NewDataSource(maxFileSizeSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)
 	return ds, mock, sresp
 }
 
-func maxFileSizeTestDataRead(t *testing.T, ds *MaxFileSizeDataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
+func maxFileSizeTestDataRead(t *testing.T, ds datasource.DataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
 	t.Helper()
 	cfg := tfsdk.Config{Schema: sresp.Schema}
 	st := tfsdk.State{Schema: sresp.Schema}

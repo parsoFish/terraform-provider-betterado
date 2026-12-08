@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -17,10 +18,39 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type authorEmailPatternsModel struct {
+	ID                  types.String `tfsdk:"id"`
+	ProjectID           types.String `tfsdk:"project_id"`
+	Enabled             types.Bool   `tfsdk:"enabled"`
+	Blocking            types.Bool   `tfsdk:"blocking"`
+	RepositoryIDs       types.List   `tfsdk:"repository_ids"`
+	AuthorEmailPatterns types.List   `tfsdk:"author_email_patterns"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+func expandAuthorEmailPatterns(ctx context.Context, m *authorEmailPatternsModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, authorEmailPatternsSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenAuthorEmailPatterns(ctx context.Context, m *authorEmailPatternsModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, authorEmailPatternsSpec, m, pc, *projectID)
+}
 
 const authorEmailTestProject = "11111111-1111-1111-1111-111111111111"
 
@@ -80,7 +110,7 @@ func authorEmailTestAPI(id, revision int, patterns ...string) *policy.PolicyConf
 }
 
 type authorEmailTestHarness struct {
-	r      *AuthorEmailPatternsResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema schema.Schema
 }
@@ -89,7 +119,7 @@ func newAuthorEmailTestHarness(t *testing.T) authorEmailTestHarness {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
 	return authorEmailTestHarness{
-		r:      &AuthorEmailPatternsResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}},
+		r:      policytest.NewResource(authorEmailPatternsSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}),
 		mock:   mock,
 		schema: authorEmailTestSchema(t),
 	}
@@ -245,17 +275,17 @@ func TestUnitAuthorEmailPatterns_Schema_NewAttributes(t *testing.T) {
 
 // ── the data source ──────────────────────────────────────────────────────────
 
-func authorEmailTestDataSource(t *testing.T) (*AuthorEmailPatternsDataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
+func authorEmailTestDataSource(t *testing.T) (datasource.DataSource, *azdosdkmocks.MockPolicyClient, datasource.SchemaResponse) {
 	t.Helper()
 	mock := azdosdkmocks.NewMockPolicyClient(gomock.NewController(t))
-	ds := &AuthorEmailPatternsDataSource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	ds := policytest.NewDataSource(authorEmailPatternsSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	var sresp datasource.SchemaResponse
 	ds.Schema(context.Background(), datasource.SchemaRequest{}, &sresp)
 	require.False(t, sresp.Diagnostics.HasError(), "%v", sresp.Diagnostics)
 	return ds, mock, sresp
 }
 
-func authorEmailTestDataRead(t *testing.T, ds *AuthorEmailPatternsDataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
+func authorEmailTestDataRead(t *testing.T, ds datasource.DataSource, sresp datasource.SchemaResponse, id string) *datasource.ReadResponse {
 	t.Helper()
 	cfg := tfsdk.Config{Schema: sresp.Schema}
 	st := tfsdk.State{Schema: sresp.Schema}
