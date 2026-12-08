@@ -9,7 +9,9 @@
 //
 // A value the service did return is never touched, and neither is a value that differs from the
 // default: only null is replaced, so a real difference between configuration and service still
-// shows.
+// shows. Only the attributes a caller names are completed, and a caller names only those the
+// service cannot report (a flag of the provider): an attribute the service can return keeps what
+// it returned, null included, or a difference between configuration and service would be hidden.
 package statedefaults
 
 import (
@@ -25,16 +27,16 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-// FillNull replaces every null attribute of the state that has a schema default (top level, in
-// nested attributes and in the elements of nested blocks) with that default. A state that is
-// null (a resource removed from state) is left as it is.
-func FillNull(ctx context.Context, state *tfsdk.State) diag.Diagnostics {
+// FillNull replaces a null attribute of the state with its schema default, for the top-level
+// attributes named in only (and the attributes nested in them). Every other attribute is left as
+// it is. A state that is null (a resource removed from state) is left as it is.
+func FillNull(ctx context.Context, state *tfsdk.State, only ...string) diag.Diagnostics {
 	var diags diag.Diagnostics
 	if state == nil || state.Raw.Type() == nil || state.Raw.IsNull() || !state.Raw.IsKnown() {
 		return diags
 	}
 	filled, err := tftypes.Transform(state.Raw, func(p *tftypes.AttributePath, v tftypes.Value) (tftypes.Value, error) {
-		if !v.IsNull() || len(p.Steps()) == 0 {
+		if !v.IsNull() || len(p.Steps()) == 0 || !named(p, only) {
 			return v, nil
 		}
 		// A path that is not an attribute (a list element, a block) has no default.
@@ -52,6 +54,20 @@ func FillNull(ctx context.Context, state *tfsdk.State) diag.Diagnostics {
 	}
 	state.Raw = filled
 	return diags
+}
+
+// named reports whether the top-level attribute a path starts with is one of names.
+func named(p *tftypes.AttributePath, names []string) bool {
+	first, ok := p.Steps()[0].(tftypes.AttributeName)
+	if !ok {
+		return false
+	}
+	for _, n := range names {
+		if n == string(first) {
+			return true
+		}
+	}
+	return false
 }
 
 // defaultTerraformValue is the default of the attribute at p, as a value of the type v has.

@@ -122,3 +122,17 @@ func TestNotificationSubscriptionUpgrade_realConditionIsNotHidden(t *testing.T) 
 	(*api.Clauses)[0].Value = converter.String("Active")
 	assert.False(t, notifSubCriteriaSemanticallyEqual(notifSubUpgradeCollection, api), "a condition the configuration lacks is drift")
 }
+
+// A clause that names an operator or a logical operator is a condition, however empty its field
+// and value are: only the service's own placeholder is not.
+func TestNotificationSubscriptionUpgrade_operatorsMakeAClauseARealCondition(t *testing.T) {
+	api := notifSubUpgradeAPI().Filter.Criteria
+	assert.True(t, notifSubCriteriaIsPlaceholder(api))
+
+	(*api.Clauses)[0].Operator = converter.String("Contains")
+	assert.False(t, notifSubCriteriaIsPlaceholder(api), "a non-default operator is a condition")
+
+	api = notifSubUpgradeAPI().Filter.Criteria
+	(*api.Clauses)[0].LogicalOperator = converter.String("And")
+	assert.False(t, notifSubCriteriaIsPlaceholder(api), "a logical operator is a condition")
+}

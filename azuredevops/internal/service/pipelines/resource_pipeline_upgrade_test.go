@@ -59,3 +59,25 @@ func TestPipelineUpgrade_repoTypeTheServiceDoesNotNameIsTheDefault(t *testing.T)
 func TestPipelineUpgrade_repoTypeTheServiceNamesPlansNothing(t *testing.T) {
 	upgradetest.AssertEmptyPlan(t, pipelineUpgradeCase(t, true))
 }
+
+// A pipeline that is imported has no prior state: a repository type the service does not name
+// is not made up, or an imported pipeline would plan a replacement for a type nobody reported.
+func TestPipelineUpgrade_importedPipelineGetsNoRepoTypeTheServiceDidNotName(t *testing.T) {
+	c := pipelineUpgradeCase(t, false)
+	c.State = map[string]any{"id": "3454", "project_id": "proj-guid"}
+	r := upgradetest.Run(t, c)
+	assert.Empty(t, r.Errors)
+	_, set := r.RefreshedString(t, "repo_type")
+	assert.False(t, set, "the service named no type; the import does not invent one")
+}
+
+// An imported pipeline whose service names the type reads it.
+func TestPipelineUpgrade_importedPipelineReadsTheRepoTypeTheServiceNames(t *testing.T) {
+	c := pipelineUpgradeCase(t, true)
+	c.State = map[string]any{"id": "3454", "project_id": "proj-guid"}
+	r := upgradetest.Run(t, c)
+	assert.Empty(t, r.Errors)
+	repoType, set := r.RefreshedString(t, "repo_type")
+	assert.True(t, set)
+	assert.Equal(t, "azureReposGit", repoType)
+}

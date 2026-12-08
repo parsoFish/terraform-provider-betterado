@@ -281,6 +281,9 @@ func (r *PipelineResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
+	// An imported pipeline has only its id in state: nothing about it was ever written by this
+	// provider, so nothing the service did not report is made up for it.
+	imported := model.Name.IsNull()
 	project := model.ProjectID.ValueString()
 	pipelineID, err := strconv.Atoi(model.ID.ValueString())
 	if err != nil {
@@ -302,9 +305,12 @@ func (r *PipelineResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, flattenPipeline(pipeline, model))...)
-	// A state written before repo_type existed holds null when the service names no repository
-	// type; the default is what a new pipeline holds. Replacing the pipeline for it would be wrong.
-	resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State)...)
+	// repo_type is read from the service whenever it names one. A state written before repo_type
+	// existed holds null when the service names none; the default is what a new pipeline holds,
+	// and replacing the pipeline for it would be wrong. An import has no such state: stays null.
+	if !imported {
+		resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State, "repo_type")...)
+	}
 }
 
 func (r *PipelineResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

@@ -59,7 +59,7 @@ func statedefaultsAttr(t *testing.T, st tfsdk.State, name string) tftypes.Value 
 // A null attribute with a default takes it; a null one without stays null.
 func TestFillNull_replacesNullWithTheDefault(t *testing.T) {
 	st := statedefaultsTestState(t, nil)
-	require.False(t, FillNull(context.Background(), &st).HasError())
+	require.False(t, FillNull(context.Background(), &st, "flag", "label", "nested", "item").HasError())
 
 	var flag bool
 	require.NoError(t, statedefaultsAttr(t, st, "flag").As(&flag))
@@ -78,7 +78,7 @@ func TestFillNull_keepsAValueTheServiceReturned(t *testing.T) {
 		"flag":  tftypes.NewValue(tftypes.Bool, false),
 		"label": tftypes.NewValue(tftypes.String, "service"),
 	})
-	require.False(t, FillNull(context.Background(), &st).HasError())
+	require.False(t, FillNull(context.Background(), &st, "flag", "label", "nested", "item").HasError())
 
 	var flag bool
 	require.NoError(t, statedefaultsAttr(t, st, "flag").As(&flag))
@@ -105,7 +105,7 @@ func TestFillNull_reachesNestedAttributesAndBlockElements(t *testing.T) {
 			}),
 		}),
 	})
-	require.False(t, FillNull(context.Background(), &st).HasError())
+	require.False(t, FillNull(context.Background(), &st, "flag", "label", "nested", "item").HasError())
 
 	var nested map[string]tftypes.Value
 	require.NoError(t, statedefaultsAttr(t, st, "nested").As(&nested))
@@ -129,6 +129,19 @@ func TestFillNull_reachesNestedAttributesAndBlockElements(t *testing.T) {
 func TestFillNull_leavesANullStateAlone(t *testing.T) {
 	s := statedefaultsTestSchema()
 	st := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}
-	require.False(t, FillNull(context.Background(), &st).HasError())
+	require.False(t, FillNull(context.Background(), &st, "flag", "label", "nested", "item").HasError())
 	assert.True(t, st.Raw.IsNull())
+}
+
+// Only the attributes named are completed: an attribute the service can return keeps its null.
+func TestFillNull_leavesAnAttributeThatIsNotNamedNull(t *testing.T) {
+	st := statedefaultsTestState(t, nil)
+	require.False(t, FillNull(context.Background(), &st, "flag").HasError())
+
+	assert.False(t, statedefaultsAttr(t, st, "flag").IsNull())
+	assert.True(t, statedefaultsAttr(t, st, "label").IsNull(), "label has a default but was not named")
+
+	untouched := statedefaultsTestState(t, nil)
+	require.False(t, FillNull(context.Background(), &untouched).HasError())
+	assert.True(t, statedefaultsAttr(t, untouched, "flag").IsNull(), "naming nothing completes nothing")
 }

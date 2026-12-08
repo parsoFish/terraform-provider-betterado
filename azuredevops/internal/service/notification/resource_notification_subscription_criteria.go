@@ -153,7 +153,7 @@ func notifSubCriteriaNormalizeGroups(groups []notifSubCriteriaCanonicalGroup) ([
 // fills an unfiltered subscription with one empty clause, and refuses that clause when it is sent back.
 func notifSubCriteriaIsPlaceholder(model *notificationapi.ExpressionFilterModel) bool {
 	for _, c := range notifSubCriteriaToCanonical(model).Clauses {
-		if c.FieldName != "" || c.Value != "" {
+		if c.FieldName != "" || c.Value != "" || c.LogicalOperator != "" || c.Operator != notifSubCriteriaDefaultOperator {
 			return false
 		}
 	}

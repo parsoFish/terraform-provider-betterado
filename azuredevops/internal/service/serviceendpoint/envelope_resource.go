@@ -443,6 +443,13 @@ func (e *envelopeResource) nullUnknownExtras(ctx context.Context, raw tftypes.Va
 	return tftypes.NewValue(outerType, all), nil
 }
 
+// envelopeProviderOnlyAttributes are the attributes of a service endpoint that the service has no
+// field for: delete_service_principal is a flag of the provider and the Azure ML workspace pair is
+// not returned as an attribute of its own.
+var envelopeProviderOnlyAttributes = []string{
+	"delete_service_principal", "azurerm_ml_workspace_location", "azurerm_ml_workspace_name",
+}
+
 // ── CRUD ─────────────────────────────────────────────────────────────────────
 
 func (e *envelopeResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -494,10 +501,10 @@ func (e *envelopeResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 	resp.State.Raw = raw
 	resp.Diagnostics.Append(e.setEnvelope(ctx, &resp.State, call.captured(), nil)...)
-	// A flag only the provider holds (delete_service_principal, accept_untrusted_certs, ...) is
-	// null in a state written before it existed and the service returns nothing for it: give it
-	// the value a new connection has, so the first plan after an upgrade is empty.
-	resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State)...)
+	// A flag only the provider holds is null in a state written before it existed and the service
+	// returns nothing for it: give it the value a new connection has, so the first plan after an
+	// upgrade is empty. Nothing else is filled: what the service can report keeps what it reported.
+	resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State, envelopeProviderOnlyAttributes...)...)
 }
 
 func (e *envelopeResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {

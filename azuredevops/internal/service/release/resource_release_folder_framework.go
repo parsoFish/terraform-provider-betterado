@@ -235,7 +235,7 @@ func (r *releaseFolderFrameworkResource) Read(ctx context.Context, req resource.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 	// force_destroy is a flag of the provider: a state written before it existed gets the value a
 	// new folder has, so the first plan after an upgrade is empty.
-	resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State)...)
+	resp.Diagnostics.Append(statedefaults.FillNull(ctx, &resp.State, "force_destroy")...)
 }
 
 // ── Update ───────────────────────────────────────────────────────────────────

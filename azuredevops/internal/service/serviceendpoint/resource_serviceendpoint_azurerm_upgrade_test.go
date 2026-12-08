@@ -99,3 +99,29 @@ func TestServiceEndpointAzureRMUpgrade_anUpdateKeepsWhatItNeverChanges(t *testin
 		assert.NotContains(t, r.Diffs, kept, "%s must not show as unknown on an update:\n%s", kept, r)
 	}
 }
+
+// An imported connection has no prior state. What the service holds is read as it is: no
+// description is not "Managed by Terraform", and a missing environment is not AzureCloud, or a
+// difference between the configuration and the service would be hidden. Only the flags of the
+// provider (which the service cannot report) take the value a new connection has.
+func TestServiceEndpointAzureRMUpgrade_importedConnectionGetsNoDefaultTheServiceDidNotReport(t *testing.T) {
+	c := serviceEndpointAzureRMUpgradeCase(t)
+	se := azdosdkmocks.NewMockServiceendpointClient(gomock.NewController(t))
+	ep := azureRMCreatedEndpoint("upgraded-azurerm")
+	ep.Description = nil
+	delete(*ep.Data, "environment")
+	ep.IsShared = converter.Bool(false)
+	ep.ReadersGroup = &webapi.IdentityRef{Id: converter.String("readers-1"), DisplayName: converter.String("Readers")}
+	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil).AnyTimes()
+	c.Client = &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()}
+	c.State = map[string]any{"id": importTestEndpointID.String(), "project_id": importTestProjectID.String()}
+
+	r := upgradetest.Run(t, c)
+	assert.Empty(t, r.Errors)
+	description, set := r.RefreshedString(t, "description")
+	assert.False(t, set && description == "Managed by Terraform", "the service holds no description")
+	environment, set := r.RefreshedString(t, "environment")
+	assert.False(t, set && environment == "AzureCloud", "the service names no environment")
+	_, set = r.RefreshedBool(t, "delete_service_principal")
+	assert.True(t, set, "a flag only the provider holds takes the value a new connection has")
+}
