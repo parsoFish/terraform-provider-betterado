@@ -304,7 +304,7 @@ resource "betterado_variable_group_variable" "test" {
 		config string
 		expect string
 	}{
-		{"invalid project_id", cfg("not-a-uuid", "1", "v", `value = "x"`), `must be a valid UUID`},
+		{"invalid project_id", cfg("not-a-uuid", "1", "v", `value = "x"`), `"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 		{"empty variable_group_id", cfg(zeroUUID, "", "v", `value = "x"`), `numeric id of a variable group`},
 		{"non numeric variable_group_id", cfg(zeroUUID, "abc", "v", `value = "x"`), `numeric id of a variable group`},
 		{"empty name", cfg(zeroUUID, "1", "", `value = "x"`), `string length must be at least 1`},

@@ -48,8 +48,9 @@ func bdFwReferenceAttributes() map[string]schema.Attribute {
 			PlanModifiers: []planmodifier.String{bdFwUseStateForUnknown()},
 		},
 		"web_url": schema.StringAttribute{
-			Computed:    true,
-			Description: "The portal URL of the definition.",
+			Computed:      true,
+			Description:   "The portal URL of the definition.",
+			PlanModifiers: []planmodifier.String{bdFwUseStateForUnknown()},
 		},
 		"yaml_errors": schema.ListAttribute{
 			Computed:    true,

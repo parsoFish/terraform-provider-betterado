@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
@@ -264,6 +265,51 @@ func TestAccGitRepository_initializationClean(t *testing.T) {
 					checkGitRepoExists(gitRepoName),
 					resource.TestCheckResourceAttr(tfRepoNode, "default_branch", "refs/heads/master"),
 					resource.TestCheckResourceAttrSet(tfRepoNode, "disabled"),
+				),
+			},
+		},
+	})
+}
+
+// 2.0.2 required parent_repository_id together with the initialization block, so every working
+// configuration of a repository that is not a fork carries a placeholder parent. The service
+// ignores it; the repository keeps it as configured, plans nothing, and editing it replaces
+// nothing (a fork is the only repository whose parent is a reason to replace it).
+func TestAccGitRepository_nonForkWithPlaceholderParent(t *testing.T) {
+	gitRepoName := testutils.GenerateResourceName()
+	tfRepoNode := "betterado_git_repository.test"
+	placeholder := "00000000-0000-0000-0000-000000000000"
+	other := "11111111-1111-4111-8111-111111111111"
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkGitRepoDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: hclGitRepositoryWithParent(gitRepoName, placeholder),
+				Check: resource.ComposeTestCheckFunc(
+					checkGitRepoExists(gitRepoName),
+					resource.TestCheckResourceAttr(tfRepoNode, "is_fork", "false"),
+					resource.TestCheckResourceAttr(tfRepoNode, "parent_repository_id", placeholder),
+					resource.TestCheckNoResourceAttr(tfRepoNode, "parent_repository.id"),
+				),
+			},
+			// Refresh reads no parent from the service and the plan is still empty.
+			{
+				Config:             hclGitRepositoryWithParent(gitRepoName, placeholder),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			// Editing the meaningless value is an in-place update, never a replacement.
+			{
+				Config: hclGitRepositoryWithParent(gitRepoName, other),
+				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction(tfRepoNode, plancheck.ResourceActionUpdate),
+				}},
+				Check: resource.ComposeTestCheckFunc(
+					checkGitRepoExists(gitRepoName),
+					resource.TestCheckResourceAttr(tfRepoNode, "parent_repository_id", other),
 				),
 			},
 		},
@@ -554,6 +600,25 @@ resource "betterado_git_repository" "test" {
   }
 }
 `, SharedFixtureProjectName, repoName, initType)
+}
+
+// hclGitRepositoryWithParent returns the HCL of a repository that is not a fork, with the
+// parent_repository_id 2.0.2 required next to the initialization block.
+func hclGitRepositoryWithParent(repoName, parentID string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "test" {
+  name = %[1]q
+}
+
+resource "betterado_git_repository" "test" {
+  project_id           = data.betterado_project.test.id
+  name                 = %[2]q
+  parent_repository_id = %[3]q
+  initialization {
+    init_type = "Clean"
+  }
+}
+`, SharedFixtureProjectName, repoName, parentID)
 }
 
 // hclGitRepositoryWithDefaultBranch returns HCL using the shared fixture project.

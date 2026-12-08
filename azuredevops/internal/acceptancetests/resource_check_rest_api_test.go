@@ -286,7 +286,7 @@ func TestAccCheckRestAPI_validation(t *testing.T) {
 		mutate func(*checkRestAPIValidationInput)
 		expect string
 	}{
-		{"project_id", func(in *checkRestAPIValidationInput) { in.projectID = "Fabrikam" }, "must be a valid UUID"},
+		{"project_id", func(in *checkRestAPIValidationInput) { in.projectID = "Fabrikam" }, `"Fabrikam"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`},
 		{"target_resource_type", func(in *checkRestAPIValidationInput) { in.targetType = "pool" }, "must be one of"},
 		{"method", func(in *checkRestAPIValidationInput) { in.method = "CONNECT" }, "must be one of"},
 		{"connected_service_name_selector", func(in *checkRestAPIValidationInput) { in.selector = "other" }, "must be one of"},
