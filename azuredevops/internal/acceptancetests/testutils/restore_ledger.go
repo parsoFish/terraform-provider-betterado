@@ -82,7 +82,7 @@ func (l *RestoreLedger) Record(payload any) error {
 	return nil
 }
 
-// Pending reads the record into into and reports whether there is one. A record
+// Pending reads the record into the target and reports whether there is one. A record
 // that cannot be read is an error: the setting it names may still be changed.
 func (l *RestoreLedger) Pending(into any) (bool, error) {
 	data, err := os.ReadFile(l.path)
