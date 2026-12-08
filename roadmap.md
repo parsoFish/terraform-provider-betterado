@@ -88,8 +88,6 @@ None of this changes what a user sees. In rough order of value:
 - **One destroy behaviour for settings that always exist** (rule 6): today some
   resources restore the recorded value, some reset to defaults, some empty the object
   and some leave it. Aligning them is a behaviour change to call out in a minor.
-- **Two resources over one object:** `betterado_extension_install` is deprecated in
-  favour of `betterado_extension` and goes in the next major.
 - **Files over 800 lines:** `service/release/resource_release_definition_framework.go`
   (about 5,100), `provider/framework_provider.go`, `client/client.go`.
 - A read of a permissions resource straight after a write can lag on the service

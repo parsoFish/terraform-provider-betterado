@@ -7,17 +7,17 @@ import (
 	"time"
 )
 
-// CaptureLiveEvidence persists a real API GET response as forge demo
-// "live-evidence": proof the demo can SHOW the actual resource (the request URL +
-// the response body), not merely name the tests that touched it. It writes
-// <repo-root>/.forge/live-evidence/<label>.json which forge's demo phase reads
-// and back-fills into demo.json (checkpoint.liveEvidence) — the artifact the
-// betterado live-evidence gate requires.
+// CaptureLiveEvidence writes a real API GET response to
+// <repo-root>/.forge/live-evidence/<label>.json (gitignored): the request URL, the
+// time, and the response body. A person checking a live run opens that file to
+// see the object the test read back, rather than trusting the test's name.
 //
 // Call it from a live acceptance test's Check step, while the resource still
-// exists (BEFORE destroy), passing the response object you already fetched for
-// the read-back assertion. Best-effort by contract: it returns an error for the
-// caller to ignore — capturing demo evidence must never fail a real assertion.
+// exists (before destroy), passing the response object you already fetched for
+// the read-back assertion. Files are keyed by label, so two captures with one
+// label leave only the later one. Best-effort by contract: it returns an error
+// for the caller to ignore, because recording evidence must never fail a real
+// assertion.
 func CaptureLiveEvidence(label, url string, response interface{}) error {
 	root := repoRoot()
 	if root == "" {
@@ -53,8 +53,8 @@ func CaptureLiveEvidence(label, url string, response interface{}) error {
 	return os.WriteFile(filepath.Join(dir, label+".json"), b, 0o644)
 }
 
-// repoRoot walks up from the working directory to the first dir containing go.mod
-// (the repo root, where forge's .forge/ also lives). Returns "" if none is found.
+// repoRoot walks up from the working directory to the first directory that holds
+// go.mod (the repository root). Returns "" if none is found.
 func repoRoot() string {
 	dir, err := os.Getwd()
 	if err != nil {

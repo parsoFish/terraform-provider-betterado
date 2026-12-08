@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	servedResourceCount   = 300
+	servedResourceCount   = 299
 	servedDataSourceCount = 522
 )
 

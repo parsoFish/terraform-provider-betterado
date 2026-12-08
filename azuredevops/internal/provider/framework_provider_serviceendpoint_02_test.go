@@ -55,14 +55,13 @@ func TestFrameworkProvider_ServiceEndpointResourcesCarryTheEnvelope(t *testing.T
 		wantDeleteSP := meta.TypeName == "betterado_serviceendpoint_azurerm" || meta.TypeName == "betterado_serviceendpoint_azurecr"
 		assert.Equal(t, wantDeleteSP, hasDeleteSP, "%s delete_service_principal", meta.TypeName)
 
-		// The envelope hands the resource only what it knows. A resource that
-		// needs a framework hook the envelope does not forward fails here.
+		// The envelope hands the resource only what it knows (it forwards MoveState,
+		// see envelope_move_state.go). A resource that needs a framework hook the
+		// envelope does not forward fails here.
 		if wrapped, ok := r.(interface{ Unwrap() resource.Resource }); ok {
 			inner := wrapped.Unwrap()
 			_, upgrades := inner.(resource.ResourceWithUpgradeState)
 			assert.False(t, upgrades, "%s: the envelope does not forward UpgradeState", meta.TypeName)
-			_, moves := inner.(resource.ResourceWithMoveState)
-			assert.False(t, moves, "%s: the envelope does not forward MoveState", meta.TypeName)
 		} else {
 			t.Errorf("%s is not wrapped by the envelope", meta.TypeName)
 		}
