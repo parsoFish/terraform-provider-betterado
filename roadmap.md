@@ -48,6 +48,11 @@ prerequisite, most first:
 The work is to run each group once in an organisation that has the prerequisite,
 and to move the item to "implemented" in its parity record.
 
+Twelve types go one step further: nothing of theirs has ever run live, so 3.0.0
+does not serve them. They are listed under "Held back from 3.0.0" in the gap
+registry, each with what it needs; serving one again is a one-line change in
+`azuredevops/internal/provider/held_back.go` and a minor release.
+
 ### 2. Blocked items
 
 The gap registry lists each one with its reason. They wait on the service (a
