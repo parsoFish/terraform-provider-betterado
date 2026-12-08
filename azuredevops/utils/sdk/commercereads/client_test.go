@@ -78,19 +78,6 @@ func TestCommerceReads_GetMeter(t *testing.T) {
 	assert.Equal(t, 2027, got.ResetDate.Time.Year())
 }
 
-func TestCommerceReads_ListMeters(t *testing.T) {
-	var gotPath string
-	c := commerceReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		gotPath = r.URL.Path
-		commerceReadsWrite(t, w, `{"count":1,"value":[`+commerceReadsMeterJSON+`]}`)
-	})
-	got, err := c.ListMeters(context.Background())
-	require.NoError(t, err)
-	assert.Equal(t, "/_apis/Commerce/Meters", gotPath)
-	require.Len(t, *got, 1)
-	assert.Equal(t, "ms.vss-vstsuser", *(*got)[0].GalleryId)
-}
-
 func TestCommerceReads_GetOfferSubscription(t *testing.T) {
 	var gotPath string
 	c := commerceReadsTestClient(t, func(w http.ResponseWriter, r *http.Request) {

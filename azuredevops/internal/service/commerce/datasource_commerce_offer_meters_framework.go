@@ -5,15 +5,14 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/commercereads"
 )
-
-// commerceOfferMetersAllID is the id of the data source when no resource is named.
-const commerceOfferMetersAllID = "all"
 
 // Compile-time interface checks.
 var (
@@ -22,8 +21,8 @@ var (
 )
 
 // CommerceOfferMetersDataSource is the terraform-plugin-framework
-// implementation of betterado_commerce_offer_meters: the meters route. With
-// resource_names it reads each named resource; without, it lists the meters.
+// implementation of betterado_commerce_offer_meters: it reads the meters route
+// once for each named resource.
 type CommerceOfferMetersDataSource struct {
 	client *client.AggregatedClient
 }
@@ -33,11 +32,13 @@ func NewCommerceOfferMetersDataSource() datasource.DataSource {
 	return &CommerceOfferMetersDataSource{}
 }
 
-// commerceOfferMeterItemModel is one element of meters: the offer meter
-// definition fields (set by the list route) and the usage fields (set by the
-// named route).
+// commerceOfferMeterItemModel is one element of meters: the quantities and the
+// usage state of one named resource, as the named meters route answers them.
 type commerceOfferMeterItemModel struct {
-	commerceOfferMeterModel
+	Name                       types.String `tfsdk:"name"`
+	IncludedQuantity           types.Int64  `tfsdk:"included_quantity"`
+	CommittedQuantity          types.Int64  `tfsdk:"committed_quantity"`
+	MaximumQuantity            types.Int64  `tfsdk:"maximum_quantity"`
 	IsUseable                  types.Bool   `tfsdk:"is_useable"`
 	IsPaidBillingEnabled       types.Bool   `tfsdk:"is_paid_billing_enabled"`
 	DisabledReason             types.String `tfsdk:"disabled_reason"`
@@ -57,23 +58,30 @@ func (d *CommerceOfferMetersDataSource) Metadata(_ context.Context, _ datasource
 }
 
 func (d *CommerceOfferMetersDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	attrs := commerceOfferMeterAttributes()
-	attrs["is_useable"] = schema.BoolAttribute{Computed: true, Description: "Whether the resource can be used (named resources only)."}
-	attrs["is_paid_billing_enabled"] = schema.BoolAttribute{Computed: true, Description: "Whether paid billing is enabled on the resource (named resources only)."}
-	attrs["disabled_reason"] = schema.StringAttribute{Computed: true, Description: "Why the resource is disabled, or none (named resources only)."}
-	attrs["disabled_resource_action_link"] = schema.StringAttribute{Computed: true, Description: "Link to the action that fixes a disabled resource (named resources only)."}
-	attrs["reset_date"] = schema.StringAttribute{Computed: true, Description: "When the quantities next reset, RFC 3339 (named resources only)."}
+	shared := commerceOfferMeterAttributes()
+	attrs := map[string]schema.Attribute{
+		"name":                          shared["name"],
+		"included_quantity":             shared["included_quantity"],
+		"committed_quantity":            shared["committed_quantity"],
+		"maximum_quantity":              shared["maximum_quantity"],
+		"is_useable":                    schema.BoolAttribute{Computed: true, Description: "Whether the resource can be used."},
+		"is_paid_billing_enabled":       schema.BoolAttribute{Computed: true, Description: "Whether paid billing is enabled on the resource."},
+		"disabled_reason":               schema.StringAttribute{Computed: true, Description: "Why the resource is disabled, or none."},
+		"disabled_resource_action_link": schema.StringAttribute{Computed: true, Description: "Link to the action that fixes a disabled resource."},
+		"reset_date":                    schema.StringAttribute{Computed: true, Description: "When the quantities next reset, RFC 3339."},
+	}
 	resp.Schema = schema.Schema{
-		Description: "Reads offer meters from the Commerce meters route. With resource_names, each named resource is read and returns its name, quantities and state. Without, the route lists the meter definitions; some organizations answer that listing with a server error, and then the catalogue is in the offer_meters of betterado_commerce_package.",
+		Description: "Reads the named meters from the Commerce meters route: for each name, its quantities and state. For every meter of the organization use betterado_commerce_package (offer_meters).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
-				Description: "The resource names joined by commas, or " + commerceOfferMetersAllID + " when none are named.",
+				Description: "The resource names joined by commas.",
 			},
 			"resource_names": schema.ListAttribute{
-				Optional:    true,
+				Required:    true,
 				ElementType: types.StringType,
-				Description: "Names of the resources to read, for example Build. Without it the meters route is listed.",
+				Validators:  []validator.List{listvalidator.SizeAtLeast(1)},
+				Description: "Names of the resources to read, for example Build. At least one.",
 			},
 			"meters": schema.ListNestedAttribute{
 				Computed:     true,
@@ -106,39 +114,25 @@ func (d *CommerceOfferMetersDataSource) Read(ctx context.Context, req datasource
 	}
 
 	model.Meters = make([]commerceOfferMeterItemModel, 0, len(names))
-	if len(names) == 0 {
-		listed, err := d.client.CommerceReadsClient.ListMeters(d.client.Ctx)
+	for _, name := range names {
+		usage, err := d.client.CommerceReadsClient.GetMeter(d.client.Ctx, commercereads.GetMeterArgs{ResourceName: &name})
 		if err != nil {
-			resp.Diagnostics.AddError("Error listing offer meters", err.Error())
+			resp.Diagnostics.AddError("Error reading offer meter", fmt.Sprintf("Resource %q: %s", name, err))
 			return
 		}
-		for _, meter := range commerceOfferMeterListFlatten(listed) {
-			model.Meters = append(model.Meters, commerceOfferMeterItemModel{commerceOfferMeterModel: meter})
-		}
-		model.ID = types.StringValue(commerceOfferMetersAllID)
-	} else {
-		for _, name := range names {
-			usage, err := d.client.CommerceReadsClient.GetMeter(d.client.Ctx, commercereads.GetMeterArgs{ResourceName: &name})
-			if err != nil {
-				resp.Diagnostics.AddError("Error reading offer meter", fmt.Sprintf("Resource %q: %s", name, err))
-				return
-			}
-			model.Meters = append(model.Meters, commerceOfferMeterUsageFlatten(usage))
-		}
-		model.ID = types.StringValue(strings.Join(names, ","))
+		model.Meters = append(model.Meters, commerceOfferMeterUsageFlatten(usage))
 	}
+	model.ID = types.StringValue(strings.Join(names, ","))
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
 // commerceOfferMeterUsageFlatten maps the named meter route's answer.
 func commerceOfferMeterUsageFlatten(in *commercereads.MeterUsage) commerceOfferMeterItemModel {
 	return commerceOfferMeterItemModel{
-		commerceOfferMeterModel: commerceOfferMeterModel{
-			Name:              types.StringPointerValue(in.Name),
-			IncludedQuantity:  commerceOfferInt64(in.IncludedQuantity),
-			CommittedQuantity: commerceOfferInt64(in.CommittedQuantity),
-			MaximumQuantity:   commerceOfferInt64(in.MaximumQuantity),
-		},
+		Name:                       types.StringPointerValue(in.Name),
+		IncludedQuantity:           commerceOfferInt64(in.IncludedQuantity),
+		CommittedQuantity:          commerceOfferInt64(in.CommittedQuantity),
+		MaximumQuantity:            commerceOfferInt64(in.MaximumQuantity),
 		IsUseable:                  types.BoolPointerValue(in.IsUseable),
 		IsPaidBillingEnabled:       types.BoolPointerValue(in.IsPaidBillingEnabled),
 		DisabledReason:             types.StringPointerValue(in.DisabledReason),

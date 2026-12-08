@@ -44,8 +44,6 @@ type Client interface {
 	GetCommercePackage(context.Context) (*commerce.ICommercePackage, error)
 	// GetMeter returns the usage of one resource by name.
 	GetMeter(context.Context, GetMeterArgs) (*MeterUsage, error)
-	// ListMeters returns the offer meter definitions served by the meters route.
-	ListMeters(context.Context) (*[]commerce.OfferMeter, error)
 	// GetOfferSubscription returns the offer subscription of one resource by name.
 	GetOfferSubscription(context.Context, GetOfferSubscriptionArgs) (*commerce.OfferSubscription, error)
 }
@@ -112,16 +110,6 @@ func (client *ClientImpl) GetMeter(ctx context.Context, args GetMeterArgs) (*Met
 	}
 	var out MeterUsage
 	err = client.Client.UnmarshalBody(resp, &out)
-	return &out, err
-}
-
-func (client *ClientImpl) ListMeters(ctx context.Context) (*[]commerce.OfferMeter, error) {
-	resp, err := client.send(ctx, metersLocationID, nil)
-	if err != nil {
-		return nil, err
-	}
-	var out []commerce.OfferMeter
-	err = client.Client.UnmarshalCollectionBody(resp, &out)
 	return &out, err
 }
 
