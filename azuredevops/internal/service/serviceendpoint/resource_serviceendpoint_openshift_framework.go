@@ -175,6 +175,7 @@ func (r *ServiceEndpointOpenshiftResource) Schema(_ context.Context, _ resource.
 					Attributes: map[string]schema.Attribute{
 						"token": schema.StringAttribute{
 							Required:    true,
+							Sensitive:   true,
 							Description: "The token.",
 						},
 					},
@@ -186,6 +187,7 @@ func (r *ServiceEndpointOpenshiftResource) Schema(_ context.Context, _ resource.
 					Attributes: map[string]schema.Attribute{
 						"kube_config": schema.StringAttribute{
 							Optional:    true,
+							Sensitive:   true,
 							Description: "The kubeconfig.",
 						},
 					},

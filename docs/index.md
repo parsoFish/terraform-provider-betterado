@@ -106,7 +106,7 @@ supported.
 - `client_secret` (String, Sensitive) Client secret for authenticating to  a service principal.
 - `client_secret_path` (String) Path to a file containing a client secret for authenticating to  a service principal.
 - `oidc_azure_service_connection_id` (String) The Azure Pipelines Service Connection ID to use for authentication.
-- `oidc_request_token` (String) The bearer token for the request to the OIDC provider. For use when authenticating as a Service Principal using OpenID Connect.
+- `oidc_request_token` (String, Sensitive) The bearer token for the request to the OIDC provider. For use when authenticating as a Service Principal using OpenID Connect.
 - `oidc_request_url` (String) The URL for the OIDC provider from which to request an ID token. For use when authenticating as a Service Principal using OpenID Connect.
 - `oidc_token` (String, Sensitive) OIDC token to authenticate as a service principal.
 - `oidc_token_file_path` (String) OIDC token from file to authenticate as a service principal.

@@ -146,6 +146,7 @@ func (p *BetteradoFrameworkProvider) Schema(_ context.Context, _ provider.Schema
 			},
 			"oidc_request_token": schema.StringAttribute{
 				Optional:    true,
+				Sensitive:   true,
 				Description: "The bearer token for the request to the OIDC provider. For use when authenticating as a Service Principal using OpenID Connect.",
 			},
 			"oidc_request_url": schema.StringAttribute{
