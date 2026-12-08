@@ -37,26 +37,14 @@ func FillNull(ctx context.Context, state *tfsdk.State) diag.Diagnostics {
 		if !v.IsNull() || len(p.Steps()) == 0 {
 			return v, nil
 		}
-		a, err := state.Schema.AttributeAtTerraformPath(ctx, p)
-		if err != nil {
-			return v, nil // not an attribute: an element, or a block
+		// A path that is not an attribute (a list element, a block) has no default.
+		a, lookupErr := state.Schema.AttributeAtTerraformPath(ctx, p)
+		if lookupErr == nil {
+			if def, ok := defaultOf(a); ok {
+				return defaultTerraformValue(ctx, p, v, def)
+			}
 		}
-		def, ok := defaultOf(a)
-		if !ok {
-			return v, nil
-		}
-		dv, err := defaultValue(ctx, def)
-		if err != nil {
-			return v, fmt.Errorf("%s: %w", p, err)
-		}
-		tv, err := dv.ToTerraformValue(ctx)
-		if err != nil {
-			return v, fmt.Errorf("%s: converting the default: %w", p, err)
-		}
-		if !tv.Type().Equal(v.Type()) {
-			return v, fmt.Errorf("%s: the default is a %s, the attribute a %s", p, tv.Type(), v.Type())
-		}
-		return tv, nil
+		return v, nil
 	})
 	if err != nil {
 		diags.AddError("Completing the state with schema defaults failed", err.Error())
@@ -64,6 +52,22 @@ func FillNull(ctx context.Context, state *tfsdk.State) diag.Diagnostics {
 	}
 	state.Raw = filled
 	return diags
+}
+
+// defaultTerraformValue is the default of the attribute at p, as a value of the type v has.
+func defaultTerraformValue(ctx context.Context, p *tftypes.AttributePath, v tftypes.Value, def any) (tftypes.Value, error) {
+	dv, err := defaultValue(ctx, def)
+	if err != nil {
+		return v, fmt.Errorf("%s: %w", p, err)
+	}
+	tv, err := dv.ToTerraformValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("%s: converting the default: %w", p, err)
+	}
+	if !tv.Type().Equal(v.Type()) {
+		return v, fmt.Errorf("%s: the default is a %s, the attribute a %s", p, tv.Type(), v.Type())
+	}
+	return tv, nil
 }
 
 // defaultOf returns the Default field of a schema attribute, if it has one that is set.

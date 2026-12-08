@@ -31,6 +31,30 @@ func proposedNew(block *tfprotov6.SchemaBlock, prior, config tftypes.Value) tfty
 	return tftypes.NewValue(config.Type(), out)
 }
 
+// elements lists the elements of a list or set value; a null or unknown value has none.
+func elements(v tftypes.Value) []tftypes.Value {
+	var out []tftypes.Value
+	if v.Type() == nil || v.IsNull() || !v.IsKnown() {
+		return out
+	}
+	if err := v.As(&out); err != nil {
+		panic("upgradetest: " + err.Error())
+	}
+	return out
+}
+
+// entries lists the entries of a map value; a null or unknown value has none.
+func entries(v tftypes.Value) map[string]tftypes.Value {
+	var out map[string]tftypes.Value
+	if v.Type() == nil || v.IsNull() || !v.IsKnown() {
+		return out
+	}
+	if err := v.As(&out); err != nil {
+		panic("upgradetest: " + err.Error())
+	}
+	return out
+}
+
 func objectValues(v tftypes.Value) map[string]tftypes.Value {
 	m := map[string]tftypes.Value{}
 	if err := v.As(&m); err != nil {
@@ -99,13 +123,7 @@ func proposedNestedBlock(b *tfprotov6.SchemaNestedBlock, prior, config tftypes.V
 }
 
 func mapListElements(config, prior tftypes.Value, f func(p, c tftypes.Value) tftypes.Value) tftypes.Value {
-	var cfgElems, priorElems []tftypes.Value
-	if err := config.As(&cfgElems); err != nil {
-		return config
-	}
-	if !prior.IsNull() && prior.IsKnown() {
-		_ = prior.As(&priorElems)
-	}
+	cfgElems, priorElems := elements(config), elements(prior)
 	out := make([]tftypes.Value, len(cfgElems))
 	for i, c := range cfgElems {
 		p := tftypes.NewValue(c.Type(), nil)
@@ -118,13 +136,7 @@ func mapListElements(config, prior tftypes.Value, f func(p, c tftypes.Value) tft
 }
 
 func mapMapElements(config, prior tftypes.Value, f func(p, c tftypes.Value) tftypes.Value) tftypes.Value {
-	var cfgElems, priorElems map[string]tftypes.Value
-	if err := config.As(&cfgElems); err != nil {
-		return config
-	}
-	if !prior.IsNull() && prior.IsKnown() {
-		_ = prior.As(&priorElems)
-	}
+	cfgElems, priorElems := entries(config), entries(prior)
 	out := make(map[string]tftypes.Value, len(cfgElems))
 	for k, c := range cfgElems {
 		p, ok := priorElems[k]
@@ -139,13 +151,7 @@ func mapMapElements(config, prior tftypes.Value, f func(p, c tftypes.Value) tfty
 // proposedSetBlock pairs each configured element with the prior element that has the same
 // non-computed values, as Terraform core does; an element with no pair is proposed as new.
 func proposedSetBlock(b *tfprotov6.SchemaNestedBlock, prior, config tftypes.Value) tftypes.Value {
-	var cfgElems, priorElems []tftypes.Value
-	if err := config.As(&cfgElems); err != nil {
-		return config
-	}
-	if !prior.IsNull() && prior.IsKnown() {
-		_ = prior.As(&priorElems)
-	}
+	cfgElems, priorElems := elements(config), elements(prior)
 	out := make([]tftypes.Value, len(cfgElems))
 	for i, c := range cfgElems {
 		out[i] = proposedNew(b.Block, tftypes.NewValue(c.Type(), nil), c)

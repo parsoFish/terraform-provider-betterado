@@ -98,27 +98,27 @@ func bdFwEffectiveVariables(v tftypes.Value) (map[string]bdFwEffectiveVariable, 
 			return nil, false
 		}
 		ev := bdFwEffectiveVariable{allowOverride: true}
-		bdFwVariableBoolOr(attrs["is_secret"], &ev.isSecret)
-		bdFwVariableBoolOr(attrs["allow_override"], &ev.allowOverride)
+		if !bdFwVariableBoolOr(attrs["is_secret"], &ev.isSecret) || !bdFwVariableBoolOr(attrs["allow_override"], &ev.allowOverride) {
+			return nil, false
+		}
 		valueAttr := "value"
 		if ev.isSecret {
 			valueAttr = "secret_value"
 		}
-		bdFwVariableStringOr(attrs[valueAttr], &ev.value)
+		if !bdFwVariableStringOr(attrs[valueAttr], &ev.value) {
+			return nil, false
+		}
 		out[name] = ev
 	}
 	return out, true
 }
 
-// bdFwVariableBoolOr and bdFwVariableStringOr leave dst alone when the value is null.
-func bdFwVariableBoolOr(v tftypes.Value, dst *bool) {
-	if !v.IsNull() {
-		_ = v.As(dst)
-	}
+// bdFwVariableBoolOr and bdFwVariableStringOr leave dst alone when the value is null; they report
+// false when the value is not of the type.
+func bdFwVariableBoolOr(v tftypes.Value, dst *bool) bool {
+	return v.IsNull() || v.As(dst) == nil
 }
 
-func bdFwVariableStringOr(v tftypes.Value, dst *string) {
-	if !v.IsNull() {
-		_ = v.As(dst)
-	}
+func bdFwVariableStringOr(v tftypes.Value, dst *string) bool {
+	return v.IsNull() || v.As(dst) == nil
 }
