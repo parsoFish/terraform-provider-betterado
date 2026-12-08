@@ -101,7 +101,7 @@ data "betterado_projects_properties" "test" {
   project_ids = ["not-a-uuid"]
 }
 `,
-				ExpectError: regexp.MustCompile(`must be a project id`),
+				ExpectError: regexp.MustCompile(`(?s)"not-a-uuid"\s+given\s+for\s+"project_ids\[.*is\s+not\s+a\s+UUID`),
 			},
 		},
 	})
