@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/replaceplan"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
@@ -238,7 +239,7 @@ func (r *releaseFolderPermissionsFrameworkResource) ModifyPlan(ctx context.Conte
 // ModifyPlan of the environment and agent pool resources: their scope attributes are chosen by the
 // spec, so the plan is read attribute by attribute rather than into a model.
 func (r *scopedPermissionsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	if r.client == nil || !permissionsPlanChangesTheResource(req) {
+	if r.client == nil || !replaceplan.PlanChangesTheResource(req) {
 		return
 	}
 	var target permissionsReplaceTarget
