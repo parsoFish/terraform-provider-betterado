@@ -1,6 +1,9 @@
 package adoption
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // Bag is what a property bag held for the names a resource manages when the
 // resource adopted it: the value of a name that existed, nil for a name that
@@ -76,4 +79,31 @@ func (b Bag) Same(live Bag, managed []string) bool {
 		}
 	}
 	return true
+}
+
+// Spellings maps each lower-cased name in managed to the spelling the service holds for it
+// in held (the names the bag has). A name the bag does not hold has no spelling. A bag that
+// treats names case-insensitively keeps the casing it first stored, so restoring a name
+// with that spelling puts it back exactly, even when the property was removed meanwhile.
+func Spellings(managed []string, held []string) map[string]string {
+	want := make(map[string]bool, len(managed))
+	for _, m := range managed {
+		want[m] = true
+	}
+	out := map[string]string{}
+	for _, h := range held {
+		lower := strings.ToLower(h)
+		if want[lower] {
+			out[lower] = h
+		}
+	}
+	return out
+}
+
+// Spelling returns the spelling recorded for name (lower-cased), or name itself.
+func Spelling(spellings map[string]string, name string) string {
+	if s, ok := spellings[name]; ok {
+		return s
+	}
+	return name
 }

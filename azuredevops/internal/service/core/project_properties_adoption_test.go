@@ -199,3 +199,46 @@ func TestProjectPropertiesResource_Update_RecordsNamesTheConfigurationAdds(t *te
 	assert.Equal(t, "theirs", *bag["n"], "the value the project held before the update wrote it")
 	assert.Equal(t, "1", *bag["a"])
 }
+
+// The service treats property names case-insensitively and keeps the casing it first stored: the
+// record matches names without regard to case and restores the value under the stored spelling.
+func TestProjectPropertiesResource_NamesAreMatchedWithoutRegardToCaseAndRestoredUnderTheirStoredSpelling(t *testing.T) {
+	projectPropertiesAdoptionFast(t, 1)
+	r, mock := projectPropertiesTestResource(t)
+	gomock.InOrder(
+		// before the write the bag holds "Owner"; the configuration says "owner"
+		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(projectPropertiesTestList(map[string]interface{}{"Owner": "orig"}), nil),
+		// after it the service still lists the stored spelling
+		mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(projectPropertiesTestList(map[string]interface{}{"Owner": "new"}), nil),
+	)
+	mock.EXPECT().SetProjectProperties(gomock.Any(), gomock.Any()).Return(nil)
+
+	resp := projectPropertiesAdoptionCreate(t, r, map[string]string{"owner": "new"})
+	require.False(t, resp.Diagnostics.HasError(), "the settle must see Owner as owner: %v", resp.Diagnostics)
+	bag, found := projectPropertiesAdoptionRecorded(t, resp.Private)
+	require.True(t, found)
+	require.NotNil(t, bag["owner"], "recorded as existing under the lower-cased name")
+	assert.Equal(t, "orig", *bag["owner"])
+
+	// destroy: the bag was changed; the restore writes the stored spelling and the read-back folds case
+	var sent []webapi.JsonPatchOperation
+	mock.EXPECT().SetProjectProperties(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a adocore.SetProjectPropertiesArgs) error {
+		sent = *a.PatchDocument
+		return nil
+	})
+	mock.EXPECT().GetProjectProperties(gomock.Any(), gomock.Any()).Return(projectPropertiesTestList(map[string]interface{}{"Owner": "orig"}), nil)
+	state := projectPropertiesTestRaw(t, projectPropertiesTestModel(map[string]string{"owner": "new"}))
+	req := resource.DeleteRequest{State: state}
+	projectFeaturesInitPrivate(&req)
+	for _, key := range []string{projectPropertiesPriorKey, projectPropertiesSpellingKey} {
+		raw, d := resp.Private.GetKey(context.Background(), key)
+		require.False(t, d.HasError())
+		require.NotEmpty(t, raw, key)
+		require.False(t, req.Private.SetKey(context.Background(), key, raw).HasError())
+	}
+	del := &resource.DeleteResponse{State: state}
+	r.Delete(context.Background(), req, del)
+	require.False(t, del.Diagnostics.HasError(), "%v", del.Diagnostics)
+	require.Len(t, sent, 1)
+	assert.Equal(t, "/Owner", *sent[0].Path, "the stored spelling is written back")
+}

@@ -44,3 +44,10 @@ func TestAdoptionBagSame(t *testing.T) {
 	assert.False(t, bag.Same(live(map[string]string{"a": "1", "b": "leftover"}), managed))
 	assert.False(t, bag.Same(live(map[string]string{}), managed))
 }
+
+func TestSpellings(t *testing.T) {
+	got := adoption.Spellings([]string{"alpha", "beta", "gone"}, []string{"Alpha", "BETA", "Other"})
+	require.Equal(t, map[string]string{"alpha": "Alpha", "beta": "BETA"}, got)
+	assert.Equal(t, "Alpha", adoption.Spelling(got, "alpha"))
+	assert.Equal(t, "gone", adoption.Spelling(got, "gone"))
+}

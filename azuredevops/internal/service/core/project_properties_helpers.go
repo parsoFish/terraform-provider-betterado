@@ -57,3 +57,18 @@ func projectPropertiesIsManageable(name string) bool {
 	return !strings.HasPrefix(strings.ToLower(name), strings.ToLower(projectPropertiesSystemPrefix)) &&
 		!strings.HasPrefix(strings.ToLower(name), strings.ToLower(projectTagsKeyPrefix))
 }
+
+// projectPropertiesFold returns the properties keyed by lower-cased name: the service treats
+// property names case-insensitively and keeps the casing it first stored.
+func projectPropertiesFold(m map[string]string) map[string]string {
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[strings.ToLower(k)] = v
+	}
+	return out
+}
+
+// projectPropertiesLowerKeys returns the sorted lower-cased names of m.
+func projectPropertiesLowerKeys(m map[string]string) []string {
+	return sortedKeys(projectPropertiesFold(m))
+}

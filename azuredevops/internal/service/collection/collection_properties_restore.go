@@ -15,6 +15,10 @@ import (
 // for the managed property names before Terraform first wrote them.
 const collectionPropertiesPriorKey = "prior_properties"
 
+// collectionPropertiesSpellingKey is the private-state key of the spelling the service
+// stored for each recorded name that existed, so a restore puts the casing back too.
+const collectionPropertiesSpellingKey = "prior_property_spellings"
+
 // collectionPropertiesLowerKeys returns the sorted lower-cased names of m: the
 // service keys the bag case-insensitively, so the record does too.
 func collectionPropertiesLowerKeys(m map[string]string) []string {
@@ -27,7 +31,7 @@ func collectionPropertiesLowerKeys(m map[string]string) []string {
 
 // recordNames records what the bag holds for the names in want that the record
 // does not know yet. current is the whole bag, read before the write.
-func (r *collectionPropertiesResource) recordNames(ctx context.Context, store adoption.Store, want map[string]string, current map[string]string) diag.Diagnostics {
+func (r *collectionPropertiesResource) recordNames(ctx context.Context, store adoption.Store, want, current, spelled map[string]string) diag.Diagnostics {
 	recorded, found, diags := adoption.Recorded[adoption.Bag](ctx, store, collectionPropertiesPriorKey)
 	if diags.HasError() {
 		return diags
@@ -37,6 +41,28 @@ func (r *collectionPropertiesResource) recordNames(ctx context.Context, store ad
 		recorded = adoption.Bag{}
 	}
 	diags.Append(adoption.Record(ctx, store, collectionPropertiesPriorKey, recorded.Extend(names, current))...)
+	if diags.HasError() {
+		return diags
+	}
+	// Names the recorded bag already knew keep their spelling; the new ones add theirs.
+	spellings, _, d := adoption.Recorded[map[string]string](ctx, store, collectionPropertiesSpellingKey)
+	diags.Append(d...)
+	if diags.HasError() {
+		return diags
+	}
+	merged := map[string]string{}
+	for k, v := range spellings {
+		merged[k] = v
+	}
+	for _, name := range names {
+		if _, known := recorded[name]; known {
+			continue
+		}
+		if held, ok := spelled[name]; ok {
+			merged[name] = held
+		}
+	}
+	diags.Append(adoption.Record(ctx, store, collectionPropertiesSpellingKey, merged)...)
 	return diags
 }
 
@@ -57,12 +83,17 @@ func (r *collectionPropertiesResource) recordAdded(ctx context.Context, store ad
 	if len(fresh) == 0 {
 		return diags
 	}
-	_, current, err := r.bag(ctx)
+	_, current, spelled, err := r.bagSpelled(ctx)
 	if err != nil {
 		diags.AddError("Reading the collection property bag before adding to it failed", err.Error())
 		return diags
 	}
-	diags.Append(adoption.Record(ctx, store, collectionPropertiesPriorKey, recorded.Extend(fresh, current))...)
+	fresh2 := map[string]string{}
+	for _, n := range fresh {
+		fresh2[n] = ""
+	}
+	// recordNames keeps what is recorded and adds the new names with their spelling.
+	diags.Append(r.recordNames(ctx, store, fresh2, current, spelled)...)
 	return diags
 }
 
@@ -73,6 +104,10 @@ func (r *collectionPropertiesResource) recordAdded(ctx context.Context, store ad
 func (r *collectionPropertiesResource) restorePrior(ctx context.Context, store adoption.Store, collectionID string, managed map[string]string) diag.Diagnostics {
 	names := collectionPropertiesLowerKeys(managed)
 	cfg := r.settle.withDefaults()
+	spellings, _, spellDiags := adoption.Recorded[map[string]string](ctx, store, collectionPropertiesSpellingKey)
+	if spellDiags.HasError() {
+		return spellDiags
+	}
 	return adoption.Restore(ctx, store, adoption.Plan[adoption.Bag]{
 		What: fmt.Sprintf("properties of collection %s", collectionID),
 		Key:  collectionPropertiesPriorKey,
@@ -84,7 +119,7 @@ func (r *collectionPropertiesResource) restorePrior(ctx context.Context, store a
 			}
 			ops := collectionPropertiesDiff(dropped, nil)
 			for _, name := range collectionSortedKeys(existing) {
-				ops = append(ops, orgcollection.PropertyPatchOperation{Op: collectionPropertiesOpAdd, Path: collectionPropertyPointer(name), Value: existing[name]})
+				ops = append(ops, orgcollection.PropertyPatchOperation{Op: collectionPropertiesOpAdd, Path: collectionPropertyPointer(adoption.Spelling(spellings, name)), Value: existing[name]})
 			}
 			if len(ops) == 0 {
 				return nil

@@ -133,7 +133,7 @@ func (r *ProjectPropertiesResource) Create(ctx context.Context, req resource.Cre
 		resp.Diagnostics.AddError("reading project properties before creating them", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, projectPropertiesPriorKey, adoption.BagOf(sortedKeys(want), current))...)
+	resp.Diagnostics.Append(r.recordNames(ctx, resp.Private, adoption.Bag{}, want, current)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -351,11 +351,25 @@ func projectPropertiesSelect(all map[string]string, managed types.Map) map[strin
 			}
 			continue
 		}
-		if _, ok := managed.Elements()[name]; ok {
-			out[name] = value
+		if configured, ok := projectPropertiesConfiguredName(managed, name); ok {
+			out[configured] = value
 		}
 	}
 	return out
+}
+
+// projectPropertiesConfiguredName returns the spelling in managed of the name, matched
+// case-insensitively: the service keeps the casing it first stored, the state keeps the configured one.
+func projectPropertiesConfiguredName(managed types.Map, name string) (string, bool) {
+	if _, ok := managed.Elements()[name]; ok {
+		return name, true
+	}
+	for k := range managed.Elements() {
+		if strings.EqualFold(k, name) {
+			return k, true
+		}
+	}
+	return "", false
 }
 
 // defaultProjectPropertiesConverge bounds how long a write waits for reads to show it.
@@ -408,13 +422,14 @@ func waitForProjectProperties(ctx context.Context, want map[string]string, remov
 // projectPropertiesShow reports whether got holds every wanted property with
 // its value and none of the removed ones.
 func projectPropertiesShow(got, want map[string]string, removed []string) bool {
+	got = projectPropertiesFold(got)
 	for name, value := range want {
-		if actual, ok := got[name]; !ok || actual != value {
+		if actual, ok := got[strings.ToLower(name)]; !ok || actual != value {
 			return false
 		}
 	}
 	for _, name := range removed {
-		if _, still := got[name]; still {
+		if _, still := got[strings.ToLower(name)]; still {
 			return false
 		}
 	}

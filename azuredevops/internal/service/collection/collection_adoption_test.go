@@ -55,8 +55,10 @@ func collectionAdoptionDelete[T any](t *testing.T, r resource.Resource, state T,
 		require.NotEmpty(t, raw, "Create recorded nothing under %q", key)
 		require.False(t, store.SetKey(context.Background(), key, raw).HasError())
 		// Anything else Create recorded travels with it.
-		if own, d := from.GetKey(context.Background(), collectionAvatarOwnStampKey); !d.HasError() && len(own) > 0 {
-			require.False(t, store.SetKey(context.Background(), collectionAvatarOwnStampKey, own).HasError())
+		for _, other := range []string{collectionAvatarOwnStampKey, collectionPropertiesSpellingKey} {
+			if raw, d := from.GetKey(context.Background(), other); !d.HasError() && len(raw) > 0 {
+				require.False(t, store.SetKey(context.Background(), other, raw).HasError())
+			}
 		}
 	}
 	r.Delete(context.Background(), req, resp)
@@ -178,6 +180,12 @@ func TestCollectionPropertiesAdoption_DestroyPutsTheRecordedValuesBack(t *testin
 	del := collectionAdoptionDelete(t, resource.Resource(r), collectionPropertiesTestState(t, map[string]string{"kept": "managed", "fresh": "1"}), store, collectionPropertiesPriorKey)
 	require.False(t, del.Diagnostics.HasError(), "%v", del.Diagnostics)
 	require.Equal(t, "original", collectionPropertyString(f.record.Properties["Kept"]), "a property the bag held gets its value back")
+	last := f.patches[len(f.patches)-1]
+	paths := []string{}
+	for _, op := range last {
+		paths = append(paths, op.Path)
+	}
+	require.Contains(t, paths, "/Kept", "the value is written under the spelling the service stored, not the lower-cased name")
 	require.NotContains(t, f.record.Properties, "Fresh", "a property the bag did not hold is removed")
 	require.Contains(t, f.record.Properties, "Unmanaged")
 }

@@ -158,15 +158,23 @@ func collectionSortedKeys(m map[string]string) []string {
 // bag reads the property bag as strings, keyed by the lower-cased property name
 // (the service treats names case-insensitively), with the collection id.
 func (r *collectionPropertiesResource) bag(ctx context.Context) (string, map[string]string, error) {
+	id, bag, _, err := r.bagSpelled(ctx)
+	return id, bag, err
+}
+
+// bagSpelled is bag with the spelling the service stores for each name, by lower-cased name.
+func (r *collectionPropertiesResource) bagSpelled(ctx context.Context) (string, map[string]string, map[string]string, error) {
 	own, err := r.collections.GetCollectionWithProperties(ctx)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	bag := make(map[string]string, len(own.Properties))
+	spelled := make(map[string]string, len(own.Properties))
 	for k, v := range own.Properties {
 		bag[strings.ToLower(k)] = collectionPropertyString(v)
+		spelled[strings.ToLower(k)] = k
 	}
-	return own.ID, bag, nil
+	return own.ID, bag, spelled, nil
 }
 
 // collectionPropertiesConfirmTimeout bounds how long a refresh keeps reading
@@ -304,12 +312,12 @@ func (r *collectionPropertiesResource) Create(ctx context.Context, req resource.
 	}
 	// The properties may already be in the bag: record what it holds for the
 	// managed names before the write, so that destroy can put it back.
-	_, current, err := r.bag(ctx)
+	_, current, spelled, err := r.bagSpelled(ctx)
 	if err != nil {
 		resp.Diagnostics.AddError("Reading the collection property bag before setting it failed", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(r.recordNames(ctx, resp.Private, planned, current)...)
+	resp.Diagnostics.Append(r.recordNames(ctx, resp.Private, planned, current, spelled)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
