@@ -55,8 +55,7 @@ terrafmt-check:
 
 # Provider rule 8: every example folder validates alone. Builds the provider,
 # runs `terraform validate` on each folder under examples/resources and
-# examples/data-sources through a development override (offline, no credentials),
-# and skips the types listed in azuredevops/internal/provider/held_back.go.
+# examples/data-sources through a development override (offline, no credentials).
 # Needs terraform and jq.
 examples-check:
 	./scripts/examples-check.sh

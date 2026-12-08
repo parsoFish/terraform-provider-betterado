@@ -43,9 +43,9 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
 
 1. **One type per object, served only once it has run.** A resource is one object a person
    declares; no second type manages or reads the same object. A type whose acceptance test has
-   never run against a live organisation stays in `internal/provider/held_back.go`.
+   never run against a live organisation is not served: it is run live first, or removed.
    *Prevents:* two types for one installed extension; types built on routes nobody observed.
-   *Check:* `held_back_test.go`; at review, name the existing type that covers the object.
+   *Check:* `framework_provider_removed_types_test.go`, `served_counts_test.go`; at review, name the existing type that covers the object.
 2. **Schema shape is a contract.** Between major versions nothing is removed, renamed, retyped
    or newly required. Deprecate (`DeprecationMessage`) in a minor, remove in the next major. New
    schemas use nested attributes; an existing one keeps its shape. A change old state cannot
