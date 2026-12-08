@@ -1,0 +1,52 @@
+//go:build all || provider_framework
+
+package provider_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	frameworkprovider "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/provider"
+	"github.com/stretchr/testify/require"
+)
+
+// TestFrameworkProvider_RemovedTypesAreNotServed holds the removal of the
+// deprecated and duplicate types: each is gone from the provider and its
+// replacement is served.
+func TestFrameworkProvider_RemovedTypesAreNotServed(t *testing.T) {
+	prov, ok := frameworkprovider.NewFrameworkProvider("test").(interface {
+		Resources(context.Context) []func() resource.Resource
+		DataSources(context.Context) []func() datasource.DataSource
+	})
+	require.True(t, ok, "framework provider must implement Resources() and DataSources()")
+
+	resources := map[string]bool{}
+	for _, factory := range prov.Resources(context.Background()) {
+		var meta resource.MetadataResponse
+		factory().Metadata(context.Background(), resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
+		resources[meta.TypeName] = true
+	}
+	dataSources := map[string]bool{}
+	for _, factory := range prov.DataSources(context.Background()) {
+		var meta datasource.MetadataResponse
+		factory().Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
+		dataSources[meta.TypeName] = true
+	}
+
+	for _, name := range []string{"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops"} {
+		require.False(t, resources[name], "%s is removed and must not be registered in Resources()", name)
+	}
+	for _, name := range []string{"betterado_serviceendpoint_azuredevops", "betterado_service_definitions"} {
+		require.False(t, dataSources[name], "%s is removed and must not be registered in DataSources()", name)
+	}
+
+	// Replacements, and the deprecated type that stays for one more major version.
+	for _, name := range []string{"betterado_pipeline_authorization", "betterado_serviceendpoint_runpipeline", "betterado_extension", "betterado_extension_install"} {
+		require.True(t, resources[name], "%s must be registered in Resources()", name)
+	}
+	for _, name := range []string{"betterado_location_service_definitions", "betterado_hub_license", "betterado_task_hub_license"} {
+		require.True(t, dataSources[name], "%s must be registered in DataSources()", name)
+	}
+}

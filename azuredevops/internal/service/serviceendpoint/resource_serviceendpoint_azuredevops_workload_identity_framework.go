@@ -26,8 +26,8 @@ var (
 
 const (
 	// serviceEndpointWorkloadIdentityType is the endpoint type of an Azure DevOps
-	// service connection that federates a workload identity (not AZDOAPI, which
-	// betterado_serviceendpoint_azuredevops sends).
+	// service connection that federates a workload identity (not AZDOAPI, the
+	// personal access token type).
 	serviceEndpointWorkloadIdentityType   = "workloadidentityuser"
 	serviceEndpointWorkloadIdentityScheme = "WorkloadIdentityFederation"
 	// serviceEndpointWorkloadIdentityDefaultURL is the server URL the endpoint type defaults to.
@@ -121,7 +121,7 @@ func serviceEndpointWorkloadIdentityComputedBool(description string) schema.Bool
 
 func (r *ServiceEndpointAzureDevOpsWorkloadIdentityResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages an Azure DevOps Service Connection that authenticates to Azure DevOps with workload identity federation (endpoint type `workloadidentityuser`). To connect to Azure DevOps with a personal access token, use `betterado_serviceendpoint_azuredevops`.",
+		Description: "Manages an Azure DevOps Service Connection that authenticates to Azure DevOps with workload identity federation (endpoint type `workloadidentityuser`). To connect to Azure DevOps with a personal access token, use `betterado_serviceendpoint_runpipeline`.",
 		Attributes: map[string]schema.Attribute{
 			"id":                    se27IDAttribute(),
 			"project_id":            se27ProjectIDAttribute(),

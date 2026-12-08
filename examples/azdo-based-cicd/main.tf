@@ -108,10 +108,10 @@ resource "betterado_serviceendpoint_bitbucket" "bitbucket_account" {
   description           = "test"
 }
 
-resource "betterado_resource_authorization" "bitbucket_account_authorization" {
+resource "betterado_pipeline_authorization" "bitbucket_account_authorization" {
   project_id  = betterado_project.project.id
   resource_id = betterado_serviceendpoint_bitbucket.bitbucket_account.id
-  authorized  = true
+  type        = "endpoint"
 }
 
 resource "betterado_serviceendpoint_kubernetes" "kubeendpoint1" {

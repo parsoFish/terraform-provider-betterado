@@ -609,29 +609,6 @@ func HclBuildDefinitionWithVariables(varValue, secretVarValue, name string) stri
 	return fmt.Sprintf("%s\n%s", repoAndProjectResource, buildDefinitionResource)
 }
 
-// HclResourceAuthorization HCL describing a resource authorization
-func HclResourceAuthorization(resourceID string, authorized bool) string {
-	return fmt.Sprintf(`
-resource "betterado_resource_authorization" "auth" {
-	project_id  = betterado_project.project.id
-	resource_id = %s
-	authorized  = %t
-	type = "endpoint"
-}`, resourceID, authorized)
-}
-
-// HclDefinitionResourceAuthorization HCL describing a resource authorization
-func HclDefinitionResourceAuthorization(resourceID, definitionID, resourceType string, authorized bool) string {
-	return fmt.Sprintf(`
-resource "betterado_resource_authorization" "auth" {
-	project_id  = betterado_project.project.id
-	resource_id = %s
-	definition_id = %s
-	type = "%s"
-	authorized  = %t
-}`, resourceID, definitionID, resourceType, authorized)
-}
-
 // HclBuildFolder creates HCL for testing Build Folders
 func HclBuildFolder(projectName string, path string, description string) string {
 	projectResource := HclProjectResource(projectName)

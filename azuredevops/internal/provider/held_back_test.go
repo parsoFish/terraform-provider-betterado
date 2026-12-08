@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	servedResourceCount   = 303
-	servedDataSourceCount = 525
+	servedResourceCount   = 301
+	servedDataSourceCount = 523
 )
 
 // heldBackResourceNames and heldBackDataSourceNames are the twelve types that
