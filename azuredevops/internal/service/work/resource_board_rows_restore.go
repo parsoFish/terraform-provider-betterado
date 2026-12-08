@@ -26,11 +26,19 @@ func (r *BoardRowsResource) restorePlan(model *boardRowsModel) adoption.Plan[[]a
 		What: fmt.Sprintf("swimlanes of board %q of team %q", model.Board.ValueString(), model.TeamID.ValueString()),
 		Key:  boardRowsPriorKey,
 		Put: func(ctx context.Context, recorded []azwork.BoardRow) error {
-			_, err := r.client.WorkClient.UpdateBoardRows(ctx, azwork.UpdateBoardRowsArgs{
+			// The service refuses the id of a lane the board no longer holds (a lane
+			// the configuration removed): a recorded lane keeps its id only while the
+			// board still has it, and is re-created otherwise.
+			current, err := r.getRows(ctx, model)
+			if err != nil {
+				return err
+			}
+			body := boardRowsKnownIDs(recorded, current)
+			_, err = r.client.WorkClient.UpdateBoardRows(ctx, azwork.UpdateBoardRowsArgs{
 				Project:   model.ProjectID.ValueStringPointer(),
 				Team:      model.TeamID.ValueStringPointer(),
 				Board:     model.Board.ValueStringPointer(),
-				BoardRows: &recorded,
+				BoardRows: &body,
 			})
 			return err
 		},
@@ -54,4 +62,25 @@ func (r *BoardRowsResource) restorePlan(model *boardRowsModel) adoption.Plan[[]a
 // restore puts the recorded swimlanes back (see adoption.Restore).
 func (r *BoardRowsResource) restore(ctx context.Context, private adoption.Store, model *boardRowsModel) diag.Diagnostics {
 	return adoption.Restore(ctx, private, r.restorePlan(model))
+}
+
+// boardRowsKnownIDs returns a copy of the recorded lanes that carries the id of a
+// lane only when the board still holds a lane with that id.
+func boardRowsKnownIDs(recorded []azwork.BoardRow, current *[]azwork.BoardRow) []azwork.BoardRow {
+	held := map[string]bool{}
+	if current != nil {
+		for _, r := range *current {
+			if r.Id != nil {
+				held[r.Id.String()] = true
+			}
+		}
+	}
+	out := make([]azwork.BoardRow, len(recorded))
+	for i, r := range recorded {
+		if r.Id != nil && !held[r.Id.String()] {
+			r.Id = nil
+		}
+		out[i] = r
+	}
+	return out
 }

@@ -42,11 +42,19 @@ func (r *BoardColumnsResource) restorePlan(model *boardColumnsModel) adoption.Pl
 		What: fmt.Sprintf("columns of board %q of team %q", model.Board.ValueString(), model.TeamID.ValueString()),
 		Key:  boardColumnsPriorKey,
 		Put: func(ctx context.Context, recorded []azwork.BoardColumn) error {
-			_, err := r.client.WorkClient.UpdateBoardColumns(ctx, azwork.UpdateBoardColumnsArgs{
+			// The service refuses the id of a column the board no longer holds (a
+			// column the configuration removed): a recorded column keeps its id only
+			// while the board still has it, and is re-created otherwise.
+			current, err := r.readColumns(ctx, model)
+			if err != nil {
+				return err
+			}
+			body := boardColumnsKnownIDs(recorded, current)
+			_, err = r.client.WorkClient.UpdateBoardColumns(ctx, azwork.UpdateBoardColumnsArgs{
 				Project:      model.ProjectID.ValueStringPointer(),
 				Team:         model.TeamID.ValueStringPointer(),
 				Board:        model.Board.ValueStringPointer(),
-				BoardColumns: &recorded,
+				BoardColumns: &body,
 			})
 			return err
 		},
@@ -70,4 +78,23 @@ func (r *BoardColumnsResource) restorePlan(model *boardColumnsModel) adoption.Pl
 // restore puts the recorded columns back (see adoption.Restore).
 func (r *BoardColumnsResource) restore(ctx context.Context, private adoption.Store, model *boardColumnsModel) diag.Diagnostics {
 	return adoption.Restore(ctx, private, r.restorePlan(model))
+}
+
+// boardColumnsKnownIDs returns a copy of the recorded columns that carries the id
+// of a column only when the board still holds a column with that id.
+func boardColumnsKnownIDs(recorded, current []azwork.BoardColumn) []azwork.BoardColumn {
+	held := map[string]bool{}
+	for _, c := range current {
+		if c.Id != nil {
+			held[c.Id.String()] = true
+		}
+	}
+	out := make([]azwork.BoardColumn, len(recorded))
+	for i, c := range recorded {
+		if c.Id != nil && !held[c.Id.String()] {
+			c.Id = nil
+		}
+		out[i] = c
+	}
+	return out
 }

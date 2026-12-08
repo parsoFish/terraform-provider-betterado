@@ -46,6 +46,18 @@ func (s *boardRowsTestService) put(in []azwork.BoardRow) (*[]azwork.BoardRow, er
 	if s.putErr != nil {
 		return nil, s.putErr
 	}
+	held := map[uuid.UUID]bool{}
+	for _, r := range s.live {
+		if r.Id != nil {
+			held[*r.Id] = true
+		}
+	}
+	for _, r := range in {
+		// The service refuses the id of a lane it no longer holds.
+		if r.Id != nil && !held[*r.Id] {
+			return nil, errors.New("TF400: the swimlane with id " + r.Id.String() + " does not exist, if this is a new lane do not pass the id")
+		}
+	}
 	s.puts++
 	s.before = append([]azwork.BoardRow(nil), s.live...)
 	s.live = nil
@@ -104,7 +116,8 @@ func TestBoardRowsResource_Delete_PutsTheRecordedLanesBackAndReadsThemBack(t *te
 	diags = h.destroy(context.Background(), state, private)
 	require.False(t, diags.HasError(), "%v", diags)
 	assert.Equal(t, []string{"", "Old lane"}, svc.names(), "the lanes the board had are back, not just the default lane")
-	assert.Equal(t, boardRowsTestLaneA, svc.live[1].Id.String(), "the recorded lane keeps its identity")
+	assert.Equal(t, uuid.UUID{}, *svc.live[0].Id, "the default lane keeps its identity")
+	assert.Equal(t, 2, svc.puts, "one write for the create, one for the restore; a lane the board no longer holds is re-created without its old id")
 }
 
 func TestBoardRowsResource_Delete_ReturnsTheAPIMessageWhenTheRestoreIsRefused(t *testing.T) {
@@ -216,6 +229,18 @@ func (s *boardColumnsTestService) put(in []azwork.BoardColumn) (*[]azwork.BoardC
 	defer s.mu.Unlock()
 	if s.putErr != nil {
 		return nil, s.putErr
+	}
+	held := map[uuid.UUID]bool{}
+	for _, c := range s.live {
+		if c.Id != nil {
+			held[*c.Id] = true
+		}
+	}
+	for _, c := range in {
+		// The service refuses the id of a column it no longer holds.
+		if c.Id != nil && !held[*c.Id] {
+			return nil, errors.New("TF400: the column with id " + c.Id.String() + " does not exist, if this is a new column do not pass the id")
+		}
 	}
 	s.puts++
 	s.before = append([]azwork.BoardColumn(nil), s.live...)
@@ -339,4 +364,40 @@ func TestBoardColumnsResource_Create_WriteRefusedKeepsNothing(t *testing.T) {
 	state, _, diags := h.create(context.Background(), boardColumnsTestPlan(t, boardColumnsTestModel(boardColumnsTestPlanned(t))).Raw)
 	require.True(t, diags.HasError())
 	assert.True(t, state.IsNull(), "a write the service refused changed nothing: nothing is tracked")
+}
+
+// A lane the configuration removed in a later step is gone from the board, and so
+// is its id: the restore must re-create it without the old id.
+func TestBoardRowsResource_Delete_ReCreatesALaneWhoseIDTheBoardNoLongerHolds(t *testing.T) {
+	svc := &boardRowsTestService{live: boardRowsTestLive()}
+	_, h := boardRowsTestWire(t, svc)
+	state, private, diags := h.create(context.Background(), boardRowsTestPlan(t, boardRowsTestModel(boardRowsTestPlanned())).Raw)
+	require.False(t, diags.HasError(), "%v", diags)
+
+	// A later write replaced the lanes with new ones (the service makes new ids).
+	svc.mu.Lock()
+	fresh := uuid.New()
+	svc.live = []azwork.BoardRow{boardRowsTestRow(uuid.UUID{}, "", ""), boardRowsTestRow(fresh, "Other", "#0000ff")}
+	svc.mu.Unlock()
+
+	diags = h.destroy(context.Background(), state, private)
+	require.False(t, diags.HasError(), "%v", diags)
+	assert.Equal(t, []string{"", "Old lane"}, svc.names(), "the recorded lane is back")
+	assert.NotEqual(t, boardRowsTestLaneA, svc.live[1].Id.String(), "it was re-created with a new id")
+}
+
+func TestBoardColumnsResource_Delete_ReCreatesAColumnWhoseIDTheBoardNoLongerHolds(t *testing.T) {
+	svc := &boardColumnsTestService{live: *boardColumnsTestWritten("New", "Active", "Closed")}
+	_, h := boardColumnsTestWire(t, svc)
+	state, private, diags := h.create(context.Background(), boardColumnsTestPlan(t, boardColumnsTestModel(boardColumnsTestPlanned(t))).Raw)
+	require.False(t, diags.HasError(), "%v", diags)
+
+	// A later write removed a column the board had before: its id is gone.
+	svc.mu.Lock()
+	svc.live = svc.live[:1]
+	svc.mu.Unlock()
+
+	diags = h.destroy(context.Background(), state, private)
+	require.False(t, diags.HasError(), "%v", diags)
+	assert.Equal(t, []string{"New", "Active", "Closed"}, svc.names())
 }
