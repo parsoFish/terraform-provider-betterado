@@ -70,14 +70,6 @@ type Client interface {
 	// user belongs to, with the collections (the organisations) it holds.
 	GetCurrentOrganization(ctx context.Context) (*Account, error)
 
-	// CreateCollection creates an organisation (POST Collections). It is a
-	// billable, irreversible act and is never made against the live test organisation.
-	CreateCollection(ctx context.Context, args CreateCollectionArgs) (*Organization, error)
-	// UpdateCollection changes the name or the owner of a collection (PATCH Collections/{id}).
-	UpdateCollection(ctx context.Context, args UpdateCollectionArgs) (*Organization, error)
-	// DeleteCollection deletes a collection (DELETE Collections/{id}).
-	DeleteCollection(ctx context.Context, args DeleteCollectionArgs) error
-
 	// UpdateCollectionProperties adds, replaces and removes properties of a
 	// collection (PATCH Collections/{id}/Properties; GET answers 405). The
 	// properties are read from the "properties" field of the collection.

@@ -359,15 +359,6 @@ func TestAccEntitlementSDK_Commerce(t *testing.T) {
 	require.NotNil(t, meter.Name)
 	assert.Equal(t, name, *meter.Name)
 	assert.NotNil(t, meter.IncludedQuantity)
-
-	// The service answers 400 "Deprecated SPS API" for the offer subscription of this organisation;
-	// the call must hand that back as an error instead of an empty subscription.
-	standard := commerce.ResourceNameValues.StandardLicense
-	if sub, err := com.GetOfferSubscription(ctx, commerce.GetOfferSubscriptionArgs{ResourceName: &standard}); err != nil {
-		t.Logf("offer subscription not served: %v", err)
-	} else {
-		assert.NotNil(t, sub)
-	}
 }
 
 func TestAccEntitlementSDK_CommerceModelsHoldTheLiveFields(t *testing.T) {

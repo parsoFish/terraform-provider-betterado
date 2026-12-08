@@ -14,8 +14,8 @@
 //   - PoliciesBatch answers 404 ("No HTTP resource was found") to GET whatever
 //     the query, so it has no method here.
 //
-// Every policy governs how people or tokens get in, so the PATCH of
-// UpdatePolicy has not been exercised against a live organisation.
+// The client only reads: every policy governs how people or tokens get in, so
+// no write route is wrapped.
 package organizationpolicy
 
 import (
@@ -113,7 +113,6 @@ type Client interface {
 	// Reads what a policy controls.
 	GetPolicyInformation(context.Context, GetPolicyInformationArgs) (*PolicyInformation, error)
 	// Sets the organisation's value of a policy.
-	UpdatePolicy(context.Context, UpdatePolicyArgs) error
 }
 
 type ClientImpl struct {
@@ -179,26 +178,4 @@ func (client *ClientImpl) GetPolicyInformation(ctx context.Context, args GetPoli
 		}
 	}
 	return &information, nil
-}
-
-// Arguments for the UpdatePolicy function
-type UpdatePolicyArgs struct {
-	// (required) The policy name.
-	PolicyName *string
-	// (required) The value to set.
-	Value *bool
-}
-
-// The body {"policy":{"name":...,"value":...}} is the shape of the web client's
-// call and has not been confirmed against a live organisation.
-func (client *ClientImpl) UpdatePolicy(ctx context.Context, args UpdatePolicyArgs) error {
-	if args.PolicyName == nil || strings.TrimSpace(*args.PolicyName) == "" {
-		return &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "args.PolicyName"}
-	}
-	if args.Value == nil {
-		return &azuredevops.ArgumentNilError{ArgumentName: "args.Value"}
-	}
-	body := map[string]interface{}{"policy": map[string]interface{}{"name": *args.PolicyName, "value": *args.Value}}
-	_, err := client.Client.SendJson(ctx, http.MethodPatch, client.BaseUrl+policiesPath+url.PathEscape(*args.PolicyName), apiVersion, body)
-	return err
 }
