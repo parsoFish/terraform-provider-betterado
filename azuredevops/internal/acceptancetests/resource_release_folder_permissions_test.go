@@ -94,12 +94,58 @@ func TestAccReleaseFolderPermissions_basic(t *testing.T) {
 	})
 }
 
+// TestAccReleaseFolderPermissions_replace proves what replace does: with replace = false a permission the
+// configuration stops naming is kept, with replace = true it is cleared from the principal's entry.
+func TestAccReleaseFolderPermissions_replace(t *testing.T) {
+	name := testutils.GenerateResourceName()
+	tfNode := "betterado_release_folder_permissions.test"
+	replaced := hclReleaseFolderPermissionsExtra(name, "replace = true", map[string]string{"ViewReleases": "allow"})
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { preCheckGitRepository(t) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkReleaseFolderPermissionsDestroyed(name),
+		Steps: []resource.TestStep{
+			{
+				Config: hclReleaseFolderPermissionsExtra(name, "replace = false", map[string]string{"ViewReleases": "allow", "DeleteReleases": "deny"}),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "false"),
+					checkReleaseFolderPermissionsACL(tfNode, name, map[string]string{"ViewReleases": "allow", "DeleteReleases": "deny"}),
+				),
+			},
+			{
+				// Merge: DeleteReleases is no longer named and is left as it is.
+				Config: hclReleaseFolderPermissionsExtra(name, "replace = false", map[string]string{"ViewReleases": "allow"}),
+				Check:  checkReleaseFolderPermissionsACL(tfNode, name, map[string]string{"ViewReleases": "allow", "DeleteReleases": "deny"}),
+			},
+			{
+				// Replace: whatever the configuration does not name is cleared from the entry.
+				Config: replaced,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tfNode, "replace", "true"),
+					checkReleaseFolderPermissionsACL(tfNode, name, map[string]string{"ViewReleases": "allow", "DeleteReleases": "notset"}),
+				),
+			},
+			{
+				Config:             replaced,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+		},
+	})
+}
+
 // releaseFolderPermissionsFolderPath is the path of the nested folder the permissions are set on.
 func releaseFolderPermissionsFolderPath(name string) string {
 	return `\FolderPerms-` + name + `\child`
 }
 
 func hclReleaseFolderPermissions(name string, permissions map[string]string) string {
+	return hclReleaseFolderPermissionsExtra(name, "", permissions)
+}
+
+// hclReleaseFolderPermissionsExtra is hclReleaseFolderPermissions with more arguments of the resource, such as replace.
+func hclReleaseFolderPermissionsExtra(name, extra string, permissions map[string]string) string {
 	var lines []string
 	for action, value := range permissions {
 		lines = append(lines, fmt.Sprintf("    %s = %q", action, value))
@@ -130,12 +176,13 @@ resource "betterado_release_folder_permissions" "test" {
   project_id = data.betterado_project.project.id
   path       = betterado_release_folder.child.path
   principal  = data.betterado_group.readers.descriptor
+  %[4]s
 
   permissions = {
 %[3]s
   }
 }
-`, name, SharedFixtureProjectName, strings.Join(lines, "\n"))
+`, name, SharedFixtureProjectName, strings.Join(lines, "\n"), extra)
 }
 
 // releaseFolderPermissionsACLReadBack reads the principal's permissions on the folder's token straight from the ACL.
