@@ -143,3 +143,28 @@ func TestUnitTaskHubLicenseResource_DeleteImportedResourceLeavesTheLicence(t *te
 	diags := newTaskHubLicenseResourceUnderTest(f).restore(context.Background(), taskHubLicenseFromAPI("build", hubLicenseAPI(0, 0, false)), taskHubLicenseTestStore{})
 	assert.False(t, diags.HasError(), "%v", diags)
 }
+
+type taskHubLicenseFailingStore struct{ taskHubLicenseTestStore }
+
+func (taskHubLicenseFailingStore) SetKey(context.Context, string, []byte) diag.Diagnostics {
+	var d diag.Diagnostics
+	d.AddError("private state", "the record cannot be saved")
+	return d
+}
+
+func TestUnitTaskHubLicenseResource_ARecordThatCannotBeSavedStopsTheWrite(t *testing.T) {
+	f := &orgExtrasFake{
+		t: t,
+		getHubLicense: func(context.Context, string) (*taskagent.TaskHubLicenseDetails, error) {
+			return hubLicenseAPI(2, 1, false), nil
+		},
+	} // no putHubLicense: a write fails the test
+	ctx := context.Background()
+	r := newTaskHubLicenseResourceUnderTest(f)
+	s := orgExtrasResourceSchema(t, r)
+	state := tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}
+	plan := hubLicensePlan("build", types.Int64Value(7), types.Int64Unknown(), types.BoolUnknown())
+	diags := r.create(ctx, tfsdk.Plan{Schema: s, Raw: orgExtrasRawOf(t, s, plan)}, taskHubLicenseFailingStore{taskHubLicenseTestStore{}}, &state)
+	require.True(t, diags.HasError())
+	assert.True(t, state.Raw.IsNull())
+}

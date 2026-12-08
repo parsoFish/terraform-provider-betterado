@@ -302,7 +302,11 @@ func (r *TestFlakySettingsResource) restore(ctx context.Context, projectID strin
 	var diags diag.Diagnostics
 	encoded, d := private.GetKey(ctx, testFlakySettingsOriginalKey)
 	diags.Append(d...)
-	if diags.HasError() || len(encoded) == 0 {
+	if diags.HasError() {
+		return diags
+	}
+	if len(encoded) == 0 {
+		diags.Append(adoption.NoRecord("flaky test settings of project " + projectID)...)
 		return diags
 	}
 	var original testflakysettings.FlakySettings

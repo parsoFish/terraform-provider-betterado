@@ -279,7 +279,9 @@ func TestProjectPipelineSettings_Delete_RestoresOriginalSettings(t *testing.T) {
 func TestProjectPipelineSettings_Delete_LeavesSettingsAloneWithoutRecord(t *testing.T) {
 	r, _ := projectPipelineSettingsTestResource(t)
 	// no API call is expected: the mock fails the test on any
-	assert.False(t, r.restoreSettings(context.Background(), projectPipelineSettingsTestProject, projectPipelineSettingsFakePrivate{}).HasError())
+	diags := r.restoreSettings(context.Background(), projectPipelineSettingsTestProject, projectPipelineSettingsFakePrivate{})
+	assert.False(t, diags.HasError())
+	assert.Len(t, diags.Warnings(), 1, "destroy without a record says the settings stay as Terraform last wrote them")
 }
 
 func TestProjectPipelineSettings_Delete_OnlyChangedSettingsAreRestored(t *testing.T) {

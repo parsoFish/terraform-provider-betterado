@@ -291,8 +291,8 @@ func (r *profileResource) create(ctx context.Context, planned tfsdk.Plan, privat
 		return diags
 	}
 	next, ok := r.writeThen(ctx, plan, profileResourceModel{}, true, &diags, profileWriteHooks{
-		read: func(current *vspsProfile) {
-			diags.Append(adoption.Record(ctx, private, profilePriorKey, profilePriorOf(current))...)
+		read: func(current *vspsProfile) diag.Diagnostics {
+			return adoption.Record(ctx, private, profilePriorKey, profilePriorOf(current))
 		},
 		accepted: func() {
 			kept := plan
@@ -329,8 +329,8 @@ func (r *profileResource) write(ctx context.Context, plan, prior profileResource
 // profileWriteHooks are the points of a write where Create saves what would be lost if a later
 // step failed. Both are optional.
 type profileWriteHooks struct {
-	// read runs with the profile as it is before the write; it is not called when the profile does not exist.
-	read func(current *vspsProfile)
+	// read runs with the profile as it is before the write; it is not called when the profile does not exist. An error stops the write.
+	read func(current *vspsProfile) diag.Diagnostics
 	// accepted runs as soon as the service accepted the write, before the wait that can fail.
 	accepted func()
 }
@@ -359,7 +359,10 @@ func (r *profileResource) writeThen(ctx context.Context, plan, prior profileReso
 	}
 
 	if !missing && hooks.read != nil {
-		hooks.read(current)
+		if d := hooks.read(current); d.HasError() {
+			diags.Append(d...)
+			return plan, false
+		}
 	}
 
 	if !w.empty() {

@@ -1,10 +1,14 @@
 package dashboard
 
 import (
+	"context"
 	"strings"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
 // dashboardGroupPrior is the adoption record: the name and position each managed dashboard had
@@ -85,4 +89,31 @@ func dashboardGroupPriorMatches(want, got dashboardGroupPrior) bool {
 		}
 	}
 	return true
+}
+
+// dashboardGroupExtendRecord adds to an existing record the dashboards the plan manages that the
+// record does not hold yet, with the name and position the group has for them now. A resource
+// without a record (an imported one) stays without.
+func dashboardGroupExtendRecord(ctx context.Context, store adoption.Store, group *azdodashboard.DashboardGroup, desired []dashboardGroupEntryModel) diag.Diagnostics {
+	recorded, found, diags := adoption.Recorded[dashboardGroupPrior](ctx, store, dashboardGroupPriorKey)
+	if diags.HasError() || !found {
+		return diags
+	}
+	known := map[string]bool{}
+	for _, e := range recorded.Entries {
+		known[strings.ToLower(e.DashboardID)] = true
+	}
+	var fresh []dashboardGroupEntryModel
+	for _, d := range desired {
+		if !known[strings.ToLower(d.DashboardID.ValueString())] {
+			fresh = append(fresh, d)
+		}
+	}
+	if len(fresh) == 0 {
+		return diags
+	}
+	extended := dashboardGroupPrior{Entries: append([]dashboardGroupPriorEntry{}, recorded.Entries...)}
+	extended.Entries = append(extended.Entries, dashboardGroupPriorOf(group, fresh, false).Entries...)
+	diags.Append(adoption.Record(ctx, store, dashboardGroupPriorKey, extended)...)
+	return diags
 }

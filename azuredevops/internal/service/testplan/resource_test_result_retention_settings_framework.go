@@ -229,7 +229,11 @@ func (r *TestResultRetentionSettingsResource) restore(ctx context.Context, proje
 	var diags diag.Diagnostics
 	encoded, d := private.GetKey(ctx, testResultRetentionOriginalKey)
 	diags.Append(d...)
-	if diags.HasError() || len(encoded) == 0 {
+	if diags.HasError() {
+		return diags
+	}
+	if len(encoded) == 0 {
+		diags.Append(adoption.NoRecord("test result retention settings of project " + projectID)...)
 		return diags
 	}
 	var original test.ResultRetentionSettings

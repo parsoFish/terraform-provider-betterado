@@ -244,6 +244,10 @@ func (r *notificationSubscriberResource) Delete(ctx context.Context, req resourc
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if prior == nil {
+		resp.Diagnostics.Append(adoption.NoRecord("settings of notification subscriber " + state.ID.ValueString())...)
+		return
+	}
 	if err := notificationSubscriberRestore(ctx, r.client, state, prior); err != nil {
 		resp.Diagnostics.AddError("Error restoring notification subscriber settings", err.Error())
 	}

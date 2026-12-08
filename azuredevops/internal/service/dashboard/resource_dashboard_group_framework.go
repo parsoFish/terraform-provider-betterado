@@ -163,8 +163,8 @@ func (r *DashboardGroupResource) create(ctx context.Context, planned tfsdk.Plan,
 		return diags
 	}
 	next, ok := r.applyThen(ctx, plan, &diags, "Creating the dashboard group", dashboardGroupApplyHooks{
-		read: func(current *azdodashboard.DashboardGroup, desired []dashboardGroupEntryModel) {
-			diags.Append(adoption.Record(ctx, private, dashboardGroupPriorKey, dashboardGroupPriorOf(current, desired, false))...)
+		read: func(current *azdodashboard.DashboardGroup, desired []dashboardGroupEntryModel) diag.Diagnostics {
+			return adoption.Record(ctx, private, dashboardGroupPriorKey, dashboardGroupPriorOf(current, desired, false))
 		},
 		accepted: func() {
 			kept := plan
@@ -185,7 +185,13 @@ func (r *DashboardGroupResource) Update(ctx context.Context, req resource.Update
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, ok := r.apply(ctx, plan, &resp.Diagnostics, "Updating the dashboard group")
+	// Dashboards the configuration starts to manage now are adopted like the first ones: the
+	// record is extended with what the group holds for them before the write.
+	state, ok := r.applyThen(ctx, plan, &resp.Diagnostics, "Updating the dashboard group", dashboardGroupApplyHooks{
+		read: func(current *azdodashboard.DashboardGroup, desired []dashboardGroupEntryModel) diag.Diagnostics {
+			return dashboardGroupExtendRecord(ctx, resp.Private, current, desired)
+		},
+	})
 	if !ok {
 		return
 	}
@@ -202,7 +208,7 @@ func (r *DashboardGroupResource) apply(ctx context.Context, plan dashboardGroupR
 // later step failed. Both are optional.
 type dashboardGroupApplyHooks struct {
 	// read runs with the group as it is before the write and the entries the plan manages.
-	read func(current *azdodashboard.DashboardGroup, desired []dashboardGroupEntryModel)
+	read func(current *azdodashboard.DashboardGroup, desired []dashboardGroupEntryModel) diag.Diagnostics
 	// accepted runs as soon as the service accepted the write, before the wait that can fail.
 	accepted func()
 }
@@ -227,7 +233,10 @@ func (r *DashboardGroupResource) applyThen(ctx context.Context, plan dashboardGr
 	}
 
 	if hooks.read != nil {
-		hooks.read(current, desired)
+		if d := hooks.read(current, desired); d.HasError() {
+			diags.Append(d...)
+			return plan, false
+		}
 	}
 
 	group := current

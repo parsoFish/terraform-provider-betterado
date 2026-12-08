@@ -290,7 +290,11 @@ func (r *BuildRetentionSettingsResource) Delete(ctx context.Context, req resourc
 	}
 	raw, diags := req.Private.GetKey(ctx, buildRetentionPriorKey)
 	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() || len(raw) == 0 {
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if len(raw) == 0 {
+		resp.Diagnostics.Append(adoption.NoRecord("build retention settings of project " + state.ProjectID.ValueString())...)
 		return
 	}
 	var prior buildRetentionValues

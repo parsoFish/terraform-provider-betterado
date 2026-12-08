@@ -139,8 +139,8 @@ func (r *taskHubLicenseResource) create(ctx context.Context, planned tfsdk.Plan,
 		return diags
 	}
 	written, err := r.writeThen(ctx, plan, taskHubLicenseWriteHooks{
-		read: func(current *taskagent.TaskHubLicenseDetails) {
-			diags.Append(adoption.Record(ctx, private, taskHubLicensePriorKey, taskHubLicensePriorOf(current))...)
+		read: func(current *taskagent.TaskHubLicenseDetails) diag.Diagnostics {
+			return adoption.Record(ctx, private, taskHubLicensePriorKey, taskHubLicensePriorOf(current))
 		},
 		accepted: func() {
 			kept := plan
@@ -280,8 +280,8 @@ func (r *taskHubLicenseResource) write(ctx context.Context, plan taskHubLicenseM
 // taskHubLicenseWriteHooks are the points of a write where Create saves what would be lost if a
 // later step failed. Both are optional.
 type taskHubLicenseWriteHooks struct {
-	// read runs with the licence the hub has before the write.
-	read func(current *taskagent.TaskHubLicenseDetails)
+	// read runs with the licence the hub has before the write; an error stops the write.
+	read func(current *taskagent.TaskHubLicenseDetails) diag.Diagnostics
 	// accepted runs as soon as the service accepted the write, before the wait that can fail.
 	accepted func()
 }
@@ -296,7 +296,9 @@ func (r *taskHubLicenseResource) writeThen(ctx context.Context, plan taskHubLice
 		return taskHubLicenseModel{}, fmt.Errorf("reading the licence of hub %q before the write: %w", hub, err)
 	}
 	if hooks.read != nil {
-		hooks.read(current)
+		if d := hooks.read(current); d.HasError() {
+			return taskHubLicenseModel{}, fmt.Errorf("recording the licence of hub %q before the write: %s", hub, d.Errors()[0].Detail())
+		}
 	}
 	desired := taskHubLicenseOverlay(*current, plan)
 	if _, err := api.UpdateHubLicense(ctx, hub, desired); err != nil {

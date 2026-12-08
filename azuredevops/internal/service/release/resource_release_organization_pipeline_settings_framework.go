@@ -14,6 +14,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
 // Compile-time interface checks.
@@ -184,7 +185,11 @@ func (r *releaseOrgPipelineSettingsResource) restore(ctx context.Context, privat
 	var diags diag.Diagnostics
 	encoded, d := private.GetKey(ctx, releaseOrgPipelineSettingsOriginalKey)
 	diags.Append(d...)
-	if diags.HasError() || len(encoded) == 0 {
+	if diags.HasError() {
+		return diags
+	}
+	if len(encoded) == 0 {
+		diags.Append(adoption.NoRecord("release pipeline settings of the organization")...)
 		return diags
 	}
 	var original bool

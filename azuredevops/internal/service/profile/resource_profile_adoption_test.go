@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/stretchr/testify/require"
 )
@@ -130,4 +131,52 @@ func TestProfileResourceDeleteOfAnImportedResourceLeavesTheProfile(t *testing.T)
 	diags := r.restore(context.Background(), profileTestStore{})
 	require.False(t, diags.HasError(), "%v", diags)
 	require.Empty(t, f.requests)
+}
+
+// profileFailingStore refuses to save a record.
+type profileFailingStore struct{ profileTestStore }
+
+func (profileFailingStore) SetKey(context.Context, string, []byte) diag.Diagnostics {
+	var d diag.Diagnostics
+	d.AddError("private state", "the record cannot be saved")
+	return d
+}
+
+func TestProfileResourceARecordThatCannotBeSavedStopsTheWrite(t *testing.T) {
+	f := newProfileResFake()
+	r := f.resource(t)
+	sch, objType := profileResSchema(t, r)
+	vals := map[string]tftypes.Value{
+		"id": tftypes.NewValue(tftypes.String, tftypes.UnknownValue), "public_alias": tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+		"revision": tftypes.NewValue(tftypes.Number, tftypes.UnknownValue), "time_stamp": tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+		"email_address": tftypes.NewValue(tftypes.String, tftypes.UnknownValue), "country_name": tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+		"profile_state": tftypes.NewValue(tftypes.String, tftypes.UnknownValue), "contact_with_offers": tftypes.NewValue(tftypes.Bool, tftypes.UnknownValue),
+		"display_name": profileStr("Contoso Web"),
+	}
+	plan := tfsdk.Plan{Schema: sch.Schema, Raw: profileResValues(objType, vals)}
+	state := tfsdk.State{Schema: sch.Schema, Raw: tftypes.NewValue(objType, nil)}
+	diags := r.create(context.Background(), plan, profileFailingStore{profileTestStore{}}, &state)
+	require.True(t, diags.HasError())
+	require.Nil(t, f.lastRequest(http.MethodPatch), "nothing is written when the record could not be saved")
+}
+
+// The record is of the whole profile, so a setting an update starts to manage is already in it:
+// destroy puts it back too.
+func TestProfileResourceTheRecordCoversASettingAnUpdateStartsToManage(t *testing.T) {
+	f := newProfileResFake()
+	r := f.resource(t)
+	store := profileTestStore{}
+	created, resp := profileTestCreateWith(t, r, store, map[string]tftypes.Value{"display_name": profileStr("Contoso Web")})
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	plan := created
+	plan.CountryName = types.StringValue("AU")
+	var diags diag.Diagnostics
+	_, ok := r.write(context.Background(), plan, created, false, &diags)
+	require.True(t, ok, "%v", diags)
+	require.Equal(t, "AU", f.country)
+
+	require.False(t, r.restore(context.Background(), store).HasError())
+	require.Equal(t, "Fabrikam User", f.displayName)
+	require.Equal(t, "GB", f.country, "the setting the update started to manage is back too")
 }

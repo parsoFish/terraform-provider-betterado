@@ -285,7 +285,11 @@ func (r *BuildSettingsResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 	raw, diags := req.Private.GetKey(ctx, buildSettingsPriorKey)
 	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() || len(raw) == 0 {
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if len(raw) == 0 {
+		resp.Diagnostics.Append(adoption.NoRecord("build settings of project " + state.ProjectID.ValueString())...)
 		return
 	}
 	var prior build.BuildSettings
