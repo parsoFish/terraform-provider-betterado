@@ -36,7 +36,7 @@ data "betterado_check_task" "test" {
 				resource.TestCheckResourceAttr(data, "display_name", displayName),
 				resource.TestCheckResourceAttr(data, "definition_id", checkTaskQueryWorkItemsDefinitionID),
 				resource.TestCheckResourceAttr(data, "definition_name", "queryWorkItems"),
-				resource.TestCheckResourceAttr(data, "definition_version", "0.280.0"),
+				resource.TestCheckResourceAttr(data, "definition_version", checkTaskQueryWorkItemsVersion),
 				resource.TestCheckResourceAttr(data, "inputs.queryId", checkTaskQueryWorkItemsQueryID),
 				resource.TestCheckResourceAttr(data, "inputs.maxThreshold", "5"),
 				resource.TestCheckResourceAttr(data, "inputs.minThreshold", "1"),

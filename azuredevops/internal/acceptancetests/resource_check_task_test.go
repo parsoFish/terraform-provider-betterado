@@ -57,7 +57,7 @@ func TestAccCheckTask_lifecycle(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "target_resource_type", "endpoint"),
 					resource.TestCheckResourceAttr(node, "definition_id", checkTaskQueryWorkItemsDefinitionID),
 					resource.TestCheckResourceAttr(node, "definition_name", "queryWorkItems"),
-					resource.TestCheckResourceAttr(node, "definition_version", "0.280.0"),
+					resource.TestCheckResourceAttr(node, "definition_version", checkTaskQueryWorkItemsVersion),
 					resource.TestCheckResourceAttr(node, "inputs.queryId", checkTaskQueryWorkItemsQueryID),
 					resource.TestCheckResourceAttr(node, "inputs.maxThreshold", "0"),
 					resource.TestCheckResourceAttr(node, "inputs.minThreshold", "0"),
@@ -130,11 +130,11 @@ resource "betterado_check_task" "test" {
   display_name          = %[2]q
   definition_id         = %[3]q
   definition_name       = "queryWorkItems"
-  definition_version    = "0.280.0"
+  definition_version    = %[8]q
   inputs                = %[4]s
   linked_variable_group = %[5]s
   retry_interval        = %[6]d
   timeout               = %[7]d
 }
-`, projectID, displayName, checkTaskQueryWorkItemsDefinitionID, inputs, linkedGroup, retry, timeout)
+`, projectID, displayName, checkTaskQueryWorkItemsDefinitionID, inputs, linkedGroup, retry, timeout, checkTaskQueryWorkItemsVersion)
 }
