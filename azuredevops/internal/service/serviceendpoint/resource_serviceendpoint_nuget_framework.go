@@ -4,18 +4,19 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -113,6 +114,7 @@ func (r *ServiceEndpointNuGetResource) Schema(_ context.Context, _ resource.Sche
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the project.",
 				PlanModifiers: []planmodifier.String{
 					seNuGetRequiresReplace(),
@@ -224,7 +226,10 @@ func (r *ServiceEndpointNuGetResource) Create(ctx context.Context, req resource.
 	}
 
 	endpoint, scheme := seNuGetBuildEndpoint(plan)
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
+	projectID, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString())
+	if !projectIDParsed {
+		return
+	}
 	name := plan.ServiceEndpointName.ValueString()
 	description := plan.Description.ValueString()
 
@@ -261,7 +266,10 @@ func (r *ServiceEndpointNuGetResource) Read(ctx context.Context, req resource.Re
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 
 	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
@@ -321,8 +329,14 @@ func (r *ServiceEndpointNuGetResource) Update(ctx context.Context, req resource.
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
+	projectID, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString())
+	if !projectIDParsed {
+		return
+	}
 	name := plan.ServiceEndpointName.ValueString()
 	description := plan.Description.ValueString()
 
@@ -362,7 +376,10 @@ func (r *ServiceEndpointNuGetResource) Delete(ctx context.Context, req resource.
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 	projectIDs := []string{projectID}
 
