@@ -95,8 +95,6 @@ func se21SetResourceClientWithCore(t *testing.T, r resource.Resource) (*azdosdkm
 	switch v := r.(type) {
 	case *endpointResource:
 		v.client = agg
-	case *ServiceEndpointSonarCloudResource:
-		v.client = agg
 	default:
 		t.Fatalf("unexpected resource type %T", r)
 	}
@@ -216,9 +214,9 @@ func TestSe21Resources_ReadReturnsOtherErrors(t *testing.T) {
 
 // ── SonarCloud write paths ────────────────────────────────────────────────────
 
-func se21SonarCloudResource(t *testing.T) (*ServiceEndpointSonarCloudResource, *azdosdkmocks.MockServiceendpointClient) {
+func se21SonarCloudResource(t *testing.T) (*endpointResource, *azdosdkmocks.MockServiceendpointClient) {
 	t.Helper()
-	r := NewServiceEndpointSonarCloudResource().(*ServiceEndpointSonarCloudResource)
+	r := NewServiceEndpointSonarCloudResource().(*endpointResource)
 	return r, se21SetResourceClient(t, r)
 }
 
@@ -389,7 +387,7 @@ func TestSe21SonarCloud_Delete(t *testing.T) {
 }
 
 func TestSe21SonarCloud_WithoutClient(t *testing.T) {
-	r := NewServiceEndpointSonarCloudResource().(*ServiceEndpointSonarCloudResource)
+	r := NewServiceEndpointSonarCloudResource().(*endpointResource)
 	model := se21SonarCloudModel(types.StringValue(importTestEndpointID.String()))
 	cResp := &resource.CreateResponse{}
 	r.Create(context.Background(), resource.CreateRequest{Plan: se21SonarCloudPlan(t, r, model)}, cResp)

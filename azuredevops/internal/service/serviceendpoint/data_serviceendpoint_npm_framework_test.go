@@ -78,7 +78,7 @@ func TestServiceEndpointNpmDataSource_ReadByIDAndName(t *testing.T) {
 		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), serviceendpoint.GetServiceEndpointDetailsArgs{
 			EndpointId: &importTestEndpointID, Project: converter.String("some project"),
 		}).Return(serviceEndpointNpmAPIEndpoint("UsernamePassword"), nil)
-		resp := readDS(t, &ServiceEndpointNpmDataSource{client: agg}, map[string]string{"project_id": "some project", "service_endpoint_id": importTestEndpointID.String()})
+		resp := readDS(t, endpointDataSourceWithClient(serviceEndpointNpmSpec(), agg), map[string]string{"project_id": "some project", "service_endpoint_id": importTestEndpointID.String()})
 		check(t, resp, "UsernamePassword")
 	})
 	t.Run("by name", func(t *testing.T) {
@@ -86,7 +86,7 @@ func TestServiceEndpointNpmDataSource_ReadByIDAndName(t *testing.T) {
 		se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), serviceendpoint.GetServiceEndpointsByNamesArgs{
 			Project: converter.String("p"), EndpointNames: &[]string{"the-name"}, Type: converter.String("externalnpmregistry"),
 		}).Return(&[]serviceendpoint.ServiceEndpoint{*serviceEndpointNpmAPIEndpoint("Token")}, nil)
-		resp := readDS(t, &ServiceEndpointNpmDataSource{client: agg}, map[string]string{"project_id": "p", "service_endpoint_name": "the-name"})
+		resp := readDS(t, endpointDataSourceWithClient(serviceEndpointNpmSpec(), agg), map[string]string{"project_id": "p", "service_endpoint_name": "the-name"})
 		check(t, resp, "Token")
 	})
 }
@@ -125,7 +125,7 @@ func TestServiceEndpointNpmDataSource_Errors(t *testing.T) {
 			default:
 				se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(tc.eps, tc.err)
 			}
-			resp := readDS(t, &ServiceEndpointNpmDataSource{client: agg}, tc.cfg)
+			resp := readDS(t, endpointDataSourceWithClient(serviceEndpointNpmSpec(), agg), tc.cfg)
 			require.True(t, resp.Diagnostics.HasError())
 			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), tc.want)
 		})

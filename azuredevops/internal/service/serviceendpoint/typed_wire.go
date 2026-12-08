@@ -100,3 +100,11 @@ func expandTokenOrBasic(_ context.Context, plan endpointValues) (endpointWire, d
 func stringSet(v types.String) bool {
 	return !v.IsNull() && v.ValueString() != ""
 }
+
+// withWrittenCommon takes the name, description and url from a write's own response where it carries them.
+func (v endpointValues) withWrittenCommon(written *serviceendpoint.ServiceEndpoint, urlAttr string) endpointValues {
+	out := v.
+		withEndpointString(attrEndpointName, written.Name).
+		withEndpointString(attrEndpointDesc, written.Description)
+	return out.withEndpointString(urlAttr, written.Url)
+}

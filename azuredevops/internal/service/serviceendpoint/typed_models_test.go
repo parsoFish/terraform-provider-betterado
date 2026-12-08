@@ -102,3 +102,12 @@ type seServiceFabricNoneModel struct {
 	Unsecured  types.Bool   `tfsdk:"unsecured"`
 	ClusterSPN types.String `tfsdk:"cluster_spn"`
 }
+
+type serviceEndpointSonarCloudModel struct {
+	ID                  types.String `tfsdk:"id"`
+	ProjectID           types.String `tfsdk:"project_id"`
+	ServiceEndpointName types.String `tfsdk:"service_endpoint_name"`
+	Description         types.String `tfsdk:"description"`
+	Token               types.String `tfsdk:"token"`
+	Authorization       types.Map    `tfsdk:"authorization"`
+}
