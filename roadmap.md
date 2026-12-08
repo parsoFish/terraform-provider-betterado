@@ -60,26 +60,44 @@ without write access outside Terraform.
 When a new API version is published: regenerate the comparison for each area,
 diff it against the parity records, and open one piece of work per difference.
 
-### 4. Housekeeping
+### 4. After 3.0.0: fewer moving parts (from the release review of 2026-12-08)
 
-- Files over the 800-line rule, largest first:
-  `azuredevops/internal/service/release/resource_release_definition_framework.go`
-  (about 5,100 lines), `azuredevops/internal/provider/framework_provider.go`,
-  `azuredevops/internal/client/client.go`. Split by concern without changing
-  behaviour.
-- `GNUmakefile`'s `tools` target installs an older `golangci-lint` than CI runs.
-- Four SDK v2 files in `azuredevops/internal/service/build/` are no longer
-  registered and can be removed (one of them is also over the size rule).
-- `.forge/project.json` and `.forge/quality_gate_cmd` describe the old
-  release-and-task-group scope.
-- A read of a permissions resource straight after a write can lag on the
-  service under parallel load; the resources poll, but a bounded wait is not a
-  guarantee.
+None of this changes what a user sees. In rough order of value:
+
+- **Checks the provider rules name but do not have yet** (`AGENTS.md`, "Provider rules"):
+  a unit test that compares the served schema with a snapshot of the last release and
+  fails on a breaking difference unless the major version changed (rule 2); the
+  sensitive-attribute assertion widened from the provider schema to every type (rule 5);
+  `terraform validate` of every example in CI (rule 8; about 100 examples lean on
+  objects they do not declare and need those added first).
+- **Client layer.** Remove `terraform-plugin-sdk/v2` (40 non-test files still import
+  it, 22 of them in `service/permissions`; four unregistered files in `service/build/`,
+  one of 1,637 lines). Pass the request context to API calls and give the HTTP client a
+  timeout. Replace `uuid.MustParse` on configuration values with validators (36 service
+  endpoint files), then forbid it by lint.
+- **One helper per pattern.** One poll-until-settled helper in place of about a hundred
+  private wait functions; one specification-driven base for repository and branch
+  policies, permissions and typed service endpoints, as the typed service hooks have.
+- **One destroy behaviour for settings that always exist** (rule 6): today some
+  resources restore the recorded value, some reset to defaults, some empty the object
+  and some leave it. Aligning them is a behaviour change to call out in a minor.
+- **Two resources over one object:** `betterado_location_service_definition` and
+  `betterado_service_definition`; `betterado_extension_install` is deprecated in
+  favour of `betterado_extension` and goes in the next major.
+- **Files over 800 lines:** `service/release/resource_release_definition_framework.go`
+  (about 5,100), `provider/framework_provider.go`, `client/client.go`.
+- **Repository clutter:** the `*-gap-matrix.md` files superseded by the parity
+  records, `docs/feature-plan.md`, `docs/api-coverage-roadmap.md`, `docs/roadmap.md`,
+  `docs/contributing.md` (the upstream text), `forge/history/`, `demo/INIT-*`, and
+  `.forge/project.json` with `.forge/quality_gate_cmd` (both describe an older scope).
+  `GNUmakefile`'s `tools` target installs an older `golangci-lint` than CI runs.
+- A read of a permissions resource straight after a write can lag on the service
+  under parallel load; the resources poll, but a bounded wait is not a guarantee.
 
 ## Standing definition of done
 
 A change that ships or alters live behaviour has an acceptance test that runs
 against a live organisation and reads the result back from the API, and the
 CI-equivalent gate is green: `make test`, `golangci-lint run ./azuredevops/...`
-and `make terrafmt-check`. A test that cannot run live skips with the name of
+and `make terrafmt-check`. The provider rules in `AGENTS.md` hold. A test that cannot run live skips with the name of
 what it needs, and the item is recorded as not live-verified, never as verified.
