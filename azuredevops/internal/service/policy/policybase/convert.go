@@ -190,19 +190,19 @@ func (f Field) decode(ctx context.Context, pc *policy.PolicyConfiguration, raw m
 	v := raw[f.Key]
 	switch f.Schema.GetType() {
 	case types.BoolType:
-		return types.BoolValue(boolCoerce(v)), diags
+		return types.BoolValue(BoolCoerce(v)), diags
 	case types.Int64Type:
 		return types.Int64Value(int64Coerce(v)), diags
 	case types.Float64Type:
 		n, _ := v.(float64)
 		return types.Float64Value(n), diags
 	case types.StringType:
-		return types.StringValue(stringCoerce(v)), diags
+		return types.StringValue(StringCoerce(v)), diags
 	case types.ListType{ElemType: types.StringType}:
 		items := []string{}
 		if slice, ok := v.([]interface{}); ok {
 			for _, item := range slice {
-				items = append(items, stringCoerce(item))
+				items = append(items, StringCoerce(item))
 			}
 		}
 		list, d := types.ListValueFrom(ctx, types.StringType, items)

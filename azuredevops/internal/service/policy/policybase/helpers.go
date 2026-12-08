@@ -129,8 +129,8 @@ func (requiresReplaceModifier) PlanModifyString(_ context.Context, req planmodif
 
 // ── Coercions of decoded JSON ────────────────────────────────────────────────
 
-// boolCoerce converts a decoded JSON value to a bool; anything else is false.
-func boolCoerce(v interface{}) bool {
+// BoolCoerce converts a decoded JSON value to a bool; anything else is false.
+func BoolCoerce(v interface{}) bool {
 	switch b := v.(type) {
 	case bool:
 		return b
@@ -153,20 +153,10 @@ func int64Coerce(v interface{}) int64 {
 	return 0
 }
 
-// stringCoerce renders a decoded JSON value as a string; nil is empty.
-func stringCoerce(v interface{}) string {
+// StringCoerce renders a decoded JSON value as a string; nil is empty.
+func StringCoerce(v interface{}) string {
 	if v == nil {
 		return ""
 	}
 	return fmt.Sprintf("%v", v)
 }
-
-// BoolCoerce, Int64Coerce and StringCoerce expose the coercions to the types'
-// own Decode functions.
-func BoolCoerce(v interface{}) bool { return boolCoerce(v) }
-
-// Int64Coerce converts a decoded JSON number to an int64; anything else is 0.
-func Int64Coerce(v interface{}) int64 { return int64Coerce(v) }
-
-// StringCoerce renders a decoded JSON value as a string; nil is empty.
-func StringCoerce(v interface{}) string { return stringCoerce(v) }
