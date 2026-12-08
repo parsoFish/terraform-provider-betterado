@@ -193,15 +193,6 @@ func TestFeatureAvailabilityFlagStateValidator(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "an unknown value is not rejected")
 }
 
-func TestFeatureAvailabilityFlagUserIDValidator(t *testing.T) {
-	v := featureAvailabilityFlagUserIDValidator()
-	for value, ok := range map[string]bool{uuid.NewString(): true, "not-a-uuid": false, "": false} {
-		resp := &validator.StringResponse{}
-		v.ValidateString(context.Background(), validator.StringRequest{Path: path.Root("user_id"), ConfigValue: types.StringValue(value)}, resp)
-		require.Equal(t, ok, !resp.Diagnostics.HasError(), "value %q", value)
-	}
-}
-
 func TestFeatureAvailabilityFlagDataSource_configValidators(t *testing.T) {
 	require.Len(t, NewFeatureAvailabilityFlagDataSource().(*FeatureAvailabilityFlagDataSource).ConfigValidators(context.Background()), 1)
 }

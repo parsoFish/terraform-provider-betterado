@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	graphapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -49,7 +50,7 @@ func (d *descriptorDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 			"storage_key": schema.StringAttribute{
 				Required:    true,
 				Description: "The storage key (UUID) of the Azure DevOps object.",
-				Validators:  []validator.String{uuidString()},
+				Validators:  []validator.String{validate.UUIDString()},
 			},
 			"descriptor": schema.StringAttribute{
 				Computed:    true,

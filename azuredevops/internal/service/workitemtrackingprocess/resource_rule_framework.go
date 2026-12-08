@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -21,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -239,6 +241,7 @@ func (r *ruleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					ruleRequiresReplaceString{},
@@ -357,8 +360,11 @@ func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	conditions, diags := expandRuleConditions(ctx, model.Conditions)
@@ -381,7 +387,7 @@ func (r *ruleResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 
 	args := workitemtrackingprocess.AddProcessWorkItemTypeRuleArgs{
-		ProcessId:         converter.UUID(processID),
+		ProcessId:         processUUID,
 		WitRefName:        &witRefName,
 		ProcessRuleCreate: ruleRequest,
 	}
@@ -424,8 +430,11 @@ func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	ruleID := model.ID.ValueString()
 
@@ -436,7 +445,7 @@ func (r *ruleResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	}
 
 	args := workitemtrackingprocess.GetProcessWorkItemTypeRuleArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		RuleId:     &ruleUUID,
 	}
@@ -479,8 +488,11 @@ func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := plan.ProcessID.ValueString()
 	witRefName := plan.WorkItemTypeID.ValueString()
 	ruleID := state.ID.ValueString()
 
@@ -511,7 +523,7 @@ func (r *ruleResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 
 	args := workitemtrackingprocess.UpdateProcessWorkItemTypeRuleArgs{
-		ProcessId:   converter.UUID(processID),
+		ProcessId:   processUUID,
 		WitRefName:  &witRefName,
 		RuleId:      &ruleUUID,
 		ProcessRule: ruleUpdate,
@@ -549,8 +561,11 @@ func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
-	processID := model.ProcessID.ValueString()
 	witRefName := model.WorkItemTypeID.ValueString()
 	ruleID := model.ID.ValueString()
 
@@ -561,7 +576,7 @@ func (r *ruleResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	}
 
 	args := workitemtrackingprocess.DeleteProcessWorkItemTypeRuleArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		RuleId:     &ruleUUID,
 	}
@@ -584,6 +599,9 @@ func (r *ruleResource) ImportState(ctx context.Context, req resource.ImportState
 	if len(parts) != 3 {
 		resp.Diagnostics.AddError("Invalid import ID",
 			fmt.Sprintf("Expected process_id/work_item_type_id/rule_id, got %q", req.ID))
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), parts[0]); !parsed {
 		return
 	}
 

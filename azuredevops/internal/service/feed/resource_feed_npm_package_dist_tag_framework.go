@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/feedpackages"
 )
 
@@ -80,13 +81,13 @@ func (r *feedNpmPackageDistTagResource) Schema(_ context.Context, _ resource.Sch
 				Required:      true,
 				Description:   "The ID of the feed that holds the package.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Optional:      true,
 				Description:   "The ID of the project the feed belongs to. Omit for an organisation-scoped feed.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
-				Validators:    []validator.String{stringIsUUID()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_name": schema.StringAttribute{
 				Required:      true,

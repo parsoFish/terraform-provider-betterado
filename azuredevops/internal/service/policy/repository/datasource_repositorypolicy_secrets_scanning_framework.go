@@ -26,22 +26,16 @@ var (
 // SecretsScanningDataSource reads one secrets scanning policy configuration by
 // ID. It shares its type name with the resource of the same policy type.
 type SecretsScanningDataSource struct {
-	client  *client.AggregatedClient
-	flavour secretsScanningFlavour
+	client *client.AggregatedClient
 }
 
 // NewSecretsScanningDataSource returns the betterado_repository_policy_secrets_scanning data source.
 func NewSecretsScanningDataSource() datasource.DataSource {
-	return &SecretsScanningDataSource{flavour: secretsScanningPrimary}
-}
-
-// NewSecretsScanningAltDataSource returns the betterado_repository_policy_secrets_scanning_alt data source.
-func NewSecretsScanningAltDataSource() datasource.DataSource {
-	return &SecretsScanningDataSource{flavour: secretsScanningAlternate}
+	return &SecretsScanningDataSource{}
 }
 
 func (d *SecretsScanningDataSource) Metadata(_ context.Context, _ datasource.MetadataRequest, resp *datasource.MetadataResponse) {
-	resp.TypeName = d.flavour.typeName
+	resp.TypeName = secretsScanningTypeName
 }
 
 func (d *SecretsScanningDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
@@ -59,7 +53,7 @@ func (d *SecretsScanningDataSource) Configure(_ context.Context, req datasource.
 
 func (d *SecretsScanningDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: fmt.Sprintf("Reads a secrets scanning restriction policy configuration (policy type %s) of a project.", d.flavour.typeID),
+		Description: fmt.Sprintf("Reads a secrets scanning restriction policy configuration (policy type %s) of a project.", SecretsScanning),
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Required:    true,
@@ -128,10 +122,10 @@ func (d *SecretsScanningDataSource) Read(ctx context.Context, req datasource.Rea
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddError("Error reading "+d.flavour.label, err.Error())
+		resp.Diagnostics.AddError("Error reading "+secretsScanningLabel, err.Error())
 		return
 	}
-	resp.Diagnostics.Append(flattenSecretsScanning(ctx, d.flavour, &model, pc, projectID)...)
+	resp.Diagnostics.Append(flattenSecretsScanning(ctx, &model, pc, projectID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

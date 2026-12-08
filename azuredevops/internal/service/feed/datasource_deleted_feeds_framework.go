@@ -14,6 +14,7 @@ import (
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &deletedFeedsDataSource{}
@@ -62,7 +63,7 @@ func (d *deletedFeedsDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				Optional: true,
 				Description: "The ID (UUID) of the project whose recycle bin to list. Omit to list the organisation's recycle bin, " +
 					"which includes the soft-deleted feeds of every project.",
-				Validators: []validator.String{stringIsUUID()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"feeds": schema.ListNestedAttribute{
 				Computed:    true,

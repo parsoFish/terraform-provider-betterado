@@ -3,7 +3,6 @@ package pipelines
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,6 +19,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/statedefaults"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // ── Compile-time interface checks ─────────────────────────────────────────────
@@ -117,9 +117,6 @@ func (r *PipelineResource) Metadata(_ context.Context, req resource.MetadataRequ
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 
-// pipelineGUIDPattern matches a service connection id.
-var pipelineGUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manages a Pipelines v2 pipeline (`_apis/pipelines`) in Azure DevOps. " +
@@ -185,7 +182,7 @@ func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 					"Needed for repositories outside Azure Repos. Changing this forces a new resource.",
 				PlanModifiers: []planmodifier.String{requiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(pipelineGUIDPattern, "must be a service connection ID (a GUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"yaml_path": schema.StringAttribute{

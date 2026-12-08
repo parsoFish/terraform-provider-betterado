@@ -54,12 +54,6 @@ func TestTeamMembersDataSource_Schema(t *testing.T) {
 	assert.True(t, resp.Schema.Attributes["members"].IsComputed())
 }
 
-func TestTeamMembersDataSource_UUIDValidation(t *testing.T) {
-	t.Parallel()
-	assert.True(t, teamMembersDataSourceUUID.MatchString(uuid.NewString()))
-	assert.False(t, teamMembersDataSourceUUID.MatchString("MyTeam"))
-}
-
 func TestFlattenTeamMembersWithIdentities_MapsEveryFieldAndSorts(t *testing.T) {
 	t.Parallel()
 	yes := true

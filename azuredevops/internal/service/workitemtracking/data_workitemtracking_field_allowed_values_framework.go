@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -61,7 +62,7 @@ func (d *WorkItemTrackingFieldAllowedValuesDataSource) Schema(_ context.Context,
 				Required:    true,
 				Description: "The ID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"work_item_type": schema.StringAttribute{

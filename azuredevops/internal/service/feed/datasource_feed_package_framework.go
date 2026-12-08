@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -113,12 +114,12 @@ func (d *feedPackageDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			},
 			"project_id": schema.StringAttribute{
 				Optional: true, Description: "The ID of the project the feed belongs to. Omit for an organisation-scoped feed.",
-				Validators: []validator.String{stringIsUUID()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_id": schema.StringAttribute{
 				Optional: true, Computed: true,
 				Description: "The package id (a GUID, not the package name). Exactly one of package_id or package_name must be set.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_name": schema.StringAttribute{
 				Optional:    true,

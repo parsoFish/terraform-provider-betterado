@@ -9,13 +9,16 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -134,6 +137,7 @@ func (r *inheritedStateResource) Schema(_ context.Context, _ resource.SchemaRequ
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					inheritedStateRequiresReplaceString{},
@@ -216,6 +220,9 @@ func (r *inheritedStateResource) Create(ctx context.Context, req resource.Create
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	state, err := r.findInheritedStateByName(ctx, model.ProcessID.ValueString(), model.WorkItemType.ValueString(), model.Name.ValueString())
 	if err != nil {
@@ -260,6 +267,12 @@ func (r *inheritedStateResource) Read(ctx context.Context, req resource.ReadRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), model.ID.ValueString()); !parsed {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	state, err := r.readStateByID(ctx, model)
 	if err != nil {
@@ -287,6 +300,12 @@ func (r *inheritedStateResource) Update(ctx context.Context, req resource.Update
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	resp.Diagnostics.Append(req.State.Get(ctx, &currentState)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), currentState.ID.ValueString()); !parsed {
+		return
+	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString()); !parsed {
 		return
 	}
 
@@ -321,14 +340,22 @@ func (r *inheritedStateResource) Delete(ctx context.Context, req resource.Delete
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	idUUID, idUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !idUUIDParsed {
+		return
+	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	// "Delete" means unhide (restore to visible) by calling DeleteStateDefinition
 	// which removes the hidden override but leaves the inherited state in place.
 	witRefName := model.WorkItemType.ValueString()
 	err := r.client.WorkItemTrackingProcessClient.DeleteStateDefinition(ctx, workitemtrackingprocess.DeleteStateDefinitionArgs{
-		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
-		StateId:    converter.UUID(model.ID.ValueString()),
+		StateId:    idUUID,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting (unhiding) inherited state: %s", err))
@@ -374,8 +401,12 @@ func (r *inheritedStateResource) ImportState(ctx context.Context, req resource.I
 
 // findInheritedStateByName lists all states and returns the one matching name, if it's inherited/system.
 func (r *inheritedStateResource) findInheritedStateByName(ctx context.Context, processID, witRefName, name string) (*workitemtrackingprocess.WorkItemStateResultModel, error) {
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", processID)
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	states, err := r.client.WorkItemTrackingProcessClient.GetStateDefinitions(ctx, workitemtrackingprocess.GetStateDefinitionsArgs{
-		ProcessId:  converter.UUID(processID),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 	})
 	if err != nil {
@@ -401,11 +432,18 @@ func (r *inheritedStateResource) findInheritedStateByName(ctx context.Context, p
 
 // readStateByID reads a state definition by its UUID.
 func (r *inheritedStateResource) readStateByID(ctx context.Context, model inheritedStateResourceModel) (*workitemtrackingprocess.WorkItemStateResultModel, error) {
+	stateID, uuidErr := validate.ParseUUIDPtr("id", model.ID.ValueString())
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
+	processUUID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return nil, uuidErr
+	}
 	witRefName := model.WorkItemType.ValueString()
-	stateID := converter.UUID(model.ID.ValueString())
 
 	return r.client.WorkItemTrackingProcessClient.GetStateDefinition(ctx, workitemtrackingprocess.GetStateDefinitionArgs{
-		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: &witRefName,
 		StateId:    stateID,
 	})
@@ -413,13 +451,19 @@ func (r *inheritedStateResource) readStateByID(ctx context.Context, model inheri
 
 // setVisibility hides or unhides the inherited state based on the model's Visible flag.
 func (r *inheritedStateResource) setVisibility(ctx context.Context, model inheritedStateResourceModel) error {
+	stateID, uuidErr := validate.ParseUUIDPtr("id", model.ID.ValueString())
+	if uuidErr != nil {
+		return uuidErr
+	}
+	processID, uuidErr := validate.ParseUUIDPtr("process_id", model.ProcessID.ValueString())
+	if uuidErr != nil {
+		return uuidErr
+	}
 	if model.Visible.IsNull() || model.Visible.IsUnknown() {
 		return nil
 	}
 
 	witRefName := model.WorkItemType.ValueString()
-	stateID := converter.UUID(model.ID.ValueString())
-	processID := converter.UUID(model.ProcessID.ValueString())
 
 	if !model.Visible.ValueBool() {
 		// Hide the state.

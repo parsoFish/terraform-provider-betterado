@@ -16,6 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -65,7 +66,7 @@ func (d *EnvironmentDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{environmentProjectIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"environment_id": schema.Int64Attribute{
 				Optional:    true,

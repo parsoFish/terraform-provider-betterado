@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 const (
@@ -18,7 +19,6 @@ const (
 )
 
 var (
-	restAPIUUIDPattern     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	restAPINonBlankPattern = regexp.MustCompile(`\S`)
 
 	// restAPITargetResourceTypes are the resource types a check can be configured on.
@@ -30,7 +30,7 @@ var (
 )
 
 func restAPIProjectIDValidators() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(restAPIUUIDPattern, "must be a valid UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 func restAPINonBlankValidators() []validator.String {

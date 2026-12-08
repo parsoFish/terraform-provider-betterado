@@ -3,7 +3,6 @@ package dashboard
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -18,6 +17,7 @@ import (
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardgroup"
 )
 
@@ -26,9 +26,6 @@ var (
 	_ resource.ResourceWithConfigure   = (*DashboardGroupResource)(nil)
 	_ resource.ResourceWithImportState = (*DashboardGroupResource)(nil)
 )
-
-// dashboardGroupUUID is the canonical form of a project, team or dashboard id.
-var dashboardGroupUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // dashboardGroupNameMaxLength is the longest dashboard name the service accepts (VS402422).
 const dashboardGroupNameMaxLength = 32
@@ -39,7 +36,7 @@ func dashboardGroupNameValidators() []validator.String {
 
 func dashboardGroupIDValidators() []validator.String {
 	return []validator.String{
-		stringvalidator.RegexMatches(dashboardGroupUUID, "must be an id in the form 00000000-0000-0000-0000-000000000000"),
+		validate.UUIDStringCanonical(),
 	}
 }
 

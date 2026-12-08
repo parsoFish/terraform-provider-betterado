@@ -61,7 +61,7 @@ variable "function_key" {
 - `body` (String) The request body.
 - `completion_event` (String) How the check learns the outcome: `Callback` (the function calls back) or `ApiResponse` (the response is evaluated against `success_criteria`). Defaults to `Callback`.
 - `function_key` (String, Sensitive) The function key sent with the request.
-- `headers` (String) The request headers, as a JSON object.
+- `headers` (String) The request headers, as a JSON object. The service stores and returns them in clear text and they are shown in plans and state, so they are not a place for a credential: send the function key in `function_key` (sensitive) and reference any other secret as a `$(variable)` of the linked variable group (`variable_group_name`).
 - `method` (String) The HTTP method of the request. One of `DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT,TRACE`. Defaults to `POST`.
 - `query_parameters` (String) The query string appended to the function URL.
 - `retry_interval` (Number) The minutes between evaluations while the check has not passed. Defaults to `0`.

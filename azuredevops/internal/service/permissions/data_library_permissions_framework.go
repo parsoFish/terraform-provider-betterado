@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &libraryPermissionsDataSource{}
@@ -50,7 +51,7 @@ func (d *libraryPermissionsDataSource) Schema(_ context.Context, _ datasource.Sc
 				Required:    true,
 				Description: "The ID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(libraryPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{

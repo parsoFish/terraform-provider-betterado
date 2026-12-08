@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -177,7 +178,7 @@ func (r *WorkItemQueryResource) Schema(_ context.Context, _ resource.SchemaReque
 					wiqStringRequiresReplace{},
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -191,7 +192,7 @@ func (r *WorkItemQueryResource) Schema(_ context.Context, _ resource.SchemaReque
 				Optional:    true,
 				Description: "The ID of the parent folder. Mutually exclusive with 'area'. Changing it moves the query to the new folder in place.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"area": schema.StringAttribute{

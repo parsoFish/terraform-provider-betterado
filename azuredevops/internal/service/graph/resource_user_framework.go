@@ -18,6 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -98,7 +99,7 @@ func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"origin": stringInput("The origin of the identity (for example aad), which origin_id is looked up in. " +
 				"Only with origin_id; read back from the service otherwise. Changing it replaces the user."),
 			"user_id": stringInput("The storage key (UUID) of the user. When set, the user is created with this storage "+
-				"key; changing it replaces the user.", uuidString()),
+				"key; changing it replaces the user.", validate.UUIDString()),
 			"member_of": schema.SetAttribute{
 				ElementType: types.StringType,
 				Optional:    true,

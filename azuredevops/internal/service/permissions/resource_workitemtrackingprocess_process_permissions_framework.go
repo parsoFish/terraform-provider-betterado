@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -30,10 +31,7 @@ var (
 // service to report the permissions that were written.
 const witProcessPermissionsDefaultTimeout = 10 * time.Minute
 
-var (
-	witProcessPermissionsUUIDRegex     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	witProcessPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
-)
+var witProcessPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
 
 type workitemtrackingprocessPermissionsFrameworkResource struct {
 	client *client.AggregatedClient
@@ -78,7 +76,7 @@ func (r *workitemtrackingprocessPermissionsFrameworkResource) Schema(ctx context
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(witProcessPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{

@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/servicehooks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -55,7 +55,7 @@ func (d *servicehookSubscriptionDiagnosticsDataSource) Schema(_ context.Context,
 				Required:            true,
 				MarkdownDescription: "The id (a UUID) of the service hook subscription.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(subscriptionIDPattern, "must be a subscription id (a UUID)"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"delivery_results":   diagnosticSettingDataAttribute("retaining the results of each delivery"),

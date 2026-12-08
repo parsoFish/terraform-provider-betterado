@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // pipelineApprovalDecisionStatuses are the statuses a configuration may ask for.
@@ -44,7 +45,7 @@ func (pipelineApprovalRFC3339Validator) ValidateString(_ context.Context, req va
 }
 
 func pipelineApprovalUUIDValidator(what string) validator.String {
-	return stringvalidator.RegexMatches(pipelineApprovalUUIDPattern, what+" must be a UUID")
+	return validate.UUIDStringCanonical()
 }
 
 func pipelineApprovalResourceIdentityAttributes() map[string]schema.Attribute {

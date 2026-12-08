@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -131,6 +132,7 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Schema(_ context.Context, _ re
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the project.",
 				PlanModifiers: []planmodifier.String{
 					seGHERequiresReplace(),
@@ -263,6 +265,10 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Create(ctx context.Context, re
 		return
 	}
 
+	if _, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString()); !projectIDParsed {
+		return
+	}
+
 	endpoint, scheme, err := seGHEBuildEndpoint(plan, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid GitHub Enterprise service endpoint configuration", err.Error())
@@ -302,7 +308,10 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Read(ctx context.Context, req 
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 
 	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
@@ -390,7 +399,14 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Update(ctx context.Context, re
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
+	if _, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString()); !projectIDParsed {
+		return
+	}
+
 	endpoint, scheme, err := seGHEBuildEndpoint(plan, &endpointID)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid GitHub Enterprise service endpoint configuration", err.Error())
@@ -425,7 +441,10 @@ func (r *ServiceEndpointGitHubEnterpriseResource) Delete(ctx context.Context, re
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 	projectIDs := []string{projectID}
 

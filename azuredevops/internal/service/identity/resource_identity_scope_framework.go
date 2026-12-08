@@ -17,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // identityScopeNamePatchPath is the JSON-patch path that renames a scope.
@@ -75,7 +76,7 @@ func (r *identityScopeResource) Schema(_ context.Context, _ resource.SchemaReque
 				Optional:    true,
 				Computed:    true,
 				Description: "The ID of the parent scope. Changing it forces a new resource.",
-				Validators:  []validator.String{identityScopeUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplaceIfConfigured(),
@@ -99,7 +100,7 @@ func (r *identityScopeResource) Schema(_ context.Context, _ resource.SchemaReque
 			"creator_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the identity recorded as the scope's creator. Create-only: the service does not return it, so a change forces a new resource and an imported scope has no value.",
-				Validators:  []validator.String{identityScopeUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},

@@ -5,13 +5,13 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthappregistration"
 )
 
@@ -51,7 +51,7 @@ func (d *OAuthAppRegistrationDataSource) Schema(_ context.Context, _ datasource.
 			"registration_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The registration (client) id, a UUID.",
-				Validators:  []validator.String{stringvalidator.RegexMatches(oauthAppRegistrationUUIDPattern, "must be a UUID")},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"id":                                      oauthAppRegistrationDataString("The registration (client) id."),
 			"registration_name":                       oauthAppRegistrationDataString("The application name."),

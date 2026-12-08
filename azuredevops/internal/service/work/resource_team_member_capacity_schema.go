@@ -2,7 +2,6 @@ package work
 
 import (
 	"context"
-	"regexp"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/float64validator"
@@ -13,12 +12,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
-var teamMemberCapacityUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 func teamMemberCapacityUUIDValidators() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(teamMemberCapacityUUIDPattern, "must be a valid UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 // teamMemberCapacityTimestampValidator accepts an RFC 3339 timestamp.

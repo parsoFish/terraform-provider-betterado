@@ -208,7 +208,7 @@ func (d *BuildDefinitionDataSource) Schema(_ context.Context, _ datasource.Schem
 						"secret_value": schema.StringAttribute{
 							Computed:    true,
 							Sensitive:   true,
-							Description: "The secret value of the variable.",
+							Description: "The secret value of the variable. Always empty: the service does not return the value of a secret variable.",
 						},
 						"is_secret": schema.BoolAttribute{
 							Computed:    true,

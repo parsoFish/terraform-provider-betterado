@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -52,10 +53,7 @@ type buildFolderPermissionsModel struct {
 	Timeouts             timeouts.Value `tfsdk:"timeouts"`
 }
 
-var (
-	buildFolderPermissionsUUIDRegex     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	buildFolderPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
-)
+var buildFolderPermissionsNotBlankRegex = regexp.MustCompile(`\S`)
 
 func (r *buildFolderPermissionsFrameworkResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
 	resp.TypeName = req.ProviderTypeName + "_build_folder_permissions"
@@ -77,7 +75,7 @@ func (r *buildFolderPermissionsFrameworkResource) Schema(ctx context.Context, _ 
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(buildFolderPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"path": schema.StringAttribute{

@@ -87,7 +87,7 @@ func (d *RestAPIDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 			"connected_service_name":          restAPIDataComputedString("The name of the service connection the check calls."),
 			"method":                          restAPIDataComputedString("The HTTP method of the call."),
 			"body":                            restAPIDataComputedString("The request body."),
-			"headers":                         restAPIDataComputedString("The request headers, as JSON."),
+			"headers":                         restAPIDataComputedString("The request headers, as JSON. The service stores and returns them in clear text, so they are shown in state: a credential does not belong here (see `connected_service_name` and `variable_group_name` of the resource)."),
 			"retry_interval":                  schema.Int64Attribute{Computed: true, Description: "Minutes between retries (ApiResponse completion only)."},
 			"success_criteria":                restAPIDataComputedString("The expression that decides success (ApiResponse completion only)."),
 			"url_suffix":                      restAPIDataComputedString("The string appended to the service connection URL."),

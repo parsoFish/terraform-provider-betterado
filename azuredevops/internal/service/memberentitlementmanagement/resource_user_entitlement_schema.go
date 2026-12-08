@@ -2,7 +2,6 @@ package memberentitlementmanagement
 
 import (
 	"context"
-	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
@@ -16,13 +15,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/licensing"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-var userEntitlementUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
-func userEntitlementUUIDValidator() validator.String {
-	return stringvalidator.RegexMatches(userEntitlementUUIDPattern, "must be a UUID")
-}
 
 // userEntitlementAccountLicenseTypes are the values converter.AccountLicenseType accepts.
 func userEntitlementAccountLicenseTypes() []string {
@@ -314,7 +308,7 @@ func userEntitlementResourceSchema() schema.Schema {
 					Attributes: map[string]schema.Attribute{
 						"project_id": schema.StringAttribute{
 							Required:    true,
-							Validators:  []validator.String{userEntitlementUUIDValidator()},
+							Validators:  []validator.String{validate.UUIDStringCanonical()},
 							Description: "The ID of the project.",
 						},
 						"project_name": schema.StringAttribute{Computed: true, Description: "The name of the project."},
@@ -329,7 +323,7 @@ func userEntitlementResourceSchema() schema.Schema {
 							Computed:    true,
 							ElementType: types.StringType,
 							Validators: []validator.Set{
-								setvalidator.ValueStringsAre(userEntitlementUUIDValidator()),
+								setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 							},
 							Description: "The IDs of the teams in the project the user joins.",
 						},
@@ -355,7 +349,7 @@ func userEntitlementDataSourceSchema() dsschema.Schema {
 			"id": dsschema.StringAttribute{
 				Optional:    true,
 				Computed:    true,
-				Validators:  []validator.String{userEntitlementUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				Description: "The ID of the user entitlement. Set exactly one of `id`, `principal_name` or `descriptor`.",
 			},
 			"principal_name": dsschema.StringAttribute{

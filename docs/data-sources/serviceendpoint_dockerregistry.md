@@ -53,7 +53,7 @@ output "description" {
 - `data` (Map of String) The endpoint data map as the service returns it.
 - `description` (String) The Service Endpoint description.
 - `docker_email` (String) The DockerRegistry email address.
-- `docker_password` (String, Sensitive) The DockerRegistry password.
+- `docker_password` (String, Sensitive) The DockerRegistry password. Always empty: the service does not return the password of a service connection.
 - `docker_registry` (String) The DockerRegistry registry.
 - `docker_username` (String) The DockerRegistry username.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled.

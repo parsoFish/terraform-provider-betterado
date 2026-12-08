@@ -100,6 +100,4 @@ func TestTagDefinitionsDataSource_ProjectIDMustBeAUUID(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError())
 	attr := resp.Schema.Attributes["project_id"]
 	assert.True(t, attr.IsRequired())
-	assert.True(t, tagDefinitionUUIDPattern.MatchString(uuid.NewString()))
-	assert.False(t, tagDefinitionUUIDPattern.MatchString("my-project"))
 }

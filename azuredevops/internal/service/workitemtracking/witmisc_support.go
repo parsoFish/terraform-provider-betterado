@@ -20,9 +20,6 @@ var witMiscUUIDRegexp = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f
 // witMiscNonBlankRegexp matches a string holding at least one non-whitespace character.
 var witMiscNonBlankRegexp = regexp.MustCompile(`\S`)
 
-// witMiscUUIDMessage is the validator message for a malformed GUID.
-const witMiscUUIDMessage = "value must be a valid UUID"
-
 // witMiscBlankMessage is the validator message for an empty or blank string.
 const witMiscBlankMessage = "value must not be empty or whitespace"
 

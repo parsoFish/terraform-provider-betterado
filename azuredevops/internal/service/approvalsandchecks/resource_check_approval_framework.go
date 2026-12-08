@@ -17,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -59,7 +60,7 @@ func (r *ApprovalResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
-				Validators:    []validator.String{approvalUUIDValidator()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
 			"target_resource_id": schema.StringAttribute{
@@ -77,7 +78,7 @@ func (r *ApprovalResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				ElementType: types.StringType,
 				Validators: []validator.List{
 					listvalidator.SizeAtLeast(1),
-					listvalidator.ValueStringsAre(approvalUUIDValidator()),
+					listvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"blocked_approvers": schema.ListAttribute{
@@ -87,7 +88,7 @@ func (r *ApprovalResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Default:     approvalEmptyStringListDefault{},
 				Description: "Ids of the identities (users or groups) that may not approve this check.",
 				Validators: []validator.List{
-					listvalidator.ValueStringsAre(approvalUUIDValidator()),
+					listvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"execution_order": schema.StringAttribute{

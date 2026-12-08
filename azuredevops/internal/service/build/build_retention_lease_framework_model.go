@@ -3,7 +3,6 @@ package build
 import (
 	"fmt"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -92,9 +91,6 @@ func buildRetentionLeaseIDFromState(id string) (int, error) {
 	}
 	return n, nil
 }
-
-// buildRetentionLeaseUUIDPattern matches a UUID in its canonical text form.
-var buildRetentionLeaseUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // buildRetentionLeaseServiceMissing reports the answer the service gives for a lease it does not
 // have: HTTP 500 with a NullReferenceException.

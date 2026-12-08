@@ -119,7 +119,9 @@ func AccountLicensingSource(licensingSourceValue string) (*licensing.LicensingSo
 	return &licensingSource, nil
 }
 
-// UUID converts a string to a pointer to a UUID, will panic if the string can't be parsed to a UUID
+// UUID converts a string to a pointer to a UUID and panics if it is not one. Pass it a constant or a
+// value a schema validator has already checked as a UUID; for a value from the plan, the state or an
+// import ID use validate.ParseUUIDAttribute, which returns a diagnostic instead.
 func UUID(szuuid string) *uuid.UUID {
 	uuid := uuid.MustParse(szuuid)
 	return &uuid

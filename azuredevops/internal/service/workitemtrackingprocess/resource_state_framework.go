@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
@@ -21,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -178,6 +180,7 @@ func (r *stateResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					stateRequiresReplaceString{},
@@ -271,6 +274,10 @@ func (r *stateResource) Create(ctx context.Context, req resource.CreateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	stateModel := &workitemtrackingprocess.WorkItemStateInputModel{
 		Name:          converter.String(model.Name.ValueString()),
@@ -283,7 +290,7 @@ func (r *stateResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 
 	created, err := r.client.WorkItemTrackingProcessClient.CreateStateDefinition(ctx, workitemtrackingprocess.CreateStateDefinitionArgs{
-		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: converter.String(model.WorkItemType.ValueString()),
 		StateModel: stateModel,
 	})
@@ -317,11 +324,19 @@ func (r *stateResource) Read(ctx context.Context, req resource.ReadRequest, resp
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	idUUID, idUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !idUUIDParsed {
+		return
+	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	state, err := r.client.WorkItemTrackingProcessClient.GetStateDefinition(ctx, workitemtrackingprocess.GetStateDefinitionArgs{
-		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: converter.String(model.WorkItemType.ValueString()),
-		StateId:    converter.UUID(model.ID.ValueString()),
+		StateId:    idUUID,
 	})
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
@@ -354,6 +369,14 @@ func (r *stateResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	idUUID, idUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), stateModel.ID.ValueString())
+	if !idUUIDParsed {
+		return
+	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	inputModel := &workitemtrackingprocess.WorkItemStateInputModel{
 		Color:         converter.String(stateColorToAPI(plan.Color.ValueString())),
@@ -365,9 +388,9 @@ func (r *stateResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	}
 
 	updated, err := r.client.WorkItemTrackingProcessClient.UpdateStateDefinition(ctx, workitemtrackingprocess.UpdateStateDefinitionArgs{
-		ProcessId:  converter.UUID(plan.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: converter.String(plan.WorkItemType.ValueString()),
-		StateId:    converter.UUID(stateModel.ID.ValueString()),
+		StateId:    idUUID,
 		StateModel: inputModel,
 	})
 	if err != nil {
@@ -395,11 +418,19 @@ func (r *stateResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	idUUID, idUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("id"), model.ID.ValueString())
+	if !idUUIDParsed {
+		return
+	}
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 
 	err := r.client.WorkItemTrackingProcessClient.DeleteStateDefinition(ctx, workitemtrackingprocess.DeleteStateDefinitionArgs{
-		ProcessId:  converter.UUID(model.ProcessID.ValueString()),
+		ProcessId:  processUUID,
 		WitRefName: converter.String(model.WorkItemType.ValueString()),
-		StateId:    converter.UUID(model.ID.ValueString()),
+		StateId:    idUUID,
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("deleting state: %s", err))

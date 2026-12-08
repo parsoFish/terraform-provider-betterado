@@ -1,4 +1,4 @@
-//go:build all || resource_check_task || resource_check_azure_function || resource_check_azure_monitor || data_check_task || data_check_azure_function || data_check_azure_monitor || resource_check_evaluate_artifact || data_check_evaluate_artifact || resource_pipeline_permissions || data_pipeline_permissions
+//go:build all || resource_check_azure_function || resource_check_azure_monitor || data_check_azure_function || data_check_azure_monitor || resource_check_evaluate_artifact || data_check_evaluate_artifact || resource_pipeline_permissions || data_pipeline_permissions
 
 package acceptancetests
 

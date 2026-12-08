@@ -2,7 +2,7 @@ package approvalsandchecks
 
 // task_check_common.go — shared plumbing for the resources and data sources that wrap a
 // "Task Check" configuration whose definitionRef is not one of the three hard-wired
-// definitions (branch control, business hours, REST API): betterado_check_task,
+// definitions (branch control, business hours, REST API):
 // betterado_check_azure_function, betterado_check_azure_monitor.
 //
 // A task check is a check configuration of type "Task Check" whose settings carry
