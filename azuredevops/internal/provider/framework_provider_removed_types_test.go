@@ -35,18 +35,18 @@ func TestFrameworkProvider_RemovedTypesAreNotServed(t *testing.T) {
 		dataSources[meta.TypeName] = true
 	}
 
-	for _, name := range []string{"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops", "betterado_extension_install"} {
+	for _, name := range []string{"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops", "betterado_service_definition", "betterado_extension_install"} {
 		require.False(t, resources[name], "%s is removed and must not be registered in Resources()", name)
 	}
-	for _, name := range []string{"betterado_serviceendpoint_azuredevops", "betterado_service_definitions", "betterado_task_hub_license"} {
+	for _, name := range []string{"betterado_serviceendpoint_azuredevops", "betterado_service_definition", "betterado_service_definitions", "betterado_task_hub_license"} {
 		require.False(t, dataSources[name], "%s is removed and must not be registered in DataSources()", name)
 	}
 
 	// Replacements.
-	for _, name := range []string{"betterado_pipeline_authorization", "betterado_serviceendpoint_runpipeline", "betterado_extension", "betterado_task_hub_license"} {
+	for _, name := range []string{"betterado_pipeline_authorization", "betterado_serviceendpoint_runpipeline", "betterado_extension", "betterado_task_hub_license", "betterado_location_service_definition"} {
 		require.True(t, resources[name], "%s must be registered in Resources()", name)
 	}
-	for _, name := range []string{"betterado_location_service_definitions", "betterado_hub_license"} {
+	for _, name := range []string{"betterado_location_service_definition", "betterado_location_service_definitions", "betterado_hub_license"} {
 		require.True(t, dataSources[name], "%s must be registered in DataSources()", name)
 	}
 }

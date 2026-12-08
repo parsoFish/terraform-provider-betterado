@@ -8,27 +8,20 @@ package permissions
 
 import (
 	"context"
-	"fmt"
-	"sort"
-	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/replaceplan"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
 
-// permissionsReplaceDescriptionFormat is the description of the replace attribute of every
-// permissions resource; the placeholder is what the permissions are held on ("this token",
-// "the variable group", ...).
-const permissionsReplaceDescriptionFormat = "When true (the default) permissions the principal holds on %s that `permissions` does not name are cleared; when false they are kept and only the named ones change."
-
 // permissionsReplaceDescription describes the replace attribute of a permissions resource whose
-// permissions are held on subject.
+// permissions are held on subject; the words are shared with betterado_security_permissions.
 func permissionsReplaceDescription(subject string) string {
-	return fmt.Sprintf(permissionsReplaceDescriptionFormat, subject)
+	return replaceplan.Description(subject)
 }
 
 // permissionsReplaceTarget is what a resource hands the check from its plan.
@@ -47,18 +40,7 @@ type permissionsNamespaceFunc func() (*securityhelper.SecurityNamespace, error)
 // permissionsReplaceKnown reports whether the check can be made: replace is on, and the principal, the
 // permissions and the scope are all known.
 func permissionsReplaceKnown(t permissionsReplaceTarget) bool {
-	if t.Replace.IsNull() || t.Replace.IsUnknown() || !t.Replace.ValueBool() {
-		return false
-	}
-	if t.Principal.IsNull() || t.Principal.IsUnknown() || t.Permissions.IsNull() || t.Permissions.IsUnknown() {
-		return false
-	}
-	for _, value := range t.Scope {
-		if value.IsUnknown() {
-			return false
-		}
-	}
-	return true
+	return replaceplan.CanCheck(t.Replace, t.Principal, t.Permissions, t.Scope...)
 }
 
 // permissionsReplaceWarnings reads the principal's current entry on the token and, when it holds an allow
@@ -72,56 +54,35 @@ func permissionsReplaceWarnings(_ context.Context, typeName string, target permi
 	principal := target.Principal.ValueString()
 	named := target.Permissions.Elements()
 
-	var diags diag.Diagnostics
 	sn, err := namespace()
 	if err != nil {
-		diags.AddWarning(permissionsReplaceUncheckedSummary(typeName), permissionsReplaceUncheckedDetail(principal, err))
-		return diags
+		return replaceplan.Unchecked(typeName, principal, err)
 	}
 	if sn == nil {
 		return nil
 	}
 	details, err := sn.GetPrincipalACEDetails(principal)
 	if err != nil {
-		diags.AddWarning(permissionsReplaceUncheckedSummary(typeName), permissionsReplaceUncheckedDetail(principal, err))
-		return diags
+		return replaceplan.Unchecked(typeName, principal, err)
 	}
 
-	var cleared []string
-	for action, held := range details.Explicit {
-		if _, isNamed := named[string(action)]; !isNamed && held != securityhelper.PermissionTypeValues.NotSet {
-			cleared = append(cleared, string(action))
+	definitions, err := sn.GetActionDefinitions()
+	if err != nil {
+		return replaceplan.Unchecked(typeName, principal, err)
+	}
+	defined := make([]int, 0, len(*definitions))
+	for _, definition := range *definitions {
+		if definition.Bit != nil {
+			defined = append(defined, *definition.Bit)
 		}
 	}
-	if len(cleared) == 0 {
-		return nil
+	held := replaceplan.UnnamedBits(details.ExplicitAllow, details.ExplicitDeny, defined)
+	for action, value := range details.Explicit {
+		if value != securityhelper.PermissionTypeValues.NotSet {
+			held.Actions = append(held.Actions, string(action))
+		}
 	}
-	sort.Strings(cleared)
-	diags.AddWarning(
-		fmt.Sprintf("%s will clear permissions its configuration does not name", typeName),
-		fmt.Sprintf("replace is true (the default), so applying this change clears what %s holds on %s that `permissions` does not name: %s. "+
-			"Set replace = false to keep them, or name them in `permissions`.",
-			principal, sn.GetToken(), strings.Join(cleared, ", ")),
-	)
-	return diags
-}
-
-func permissionsReplaceUncheckedSummary(typeName string) string {
-	return fmt.Sprintf("Could not check what %s will clear", typeName)
-}
-
-func permissionsReplaceUncheckedDetail(principal string, err error) string {
-	return fmt.Sprintf("replace is true (the default), so applying this change clears the permissions %s holds on the token that `permissions` does not name. "+
-		"Reading the current entry failed, so they could not be listed here: %s. The plan is not affected.", principal, err)
-}
-
-// permissionsPlanChangesTheResource reports whether the plan creates or updates the resource: a plan that
-// destroys it (no planned value) or leaves it as it is changes nothing the check is about.
-func permissionsPlanChangesTheResource(req resource.ModifyPlanRequest) bool {
-	if req.Plan.Raw.IsNull() {
-		return false
-	}
-	return req.State.Raw.IsNull() || !req.Plan.Raw.Equal(req.State.Raw)
+	return replaceplan.Cleared(typeName, principal, sn.GetToken(), held, named)
 }
 
 // permissionsModifyPlan is the ModifyPlan of every permissions resource: it adds the warning of
@@ -137,7 +98,7 @@ func permissionsModifyPlan[M any](
 	target func(*M) permissionsReplaceTarget,
 	namespace func(context.Context, *M) (*securityhelper.SecurityNamespace, error),
 ) {
-	if c == nil || !permissionsPlanChangesTheResource(req) {
+	if c == nil || !replaceplan.PlanChangesTheResource(req) {
 		return
 	}
 	var model M

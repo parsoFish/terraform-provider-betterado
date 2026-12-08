@@ -47,10 +47,9 @@ A release definition is a nested tree — map each layer's API shape separately:
    for the layer you are touching (the source of truth for the flatten).
 3. **Round-trip a minimal create** — POST the smallest valid body, GET it back,
    diff request vs response to find API-computed keys the flatten must filter.
-4. **Record** — write/extend the gap matrix under `docs/` for this resource (which
-   API fields are covered, which are gaps). Pair the matrix with a sentinel audit
-   test where one exists.
-5. **Hand off** to `resource-scaffolder` / `schema-refactor` with the mapped shape.
+4. **Record** — add the area's items to `docs/gap-registry.md` and its
+   `docs/<area>-parity.md` record (which API fields are covered, which are gaps).
+5. **Hand off** to `resource-scaffolder` with the mapped shape.
 
 ## Gotchas
 
@@ -63,5 +62,5 @@ A release definition is a nested tree — map each layer's API shape separately:
 ## Done when
 
 The endpoint's host/client, the real request/response JSON for the touched layer,
-and the API-computed keys to filter are recorded in the resource's gap matrix, and
+and the API-computed keys to filter are recorded in the area's parity record, and
 the implementer has the exact shape to build expand/flatten against.

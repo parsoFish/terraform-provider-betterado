@@ -13,6 +13,10 @@ Use this data source to read the retention policy of an Azure DevOps Artifacts f
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
 data "betterado_feed" "example" {
   name       = "my-artifacts-feed"
   project_id = betterado_project.example.id

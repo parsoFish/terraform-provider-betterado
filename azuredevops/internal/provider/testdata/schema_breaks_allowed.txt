@@ -1,0 +1,7 @@
+# Deliberate breaks of the schema contract (AGENTS.md rule 2), one per line:
+#   kind type_name path break-kind reason...
+# kind: provider, resource or data_source. path: the attribute path, "." for a whole type.
+# break-kind: type-removed, removed, retyped, newly-required, nesting-changed,
+#   sensitive-removed, not-settable, version-lowered, or * for any.
+# The reason is required. An entry is for a major version only: clear this file when
+# the baseline is regenerated at the release.

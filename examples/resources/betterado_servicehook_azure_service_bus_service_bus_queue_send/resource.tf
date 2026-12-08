@@ -17,3 +17,9 @@ resource "betterado_servicehook_azure_service_bus_service_bus_queue_send" "examp
   resource_details_to_send = "minimal"
   messages_to_send         = "text"
 }
+
+variable "service_bus_connection_string" {
+  type        = string
+  description = "Connection string of the Service Bus namespace."
+  sensitive   = true
+}

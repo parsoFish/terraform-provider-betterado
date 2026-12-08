@@ -51,7 +51,7 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
    schemas use nested attributes; an existing one keeps its shape. A change old state cannot
    decode ships with a state upgrader and a test from the old state.
    *Prevents:* 2.0.0 turned documented blocks into attributes and 3.0.0 had to break users again.
-   *Check:* diff `terraform providers schema -json` against the last tag before a release.
+   *Check:* `TestFrameworkProvider_SchemaContract` (baseline in `provider/testdata/`; a failure prints the one regenerate command).
 3. **The plan tells the truth.** Invalid input is rejected at plan time by a validator. Anything
    an apply changes beyond what the plan shows is a plan warning, or is not done. Bad input
    never panics (`uuid.MustParse` on configuration is a defect).
@@ -65,7 +65,7 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
 5. **Secrets are marked and never read back.** An attribute that holds a credential is
    `Sensitive`; no data source returns a secret value.
    *Prevents:* a token and a kubeconfig printed in plans since 2.0.2.
-   *Check:* `framework_provider_sensitive_test.go`, and the same assertion beside each new secret.
+   *Check:* `framework_provider_sensitive_test.go` and `framework_provider_secret_names_test.go` (every type; exceptions carry a reason).
 6. **Settings that always exist are adopted and put back.** A resource over an object the service
    always has adopts it on create and, on destroy, restores the value recorded at adoption. Its
    description says both in its first sentences.
@@ -81,7 +81,7 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
    pages are generated (`make docs`), never hand-edited. Every example validates alone. Files
    stay under 800 lines.
    *Prevents:* copies of one poll loop in every package; examples that did not match the schema.
-   *Check:* `make docs` leaves the tree unchanged; `terraform validate` of the example.
+   *Check:* `make docs` leaves the tree unchanged; `make examples-check` validates every served type's example folder alone.
 
 ## Conventions
 
@@ -134,6 +134,7 @@ definition's stale-revision 400, computed artifact keys) are documented where th
   `azuredevops/utils/sdk/<area>/`, `third_party/azure-devops-go-api/` (SDK fork).
 - `docs/`: generated registry pages (`resources/`, `data-sources/`), hand-written `guides/`,
   `gap-registry.md` (coverage per area, held-back and blocked items), `<area>-parity.md` records.
-  `examples/`: the HCL the pages embed. `roadmap.md`: what is next.
+  `examples/`: the HCL the pages embed. `demo/standing/`: a whole-surface demo against the
+  standing project. `roadmap.md`: what is next.
 - `.forge/skills/`: recipes for recurring jobs (scaffold a resource, explore an API, write an
   acceptance test, regenerate docs).

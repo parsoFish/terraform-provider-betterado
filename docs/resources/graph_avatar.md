@@ -26,7 +26,12 @@ data "betterado_group" "contributors" {
 # uploaded image; Azure DevOps then serves the generated default again.
 resource "betterado_graph_avatar" "example" {
   subject_descriptor = data.betterado_group.contributors.descriptor
-  image              = filebase64("${path.module}/avatar.png")
+  image              = var.avatar_base64
+}
+
+variable "avatar_base64" {
+  type        = string
+  description = "Base64-encoded PNG or JPEG image."
 }
 ```
 
