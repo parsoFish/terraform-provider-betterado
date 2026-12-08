@@ -33,7 +33,7 @@ data "betterado_project" "project" {
 }
 
 // witTypeAccClient builds an aggregated client from the AZDO env vars for the
-// evidence captures; the provider factories do not expose Meta().
+// evidence captures; the provider the test harness starts runs in another process.
 func witTypeAccClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),

@@ -1,4 +1,4 @@
-//go:build all || resource_check_task || resource_check_azure_function || resource_check_azure_monitor || data_check_task || data_check_azure_function || data_check_azure_monitor || resource_check_evaluate_artifact || data_check_evaluate_artifact || resource_pipeline_permissions || data_pipeline_permissions
+//go:build all || resource_check_azure_function || resource_check_azure_monitor || data_check_azure_function || data_check_azure_monitor || resource_check_evaluate_artifact || data_check_evaluate_artifact || resource_pipeline_permissions || data_pipeline_permissions
 
 package acceptancetests
 
@@ -19,15 +19,6 @@ import (
 
 // checkTaskAzureFunctionDefinitionID is the task definition of the Invoke Azure Function check.
 const checkTaskAzureFunctionDefinitionID = "537fdb7a-a601-4537-aa70-92645a2b5ce4"
-
-// The Azure Policy gate is a task definition that no typed check type owns, so betterado_check_task
-// manages it. Its inputs are placeholders: the service does not evaluate them until a pipeline runs.
-const (
-	checkTaskGateDefinitionID = "8ba74703-e94f-4a35-814e-fc21f44578a2"
-	checkTaskGateName         = "AzurePolicyCheckGate"
-	checkTaskGateVersion      = "0.280.0"
-	checkTaskGateConnection   = "11111111-2222-4333-8444-555555555555"
-)
 
 // checkTaskLiveCheck reads the check behind a resource node straight from the API.
 func checkTaskLiveCheck(s *terraform.State, node string) (*pipelineschecksextras.CheckConfiguration, error) {

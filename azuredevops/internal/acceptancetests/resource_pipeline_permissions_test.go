@@ -3,17 +3,20 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinepermissions"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 func TestAccPipelinePermissions_lifecycle(t *testing.T) {
@@ -200,12 +203,12 @@ func pipelinePermissionsAuthoriseOutside(t *testing.T, projectID, endpointID str
 	}); err != nil {
 		t.Fatalf("authorising pipeline %d outside Terraform: %v", pipelineID, err)
 	}
-	err = testutils.Eventually(func() error {
+	err = retry.RetryContext(context.Background(), 45*time.Second, func() *retry.RetryError {
 		got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx, pipelinepermissions.GetPipelinePermissionsForResourceArgs{
 			Project: &projectID, ResourceType: &resourceType, ResourceId: &endpointID,
 		})
 		if err != nil {
-			return err
+			return retry.NonRetryableError(err)
 		}
 		if got != nil && got.Pipelines != nil {
 			for _, p := range *got.Pipelines {
@@ -214,7 +217,7 @@ func pipelinePermissionsAuthoriseOutside(t *testing.T, projectID, endpointID str
 				}
 			}
 		}
-		return fmt.Errorf("the service does not yet report pipeline %d as authorised", pipelineID)
+		return retry.RetryableError(fmt.Errorf("the service does not yet report pipeline %d as authorised", pipelineID))
 	})
 	if err != nil {
 		t.Fatal(err)

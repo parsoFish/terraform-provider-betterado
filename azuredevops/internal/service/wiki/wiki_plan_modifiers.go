@@ -7,7 +7,7 @@ import (
 )
 
 // wikiRequiresReplaceModifier forces resource replacement when the string
-// attribute changes (equivalent to SDKv2 ForceNew).
+// attribute changes (a ForceNew, as in provider 2.0.2).
 type wikiRequiresReplaceModifier struct{}
 
 func wikiRequiresReplace() planmodifier.String { return wikiRequiresReplaceModifier{} }

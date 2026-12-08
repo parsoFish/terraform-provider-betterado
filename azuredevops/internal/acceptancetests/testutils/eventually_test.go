@@ -43,17 +43,3 @@ func TestEventuallyGone_checksAtLeastOnce(t *testing.T) {
 		t.Fatalf("expected exactly one successful call, got err=%v calls=%d", err, calls)
 	}
 }
-
-func TestEventually_waitsForAWriteTheServiceHasNotYetServed(t *testing.T) {
-	calls := 0
-	err := eventuallyGone(50*time.Millisecond, time.Millisecond, func() error {
-		calls++
-		if calls < 3 {
-			return errors.New("not served yet")
-		}
-		return nil
-	})
-	if err != nil || calls != 3 {
-		t.Fatalf("expected success on the third look, got %v after %d call(s)", err, calls)
-	}
-}

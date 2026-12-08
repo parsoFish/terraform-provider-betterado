@@ -28,12 +28,3 @@ func eventuallyGone(timeout, interval time.Duration, check func() error) error {
 		time.Sleep(interval)
 	}
 }
-
-// Eventually runs a check until it returns nil or the timeout passes, and returns the check's last error.
-// Azure DevOps is eventually consistent after a write too: a GET issued straight after a successful write
-// can still return the state before it, so a test that sets something outside Terraform and then needs
-// the service to report it waits with this. The check returns nil once the service reports the write and
-// an error while it does not.
-func Eventually(check func() error) error {
-	return eventuallyGone(goneTimeout, goneInterval, check)
-}

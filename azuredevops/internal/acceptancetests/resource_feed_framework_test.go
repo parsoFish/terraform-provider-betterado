@@ -96,8 +96,8 @@ func TestAccFeedFramework_withProject(t *testing.T) {
 }
 
 // checkFeedFrameworkDestroyed asserts that no betterado_feed resource remains
-// after destroy. Uses getDirectClient() (same as task group tests) because the
-// mux provider does not wire the SDKv2 meta singleton.
+// after destroy. Uses getDirectClient() (same as task group tests): the provider
+// the test harness starts runs in another process.
 //
 // ADO's DeleteFeed is a soft delete: the feed moves to a recycle bin.
 // GetFeed by GUID may not populate DeletedDate reliably, so we use
@@ -200,7 +200,7 @@ func captureFeedFrameworkEvidence(tfNode string) resource.TestCheckFunc {
 }
 
 // getFeedDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used because ProtoV6ProviderFactories does not wire the SDKv2 singleton Meta.
+// Used because the provider the test harness starts runs in another process.
 func getFeedDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

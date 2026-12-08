@@ -218,7 +218,7 @@ func (bdFwRequiresReplaceImpl) PlanModifyString(_ context.Context, req planmodif
 
 // ── Validators ────────────────────────────────────────────────────────────────
 
-// bdFwStringNotWhitespace rejects empty/whitespace strings (SDKv2 StringIsNotWhiteSpace parity).
+// bdFwStringNotWhitespace rejects empty/whitespace strings (as provider 2.0.2 did).
 type bdFwStringNotWhitespace struct{}
 
 func (v bdFwStringNotWhitespace) Description(_ context.Context) string {
@@ -239,7 +239,7 @@ func (v bdFwStringNotWhitespace) ValidateString(_ context.Context, req validator
 	}
 }
 
-// bdFwStringOneOf rejects values not in the allowed set (SDKv2 StringInSlice parity).
+// bdFwStringOneOf rejects values not in the allowed set (as provider 2.0.2 did).
 type bdFwStringOneOf struct{ values []string }
 
 func (v bdFwStringOneOf) Description(_ context.Context) string {
@@ -265,7 +265,7 @@ func (v bdFwStringOneOf) ValidateString(_ context.Context, req validator.StringR
 }
 
 // bdFwPathValidator validates that a build definition folder path is correctly formatted.
-// Rules (matching SDKv2 validate.Path):
+// Rules:
 //   - must not be empty
 //   - must start with backslash
 //   - must not end with backslash (unless it IS the root "\" path)

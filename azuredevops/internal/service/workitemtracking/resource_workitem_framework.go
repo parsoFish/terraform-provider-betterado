@@ -57,7 +57,7 @@ func (r *WorkItemResource) Metadata(_ context.Context, _ resource.MetadataReques
 // ── planmodifier helpers ──────────────────────────────────────────────────────
 
 // workItemStringRequiresReplace is a String plan modifier that forces replacement
-// when the attribute value changes (equivalent to SDKv2 ForceNew).
+// when the attribute value changes (a ForceNew, as in provider 2.0.2).
 type workItemStringRequiresReplace struct{}
 
 func workItemRequiresReplace() planmodifier.String { return workItemStringRequiresReplace{} }

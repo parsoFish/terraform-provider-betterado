@@ -15,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
@@ -35,7 +34,7 @@ func envelopeEndpoint(s *terraform.State, node string) (*serviceendpoint.Service
 		return nil, fmt.Errorf("service endpoint ID %q is not a UUID: %w", res.Primary.ID, err)
 	}
 	projectID := res.Primary.Attributes["project_id"]
-	clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
+	clients := testutils.GetCheckClient()
 	return clients.ServiceEndpointClient.GetServiceEndpointDetails(clients.Ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
 		EndpointId: &id,
 		Project:    &projectID,
@@ -91,7 +90,7 @@ const envelopeNoIDPlaceholder = "id-attribute-not-set"
 // envelopeCheckDestroy waits until the service no longer serves the endpoints of the given type.
 func envelopeCheckDestroy(resourceType string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
+		clients := testutils.GetCheckClient()
 		for _, res := range s.RootModule().Resources {
 			if res.Type != resourceType {
 				continue

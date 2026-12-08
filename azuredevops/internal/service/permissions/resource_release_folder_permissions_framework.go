@@ -18,7 +18,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -197,10 +196,9 @@ func releaseFolderPermissionsParseID(id string) (projectID, folderPath, principa
 func (r *releaseFolderPermissionsFrameworkResource) newSecurityNamespace(model *releaseFolderPermissionsModel) (*securityhelper.SecurityNamespace, error) {
 	token := releaseFolderPermissionsToken(model.ProjectID.ValueString(), model.Path.ValueString())
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		r.client,
 		securityhelper.SecurityNamespaceIDValues.ReleaseManagement2,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil },
+		func(_ *client.AggregatedClient) (string, error) { return token, nil },
 	)
 }
 

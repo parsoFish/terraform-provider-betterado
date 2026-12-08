@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
@@ -48,10 +47,9 @@ type workitemqueryPermissionsACE struct {
 // query folder or of the project's query root, resolving the path against the live hierarchy.
 func newWorkItemQueryPermissionsNamespaceForPath(ctx context.Context, c *client.AggregatedClient, projectID, path string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		c,
 		securityhelper.SecurityNamespaceIDValues.WorkItemQueryFolders,
-		func(_ *sdkschema.ResourceData, clients *client.AggregatedClient) (string, error) {
+		func(clients *client.AggregatedClient) (string, error) {
 			aclToken := fmt.Sprintf("%s%s", workitemqueryPermissionsTokenPrefix, projectID)
 			if path != "" {
 				idList, err := getQueryIDsFromPath(ctx, clients.WorkItemTrackingClient, projectID, path)
@@ -69,10 +67,9 @@ func newWorkItemQueryPermissionsNamespaceForPath(ctx context.Context, c *client.
 // is already known, with no lookup of the objects the token was derived from.
 func newWorkItemQueryPermissionsNamespaceForToken(c *client.AggregatedClient, token string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		c,
 		securityhelper.SecurityNamespaceIDValues.WorkItemQueryFolders,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil },
+		func(_ *client.AggregatedClient) (string, error) { return token, nil },
 	)
 }
 

@@ -17,7 +17,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
@@ -302,10 +301,9 @@ func (r *tfvcPermissionsFrameworkResource) newSecurityNamespace(model *tfvcPermi
 		return nil, err
 	}
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		r.client,
 		securityhelper.SecurityNamespaceIDValues.VersionControlItems,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+		func(_ *client.AggregatedClient) (string, error) {
 			return token, nil
 		},
 	)

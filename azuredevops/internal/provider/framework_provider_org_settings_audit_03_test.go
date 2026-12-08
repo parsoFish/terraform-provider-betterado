@@ -13,7 +13,7 @@ import (
 )
 
 // TestFrameworkProvider_HasOrgSettingsAudit03AuditStream asserts the
-// audit stream data source is registered and the resource is held back.
+// audit stream data source is registered and the resource is removed.
 func TestFrameworkProvider_HasOrgSettingsAudit03AuditStream(t *testing.T) {
 	p := frameworkprovider.NewFrameworkProvider("test")
 	prov, ok := p.(interface {
@@ -29,7 +29,7 @@ func TestFrameworkProvider_HasOrgSettingsAudit03AuditStream(t *testing.T) {
 		require.False(t, resources[metaResp.TypeName], "%s is registered twice", metaResp.TypeName)
 		resources[metaResp.TypeName] = true
 	}
-	require.False(t, resources["betterado_audit_stream"], "betterado_audit_stream is held back and must not be registered in Resources()")
+	require.False(t, resources["betterado_audit_stream"], "betterado_audit_stream is removed and must not be registered in Resources()")
 
 	dataSources := map[string]bool{}
 	for _, factory := range prov.DataSources(context.Background()) {

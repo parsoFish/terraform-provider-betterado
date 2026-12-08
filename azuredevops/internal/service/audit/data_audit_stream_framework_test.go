@@ -11,11 +11,38 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/auditstreams"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// auditStreamFake is an auditstreams.Client answered by the test. A call the
+// test did not expect fails it.
+type auditStreamFake struct {
+	t   *testing.T
+	get func(int) (*auditstreams.Stream, error)
+}
+
+func (f *auditStreamFake) GetStream(_ context.Context, id int) (*auditstreams.Stream, error) {
+	require.NotNil(f.t, f.get, "unexpected Get call")
+	return f.get(id)
+}
+
+func auditStreamTestAnswer(display, status string) *auditstreams.Stream {
+	return &auditstreams.Stream{
+		ID:             7,
+		ConsumerType:   "Splunk",
+		ConsumerInputs: map[string]string{"SplunkUrl": "https://splunk.example.com:8088", "SplunkEventCollectorToken": "************"},
+		DisplayName:    display,
+		Status:         status,
+		CreatedTime:    "2026-12-07T01:02:03Z",
+	}
+}
+
+func auditStreamTestNotFound() error { return azuredevops.WrappedError{StatusCode: converter.Int(404)} }
 
 func auditStreamDataTestRead(t *testing.T, fake *auditStreamFake, streamID int64) *datasource.ReadResponse {
 	t.Helper()

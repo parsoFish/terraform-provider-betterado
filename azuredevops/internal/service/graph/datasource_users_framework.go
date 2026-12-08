@@ -263,8 +263,8 @@ func (d *usersDataSource) Read(ctx context.Context, req datasource.ReadRequest, 
 		}
 	}
 
-	// Build user items with parallel GetStorageKey lookups (same concurrency
-	// pattern as the SDKv2 addStorageKeyAsId, defaulting to 10 workers to
+	// Build user items with parallel GetStorageKey lookups (the same concurrency
+	// pattern as provider 2.0.2, defaulting to 10 workers to
 	// avoid sequential N+1 API calls that cause test timeouts in large orgs).
 	const numWorkers = 10
 	userItems := make([]userItemModel, len(allUsers))

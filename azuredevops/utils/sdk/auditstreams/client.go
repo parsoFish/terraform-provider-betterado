@@ -1,5 +1,5 @@
 // Package auditstreams is a small client for the audit stream routes
-// (_apis/audit/streams on the auditservice host of the organisation). The
+// (_apis/audit/streams on the auditservice host of the organisation), read only. The
 // vendored audit SDK decodes the status as a string and the timestamps as
 // RFC 3339 only; the service documents a numeric status and the legacy
 // "/Date(ms)/" timestamp form, so this client decodes either and reports the
@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -63,22 +62,10 @@ type Stream struct {
 	UpdatedTime    string
 }
 
-// StreamWrite is the writable part of a stream.
-type StreamWrite struct {
-	// ID is set for an update and zero for a create.
-	ID             int
-	ConsumerType   string
-	ConsumerInputs map[string]string
-	DisplayName    string
-}
-
-// Client creates, reads, updates and deletes audit streams.
+// Client reads audit streams. The provider does not write them: no type
+// manages a stream.
 type Client interface {
-	CreateStream(ctx context.Context, write StreamWrite, daysToBackfill int) (*Stream, error)
 	GetStream(ctx context.Context, id int) (*Stream, error)
-	UpdateStream(ctx context.Context, write StreamWrite) (*Stream, error)
-	UpdateStreamStatus(ctx context.Context, id int, status string) (*Stream, error)
-	DeleteStream(ctx context.Context, id int) error
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -104,26 +91,8 @@ func (u UnavailableClient) fail() error {
 	return errors.New("audit streams are not available")
 }
 
-// CreateStream implements Client.
-func (u UnavailableClient) CreateStream(context.Context, StreamWrite, int) (*Stream, error) {
-	return nil, u.fail()
-}
-
 // GetStream implements Client.
 func (u UnavailableClient) GetStream(context.Context, int) (*Stream, error) { return nil, u.fail() }
-
-// UpdateStream implements Client.
-func (u UnavailableClient) UpdateStream(context.Context, StreamWrite) (*Stream, error) {
-	return nil, u.fail()
-}
-
-// UpdateStreamStatus implements Client.
-func (u UnavailableClient) UpdateStreamStatus(context.Context, int, string) (*Stream, error) {
-	return nil, u.fail()
-}
-
-// DeleteStream implements Client.
-func (u UnavailableClient) DeleteStream(context.Context, int) error { return u.fail() }
 
 // wireStatus is the status as a name or as its number.
 type wireStatus string
@@ -216,31 +185,17 @@ func (w wireStream) stream() *Stream {
 	return out
 }
 
-func (c *ClientImpl) streamURL(id int, query url.Values) string {
-	target := c.BaseURL + streamsPath
-	if id != 0 {
-		target += "/" + strconv.Itoa(id)
-	}
-	if len(query) > 0 {
-		target += "?" + query.Encode()
-	}
-	return target
+func (c *ClientImpl) streamURL(id int) string {
+	return c.BaseURL + streamsPath + "/" + strconv.Itoa(id)
 }
 
-// send issues one request and decodes the stream in the response; nil when the
-// body is empty.
-func (c *ClientImpl) send(ctx context.Context, method, target string, body any) (*Stream, error) {
-	var reader io.Reader
-	mediaType := ""
-	if body != nil {
-		payload, err := json.Marshal(body)
-		if err != nil {
-			return nil, fmt.Errorf("encoding the audit stream: %w", err)
-		}
-		reader = bytes.NewReader(payload)
-		mediaType = "application/json"
+// GetStream reads one stream. A missing stream is an azuredevops.WrappedError
+// with status 404; a response with an empty body gives a nil stream.
+func (c *ClientImpl) GetStream(ctx context.Context, id int) (*Stream, error) {
+	if id <= 0 {
+		return nil, &azuredevops.ArgumentNilError{ArgumentName: "id"}
 	}
-	req, err := c.Client.CreateRequestMessage(ctx, method, target, apiVersion, reader, mediaType, "application/json", nil)
+	req, err := c.Client.CreateRequestMessage(ctx, http.MethodGet, c.streamURL(id), apiVersion, nil, "", "application/json", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -262,65 +217,4 @@ func (c *ClientImpl) send(ctx context.Context, method, target string, body any) 
 		return nil, fmt.Errorf("decoding the audit stream: %w", err)
 	}
 	return wire.stream(), nil
-}
-
-func writeBody(write StreamWrite) wireStream {
-	body := wireStream{
-		ConsumerType:   write.ConsumerType,
-		ConsumerInputs: write.ConsumerInputs,
-		DisplayName:    write.DisplayName,
-	}
-	if write.ID != 0 {
-		id := write.ID
-		body.ID = &id
-	}
-	return body
-}
-
-// CreateStream creates a stream; daysToBackfill is the number of days of past
-// audit data replayed into it (0: new events only). Secret inputs in the
-// response are masked.
-func (c *ClientImpl) CreateStream(ctx context.Context, write StreamWrite, daysToBackfill int) (*Stream, error) {
-	if daysToBackfill < 0 {
-		return nil, fmt.Errorf("daysToBackfill must not be negative, got %d", daysToBackfill)
-	}
-	query := url.Values{"daysToBackfill": {strconv.Itoa(daysToBackfill)}}
-	return c.send(ctx, http.MethodPost, c.streamURL(0, query), writeBody(write))
-}
-
-// GetStream reads one stream. A missing stream is an azuredevops.WrappedError
-// with status 404.
-func (c *ClientImpl) GetStream(ctx context.Context, id int) (*Stream, error) {
-	if id <= 0 {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "id"}
-	}
-	return c.send(ctx, http.MethodGet, c.streamURL(id, nil), nil)
-}
-
-// UpdateStream replaces the writable fields of the stream write.ID.
-func (c *ClientImpl) UpdateStream(ctx context.Context, write StreamWrite) (*Stream, error) {
-	if write.ID <= 0 {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "write.ID"}
-	}
-	return c.send(ctx, http.MethodPut, c.streamURL(0, nil), writeBody(write))
-}
-
-// UpdateStreamStatus sets the status of a stream: StatusEnabled or StatusDisabledByUser.
-func (c *ClientImpl) UpdateStreamStatus(ctx context.Context, id int, status string) (*Stream, error) {
-	if id <= 0 {
-		return nil, &azuredevops.ArgumentNilError{ArgumentName: "id"}
-	}
-	if status != StatusEnabled && status != StatusDisabledByUser {
-		return nil, fmt.Errorf("a stream status can be set to %q or %q, got %q", StatusEnabled, StatusDisabledByUser, status)
-	}
-	return c.send(ctx, http.MethodPut, c.streamURL(id, url.Values{"status": {status}}), nil)
-}
-
-// DeleteStream deletes a stream.
-func (c *ClientImpl) DeleteStream(ctx context.Context, id int) error {
-	if id <= 0 {
-		return &azuredevops.ArgumentNilError{ArgumentName: "id"}
-	}
-	_, err := c.send(ctx, http.MethodDelete, c.streamURL(id, nil), nil)
-	return err
 }

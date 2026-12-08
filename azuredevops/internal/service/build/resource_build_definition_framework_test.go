@@ -53,7 +53,7 @@ func TestBuildDefinitionFramework_Schema(t *testing.T) {
 		assert.True(t, ok, "schema must declare %q attribute", attr)
 	}
 
-	// repository, variable and the trigger kinds are blocks (SDKv2 configuration syntax), not
+	// repository, variable and the trigger kinds are blocks (the configuration syntax of provider 2.0.2), not
 	// nested attributes: `repository { ... }` must parse.
 	blocks := schemaResp.Schema.Blocks
 	for _, blockName := range []string{
@@ -77,7 +77,7 @@ func TestBuildDefinitionFramework_Schema(t *testing.T) {
 	prList, ok := blocks["pull_request_trigger"].(schema.ListNestedBlock)
 	require.True(t, ok, "pull_request_trigger must be a ListNestedBlock")
 	forks, hasForks := prList.NestedObject.Blocks["forks"]
-	assert.True(t, hasForks, "pull_request_trigger must have forks sub-block (Required for SDKv2 parity)")
+	assert.True(t, hasForks, "pull_request_trigger must have forks sub-block (Required, as in provider 2.0.2)")
 	forksList, ok := forks.(schema.ListNestedBlock)
 	require.True(t, ok, "forks must be a ListNestedBlock")
 	assert.NotEmpty(t, forksList.Validators, "forks must carry a required/size validator")
@@ -275,7 +275,7 @@ func TestBuildDefinitionFramework_ValidateConfig_Conflict(t *testing.T) {
 }
 
 // TestBuildDefinitionFramework_SkipFirstRunDefault verifies that skip_first_run
-// schema attribute has a default of true (UWI-6: SDKv2 parity — absent features block
+// schema attribute has a default of true (UWI-6: as in provider 2.0.2, an absent features block
 // means no auto-run, so default must be true/skip).
 func TestBuildDefinitionFramework_SkipFirstRunDefault(t *testing.T) {
 	t.Parallel()
@@ -294,9 +294,9 @@ func TestBuildDefinitionFramework_SkipFirstRunDefault(t *testing.T) {
 	require.NotNil(t, sfBool.Default, "skip_first_run must have a Default")
 
 	// Invoke the default to retrieve the plan value and assert it is true.
-	// default=true means Create() will NOT call RunPipeline — SDKv2 parity.
+	// default=true means Create() will NOT call RunPipeline, as in provider 2.0.2.
 	var boolResp defaults.BoolResponse
 	sfBool.Default.DefaultBool(ctx, defaults.BoolRequest{}, &boolResp)
 	assert.True(t, boolResp.PlanValue.ValueBool(),
-		"skip_first_run default must be true so Create() does NOT trigger a live RunPipeline call (UWI-6 / SDKv2 parity)")
+		"skip_first_run default must be true so Create() does NOT trigger a live RunPipeline call (UWI-6, behaviour of provider 2.0.2)")
 }

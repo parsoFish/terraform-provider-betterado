@@ -248,8 +248,8 @@ data "betterado_git_repositories" "all" {
 }
 
 // TestAccTfsGitRepositories_DataSource_Basic — legacy tests, skipped.
-// These were written against the SDKv2 provider and created new projects
-// (problematic at the org's 1000-project cap). Replaced by TestAccDataSourceGitRepositories.
+// It created new projects (problematic at the org's 1000-project cap). Replaced by
+// TestAccDataSourceGitRepositories.
 func TestAccTfsGitRepositories_DataSource_Basic(t *testing.T) {
 	t.Skip("Legacy test creates projects; use TestAccDataSourceGitRepositories instead")
 }

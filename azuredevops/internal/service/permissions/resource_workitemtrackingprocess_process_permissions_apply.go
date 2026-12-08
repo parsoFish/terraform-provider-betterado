@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
@@ -60,10 +59,9 @@ func parseWitProcessPermissionsID(id string) (token, principal, processID string
 // the process is read; a process that does not exist yields errWitProcessPermissionsProcessGone.
 func newWitProcessPermissionsNamespace(ctx context.Context, c *client.AggregatedClient, processIDStr string) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		c,
 		securityhelper.SecurityNamespaceIDValues.Process,
-		func(_ *sdkschema.ResourceData, clients *client.AggregatedClient) (string, error) {
+		func(clients *client.AggregatedClient) (string, error) {
 			processID, err := uuid.Parse(processIDStr)
 			if err != nil {
 				return "", fmt.Errorf("failed to parse process_id %q as UUID: %w", processIDStr, err)
