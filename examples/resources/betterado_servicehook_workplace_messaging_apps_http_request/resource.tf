@@ -16,3 +16,9 @@ resource "betterado_servicehook_workplace_messaging_apps_http_request" "example"
   basic_auth_password = var.hook_password # kept from this configuration; the service never returns it
   http_headers        = "X-Source: azure-devops"
 }
+
+variable "hook_password" {
+  type        = string
+  description = "Password the receiving app expects with the request."
+  sensitive   = true
+}

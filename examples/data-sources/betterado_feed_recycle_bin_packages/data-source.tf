@@ -1,3 +1,7 @@
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
 # The NuGet packages of a feed that were deleted and can still be restored.
 data "betterado_feed_recycle_bin_packages" "example" {
   feed_id              = "my-artifacts-feed"

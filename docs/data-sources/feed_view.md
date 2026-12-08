@@ -13,6 +13,15 @@ Use this data source to access a view of an Azure DevOps Artifacts feed, by id o
 ## Example Usage
 
 ```terraform
+resource "betterado_project" "example" {
+  name = "Fabrikam Web"
+}
+
+resource "betterado_feed" "example" {
+  name       = "fabrikam-packages"
+  project_id = betterado_project.example.id
+}
+
 data "betterado_feed_view" "release" {
   feed_id    = betterado_feed.example.id
   project_id = betterado_project.example.id

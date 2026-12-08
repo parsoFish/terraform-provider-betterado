@@ -18,7 +18,6 @@ This skill authors the `TestAcc*` test that proves the change against the real o
 
 - A new `betterado_*` resource or data source ⇒ a new `TestAcc<Name>`.
 - A change to an existing one ⇒ an updated `TestAcc<Name>`.
-- The C7 live-acceptance WI (whose `quality_gate_cmd` targets the acceptance suite).
 
 ## The required test shape
 
@@ -58,19 +57,16 @@ Tests live in `azuredevops/internal/acceptancetests/`. Each test:
   `AZDO_TEST_TESTPLAN_LICENCE`, `AZDO_TEST_ADVSEC_BILLING_OK`); copy the `t.Skip` from
   `resource_group_entitlement_test.go` / `resource_user_entitlement_test.go`.
 
-## Live evidence (mandatory for the demo)
+## Live evidence
 
 During the live read-back, BEFORE destroy, call
 `_ = testutils.CaptureLiveEvidence(label, url, apiResponse)` (template:
 `resource_task_group_test.go` `captureTaskGroupEvidence`) so
-`.forge/live-evidence/<label>.json` is written and `forge demo render` back-fills
-it into `demo.json`. Use label `acceptance-resource-<type>` with the resource's
+`.forge/live-evidence/<label>.json` is written. Use label `acceptance-resource-<type>` with the resource's
 short type name (e.g. `acceptance-resource-azurerm`, `acceptance-resource-dashboard`)
 — evidence files are keyed by label, so a shared label means each capture
 OVERWRITES the previous one and a multi-resource initiative ships evidence for
-only its last-run resource. The demo compiler picks up every
-`.forge/live-evidence/*.json`; unmatched labels surface as extra harness
-checkpoints, so per-type labels lose nothing. For release resources, build the
+only its last-run resource. For release resources, build the
 **vsrm-host** GET URL with the release client (release API lives on
 `vsrm.dev.azure.com`, not `dev.azure.com`).
 
@@ -96,5 +92,4 @@ checkpoints, so per-type labels lose nothing. For release resources, build the
 
 The `TestAcc*` applies, asserts every new/changed attribute via read-back, re-plans
 clean (`ExpectNonEmptyPlan: false`), captures live evidence with a real GET URL,
-and destroys cleanly — and the WI's `quality_gate_cmd` is the live acceptance
-command.
+and destroys cleanly.

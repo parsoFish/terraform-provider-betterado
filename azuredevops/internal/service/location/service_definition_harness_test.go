@@ -40,6 +40,7 @@ type serviceDefinitionFake struct {
 	getErr     error
 	patchErr   error
 	deleted    []string
+	previews   []*bool
 }
 
 func newServiceDefinitionFake() *serviceDefinitionFake {
@@ -74,6 +75,8 @@ func (f *serviceDefinitionFake) UpdateServiceDefinitions(_ context.Context, args
 		if err := json.Unmarshal(raw, &def); err != nil {
 			return err
 		}
+		// The service accepts these two on a write and never serves them.
+		def.Status, def.InheritLevel = nil, nil
 		key := serviceDefinitionID(*def.ServiceType, *def.Identifier)
 		if old, ok := f.current[key]; ok {
 			f.previous[key] = old
@@ -132,6 +135,7 @@ func serviceDefinitionFakeMerge(old, patch location.ServiceDefinition, raw map[s
 func (f *serviceDefinitionFake) GetServiceDefinition(_ context.Context, args location.GetServiceDefinitionArgs) (*location.ServiceDefinition, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.previews = append(f.previews, args.PreviewFaultIn)
 	if f.getErr != nil {
 		return nil, f.getErr
 	}

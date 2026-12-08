@@ -36,3 +36,8 @@ resource "betterado_test_suite_entry_order" "example" {
     },
   ]
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}
