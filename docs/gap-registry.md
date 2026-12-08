@@ -66,7 +66,6 @@ These types are built, unit-tested and counted in the table above, but the provi
 | `betterado_oauth_host_authorization` | a live write in an organisation where it can be undone |
 | `betterado_oauth_app_registration` | a live create and delete of a registration |
 | `betterado_audit_stream` | a live create of a disabled stream to a made-up endpoint |
-| `betterado_oauth_whitelist_entry` | the entry payload observed on a live organisation |
 
 ## Removed before 3.0.0
 
@@ -81,6 +80,7 @@ These types were removed after the comparison was made (operator's ruling of 202
 | `betterado_tenant_policy` (resource) | needs an organisation backed by Microsoft Entra ID; the test organisation has none and a write needs a tenant administrator | `data.betterado_tenant_policy` (read only; it answers null without a tenant) |
 | `betterado_licensing_extension_assignment` | assigning an extension spends paid seats, which is never exercised | none |
 | `betterado_collection` | could rename the organisation and transfer its owner, which cannot be undone safely | `betterado_collection_avatar`, `betterado_collection_properties` |
+| `betterado_oauth_whitelist_entry` | the entry's fields have never been seen (the list is empty) and cannot be learned with read-only requests, so no test can be written; a write changes who can get into the organisation | `data.betterado_oauth_whitelist_entries` (read only) |
 | `betterado_token_revocation_rule` | a rule can revoke the provider's own token and cannot be undone | `data.betterado_token_revocation_rules` (read only) |
 | `data.betterado_entra_app_info` | needs an Entra-backed organisation; the service answers 404 otherwise | none |
 | `data.betterado_tenant_policy_information` | needs an Entra-backed organisation; the service answers 400 otherwise | `data.betterado_organization_policy_information` for organisation policies |

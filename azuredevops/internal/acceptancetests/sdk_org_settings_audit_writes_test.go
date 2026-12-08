@@ -17,9 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/oauthwhitelist"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tokenadmin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 	"github.com/stretchr/testify/assert"
@@ -109,59 +107,6 @@ func TestAccOrgSettingsAuditSDK_WriteOrganizationPolicy(t *testing.T) {
 		func(value bool) error {
 			return client.UpdatePolicy(ctx, organizationpolicy.UpdatePolicyArgs{PolicyName: &name, Value: &value})
 		})
-}
-
-// AZDO_TEST_ORG_WRITE_OAUTH_WHITELIST holds the JSON of the entry to add, for
-// example one naming an application registration of the operator's choice. The
-// test lists the entries, adds the entry, removes it in cleanup and reads the
-// list back.
-func TestAccOrgSettingsAuditSDK_WriteOAuthWhitelist(t *testing.T) {
-	raw := orgSettingsAuditWriteOptIn(t, "OAUTH_WHITELIST")
-	var entry oauthwhitelist.Entry
-	require.NoError(t, json.Unmarshal([]byte(raw), &entry), "the variable holds the JSON of one whitelist entry")
-	require.NotEmpty(t, entry)
-	connection := orgSettingsAuditSDKConnection(t)
-	ctx := context.Background()
-	client := oauthwhitelist.NewClient(connection)
-
-	before, err := client.ListEntries(ctx)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		if err := client.DeleteEntry(ctx, oauthwhitelist.DeleteEntryArgs{Entry: &entry}); err != nil {
-			t.Errorf("removing the whitelist entry: %v", err)
-			return
-		}
-		after, err := client.ListEntries(ctx)
-		require.NoError(t, err)
-		assert.Len(t, *after, len(*before), "the whitelist read back after the removal")
-	})
-	_, err = client.CreateEntry(ctx, oauthwhitelist.CreateEntryArgs{Entry: &entry})
-	require.NoError(t, err)
-	added, err := client.ListEntries(ctx)
-	require.NoError(t, err)
-	assert.Len(t, *added, len(*before)+1, "the whitelist read back after the add")
-}
-
-// AZDO_TEST_ORG_WRITE_TOKEN_REVOKE holds the access token key of a personal
-// access token the operator created for this test. Revoking it cannot be undone.
-func TestAccOrgSettingsAuditSDK_WriteTokenRevoke(t *testing.T) {
-	key := orgSettingsAuditWriteOptIn(t, "TOKEN_REVOKE")
-	connection := orgSettingsAuditSDKConnection(t)
-	ctx := context.Background()
-	client, err := tokenadmin.NewClient(ctx, connection)
-	require.NoError(t, err)
-
-	before, err := client.GetPersonalAccessToken(ctx, tokenadmin.GetPersonalAccessTokenArgs{AccessTokenKey: &key})
-	require.NoError(t, err)
-	require.NotNil(t, before.HasError)
-	require.False(t, *before.HasError, "the key names a token that exists")
-
-	require.NoError(t, client.RevokePersonalAccessToken(ctx, tokenadmin.RevokePersonalAccessTokenArgs{AccessTokenKey: &key}))
-	after, err := client.GetPersonalAccessToken(ctx, tokenadmin.GetPersonalAccessTokenArgs{AccessTokenKey: &key})
-	require.NoError(t, err)
-	if after.HasError != nil && !*after.HasError && after.SessionToken != nil && after.SessionToken.IsValid != nil {
-		assert.False(t, *after.SessionToken.IsValid, "the token read back after the revoke is not valid")
-	}
 }
 
 // orgSettingsAuditOrganizationName is the organisation name of the service URL.

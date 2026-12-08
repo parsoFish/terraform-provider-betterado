@@ -4,7 +4,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/audit"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/delegatedauthorization"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/oauthwhitelist"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/organizationpolicy"
 )
 
@@ -19,7 +18,6 @@ func heldBackResources() []func() resource.Resource {
 		delegatedauthorization.NewOAuthHostAuthorizationResource,
 		delegatedauthorization.NewOAuthAppRegistrationResource,
 		audit.NewAuditStreamResource,
-		oauthwhitelist.NewOAuthWhitelistEntryResource,
 	}
 }
 

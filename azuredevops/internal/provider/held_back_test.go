@@ -16,14 +16,13 @@ const (
 	servedDataSourceCount = 522
 )
 
-// heldBackResourceNames are the five types that have never run against a real
+// heldBackResourceNames are the four types that have never run against a real
 // organisation and are not served in 3.0.0 until they have.
 var heldBackResourceNames = []string{
 	"betterado_organization_policy",
 	"betterado_oauth_host_authorization",
 	"betterado_oauth_app_registration",
 	"betterado_audit_stream",
-	"betterado_oauth_whitelist_entry",
 }
 
 func heldBackTestResourceNames(t *testing.T, factories []func() resource.Resource) []string {
@@ -45,12 +44,12 @@ func TestHeldBack_NotServed(t *testing.T) {
 	}
 }
 
-func TestHeldBack_ListStillBuildsTheFiveTypes(t *testing.T) {
+func TestHeldBack_ListStillBuildsTheFourTypes(t *testing.T) {
 	gotResources := heldBackTestResourceNames(t, heldBackResources())
 	sort.Strings(gotResources)
 	wantResources := append([]string(nil), heldBackResourceNames...)
 	sort.Strings(wantResources)
-	require.Equal(t, wantResources, gotResources, "heldBackResources() must build exactly the five held-back resources")
+	require.Equal(t, wantResources, gotResources, "heldBackResources() must build exactly the four held-back resources")
 }
 
 func TestHeldBack_ServedCounts(t *testing.T) {

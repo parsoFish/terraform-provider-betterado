@@ -38,7 +38,7 @@ func TestFrameworkProvider_RemovedTypesAreNotServed(t *testing.T) {
 	for _, name := range []string{
 		"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops", "betterado_service_definition",
 		// Removed before 3.0.0 because they cannot run in the organisations the provider is tested in.
-		"betterado_tenant_policy", "betterado_licensing_extension_assignment", "betterado_collection", "betterado_token_revocation_rule",
+		"betterado_tenant_policy", "betterado_licensing_extension_assignment", "betterado_collection", "betterado_token_revocation_rule", "betterado_oauth_whitelist_entry",
 	} {
 		require.False(t, resources[name], "%s is removed and must not be registered in Resources()", name)
 	}
