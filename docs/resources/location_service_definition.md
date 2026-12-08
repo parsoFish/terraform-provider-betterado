@@ -41,22 +41,23 @@ resource "betterado_location_service_definition" "example" {
 
 ### Required
 
-- `service_type` (String) The type of the service, for example `MyService`. Changing it replaces the definition.
+- `service_type` (String) The type of the service, for example `MyService`. It must not be empty or contain `/` or white space. Changing it replaces the definition.
 
 ### Optional
 
 - `description` (String) The description of the definition.
 - `display_name` (String) The display name of the definition.
 - `identifier` (String) The UUID that identifies the definition. Generated when omitted. Changing it replaces the definition.
-- `inherit_level` (String) The level down to which the definition is inherited. One of `none`, `deployment`, `account`, `collection`, `all`.
+- `inherit_level` (String) The level down to which the definition is inherited. One of `none`, `deployment`, `account`, `collection`, `all`. The service accepts it on write and does not return it, so the value is held from the configuration.
 - `location_mappings` (Attributes Set) The locations of the service, one per access mapping. (see [below for nested schema](#nestedatt--location_mappings))
 - `parent_identifier` (String) The UUID of the parent definition.
 - `parent_service_type` (String) The service type of the parent definition.
+- `preview_fault_in` (Boolean) When set, reads of the definition ask the service to calculate, but not persist, a host instance mapping (`previewFaultIn`). It has no effect on what is written.
 - `properties` (Map of String) String properties stored with the definition.
 - `relative_path` (String) The path of the service, relative to the base given by `relative_to_setting`.
 - `relative_to_setting` (String) How `relative_path` and the mapping locations are resolved. One of `context`, `webApplication`, `fullyQualified`.
 - `service_owner` (String) The UUID of the service that owns the definition.
-- `status` (String) The status of the definition. One of `assigned`, `active`, `moving`.
+- `status` (String) The status of the definition. One of `assigned`, `active`, `moving`. The service accepts it on write and does not return it, so the value is held from the configuration.
 - `tool_id` (String) The identifier of the tool that owns the definition, for example `Framework`.
 
 ### Read-Only

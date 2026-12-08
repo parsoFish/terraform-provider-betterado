@@ -9,10 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -42,7 +44,7 @@ var serviceDefinitionMappingTypes = map[string]attr.Type{
 }
 
 // serviceDefinitionObjectTypes is the attribute type of one definition as the
-// data source lists it: the resource model without anything extra.
+// data source lists it: the resource model without preview_fault_in.
 var serviceDefinitionObjectTypes = map[string]attr.Type{
 	"id":                  types.StringType,
 	"service_type":        types.StringType,
@@ -63,6 +65,43 @@ var serviceDefinitionObjectTypes = map[string]attr.Type{
 	"min_version":         types.StringType,
 	"max_version":         types.StringType,
 	"released_version":    types.StringType,
+}
+
+// serviceDefinitionItemModel is one definition as the plural data source and
+// betterado_connection_data list it: serviceDefinitionModel without
+// preview_fault_in, which is a request option and not part of the definition.
+type serviceDefinitionItemModel struct {
+	ID                types.String `tfsdk:"id"`
+	ServiceType       types.String `tfsdk:"service_type"`
+	Identifier        types.String `tfsdk:"identifier"`
+	DisplayName       types.String `tfsdk:"display_name"`
+	Description       types.String `tfsdk:"description"`
+	RelativeToSetting types.String `tfsdk:"relative_to_setting"`
+	RelativePath      types.String `tfsdk:"relative_path"`
+	ToolID            types.String `tfsdk:"tool_id"`
+	ServiceOwner      types.String `tfsdk:"service_owner"`
+	InheritLevel      types.String `tfsdk:"inherit_level"`
+	Status            types.String `tfsdk:"status"`
+	ParentServiceType types.String `tfsdk:"parent_service_type"`
+	ParentIdentifier  types.String `tfsdk:"parent_identifier"`
+	LocationMappings  types.Set    `tfsdk:"location_mappings"`
+	Properties        types.Map    `tfsdk:"properties"`
+	ResourceVersion   types.Int64  `tfsdk:"resource_version"`
+	MinVersion        types.String `tfsdk:"min_version"`
+	MaxVersion        types.String `tfsdk:"max_version"`
+	ReleasedVersion   types.String `tfsdk:"released_version"`
+}
+
+// serviceDefinitionItemOf drops what is not part of a listed definition.
+func serviceDefinitionItemOf(m *serviceDefinitionModel) serviceDefinitionItemModel {
+	return serviceDefinitionItemModel{
+		ID: m.ID, ServiceType: m.ServiceType, Identifier: m.Identifier, DisplayName: m.DisplayName,
+		Description: m.Description, RelativeToSetting: m.RelativeToSetting, RelativePath: m.RelativePath,
+		ToolID: m.ToolID, ServiceOwner: m.ServiceOwner, InheritLevel: m.InheritLevel, Status: m.Status,
+		ParentServiceType: m.ParentServiceType, ParentIdentifier: m.ParentIdentifier,
+		LocationMappings: m.LocationMappings, Properties: m.Properties, ResourceVersion: m.ResourceVersion,
+		MinVersion: m.MinVersion, MaxVersion: m.MaxVersion, ReleasedVersion: m.ReleasedVersion,
+	}
 }
 
 // serviceDefinitionMappingModel is one entry of location_mappings.
@@ -233,9 +272,15 @@ func serviceDefinitionPatch(ctx context.Context, lc location.Client, body map[st
 }
 
 // serviceDefinitionGet reads one definition; found is false when the service
-// does not know the identifier.
-func serviceDefinitionGet(ctx context.Context, lc location.Client, serviceType string, identifier uuid.UUID) (*location.ServiceDefinition, bool, error) {
-	def, err := lc.GetServiceDefinition(ctx, location.GetServiceDefinitionArgs{ServiceType: &serviceType, Identifier: &identifier})
+// does not know the identifier. A set preview asks the service to calculate,
+// but not persist, a host instance mapping (previewFaultIn).
+func serviceDefinitionGet(ctx context.Context, lc location.Client, serviceType string, identifier uuid.UUID, preview types.Bool) (*location.ServiceDefinition, bool, error) {
+	args := location.GetServiceDefinitionArgs{ServiceType: &serviceType, Identifier: &identifier}
+	if !preview.IsNull() && !preview.IsUnknown() {
+		value := preview.ValueBool()
+		args.PreviewFaultIn = &value
+	}
+	def, err := lc.GetServiceDefinition(ctx, args)
 	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return nil, false, nil
@@ -251,10 +296,10 @@ func serviceDefinitionGet(ctx context.Context, lc location.Client, serviceType s
 // serviceDefinitionSettle reads the definition until accept reports that it
 // reflects the write. The service is eventually consistent after a write, so a
 // read right after PATCH can answer with nothing or with the old value.
-func serviceDefinitionSettle(ctx context.Context, lc location.Client, serviceType string, identifier uuid.UUID, accept func(*location.ServiceDefinition) bool) (*location.ServiceDefinition, error) {
+func serviceDefinitionSettle(ctx context.Context, lc location.Client, serviceType string, identifier uuid.UUID, preview types.Bool, accept func(*location.ServiceDefinition) bool) (*location.ServiceDefinition, error) {
 	var settled *location.ServiceDefinition
 	err := utils.RetryOnCondition(ctx, serviceDefinitionSettleTimeout, func() error {
-		def, found, err := serviceDefinitionGet(ctx, lc, serviceType, identifier)
+		def, found, err := serviceDefinitionGet(ctx, lc, serviceType, identifier, preview)
 		if err != nil {
 			return err
 		}
@@ -268,6 +313,16 @@ func serviceDefinitionSettle(ctx context.Context, lc location.Client, serviceTyp
 		return nil, err
 	}
 	return settled, nil
+}
+
+// serviceDefinitionServiceTypePattern is what a service type may be: it is a
+// segment of the route and the first half of the resource id.
+var serviceDefinitionServiceTypePattern = regexp.MustCompile(`^[^/\s]+$`)
+
+// serviceDefinitionServiceTypeValidator rejects a service type that is empty or
+// holds `/` or white space.
+func serviceDefinitionServiceTypeValidator() validator.String {
+	return stringvalidator.RegexMatches(serviceDefinitionServiceTypePattern, "must not be empty, contain `/` or contain white space")
 }
 
 // serviceDefinitionUUIDValidator rejects a string that is not a UUID.

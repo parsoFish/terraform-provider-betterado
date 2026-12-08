@@ -58,6 +58,7 @@ type serviceDefinitionModel struct {
 	ParentIdentifier  types.String `tfsdk:"parent_identifier"`
 	LocationMappings  types.Set    `tfsdk:"location_mappings"`
 	Properties        types.Map    `tfsdk:"properties"`
+	PreviewFaultIn    types.Bool   `tfsdk:"preview_fault_in"`
 	ResourceVersion   types.Int64  `tfsdk:"resource_version"`
 	MinVersion        types.String `tfsdk:"min_version"`
 	MaxVersion        types.String `tfsdk:"max_version"`
@@ -92,8 +93,8 @@ func (r *ServiceDefinitionResource) Schema(_ context.Context, _ resource.SchemaR
 			},
 			"service_type": schema.StringAttribute{
 				Required:      true,
-				Description:   "The type of the service, for example `MyService`. Changing it replaces the definition.",
-				Validators:    []validator.String{stringvalidator.LengthAtLeast(1)},
+				Description:   "The type of the service, for example `MyService`. It must not be empty or contain `/` or white space. Changing it replaces the definition.",
+				Validators:    []validator.String{serviceDefinitionServiceTypeValidator()},
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"identifier": schema.StringAttribute{
@@ -117,7 +118,7 @@ func (r *ServiceDefinitionResource) Schema(_ context.Context, _ resource.SchemaR
 			"relative_path": serviceDefinitionOptionalString("The path of the service, relative to the base given by `relative_to_setting`."),
 			"tool_id":       serviceDefinitionOptionalString("The identifier of the tool that owns the definition, for example `Framework`."),
 			"service_owner": serviceDefinitionOptionalString("The UUID of the service that owns the definition.", serviceDefinitionUUIDValidator{}),
-			"inherit_level": serviceDefinitionOptionalString("The level down to which the definition is inherited. One of `none`, `deployment`, `account`, `collection`, `all`.",
+			"inherit_level": serviceDefinitionOptionalString("The level down to which the definition is inherited. One of `none`, `deployment`, `account`, `collection`, `all`. The service accepts it on write and does not return it, so the value is held from the configuration.",
 				stringvalidator.OneOf(
 					string(location.InheritLevelValues.None),
 					string(location.InheritLevelValues.Deployment),
@@ -125,7 +126,7 @@ func (r *ServiceDefinitionResource) Schema(_ context.Context, _ resource.SchemaR
 					string(location.InheritLevelValues.Collection),
 					string(location.InheritLevelValues.All),
 				)),
-			"status": serviceDefinitionOptionalString("The status of the definition. One of `assigned`, `active`, `moving`.",
+			"status": serviceDefinitionOptionalString("The status of the definition. One of `assigned`, `active`, `moving`. The service accepts it on write and does not return it, so the value is held from the configuration.",
 				stringvalidator.OneOf(
 					string(location.ServiceStatusValues.Assigned),
 					string(location.ServiceStatusValues.Active),
@@ -158,6 +159,11 @@ func (r *ServiceDefinitionResource) Schema(_ context.Context, _ resource.SchemaR
 				ElementType:   types.StringType,
 				Description:   "String properties stored with the definition.",
 				PlanModifiers: []planmodifier.Map{mapplanmodifier.UseStateForUnknown()},
+			},
+			"preview_fault_in": schema.BoolAttribute{
+				Optional: true,
+				Description: "When set, reads of the definition ask the service to calculate, but not persist, a host " +
+					"instance mapping (`previewFaultIn`). It has no effect on what is written.",
 			},
 			"resource_version": schema.Int64Attribute{
 				Computed:    true,
@@ -226,7 +232,7 @@ func (r *ServiceDefinitionResource) Create(ctx context.Context, req resource.Cre
 	serviceType := plan.ServiceType.ValueString()
 
 	// A definition that already exists must be imported, not silently taken over.
-	if _, found, err := serviceDefinitionGet(ctx, lc, serviceType, identifier); err != nil {
+	if _, found, err := serviceDefinitionGet(ctx, lc, serviceType, identifier, plan.PreviewFaultIn); err != nil {
 		resp.Diagnostics.AddError("Error checking for an existing service definition", err.Error())
 		return
 	} else if found {
@@ -257,7 +263,7 @@ func (r *ServiceDefinitionResource) Read(ctx context.Context, req resource.ReadR
 		resp.Diagnostics.AddError("Invalid identifier in state", err.Error())
 		return
 	}
-	def, found, err := serviceDefinitionGet(ctx, lc, state.ServiceType.ValueString(), identifier)
+	def, found, err := serviceDefinitionGet(ctx, lc, state.ServiceType.ValueString(), identifier, state.PreviewFaultIn)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading service definition", err.Error())
 		return
@@ -266,7 +272,7 @@ func (r *ServiceDefinitionResource) Read(ctx context.Context, req resource.ReadR
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	next, diags := serviceDefinitionFlatten(ctx, def)
+	next, diags := serviceDefinitionFlatten(ctx, def, &state)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -321,7 +327,7 @@ func (r *ServiceDefinitionResource) Delete(ctx context.Context, req resource.Del
 	// The registry is eventually consistent: wait until it stops serving the
 	// definition so a stale read cannot bring it back.
 	err = utils.RetryOnCondition(ctx, serviceDefinitionSettleTimeout, func() error {
-		_, found, getErr := serviceDefinitionGet(ctx, lc, serviceType, identifier)
+		_, found, getErr := serviceDefinitionGet(ctx, lc, serviceType, identifier, state.PreviewFaultIn)
 		if getErr != nil {
 			return getErr
 		}
@@ -348,14 +354,14 @@ func (r *ServiceDefinitionResource) write(ctx context.Context, lc location.Clien
 		diags.AddError("Error writing service definition", err.Error())
 		return nil, false
 	}
-	def, err := serviceDefinitionSettle(ctx, lc, plan.ServiceType.ValueString(), identifier, func(got *location.ServiceDefinition) bool {
+	def, err := serviceDefinitionSettle(ctx, lc, plan.ServiceType.ValueString(), identifier, plan.PreviewFaultIn, func(got *location.ServiceDefinition) bool {
 		return serviceDefinitionReflects(plan, mappings, properties, got)
 	})
 	if err != nil {
 		diags.AddError("Service definition not visible after write", err.Error())
 		return nil, false
 	}
-	next, flattenDiags := serviceDefinitionFlatten(ctx, def)
+	next, flattenDiags := serviceDefinitionFlatten(ctx, def, plan)
 	diags.Append(flattenDiags...)
 	if flattenDiags.HasError() {
 		return nil, false
@@ -437,7 +443,10 @@ func serviceDefinitionReflects(plan *serviceDefinitionModel, mappings []serviceD
 }
 
 // serviceDefinitionFlatten builds the Terraform state from a served definition.
-func serviceDefinitionFlatten(ctx context.Context, def *location.ServiceDefinition) (*serviceDefinitionModel, diag.Diagnostics) {
+// prior (the plan, the state, or nil for a listing) supplies what the service
+// accepts on write and never serves: status and inherit_level, and the
+// preview_fault_in option, which is configuration.
+func serviceDefinitionFlatten(ctx context.Context, def *location.ServiceDefinition, prior *serviceDefinitionModel) (*serviceDefinitionModel, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	mappingValues := make([]attr.Value, 0)
 	for _, m := range serviceDefinitionMappings(def) {
@@ -471,6 +480,7 @@ func serviceDefinitionFlatten(ctx context.Context, def *location.ServiceDefiniti
 		RelativeToSetting: types.StringNull(),
 		InheritLevel:      types.StringNull(),
 		Status:            types.StringNull(),
+		PreviewFaultIn:    types.BoolNull(),
 		ResourceVersion:   types.Int64Null(),
 		LocationMappings:  mappingSet,
 		Properties:        props,
@@ -480,6 +490,14 @@ func serviceDefinitionFlatten(ctx context.Context, def *location.ServiceDefiniti
 	}
 	if def.RelativeToSetting != nil {
 		model.RelativeToSetting = types.StringValue(string(*def.RelativeToSetting))
+	}
+	if prior != nil {
+		// The service does not serve these two: they are held from prior.
+		model.Status = serviceDefinitionHeld(prior.Status)
+		model.InheritLevel = serviceDefinitionHeld(prior.InheritLevel)
+		if !prior.PreviewFaultIn.IsUnknown() {
+			model.PreviewFaultIn = prior.PreviewFaultIn
+		}
 	}
 	if def.InheritLevel != nil {
 		model.InheritLevel = types.StringValue(string(*def.InheritLevel))
@@ -491,4 +509,13 @@ func serviceDefinitionFlatten(ctx context.Context, def *location.ServiceDefiniti
 		model.ResourceVersion = types.Int64Value(int64(*def.ResourceVersion))
 	}
 	return model, diags
+}
+
+// serviceDefinitionHeld is the value held from the plan or the prior state for
+// an attribute the service never serves: null when none is known.
+func serviceDefinitionHeld(v types.String) types.String {
+	if v.IsUnknown() {
+		return types.StringNull()
+	}
+	return v
 }
