@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,11 @@ type organizationPolicyFakeClient struct {
 	stale      int
 	setErr     error
 	getErr     error
+	// staleFirstWriteOnly makes only the first write read back stale, so a
+	// restore after a failed create can be seen to settle.
+	staleFirstWriteOnly bool
+	// setErrAfter, when positive, makes every write after that many succeed fail.
+	setErrAfter int
 }
 
 func organizationPolicyFake(value bool) *organizationPolicyFakeClient {
@@ -71,10 +77,18 @@ func (f *organizationPolicyFakeClient) SetPolicy(_ context.Context, _ string, va
 	if f.setErr != nil {
 		return f.setErr
 	}
+	if f.setErrAfter > 0 && len(f.writes) >= f.setErrAfter {
+		return errors.New("refused after the first write")
+	}
+	first := len(f.writes) == 0
 	f.writes = append(f.writes, value)
 	f.policy.Value = value
 	f.policy.EffectiveValue = value
-	f.stale = f.staleReads
+	if !f.staleFirstWriteOnly || first {
+		f.stale = f.staleReads
+	} else {
+		f.stale = 0
+	}
 	return nil
 }
 
@@ -150,6 +164,35 @@ func TestOrganizationPolicyResource_CreateTimesOutWhenTheValueNeverShows(t *test
 	_, diags := r.create(context.Background(), fake, organizationPolicyTestModel(organizationPolicyTestName, true), organizationPolicyFakePrivate{})
 	require.True(t, diags.HasError())
 	assert.Contains(t, diags.Errors()[0].Detail(), "still reads back as false")
+}
+
+// A create that wrote the policy but could not see it read back leaves no
+// state, so destroy would never put the value back: create does it itself.
+func TestOrganizationPolicyResource_CreateThatNeverSeesTheWritePutsThePriorValueBack(t *testing.T) {
+	fake := organizationPolicyFake(false)
+	fake.staleReads = 1 << 30
+	fake.staleFirstWriteOnly = true
+	r := organizationPolicyTestResource(fake)
+	private := organizationPolicyFakePrivate{}
+
+	_, diags := r.create(context.Background(), fake, organizationPolicyTestModel(organizationPolicyTestName, true), private)
+	require.True(t, diags.HasError())
+	assert.Equal(t, []bool{true, false}, fake.writes, "the prior value is written back after the failed create")
+	assert.False(t, fake.policy.Value)
+	assert.Contains(t, diags.Errors()[0].Detail(), "put back to its prior value false")
+}
+
+func TestOrganizationPolicyResource_CreateSaysSoWhenThePriorValueCannotBePutBack(t *testing.T) {
+	fake := organizationPolicyFake(false)
+	fake.staleReads = 1 << 30
+	fake.setErrAfter = 1
+	r := organizationPolicyTestResource(fake)
+
+	_, diags := r.create(context.Background(), fake, organizationPolicyTestModel(organizationPolicyTestName, true), organizationPolicyFakePrivate{})
+	require.True(t, diags.HasError())
+	detail := diags.Errors()[0].Detail()
+	assert.Contains(t, detail, "still reads back as false")
+	assert.Contains(t, detail, "could not be put back to its prior value false")
 }
 
 func TestOrganizationPolicyResource_CreateRefusesAPolicyTheServiceDoesNotList(t *testing.T) {
@@ -285,6 +328,17 @@ func TestOrganizationPolicyNamePattern(t *testing.T) {
 	for _, bad := range []string{"", "AllowAnonymousAccess", "Policy.", "Policy.A B", "policy.AllowAnonymousAccess", "Policy.A/../B"} {
 		assert.False(t, organizationPolicyNamePattern.MatchString(bad), bad)
 	}
+}
+
+// The description says first that the policy is adopted on create and that the
+// recorded value is written back on destroy (AGENTS.md rule 6).
+func TestOrganizationPolicyResource_DescriptionStartsWithAdoptAndRestore(t *testing.T) {
+	sr := organizationPolicyTestSchema(t)
+	sentences := strings.SplitAfter(sr.Schema.Description, ". ")
+	require.GreaterOrEqual(t, len(sentences), 2)
+	firstTwo := strings.ToLower(sentences[0] + sentences[1])
+	assert.Contains(t, firstTwo, "records the value")
+	assert.Contains(t, firstTwo, "writes that value back")
 }
 
 func TestOrganizationPolicyResource_SchemaShape(t *testing.T) {

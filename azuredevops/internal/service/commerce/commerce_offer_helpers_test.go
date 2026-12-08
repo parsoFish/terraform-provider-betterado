@@ -1,4 +1,4 @@
-//go:build all || data_commerce_package || data_commerce_offer_meters || data_commerce_offer_subscription
+//go:build all || data_commerce_package || data_commerce_offer_meters
 
 package commerce
 

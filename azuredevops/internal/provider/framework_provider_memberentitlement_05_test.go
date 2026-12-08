@@ -35,5 +35,4 @@ func TestFrameworkProvider_HasMemberEntitlement05DataSources(t *testing.T) {
 	} {
 		require.True(t, registered[typeName], "%s must be registered in DataSources()", typeName)
 	}
-	require.False(t, registered["betterado_commerce_offer_subscription"], "betterado_commerce_offer_subscription is held back and must not be registered in DataSources()")
 }

@@ -19,19 +19,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-// auditStreamWriteEnv opts a run in to creating an audit stream in the live
-// organisation. The service starts a new stream enabled, so for a moment the
-// organisation's audit log is aimed at the endpoint the stream names; the test
-// names a reserved example domain and disables the stream at once, but only an
-// operator may accept that, so these tests never write unless the variable is set.
-const auditStreamWriteEnv = "AZDO_TEST_ORG_WRITE_AUDIT_STREAM"
-
-func auditStreamRequireWriteOptIn(t *testing.T) {
-	t.Helper()
-	if os.Getenv(auditStreamWriteEnv) == "" {
-		t.Skipf("%s not set: creating an audit stream in the live organisation needs an explicit operator opt-in", auditStreamWriteEnv)
-	}
-}
+// auditStreamEndpointDomain is a name that never resolves (RFC 6761), so a stream
+// created by this test cannot deliver an audit event anywhere, even while the
+// service holds it enabled for the moment between its two requests (the create
+// starts a stream enabled; the status call that follows disables it).
+const auditStreamEndpointDomain = "example.invalid"
 
 func auditStreamDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
@@ -103,8 +95,73 @@ func auditStreamCaptureEvidence(node string) resource.TestCheckFunc {
 	}
 }
 
+// auditStreamIsDisabledOnTheService reads the stream from the service and fails
+// unless it is disabledByUser: the test never leaves a stream enabled.
+func auditStreamIsDisabledOnTheService(node string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[node]
+		if !ok {
+			return fmt.Errorf("%s not found in state", node)
+		}
+		id, err := strconv.Atoi(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("%q is not a stream id: %w", res.Primary.ID, err)
+		}
+		clients, err := auditStreamDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
+		}
+		stream, err := clients.AuditStreamsClient.GetStream(clients.Ctx, id)
+		if err != nil {
+			return fmt.Errorf("reading audit stream %d: %w", id, err)
+		}
+		if stream == nil || stream.Status != "disabledByUser" {
+			status := "no stream"
+			if stream != nil {
+				status = stream.Status
+			}
+			return fmt.Errorf("audit stream %d is %q on the service, the test only ever leaves it disabledByUser", id, status)
+		}
+		return nil
+	}
+}
+
+// auditStreamSweepLeftovers deletes, by id, every stream whose display name
+// carries this run's tag prefix ("test-acc-<tag>-"): what an earlier run of the
+// same tag left if its process died. Without a run tag nothing is removed,
+// because another run's streams could not be told from this one's.
+func auditStreamSweepLeftovers(t *testing.T) {
+	t.Helper()
+	prefix, ok := testutils.RunTagNamePrefix()
+	if !ok {
+		t.Log("no valid run tag: leftover audit streams are not swept")
+		return
+	}
+	clients, err := auditStreamDirectClient()
+	if err != nil {
+		t.Errorf("sweeping leftover audit streams: building the client: %v", err)
+		return
+	}
+	streams, err := clients.OrgSettingsReadsClient.ListAuditStreams(clients.Ctx)
+	if err != nil {
+		t.Errorf("sweeping leftover audit streams: listing them: %v", err)
+		return
+	}
+	for _, stream := range streams {
+		if !strings.HasPrefix(stream.DisplayName, prefix) || stream.Status == "deleted" {
+			continue
+		}
+		t.Logf("deleting audit stream %d (%s) left by an earlier run of tag %s", stream.ID, stream.DisplayName, prefix)
+		if err := clients.AuditStreamsClient.DeleteStream(clients.Ctx, stream.ID); err != nil && !utils.ResponseWasNotFound(err) {
+			t.Errorf("deleting leftover audit stream %d: %v", stream.ID, err)
+		}
+	}
+}
+
 // hclAuditStream returns HCL for a Splunk stream aimed at a made-up endpoint of
-// a reserved example domain; token varies the secret input.
+// a reserved domain that never resolves; token varies the secret input. The
+// stream is planned disabled and days_to_backfill is 0, so no past event is
+// replayed into it.
 func hclAuditStream(name, token, status string) string {
 	return fmt.Sprintf(`
 resource "betterado_audit_stream" "test" {
@@ -112,12 +169,12 @@ resource "betterado_audit_stream" "test" {
   display_name  = %[1]q
   status        = %[3]q
   consumer_inputs = {
-    SplunkUrl                 = "https://%[1]s.example.com:8088"
+    SplunkUrl                 = "https://%[1]s.%[4]s:8088"
     SplunkEventCollectorToken = %[2]q
   }
   days_to_backfill = 0
 }
-`, name, token, status)
+`, name, token, status, auditStreamEndpointDomain)
 }
 
 func hclAuditStreamDataSource() string {
@@ -131,12 +188,16 @@ data "betterado_audit_stream" "test" {
 // TestAccAuditStream_complete covers the stream and its data source: apply a
 // disabled stream with non-default values, idempotency, an in-place update of
 // the label and a secret input, the data source by id, then import. The stream
-// is created by the test, named by GenerateResourceName(), points at a reserved
-// example domain, is never enabled by the test, and is removed. Skipped unless
-// AZDO_TEST_ORG_WRITE_AUDIT_STREAM is set.
+// is created by the test, named by GenerateResourceName(), points at a domain
+// that never resolves, is never enabled by the test (every step reads the
+// service and fails the test if the stream is anything but disabledByUser), and
+// is removed. A stream a dead earlier run of this tag left behind is deleted by
+// id before the test starts.
 func TestAccAuditStream_complete(t *testing.T) {
 	testutils.SkipHeldBack(t, "betterado_audit_stream")
-	auditStreamRequireWriteOptIn(t)
+	testutils.PreCheck(t, nil)
+	auditStreamSweepLeftovers(t)
+	t.Cleanup(func() { auditStreamSweepLeftovers(t) })
 
 	name := testutils.GenerateResourceName()
 	renamed := name + "-upd"
@@ -162,9 +223,10 @@ func TestAccAuditStream_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "display_name", name),
 					resource.TestCheckResourceAttr(node, "status", "disabledByUser"),
 					resource.TestCheckResourceAttr(node, "days_to_backfill", "0"),
-					resource.TestCheckResourceAttr(node, "consumer_inputs.SplunkUrl", "https://"+name+".example.com:8088"),
+					resource.TestCheckResourceAttr(node, "consumer_inputs.SplunkUrl", "https://"+name+"."+auditStreamEndpointDomain+":8088"),
 					resource.TestCheckResourceAttr(node, "consumer_inputs.SplunkEventCollectorToken", token),
 					resource.TestCheckResourceAttrSet(node, "created_time"),
+					auditStreamIsDisabledOnTheService(node),
 					auditStreamCaptureEvidence(node),
 				),
 			},
@@ -176,6 +238,7 @@ func TestAccAuditStream_complete(t *testing.T) {
 					resource.TestCheckResourceAttr(node, "status", "disabledByUser"),
 					resource.TestCheckResourceAttr(node, "consumer_inputs.SplunkEventCollectorToken", rotated),
 					resource.TestCheckResourceAttrSet(node, "updated_time"),
+					auditStreamIsDisabledOnTheService(node),
 					resource.TestCheckResourceAttrPair(ds, "stream_id", node, "stream_id"),
 					resource.TestCheckResourceAttrPair(ds, "id", node, "id"),
 					resource.TestCheckResourceAttr(ds, "consumer_type", "Splunk"),
@@ -197,8 +260,7 @@ func TestAccAuditStream_complete(t *testing.T) {
 }
 
 // TestAccAuditStream_rejectsInvalidConfiguration plans configurations the
-// provider must refuse before any request is sent. It writes nothing, so it
-// runs without the opt-in.
+// provider must refuse before any request is sent. It writes nothing.
 func TestAccAuditStream_rejectsInvalidConfiguration(t *testing.T) {
 	testutils.SkipHeldBack(t, "betterado_audit_stream")
 	name := testutils.GenerateResourceName()

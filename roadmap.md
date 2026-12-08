@@ -48,10 +48,12 @@ prerequisite, most first:
 The work is to run each group once in an organisation that has the prerequisite,
 and to move the item to "implemented" in its parity record.
 
-Twelve types go one step further: nothing of theirs has ever run live, so 3.0.0
-does not serve them. They are listed under "Held back from 3.0.0" in the gap
-registry, each with what it needs; serving one again is a one-line change in
-`azuredevops/internal/provider/held_back.go` and a minor release.
+Five types go one step further: nothing of theirs has ever run live, so they are
+not served until they have. They are listed under "Held back from 3.0.0" in the
+gap registry. 3.0.0 leaves none of them for a later version: each is run live
+and served, or removed before the release (seven more types that could not run
+in any organisation the provider is tested in are already removed; see
+"Removed before 3.0.0" there).
 
 ### 2. Blocked items
 

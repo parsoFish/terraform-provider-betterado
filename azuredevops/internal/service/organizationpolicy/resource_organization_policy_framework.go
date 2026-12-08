@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -61,9 +62,10 @@ func (r *OrganizationPolicyResource) Metadata(_ context.Context, _ resource.Meta
 
 func (r *OrganizationPolicyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages one organization policy, such as `Policy.AllowAnonymousAccess` (public projects), `Policy.DisallowOAuthAuthentication` (third-party application access via OAuth) or `Policy.DisallowSecureShell` (SSH authentication). " +
+		Description: "Adopts one organization policy, which always exists: creating the resource records the value the policy has and sets the planned one. " +
+			"Destroying it writes that value back; an imported policy has no recorded value, so destroying it only stops managing it. " +
+			"Examples are `Policy.AllowAnonymousAccess` (public projects), `Policy.DisallowOAuthAuthentication` (third-party application access via OAuth) and `Policy.DisallowSecureShell` (SSH authentication). " +
 			"These policies govern how people and tokens get into the organization: changing one takes effect for everyone at once. " +
-			"Creating the resource records the value the policy had and destroying it writes that value back; an imported policy has no recorded value, so destroying it only stops managing it. " +
 			"Only the policies the organization settings page lists can be managed.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -159,11 +161,32 @@ func (r *OrganizationPolicyResource) create(ctx context.Context, pc organization
 
 	state, err := r.write(ctx, pc, plan)
 	if err != nil {
-		diags.AddError(fmt.Sprintf("Error setting organization policy %q", name), err.Error())
+		// The write may have reached the service although it never read back
+		// (a lost answer, a wait that ran out). No state is saved for a failed
+		// create, so destroy would never put the value back: do it here.
+		diags.AddError(fmt.Sprintf("Error setting organization policy %q", name), r.putBackAfterFailedCreate(ctx, pc, name, before.Value, err))
 		return plan, diags
 	}
 	diags.Append(private.SetKey(ctx, organizationPolicyPriorKey, priorJSON)...)
 	return state, diags
+}
+
+// organizationPolicyPutBackTimeout bounds the write that undoes a failed create;
+// it runs on a context that outlives a cancelled apply.
+const organizationPolicyPutBackTimeout = 2 * time.Minute
+
+// putBackAfterFailedCreate writes the prior value back after a create failed
+// and returns the error text to report, saying whether the value was put back.
+func (r *OrganizationPolicyResource) putBackAfterFailedCreate(ctx context.Context, pc organizationpolicy.Client, name string, prior bool, cause error) string {
+	undo, cancel := context.WithTimeout(context.WithoutCancel(ctx), organizationPolicyPutBackTimeout)
+	defer cancel()
+	if err := pc.SetPolicy(undo, name, prior); err != nil {
+		return fmt.Sprintf("%s; the policy could not be put back to its prior value %t (%s): check it by hand", cause, prior, err)
+	}
+	if err := organizationPolicyAwaitValue(undo, pc, name, prior, r.convergeConfig()); err != nil {
+		return fmt.Sprintf("%s; the policy could not be put back to its prior value %t (%s): check it by hand", cause, prior, err)
+	}
+	return fmt.Sprintf("%s; the policy was put back to its prior value %t", cause, prior)
 }
 
 // write sets the planned value, waits until it reads back and returns the model

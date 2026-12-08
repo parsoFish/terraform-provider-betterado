@@ -16,34 +16,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
-const (
-	// oauthHostAuthorizationWriteEnv opts a run in to authorizing the live
-	// organisation for an OAuth app registration. A host authorization governs
-	// which apps may act for people of the organisation, so the tests that write
-	// one never run unless an operator sets this variable.
-	oauthHostAuthorizationWriteEnv = "AZDO_TEST_ORG_WRITE_OAUTH_HOST_AUTHORIZATION"
-	// oauthHostAuthorizationRegistrationEnv names an OAuth app registration the
-	// operator owns and agrees to authorize the organisation for.
-	oauthHostAuthorizationRegistrationEnv = "AZDO_TEST_OAUTH_REGISTRATION_ID"
-)
-
-// oauthHostAuthorizationRequireOptIn returns the registration id to authorize,
-// and skips the test unless the operator opted in and supplied one.
-func oauthHostAuthorizationRequireOptIn(t *testing.T) string {
-	t.Helper()
-	if os.Getenv(oauthHostAuthorizationWriteEnv) == "" {
-		t.Skipf("%s not set: authorizing the live organization for an OAuth app needs an explicit operator opt-in", oauthHostAuthorizationWriteEnv)
-	}
-	registration := os.Getenv(oauthHostAuthorizationRegistrationEnv)
-	if registration == "" {
-		t.Skipf("%s not set: the test needs an OAuth app registration to authorize the organization for", oauthHostAuthorizationRegistrationEnv)
-	}
-	if _, err := uuid.Parse(registration); err != nil {
-		t.Skipf("%s is not a UUID", oauthHostAuthorizationRegistrationEnv)
-	}
-	return registration
-}
-
 func oauthHostAuthorizationDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
@@ -115,12 +87,22 @@ func oauthHostAuthorizationEvidenceURL(hostID uuid.UUID) string {
 	return base + "/_apis/DelegatedAuth/HostAuthorization?hostId=" + hostID.String() + "&api-version=7.1-preview.1"
 }
 
-// hclOAuthHostAuthorization is the resource, authorizing the organization for
-// a registration, with the data source that reads the same authorization back.
-func hclOAuthHostAuthorization(registrationID string) string {
+// hclOAuthHostAuthorization is the host authorization of a registration the
+// test creates for the purpose, with the data source that reads the same
+// authorization back. The registration is a confidential client whose minted
+// secret the provider never keeps and whose redirect URIs are on a reserved
+// domain, so nobody can use it while the organisation is authorized for it.
+func hclOAuthHostAuthorization(registrationName string) string {
 	return fmt.Sprintf(`
+resource "betterado_oauth_app_registration" "test" {
+  registration_name = %[1]q
+  client_type       = "confidential"
+  scopes            = "vso.work"
+  redirect_uris     = ["https://host.contoso.example/callback"]
+}
+
 resource "betterado_oauth_host_authorization" "test" {
-  registration_id = %[1]q
+  registration_id = betterado_oauth_app_registration.test.registration_id
 }
 
 data "betterado_oauth_host_authorization" "by_registration" {
@@ -130,23 +112,28 @@ data "betterado_oauth_host_authorization" "by_registration" {
 data "betterado_oauth_host_authorization" "by_id" {
   id = betterado_oauth_host_authorization.test.id
 }
-`, registrationID)
+`, registrationName)
 }
 
-// TestAccOAuthHostAuthorization_complete authorizes the organization for an
-// operator-supplied OAuth app registration, reads it back through the resource
-// and both lookups of the data source, checks idempotency, imports it by id and
-// withdraws it. Skipped unless AZDO_TEST_ORG_WRITE_OAUTH_HOST_AUTHORIZATION and
-// AZDO_TEST_OAUTH_REGISTRATION_ID are set: a host authorization governs which
-// apps may act for the organization's people. The registration is the only
-// writable attribute and replaces the authorization when changed, so there is
-// no update step.
+// TestAccOAuthHostAuthorization_complete creates an OAuth app registration of its
+// own, authorizes the organization for it, reads the authorization back through
+// the resource and both lookups of the data source, checks idempotency, imports
+// it by id and withdraws it; the registration is then deleted. The registration
+// is the only writable attribute and replaces the authorization when changed, so
+// there is no update step. If the service refuses new registrations (see
+// TestAccOAuthAppRegistration_complete) there is nothing to authorize and both
+// resources are removed. A registration and authorization a dead earlier run of
+// this tag left behind are removed before the test starts. Serial, like the
+// registration tests: the sweep matches every registration of the run's tag.
 func TestAccOAuthHostAuthorization_complete(t *testing.T) {
 	testutils.SkipHeldBack(t, "betterado_oauth_host_authorization")
-	registrationID := oauthHostAuthorizationRequireOptIn(t)
+	testutils.PreCheck(t, nil)
+	oauthAppSweepLeftovers(t)
+	t.Cleanup(func() { oauthAppSweepLeftovers(t) })
 
 	node := "betterado_oauth_host_authorization.test"
-	config := hclOAuthHostAuthorization(registrationID)
+	registration := "betterado_oauth_app_registration.test"
+	config := hclOAuthHostAuthorization(testutils.GenerateResourceName())
 
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
@@ -157,7 +144,7 @@ func TestAccOAuthHostAuthorization_complete(t *testing.T) {
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(node, "id"),
-					resource.TestCheckResourceAttr(node, "registration_id", registrationID),
+					resource.TestCheckResourceAttrPair(node, "registration_id", registration, "registration_id"),
 					resource.TestCheckResourceAttrSet(node, "host_id"),
 					resource.TestCheckResourceAttr(node, "is_valid", "true"),
 					resource.TestCheckResourceAttrPair("data.betterado_oauth_host_authorization.by_registration", "id", node, "id"),

@@ -18,19 +18,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthappregistration"
 )
 
-// oauthAppRegistrationWriteEnv opts a run in to creating an OAuth application
-// registration in the live organisation. A registration is an access path into
-// the organisation (it mints a client secret and can be authorised by users),
-// so the tests that write one never run unless an operator sets this variable.
-const oauthAppRegistrationWriteEnv = "AZDO_TEST_ORG_WRITE_OAUTH_APP"
-
-func oauthAppRegistrationRequireWriteOptIn(t *testing.T) {
-	t.Helper()
-	if os.Getenv(oauthAppRegistrationWriteEnv) == "" {
-		t.Skipf("%s not set: creating an OAuth app registration in the live organisation needs an explicit operator opt-in", oauthAppRegistrationWriteEnv)
-	}
-}
-
 func oauthAppRegistrationDirectClient() (*client.AggregatedClient, error) {
 	return client.GetAzdoClient(
 		azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")),
@@ -101,12 +88,17 @@ func oauthAppRegistrationCaptureEvidence(node string) resource.TestCheckFunc {
 // TestAccOAuthAppRegistration_complete covers the registration and its data
 // source: apply with non-default values, idempotency, an in-place update, the
 // data source by id, then import. It creates a registration of its own, named
-// by GenerateResourceName(), and removes it. Skipped unless
-// AZDO_TEST_ORG_WRITE_OAUTH_APP is set: a registration is an access path into
-// the organisation and the service may no longer accept new ones.
+// by GenerateResourceName(), and removes it. The registration is a confidential
+// client whose minted secret the provider never keeps, with redirect URIs on a
+// reserved domain, so nobody can use it while it exists. The service may no
+// longer accept new registrations: a refused create fails the test and the
+// resource is then removed. A registration a dead earlier run of this tag left
+// behind is deleted by id before the test starts.
 func TestAccOAuthAppRegistration_complete(t *testing.T) {
 	testutils.SkipHeldBack(t, "betterado_oauth_app_registration")
-	oauthAppRegistrationRequireWriteOptIn(t)
+	testutils.PreCheck(t, nil)
+	oauthAppSweepLeftovers(t)
+	t.Cleanup(func() { oauthAppSweepLeftovers(t) })
 
 	name := testutils.GenerateResourceName()
 	renamed := name + "-upd"
@@ -117,7 +109,8 @@ func TestAccOAuthAppRegistration_complete(t *testing.T) {
 	first := hclOAuthAppRegistration(name, "first", "vso.work", tenantID)
 	second := hclOAuthAppRegistration(renamed, "second", "vso.work vso.code", tenantID) + hclOAuthAppRegistrationDataSource()
 
-	resource.ParallelTest(t, resource.TestCase{
+	// Serial: the sweep of leftovers matches every registration of this run's tag.
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             oauthAppRegistrationCheckDestroy,
@@ -192,10 +185,12 @@ const oauthAppRegistrationMediumTrustKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIB
 
 // TestAccOAuthAppRegistration_mediumTrust covers the certificate data a
 // medium trust client authenticates with. The key is a placeholder, never a
-// real certificate. Same opt-in as the complete test.
+// real certificate. Same sweep of leftovers as the complete test.
 func TestAccOAuthAppRegistration_mediumTrust(t *testing.T) {
 	testutils.SkipHeldBack(t, "betterado_oauth_app_registration")
-	oauthAppRegistrationRequireWriteOptIn(t)
+	testutils.PreCheck(t, nil)
+	oauthAppSweepLeftovers(t)
+	t.Cleanup(func() { oauthAppSweepLeftovers(t) })
 
 	name := testutils.GenerateResourceName()
 	node := "betterado_oauth_app_registration.test"
@@ -211,7 +206,8 @@ resource "betterado_oauth_app_registration" "test" {
 }
 `, name, placeholderKey)
 
-	resource.ParallelTest(t, resource.TestCase{
+	// Serial: the sweep of leftovers matches every registration of this run's tag.
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             oauthAppRegistrationCheckDestroy,

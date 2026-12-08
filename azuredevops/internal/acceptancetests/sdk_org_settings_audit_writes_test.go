@@ -19,7 +19,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/oauthwhitelist"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/organizationpolicy"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tenantpolicy"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/tokenadmin"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
@@ -112,26 +111,6 @@ func TestAccOrgSettingsAuditSDK_WriteOrganizationPolicy(t *testing.T) {
 		})
 }
 
-// AZDO_TEST_ORG_WRITE_TENANT_POLICY names a boolean tenant policy that has a
-// value; the signed-in user must be a tenant administrator.
-func TestAccOrgSettingsAuditSDK_WriteTenantPolicy(t *testing.T) {
-	name := orgSettingsAuditWriteOptIn(t, "TENANT_POLICY")
-	connection := orgSettingsAuditSDKConnection(t)
-	ctx := context.Background()
-	client := tenantpolicy.NewClient(connection)
-	orgSettingsAuditPolicyFlip(t, name,
-		func() (string, bool, error) {
-			policy, err := client.GetPolicy(ctx, tenantpolicy.GetPolicyArgs{PolicyName: &name})
-			if err != nil || policy == nil || policy.Value == nil {
-				return "", false, err
-			}
-			return string(*policy.Value), true, nil
-		},
-		func(value bool) error {
-			return client.UpdatePolicy(ctx, tenantpolicy.UpdatePolicyArgs{PolicyName: &name, Value: &value})
-		})
-}
-
 // AZDO_TEST_ORG_WRITE_OAUTH_WHITELIST holds the JSON of the entry to add, for
 // example one naming an application registration of the operator's choice. The
 // test lists the entries, adds the entry, removes it in cleanup and reads the
@@ -161,40 +140,6 @@ func TestAccOrgSettingsAuditSDK_WriteOAuthWhitelist(t *testing.T) {
 	added, err := client.ListEntries(ctx)
 	require.NoError(t, err)
 	assert.Len(t, *added, len(*before)+1, "the whitelist read back after the add")
-}
-
-// AZDO_TEST_ORG_WRITE_TOKEN_REVOCATION holds the id of a revocation rule the
-// operator no longer wants. Deleting it cannot be undone by the test.
-func TestAccOrgSettingsAuditSDK_WriteTokenRevocationRuleDelete(t *testing.T) {
-	ruleId := orgSettingsAuditWriteOptIn(t, "TOKEN_REVOCATION")
-	connection := orgSettingsAuditSDKConnection(t)
-	ctx := context.Background()
-	client, err := tokenadmin.NewClient(ctx, connection)
-	require.NoError(t, err)
-
-	idOf := func(rule tokenadmin.TokenRevocationRule) string {
-		switch {
-		case rule.RuleId != nil:
-			return string(*rule.RuleId)
-		case rule.Id != nil:
-			return string(*rule.Id)
-		}
-		return ""
-	}
-	rules, err := client.ListRevocationRules(ctx)
-	require.NoError(t, err)
-	found := false
-	for _, rule := range *rules {
-		found = found || idOf(rule) == ruleId
-	}
-	require.True(t, found, "the rule named by the variable is listed")
-
-	require.NoError(t, client.DeleteRevocationRule(ctx, tokenadmin.DeleteRevocationRuleArgs{RuleId: &ruleId}))
-	rules, err = client.ListRevocationRules(ctx)
-	require.NoError(t, err)
-	for _, rule := range *rules {
-		assert.NotEqual(t, ruleId, idOf(rule), "the rule read back after the delete")
-	}
 }
 
 // AZDO_TEST_ORG_WRITE_TOKEN_REVOKE holds the access token key of a personal
@@ -247,8 +192,8 @@ func orgSettingsAuditCollectionId(t *testing.T, ctx context.Context, client orga
 // AZDO_TEST_ORG_WRITE_COLLECTION opts in to the writes of the organisation's
 // collection: a property under a test-acc key (added, read back, removed) and
 // the avatar (replaced with a generated image, restored from the bytes read
-// first). Creating, renaming, re-owning and deleting a collection are covered
-// by unit tests only: they cannot be undone safely.
+// first). The provider never creates, renames, re-owns or deletes a collection:
+// those cannot be undone safely.
 func TestAccOrgSettingsAuditSDK_WriteCollection(t *testing.T) {
 	orgSettingsAuditWriteOptIn(t, "COLLECTION")
 	connection := orgSettingsAuditSDKConnection(t)

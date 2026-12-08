@@ -1,4 +1,4 @@
-//go:build all || resource_collection || resource_collection_avatar || resource_collection_properties || data_collection_avatar
+//go:build all || resource_collection_avatar || resource_collection_properties || data_collection_avatar
 
 package acceptancetests
 

@@ -35,10 +35,17 @@ func TestFrameworkProvider_RemovedTypesAreNotServed(t *testing.T) {
 		dataSources[meta.TypeName] = true
 	}
 
-	for _, name := range []string{"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops"} {
+	for _, name := range []string{
+		"betterado_resource_authorization", "betterado_serviceendpoint_azuredevops",
+		// Removed before 3.0.0 because they cannot run in the organisations the provider is tested in.
+		"betterado_tenant_policy", "betterado_licensing_extension_assignment", "betterado_collection", "betterado_token_revocation_rule",
+	} {
 		require.False(t, resources[name], "%s is removed and must not be registered in Resources()", name)
 	}
-	for _, name := range []string{"betterado_serviceendpoint_azuredevops", "betterado_service_definitions", "betterado_task_hub_license"} {
+	for _, name := range []string{
+		"betterado_serviceendpoint_azuredevops", "betterado_service_definitions", "betterado_task_hub_license",
+		"betterado_entra_app_info", "betterado_tenant_policy_information", "betterado_commerce_offer_subscription",
+	} {
 		require.False(t, dataSources[name], "%s is removed and must not be registered in DataSources()", name)
 	}
 
@@ -46,7 +53,8 @@ func TestFrameworkProvider_RemovedTypesAreNotServed(t *testing.T) {
 	for _, name := range []string{"betterado_pipeline_authorization", "betterado_serviceendpoint_runpipeline", "betterado_extension", "betterado_extension_install", "betterado_task_hub_license"} {
 		require.True(t, resources[name], "%s must be registered in Resources()", name)
 	}
-	for _, name := range []string{"betterado_location_service_definitions", "betterado_hub_license"} {
+	// betterado_tenant_policy stays as a data source: it read live (an organisation with no Entra tenant answers null).
+	for _, name := range []string{"betterado_location_service_definitions", "betterado_hub_license", "betterado_tenant_policy"} {
 		require.True(t, dataSources[name], "%s must be registered in DataSources()", name)
 	}
 }

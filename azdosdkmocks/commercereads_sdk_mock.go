@@ -66,18 +66,3 @@ func (mr *MockCommercereadsClientMockRecorder) GetMeter(arg0, arg1 any) *gomock.
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetMeter", reflect.TypeOf((*MockCommercereadsClient)(nil).GetMeter), arg0, arg1)
 }
-
-// GetOfferSubscription mocks base method.
-func (m *MockCommercereadsClient) GetOfferSubscription(arg0 context.Context, arg1 commercereads.GetOfferSubscriptionArgs) (*commerce.OfferSubscription, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetOfferSubscription", arg0, arg1)
-	ret0, _ := ret[0].(*commerce.OfferSubscription)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// GetOfferSubscription indicates an expected call of GetOfferSubscription.
-func (mr *MockCommercereadsClientMockRecorder) GetOfferSubscription(arg0, arg1 any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOfferSubscription", reflect.TypeOf((*MockCommercereadsClient)(nil).GetOfferSubscription), arg0, arg1)
-}
