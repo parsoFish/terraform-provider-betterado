@@ -66,7 +66,6 @@ type checkConfigurationDataModel struct {
 	DisplayName        types.String `tfsdk:"display_name"`
 	Timeout            types.Int64  `tfsdk:"timeout"`
 	Version            types.Int64  `tfsdk:"version"`
-	SettingsJSON       types.String `tfsdk:"settings_json"`
 	CreatedBy          types.String `tfsdk:"created_by"`
 	CreatedOn          types.String `tfsdk:"created_on"`
 	ModifiedBy         types.String `tfsdk:"modified_by"`
@@ -106,7 +105,7 @@ func (d *CheckConfigurationDataSource) Read(ctx context.Context, req datasource.
 		CheckTypeID: entry.CheckTypeID, CheckTypeName: entry.CheckTypeName,
 		TargetResourceID: entry.TargetResourceID, TargetResourceType: entry.TargetResourceType,
 		DisplayName: entry.DisplayName, Timeout: entry.Timeout, Version: entry.Version,
-		SettingsJSON: entry.SettingsJSON, CreatedBy: entry.CreatedBy, CreatedOn: entry.CreatedOn,
+		CreatedBy: entry.CreatedBy, CreatedOn: entry.CreatedOn,
 		ModifiedBy: entry.ModifiedBy, ModifiedOn: entry.ModifiedOn, Issue: entry.Issue,
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)

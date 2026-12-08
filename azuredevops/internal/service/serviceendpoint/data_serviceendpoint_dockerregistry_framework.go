@@ -82,7 +82,7 @@ func (d *ServiceEndpointDockerRegistryDataSource) Schema(_ context.Context, _ da
 			"docker_password": schema.StringAttribute{
 				Computed:    true,
 				Sensitive:   true,
-				Description: "The DockerRegistry password.",
+				Description: "The DockerRegistry password. Always empty: the service does not return the password of a service connection.",
 			},
 			"docker_email": schema.StringAttribute{
 				Computed:    true,

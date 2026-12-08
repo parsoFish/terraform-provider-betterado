@@ -91,10 +91,14 @@ func TestAccGitPullRequestStatus_basic(t *testing.T) {
 	})
 }
 
-// TestAccGitPullRequestStatus_iteration posts a status on the first iteration of a pull request.
+// TestAccGitPullRequestStatus_iteration posts a status on the first iteration of a pull request, checks
+// that the service shows it through the iteration's own route (the status of an iteration is the one
+// object of the pull request's statuses, which is why there is no second type for it), updates it,
+// imports it and removes it.
 func TestAccGitPullRequestStatus_iteration(t *testing.T) {
 	repoName := testutils.GenerateResourceName()
-	config := hclGitPRStatusOfIteration(repoName)
+	config := hclGitPRStatusOfIteration(repoName, "failed", "first look")
+	updated := hclGitPRStatusOfIteration(repoName, "succeeded", "second look")
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
@@ -108,6 +112,7 @@ func TestAccGitPullRequestStatus_iteration(t *testing.T) {
 					resource.TestCheckResourceAttr(gitPRStatusNode, "context_name", "iteration-check"),
 					resource.TestCheckNoResourceAttr(gitPRStatusNode, "context_genre"),
 					resource.TestCheckResourceAttr(gitPRStatusNode, "state", "failed"),
+					resource.TestCheckResourceAttr(gitPRStatusNode, "description", "first look"),
 					resource.TestCheckResourceAttrSet(gitPRStatusNode, "status_id"),
 					checkGitPRStatusLive(func(status *git.GitPullRequestStatus) error {
 						if status.IterationId == nil || *status.IterationId != 1 {
@@ -115,10 +120,26 @@ func TestAccGitPullRequestStatus_iteration(t *testing.T) {
 						}
 						return nil
 					}),
+					checkGitPRStatusOnIterationRoute("failed", "first look"),
 				),
 			},
 			{
 				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				Config: updated,
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(gitPRStatusNode, "iteration_id", "1"),
+					resource.TestCheckResourceAttr(gitPRStatusNode, "state", "succeeded"),
+					resource.TestCheckResourceAttr(gitPRStatusNode, "description", "second look"),
+					checkGitPRStatusOnIterationRoute("succeeded", "second look"),
+					checkGitPRStatusOnlyOne(),
+				),
+			},
+			{
+				Config:             updated,
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -129,6 +150,44 @@ func TestAccGitPullRequestStatus_iteration(t *testing.T) {
 			},
 		},
 	})
+}
+
+// checkGitPRStatusOnIterationRoute asserts the iteration's own route returns the status the resource holds.
+func checkGitPRStatusOnIterationRoute(state, description string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[gitPRStatusNode]
+		if !ok {
+			return fmt.Errorf("%s not found in the state", gitPRStatusNode)
+		}
+		attrs := res.Primary.Attributes
+		numbers := make(map[string]int, 3)
+		for _, key := range []string{"pull_request_id", "iteration_id", "status_id"} {
+			n, err := strconv.Atoi(attrs[key])
+			if err != nil {
+				return fmt.Errorf("%s %q: %w", key, attrs[key], err)
+			}
+			numbers[key] = n
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building direct client: %w", err)
+		}
+		status, err := clients.GitReposClient.GetPullRequestIterationStatus(clients.Ctx, git.GetPullRequestIterationStatusArgs{
+			Project:       converter.String(attrs["project_id"]),
+			RepositoryId:  converter.String(attrs["repository_id"]),
+			PullRequestId: converter.Int(numbers["pull_request_id"]),
+			IterationId:   converter.Int(numbers["iteration_id"]),
+			StatusId:      converter.Int(numbers["status_id"]),
+		})
+		if err != nil {
+			return fmt.Errorf("reading the status through the iteration route: %w", err)
+		}
+		if status == nil || status.Id == nil || *status.Id != numbers["status_id"] || status.State == nil || string(*status.State) != state ||
+			status.Description == nil || *status.Description != description {
+			return fmt.Errorf("the iteration route answers %+v, want status %d in state %s with description %q", status, numbers["status_id"], state, description)
+		}
+		return nil
+	}
 }
 
 // hclGitPRStatus is the pull request of the fixture with a status of the given state on it.
@@ -148,17 +207,18 @@ resource "betterado_git_pull_request_status" "test" {
 }
 
 // hclGitPRStatusOfIteration is the pull request of the fixture with a status on its first iteration.
-func hclGitPRStatusOfIteration(repoName string) string {
-	return gitPRStatusFixturePullRequestHCL(repoName) + `
+func hclGitPRStatusOfIteration(repoName, state, description string) string {
+	return gitPRStatusFixturePullRequestHCL(repoName) + fmt.Sprintf(`
 resource "betterado_git_pull_request_status" "test" {
   project_id      = data.betterado_project.test.id
   repository_id   = betterado_git_repository.test.id
   pull_request_id = betterado_git_pull_request.test.pull_request_id
   iteration_id    = 1
   context_name    = "iteration-check"
-  state           = "failed"
+  state           = %[1]q
+  description     = %[2]q
 }
-`
+`, state, description)
 }
 
 // gitPRStatusLiveStatuses reads every status of the pull request behind the resource straight from the API.

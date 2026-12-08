@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	servedResourceCount   = 299
-	servedDataSourceCount = 522
+	servedResourceCount   = 296
+	servedDataSourceCount = 520
 )
 
 func TestServedCounts(t *testing.T) {

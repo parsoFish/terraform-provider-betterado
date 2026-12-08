@@ -74,5 +74,5 @@ Read-Only:
 - `is_read_only` (Boolean) If `true`, the variable cannot be changed at pipeline runtime.
 - `is_secret` (Boolean) If `true`, the variable is a secret.
 - `name` (String) The key or name of the variable.
-- `secret_value` (String, Sensitive) The secret value of the variable.
+- `secret_value` (String, Sensitive) The secret value of the variable. Always empty: the service does not return the value of a secret variable.
 - `value` (String) The value of the variable.

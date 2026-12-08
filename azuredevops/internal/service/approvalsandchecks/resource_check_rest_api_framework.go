@@ -92,9 +92,10 @@ func (r *RestAPIResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Default:  staticCheckString(""),
 			},
 			"headers": schema.StringAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  staticCheckString(""),
+				Optional:    true,
+				Computed:    true,
+				Default:     staticCheckString(""),
+				Description: "The request headers, as JSON. The service stores and returns them in clear text and they are shown in plans and state, so they are not a place for a credential: authenticate through the service connection (`connected_service_name`) and reference any other secret as a `$(variable)` of the linked variable group (`variable_group_name`).",
 			},
 			"retry_interval": schema.Int64Attribute{
 				Optional:   true,
