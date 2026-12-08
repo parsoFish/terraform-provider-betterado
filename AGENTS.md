@@ -11,7 +11,7 @@ terraform-plugin-framework provider (protocol 6, no mux). Module:
 ## Build, test, lint — exact commands
 
 ```bash
-# Test ONLY the package you are changing — never the whole tree (fills the drive).
+# Test ONLY the package you are changing while you work; `make test` below is the one whole-tree run.
 go test -tags all -count=1 ./azuredevops/internal/service/release/...
 # Compile the provider entry point to verify it builds (fast):
 go build -mod=vendor .
@@ -34,7 +34,8 @@ Every change must hold **two gates**:
 
 1. **CI-equivalent (offline):** the command above; no `TF_ACC`, no creds. CI
    (`.github/workflows/`) runs `golint.yml` (`golangci-lint run -v ./azuredevops/...`,
-   golangci-lint v2, `.golangci.yml`), `unit-test.yml`, `terrafmt.yml` and `depscheck.yml`
+   golangci-lint v2, `.golangci.yml`), `unit-test.yml` (`make test`: every unit test with `-tags all`,
+   the acceptance package only vetted so it must compile), `terrafmt.yml` and `depscheck.yml`
    (`make depscheck`: `go mod tidy` + `go mod vendor` must leave `go.mod`, `go.sum`,
    `vendor/` unchanged). Lint covers the WHOLE `azuredevops` tree with NO build tags and
    NO `--new-from-rev`. Test files carry `//go:build all || <area>`, so a helper used only

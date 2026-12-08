@@ -56,8 +56,13 @@ lint:
 	@echo "==> Checking source code against linters..."
 	golangci-lint run ./...
 
+# Unit tests: every package except the acceptance tests, with every build tag
+# (almost all *_test.go files are tagged `all || <area>`). The acceptance test
+# package is not run (it needs credentials) but must still compile, which
+# `go vet` with the same tags proves. Passing tests print nothing: no -v.
 test: fmtcheck
-	go test -v ./...
+	go vet -tags "$(TESTTAGS)" ./azuredevops/internal/acceptancetests/
+	./scripts/unittest.sh "$(TESTTAGS)"
 
 testacc: fmtcheck
 	@echo "==> Sourcing .env file if available"
