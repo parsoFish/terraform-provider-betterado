@@ -27,14 +27,6 @@ func (f *oauthWhitelistEntriesFakeClient) ListEntries(context.Context) (*[]oauth
 	return f.listed, f.err
 }
 
-func (f *oauthWhitelistEntriesFakeClient) CreateEntry(context.Context, oauthwhitelist.CreateEntryArgs) (*oauthwhitelist.Entry, error) {
-	return nil, errors.New("the data source never writes")
-}
-
-func (f *oauthWhitelistEntriesFakeClient) DeleteEntry(context.Context, oauthwhitelist.DeleteEntryArgs) error {
-	return errors.New("the data source never writes")
-}
-
 func oauthWhitelistEntriesRead(t *testing.T, c *client.AggregatedClient) *datasource.ReadResponse {
 	t.Helper()
 	ctx := context.Background()

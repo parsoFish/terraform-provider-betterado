@@ -114,46 +114,6 @@ func TestOrgCollectionSetAndDeleteAvatar(t *testing.T) {
 	require.ErrorContains(t, c.SetAvatar(context.Background(), "abc", nil), "empty")
 }
 
-func TestOrgCollectionRenameCollection(t *testing.T) {
-	c := orgCollectionTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, http.MethodPatch, r.Method)
-		body, _ := io.ReadAll(r.Body)
-		require.JSONEq(t, `{"name":"contoso"}`, string(body))
-		_, _ = w.Write([]byte(`{"id":"abc","name":"contoso"}`))
-	})
-	got, err := c.RenameCollection(context.Background(), "abc", "contoso")
-	require.NoError(t, err)
-	require.Equal(t, "contoso", got.Name)
-
-	empty := orgCollectionTestClient(t, func(http.ResponseWriter, *http.Request) {})
-	got, err = empty.RenameCollection(context.Background(), "abc", "contoso")
-	require.NoError(t, err)
-	require.Nil(t, got)
-}
-
-func TestOrgCollectionTransferOwnership(t *testing.T) {
-	c := orgCollectionTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		require.Equal(t, http.MethodPatch, r.Method)
-		require.Equal(t, "/_apis/Organization/Collections/abc", r.URL.Path)
-		body, _ := io.ReadAll(r.Body)
-		require.JSONEq(t, `{"owner":"22222222-2222-2222-2222-222222222222"}`, string(body))
-		_, _ = w.Write([]byte(`{"id":"abc","name":"fabrikam","owner":"22222222-2222-2222-2222-222222222222"}`))
-	})
-	got, err := c.TransferOwnership(context.Background(), "abc", "22222222-2222-2222-2222-222222222222")
-	require.NoError(t, err)
-	require.Equal(t, "22222222-2222-2222-2222-222222222222", got.Owner)
-
-	empty := orgCollectionTestClient(t, func(http.ResponseWriter, *http.Request) {})
-	got, err = empty.TransferOwnership(context.Background(), "abc", "22222222-2222-2222-2222-222222222222")
-	require.NoError(t, err)
-	require.Nil(t, got, "an answer without a record carries no state: the caller polls")
-
-	_, err = empty.TransferOwnership(context.Background(), "abc", " ")
-	require.ErrorContains(t, err, "owner id is empty")
-	_, err = empty.TransferOwnership(context.Background(), "", "22222222-2222-2222-2222-222222222222")
-	require.ErrorContains(t, err, "collection id is empty")
-}
-
 func TestOrgCollectionPatchProperties(t *testing.T) {
 	c := orgCollectionTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, http.MethodPatch, r.Method)

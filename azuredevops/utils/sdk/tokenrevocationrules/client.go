@@ -1,8 +1,7 @@
-// Package tokenrevocationrules is a minimal client for the token revocation
-// rules of an organisation on the vssps host: listing them and deleting one
-// (_apis/TokenRevocation/Rules), which the vendored tokenadmin SDK has no method
-// for, and creating one (_apis/TokenAdmin/RevocationRules), which the SDK
-// method does but without the body shape this client sends.
+// Package tokenrevocationrules is a minimal read-only client for the token
+// revocation rules of an organisation on the vssps host: listing them
+// (_apis/TokenRevocation/Rules), which the vendored tokenadmin SDK has no
+// method for. Nothing here writes: a rule can revoke the provider's own token.
 package tokenrevocationrules
 
 import (
@@ -12,19 +11,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 )
 
 const (
-	// locationID is the TokenRevocation/Rules route: list and delete.
+	// locationID is the TokenRevocation/Rules route.
 	locationID = "03923358-d412-40ba-a63f-36a1836c7706"
-	// createLocationID is the TokenAdmin/RevocationRules route: create.
-	createLocationID = "ee4afb16-e7ab-4ed8-9d4b-4ef3e78f97e4"
-	apiVersion       = "7.1-preview.1"
+	apiVersion = "7.1-preview.1"
 )
 
 // Rule is one revocation rule. Tokens created before CreatedBefore that carry
@@ -37,21 +32,9 @@ type Rule struct {
 	CreatedBefore string
 }
 
-// NewRule is a revocation rule to create. Scopes is the space-delimited list of
-// OAuth scopes (mandatory). CreatedBefore is the optional cutoff: the service
-// uses the time of the call when it is nil.
-type NewRule struct {
-	Scopes        string
-	CreatedBefore *time.Time
-}
-
-// Client lists, creates and deletes the revocation rules of the organisation.
-// Creating a rule answers no body the client relies on: a caller finds the new
-// rule by listing.
+// Client lists the revocation rules of the organisation.
 type Client interface {
 	ListRevocationRules(ctx context.Context) ([]Rule, error)
-	CreateRevocationRule(ctx context.Context, rule NewRule) error
-	DeleteRevocationRule(ctx context.Context, ruleID string) error
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -74,22 +57,6 @@ func (u UnavailableClient) ListRevocationRules(context.Context) ([]Rule, error) 
 		return nil, u.Err
 	}
 	return nil, errors.New("token revocation rules are not available")
-}
-
-// CreateRevocationRule implements Client.
-func (u UnavailableClient) CreateRevocationRule(context.Context, NewRule) error {
-	if u.Err != nil {
-		return u.Err
-	}
-	return errors.New("token revocation rules are not available")
-}
-
-// DeleteRevocationRule implements Client.
-func (u UnavailableClient) DeleteRevocationRule(context.Context, string) error {
-	if u.Err != nil {
-		return u.Err
-	}
-	return errors.New("token revocation rules are not available")
 }
 
 // scalar is a JSON string or number kept as its text; null and absent are "".
@@ -143,51 +110,4 @@ func (c *ClientImpl) ListRevocationRules(ctx context.Context) ([]Rule, error) {
 		rules = append(rules, Rule{ID: id, Scopes: string(w.Scopes), CreatedBefore: string(w.CreatedBefore)})
 	}
 	return rules, nil
-}
-
-type wireNewRule struct {
-	Scopes        string `json:"scopes"`
-	CreatedBefore string `json:"createdBefore,omitempty"`
-}
-
-// CreateRevocationRule implements Client. The rule takes effect at once:
-// tokens that carry one of its scopes and were created before its cutoff stop
-// working.
-func (c *ClientImpl) CreateRevocationRule(ctx context.Context, rule NewRule) error {
-	if strings.TrimSpace(rule.Scopes) == "" {
-		return &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "rule.Scopes"}
-	}
-	loc, err := uuid.Parse(createLocationID)
-	if err != nil {
-		return err
-	}
-	wire := wireNewRule{Scopes: rule.Scopes}
-	if rule.CreatedBefore != nil {
-		wire.CreatedBefore = rule.CreatedBefore.UTC().Format(time.RFC3339Nano)
-	}
-	body, err := json.Marshal(wire)
-	if err != nil {
-		return err
-	}
-	resp, err := c.Client.Send(ctx, http.MethodPost, loc, apiVersion, nil, nil, bytes.NewReader(body), "application/json", "application/json", nil)
-	if err != nil {
-		return err
-	}
-	return resp.Body.Close()
-}
-
-// DeleteRevocationRule implements Client.
-func (c *ClientImpl) DeleteRevocationRule(ctx context.Context, ruleID string) error {
-	if strings.TrimSpace(ruleID) == "" {
-		return &azuredevops.ArgumentNilOrEmptyError{ArgumentName: "ruleID"}
-	}
-	loc, err := uuid.Parse(locationID)
-	if err != nil {
-		return err
-	}
-	resp, err := c.Client.Send(ctx, http.MethodDelete, loc, apiVersion, map[string]string{"ruleId": ruleID}, nil, nil, "", "application/json", nil)
-	if err != nil {
-		return err
-	}
-	return resp.Body.Close()
 }

@@ -52,13 +52,11 @@ type Policy struct {
 	Value bool
 }
 
-// Client reads and writes the tenant policies.
+// Client reads the tenant policies.
 type Client interface {
 	// GetPolicy reads a tenant policy. It answers nil, with no error, for a
 	// policy the tenant has set no value for.
 	GetPolicy(ctx context.Context, name string) (*Policy, error)
-	// SetPolicy sets the tenant's value of a policy.
-	SetPolicy(ctx context.Context, name string, value bool) error
 }
 
 // ClientImpl is the HTTP implementation of Client.
@@ -87,9 +85,6 @@ func (u UnavailableClient) err() error {
 // GetPolicy implements Client.
 func (u UnavailableClient) GetPolicy(context.Context, string) (*Policy, error) { return nil, u.err() }
 
-// SetPolicy implements Client.
-func (u UnavailableClient) SetPolicy(context.Context, string, bool) error { return u.err() }
-
 // vsspsBaseURL returns the vssps base URL of the organisation an organisation
 // URL names (https://dev.azure.com/org gives https://vssps.dev.azure.com/org).
 // A URL that is not an Azure DevOps Services address is returned unchanged,
@@ -117,9 +112,9 @@ func (c *ClientImpl) policyURL(name string) (string, error) {
 	return c.BaseURL + policiesPath + url.PathEscape(name), nil
 }
 
-// send sends one request and returns the response body without a byte order mark.
-func (c *ClientImpl) send(ctx context.Context, method, fullURL string, body io.Reader, mediaType string) ([]byte, error) {
-	request, err := c.Client.CreateRequestMessage(ctx, method, fullURL, apiVersion, body, mediaType, jsonMediaType, nil)
+// get sends one GET and returns the response body without a byte order mark.
+func (c *ClientImpl) get(ctx context.Context, fullURL string) ([]byte, error) {
+	request, err := c.Client.CreateRequestMessage(ctx, http.MethodGet, fullURL, apiVersion, nil, "", jsonMediaType, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +125,7 @@ func (c *ClientImpl) send(ctx context.Context, method, fullURL string, body io.R
 	defer response.Body.Close() //nolint:errcheck
 	raw, err := io.ReadAll(response.Body)
 	if err != nil {
-		return nil, fmt.Errorf("reading the response of %s %s: %w", method, request.URL.Path, err)
+		return nil, fmt.Errorf("reading the response of GET %s: %w", request.URL.Path, err)
 	}
 	return bytes.TrimSpace(bytes.TrimPrefix(raw, []byte(byteOrderMark))), nil
 }
@@ -150,7 +145,7 @@ func (c *ClientImpl) GetPolicy(ctx context.Context, name string) (*Policy, error
 	if err != nil {
 		return nil, err
 	}
-	raw, err := c.send(ctx, http.MethodGet, fullURL, nil, "")
+	raw, err := c.get(ctx, fullURL)
 	if err != nil {
 		return nil, fmt.Errorf("reading tenant policy %q: %w", name, err)
 	}
@@ -177,20 +172,4 @@ func decodePolicy(name string, raw []byte) (*Policy, error) {
 		return nil, fmt.Errorf("tenant policy %q has a value that is not a boolean: %s", name, string(wire.Value))
 	}
 	return &Policy{Name: name, Value: value}, nil
-}
-
-// SetPolicy implements Client.
-func (c *ClientImpl) SetPolicy(ctx context.Context, name string, value bool) error {
-	fullURL, err := c.policyURL(name)
-	if err != nil {
-		return err
-	}
-	payload, err := json.Marshal(map[string]any{"policy": map[string]any{"name": name, "value": value}})
-	if err != nil {
-		return fmt.Errorf("encoding the request body: %w", err)
-	}
-	if _, err := c.send(ctx, http.MethodPatch, fullURL, bytes.NewReader(payload), jsonMediaType); err != nil {
-		return fmt.Errorf("setting tenant policy %q: %w", name, err)
-	}
-	return nil
 }
