@@ -81,7 +81,7 @@ Required:
 
 Optional:
 
-- `kube_config` (String) The kubeconfig.
+- `kube_config` (String, Sensitive) The kubeconfig.
 
 
 <a id="nestedblock--auth_token"></a>
@@ -89,7 +89,7 @@ Optional:
 
 Required:
 
-- `token` (String) The token.
+- `token` (String, Sensitive) The token.
 
 
 <a id="nestedatt--created_by"></a>
