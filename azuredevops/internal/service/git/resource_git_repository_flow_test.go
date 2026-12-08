@@ -105,12 +105,18 @@ func TestFlattenGitRepository_newComputedFields(t *testing.T) {
 	assert.Equal(t, testParentUUID.String(), m.ParentRepositoryID.ValueString())
 }
 
-func TestFlattenGitRepository_nonForkHasNoParent(t *testing.T) {
+// The service stores a parent only for a fork. For any other repository the value is what the
+// configuration says (2.0.2 made every configuration carry one), so Read keeps it; an imported
+// repository has none to keep.
+func TestFlattenGitRepository_nonForkKeepsConfiguredParent(t *testing.T) {
 	prev := nullRepoModel()
 	prev.ParentRepositoryID = types.StringValue(testParentUUID.String())
 	m := flattenGitRepositoryFramework(apiRepo("r", false), prev)
-	assert.True(t, m.ParentRepository.IsNull())
-	assert.True(t, m.ParentRepositoryID.IsNull(), "a repository the service reports without a parent drifts to null")
+	assert.True(t, m.ParentRepository.IsNull(), "the service reports no parent object")
+	assert.Equal(t, testParentUUID.String(), m.ParentRepositoryID.ValueString())
+
+	imported := flattenGitRepositoryFramework(apiRepo("r", false), nullRepoModel())
+	assert.True(t, imported.ParentRepositoryID.IsNull())
 }
 
 func TestFlattenGitRepository_parentIDKeepsConfiguredSpelling(t *testing.T) {

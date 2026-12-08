@@ -12,7 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
@@ -120,8 +119,8 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"parent_repository_id": schema.StringAttribute{
 				Optional:      true,
-				Description:   "The ID of a Git repository from which a fork is to be created. Changing it forces a new repository. It is refreshed from the service, so an imported fork reports its parent.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description:   "The ID of a Git repository from which a fork is to be created. Only `initialization.init_type = \"Fork\"` uses it: for a repository that is not a fork the service ignores it, state keeps the value configured and the plan warns. For a fork it is refreshed from the service, so an imported fork reports its parent. Changing the parent of a fork, or making a repository a fork, forces a new repository; changing it on a repository that is not a fork does not.",
+				PlanModifiers: []planmodifier.String{gitParentRequiresReplace()},
 			},
 			"default_branch": schema.StringAttribute{
 				Optional:    true,
@@ -144,8 +143,9 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 				PlanModifiers: []planmodifier.Bool{gitStateBool()},
 			},
 			"remote_url": schema.StringAttribute{
-				Computed:    true,
-				Description: "Git HTTPS clone URL.",
+				Computed:      true,
+				Description:   "Git HTTPS clone URL.",
+				PlanModifiers: []planmodifier.String{gitKeepURLUnlessRenamed()},
 			},
 			"size": schema.Int64Attribute{
 				Computed:      true,
@@ -153,8 +153,9 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 				PlanModifiers: []planmodifier.Int64{gitStateInt64()},
 			},
 			"ssh_url": schema.StringAttribute{
-				Computed:    true,
-				Description: "Git SSH clone URL.",
+				Computed:      true,
+				Description:   "Git SSH clone URL.",
+				PlanModifiers: []planmodifier.String{gitKeepURLUnlessRenamed()},
 			},
 			"url": schema.StringAttribute{
 				Computed:      true,
@@ -162,8 +163,9 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 				PlanModifiers: []planmodifier.String{gitStateString()},
 			},
 			"web_url": schema.StringAttribute{
-				Computed:    true,
-				Description: "Web URL for the repository.",
+				Computed:      true,
+				Description:   "Web URL for the repository.",
+				PlanModifiers: []planmodifier.String{gitKeepURLUnlessRenamed()},
 			},
 			"project_name": schema.StringAttribute{
 				Computed:      true,
@@ -176,9 +178,10 @@ func (r *gitRepositoryResource) Schema(_ context.Context, _ resource.SchemaReque
 				PlanModifiers: []planmodifier.Bool{gitStateBool()},
 			},
 			"valid_remote_urls": schema.ListAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				Description: "The clone URLs the service accepts for the repository.",
+				Computed:      true,
+				ElementType:   types.StringType,
+				Description:   "The clone URLs the service accepts for the repository.",
+				PlanModifiers: []planmodifier.List{gitKeepURLsUnlessRenamed()},
 			},
 			"parent_repository": schema.SingleNestedAttribute{
 				Computed:      true,

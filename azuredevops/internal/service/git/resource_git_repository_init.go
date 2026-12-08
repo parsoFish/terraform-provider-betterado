@@ -108,9 +108,12 @@ func flattenGitRepositoryFramework(repo *git.GitRepository, prev gitRepositoryMo
 	return m
 }
 
-// flattenParentRepositoryID reports the parent the service names. An equal id keeps the
-// configured spelling; a fork whose parent the service no longer reports keeps what was
-// stored, and any other repository has no parent.
+// flattenParentRepositoryID reports the parent the service names; an equal id keeps the
+// configured spelling. The service stores a parent only for a fork, so for any other repository
+// (and for a fork whose parent it no longer reports) the value is what was configured, as it was
+// in 2.0.2: reading it back as null would replace every repository whose configuration still
+// carries the placeholder parent 2.0.2 required. An imported repository has no prior value and
+// reports none.
 func flattenParentRepositoryID(repo *git.GitRepository, prev types.String) types.String {
 	if repo.ParentRepository != nil && repo.ParentRepository.Id != nil {
 		id := repo.ParentRepository.Id.String()
@@ -119,10 +122,10 @@ func flattenParentRepositoryID(repo *git.GitRepository, prev types.String) types
 		}
 		return types.StringValue(id)
 	}
-	if converter.ToBool(repo.IsFork, false) {
-		return prev
+	if prev.IsUnknown() {
+		return types.StringNull()
 	}
-	return types.StringNull()
+	return prev
 }
 
 // importParameters builds the import request parameters. For a Git source that

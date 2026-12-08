@@ -10,7 +10,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
@@ -223,6 +225,12 @@ func notifSubReadOnlySchemaAttributes() map[string]schema.Attribute {
 	computedString := func(description string) schema.StringAttribute {
 		return schema.StringAttribute{Computed: true, Description: description}
 	}
+	keptString := func(description string) schema.StringAttribute {
+		return schema.StringAttribute{
+			Computed: true, Description: description,
+			PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+		}
+	}
 	return map[string]schema.Attribute{
 		"flags": computedString("Read-only flags the service reports for the subscription, comma separated " +
 			"(for example `none` or `groupSubscription, canOptOut`)."),
@@ -235,13 +243,16 @@ func notifSubReadOnlySchemaAttributes() map[string]schema.Attribute {
 			ElementType: types.StringType,
 			Description: "Extra properties the service attaches to the subscription.",
 		},
-		"subscriber_descriptor": computedString("Descriptor of the subscriber identity."),
+		// The subscriber cannot be changed (a new one forces a new subscription), so an update
+		// never changes what is known about it.
+		"subscriber_descriptor": keptString("Descriptor of the subscriber identity."),
 		"subscriber_is_deleted_in_origin": schema.BoolAttribute{
-			Computed:    true,
-			Description: "Whether the subscriber identity was deleted in its origin directory.",
+			Computed:      true,
+			Description:   "Whether the subscriber identity was deleted in its origin directory.",
+			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 		},
 		"user_settings":           notifSubUserSettingsSchema(),
-		"subscriber_display_name": computedString("Display name of the subscriber identity."),
+		"subscriber_display_name": keptString("Display name of the subscriber identity."),
 		"last_modified_by_id":     computedString("Identity ID of the user that last modified (or created) the subscription."),
 		"last_modified_by_display_name": computedString("Display name of the user that last modified (or created) " +
 			"the subscription."),

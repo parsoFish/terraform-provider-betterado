@@ -14,6 +14,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
@@ -55,8 +57,9 @@ func bdFwComputedAttributes() map[string]schema.Attribute {
 	}}
 	return map[string]schema.Attribute{
 		"quality": schema.StringAttribute{
-			Computed:    true,
-			Description: "The quality of the definition: `definition` for a normal definition or `draft` for a draft.",
+			Computed:      true,
+			Description:   "The quality of the definition: `definition` for a normal definition or `draft` for a draft.",
+			PlanModifiers: []planmodifier.String{bdFwUseStateForUnknown()},
 		},
 		"queue_id": schema.Int64Attribute{
 			Computed:    true,
@@ -66,7 +69,8 @@ func bdFwComputedAttributes() map[string]schema.Attribute {
 			Computed: true,
 			Description: "The most recent completed build of the definition, null until a build of the definition has " +
 				"completed. Refreshed on every read; it is not a setting.",
-			Attributes: bdFwLatestBuildAttributes(),
+			Attributes:    bdFwLatestBuildAttributes(),
+			PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 		},
 		"process_resources": schema.SingleNestedAttribute{
 			Computed: true,
