@@ -249,7 +249,7 @@ data "betterado_identity_groups" "test" {
   project_id = "not-a-uuid"
 }
 `,
-				ExpectError: regexp.MustCompile(`must be a UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`),
 			},
 			{
 				Config:      hclIdentityGroupsDataSourceConfig(`query_membership = "Everything"`),

@@ -124,7 +124,7 @@ data "betterado_project" "test" {
 			},
 			{
 				Config:      `data "betterado_project" "test" { project_id = "not-a-uuid" }`,
-				ExpectError: regexp.MustCompile(`must be a project id`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})

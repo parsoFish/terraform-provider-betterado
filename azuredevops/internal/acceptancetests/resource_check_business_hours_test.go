@@ -309,7 +309,7 @@ resource "betterado_check_business_hours" "test" {
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{
-			{Config: config(`"not-a-uuid"`, i, ty, d, to), PlanOnly: true, ExpectError: regexp.MustCompile(`must be a project id`)},
+			{Config: config(`"not-a-uuid"`, i, ty, d, to), PlanOnly: true, ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"project_id"\s+is\s+not\s+a\s+UUID`)},
 			{Config: config(p, `"  "`, ty, d, to), PlanOnly: true, ExpectError: regexp.MustCompile(`must not be blank`)},
 			{Config: config(p, i, `"pipeline"`, d, to), PlanOnly: true, ExpectError: regexp.MustCompile(`target_resource_type value must be one of`)},
 			{Config: config(p, i, ty, `""`, to), PlanOnly: true, ExpectError: regexp.MustCompile(`display_name string length must be at least 1`)},

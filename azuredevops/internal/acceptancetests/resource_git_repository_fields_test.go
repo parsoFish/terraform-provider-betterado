@@ -483,7 +483,7 @@ resource "betterado_git_repository" "test" {
     source_type = "Git"
     source_url = "`+gitPublicRepo+`"
     service_connection_id = "not-a-uuid"`),
-				ExpectError: regexp.MustCompile(`(?s)must\s+be\s+a\s+valid\s+UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"initialization\[0\]\.service_connection_id"\s+is\s+not\s+a\s+UUID`),
 			},
 			{
 				Config: block(fmt.Sprintf("name = %q", name), `init_type = "Clean"
