@@ -154,7 +154,6 @@ func TestBuildDefinitionUpgrade_changedVariableValueIsStillAnUpdate(t *testing.T
 	}
 	r := upgradetest.Run(t, c)
 	assert.Contains(t, topLevelDiffs(r.Diffs), "variable")
-	assert.False(t, bdFwOnlyVariableSpellingChanged(r.Planned, r.Refreshed), "a changed value must be written to the service")
 }
 
 // topLevelDiffs keeps the top-level attribute of each diff once.

@@ -21,7 +21,7 @@ func (r *BuildDefinitionResource) ModifyPlan(_ context.Context, req resource.Mod
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return
 	}
-	if bdFwOnlyVariableSpellingChanged(req.Plan.Raw, req.State.Raw) && !req.Plan.Raw.Equal(req.State.Raw) {
+	if bdFwOnlyVariableSpellingChanged(req.Plan.Raw, req.State.Raw, req.Config.Raw) && !req.Plan.Raw.Equal(req.State.Raw) {
 		resp.Plan.Raw = req.State.Raw.Copy()
 	}
 }
@@ -29,11 +29,13 @@ func (r *BuildDefinitionResource) ModifyPlan(_ context.Context, req resource.Mod
 const bdFwVariableAttr = "variable"
 
 // bdFwOnlyVariableSpellingChanged reports whether the plan differs from the state in nothing but
-// the way the variable blocks are written: every other attribute is equal or still to be
-// computed, and the variables mean the same (same names, secrecy, override flag and value).
-func bdFwOnlyVariableSpellingChanged(plan, state tftypes.Value) bool {
-	planAttrs, stateAttrs := map[string]tftypes.Value{}, map[string]tftypes.Value{}
-	if plan.As(&planAttrs) != nil || state.As(&stateAttrs) != nil {
+// the way the variable blocks are written: every other attribute is equal, or still to be
+// computed where the configuration leaves it to the provider (null), and the variables mean the
+// same (same names, secrecy, override flag and value). A configured attribute whose value is not
+// known yet is a change.
+func bdFwOnlyVariableSpellingChanged(plan, state, config tftypes.Value) bool {
+	planAttrs, stateAttrs, configAttrs := map[string]tftypes.Value{}, map[string]tftypes.Value{}, map[string]tftypes.Value{}
+	if plan.As(&planAttrs) != nil || state.As(&stateAttrs) != nil || config.As(&configAttrs) != nil {
 		return false
 	}
 	for name, p := range planAttrs {
@@ -41,7 +43,7 @@ func bdFwOnlyVariableSpellingChanged(plan, state tftypes.Value) bool {
 			continue
 		}
 		s, ok := stateAttrs[name]
-		if !ok || !bdFwEqualOrComputed(p, s) {
+		if !ok || !bdFwEqualOrComputed(tftypes.NewAttributePath().WithAttributeName(name), p, s, config) {
 			return false
 		}
 	}
@@ -62,24 +64,44 @@ func bdFwOnlyVariableSpellingChanged(plan, state tftypes.Value) bool {
 }
 
 // bdFwEqualOrComputed reports whether a planned value equals the stored one, or differs from it
-// only where the plan says "known after apply".
-func bdFwEqualOrComputed(plan, state tftypes.Value) bool {
+// only where the plan says "known after apply" for a value the configuration leaves null.
+func bdFwEqualOrComputed(at *tftypes.AttributePath, plan, state, config tftypes.Value) bool {
 	if plan.Equal(state) {
 		return true
 	}
 	if !plan.IsKnown() {
-		return true
+		return bdFwConfiguredNull(config, at)
 	}
 	diffs, err := plan.Diff(state)
-	if err != nil || len(diffs) == 0 {
-		return err == nil
+	if err != nil {
+		return false
 	}
 	for _, d := range diffs {
 		if d.Value1 == nil || d.Value1.IsKnown() {
 			return false
 		}
+		full := tftypes.NewAttributePathWithSteps(append(append([]tftypes.AttributePathStep{}, at.Steps()...), d.Path.Steps()...))
+		if !bdFwConfiguredNull(config, full) {
+			return false
+		}
 	}
 	return true
+}
+
+// bdFwConfiguredNull reports whether the configuration holds nothing at the path: the value, or
+// a block or object above it, is null.
+func bdFwConfiguredNull(config tftypes.Value, path *tftypes.AttributePath) bool {
+	steps := path.Steps()
+	for i := 1; i <= len(steps); i++ {
+		at, _, err := tftypes.WalkAttributePath(config, tftypes.NewAttributePathWithSteps(steps[:i]))
+		if err != nil {
+			return false
+		}
+		if v, ok := at.(tftypes.Value); !ok || v.IsNull() {
+			return ok
+		}
+	}
+	return false
 }
 
 // bdFwEffectiveVariable is what a variable block means to the service.
@@ -122,6 +144,9 @@ func bdFwEffectiveVariables(v tftypes.Value) (map[string]bdFwEffectiveVariable, 
 		}
 		if !bdFwVariableStringOr(attrs[valueAttr], &ev.value) {
 			return nil, false
+		}
+		if _, seen := out[name]; seen {
+			return nil, false // two blocks with one name cannot be told apart by name
 		}
 		out[name] = ev
 	}

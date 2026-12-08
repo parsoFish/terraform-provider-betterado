@@ -204,6 +204,9 @@ func (h *harness) run(prior, config tftypes.Value) (Result, applyInput) {
 	planned, err := plan.PlannedState.Unmarshal(h.objType)
 	require.NoError(h.t, err)
 	res.Planned = planned
+	for _, p := range planProblems(h.block, config, planned) {
+		res.Errors = append(res.Errors, "invalid plan (Terraform core would refuse it): "+p)
+	}
 
 	diffs, err := planned.Diff(refreshed)
 	require.NoError(h.t, err)
