@@ -152,7 +152,7 @@ func TestAccTeamIterationCapacity_restoresTheAdoptedCapacity(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             teamIterationCapacityAccCheckRestored(&prior),
+		CheckDestroy:             teamIterationCapacityAccCheckRestored(&prior, true),
 		Steps: []resource.TestStep{
 			// The sprint and its member have a capacity before Terraform manages it.
 			{
@@ -170,7 +170,7 @@ func TestAccTeamIterationCapacity_restoresTheAdoptedCapacity(t *testing.T) {
 			// The resource is removed: destroying it puts the adopted capacity back.
 			{
 				Config: teamIterationCapacityAccBase(sprintName),
-				Check:  teamIterationCapacityAccCheckRestored(&prior),
+				Check:  teamIterationCapacityAccCheckRestored(&prior, false),
 			},
 		},
 	})

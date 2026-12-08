@@ -23,6 +23,10 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
+// teamIterationCapacityAccIterationGone is the service's code for an iteration
+// that is not (or no longer) on the team.
+const teamIterationCapacityAccIterationGone = "VS1530019"
+
 const teamIterationCapacityAccNode = "betterado_team_iteration_capacity.test"
 
 // teamIterationCapacityAccClient builds an AggregatedClient from the AZDO env vars
@@ -372,7 +376,10 @@ func teamIterationCapacityAccSeedPrior(p *teamIterationCapacityAccPrior) resourc
 
 // teamIterationCapacityAccCheckRestored reads the capacities through the API and asserts the
 // destroyed resource put back what the members held before it adopted them.
-func teamIterationCapacityAccCheckRestored(p *teamIterationCapacityAccPrior) resource.TestCheckFunc {
+// With sprintGoneOK it also accepts the answer that the iteration is no longer on the team:
+// that is the check that runs after the whole test destroyed its own sprint, and the
+// restore itself was read back in the step that removed the resource.
+func teamIterationCapacityAccCheckRestored(p *teamIterationCapacityAccPrior, sprintGoneOK bool) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		if !p.recorded {
 			return fmt.Errorf("the capacity was not recorded before the resource adopted it, so the restore cannot be checked")
@@ -386,6 +393,9 @@ func teamIterationCapacityAccCheckRestored(p *teamIterationCapacityAccPrior) res
 				Project: &p.project, Team: &p.team, IterationId: &p.iteration,
 			})
 			if err != nil {
+				if sprintGoneOK && strings.Contains(err.Error(), teamIterationCapacityAccIterationGone) {
+					return nil
+				}
 				return err
 			}
 			activities, daysOff := teamIterationCapacityAccSummary(got)
