@@ -85,19 +85,15 @@ func TestAccGitPermissions_user(t *testing.T) {
 }
 
 func TestAccGitPermissions_builtinUser(t *testing.T) {
-	projectName := testutils.GenerateResourceName()
-
 	tfNode := "betterado_git_permissions.test"
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             testutils.CheckProjectDestroyed,
 		Steps: []resource.TestStep{
 			{
-				Config: hclGitPermissionsBuiltinUser(projectName),
+				Config: hclGitPermissionsBuiltinUser(),
 				Check: resource.ComposeTestCheckFunc(
-					CheckGitPermissionProjectExists(projectName),
-					resource.TestCheckResourceAttrSet(tfNode, "project_id"),
+					resource.TestCheckResourceAttrPair(tfNode, "project_id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "principal"),
 					resource.TestCheckResourceAttr(tfNode, "permissions.%", "3"),
 				),
@@ -196,10 +192,30 @@ resource "betterado_git_permissions" "test" {
 }`, projectName, userEmail)
 }
 
-func hclGitPermissionsBuiltinUser(projectName string) string {
-	return fmt.Sprintf(`
-resource "betterado_project" "test" {
-  name = "%s"
+// hclGitPermissionsBuiltinUser sets Git permissions for the project's own Build Service identity on the shared
+// fixture project: the identity of a project leased from the pool keeps the name of the standing project it was
+// created under, so the lookup is made on a project whose name never changes.
+func hclGitPermissionsBuiltinUser() string {
+	return `
+data "betterado_project" "project" {
+  name = "betterado-standing-demo"
+}
+
+data "betterado_client_config" "test" {}
+
+data "betterado_identity_user" "test" {
+  name = "${data.betterado_project.project.name} Build Service (${compact(split("/", data.betterado_client_config.test.organization_url))[2]})"
+}
+
+resource "betterado_git_permissions" "test" {
+  project_id = data.betterado_project.project.id
+  principal  = data.betterado_identity_user.test.subject_descriptor
+  permissions = {
+    CreateRepository = "Deny"
+    DeleteRepository = "Allow"
+    RenameRepository = "NotSet"
+  }
+}`
 }
 
 data "betterado_client_config" "test" {}
