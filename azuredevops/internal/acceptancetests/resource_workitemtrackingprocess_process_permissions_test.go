@@ -213,7 +213,7 @@ resource "betterado_workitemtrackingprocess_process_permissions" "test" {
   permissions = { Edit = "allow" }
 }`, principal),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)valid UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"process_id"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})

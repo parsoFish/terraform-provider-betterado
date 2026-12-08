@@ -109,7 +109,7 @@ data "betterado_descriptor" "test" {
 }
 `,
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)Invalid UUID.*not-a-uuid`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"storage_key"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})
