@@ -17,6 +17,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
 var (
@@ -28,9 +30,14 @@ var (
 // notificationSettingsID is the fixed id of the organisation-wide singleton.
 const notificationSettingsID = "settings"
 
-// notificationSettingsDefaultPreference is what a deleted resource restores: the
-// service's own default for the organisation.
-var notificationSettingsDefaultPreference = notificationapi.DefaultGroupDeliveryPreferenceValues.EachMember
+// notificationSettingsPriorKey is the private-state key that holds the settings the
+// organisation had when the resource adopted them.
+const notificationSettingsPriorKey = "prior_settings"
+
+// notificationSettingsPrior is the adoption record.
+type notificationSettingsPrior struct {
+	Preference string `json:"preference"`
+}
 
 // The service answers a settings read from replicas that can serve the previous value for a
 // second after a write, and can flip back once after a fresh read. A write is therefore settled
@@ -77,7 +84,9 @@ func (r *notificationSettingsResource) Metadata(_ context.Context, req resource.
 func (r *notificationSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the organisation-wide Azure DevOps notification settings. There is one set per " +
-			"organisation: destroying the resource restores the service default (`eachMember`).",
+			"organisation and it always exists, so creating the resource adopts it (the current value is recorded) and " +
+			"destroying the resource puts the recorded value back. An imported resource has no recorded value: " +
+			"destroying it leaves the settings as they are.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -110,12 +119,39 @@ func (r *notificationSettingsResource) Configure(_ context.Context, req resource
 }
 
 func (r *notificationSettingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(ctx, req.Plan, resp.Private, &resp.State)...)
+}
+
+// create adopts the settings: it records what the organisation has now, writes the plan, and
+// saves state as soon as the write is accepted so a failed settle cannot lose the record.
+func (r *notificationSettingsResource) create(ctx context.Context, planned tfsdk.Plan, private adoption.Store, state *tfsdk.State) diag.Diagnostics {
+	var diags diag.Diagnostics
 	var plan notificationSettingsModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
+	diags.Append(planned.Get(ctx, &plan)...)
+	if diags.HasError() {
+		return diags
 	}
-	r.apply(ctx, plan, &resp.State, &resp.Diagnostics)
+	if r.client == nil {
+		diags.AddError("Provider not configured", "NotificationClient is nil; cannot write.")
+		return diags
+	}
+	current, err := r.client.NotificationClient.GetSettings(r.client.Ctx, notificationapi.GetSettingsArgs{})
+	if err != nil {
+		diags.AddError("Error reading the notification settings before adopting them", err.Error())
+		return diags
+	}
+	prior, d := notificationSettingsFlatten(current)
+	diags.Append(d...)
+	if diags.HasError() {
+		return diags
+	}
+	diags.Append(adoption.Record(ctx, private, notificationSettingsPriorKey,
+		notificationSettingsPrior{Preference: prior.DefaultGroupDeliveryPreference.ValueString()})...)
+	if diags.HasError() {
+		return diags
+	}
+	r.apply(ctx, plan, state, &diags, true)
+	return diags
 }
 
 func (r *notificationSettingsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -124,7 +160,7 @@ func (r *notificationSettingsResource) Update(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.apply(ctx, plan, &resp.State, &resp.Diagnostics)
+	r.apply(ctx, plan, &resp.State, &resp.Diagnostics, false)
 }
 
 func (r *notificationSettingsResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -145,25 +181,48 @@ func (r *notificationSettingsResource) Read(ctx context.Context, req resource.Re
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete restores the service default: the settings cannot be removed.
-func (r *notificationSettingsResource) Delete(ctx context.Context, _ resource.DeleteRequest, resp *resource.DeleteResponse) {
+// Delete puts the settings back to what they were when the resource adopted them. A resource
+// without that record (an imported one) leaves them as they are.
+func (r *notificationSettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	resp.Diagnostics.Append(r.restore(ctx, req.Private)...)
+}
+
+func (r *notificationSettingsResource) restore(ctx context.Context, private adoption.Store) diag.Diagnostics {
 	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "NotificationClient is nil; cannot delete.")
-		return
+		var diags diag.Diagnostics
+		diags.AddError("Provider not configured", "NotificationClient is nil; cannot delete.")
+		return diags
 	}
-	preference := notificationSettingsDefaultPreference
-	_, err := r.client.NotificationClient.UpdateSettings(r.client.Ctx, notificationapi.UpdateSettingsArgs{
-		UpdateParameters: &notificationapi.NotificationAdminSettingsUpdateParameters{
-			DefaultGroupDeliveryPreference: &preference,
+	return adoption.Restore(ctx, private, adoption.Plan[notificationSettingsPrior]{
+		What: "notification settings",
+		Key:  notificationSettingsPriorKey,
+		Put: func(ctx context.Context, want notificationSettingsPrior) error {
+			preference := notificationapi.DefaultGroupDeliveryPreference(want.Preference)
+			if _, err := r.client.NotificationClient.UpdateSettings(r.client.Ctx, notificationapi.UpdateSettingsArgs{
+				UpdateParameters: &notificationapi.NotificationAdminSettingsUpdateParameters{
+					DefaultGroupDeliveryPreference: &preference,
+				},
+			}); err != nil {
+				return err
+			}
+			return r.waitSettled(ctx, preference)
 		},
+		Get: func(context.Context) (notificationSettingsPrior, error) {
+			settings, err := r.client.NotificationClient.GetSettings(r.client.Ctx, notificationapi.GetSettingsArgs{})
+			if err != nil {
+				return notificationSettingsPrior{}, err
+			}
+			model, flattenDiags := notificationSettingsFlatten(settings)
+			if flattenDiags.HasError() {
+				return notificationSettingsPrior{}, fmt.Errorf("%s", flattenDiags.Errors()[0].Detail())
+			}
+			return notificationSettingsPrior{Preference: model.DefaultGroupDeliveryPreference.ValueString()}, nil
+		},
+		Matches:  func(want, got notificationSettingsPrior) bool { return want == got },
+		Gone:     utils.ResponseWasNotFound,
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
 	})
-	if err != nil {
-		resp.Diagnostics.AddError("Error restoring notification settings", err.Error())
-		return
-	}
-	if err := r.waitSettled(ctx, preference); err != nil {
-		resp.Diagnostics.AddError("Restored notification settings did not settle", err.Error())
-	}
 }
 
 func (r *notificationSettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -177,7 +236,10 @@ func (r *notificationSettingsResource) ImportState(ctx context.Context, req reso
 
 // apply PATCHes the settings and sets state from the response of the write: a
 // read straight after it can still serve the old value.
-func (r *notificationSettingsResource) apply(ctx context.Context, plan notificationSettingsModel, state *tfsdk.State, diags *diag.Diagnostics) {
+//
+// With keep set (Create) the state is saved as soon as the write is accepted, before the settle
+// that can still fail, so that Terraform tracks the adopted settings and their record.
+func (r *notificationSettingsResource) apply(ctx context.Context, plan notificationSettingsModel, state *tfsdk.State, diags *diag.Diagnostics, keep bool) {
 	if r.client == nil {
 		diags.AddError("Provider not configured", "NotificationClient is nil; cannot write.")
 		return
@@ -196,6 +258,12 @@ func (r *notificationSettingsResource) apply(ctx context.Context, plan notificat
 	diags.Append(flattenDiags...)
 	if diags.HasError() {
 		return
+	}
+	if keep {
+		diags.Append(adoption.Keep(ctx, state, &next)...)
+		if diags.HasError() {
+			return
+		}
 	}
 	if err := r.waitSettled(ctx, preference); err != nil {
 		diags.AddError("Notification settings did not settle", err.Error())

@@ -29,10 +29,15 @@ func TestAccFeatureFlagDataSource_basic(t *testing.T) {
 		projectNode = "data.betterado_feature_flag.project"
 		orgNode     = "data.betterado_feature_flag.organization"
 	)
+	if os.Getenv("TF_ACC") == "" {
+		t.Skip("TF_ACC not set; skipping live acceptance test")
+	}
+	// The resource in the config adopts the feature; destroy must put its state back.
+	prior := featureFlagAccProjectPrior(t, featureFlagDataTestFeatureID)
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkFeatureFlagDestroyed,
+		CheckDestroy:             checkFeatureFlagDestroyed(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: hclFeatureFlagDataSource(),

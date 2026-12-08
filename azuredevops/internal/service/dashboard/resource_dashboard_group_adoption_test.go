@@ -1,0 +1,123 @@
+//go:build all || dashboard
+
+package dashboard
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// dashboardGroupTestStore is an in-memory stand-in for the framework's private state.
+type dashboardGroupTestStore map[string][]byte
+
+func (s dashboardGroupTestStore) GetKey(_ context.Context, key string) ([]byte, diag.Diagnostics) {
+	return s[key], nil
+}
+
+func (s dashboardGroupTestStore) SetKey(_ context.Context, key string, v []byte) diag.Diagnostics {
+	s[key] = v
+	return nil
+}
+
+func TestDashboardGroupResource_CreateRecordsThePriorNamesAndPositionsOfTheManagedDashboards(t *testing.T) {
+	fake := dashboardGroupTestFake()
+	r := dashboardGroupTestResource(fake)
+	store := dashboardGroupTestStore{}
+
+	resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
+	resp.Diagnostics.Append(r.create(context.Background(), dashboardGroupTestPlan(t, dashboardGroupTestList(
+		t,
+		dashboardGroupTestDesired(dashboardGroupTestIDA, "alpha-renamed", 2),
+	)), store, &resp.State)...)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	assert.JSONEq(t, `{"entries":[{"dashboard_id":"`+dashboardGroupTestIDA+`","name":"alpha","position":1}]}`,
+		string(store[dashboardGroupPriorKey]), "only the dashboards the resource manages are recorded, as they were")
+}
+
+func TestDashboardGroupResource_CreateKeepsStateWhenTheServiceNeverShowsTheWrite(t *testing.T) {
+	fake := dashboardGroupTestFake()
+	fake.staleReads = 1 << 30
+	r := dashboardGroupTestResource(fake)
+	r.awaitTimeout = 30 * time.Millisecond
+	store := dashboardGroupTestStore{}
+
+	resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
+	resp.Diagnostics.Append(r.create(context.Background(), dashboardGroupTestPlan(t, dashboardGroupTestList(
+		t,
+		dashboardGroupTestDesired(dashboardGroupTestIDA, "alpha-renamed", 2),
+	)), store, &resp.State)...)
+
+	require.True(t, resp.Diagnostics.HasError())
+	require.NotEmpty(t, store[dashboardGroupPriorKey], "the record is saved before the wait")
+	require.False(t, resp.State.Raw.IsNull(), "state is saved as soon as the write is accepted, so the record is not lost")
+}
+
+func TestDashboardGroupResource_CreateWithoutEntriesRecordsNothingToRestore(t *testing.T) {
+	fake := dashboardGroupTestFake()
+	r := dashboardGroupTestResource(fake)
+	store := dashboardGroupTestStore{}
+	resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
+	resp.Diagnostics.Append(r.create(context.Background(), dashboardGroupTestPlan(t, dashboardGroupTestList(t)), store, &resp.State)...)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.Empty(t, fake.replaced)
+	assert.JSONEq(t, `{"entries":[]}`, string(store[dashboardGroupPriorKey]))
+}
+
+func TestDashboardGroupResource_DeletePutsTheRecordedNamesAndPositionsBackAndReadsThemBack(t *testing.T) {
+	fake := dashboardGroupTestFake() // alpha at 1, bravo at 2
+	r := dashboardGroupTestResource(fake)
+	store := dashboardGroupTestStore{}
+	resp := &resource.CreateResponse{State: dashboardGroupTestEmptyState(t)}
+	resp.Diagnostics.Append(r.create(context.Background(), dashboardGroupTestPlan(t, dashboardGroupTestList(
+		t,
+		dashboardGroupTestDesired(dashboardGroupTestIDA, "alpha-renamed", 2),
+		dashboardGroupTestDesired(dashboardGroupTestIDB, "bravo-renamed", 1),
+	)), store, &resp.State)...)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	diags := r.restore(context.Background(), dashboardGroupTestProject, dashboardGroupTestTeam, store)
+	require.False(t, diags.HasError(), "%v", diags)
+	require.Len(t, fake.replaced, 2)
+	got := map[string]string{}
+	for _, e := range *fake.group.DashboardEntries {
+		got[e.Id.String()] = *e.Name
+	}
+	assert.Equal(t, "alpha", got[dashboardGroupTestIDA])
+	assert.Equal(t, "bravo", got[dashboardGroupTestIDB])
+}
+
+func TestDashboardGroupResource_DeleteSkipsADashboardThatIsGone(t *testing.T) {
+	fake := dashboardGroupTestFake()
+	r := dashboardGroupTestResource(fake)
+	store := dashboardGroupTestStore{dashboardGroupPriorKey: []byte(`{"entries":[{"dashboard_id":"` + dashboardGroupTestIDC + `","name":"gone","position":3}]}`)}
+	diags := r.restore(context.Background(), dashboardGroupTestProject, dashboardGroupTestTeam, store)
+	require.False(t, diags.HasError(), "%v", diags)
+	assert.Empty(t, fake.replaced, "a dashboard that no longer exists has nothing to restore")
+}
+
+func TestDashboardGroupResource_DeleteRefusedRestoreReturnsTheAPIMessage(t *testing.T) {
+	fake := dashboardGroupTestFake()
+	fake.replaceErr = errors.New("name already taken by the service")
+	r := dashboardGroupTestResource(fake)
+	store := dashboardGroupTestStore{dashboardGroupPriorKey: []byte(`{"entries":[{"dashboard_id":"` + dashboardGroupTestIDA + `","name":"older","position":1}]}`)}
+	diags := r.restore(context.Background(), dashboardGroupTestProject, dashboardGroupTestTeam, store)
+	require.True(t, diags.HasError())
+	assert.Contains(t, diags.Errors()[0].Detail(), "name already taken by the service")
+}
+
+func TestDashboardGroupResource_DeleteOfAnImportedResourceLeavesTheDashboards(t *testing.T) {
+	fake := dashboardGroupTestFake()
+	r := dashboardGroupTestResource(fake)
+	diags := r.restore(context.Background(), dashboardGroupTestProject, dashboardGroupTestTeam, dashboardGroupTestStore{})
+	require.False(t, diags.HasError(), "%v", diags)
+	assert.Empty(t, fake.replaced)
+	assert.Zero(t, fake.gets)
+}

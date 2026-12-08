@@ -66,8 +66,8 @@ func TestUnitTaskHubLicenseResource_CreateWritesOverlayAndSettles(t *testing.T) 
 		},
 	}
 	r := newTaskHubLicenseResourceUnderTest(f)
-	resp, got := orgExtrasCreate(t, r, hubLicensePlan("build", types.Int64Value(3), types.Int64Unknown(), types.BoolUnknown()))
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	diags, _, got := taskHubLicenseTestCreate(t, r, taskHubLicenseTestStore{}, hubLicensePlan("build", types.Int64Value(3), types.Int64Unknown(), types.BoolUnknown()))
+	require.False(t, diags.HasError(), "%v", diags)
 
 	require.NotNil(t, written.PurchasedLicenseCount)
 	assert.Equal(t, 3, *written.PurchasedLicenseCount)
@@ -90,9 +90,9 @@ func TestUnitTaskHubLicenseResource_CreateTimesOutWhenTheWriteNeverShows(t *test
 	}
 	r := newTaskHubLicenseResourceUnderTest(f)
 	r.settleTimeout = 30 * time.Millisecond
-	resp, _ := orgExtrasCreate(t, r, hubLicensePlan("build", types.Int64Value(7), types.Int64Unknown(), types.BoolUnknown()))
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "purchased_license_count is 0, want 7")
+	diags, _, _ := taskHubLicenseTestCreate(t, r, taskHubLicenseTestStore{}, hubLicensePlan("build", types.Int64Value(7), types.Int64Unknown(), types.BoolUnknown()))
+	require.True(t, diags.HasError())
+	assert.Contains(t, diags.Errors()[0].Detail(), "purchased_license_count is 0, want 7")
 }
 
 func TestUnitTaskHubLicenseResource_WriteError(t *testing.T) {
@@ -105,9 +105,9 @@ func TestUnitTaskHubLicenseResource_WriteError(t *testing.T) {
 			return nil, errors.New("forbidden")
 		},
 	}
-	resp, _ := orgExtrasCreate(t, newTaskHubLicenseResourceUnderTest(f), hubLicensePlan("build", types.Int64Value(1), types.Int64Unknown(), types.BoolUnknown()))
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "forbidden")
+	diags, _, _ := taskHubLicenseTestCreate(t, newTaskHubLicenseResourceUnderTest(f), taskHubLicenseTestStore{}, hubLicensePlan("build", types.Int64Value(1), types.Int64Unknown(), types.BoolUnknown()))
+	require.True(t, diags.HasError())
+	assert.Contains(t, diags.Errors()[0].Detail(), "forbidden")
 }
 
 func TestUnitTaskHubLicenseResource_UpdateChangesPremium(t *testing.T) {
@@ -160,10 +160,4 @@ func TestUnitTaskHubLicenseResource_ReadAndNotFound(t *testing.T) {
 	resp, _, removed = orgExtrasRead(t, newTaskHubLicenseResourceUnderTest(f), prior)
 	assert.True(t, resp.Diagnostics.HasError(), "any other error is a diagnostic")
 	assert.False(t, removed)
-}
-
-func TestUnitTaskHubLicenseResource_DeleteLeavesTheLicence(t *testing.T) {
-	f := &orgExtrasFake{t: t} // any client call fails the test
-	resp := orgExtrasDelete(t, newTaskHubLicenseResourceUnderTest(f), taskHubLicenseFromAPI("build", hubLicenseAPI(0, 0, false)))
-	assert.False(t, resp.Diagnostics.HasError())
 }

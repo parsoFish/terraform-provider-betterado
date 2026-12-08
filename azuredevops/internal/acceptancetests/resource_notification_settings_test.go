@@ -53,7 +53,8 @@ func notificationSettingsAccPreference(want string) resource.TestCheckFunc {
 
 // TestAccNotificationSettings_basic changes the organisation-wide default group delivery
 // preference to the value it does not currently have, updates it, imports it, and checks
-// destroy restores the service default. The preference found is restored on cleanup.
+// destroy puts back the preference the organisation had when the resource adopted it (read
+// back through the API). The preference found is also restored on cleanup, as a safety net.
 func TestAccNotificationSettings_basic(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("TF_ACC not set; skipping live acceptance test")
@@ -82,8 +83,8 @@ func TestAccNotificationSettings_basic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		// Destroy restores the service default.
-		CheckDestroy: func(_ *terraform.State) error { return notificationSettingsAccPreference(eachMember)(nil) },
+		// Destroy restores the preference recorded at adoption: read it back through the API.
+		CheckDestroy: func(_ *terraform.State) error { return notificationSettingsAccPreference(string(priorPreference))(nil) },
 		Steps: []resource.TestStep{
 			// Step 1: the non-default value, read back through the API.
 			{

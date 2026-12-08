@@ -14,8 +14,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
 // profileMe is the alias of the signed-in identity's profile; the resource
@@ -28,6 +30,10 @@ var (
 	_ resource.ResourceWithConfigure   = &profileResource{}
 	_ resource.ResourceWithImportState = &profileResource{}
 )
+
+// profilePriorKey is the private-state key that holds the settings the profile had when the
+// resource adopted it.
+const profilePriorKey = "prior_profile"
 
 // profileResource implements the betterado_profile framework resource: the
 // settings of the signed-in identity's profile.
@@ -72,7 +78,7 @@ func (r *profileResource) Metadata(_ context.Context, req resource.MetadataReque
 func (r *profileResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	nonEmpty := []validator.String{stringvalidator.LengthAtLeast(1)}
 	resp.Schema = schema.Schema{
-		Description: "Manages the settings of the signed-in identity's Azure DevOps profile (`me`). The profile always exists: creating the resource adopts it and writes the configured settings, and destroying the resource only stops managing it, it does not revert anything. A setting that is not configured is left as the service has it. The profile belongs to a real person: configure only what you mean to change.",
+		Description: "Manages the settings of the signed-in identity's Azure DevOps profile (`me`). The profile always exists, so creating the resource adopts it (the current display name, e-mail address, country, offers consent and profile state are recorded) and writes the configured settings, and destroying the resource puts the recorded settings back. An imported resource has no recorded settings: destroying it leaves the profile as it is. The service never returns `language` and `phone_number`, so they cannot be recorded and are not restored. A setting that is not configured is left as the service has it. The profile belongs to a real person: configure only what you mean to change.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -271,16 +277,33 @@ func profileReadOptions() profileRequestOptions {
 }
 
 func (r *profileResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(ctx, req.Plan, resp.Private, &resp.State)...)
+}
+
+// create adopts the profile: it records the settings the profile has now, writes the configured
+// ones, and saves state as soon as the service accepted the write, before the wait for a read to
+// show it, so a failed confirmation cannot lose the record.
+func (r *profileResource) create(ctx context.Context, planned tfsdk.Plan, private adoption.Store, state *tfsdk.State) diag.Diagnostics {
+	var diags diag.Diagnostics
 	var plan profileResourceModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
+	diags.Append(planned.Get(ctx, &plan)...)
+	if diags.HasError() {
+		return diags
 	}
-	state, ok := r.write(ctx, plan, profileResourceModel{}, true, &resp.Diagnostics)
-	if !ok {
-		return
+	next, ok := r.writeThen(ctx, plan, profileResourceModel{}, true, &diags, profileWriteHooks{
+		read: func(current *vspsProfile) {
+			diags.Append(adoption.Record(ctx, private, profilePriorKey, profilePriorOf(current))...)
+		},
+		accepted: func() {
+			kept := plan
+			diags.Append(adoption.Keep(ctx, state, &kept)...)
+		},
+	})
+	if !ok || diags.HasError() {
+		return diags
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	diags.Append(state.Set(ctx, &next)...)
+	return diags
 }
 
 func (r *profileResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -300,6 +323,20 @@ func (r *profileResource) Update(ctx context.Context, req resource.UpdateRequest
 // write sends the settings of plan that changed against prior (all set ones on
 // create), waits until a read shows them, and returns the state to store.
 func (r *profileResource) write(ctx context.Context, plan, prior profileResourceModel, creating bool, diags *diag.Diagnostics) (profileResourceModel, bool) {
+	return r.writeThen(ctx, plan, prior, creating, diags, profileWriteHooks{})
+}
+
+// profileWriteHooks are the points of a write where Create saves what would be lost if a later
+// step failed. Both are optional.
+type profileWriteHooks struct {
+	// read runs with the profile as it is before the write; it is not called when the profile does not exist.
+	read func(current *vspsProfile)
+	// accepted runs as soon as the service accepted the write, before the wait that can fail.
+	accepted func()
+}
+
+// writeThen is write with hooks.
+func (r *profileResource) writeThen(ctx context.Context, plan, prior profileResourceModel, creating bool, diags *diag.Diagnostics, hooks profileWriteHooks) (profileResourceModel, bool) {
 	baseURL, httpClient, auth, err := r.profileEndpoint()
 	if err != nil {
 		diags.AddError("Profile client error", err.Error())
@@ -321,10 +358,17 @@ func (r *profileResource) write(ctx context.Context, plan, prior profileResource
 		return plan, false
 	}
 
+	if !missing && hooks.read != nil {
+		hooks.read(current)
+	}
+
 	if !w.empty() {
 		sent, ok := r.send(ctx, httpClient, baseURL, auth, w, missing, diags)
 		if !ok {
 			return plan, false
+		}
+		if hooks.accepted != nil {
+			hooks.accepted()
 		}
 		if sent != nil && profileUnreflected(w, sent) == "" {
 			current = sent
@@ -402,8 +446,53 @@ func (r *profileResource) Read(ctx context.Context, req resource.ReadRequest, re
 	resp.Diagnostics.Append(resp.State.Set(ctx, &next)...)
 }
 
-// Delete stops managing the profile; the profile itself is not touched.
-func (r *profileResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+// Delete puts the profile settings back to what they were when the resource adopted it. A
+// resource without that record (an imported one) leaves the profile as it is.
+func (r *profileResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	resp.Diagnostics.Append(r.restore(ctx, req.Private)...)
+}
+
+func (r *profileResource) restore(ctx context.Context, private adoption.Store) diag.Diagnostics {
+	baseURL, httpClient, auth, err := r.profileEndpoint()
+	if err != nil {
+		var diags diag.Diagnostics
+		diags.AddError("Profile client error", err.Error())
+		return diags
+	}
+	live := func(ctx context.Context) (profilePrior, error) {
+		p, err := fetchProfile(ctx, httpClient, profileRequestURL(baseURL, profileMe, profileReadOptions()), auth)
+		if err != nil {
+			return profilePrior{}, err
+		}
+		return profilePriorOf(p), nil
+	}
+	return adoption.Restore(ctx, private, adoption.Plan[profilePrior]{
+		What:     "settings of the signed-in profile",
+		Key:      profilePriorKey,
+		Timeout:  r.pollTimeout,
+		Interval: r.pollInterval,
+		Put: func(ctx context.Context, want profilePrior) error {
+			now, err := live(ctx)
+			if err != nil {
+				return err
+			}
+			// A setting that already matches is not sent again: re-sending the e-mail address
+			// would start another confirmation.
+			w := profileRestoreWrite(want, now)
+			if w.empty() {
+				return nil
+			}
+			payload, err := profilePatchBody(w)
+			if err != nil {
+				return fmt.Errorf("encoding the profile: %w", err)
+			}
+			_, err = profileSend(ctx, httpClient, http.MethodPatch, profileWriteURL(baseURL, profileMe), auth, payload)
+			return err
+		},
+		Get:     live,
+		Matches: profilePriorMatches,
+		Gone:    isProfileNotFound,
+	})
 }
 
 func (r *profileResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

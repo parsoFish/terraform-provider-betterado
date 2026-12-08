@@ -78,11 +78,11 @@ func featureAvailabilityFlagAccRequireWrite(t *testing.T) {
 	}
 }
 
-// featureAvailabilityFlagAccPrecheckHostFlag loads the flag the tests use and skips
-// the test when the flag is missing or already carries an explicit state: the test
-// could not put it back to what it was by destroying its own resource. It returns
-// the state the flag currently evaluates to.
-func featureAvailabilityFlagAccPrecheckHostFlag(t *testing.T) (name, effective string) {
+// featureAvailabilityFlagAccPrecheckHostFlag loads the flag the tests use and skips the test when
+// the flag is missing. It returns the state the flag currently evaluates to and the explicit state
+// it has now: the one destroy must put back, which the test also restores when it ends as a
+// safety net.
+func featureAvailabilityFlagAccPrecheckHostFlag(t *testing.T) (name, effective, prior string) {
 	t.Helper()
 	featureAvailabilityFlagAccRequireWrite(t)
 	name = featureAvailabilityFlagAccName()
@@ -93,13 +93,22 @@ func featureAvailabilityFlagAccPrecheckHostFlag(t *testing.T) (name, effective s
 		}
 		t.Fatalf("reading feature flag %q: %v", name, err)
 	}
-	if flag.ExplicitState == nil || *flag.ExplicitState != "Undefined" {
-		t.Skipf("feature flag %q already has an explicit state; the test can only restore a flag that starts Undefined", name)
-	}
 	if flag.EffectiveState == nil || (*flag.EffectiveState != "On" && *flag.EffectiveState != "Off") {
 		t.Skipf("feature flag %q has no On/Off effective state to keep", name)
 	}
-	return name, *flag.EffectiveState
+	prior = featureAvailabilityFlagAccDeref(flag.ExplicitState)
+	if prior == "" {
+		prior = "Undefined"
+	}
+	t.Cleanup(func() {
+		if now, getErr := featureAvailabilityFlagAccGet(name, ""); getErr == nil && featureAvailabilityFlagAccDeref(now.ExplicitState) == prior {
+			return
+		}
+		if err := featureAvailabilityFlagAccPatch(name, "", prior); err != nil {
+			t.Errorf("restoring feature flag %q to %q: %v", name, prior, err)
+		}
+	})
+	return name, *flag.EffectiveState, prior
 }
 
 // featureAvailabilityFlagAccIdentity returns the identity id and sign-in address of

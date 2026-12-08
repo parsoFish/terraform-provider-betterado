@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
 // notificationSubscriberPriorKey is the private-state key under which Create
@@ -78,9 +79,10 @@ func (r *notificationSubscriberResource) Metadata(_ context.Context, req resourc
 func (r *notificationSubscriberResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the default notification delivery settings of an Azure DevOps user or group " +
-			"(a settings singleton keyed by the subscriber id). The subscriber itself is never created or deleted: " +
-			"destroying the resource restores the settings found when Terraform first managed it " +
-			"(an imported subscriber is left as it is).",
+			"(a settings singleton keyed by the subscriber id). The subscriber always exists, so creating the " +
+			"resource adopts its settings (the current ones are recorded) and destroying the resource puts the " +
+			"recorded settings back. An imported resource has no recorded settings: destroying it leaves them as " +
+			"they are.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -154,12 +156,26 @@ func (r *notificationSubscriberResource) Create(ctx context.Context, req resourc
 		return
 	}
 
-	prior, state, err := notificationSubscriberCreate(ctx, r.client, &plan)
+	// The record is saved before the write and the state as soon as the write is accepted: a
+	// failed wait afterwards must not lose the settings found, or the subscriber.
+	_, state, err := notificationSubscriberAdopt(ctx, r.client, &plan, notificationSubscriberAdoptHooks{
+		recorded: func(prior notificationSubscriberPrior) error {
+			resp.Diagnostics.Append(notificationSubscriberStorePrior(ctx, resp.Private, prior)...)
+			if resp.Diagnostics.HasError() {
+				return fmt.Errorf("recording the existing subscriber settings")
+			}
+			return nil
+		},
+		written: func() {
+			kept := notificationSubscriberFlatten(nil, plan.SubscriberID.ValueString(), plan)
+			kept.DeliveryPreference, kept.PreferredEmailAddress = plan.DeliveryPreference, plan.PreferredEmailAddress
+			resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+		},
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error configuring notification subscriber", err.Error())
 		return
 	}
-	resp.Diagnostics.Append(notificationSubscriberStorePrior(ctx, resp.Private, prior)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 

@@ -143,8 +143,10 @@ func profileAccCheckSettings(want profileAccSettings) resource.TestCheckFunc {
 
 // TestAccProfile changes the signed-in person's display name (and country and
 // offers preference where the profile has them), updates the name, imports the
-// profile, then writes the values it read at the start back and reads them
-// from the service. It skips unless AZDO_TEST_ORG_WRITE_PROFILE is set.
+// profile, then destroys the resource and reads the profile back from the service:
+// destroy must have put back the values the profile had when the resource adopted
+// it. The values read at the start are also written back when the test ends, as a
+// safety net. It skips unless AZDO_TEST_ORG_WRITE_PROFILE is set.
 func TestAccProfile(t *testing.T) {
 	if os.Getenv(profileAccWriteEnv) == "" {
 		t.Skipf("Skip test due to %s not set: it changes the signed-in person's profile", profileAccWriteEnv)
@@ -184,6 +186,10 @@ func TestAccProfile(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		// Destroy puts back the settings recorded at adoption: read them back through the API.
+		CheckDestroy: func(_ *terraform.State) error {
+			return testutils.EventuallyGone(func() error { return profileAccCheckSettings(prior)(nil) })
+		},
 		Steps: []resource.TestStep{
 			{
 				Config: profileAccHCL(first),
@@ -215,14 +221,6 @@ func TestAccProfile(t *testing.T) {
 				ImportStateId:           "me",
 				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"language", "phone_number"},
-			},
-			{
-				// The last step: the values read at the start, written back and read from the service.
-				Config: profileAccHCL(prior),
-				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(profileAccResourceAddr, "display_name", prior.displayName),
-					profileAccCheckSettings(prior),
-				),
 			},
 		},
 	})
