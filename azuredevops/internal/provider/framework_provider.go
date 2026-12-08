@@ -1121,7 +1121,6 @@ func (p *BetteradoFrameworkProvider) dataSources() []func() datasource.DataSourc
 		taskagent.NewResourceLimitsDataSource,
 		taskagent.NewTaskDefinitionDataSource,
 		taskagent.NewTaskGroupsDataSource,
-		taskagent.NewTaskHubLicenseDataSource,
 		taskagent.NewAgentCloudsDataSource,
 		taskagent.NewAgentPoolMaintenanceDefinitionsDataSource,
 		repository.NewMaxFileSizeDataSource,

@@ -43,10 +43,11 @@ func TestFrameworkProvider_RegistersTaskagent22(t *testing.T) {
 		"betterado_resource_limits",
 		"betterado_task_definition",
 		"betterado_task_groups",
-		"betterado_task_hub_license",
+		"betterado_hub_license",
 		"betterado_agent_clouds",
 		"betterado_agent_pool_maintenance_definitions",
 	} {
 		assert.True(t, dataSources[name], "data source %s must be registered", name)
 	}
+	assert.False(t, dataSources["betterado_task_hub_license"], "data source betterado_task_hub_license is removed (use betterado_hub_license)")
 }

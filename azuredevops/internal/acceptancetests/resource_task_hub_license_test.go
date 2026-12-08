@@ -117,3 +117,39 @@ func captureTaskHubLicenseResourceEvidence(hub string) resource.TestCheckFunc {
 		return nil
 	}
 }
+
+func checkTaskHubLicenseMatchesTheService(tfNode, hub string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[tfNode]
+		if !ok {
+			return fmt.Errorf("%s is not in the state", tfNode)
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
+		}
+		details, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
+		if err != nil {
+			return fmt.Errorf("reading the licence of hub %s: %w", hub, err)
+		}
+		for attribute, want := range map[string]*int{
+			"total_license_count":            details.TotalLicenseCount,
+			"free_license_count":             details.FreeLicenseCount,
+			"free_hosted_license_count":      details.FreeHostedLicenseCount,
+			"purchased_license_count":        details.PurchasedLicenseCount,
+			"purchased_hosted_license_count": details.PurchasedHostedLicenseCount,
+			"total_private_license_count":    details.TotalPrivateLicenseCount,
+			"total_hosted_license_count":     details.TotalHostedLicenseCount,
+		} {
+			if want == nil {
+				continue
+			}
+			if got := res.Primary.Attributes[attribute]; got != fmt.Sprint(*want) {
+				return fmt.Errorf("%s is %s, the service reports %d", attribute, got, *want)
+			}
+		}
+		orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
+		_ = testutils.CaptureLiveEvidence("acceptance-data-task-hub-license", fmt.Sprintf("%s/_apis/distributedtask/hublicense/%s?api-version=7.1-preview.3", orgURL, hub), details)
+		return nil
+	}
+}

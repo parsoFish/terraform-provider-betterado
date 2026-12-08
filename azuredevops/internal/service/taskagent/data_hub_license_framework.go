@@ -71,7 +71,8 @@ func (d *HubLicenseDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 	}
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read the pipeline licence (parallel job) counts of a hub of the organization. " +
-			"It only reads the counts; purchasing parallel jobs is not managed.",
+			"It only reads the counts; purchasing parallel jobs is not managed. " +
+			"It reads the licence the `betterado_task_hub_license` resource manages.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,

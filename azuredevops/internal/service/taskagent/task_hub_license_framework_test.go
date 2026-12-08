@@ -45,41 +45,6 @@ func newTaskHubLicenseResourceUnderTest(f *orgExtrasFake) *taskHubLicenseResourc
 	return &taskHubLicenseResource{client: orgExtrasAggregated(f), settleInterval: time.Millisecond, settleTimeout: 2 * time.Second}
 }
 
-func TestUnitTaskHubLicenseDataSource_Read(t *testing.T) {
-	f := &orgExtrasFake{t: t, getHubLicense: func(_ context.Context, hub string) (*taskagent.TaskHubLicenseDetails, error) {
-		assert.Equal(t, "build", hub)
-		return hubLicenseAPI(2, 1, true), nil
-	}}
-	ds := &taskHubLicenseDataSource{client: orgExtrasAggregated(f)}
-	cfg := hubLicensePlan("build", types.Int64Null(), types.Int64Null(), types.BoolNull())
-	cfg.ID = types.StringNull()
-	cfg.EnterpriseUsersCount, cfg.FailedToReachAllProviders = types.Int64Null(), types.BoolNull()
-	cfg.FreeHostedLicenseCount, cfg.FreeLicenseCount = types.Int64Null(), types.Int64Null()
-	cfg.HasLicenseCountEverUpdated, cfg.HostedAgentMinutesFreeCount = types.BoolNull(), types.Int64Null()
-	cfg.HostedAgentMinutesUsedCount, cfg.MsdnUsersCount = types.Int64Null(), types.Int64Null()
-	cfg.TotalHostedLicenseCount, cfg.TotalLicenseCount, cfg.TotalPrivateLicenseCount = types.Int64Null(), types.Int64Null(), types.Int64Null()
-
-	resp, got := orgExtrasReadDataSource(t, ds, cfg)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, "build", got.ID.ValueString())
-	assert.Equal(t, int64(2), got.PurchasedLicenseCount.ValueInt64())
-	assert.Equal(t, int64(1), got.PurchasedHostedLicenseCount.ValueInt64())
-	assert.True(t, got.HostedLicensesArePremium.ValueBool())
-	assert.Equal(t, int64(4), got.TotalLicenseCount.ValueInt64())
-	assert.Equal(t, int64(1), got.FreeHostedLicenseCount.ValueInt64())
-}
-
-func TestUnitTaskHubLicenseDataSource_ReadError(t *testing.T) {
-	f := &orgExtrasFake{t: t, getHubLicense: func(context.Context, string) (*taskagent.TaskHubLicenseDetails, error) {
-		return nil, errors.New("boom")
-	}}
-	ds := &taskHubLicenseDataSource{client: orgExtrasAggregated(f)}
-	cfg := hubLicensePlan("nope", types.Int64Null(), types.Int64Null(), types.BoolNull())
-	resp, _ := orgExtrasReadDataSource(t, ds, cfg)
-	require.True(t, resp.Diagnostics.HasError())
-	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
-}
-
 func TestUnitTaskHubLicenseResource_CreateWritesOverlayAndSettles(t *testing.T) {
 	current := hubLicenseAPI(0, 0, false)
 	var written taskagent.TaskHubLicenseDetails
