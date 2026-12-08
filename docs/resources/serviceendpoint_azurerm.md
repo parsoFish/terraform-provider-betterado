@@ -64,7 +64,7 @@ resource "betterado_serviceendpoint_azurerm" "ml_workspace" {
 ### Required
 
 - `azurerm_spn_tenantid` (String) The service principal tenant id which should be used.
-- `project_id` (String) The project ID or project name.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The service endpoint name.
 
 ### Optional
