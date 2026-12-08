@@ -198,8 +198,7 @@ func useCLIValue(cfg *FrameworkAuthConfig) bool {
 }
 
 // resolveFrameworkAuthProvider accepts a FrameworkAuthConfig (decoded from the
-// HCL provider block) and returns an azuredevops.AuthProvider. It mirrors the
-// credential-priority logic of GetAuthProvider in the SDKv2 provider:
+// HCL provider block) and returns an azuredevops.AuthProvider. Credential priority:
 //
 //  1. PAT — fastest path; no AAD round-trip.
 //  2. AAD (client-secret / cert / OIDC / MSI / CLI) via aztfauth.NewCredential.

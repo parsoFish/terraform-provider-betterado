@@ -36,8 +36,8 @@ var (
 )
 
 // releaseDefinitionFrameworkResource is the terraform-plugin-framework implementation of
-// betterado_release_definition. CRUD is wired to the same release API client as the
-// SDKv2 version; provider-level client injection is done in WI-5 (framework_provider.go).
+// betterado_release_definition. CRUD uses the release API client the provider injects
+// (framework_provider.go).
 type releaseDefinitionFrameworkResource struct {
 	client *client.AggregatedClient
 }

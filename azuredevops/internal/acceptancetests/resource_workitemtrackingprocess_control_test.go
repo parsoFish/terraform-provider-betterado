@@ -18,7 +18,7 @@ import (
 )
 
 // getControlDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used because ProtoV6ProviderFactories does not configure the SDKv2 provider singleton.
+// Used because the provider the test harness starts runs in another process.
 func getControlDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

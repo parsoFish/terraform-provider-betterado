@@ -158,7 +158,7 @@ func TestAccGroupMembership_Framework(t *testing.T) {
 
 // checkGroupMembershipDestroyedFramework verifies that the memberships are gone after
 // destroy: the container group no longer exists (404) or holds no members. Uses a direct
-// ADO client since ProtoV6ProviderFactories does not wire the SDKv2 provider singleton's Meta.
+// ADO client: the provider the test harness starts runs in another process.
 func checkGroupMembershipDestroyedFramework(s *terraform.State) error {
 	clients, err := membershipGetDirectClient()
 	if err != nil {

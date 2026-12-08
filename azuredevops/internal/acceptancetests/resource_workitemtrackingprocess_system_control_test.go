@@ -20,8 +20,7 @@ import (
 )
 
 // getSystemControlDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used because ProtoV6ProviderFactories does not configure the SDKv2 provider singleton,
-// so testutils.GetCheckClient() would be nil when using GetProviderFactories().
+// Used because the provider the test harness starts runs in another process.
 func getSystemControlDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

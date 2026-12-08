@@ -265,7 +265,7 @@ func (v bdFwStringOneOf) ValidateString(_ context.Context, req validator.StringR
 }
 
 // bdFwPathValidator validates that a build definition folder path is correctly formatted.
-// Rules (matching SDKv2 validate.Path):
+// Rules:
 //   - must not be empty
 //   - must start with backslash
 //   - must not end with backslash (unless it IS the root "\" path)

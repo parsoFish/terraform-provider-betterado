@@ -264,8 +264,7 @@ func TestAccAgentPool_requiresImportErrorStep(t *testing.T) {
 }
 
 // checkAgentPoolDestroyedFramework verifies all agent pools in state no longer exist.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2
-// provider singleton's Meta, so testutils.GetCheckClient() would be nil.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkAgentPoolDestroyedFramework(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {

@@ -18,10 +18,7 @@ import (
 // CheckProcessDestroyed verifies that all processes referenced in the state are destroyed. This will be invoked
 // *after* terraform destroys the resource but *before* the state is wiped clean.
 //
-// Note: builds the client directly from environment variables so this function works correctly
-// regardless of whether the test uses ProviderFactories (SDKv2 singleton) or ProtoV6ProviderFactories
-// (muxed provider), since the latter does not configure the provider singleton and
-// GetProvider().Meta() would be nil.
+// Note: builds the client directly from environment variables, so it needs no PreCheck.
 func CheckProcessDestroyed(s *terraform.State) error {
 	// Load secrets.env so credentials are available when running under forge.
 	loadSecretsEnv()

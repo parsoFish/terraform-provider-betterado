@@ -1,9 +1,6 @@
 package git
 
-// git_repository_helpers.go — shared helpers used by both framework and (formerly) SDKv2
-// implementations of the git resource/data-source types. The SDKv2 constructors and CRUD
-// handlers have been removed (AC3); these helpers are kept because the framework
-// implementations still reference them.
+// git_repository_helpers.go — helpers shared by the git resources and data sources.
 
 import (
 	"context"

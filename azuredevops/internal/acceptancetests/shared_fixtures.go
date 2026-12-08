@@ -83,9 +83,9 @@ func SharedReleaseFixture(t *testing.T) SharedFixtureResult {
 	testutils.PreCheck(t, nil)
 
 	// Build a dedicated ADO client from environment variables.
-	// We build the client directly rather than relying on GetProvider().Meta() because
+	// We build the client directly rather than relying on testutils.GetCheckClient() because
 	// SharedReleaseFixture may be called from plain TestXxx functions that don't go
-	// through the Terraform resource.Test lifecycle (which normally wires Meta).
+	// through the Terraform resource.Test lifecycle (whose PreCheck builds that client).
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	authProvider := azuredevops.NewAuthProviderPAT(pat)

@@ -17,8 +17,7 @@ import (
 )
 
 // getWikiPageDirectClient builds an AggregatedClient from AZDO env vars.
-// Used by CheckDestroy because ProtoV6ProviderFactories does not wire the
-// SDKv2 provider singleton's Meta.
+// Used by CheckDestroy: the provider the test harness starts runs in another process.
 func getWikiPageDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

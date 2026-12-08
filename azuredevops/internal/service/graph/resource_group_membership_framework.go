@@ -53,12 +53,7 @@ var (
 )
 
 // GroupMembershipResource is the terraform-plugin-framework implementation of
-// betterado_group_membership. The SDKv2 ResourceGroupMembership() export is
-// removed from provider.go and replaced by this.
-//
-// Note: the shared helper functions (applyMembershipUpdate, addMembers,
-// removeMembers, expandGroupMembers, getGroupMemberships, getGroupMembershipSet)
-// remain in resource_group_membership.go because resource_group.go also uses them.
+// betterado_group_membership.
 type GroupMembershipResource struct {
 	client *client.AggregatedClient
 }

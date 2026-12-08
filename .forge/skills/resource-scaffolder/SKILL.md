@@ -22,8 +22,7 @@ Before scaffolding, ensure you have:
 
 ### Step 2: Generate the Resource File
 
-The provider is terraform-plugin-framework only; do not scaffold SDK v2 (`*schema.Resource`)
-code. Create `azuredevops/internal/service/<area>/resource_<name>_framework.go`
+The provider is terraform-plugin-framework only. Create `azuredevops/internal/service/<area>/resource_<name>_framework.go`
 (data sources: `data_<name>_framework.go` or `datasource_<name>_framework.go`). Copy the
 shape of `service/release/resource_release_folder_framework.go`:
 
@@ -104,8 +103,7 @@ is split into `_schema`, `_model`, `_flatten`, `_expand` files beside the main o
 
 Add `New<Name>Resource` to `resources()` (data sources: `dataSources()`) in
 `azuredevops/internal/provider/framework_provider.go`, and a registration test next to the
-`azuredevops/internal/provider/framework_provider_*_test.go` ones. Do not touch
-`azuredevops/provider.go` (SDK v2 shell, no resources).
+`azuredevops/internal/provider/framework_provider_*_test.go` ones.
 
 ### Step 5: Generate Test File
 

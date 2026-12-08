@@ -63,8 +63,8 @@ func TestAccDeploymentGroup_basic(t *testing.T) {
 	})
 }
 
-// TestAccDeploymentGroup_validation verifies the plan-time validators the SDKv2 resource
-// carried: project_id must be a UUID and name must not be blank. Nothing is created.
+// TestAccDeploymentGroup_validation verifies the plan-time validators:
+// project_id must be a UUID and name must not be blank. Nothing is created.
 func TestAccDeploymentGroup_validation(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },

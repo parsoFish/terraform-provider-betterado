@@ -635,10 +635,8 @@ func getReleaseDefinitionFromResource(res *terraform.ResourceState) (*release.Re
 		return nil, err
 	}
 	projectID := res.Primary.Attributes["project_id"]
-	// Build a fresh SDK client from env vars. We cannot use GetProvider().Meta()
-	// here because tests that use GetMuxProviderFactories() wire a new SDKv2
-	// provider instance for the mux — the module-level provider singleton is
-	// never configured and its Meta() is nil.
+	// Build a fresh API client from env vars: the provider the test harness starts
+	// runs in another process.
 	orgURL := strings.TrimRight(os.Getenv("AZDO_ORG_SERVICE_URL"), "/")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	if orgURL == "" || pat == "" {

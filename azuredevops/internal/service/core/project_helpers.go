@@ -2,10 +2,8 @@ package core
 
 // project_helpers.go — shared helpers for the core package.
 //
-// These were previously inline in the SDKv2 source files (resource_project.go,
-// data_projects.go, resource_project_features.go, resource_team.go). They are
-// moved here so the framework implementations can use them after the SDKv2
-// files are deleted.  Profile rule 3b: dedup means delete, not just deregister.
+// The project operation, team member and team administrator helpers the project,
+// project features and team resources and data sources share.
 
 import (
 	"context"

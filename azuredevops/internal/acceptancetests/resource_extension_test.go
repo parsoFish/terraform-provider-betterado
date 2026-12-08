@@ -18,9 +18,8 @@ import (
 )
 
 // getDirectExtensionClient builds an AggregatedClient directly from AZDO env vars.
-// Used by CheckDestroy and evidence helpers because ProtoV6ProviderFactories does
-// not wire the SDKv2 provider singleton's Meta, so testutils.GetCheckClient()
-// would be nil when the test uses the mux provider factory.
+// Used by CheckDestroy and evidence helpers: the provider the test harness
+// starts runs in another process.
 func getDirectExtensionClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

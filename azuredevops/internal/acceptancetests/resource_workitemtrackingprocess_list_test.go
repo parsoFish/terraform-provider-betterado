@@ -178,8 +178,7 @@ func captureListEvidence(tfNode string) resource.TestCheckFunc {
 }
 
 // checkListDestroyed verifies that all lists referenced in the state are destroyed.
-// Builds the client directly from environment variables so this works regardless
-// of whether the test uses SDKv2 or ProtoV6ProviderFactories (mux).
+// Builds the client directly from environment variables.
 func checkListDestroyed(s *terraform.State) error {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
