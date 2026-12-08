@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -56,6 +57,10 @@ func (r *ProjectFeaturesResource) Metadata(_ context.Context, _ resource.Metadat
 
 func (r *ProjectFeaturesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
+		Description: "Manages which Azure DevOps services (boards, repositories, pipelines, test plans, artifacts) are enabled in a project. " +
+			"Every project has these feature states, so creating the resource adopts them (it records the current state of each " +
+			"feature it manages) and destroying it restores the recorded states; a resource that was imported has no recorded " +
+			"states and leaves the features as they are.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -125,7 +130,17 @@ func (r *ProjectFeaturesResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	confirmed, err := r.applyFeatureStates(ctx, projectID, features)
+	resp.Diagnostics.Append(r.adopt(ctx, resp.Private, projectID, features)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	kept := projectFeaturesModel{ID: types.StringValue(projectID), ProjectID: model.ProjectID, Features: model.Features}
+
+	// Once a write is accepted the features are changed: keep the resource in state (tainted if the
+	// confirming reads fail) so that destroying it restores the record.
+	confirmed, err := r.applyFeatureStates(ctx, projectID, features, func() {
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("setting project features", err.Error())
 		return
@@ -183,7 +198,12 @@ func (r *ProjectFeaturesResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
-	confirmed, err := r.applyFeatureStates(ctx, projectID, features)
+	resp.Diagnostics.Append(r.extendRecord(ctx, req.Private, resp.Private, projectID, features)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	confirmed, err := r.applyFeatureStates(ctx, projectID, features, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("updating project features", err.Error())
 		return
@@ -198,31 +218,16 @@ func (r *ProjectFeaturesResource) Update(ctx context.Context, req resource.Updat
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete restores all managed features to "enabled" (matching SDKv2 behaviour).
+// Delete puts every feature the resource changed back to the state recorded when it adopted the
+// project's features, and reads the states back. A resource that was imported has no record and
+// leaves the features as they are.
 func (r *ProjectFeaturesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var model projectFeaturesModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-
-	projectID := model.ProjectID.ValueString()
-
-	features, d := featuresFromMap(ctx, model.Features)
-	resp.Diagnostics.Append(d...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	// Restore every managed feature to "enabled".
-	for k := range features {
-		features[k] = string(featuremanagement.ContributedFeatureEnabledValueValues.Enabled)
-	}
-
-	if _, err := r.applyFeatureStates(ctx, projectID, features); err != nil {
-		resp.Diagnostics.AddError("restoring project features on delete", err.Error())
-		return
-	}
+	resp.Diagnostics.Append(r.restore(ctx, req.Private, model.ProjectID.ValueString())...)
 }
 
 // ── ImportState ───────────────────────────────────────────────────────────────
@@ -356,8 +361,9 @@ var (
 // "inconsistent result after apply" panic. The service is eventually consistent,
 // so once every write is done the read is polled (bounded) until it reflects what
 // was written: the refresh Terraform runs straight after an apply must not see
-// the old states.
-func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projectID string, features map[string]string) (map[string]string, error) {
+// the old states. accepted, when not nil, is called after each write the service
+// accepted, before the reads that confirm them.
+func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projectID string, features map[string]string, accepted func()) (map[string]string, error) {
 	confirmed := make(map[string]string, len(features))
 	for k, v := range features {
 		enabledValue := featuremanagement.ContributedFeatureEnabledValue(v)
@@ -381,6 +387,9 @@ func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projec
 		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to update feature %s: %w", k, err)
+		}
+		if accepted != nil {
+			accepted()
 		}
 		if result == nil || result.State == nil {
 			// The write returned no state; the poll below confirms it.

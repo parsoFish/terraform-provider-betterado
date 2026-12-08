@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -50,7 +51,9 @@ func (r *ProjectPipelineSettingsResource) Metadata(_ context.Context, _ resource
 
 func (r *ProjectPipelineSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages pipeline general settings for an Azure DevOps project.",
+		Description: "Manages pipeline general settings for an Azure DevOps project. A project always has these settings, " +
+			"so creating the resource adopts them (it records their current values) and destroying it restores the recorded " +
+			"values; a resource that was imported has no recorded values and leaves the settings as they are.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -155,7 +158,10 @@ func (r *ProjectPipelineSettingsResource) createSettings(ctx context.Context, mo
 	if err != nil {
 		diags.AddError("creating project pipeline settings", err.Error())
 		projectPipelineSettingsFlatten(settled, model, false)
-		return diags, settled != nil
+		// Past this point the write was accepted: the resource is tracked (tainted) even when
+		// not a single reading came back, so that its record of the original settings survives.
+		var afterWrite projectPipelineSettingsAfterWriteError
+		return diags, settled != nil || errors.As(err, &afterWrite)
 	}
 	projectPipelineSettingsFlatten(settled, model, true)
 	return diags, true
@@ -242,11 +248,23 @@ func (r *ProjectPipelineSettingsResource) restoreSettings(ctx context.Context, p
 	if projectPipelineSettingsIsEmpty(body) {
 		return diags
 	}
-	if _, err := r.client.BuildClient.UpdateBuildGeneralSettings(r.client.Ctx, build.UpdateBuildGeneralSettingsArgs{
+	answer, err := r.client.BuildClient.UpdateBuildGeneralSettings(r.client.Ctx, build.UpdateBuildGeneralSettingsArgs{
 		Project:     converter.String(projectID),
 		NewSettings: body,
-	}); err != nil && !utils.ResponseWasNotFound(err) {
-		diags.AddError("restoring the original project pipeline settings", err.Error())
+	})
+	if err != nil {
+		if !utils.ResponseWasNotFound(err) {
+			diags.AddError("restoring the original project pipeline settings", err.Error())
+		}
+		return diags
+	}
+	// The write answers with the settings it left in place: confirm from that
+	// answer that the recorded values are back.
+	if answer != nil {
+		if left := projectPipelineSettingsMismatch(body, answer); len(left) > 0 {
+			diags.AddError("restoring the original project pipeline settings",
+				"the recorded values could not be put back, the service shows: "+strings.Join(left, ", "))
+		}
 	}
 	return diags
 }
@@ -281,6 +299,17 @@ var (
 
 const projectPipelineSettingsSettleReads = 3
 
+// projectPipelineSettingsAfterWriteError marks an error that happened after the service
+// accepted the write: the settings are changed, whatever the error says.
+type projectPipelineSettingsAfterWriteError struct{ err error }
+
+func (e projectPipelineSettingsAfterWriteError) Error() string { return e.err.Error() }
+func (e projectPipelineSettingsAfterWriteError) Unwrap() error { return e.err }
+
+func projectPipelineSettingsAfterWrite(err error) error {
+	return projectPipelineSettingsAfterWriteError{err: err}
+}
+
 // writeSettings PATCHes the planned values and returns what the service reports once it
 // reflects them. On a timeout (or a failed read) it returns the last reading, when
 // there is one, with the error: a setting the service never applies is pinned by an
@@ -307,7 +336,7 @@ func (r *ProjectPipelineSettingsResource) writeSettings(ctx context.Context, pro
 			Project: converter.String(projectID),
 		})
 		if err != nil {
-			return last, fmt.Errorf("reading the project pipeline settings after writing them: %w", err)
+			return last, projectPipelineSettingsAfterWrite(fmt.Errorf("reading the project pipeline settings after writing them: %w", err))
 		}
 		last = got
 		unapplied := projectPipelineSettingsMismatch(sent, got)
@@ -321,14 +350,14 @@ func (r *ProjectPipelineSettingsResource) writeSettings(ctx context.Context, pro
 		}
 		if !time.Now().Before(deadline) {
 			if len(unapplied) == 0 {
-				return last, fmt.Errorf("the service kept changing the project pipeline settings for %s after they were written", projectPipelineSettingsSettleTimeout)
+				return last, projectPipelineSettingsAfterWrite(fmt.Errorf("the service kept changing the project pipeline settings for %s after they were written", projectPipelineSettingsSettleTimeout))
 			}
 			return last, fmt.Errorf("the service did not apply %s within %s; an organization policy may pin the setting",
 				strings.Join(unapplied, ", "), projectPipelineSettingsSettleTimeout)
 		}
 		select {
 		case <-ctx.Done():
-			return last, ctx.Err()
+			return last, projectPipelineSettingsAfterWrite(ctx.Err())
 		case <-time.After(projectPipelineSettingsSettleInterval):
 		}
 	}

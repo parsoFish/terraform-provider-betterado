@@ -20,6 +20,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -103,7 +104,8 @@ func (r *BuildRetentionSettingsResource) Schema(_ context.Context, _ resource.Sc
 	resp.Schema = schema.Schema{
 		Description: "Manages the build retention settings of a project: how long runs, artifacts and pull request runs " +
 			"are kept, and how many runs are kept per protected branch. A project always has these settings, so creating " +
-			"the resource takes them over and destroying it puts back the values the project had before. A value left unset " +
+			"the resource adopts them (it records their current values) and destroying it restores the recorded values; a " +
+			"resource that was imported has no recorded values and leaves the settings as they are. A value left unset " +
 			"is not managed.",
 		Attributes: attrs,
 	}
@@ -137,12 +139,17 @@ func (r *BuildRetentionSettingsResource) get(ctx context.Context, project string
 // not enough: the service answers a read from a replica that has not seen the write yet, so a
 // resource or data source that reads right after would see the old values. Two consecutive reads
 // must show the values.
-func (r *BuildRetentionSettingsResource) write(ctx context.Context, project string, want buildRetentionValues) (*build.ProjectRetentionSetting, error) {
+// accepted, when not nil, is called once the service has accepted the write and before the reads
+// that confirm it, so a caller can save state that those reads cannot lose.
+func (r *BuildRetentionSettingsResource) write(ctx context.Context, project string, want buildRetentionValues, accepted func()) (*build.ProjectRetentionSetting, error) {
 	if _, err := r.client.BuildClient.UpdateRetentionSettings(ctx, build.UpdateRetentionSettingsArgs{
 		Project:     converter.String(project),
 		UpdateModel: want.updateModel(),
 	}); err != nil {
 		return nil, err
+	}
+	if accepted != nil {
+		accepted()
 	}
 	return buildRetentionAwait(ctx, want, func() (*build.ProjectRetentionSetting, error) { return r.get(ctx, project) })
 }
@@ -193,16 +200,20 @@ func (r *BuildRetentionSettingsResource) Create(ctx context.Context, req resourc
 		resp.Diagnostics.AddError("Error reading build retention settings", err.Error())
 		return
 	}
-	prior, err := json.Marshal(buildRetentionValuesFromAPI(current))
-	if err != nil {
-		resp.Diagnostics.AddError("Error remembering build retention settings", err.Error())
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, buildRetentionPriorKey, buildRetentionValuesFromAPI(current))...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(resp.Private.SetKey(ctx, buildRetentionPriorKey, prior)...)
 
+	// Once the service has accepted the write the settings are changed: keep the resource in
+	// state (tainted if the confirming reads fail) so that destroying it restores the record.
+	kept := plan
+	kept.ID = types.StringValue(project)
 	final := current
 	if want := buildRetentionValuesFromModel(plan); !want.empty() {
-		if final, err = r.write(ctx, project, want); err != nil {
+		if final, err = r.write(ctx, project, want, func() {
+			resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+		}); err != nil {
 			resp.Diagnostics.AddError("Error updating build retention settings", err.Error())
 			return
 		}
@@ -251,7 +262,7 @@ func (r *BuildRetentionSettingsResource) Update(ctx context.Context, req resourc
 	var final *build.ProjectRetentionSetting
 	var err error
 	if want := buildRetentionValuesFromModel(plan); !want.empty() {
-		final, err = r.write(ctx, project, want)
+		final, err = r.write(ctx, project, want, nil)
 	} else {
 		final, err = r.get(ctx, project)
 	}
@@ -291,7 +302,7 @@ func (r *BuildRetentionSettingsResource) Delete(ctx context.Context, req resourc
 	if prior.empty() {
 		return
 	}
-	if _, err := r.write(ctx, state.ProjectID.ValueString(), prior); err != nil {
+	if _, err := r.write(ctx, state.ProjectID.ValueString(), prior, nil); err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return
 		}

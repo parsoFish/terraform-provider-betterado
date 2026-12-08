@@ -20,6 +20,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -128,8 +129,8 @@ func (r *TestResultRetentionSettingsResource) Create(ctx context.Context, req re
 	if wrote {
 		// Once the settings are written the resource exists, even when the service does
 		// not confirm every value: Terraform must track it (it is tainted), so that
-		// destroying it restores the original settings.
-		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		// destroying it restores the original settings. Unknown values are saved as null.
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &plan)...)
 	}
 }
 
@@ -163,7 +164,7 @@ func (r *TestResultRetentionSettingsResource) createSettings(ctx context.Context
 	}
 	if err != nil {
 		diags.AddError("creating the test result retention settings", err.Error())
-		return diags, settled != nil
+		return diags, settled != nil || testSingletonWriteAccepted(err)
 	}
 	return diags, true
 }

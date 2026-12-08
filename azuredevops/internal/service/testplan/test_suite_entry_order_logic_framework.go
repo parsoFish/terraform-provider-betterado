@@ -148,6 +148,18 @@ func testSuiteEntryOrderParseID(value, what string) (int, error) {
 // test case or child suite created a moment ago may not be listed yet, and the answer to
 // the reorder may still show the old order, so both are polled, bounded by the timeout.
 func testSuiteEntryOrderApply(ctx context.Context, c testplan.Client, projectID string, suiteID int, wanted []testSuiteEntryOrderEntry) ([]testSuiteEntryOrderEntry, error) {
+	return testSuiteEntryOrderApplyHooked(ctx, c, projectID, suiteID, wanted, testSuiteEntryOrderHooks{})
+}
+
+// testSuiteEntryOrderHooks lets Create adopt the suite's order: before is called with the order
+// the suite has when the reorder is about to be sent (an error stops the apply, nothing has
+// been written), accepted once the service has accepted the reorder.
+type testSuiteEntryOrderHooks struct {
+	before   func(current []testSuiteEntryOrderEntry) error
+	accepted func()
+}
+
+func testSuiteEntryOrderApplyHooked(ctx context.Context, c testplan.Client, projectID string, suiteID int, wanted []testSuiteEntryOrderEntry, hooks testSuiteEntryOrderHooks) ([]testSuiteEntryOrderEntry, error) {
 	var current *[]testplan.SuiteEntry
 	err := testSuiteEntryOrderWait(ctx, "the suite to list every entry of the order: "+testSuiteEntryOrderJoin(wanted), func() (bool, error) {
 		entries, err := c.GetSuiteEntries(ctx, testplan.GetSuiteEntriesArgs{Project: &projectID, SuiteId: &suiteID})
@@ -165,6 +177,11 @@ func testSuiteEntryOrderApply(ctx context.Context, c testplan.Client, projectID 
 		return nil, err
 	}
 
+	if hooks.before != nil {
+		if err := hooks.before(testSuiteEntryOrderFromAPI(current)); err != nil {
+			return nil, err
+		}
+	}
 	params := testSuiteEntryOrderUpdateParams(wanted, current)
 	reply, err := c.ReorderSuiteEntries(ctx, testplan.ReorderSuiteEntriesArgs{
 		SuiteEntries: &params,
@@ -173,6 +190,9 @@ func testSuiteEntryOrderApply(ctx context.Context, c testplan.Client, projectID 
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reordering the suite entries: %w", err)
+	}
+	if hooks.accepted != nil {
+		hooks.accepted()
 	}
 	observed := testSuiteEntryOrderFromAPI(reply)
 	if testSuiteEntryOrderSameOrder(observed, wanted) {

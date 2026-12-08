@@ -48,8 +48,9 @@ func (r *releaseOrgPipelineSettingsResource) Metadata(_ context.Context, req res
 func (r *releaseOrgPipelineSettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the release pipeline settings of the Azure DevOps organization. " +
-			"There is one set per organization: creating the resource takes the settings over, " +
-			"and destroying it puts back the values the organization had before.",
+			"There is one set per organization: creating the resource adopts the existing settings, " +
+			"and destroying it restores the values recorded then. A resource that was imported has no recorded value, " +
+			"so destroying it leaves the settings as they are.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
