@@ -74,7 +74,7 @@ func TestServiceEndpointMavenDataSource_ReadByIDAndName(t *testing.T) {
 			EndpointId: &importTestEndpointID,
 			Project:    converter.String("some project"),
 		}).Return(serviceEndpointMavenTestEndpoint("UsernamePassword"), nil)
-		ds := &ServiceEndpointMavenDataSource{client: agg}
+		ds := endpointDataSourceWithClient(serviceEndpointMavenSpec(), agg)
 
 		resp := readDS(t, ds, map[string]string{"project_id": "some project", "service_endpoint_id": importTestEndpointID.String()})
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -92,7 +92,7 @@ func TestServiceEndpointMavenDataSource_ReadByIDAndName(t *testing.T) {
 			EndpointNames: &[]string{"the-name"},
 			Type:          converter.String(serviceEndpointMavenType),
 		}).Return(&[]serviceendpoint.ServiceEndpoint{*serviceEndpointMavenTestEndpoint("Token")}, nil)
-		ds := &ServiceEndpointMavenDataSource{client: agg}
+		ds := endpointDataSourceWithClient(serviceEndpointMavenSpec(), agg)
 
 		resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_name": "the-name"})
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -136,7 +136,7 @@ func TestServiceEndpointMavenDataSource_Errors(t *testing.T) {
 			default:
 				se.EXPECT().GetServiceEndpointsByNames(gomock.Any(), gomock.Any()).Return(tc.eps, tc.err)
 			}
-			resp := readDS(t, &ServiceEndpointMavenDataSource{client: agg}, tc.cfg)
+			resp := readDS(t, endpointDataSourceWithClient(serviceEndpointMavenSpec(), agg), tc.cfg)
 			require.True(t, resp.Diagnostics.HasError())
 			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), tc.want)
 		})

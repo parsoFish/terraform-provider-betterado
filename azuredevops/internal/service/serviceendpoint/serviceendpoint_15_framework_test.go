@@ -70,7 +70,7 @@ func serviceEndpoint15ResourceCases() []serviceEndpoint15ResourceCase {
 			name:        "dockerregistry",
 			newResource: NewServiceEndpointDockerRegistryResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointDockerRegistryResource).client = c
+				r.(*endpointResource).client = c
 			},
 			scheme: "UsernamePassword",
 			endpoint: &serviceendpoint.ServiceEndpoint{

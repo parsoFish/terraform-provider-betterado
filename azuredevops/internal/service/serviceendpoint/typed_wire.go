@@ -95,3 +95,8 @@ func expandTokenOrBasic(_ context.Context, plan endpointValues) (endpointWire, d
 	}
 	return endpointWire{}, expandError(fmt.Errorf("one of authentication_token or authentication_basic must be specified"))
 }
+
+// stringSet reports whether an optional string attribute holds a value.
+func stringSet(v types.String) bool {
+	return !v.IsNull() && v.ValueString() != ""
+}
