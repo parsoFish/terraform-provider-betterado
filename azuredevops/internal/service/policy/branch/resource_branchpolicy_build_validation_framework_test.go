@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -22,6 +24,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase/policytest"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -33,10 +36,67 @@ const (
 	buildValidationTestRepo    = "11111111-2222-3333-4444-555555555555"
 )
 
+// ── typed fixtures: the state of the resource as the tests write it ──────────
+
+type buildValidationModel struct {
+	ID        types.String `tfsdk:"id"`
+	ProjectID types.String `tfsdk:"project_id"`
+	Enabled   types.Bool   `tfsdk:"enabled"`
+	Blocking  types.Bool   `tfsdk:"blocking"`
+	Settings  types.List   `tfsdk:"settings"`
+
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+type buildValidationSettingsModel struct {
+	BuildDefinitionID       types.Int64  `tfsdk:"build_definition_id"`
+	DisplayName             types.String `tfsdk:"display_name"`
+	ManualQueueOnly         types.Bool   `tfsdk:"manual_queue_only"`
+	QueueOnSourceUpdateOnly types.Bool   `tfsdk:"queue_on_source_update_only"`
+	ValidDuration           types.Int64  `tfsdk:"valid_duration"`
+	FilenamePatterns        types.List   `tfsdk:"filename_patterns"`
+	Scope                   types.List   `tfsdk:"scope"`
+}
+
+func buildValidationSettingsAttrTypes() map[string]attr.Type {
+	return map[string]attr.Type{
+		"build_definition_id":         types.Int64Type,
+		"display_name":                types.StringType,
+		"manual_queue_only":           types.BoolType,
+		"queue_on_source_update_only": types.BoolType,
+		"valid_duration":              types.Int64Type,
+		"filename_patterns":           types.ListType{ElemType: types.StringType},
+		"scope":                       types.ListType{ElemType: types.ObjectType{AttrTypes: scopeAttrTypes()}},
+	}
+}
+
+func expandBuildValidation(ctx context.Context, m *buildValidationModel) (*policy.PolicyConfiguration, *string, diag.Diagnostics) {
+	pc, project, diags := policytest.Expand(ctx, buildValidationSpec, m)
+	if diags.HasError() {
+		return nil, nil, diags
+	}
+	return pc, &project, diags
+}
+
+func flattenBuildValidation(ctx context.Context, m *buildValidationModel, pc *policy.PolicyConfiguration, projectID *string) diag.Diagnostics {
+	return policytest.Flatten(ctx, buildValidationSpec, m, pc, *projectID)
+}
+
+func buildValidationMatchTypeValidators() []validator.String {
+	return policytest.MatchTypeAttribute(buildValidationSpec).Validators
+}
+
+func buildValidationMatchTypeDefault() defaults.String {
+	return policytest.MatchTypeAttribute(buildValidationSpec).Default
+}
+
 // ── harness ──────────────────────────────────────────────────────────────────
 
 type buildValidationHarness struct {
-	r      *BuildValidationResource
+	r      resource.Resource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema resource.SchemaResponse
 }
@@ -45,7 +105,7 @@ func newBuildValidationHarness(t *testing.T) buildValidationHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	r := &BuildValidationResource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	r := policytest.NewResource(buildValidationSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := buildValidationHarness{r: r, mock: mock}
 	r.Schema(context.Background(), resource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)
@@ -416,7 +476,7 @@ func TestUnitBuildValidation_Read_OtherErrorsAreReturned(t *testing.T) {
 // ── policy-028: the data source ──────────────────────────────────────────────
 
 type buildValidationDataHarness struct {
-	d      *BuildValidationDataSource
+	d      datasource.DataSource
 	mock   *azdosdkmocks.MockPolicyClient
 	schema datasource.SchemaResponse
 }
@@ -425,7 +485,7 @@ func newBuildValidationDataHarness(t *testing.T) buildValidationDataHarness {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockPolicyClient(ctrl)
-	d := &BuildValidationDataSource{client: &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()}}
+	d := policytest.NewDataSource(buildValidationSpec, &client.AggregatedClient{PolicyClient: mock, Ctx: context.Background()})
 	h := buildValidationDataHarness{d: d, mock: mock}
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &h.schema)
 	require.False(t, h.schema.Diagnostics.HasError(), "%v", h.schema.Diagnostics)

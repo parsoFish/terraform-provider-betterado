@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -24,6 +25,42 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+)
+
+// ── typed fixtures: the state of the resources as the tests write it ─────────
+
+// secretsScanningModel is the state model of the secrets scanning resources
+// and data sources.
+type secretsScanningModel struct {
+	ID                  types.String `tfsdk:"id"`
+	ProjectID           types.String `tfsdk:"project_id"`
+	Enabled             types.Bool   `tfsdk:"enabled"`
+	Blocking            types.Bool   `tfsdk:"blocking"`
+	RepositoryIDs       types.List   `tfsdk:"repository_ids"`
+	IsEnterpriseManaged types.Bool   `tfsdk:"is_enterprise_managed"`
+	Revision            types.Int64  `tfsdk:"revision"`
+	CreatedBy           types.String `tfsdk:"created_by"`
+	CreatedDate         types.String `tfsdk:"created_date"`
+}
+
+// secretsScanningFlavour names one of the two secrets scanning policy types.
+type secretsScanningFlavour struct {
+	typeName string // the Terraform type name, shared by resource and data source
+	typeID   uuid.UUID
+	label    string // used in diagnostics
+}
+
+var (
+	secretsScanningPrimary = secretsScanningFlavour{
+		typeName: "betterado_repository_policy_secrets_scanning",
+		typeID:   SecretsScanning,
+		label:    "repository policy secrets scanning",
+	}
+	secretsScanningAlternate = secretsScanningFlavour{
+		typeName: "betterado_repository_policy_secrets_scanning_alt",
+		typeID:   SecretsScanningAlt,
+		label:    "repository policy secrets scanning (alt)",
+	}
 )
 
 const (
