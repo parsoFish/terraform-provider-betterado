@@ -41,7 +41,7 @@ func modernCommon() endpointCommon {
 func modernStyle() endpointStyle {
 	return endpointStyle{
 		ParseProject:        parseProjectInBuild("Error building service endpoint"),
-		ParseID:             parseWithError("Invalid service endpoint ID"),
+		ParseID:             sameForEveryOp(parseWithError("Invalid service endpoint ID")),
 		DeleteToleratesGone: true,
 	}
 }

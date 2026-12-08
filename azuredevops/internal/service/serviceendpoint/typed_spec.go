@@ -80,12 +80,14 @@ type endpointSpec struct {
 	// Expand maps a plan to what the kind sends. A diagnostic it returns is
 	// reported as it is; expandError wraps a plain error the usual way.
 	Expand func(ctx context.Context, plan endpointValues) (endpointWire, diag.Diagnostics)
+	// BeforeUpdate may refuse an update, given the plan and the prior state.
+	BeforeUpdate func(plan, prior endpointValues) diag.Diagnostics
 	// WriteState builds the state after a create or update from the plan and
 	// the write's own response (the service is eventually consistent, so state
 	// is never read back straight after a write). Nil keeps the plan and sets
 	// authorization to the scheme sent.
 	// An error it returns is reported as a failure to read the written endpoint.
-	WriteState func(ctx context.Context, plan endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error)
+	WriteState func(ctx context.Context, plan, prior endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error)
 	// Refresh updates state from a read. Nil refreshes the shared attributes
 	// only.
 	Refresh func(ctx context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics)
@@ -158,7 +160,10 @@ type endpointStyle struct {
 	// before a read, update or delete; nil checks the attribute and reports
 	// "Invalid UUID".
 	ParseProject func(d *diag.Diagnostics, projectID string) (uuid.UUID, bool)
-	ParseID      func(d *diag.Diagnostics, id string) (uuid.UUID, bool)
+	ParseID      func(d *diag.Diagnostics, op idOp, id string) (uuid.UUID, bool)
+	// WrapAPIErrors names the operation and the endpoint in the detail of an
+	// error the service answered with.
+	WrapAPIErrors bool
 	// NoIDDetail is the detail raised when a create returns no id; empty
 	// uses the generic one.
 	NoIDDetail string

@@ -128,7 +128,7 @@ func serviceEndpointAzureClassicSpec() endpointSpec {
 				serviceEndpointAzureClassicDataSubName: plan.str("subscription_name").ValueString(),
 			}), nil
 		},
-		WriteState: func(ctx context.Context, plan endpointValues, _ *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error) {
+		WriteState: func(ctx context.Context, plan, _ endpointValues, _ *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error) {
 			endpointURL, err := serviceEndpointAzureClassicURL(plan.str("environment").ValueString())
 			if err != nil {
 				return plan, err

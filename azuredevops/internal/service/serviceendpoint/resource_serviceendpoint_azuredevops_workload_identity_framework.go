@@ -141,7 +141,7 @@ func serviceEndpointAzureDevOpsWorkloadIdentitySpec() endpointSpec {
 				serviceEndpointWorkloadIdentityDataSubscriptionName:  plan.str("subscription_name").ValueString(),
 			}), nil
 		},
-		WriteState: func(_ context.Context, plan endpointValues, written *serviceendpoint.ServiceEndpoint, _ endpointWire) (endpointValues, error) {
+		WriteState: func(_ context.Context, plan, _ endpointValues, written *serviceendpoint.ServiceEndpoint, _ endpointWire) (endpointValues, error) {
 			state := plan
 			// Writable values the plan holds stand; an unknown takes the response's value.
 			v, ok := responseData(written, serviceEndpointWorkloadIdentityDataSubjectDescriptor)

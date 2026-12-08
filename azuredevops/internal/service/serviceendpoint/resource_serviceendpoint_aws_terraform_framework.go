@@ -76,7 +76,7 @@ func serviceEndpointAwsTerraformSpec() endpointSpec {
 				"region":   plan.str("region").ValueString(),
 			}, nil), nil
 		},
-		WriteState: func(_ context.Context, plan endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error) {
+		WriteState: func(_ context.Context, plan, _ endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error) {
 			url := types.StringValue(serviceEndpointAwsTerraformURL)
 			if written.Url != nil && *written.Url != "" {
 				url = types.StringValue(*written.Url)

@@ -146,11 +146,11 @@ func authorizationMap(ctx context.Context, scheme string) types.Map {
 // writeState builds the state after a write: the kind's own WriteState, else
 // the response read the way a read reads it (Style.WriteFromResponse), else
 // the plan with the scheme that was sent.
-func (r *endpointResource) writeState(ctx context.Context, verb string, plan endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, diag.Diagnostics) {
+func (r *endpointResource) writeState(ctx context.Context, verb string, plan, prior endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	switch {
 	case r.spec.WriteState != nil:
-		state, err := r.spec.WriteState(ctx, plan, written, wire)
+		state, err := r.spec.WriteState(ctx, plan, prior, written, wire)
 		if err != nil {
 			diags.AddError("Error reading the "+verb+" "+r.spec.subject(), err.Error())
 		}
@@ -187,7 +187,7 @@ func (r *endpointResource) Create(ctx context.Context, req resource.CreateReques
 	sent := r.spec.build(plan, wire, projectID, nil)
 	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{Endpoint: sent})
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating "+r.spec.subject(), err.Error())
+		resp.Diagnostics.AddError("Error creating "+r.spec.subject(), r.spec.apiDetail("creating", nil, err))
 		return
 	}
 	if created == nil || created.Id == nil {
@@ -198,7 +198,7 @@ func (r *endpointResource) Create(ctx context.Context, req resource.CreateReques
 		resp.Diagnostics.AddError("Error creating "+r.spec.subject(), detail)
 		return
 	}
-	state, diags := r.writeState(ctx, "created", plan, created, wire)
+	state, diags := r.writeState(ctx, "created", plan, nil, created, wire)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -225,7 +225,7 @@ func (r *endpointResource) Read(ctx context.Context, req resource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	endpointID, ok := r.spec.parseID(&resp.Diagnostics, state.str(attrEndpointID).ValueString())
+	endpointID, ok := r.spec.parseID(&resp.Diagnostics, opRead, state.str(attrEndpointID).ValueString())
 	if !ok {
 		return
 	}
@@ -239,7 +239,7 @@ func (r *endpointResource) Read(ctx context.Context, req resource.ReadRequest, r
 			resp.State.RemoveResource(ctx)
 			return
 		}
-		resp.Diagnostics.AddError("Error reading "+r.spec.subject(), err.Error())
+		resp.Diagnostics.AddError("Error reading "+r.spec.subject(), r.spec.apiDetail(opRead, &endpointID, err))
 		return
 	}
 	if ep == nil || ep.Id == nil {
@@ -288,7 +288,13 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	endpointID, ok := r.spec.parseID(&resp.Diagnostics, prior.str(attrEndpointID).ValueString())
+	if r.spec.BeforeUpdate != nil {
+		resp.Diagnostics.Append(r.spec.BeforeUpdate(plan, prior)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+	endpointID, ok := r.spec.parseID(&resp.Diagnostics, opUpdate, prior.str(attrEndpointID).ValueString())
 	if !ok {
 		return
 	}
@@ -307,7 +313,7 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 		EndpointId: &endpointID,
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Error updating "+r.spec.subject(), err.Error())
+		resp.Diagnostics.AddError("Error updating "+r.spec.subject(), r.spec.apiDetail(opUpdate, &endpointID, err))
 		return
 	}
 	if updated == nil && r.spec.Style.UpdateNoResultDetail != "" {
@@ -319,7 +325,7 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 		written = *updated
 	}
 	written.Id = &endpointID
-	state, diags := r.writeState(ctx, "updated", plan, &written, wire)
+	state, diags := r.writeState(ctx, "updated", plan, prior, &written, wire)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -339,7 +345,7 @@ func (r *endpointResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	endpointID, ok := r.spec.parseID(&resp.Diagnostics, state.str(attrEndpointID).ValueString())
+	endpointID, ok := r.spec.parseID(&resp.Diagnostics, opDelete, state.str(attrEndpointID).ValueString())
 	if !ok {
 		return
 	}
@@ -349,7 +355,7 @@ func (r *endpointResource) Delete(ctx context.Context, req resource.DeleteReques
 		ProjectIds: &projectIDs,
 	})
 	if err != nil && !(r.spec.Style.DeleteToleratesGone && utils.ResponseWasNotFound(err)) {
-		resp.Diagnostics.AddError("Error deleting "+r.spec.subject(), err.Error())
+		resp.Diagnostics.AddError("Error deleting "+r.spec.subject(), r.spec.apiDetail(opDelete, &endpointID, err))
 	}
 }
 
