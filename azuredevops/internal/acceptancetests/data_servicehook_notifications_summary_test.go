@@ -103,7 +103,7 @@ data "betterado_servicehook_notifications_summary" "bad" {
 }
 `,
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"subscription_ids\[.*is\s+not\s+a\s+UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"subscription_ids"\s+is\s+not\s+a\s+UUID`),
 			},
 			{
 				Config: `
