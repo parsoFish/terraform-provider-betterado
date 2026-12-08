@@ -3,12 +3,12 @@
 page_title: "betterado_client_config Data Source - betterado"
 subcategory: ""
 description: |-
-  Use this data source to access the configuration of the AzureDevOps provider.
+  Reads the organization the provider is configured for: its name and URL, and the owner, status, tenant, region, creation and update times and property bags the service holds for it.
 ---
 
 # betterado_client_config (Data Source)
 
-Use this data source to access the configuration of the AzureDevOps provider.
+Reads the organization the provider is configured for: its name and URL, and the owner, status, tenant, region, creation and update times and property bags the service holds for it.
 
 ## Example Usage
 
