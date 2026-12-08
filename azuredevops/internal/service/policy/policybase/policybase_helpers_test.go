@@ -163,3 +163,13 @@ func TestFieldsRefuseWhatTheyCannotEncodeOrDecode(t *testing.T) {
 	_, diags = nullable.Flatten(context.Background(), nil, apiConfiguration(map[string]interface{}{"when": "x"}), testProject)
 	assert.True(t, diags.HasError(), "a nullable field must be a bool or an int64")
 }
+
+func TestFloatFieldRefusesAValueThatIsNotANumber(t *testing.T) {
+	spec := repositorySpec()
+	spec.Fields = []policybase.Field{{Attr: "ratio", Key: "ratio", Schema: rschema.Float64Attribute{Required: true}}}
+	_, diags := spec.Flatten(context.Background(), nil, apiConfiguration(map[string]interface{}{"ratio": "x"}), testProject)
+	assert.True(t, diags.HasError(), "a string is not silently read as 0")
+	values, diags := spec.Flatten(context.Background(), nil, apiConfiguration(map[string]interface{}{"ratio": 1.5}), testProject)
+	require.False(t, diags.HasError(), "%v", diags)
+	assert.Equal(t, types.Float64Value(1.5), values["ratio"])
+}

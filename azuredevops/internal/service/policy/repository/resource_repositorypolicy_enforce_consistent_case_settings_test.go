@@ -17,8 +17,9 @@ import (
 
 // caseEnforceBoolField and caseEnforceIntField reach the model field of a
 // settings table entry.
-func caseEnforceBoolField(s caseEnforceSetting, m *enforceConsistentCaseModel) *types.Bool {
-	return map[string]*types.Bool{
+func caseEnforceBoolField(t *testing.T, s caseEnforceSetting, m *enforceConsistentCaseModel) *types.Bool {
+	t.Helper()
+	f := map[string]*types.Bool{
 		"copilot_reviewer_enabled":                 &m.CopilotReviewerEnabled,
 		"detect_rename_false_positives_by_default": &m.DetectRenameFalsePositivesByDefault,
 		"gvfs_only":                                  &m.GvfsOnly,
@@ -30,14 +31,23 @@ func caseEnforceBoolField(s caseEnforceSetting, m *enforceConsistentCaseModel) *
 		"revert_enabled":                             &m.RevertEnabled,
 		"strict_vote_mode":                           &m.StrictVoteMode,
 	}[s.attr]
+	if f == nil {
+		t.Fatalf("setting %s has no entry in caseEnforceBoolField", s.attr)
+	}
+	return f
 }
 
-func caseEnforceIntField(s caseEnforceSetting, m *enforceConsistentCaseModel) *types.Int64 {
-	return map[string]*types.Int64{
+func caseEnforceIntField(t *testing.T, s caseEnforceSetting, m *enforceConsistentCaseModel) *types.Int64 {
+	t.Helper()
+	f := map[string]*types.Int64{
 		"allowed_fork_targets":        &m.AllowedForkTargets,
 		"breadcrumb_days":             &m.BreadcrumbDays,
 		"copilot_review_effort_level": &m.CopilotReviewEffortLevel,
 	}[s.attr]
+	if f == nil {
+		t.Fatalf("setting %s has no entry in caseEnforceIntField", s.attr)
+	}
+	return f
 }
 
 // caseEnforceResourceSettingsAttributes are the resource attributes of the extra settings.
@@ -144,10 +154,10 @@ func TestUnitEnforceConsistentCase_Settings_NullKeysAreUnset(t *testing.T) {
 	var m enforceConsistentCaseModel
 	require.False(t, flattenEnforceConsistentCase(ctx, &m, pc, &project).HasError())
 	for _, s := range caseEnforceBoolSettings {
-		assert.True(t, caseEnforceBoolField(s, &m).IsNull(), s.attr)
+		assert.True(t, caseEnforceBoolField(t, s, &m).IsNull(), s.attr)
 	}
 	for _, s := range caseEnforceIntSettings {
-		assert.True(t, caseEnforceIntField(s, &m).IsNull(), s.attr)
+		assert.True(t, caseEnforceIntField(t, s, &m).IsNull(), s.attr)
 	}
 	assert.True(t, m.GvfsExemptUsers.IsNull())
 	assert.True(t, m.GvfsAllowedVersionRanges.IsNull())
@@ -297,4 +307,18 @@ func TestUnitEnforceConsistentCaseDataSource_DecodesTheExtraSettings(t *testing.
 	for name := range enforceCaseTestSchema(t).Attributes {
 		assert.Contains(t, sresp.Schema.Attributes, name)
 	}
+}
+
+func TestUnitEnforceConsistentCase_Settings_ReportsEveryBadSettingInOnePass(t *testing.T) {
+	project := enforceCaseTestProject
+	pc := enforceCaseTestAPI(41, 1, true)
+	settings := enforceCaseTestAllSettings()
+	settings["rejectDotGit"] = "yes"
+	settings["breadcrumbDays"] = 7.5
+	settings["gvfsExemptUsers"] = []interface{}{5.0}
+	settings["gvfsAllowedVersionRanges"] = []interface{}{"x"}
+	pc.Settings = settings
+	var m enforceConsistentCaseModel
+	diags := flattenEnforceConsistentCase(context.Background(), &m, pc, &project)
+	assert.GreaterOrEqual(t, diags.ErrorsCount(), 4, "%v", diags)
 }

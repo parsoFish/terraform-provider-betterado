@@ -29,9 +29,10 @@ const statusCheckApplicabilityConditional = 1
 // sent), in the time layout of created_date, and in how the data source finds
 // its configuration (see datasource_branchpolicy_status_check_framework.go).
 var statusCheckSpec = policybase.Spec{
-	TypeSuffix: "_branch_policy_status_check",
-	TypeID:     StatusCheck,
-	Subject:    "branch policy status check",
+	TypeSuffix:           "_branch_policy_status_check",
+	TypeID:               StatusCheck,
+	Subject:              "branch policy status check",
+	CreateNamesMissingID: true,
 	Layout: policybase.SettingsBlock{
 		CountError: func(count int) diag.Diagnostic {
 			return diag.NewErrorDiagnostic("Invalid settings",

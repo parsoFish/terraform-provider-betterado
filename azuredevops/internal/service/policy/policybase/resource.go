@@ -72,6 +72,10 @@ func (r *policyResource) Create(ctx context.Context, req resource.CreateRequest,
 		resp.Diagnostics.AddError("Error creating "+r.spec.Subject, err.Error())
 		return
 	}
+	if r.spec.CreateNamesMissingID && (created == nil || created.Id == nil) {
+		resp.Diagnostics.AddError("Error creating "+r.spec.Subject, "the service returned no policy configuration id")
+		return
+	}
 	// State is built from the write's own response: the service can still serve
 	// the previous object to a read issued straight after the write.
 	resp.Diagnostics.Append(r.persist(ctx, &resp.State, plan, created, projectID)...)

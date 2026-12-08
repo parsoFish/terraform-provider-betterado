@@ -92,7 +92,7 @@ func (f Field) encode(ctx context.Context, in Values, out map[string]any) diag.D
 		out[f.Key] = items
 	default:
 		diags.AddError("Unsupported policy attribute",
-			fmt.Sprintf("attribute %s has no value to send to the service", f.Attr))
+			fmt.Sprintf("attribute %s holds a %T, which the base has no encoder for", f.Attr, v))
 	}
 	return diags
 }
@@ -171,10 +171,14 @@ func (s Spec) flattenFields(ctx context.Context, pc *policy.PolicyConfiguration,
 	for _, f := range s.Fields {
 		v, d := f.decode(ctx, pc, raw)
 		diags.Append(d...)
-		if diags.HasError() {
-			return nil, diags
+		if d.HasError() {
+			// Every bad setting is reported in one pass, as the copies did.
+			continue
 		}
 		values[f.Attr] = v
+	}
+	if diags.HasError() {
+		return nil, diags
 	}
 	return values, diags
 }
@@ -194,7 +198,11 @@ func (f Field) decode(ctx context.Context, pc *policy.PolicyConfiguration, raw m
 	case types.Int64Type:
 		return types.Int64Value(int64Coerce(v)), diags
 	case types.Float64Type:
-		n, _ := v.(float64)
+		n, ok := v.(float64)
+		if !ok {
+			diags.AddError("Invalid policy settings", fmt.Sprintf("setting %s is %T, want a number", f.Key, v))
+			return nil, diags
+		}
 		return types.Float64Value(n), diags
 	case types.StringType:
 		return types.StringValue(StringCoerce(v)), diags

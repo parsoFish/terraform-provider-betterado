@@ -479,3 +479,15 @@ func TestUnitStatusCheckDataSource_SchemaMatchesTheModel(t *testing.T) {
 	require.False(t, diags.HasError(), "%v", diags)
 	require.False(t, st.Set(context.Background(), &model).HasError(), "the decoded model fits the data source schema")
 }
+
+func TestUnitStatusCheck_Create_ServiceReturnsNoIDKeepsItsDiagnostic(t *testing.T) {
+	h := newStatusCheckTestHarness(t)
+	h.mock.EXPECT().CreatePolicyConfiguration(gomock.Any(), gomock.Any()).Return(&policy.PolicyConfiguration{}, nil)
+
+	plan := h.state(t, statusCheckTestModel(t, "ci"))
+	resp := &resource.CreateResponse{State: tfsdk.State{Schema: h.schema}}
+	h.r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: h.schema, Raw: plan.Raw}}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Equal(t, "Error creating branch policy status check", resp.Diagnostics.Errors()[0].Summary())
+	assert.Equal(t, "the service returned no policy configuration id", resp.Diagnostics.Errors()[0].Detail())
+}

@@ -77,8 +77,15 @@ type Spec struct {
 	// project of the data source at plan time.
 	DataIDValidators        []validator.String
 	DataProjectIDValidators []validator.String
-	// DataRequiresPositiveID makes the data source refuse an id that is not a
-	// positive integer and read a soft-deleted configuration as it is.
+	// CreateNamesMissingID makes Create report a write response without an id
+	// as "Error creating <Subject>" with the detail "the service returned no
+	// policy configuration id"; unset, the shared flatten diagnostic is used.
+	CreateNamesMissingID bool
+	// DataRequiresPositiveID carries three behaviours of the data source of a
+	// type: it refuses an id that is not a positive integer with its own text,
+	// it words a configuration that is not found as "project X has no policy
+	// configuration N", and it reads a soft-deleted configuration as it is
+	// instead of treating it as not found.
 	DataRequiresPositiveID bool
 }
 
