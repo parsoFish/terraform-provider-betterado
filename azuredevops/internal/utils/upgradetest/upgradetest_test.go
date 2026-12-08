@@ -47,12 +47,14 @@ func (r upgradetestResource) Schema(_ context.Context, _ resource.SchemaRequest,
 
 func (upgradetestResource) Read(_ context.Context, _ resource.ReadRequest, _ *resource.ReadResponse) {
 }
+
 func (upgradetestResource) Create(_ context.Context, _ resource.CreateRequest, _ *resource.CreateResponse) {
 }
 
 func (upgradetestResource) Update(_ context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	resp.State.Raw = req.Plan.Raw
 }
+
 func (upgradetestResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
 }
 

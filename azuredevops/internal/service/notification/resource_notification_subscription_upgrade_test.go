@@ -64,7 +64,8 @@ func notifSubUpgradeCase(t *testing.T) upgradetest.Case {
 				held.Channel.Address = ch.Address
 			}
 			return held, nil
-		}).AnyTimes()
+		},
+	).AnyTimes()
 	return upgradetest.Case{
 		NewResource: NewNotificationSubscriptionResource,
 		Client:      &client.AggregatedClient{NotificationClient: nc, Ctx: context.Background()},
