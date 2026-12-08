@@ -446,9 +446,13 @@ func toValue(typ tftypes.Type, v any) (tftypes.Value, error) {
 	}
 	switch {
 	case typ.Is(tftypes.String):
-		return tftypes.NewValue(typ, v), nil
+		if str, ok := v.(string); ok {
+			return tftypes.NewValue(typ, str), nil
+		}
 	case typ.Is(tftypes.Bool):
-		return tftypes.NewValue(typ, v), nil
+		if b, ok := v.(bool); ok {
+			return tftypes.NewValue(typ, b), nil
+		}
 	case typ.Is(tftypes.Number):
 		switch n := v.(type) {
 		case int:
