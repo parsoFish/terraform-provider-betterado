@@ -40,6 +40,11 @@ archives:
     name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}'
 
 checksum:
+  # The registry manifest is released and checksummed with the archives: without
+  # it the Terraform Registry lists the provider as protocol 5.0.
+  extra_files:
+    - glob: 'terraform-registry-manifest.json'
+      name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
   name_template: '{{ .ProjectName }}_{{ .Version }}_SHA256SUMS'
   algorithm: sha256
 
@@ -62,6 +67,9 @@ release:
   # If a release contains only the provider archives + checksums + sig, the
   # registry can ingest it. Draft/prerelease left to the tag convention.
   draft: false
+  extra_files:
+    - glob: 'terraform-registry-manifest.json'
+      name_template: '{{ .ProjectName }}_{{ .Version }}_manifest.json'
 
 changelog:
   disable: true
