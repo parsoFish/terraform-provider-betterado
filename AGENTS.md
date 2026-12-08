@@ -78,10 +78,11 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
    *Check:* `make test`; the test's shape at review.
 8. **One way to do each thing.** The vendored SDK client first; a small client under
    `azuredevops/utils/sdk/<area>/` only for a route it lacks; no raw HTTP in a resource. Docs
-   pages are generated (`make docs`), never hand-edited. Every example validates alone. Files
-   stay under 800 lines.
+   pages are generated (`make docs`), never hand-edited. Every example validates alone. Hand-written Go
+   files stay under 800 lines; files carrying the generated-code header (`// Code generated ... DO NOT EDIT.`,
+   such as the MockGen mocks in `azdosdkmocks/`) are exempt.
    *Prevents:* copies of one poll loop in every package; examples that did not match the schema.
-   *Check:* `make docs` leaves the tree unchanged; `make examples-check` validates every served type's example folder alone.
+   *Check:* `make docs` leaves the tree unchanged; `make examples-check` validates every served type's example folder alone; `TestRepoRule8HandWrittenGoFilesUnder800Lines` (`repo_rules_test.go`, run by `make test`) lists every non-generated `.go` file over 800 lines.
 
 ## Conventions
 
