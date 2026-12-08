@@ -1,0 +1,339 @@
+// Package upgradetest drives one resource the way Terraform does after a provider
+// upgrade: a state written by an older release is refreshed (Read, against a fake of the
+// service) and the same configuration is planned against the refreshed state. An upgrade
+// that is safe plans nothing: no change, no replacement, no write the person did not ask for.
+//
+// It talks to the resource through the framework's own provider server, so schema defaults,
+// plan modifiers and ModifyPlan run exactly as in a real plan. Only Terraform core's step
+// of building the proposed new state is reproduced here (proposedNew).
+package upgradetest
+
+import (
+	"context"
+	"fmt"
+	"math/big"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	"github.com/hashicorp/terraform-plugin-framework/provider"
+	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/stretchr/testify/require"
+)
+
+// Unknown stands for a value that is not known until apply, in a Config or State.
+var Unknown = unknownMarker{}
+
+type unknownMarker struct{}
+
+// Case is one upgrade rehearsal of one resource.
+type Case struct {
+	// NewResource returns the resource exactly as the provider registers it (a service
+	// endpoint through its envelope).
+	NewResource func() resource.Resource
+	// Client is the fake of the service the resource reads through.
+	Client *client.AggregatedClient
+	// State holds the attributes the older release wrote. Every attribute the case leaves
+	// out is null, which is what an attribute the older release did not have holds.
+	State map[string]any
+	// Config is the configuration as the person wrote it.
+	Config map[string]any
+}
+
+// Result is what Terraform would show for a Case.
+type Result struct {
+	Refreshed       tftypes.Value
+	Planned         tftypes.Value
+	Diffs           []string // attribute paths whose planned value differs from the refreshed state
+	RequiresReplace []string
+	Errors          []string
+	Warnings        []string
+}
+
+// Empty reports whether the plan changes nothing and replaces nothing.
+func (r Result) Empty() bool {
+	return len(r.Diffs) == 0 && len(r.RequiresReplace) == 0 && len(r.Errors) == 0
+}
+
+// String describes what the plan would do, for a failure message.
+func (r Result) String() string {
+	var b strings.Builder
+	for _, e := range r.Errors {
+		fmt.Fprintf(&b, "error: %s\n", e)
+	}
+	for _, p := range r.RequiresReplace {
+		fmt.Fprintf(&b, "forces replacement: %s\n", p)
+	}
+	for _, p := range r.Diffs {
+		fmt.Fprintf(&b, "differs: %s\n", p)
+	}
+	return b.String()
+}
+
+// AssertEmptyPlan refreshes the state, plans the configuration against it and fails the test
+// unless the plan is empty. It returns the result for further assertions.
+func AssertEmptyPlan(t *testing.T, c Case) Result {
+	t.Helper()
+	r := Run(t, c)
+	require.True(t, r.Empty(), "the plan of an unchanged configuration against the older state is not empty:\n%s", r)
+	return r
+}
+
+// Run refreshes the older state and plans the configuration against it.
+func Run(t *testing.T, c Case) Result {
+	t.Helper()
+	ctx := context.Background()
+	h := newHarness(t, c)
+
+	prior := h.value(c.State)
+	config := h.value(c.Config)
+
+	var res Result
+	readResp, err := h.server.ReadResource(ctx, &tfprotov6.ReadResourceRequest{
+		TypeName: h.typeName, CurrentState: h.dyn(prior),
+	})
+	require.NoError(t, err)
+	res.collect(readResp.Diagnostics)
+	if len(res.Errors) > 0 {
+		return res
+	}
+	require.NotNil(t, readResp.NewState, "Read returned no state")
+	refreshed, err := readResp.NewState.Unmarshal(h.objType)
+	require.NoError(t, err)
+	require.False(t, refreshed.IsNull(), "Read removed the resource from state")
+	res.Refreshed = refreshed
+
+	validate, err := h.server.ValidateResourceConfig(ctx, &tfprotov6.ValidateResourceConfigRequest{
+		TypeName: h.typeName, Config: h.dyn(config),
+	})
+	require.NoError(t, err)
+	res.collect(validate.Diagnostics)
+	if len(res.Errors) > 0 {
+		return res
+	}
+
+	plan, err := h.server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+		TypeName:         h.typeName,
+		PriorState:       h.dyn(refreshed),
+		ProposedNewState: h.dyn(proposedNew(h.block, refreshed, config)),
+		Config:           h.dyn(config),
+		PriorPrivate:     readResp.Private,
+	})
+	require.NoError(t, err)
+	res.collect(plan.Diagnostics)
+	if len(res.Errors) > 0 {
+		return res
+	}
+	planned, err := plan.PlannedState.Unmarshal(h.objType)
+	require.NoError(t, err)
+	res.Planned = planned
+
+	diffs, err := planned.Diff(refreshed)
+	require.NoError(t, err)
+	for _, d := range diffs {
+		res.Diffs = append(res.Diffs, d.Path.String())
+	}
+	sort.Strings(res.Diffs)
+	for _, p := range plan.RequiresReplace {
+		res.RequiresReplace = append(res.RequiresReplace, p.String())
+	}
+	return res
+}
+
+// RefreshedString returns a top-level string attribute of the refreshed state and whether it
+// is set (not null).
+func (r Result) RefreshedString(t *testing.T, name string) (string, bool) {
+	t.Helper()
+	require.NotNil(t, r.Refreshed.Type(), "the state was not refreshed")
+	attrs := objectValues(r.Refreshed)
+	v, ok := attrs[name]
+	require.True(t, ok, "no attribute %q", name)
+	if v.IsNull() {
+		return "", false
+	}
+	var s string
+	require.NoError(t, v.As(&s))
+	return s, true
+}
+
+func (r *Result) collect(diags []*tfprotov6.Diagnostic) {
+	for _, d := range diags {
+		line := d.Summary
+		if d.Detail != "" {
+			line += ": " + d.Detail
+		}
+		if d.Severity == tfprotov6.DiagnosticSeverityError {
+			r.Errors = append(r.Errors, line)
+		} else {
+			r.Warnings = append(r.Warnings, line)
+		}
+	}
+}
+
+// ── the server around the resource ───────────────────────────────────────────
+
+type harness struct {
+	t        *testing.T
+	server   tfprotov6.ProviderServer
+	typeName string
+	objType  tftypes.Object
+	block    *tfprotov6.SchemaBlock
+}
+
+func newHarness(t *testing.T, c Case) *harness {
+	t.Helper()
+	ctx := context.Background()
+	require.NotNil(t, c.NewResource, "Case.NewResource is required")
+	var meta resource.MetadataResponse
+	c.NewResource().Metadata(ctx, resource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
+
+	server := providerserver.NewProtocol6(&testProvider{newResource: c.NewResource, agg: c.Client})()
+	schemaResp, err := server.GetProviderSchema(ctx, &tfprotov6.GetProviderSchemaRequest{})
+	require.NoError(t, err)
+	require.Empty(t, schemaResp.Diagnostics)
+	rs, ok := schemaResp.ResourceSchemas[meta.TypeName]
+	require.True(t, ok, "resource %s is not in the schema", meta.TypeName)
+	objType, ok := rs.ValueType().(tftypes.Object)
+	require.True(t, ok)
+
+	providerType := schemaResp.Provider.ValueType()
+	providerCfg, err := tfprotov6.NewDynamicValue(providerType, tftypes.NewValue(providerType, map[string]tftypes.Value{}))
+	require.NoError(t, err)
+	cfgResp, err := server.ConfigureProvider(ctx, &tfprotov6.ConfigureProviderRequest{Config: &providerCfg})
+	require.NoError(t, err)
+	require.Empty(t, cfgResp.Diagnostics)
+	return &harness{t: t, server: server, typeName: meta.TypeName, objType: objType, block: rs.Block}
+}
+
+type testProvider struct {
+	newResource func() resource.Resource
+	agg         *client.AggregatedClient
+}
+
+func (p *testProvider) Metadata(_ context.Context, _ provider.MetadataRequest, resp *provider.MetadataResponse) {
+	resp.TypeName = "betterado"
+}
+
+func (p *testProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
+	resp.Schema = schema.Schema{}
+}
+
+func (p *testProvider) Configure(_ context.Context, _ provider.ConfigureRequest, resp *provider.ConfigureResponse) {
+	resp.ResourceData = p.agg
+	resp.DataSourceData = p.agg
+}
+
+func (p *testProvider) Resources(_ context.Context) []func() resource.Resource {
+	return []func() resource.Resource{p.newResource}
+}
+
+func (p *testProvider) DataSources(_ context.Context) []func() datasource.DataSource { return nil }
+
+func (h *harness) dyn(v tftypes.Value) *tfprotov6.DynamicValue {
+	h.t.Helper()
+	d, err := tfprotov6.NewDynamicValue(h.objType, v)
+	require.NoError(h.t, err)
+	return &d
+}
+
+// value converts Go values to a value of the resource's type; an attribute left out is null.
+func (h *harness) value(vals map[string]any) tftypes.Value {
+	h.t.Helper()
+	for name := range vals {
+		_, ok := h.objType.AttributeTypes[name]
+		require.True(h.t, ok, "%s has no attribute %q", h.typeName, name)
+	}
+	v, err := toValue(h.objType, vals)
+	require.NoError(h.t, err)
+	return v
+}
+
+// toValue converts a Go value (string, bool, int, float64, []any, map[string]any, nil, Unknown)
+// to a value of the given type. An object attribute that is not in the map is null.
+func toValue(typ tftypes.Type, v any) (tftypes.Value, error) {
+	switch x := v.(type) {
+	case nil:
+		return tftypes.NewValue(typ, nil), nil
+	case unknownMarker:
+		return tftypes.NewValue(typ, tftypes.UnknownValue), nil
+	case tftypes.Value:
+		return x, nil
+	}
+	switch t := typ.(type) {
+	case tftypes.Object:
+		m, ok := v.(map[string]any)
+		if !ok {
+			return tftypes.Value{}, fmt.Errorf("an object needs a map[string]any, got %T", v)
+		}
+		for name := range m {
+			if _, ok := t.AttributeTypes[name]; !ok {
+				return tftypes.Value{}, fmt.Errorf("no attribute %q", name)
+			}
+		}
+		out := make(map[string]tftypes.Value, len(t.AttributeTypes))
+		for name, at := range t.AttributeTypes {
+			ev, err := toValue(at, m[name])
+			if err != nil {
+				return tftypes.Value{}, fmt.Errorf("%s: %w", name, err)
+			}
+			out[name] = ev
+		}
+		return tftypes.NewValue(t, out), nil
+	case tftypes.List, tftypes.Set:
+		items, ok := v.([]any)
+		if !ok {
+			return tftypes.Value{}, fmt.Errorf("a list or set needs a []any, got %T", v)
+		}
+		var elemType tftypes.Type
+		if l, isList := typ.(tftypes.List); isList {
+			elemType = l.ElementType
+		} else {
+			elemType = typ.(tftypes.Set).ElementType
+		}
+		elems := make([]tftypes.Value, 0, len(items))
+		for i, item := range items {
+			ev, err := toValue(elemType, item)
+			if err != nil {
+				return tftypes.Value{}, fmt.Errorf("[%d]: %w", i, err)
+			}
+			elems = append(elems, ev)
+		}
+		return tftypes.NewValue(typ, elems), nil
+	case tftypes.Map:
+		m, ok := v.(map[string]any)
+		if !ok {
+			return tftypes.Value{}, fmt.Errorf("a map needs a map[string]any, got %T", v)
+		}
+		out := make(map[string]tftypes.Value, len(m))
+		for k, item := range m {
+			ev, err := toValue(t.ElementType, item)
+			if err != nil {
+				return tftypes.Value{}, fmt.Errorf("[%q]: %w", k, err)
+			}
+			out[k] = ev
+		}
+		return tftypes.NewValue(t, out), nil
+	}
+	switch {
+	case typ.Is(tftypes.String):
+		return tftypes.NewValue(typ, v), nil
+	case typ.Is(tftypes.Bool):
+		return tftypes.NewValue(typ, v), nil
+	case typ.Is(tftypes.Number):
+		switch n := v.(type) {
+		case int:
+			return tftypes.NewValue(typ, big.NewFloat(float64(n))), nil
+		case int64:
+			return tftypes.NewValue(typ, big.NewFloat(float64(n))), nil
+		case float64:
+			return tftypes.NewValue(typ, big.NewFloat(n)), nil
+		}
+	}
+	return tftypes.Value{}, fmt.Errorf("cannot make a %s from %T", typ, v)
+}
