@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
@@ -37,10 +36,9 @@ type scopedPermissionsTarget struct {
 
 func (t scopedPermissionsTarget) namespace(c *client.AggregatedClient) (*securityhelper.SecurityNamespace, error) {
 	return securityhelper.NewSecurityNamespace(
-		nil,
 		c,
 		t.Namespace,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return t.Token, nil },
+		func(_ *client.AggregatedClient) (string, error) { return t.Token, nil },
 	)
 }
 

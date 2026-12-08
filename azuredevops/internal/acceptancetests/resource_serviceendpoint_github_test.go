@@ -299,7 +299,7 @@ resource "betterado_serviceendpoint_github" "serviceendpoint" {
 // ── CheckDestroy / evidence ───────────────────────────────────────────────���───
 
 // checkServiceEndpointGitHubDestroyed verifies all GitHub service endpoints in
-// the state have been deleted. Uses getDirectClient (not testutils.GetProvider().Meta())
+// the state have been deleted. Uses getDirectClient (not testutils.GetCheckClient())
 // because ProtoV6ProviderFactories does not wire the SDKv2 provider singleton's Meta.
 func checkServiceEndpointGitHubDestroyed(resourceType string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {

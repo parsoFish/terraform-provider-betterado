@@ -19,8 +19,6 @@ import (
 
 	linq "github.com/ahmetb/go-linq"
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/retry"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	adocore "github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
@@ -30,6 +28,7 @@ import (
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ── Project operation helpers ─────────────────────────────────────────────────
@@ -419,9 +418,9 @@ func lookupProcessTemplateName(clients *client.AggregatedClient, templateID stri
 
 // ── Team member / administrator helpers ──────────────────────────────────────
 
-// getTeamMembers returns the set of SubjectDescriptors for all members of the
-// given team.
-func getTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam) (*schema.Set, error) {
+// getTeamMembers returns the SubjectDescriptors of all members of the given
+// team: distinct, in sorted order.
+func getTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam) ([]string, error) {
 	members, err := clients.IdentityClient.ReadMembers(clients.Ctx, identity.ReadMembersArgs{
 		ContainerId: converter.String(team.Id.String()),
 	})
@@ -435,18 +434,16 @@ func getTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam) 
 // setTeamMembers reconciles the team's member list to match subjectDescriptors
 // by adding and removing members as needed.
 func setTeamMembers(clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors *[]string) error {
-	currentMemberSet, err := getTeamMembers(clients, team)
+	currentMembers, err := getTeamMembers(clients, team)
 	if err != nil {
 		return err
 	}
-	if (subjectDescriptors == nil || len(*subjectDescriptors) == 0) && currentMemberSet.Len() == 0 {
+	if (subjectDescriptors == nil || len(*subjectDescriptors) == 0) && len(currentMembers) == 0 {
 		return nil
 	}
 	if subjectDescriptors == nil {
 		subjectDescriptors = &[]string{}
 	}
-
-	currentMembers := currentMemberSet.List()
 
 	if err := removeTeamMembers(clients, team, linq.From(currentMembers).Except(linq.From(*subjectDescriptors))); err != nil {
 		return err
@@ -539,20 +536,21 @@ func getIdentitiesFromSubjects(clients *client.AggregatedClient, query linq.Quer
 }
 
 // getIdentitySecurityNamespace returns the SecurityNamespace for the given team
-// in its project. d may be nil (passing nil is supported for framework callers).
-func getIdentitySecurityNamespace(d *schema.ResourceData, clients *client.AggregatedClient, team *adocore.WebApiTeam) (*securityhelper.SecurityNamespace, error) {
-	return securityhelper.NewSecurityNamespace(d,
+// in its project.
+func getIdentitySecurityNamespace(clients *client.AggregatedClient, team *adocore.WebApiTeam) (*securityhelper.SecurityNamespace, error) {
+	return securityhelper.NewSecurityNamespace(
 		clients,
 		securityhelper.SecurityNamespaceIDValues.Identity,
-		func(d *schema.ResourceData, clients *client.AggregatedClient) (string, error) {
+		func(_ *client.AggregatedClient) (string, error) {
 			return team.ProjectId.String() + "\\" + team.Id.String(), nil
-		})
+		},
+	)
 }
 
 // getTeamAdministrators returns the current list of team administrators as a
-// set of SubjectDescriptors. d may be nil for framework callers.
-func getTeamAdministrators(d *schema.ResourceData, clients *client.AggregatedClient, team *adocore.WebApiTeam) (*schema.Set, error) {
-	sn, err := getIdentitySecurityNamespace(d, clients, team)
+// list of SubjectDescriptors: distinct, in sorted order.
+func getTeamAdministrators(clients *client.AggregatedClient, team *adocore.WebApiTeam) ([]string, error) {
+	sn, err := getIdentitySecurityNamespace(clients, team)
 	if err != nil {
 		return nil, err
 	}
@@ -580,34 +578,34 @@ func getTeamAdministrators(d *schema.ResourceData, clients *client.AggregatedCli
 }
 
 // updateTeamAdministrators reconciles the team's administrator list to match
-// subjectDescriptors by granting/revoking the admin permission set. d may be nil.
-func updateTeamAdministrators(d *schema.ResourceData, clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors *[]string) error {
-	currentAdministratorSet, err := getTeamAdministrators(d, clients, team)
+// subjectDescriptors by granting/revoking the admin permission set.
+func updateTeamAdministrators(clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors *[]string) error {
+	currentAdministrators, err := getTeamAdministrators(clients, team)
 	if err != nil {
 		return err
 	}
-	if (subjectDescriptors == nil || len(*subjectDescriptors) == 0) && currentAdministratorSet.Len() == 0 {
+	if (subjectDescriptors == nil || len(*subjectDescriptors) == 0) && len(currentAdministrators) == 0 {
 		return nil
 	}
 
-	currentAdministrators := currentAdministratorSet.List()
-
 	log.Print("[DEBUG] updateTeamAdministrators::removing deleted administrators from team")
-	err = setTeamAdministratorsPermissions(d,
+	err = setTeamAdministratorsPermissions(
 		clients,
 		team,
 		linq.From(currentAdministrators).Except(linq.From(*subjectDescriptors)),
-		securityhelper.PermissionTypeValues.NotSet)
+		securityhelper.PermissionTypeValues.NotSet,
+	)
 	if err != nil {
 		return err
 	}
 
 	log.Print("[DEBUG] updateTeamAdministrators::adding missing administrators to team")
-	err = setTeamAdministratorsPermissions(d,
+	err = setTeamAdministratorsPermissions(
 		clients,
 		team,
 		linq.From(*subjectDescriptors).Except(linq.From(currentAdministrators)),
-		securityhelper.PermissionTypeValues.Allow)
+		securityhelper.PermissionTypeValues.Allow,
+	)
 	if err != nil {
 		return err
 	}
@@ -616,14 +614,14 @@ func updateTeamAdministrators(d *schema.ResourceData, clients *client.Aggregated
 }
 
 // setTeamAdministratorsPermissions grants or revokes admin permissions for the
-// given set of SubjectDescriptors. d may be nil for framework callers.
-func setTeamAdministratorsPermissions(d *schema.ResourceData, clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors linq.Query, permission securityhelper.PermissionType) error {
+// given set of SubjectDescriptors.
+func setTeamAdministratorsPermissions(clients *client.AggregatedClient, team *adocore.WebApiTeam, subjectDescriptors linq.Query, permission securityhelper.PermissionType) error {
 	if !subjectDescriptors.Any() {
 		log.Print("[DEBUG] setTeamAdministratorsPermissions::list of subject descriptors is empty")
 		return nil
 	}
 
-	sn, err := getIdentitySecurityNamespace(d, clients, team)
+	sn, err := getIdentitySecurityNamespace(clients, team)
 	if err != nil {
 		return err
 	}
@@ -659,12 +657,12 @@ func setTeamAdministratorsPermissions(d *schema.ResourceData, clients *client.Ag
 }
 
 // getSubjectDescriptors resolves a list of member identity strings (descriptors)
-// to a schema.Set of SubjectDescriptor strings, batching in groups of 20.
-func getSubjectDescriptors(clients *client.AggregatedClient, members *[]string) (*schema.Set, error) {
-	set := schema.NewSet(schema.HashString, nil)
+// to the distinct SubjectDescriptor strings, sorted, batching in groups of 20.
+func getSubjectDescriptors(clients *client.AggregatedClient, members *[]string) ([]string, error) {
+	seen := map[string]struct{}{}
 
 	if members == nil || len(*members) == 0 {
-		return set, nil
+		return []string{}, nil
 	}
 
 	start := 0
@@ -695,11 +693,16 @@ func getSubjectDescriptors(clients *client.AggregatedClient, members *[]string) 
 
 			if memberIdentities != nil && len(*memberIdentities) > 0 {
 				for _, memberIdentity := range *memberIdentities {
-					set.Add(*memberIdentity.SubjectDescriptor)
+					seen[*memberIdentity.SubjectDescriptor] = struct{}{}
 				}
 			}
 		}
 	}
 
-	return set, nil
+	result := make([]string, 0, len(seen))
+	for d := range seen {
+		result = append(result, d)
+	}
+	sort.Strings(result)
+	return result, nil
 }

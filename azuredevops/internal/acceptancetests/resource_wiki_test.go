@@ -350,7 +350,7 @@ func checkWikiDestroyed(resourceType string) resource.TestCheckFunc {
 			if res.Type != resourceType {
 				continue
 			}
-			clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
+			clients := testutils.GetCheckClient()
 			_, err := clients.WikiClient.GetWiki(clients.Ctx, azwiki.GetWikiArgs{WikiIdentifier: converter.String(res.Primary.ID)})
 			if err == nil {
 				return fmt.Errorf("found wiki that should have been deleted")

@@ -320,10 +320,7 @@ func (r *TeamMembersResource) readIntoModel(ctx context.Context, model *teamMemb
 
 	var managed []string
 	model.Members.ElementsAs(ctx, &managed, false)
-	reported := make([]string, 0, allMembers.Len())
-	for _, m := range allMembers.List() {
-		reported = append(reported, m.(string))
-	}
+	reported := allMembers
 
 	// The service is authoritative: a managed member it no longer reports is
 	// dropped from state so that the plan re-adds it. Members written a moment

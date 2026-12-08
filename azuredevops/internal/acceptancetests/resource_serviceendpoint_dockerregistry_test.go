@@ -173,7 +173,7 @@ resource "betterado_serviceendpoint_dockerregistry" "test" {
 }
 
 // checkServiceEndpointDockerRegistryDestroyed verifies all dockerregistry service endpoints in
-// the state have been deleted. Uses getDirectClient (not testutils.GetProvider().Meta())
+// the state have been deleted. Uses getDirectClient (not testutils.GetCheckClient())
 // because ProtoV6ProviderFactories does not wire the SDKv2 provider singleton's Meta.
 func checkServiceEndpointDockerRegistryDestroyed(resourceType string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {

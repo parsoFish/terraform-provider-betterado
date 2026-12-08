@@ -18,7 +18,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
@@ -110,8 +109,8 @@ func (f *permissionsReplaceFakes) holds(allow, deny int) {
 
 func (f *permissionsReplaceFakes) namespace() permissionsNamespaceFunc {
 	return func() (*securityhelper.SecurityNamespace, error) {
-		return securityhelper.NewSecurityNamespace(nil, f.client, securityhelper.SecurityNamespaceIDValues.Library,
-			func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+		return securityhelper.NewSecurityNamespace(f.client, securityhelper.SecurityNamespaceIDValues.Library,
+			func(_ *client.AggregatedClient) (string, error) {
 				return "Library/test", nil
 			})
 	}

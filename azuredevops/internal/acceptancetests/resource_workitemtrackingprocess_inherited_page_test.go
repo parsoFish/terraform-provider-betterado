@@ -196,7 +196,7 @@ func removedWorkItemType(workItemTypeName string, processName string) string {
 
 func checkPageLabelReverted(processIdStr *string, witRefName *string, pageId *string, customLabel string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		// Use testutils.GetDirectClient() rather than testutils.GetProvider().Meta()
+		// Use testutils.GetDirectClient() rather than testutils.GetCheckClient()
 		// — the mux ProtoV6ProviderFactories path does not configure the SDKv2
 		// singleton, so Meta() would be nil.
 		clients, err := testutils.GetDirectClient()

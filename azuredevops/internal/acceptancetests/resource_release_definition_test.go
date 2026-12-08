@@ -643,7 +643,7 @@ func getReleaseDefinitionFromResource(res *terraform.ResourceState) (*release.Re
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")
 	if orgURL == "" || pat == "" {
 		// Fall back to the legacy path so non-mux tests still work.
-		clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
+		clients := testutils.GetCheckClient()
 		return clients.ReleaseClient.GetReleaseDefinition(clients.Ctx, release.GetReleaseDefinitionArgs{
 			Project:      &projectID,
 			DefinitionId: &defID,

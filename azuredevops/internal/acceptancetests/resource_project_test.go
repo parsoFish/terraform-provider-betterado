@@ -456,7 +456,7 @@ func checkProjectExists(expectedName string) resource.TestCheckFunc {
 			return fmt.Errorf("Did not find a project in the TF state")
 		}
 
-		clients := testutils.GetProvider().Meta().(*client.AggregatedClient)
+		clients := testutils.GetCheckClient()
 		id := state.Primary.ID
 		project, err := clients.CoreClient.GetProject(clients.Ctx, core.GetProjectArgs{
 			ProjectId:           &id,

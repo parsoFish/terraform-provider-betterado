@@ -64,7 +64,7 @@ resource "betterado_release_folder" "smoke" {
 
 func checkMuxSmokeFolderDestroyed(s *terraform.State) error {
 	// Use getDirectClient (defined in resource_task_group_test.go) rather than
-	// testutils.GetProvider().Meta() because ProtoV6ProviderFactories does not
+	// testutils.GetCheckClient() because ProtoV6ProviderFactories does not
 	// wire the SDKv2 provider singleton's Meta — it would be nil here.
 	clients, err := getDirectClient()
 	if err != nil {

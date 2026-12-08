@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/hashicorp/go-uuid"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -23,14 +22,6 @@ func HashString(s string) int {
 	}
 	// v == MinInt
 	return 0
-}
-
-// ParseProjectIDAndResourceID parses from the schema's resource data.
-func ParseProjectIDAndResourceID(d *schema.ResourceData) (string, int, error) {
-	projectID := d.Get("project_id").(string)
-	resourceID, err := strconv.Atoi(d.Id())
-
-	return projectID, resourceID, err
 }
 
 func ParseGitRepoBranchID(id string) (string, string, error) {
@@ -113,82 +104,6 @@ func ExpandStringList(d []interface{}) []string {
 	return vs
 }
 
-// ExpandStringSet expand a set into array of string
-func ExpandStringSet(d *schema.Set) []string {
-	return ExpandStringList(d.List())
-}
-
-// ImportProjectQualifiedResource Import a resource by an ID that looks like one of the following:
-//
-//	<project ID>/<resource ID>
-//	<project name>/<resource ID>
-func ImportProjectQualifiedResource() *schema.ResourceImporter {
-	return &schema.ResourceImporter{
-		State: func(d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
-			projectNameOrID, resourceID, err := ParseImportedName(d.Id(), "projectid/resourceName")
-			if err != nil {
-				return nil, fmt.Errorf("error parsing the resource ID from the Terraform resource data: %v", err)
-			}
-
-			if projectNameOrID, err = GetRealProjectId(projectNameOrID, meta); err == nil {
-				d.Set("project_id", projectNameOrID)
-				d.SetId(resourceID)
-				return []*schema.ResourceData{d}, nil
-			}
-			return nil, err
-		},
-	}
-}
-
-// ImportProjectQualifiedResourceInteger Import a resource by an ID that looks like one of the following:
-//
-//	<project ID>/<resource ID as integer>
-//	<project name>/<resource ID as integer>
-func ImportProjectQualifiedResourceInteger() *schema.ResourceImporter {
-	return &schema.ResourceImporter{
-		State: func(d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
-			projectNameOrID, resourceID, err := ParseImportedName(d.Id(), "projectid/resourceName")
-			if err != nil {
-				return nil, fmt.Errorf("error parsing the resource ID from the Terraform resource data: %v", err)
-			}
-
-			_, err = strconv.Atoi(resourceID)
-			if err != nil {
-				return nil, fmt.Errorf("resource ID was expected to be integer, but was not: %+v", err)
-			}
-
-			if projectNameOrID, err = GetRealProjectId(projectNameOrID, meta); err == nil {
-				d.Set("project_id", projectNameOrID)
-				d.SetId(resourceID)
-				return []*schema.ResourceData{d}, nil
-			}
-			return nil, err
-		},
-	}
-}
-
-// ImportProjectQualifiedResourceUUID Import a resource by an ID that looks like one of the following:
-//
-//	<project ID>/<resource ID as uuid>
-//	<project name>/<resource ID as uuid>
-func ImportProjectQualifiedResourceUUID() *schema.ResourceImporter {
-	return &schema.ResourceImporter{
-		State: func(d *schema.ResourceData, meta interface{}) ([]*schema.ResourceData, error) {
-			projectNameOrID, resourceID, err := ParseImportedUUID(d.Id())
-			if err != nil {
-				return nil, fmt.Errorf("error parsing the resource ID from the Terraform resource data: %v", err)
-			}
-
-			if projectNameOrID, err = GetRealProjectId(projectNameOrID, meta); err == nil {
-				d.Set("project_id", projectNameOrID)
-				d.SetId(resourceID)
-				return []*schema.ResourceData{d}, nil
-			}
-			return nil, err
-		},
-	}
-}
-
 // Get real project ID
 func GetRealProjectId(projectNameOrID string, meta interface{}) (string, error) {
 	// If request params is project name, try get the project ID
@@ -205,19 +120,4 @@ func GetRealProjectId(projectNameOrID string, meta interface{}) (string, error) 
 		return project.Id.String(), nil
 	}
 	return projectNameOrID, nil
-}
-
-// FindMapInSetWithGivenKeyValue Pulls an element of `TypeSet` from the state. The values of this set are assumed to be
-// `TypeMap`. The maps in the set are searched until a map is found with a value for `keyName` equal to `keyValue`.
-//
-// If no such map is found, `nil` is returned
-func FindMapInSetWithGivenKeyValue(d *schema.ResourceData, setName string, keyName string, keyValue interface{}) map[string]interface{} {
-	for _, value := range d.Get(setName).(*schema.Set).List() {
-		valueAsMap := value.(map[string]interface{})
-		// Note: casing matters here so we will use `==` over `strings.EqualFold`
-		if valueAsMap[keyName] == keyValue {
-			return valueAsMap
-		}
-	}
-	return nil
 }

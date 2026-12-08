@@ -262,7 +262,7 @@ If you need to add, remove or modify the schema of a data source or resource, yo
   - `data_foo.go` - an implementation for the Terraform data source for the **foo** Azure DevOps resource
   - `resource_foo.go` - an implementation for the Terraform resource for the **foo** Azure DevOps resource
 
-Open the file and look for the schema. Here is a simple schema found in `data_group.go`. This is fairly simple and only defines three attributes. More complicated ones can be found in the [build definition code](../azuredevops/internal/service/build/resource_build_definition.go). The official documentation for the schema can be [found here](https://godoc.org/github.com/bradfeehan/terraform/helper/schema).
+Open the file and look for the schema. Here is a simple schema found in `data_group.go`. This is fairly simple and only defines three attributes. More complicated ones can be found in the [build definition code](../azuredevops/internal/service/build/resource_build_definition_framework.go). The official documentation for the schema can be [found here](https://godoc.org/github.com/bradfeehan/terraform/helper/schema).
 
 ![Group Data Source Schema](https://user-images.githubusercontent.com/2497673/67519578-b2500400-f66c-11e9-89f2-725a4341a317.png)
 

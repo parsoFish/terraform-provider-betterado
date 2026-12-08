@@ -95,8 +95,8 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
   `framework_provider_*_test.go`, and `examples/resources/betterado_<name>/resource.tf`.
 - The SDK is a fork in `third_party/azure-devops-go-api/azuredevops/v7` (`replace` in `go.mod`).
   `vendor/` holds a byte-identical copy: after editing the fork run `go mod vendor`, commit both.
-- `azuredevops/provider.go` keeps an SDK v2 `Provider()` with empty maps (tests only); add
-  nothing there. Four old SDK v2 files in `service/build/` are unregistered.
+- Nothing imports `terraform-plugin-sdk/v2` (it stays in `go.mod` only as an indirect
+  requirement of `terraform-plugin-testing`); waits use `azuredevops/internal/utils/retry`.
 
 ### Fixtures and the live organisation
 - Fixtures use **non-default** values for every field and generated names
