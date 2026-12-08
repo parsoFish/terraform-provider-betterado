@@ -9196,7 +9196,7 @@ data_source betterado_servicehook_subscription . schema - version=0
 data_source betterado_servicehook_subscription action_description string comp -
 data_source betterado_servicehook_subscription consumer_action_id string comp -
 data_source betterado_servicehook_subscription consumer_id string comp -
-data_source betterado_servicehook_subscription consumer_inputs map(string) comp -
+data_source betterado_servicehook_subscription consumer_inputs map(string) comp,sens -
 data_source betterado_servicehook_subscription event_description string comp -
 data_source betterado_servicehook_subscription event_type string comp -
 data_source betterado_servicehook_subscription id string req -
@@ -9228,7 +9228,7 @@ data_source betterado_servicehook_subscription_diagnostics subscription_id strin
 data_source betterado_servicehook_subscriptions . schema - version=0
 data_source betterado_servicehook_subscriptions consumer_action_id string opt -
 data_source betterado_servicehook_subscriptions consumer_id string opt -
-data_source betterado_servicehook_subscriptions consumer_inputs map(string) opt -
+data_source betterado_servicehook_subscriptions consumer_inputs map(string) opt,sens -
 data_source betterado_servicehook_subscriptions event_type string opt -
 data_source betterado_servicehook_subscriptions id string comp -
 data_source betterado_servicehook_subscriptions publisher_id string opt -
@@ -9238,7 +9238,7 @@ data_source betterado_servicehook_subscriptions subscriptions nested comp list
 data_source betterado_servicehook_subscriptions subscriptions.action_description string comp -
 data_source betterado_servicehook_subscriptions subscriptions.consumer_action_id string comp -
 data_source betterado_servicehook_subscriptions subscriptions.consumer_id string comp -
-data_source betterado_servicehook_subscriptions subscriptions.consumer_inputs map(string) comp -
+data_source betterado_servicehook_subscriptions subscriptions.consumer_inputs map(string) comp,sens -
 data_source betterado_servicehook_subscriptions subscriptions.event_description string comp -
 data_source betterado_servicehook_subscriptions subscriptions.event_type string comp -
 data_source betterado_servicehook_subscriptions subscriptions.id string comp -

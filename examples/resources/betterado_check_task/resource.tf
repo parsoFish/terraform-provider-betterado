@@ -10,20 +10,21 @@ resource "betterado_serviceendpoint_generic" "example" {
   password              = "example-password"
 }
 
-# A task check that runs the Invoke Azure Function task.
+# A task check that runs the Query work items gate. A task definition that has its own resource
+# (Invoke Azure Function, Invoke REST API, ...) is refused: use that resource instead.
 resource "betterado_check_task" "example" {
   project_id           = data.betterado_project.example.id
   target_resource_id   = betterado_serviceendpoint_generic.example.id
   target_resource_type = "endpoint"
   display_name         = "Gate"
 
-  definition_id      = "537fdb7a-a601-4537-aa70-92645a2b5ce4"
-  definition_name    = "AzureFunction"
-  definition_version = "2.282.0"
+  definition_id      = "f1e4b0e6-017e-4819-8a48-ef19ae96e289"
+  definition_name    = "queryWorkItems"
+  definition_version = "0.280.0"
 
   inputs = {
-    function          = "https://example.azurewebsites.net/api/gate"
-    method            = "POST"
-    waitForCompletion = "true"
+    queryId      = "11111111-2222-4333-8444-555555555555"
+    maxThreshold = "0"
+    minThreshold = "0"
   }
 }

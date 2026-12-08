@@ -40,7 +40,7 @@ output "slack_subscription_ids" {
 
 - `consumer_action_id` (String) Only subscriptions that run this consumer action, for example `httpRequest`.
 - `consumer_id` (String) Only subscriptions delivered to this consumer, for example `webHooks`.
-- `consumer_inputs` (Map of String) Only subscriptions whose consumer inputs include all of these. The service does not return secret inputs, so they cannot be matched.
+- `consumer_inputs` (Map of String, Sensitive) Only subscriptions whose consumer inputs include all of these. The service does not return secret inputs, so they cannot be matched.
 - `event_type` (String) Only subscriptions to this event type, for example `git.push`.
 - `publisher_id` (String) Only subscriptions to this publisher, for example `tfs`.
 - `publisher_inputs` (Map of String) Only subscriptions whose publisher inputs include all of these, for example `projectId`.
@@ -59,7 +59,7 @@ Read-Only:
 - `action_description` (String) The service's description of the action the subscription performs.
 - `consumer_action_id` (String) The action of the consumer.
 - `consumer_id` (String) The consumer that receives the event.
-- `consumer_inputs` (Map of String) Every non-secret input of the consumer action the service returns that has a value. The service returns an input it does not class as secret in clear text even when its value is a credential (the `url` of a Slack, Teams or Zapier subscription, `httpHeaders` of a webhook), so keep such values out of the configuration of the subscription.
+- `consumer_inputs` (Map of String, Sensitive) Every non-secret input of the consumer action the service returns that has a value. The service returns an input it does not class as secret in clear text even when its value is a credential (the `url` of a Slack, Teams or Zapier subscription, `httpHeaders` of a webhook), so keep such values out of the configuration of the subscription.
 - `event_description` (String) The service's description of the event the subscription listens to.
 - `event_type` (String) The event type the subscription listens to.
 - `id` (String) The subscription ID.

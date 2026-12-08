@@ -20,6 +20,14 @@ import (
 // checkTaskAzureFunctionDefinitionID is the task definition of the Invoke Azure Function check.
 const checkTaskAzureFunctionDefinitionID = "537fdb7a-a601-4537-aa70-92645a2b5ce4"
 
+// checkTaskQueryWorkItemsDefinitionID is the task definition of the Query work items gate, which no typed
+// check type owns: betterado_check_task manages it. checkTaskQueryWorkItemsQueryID is a placeholder query id
+// (the service does not evaluate it until a pipeline runs).
+const (
+	checkTaskQueryWorkItemsDefinitionID = "f1e4b0e6-017e-4819-8a48-ef19ae96e289"
+	checkTaskQueryWorkItemsQueryID      = "11111111-2222-4333-8444-555555555555"
+)
+
 // checkTaskLiveCheck reads the check behind a resource node straight from the API.
 func checkTaskLiveCheck(s *terraform.State, node string) (*pipelineschecksextras.CheckConfiguration, error) {
 	res, ok := s.RootModule().Resources[node]

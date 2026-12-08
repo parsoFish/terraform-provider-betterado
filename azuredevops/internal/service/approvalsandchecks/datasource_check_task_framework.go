@@ -43,7 +43,7 @@ func (d *TaskCheckDataSource) Configure(_ context.Context, req datasource.Config
 
 func (d *TaskCheckDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Reads a task check configured on a pipeline resource.",
+		Description: "Reads a task check configured on a pipeline resource. A check of a task definition that has its own data source (Invoke Azure Function, Invoke REST API, Query Azure Monitor alerts, Evaluate artifact, branch control, business hours) is refused: read it with that data source.",
 		Attributes: map[string]schema.Attribute{
 			"id":                    schema.StringAttribute{Required: true, Description: "The id of the check configuration."},
 			"project_id":            schema.StringAttribute{Required: true, Description: "The id of the project that holds the resource."},

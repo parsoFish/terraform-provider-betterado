@@ -26,18 +26,17 @@ var (
 // betterado_repository_policy_secrets_scanning: the policy that rejects pushes
 // containing credentials or secrets.
 type SecretsScanningResource struct {
-	client  *client.AggregatedClient
-	flavour secretsScanningFlavour
+	client *client.AggregatedClient
 }
 
 // NewSecretsScanningResource returns betterado_repository_policy_secrets_scanning
 // (policy type ec003f37-8db0-4e10-992a-a2895045752c).
 func NewSecretsScanningResource() resource.Resource {
-	return &SecretsScanningResource{flavour: secretsScanningPrimary}
+	return &SecretsScanningResource{}
 }
 
 func (r *SecretsScanningResource) Metadata(_ context.Context, _ resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = r.flavour.typeName
+	resp.TypeName = secretsScanningTypeName
 }
 
 func (r *SecretsScanningResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -57,7 +56,7 @@ func (r *SecretsScanningResource) Schema(_ context.Context, _ resource.SchemaReq
 	resp.Schema = schema.Schema{
 		Description: fmt.Sprintf("Manages the secrets scanning restriction policy (policy type %s), which rejects pushes that contain credentials or secrets, for a project or for chosen repositories. "+
 			"The service lists a second policy type with the same name and description (%s) that nothing documents and that behaves the same; "+
-			"this resource manages the first only and refuses a configuration of the other.", r.flavour.typeID, secretsScanningUnmanagedTwinID),
+			"this resource manages the first only and refuses a configuration of the other.", SecretsScanning, secretsScanningUnmanagedTwinID),
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed: true,
@@ -121,7 +120,7 @@ func (r *SecretsScanningResource) Create(ctx context.Context, req resource.Creat
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	pc, projectID, diags := expandSecretsScanning(ctx, r.flavour, &model)
+	pc, projectID, diags := expandSecretsScanning(ctx, &model)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -130,12 +129,12 @@ func (r *SecretsScanningResource) Create(ctx context.Context, req resource.Creat
 		Configuration: pc, Project: &projectID,
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating "+r.flavour.label, err.Error())
+		resp.Diagnostics.AddError("Error creating "+secretsScanningLabel, err.Error())
 		return
 	}
 	// State is built from the write's own response: the service can still serve
 	// the previous object to a read issued straight after the write.
-	resp.Diagnostics.Append(flattenSecretsScanning(ctx, r.flavour, &model, created, projectID)...)
+	resp.Diagnostics.Append(flattenSecretsScanning(ctx, &model, created, projectID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -162,10 +161,10 @@ func (r *SecretsScanningResource) Read(ctx context.Context, req resource.ReadReq
 		return
 	}
 	if err != nil {
-		resp.Diagnostics.AddError("Error reading "+r.flavour.label, err.Error())
+		resp.Diagnostics.AddError("Error reading "+secretsScanningLabel, err.Error())
 		return
 	}
-	resp.Diagnostics.Append(flattenSecretsScanning(ctx, r.flavour, &model, pc, projectID)...)
+	resp.Diagnostics.Append(flattenSecretsScanning(ctx, &model, pc, projectID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -180,7 +179,7 @@ func (r *SecretsScanningResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 	plan.ID = state.ID
-	pc, projectID, diags := expandSecretsScanning(ctx, r.flavour, &plan)
+	pc, projectID, diags := expandSecretsScanning(ctx, &plan)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -193,10 +192,10 @@ func (r *SecretsScanningResource) Update(ctx context.Context, req resource.Updat
 		ConfigurationId: pc.Id, Configuration: pc, Project: &projectID,
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Error updating "+r.flavour.label, err.Error())
+		resp.Diagnostics.AddError("Error updating "+secretsScanningLabel, err.Error())
 		return
 	}
-	resp.Diagnostics.Append(flattenSecretsScanning(ctx, r.flavour, &plan, updated, projectID)...)
+	resp.Diagnostics.Append(flattenSecretsScanning(ctx, &plan, updated, projectID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -219,7 +218,7 @@ func (r *SecretsScanningResource) Delete(ctx context.Context, req resource.Delet
 		ConfigurationId: &policyID, Project: &projectID,
 	})
 	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Error deleting "+r.flavour.label, err.Error())
+		resp.Diagnostics.AddError("Error deleting "+secretsScanningLabel, err.Error())
 	}
 }
 

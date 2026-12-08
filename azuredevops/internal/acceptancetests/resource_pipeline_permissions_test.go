@@ -200,7 +200,7 @@ func pipelinePermissionsAuthoriseOutside(t *testing.T, projectID, endpointID str
 	}); err != nil {
 		t.Fatalf("authorising pipeline %d outside Terraform: %v", pipelineID, err)
 	}
-	err = testutils.EventuallyGone(func() error {
+	err = testutils.Eventually(func() error {
 		got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(clients.Ctx, pipelinepermissions.GetPipelinePermissionsForResourceArgs{
 			Project: &projectID, ResourceType: &resourceType, ResourceId: &endpointID,
 		})

@@ -38,22 +38,15 @@ type secretsScanningModel struct {
 	CreatedDate         types.String `tfsdk:"created_date"`
 }
 
-// secretsScanningFlavour names the secrets scanning policy type the resource and data source manage.
-type secretsScanningFlavour struct {
-	typeName string // the Terraform type name, shared by resource and data source
-	typeID   uuid.UUID
-	label    string // used in diagnostics
-}
+// secretsScanningTypeName is the Terraform type name shared by the resource and the data source.
+const secretsScanningTypeName = "betterado_repository_policy_secrets_scanning"
 
-var secretsScanningPrimary = secretsScanningFlavour{
-	typeName: "betterado_repository_policy_secrets_scanning",
-	typeID:   SecretsScanning,
-	label:    "repository policy secrets scanning",
-}
+// secretsScanningLabel is used in diagnostics.
+const secretsScanningLabel = "repository policy secrets scanning"
 
 // expandSecretsScanning builds the API object for a write. The policy's only
 // setting is its scope.
-func expandSecretsScanning(ctx context.Context, flavour secretsScanningFlavour, model *secretsScanningModel) (*policy.PolicyConfiguration, string, diag.Diagnostics) {
+func expandSecretsScanning(ctx context.Context, model *secretsScanningModel) (*policy.PolicyConfiguration, string, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	projectID := model.ProjectID.ValueString()
 
@@ -63,7 +56,7 @@ func expandSecretsScanning(ctx context.Context, flavour secretsScanningFlavour, 
 		return nil, "", diags
 	}
 
-	typeID := flavour.typeID
+	typeID := SecretsScanning
 	pc := &policy.PolicyConfiguration{
 		IsEnabled:  boolPtr(model.Enabled.ValueBool()),
 		IsBlocking: boolPtr(model.Blocking.ValueBool()),
@@ -88,19 +81,19 @@ func expandSecretsScanning(ctx context.Context, flavour secretsScanningFlavour, 
 // flattenSecretsScanning copies an API object into the model. It refuses an
 // object of another policy type, so importing or reading the wrong
 // configuration ID is an error rather than a silently wrong state.
-func flattenSecretsScanning(ctx context.Context, flavour secretsScanningFlavour, model *secretsScanningModel, pc *policy.PolicyConfiguration, projectID string) diag.Diagnostics {
+func flattenSecretsScanning(ctx context.Context, model *secretsScanningModel, pc *policy.PolicyConfiguration, projectID string) diag.Diagnostics {
 	var diags diag.Diagnostics
 	if pc == nil || pc.Id == nil {
 		diags.AddError("Invalid policy configuration", "the service returned a policy configuration without an id")
 		return diags
 	}
-	if pc.Type == nil || pc.Type.Id == nil || *pc.Type.Id != flavour.typeID {
+	if pc.Type == nil || pc.Type.Id == nil || *pc.Type.Id != SecretsScanning {
 		got := "none"
 		if pc.Type != nil && pc.Type.Id != nil {
 			got = pc.Type.Id.String()
 		}
 		diags.AddError("Unexpected policy type",
-			fmt.Sprintf("policy configuration %d is of policy type %s, expected %s (%s)", *pc.Id, got, flavour.typeID, flavour.typeName))
+			fmt.Sprintf("policy configuration %d is of policy type %s, expected %s (%s)", *pc.Id, got, SecretsScanning, secretsScanningTypeName))
 		return diags
 	}
 

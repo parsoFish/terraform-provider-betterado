@@ -5,6 +5,7 @@ package build
 import (
 	"context"
 	"errors"
+	"sort"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -91,30 +92,45 @@ func pipelinePermissionsPlanWarningsOf(t *testing.T, diags diag.Diagnostics) []d
 	return diags.Warnings()
 }
 
+// The pipeline ids of these tests are four digits apart from any other digit in a warning, so an
+// assertion on an id cannot match something else in the message.
+const (
+	pipelinePermissionsIDA = 4010
+	pipelinePermissionsIDB = 7020
+	pipelinePermissionsIDC = 9030
+)
+
+func pipelinePermissionsKnownPlan(all bool, ids ...int) pipelinePermissionsPlanned {
+	return pipelinePermissionsPlanned{Set: pipelinePermissionsSet{AllPipelines: all, PipelineIDs: ids}, FlagKnown: true}
+}
+
 func TestPipelinePermissionsUnseenRevocations(t *testing.T) {
-	held := pipelinePermissionsSet{AllPipelines: true, PipelineIDs: []int{3, 1, 2}}
+	held := pipelinePermissionsSet{AllPipelines: true, PipelineIDs: []int{pipelinePermissionsIDC, pipelinePermissionsIDA, pipelinePermissionsIDB}}
 	for name, tc := range map[string]struct {
-		planned  pipelinePermissionsSet
+		planned  pipelinePermissionsPlanned
 		prior    *pipelinePermissionsSet
 		wantIDs  []int
 		wantFlag bool
 	}{
 		"a create revokes every authorised pipeline it does not list": {
-			planned: pipelinePermissionsSet{PipelineIDs: []int{2}}, wantIDs: []int{1, 3}, wantFlag: true,
+			planned: pipelinePermissionsKnownPlan(false, pipelinePermissionsIDB), wantIDs: []int{pipelinePermissionsIDA, pipelinePermissionsIDC}, wantFlag: true,
 		},
 		"a pipeline the state held and the plan removes is a line of the plan": {
-			planned: pipelinePermissionsSet{PipelineIDs: []int{2}},
-			prior:   &pipelinePermissionsSet{AllPipelines: true, PipelineIDs: []int{1, 2}}, wantIDs: []int{3}, wantFlag: false,
+			planned: pipelinePermissionsKnownPlan(false, pipelinePermissionsIDB),
+			prior:   &pipelinePermissionsSet{AllPipelines: true, PipelineIDs: []int{pipelinePermissionsIDA, pipelinePermissionsIDB}}, wantIDs: []int{pipelinePermissionsIDC},
 		},
 		"a pipeline authorised after the last refresh is unseen": {
-			planned: pipelinePermissionsSet{AllPipelines: true, PipelineIDs: []int{1, 2}},
-			prior:   &pipelinePermissionsSet{AllPipelines: true, PipelineIDs: []int{1, 2}}, wantIDs: []int{3}, wantFlag: false,
+			planned: pipelinePermissionsKnownPlan(true, pipelinePermissionsIDA, pipelinePermissionsIDB),
+			prior:   &pipelinePermissionsSet{AllPipelines: true, PipelineIDs: []int{pipelinePermissionsIDA, pipelinePermissionsIDB}}, wantIDs: []int{pipelinePermissionsIDC},
 		},
 		"everything listed is revoked nowhere": {
-			planned: pipelinePermissionsSet{AllPipelines: true, PipelineIDs: []int{1, 2, 3}},
+			planned: pipelinePermissionsKnownPlan(true, pipelinePermissionsIDA, pipelinePermissionsIDB, pipelinePermissionsIDC),
 		},
 		"all pipelines kept on is not revoked": {
-			planned: pipelinePermissionsSet{AllPipelines: true, PipelineIDs: []int{1, 2, 3}}, prior: &pipelinePermissionsSet{},
+			planned: pipelinePermissionsKnownPlan(true, pipelinePermissionsIDA, pipelinePermissionsIDB, pipelinePermissionsIDC), prior: &pipelinePermissionsSet{},
+		},
+		"an unknown flag says nothing about all pipelines": {
+			planned: pipelinePermissionsPlanned{Set: pipelinePermissionsSet{PipelineIDs: []int{pipelinePermissionsIDA, pipelinePermissionsIDB, pipelinePermissionsIDC}}},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -125,16 +141,67 @@ func TestPipelinePermissionsUnseenRevocations(t *testing.T) {
 	}
 }
 
-func TestPipelinePermissionsPlan_aCreateWarnsOfTheAuthorisationsItWillRevoke(t *testing.T) {
-	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{4: true, 7: true, 9: true}}
+// The pipelines the warning names, and the all-pipelines flag, are what the patch the apply sends would
+// revoke, less what the plan shows (the pipelines of the prior state it removes, the flag the prior state
+// held): checked over a table of what the service holds, what the plan asks and what the state held.
+func TestPipelinePermissionsUnseenRevocations_AreWhatThePatchRevokesLessWhatThePlanShows(t *testing.T) {
+	a, b, c := pipelinePermissionsIDA, pipelinePermissionsIDB, pipelinePermissionsIDC
+	sets := []pipelinePermissionsSet{
+		{}, {AllPipelines: true}, {PipelineIDs: []int{a}}, {PipelineIDs: []int{a, b}}, {AllPipelines: true, PipelineIDs: []int{b, c}}, {PipelineIDs: []int{a, b, c}},
+	}
+	for _, current := range sets {
+		for _, want := range sets {
+			for _, prior := range append([]*pipelinePermissionsSet{nil}, pipelinePermissionsSetPointers(sets)...) {
+				patch := pipelinePermissionsPatch(current, want)
+				revoked := map[int]bool{}
+				for _, entry := range *patch.Pipelines {
+					if !*entry.Authorized {
+						revoked[*entry.Id] = true
+					}
+				}
+				flagRevoked := current.AllPipelines && !*patch.AllPipelines.Authorized
+				if prior != nil {
+					for _, id := range prior.PipelineIDs {
+						delete(revoked, id) // the plan shows the prior pipeline it removes
+					}
+					if prior.AllPipelines {
+						flagRevoked = false
+					}
+				}
+				wantIDs := []int{}
+				for id := range revoked {
+					wantIDs = append(wantIDs, id)
+				}
+				sort.Ints(wantIDs)
 
-	warnings := pipelinePermissionsPlanWarningsOf(t, pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, 7), nil))
+				gotIDs, gotFlag := pipelinePermissionsUnseenRevocations(current, pipelinePermissionsKnownPlan(want.AllPipelines, want.PipelineIDs...), prior)
+
+				assert.Equal(t, wantIDs, append([]int{}, gotIDs...), "current %+v want %+v prior %+v", current, want, prior)
+				assert.Equal(t, flagRevoked, gotFlag, "current %+v want %+v prior %+v", current, want, prior)
+			}
+		}
+	}
+}
+
+func pipelinePermissionsSetPointers(sets []pipelinePermissionsSet) []*pipelinePermissionsSet {
+	out := make([]*pipelinePermissionsSet, len(sets))
+	for i := range sets {
+		out[i] = &sets[i]
+	}
+	return out
+}
+
+func TestPipelinePermissionsPlan_aCreateWarnsOfTheAuthorisationsItWillRevoke(t *testing.T) {
+	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{pipelinePermissionsIDA: true, pipelinePermissionsIDB: true, pipelinePermissionsIDC: true}}
+
+	warnings := pipelinePermissionsPlanWarningsOf(t, pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, pipelinePermissionsIDB), nil))
 
 	require.Len(t, warnings, 1)
 	assert.Contains(t, warnings[0].Summary(), "betterado_pipeline_permissions")
-	assert.Contains(t, warnings[0].Detail(), "ids 4, 9", "names the pipelines that lose authorisation, not the one that is listed")
-	assert.NotContains(t, warnings[0].Detail(), "7")
+	assert.Contains(t, warnings[0].Detail(), "ids 4010, 9030", "names the pipelines that lose authorisation")
+	assert.NotContains(t, warnings[0].Detail(), "7020", "and not the one that is listed")
 	assert.Contains(t, warnings[0].Detail(), "endpoint res-1 of project proj", "names the resource")
+	assert.NotContains(t, warnings[0].Detail(), "not known until the apply", "every id of the plan is known")
 	assert.Empty(t, api.updates, "a plan writes nothing")
 }
 
@@ -148,60 +215,135 @@ func TestPipelinePermissionsPlan_aCreateNamesTheAuthorisationOfAllPipelines(t *t
 	assert.NotContains(t, warnings[0].Detail(), "pipelines with ids")
 }
 
+// all_pipelines turned off through ModifyPlan: unseen when the state did not hold it (a create, or a state
+// that is stale), a line of the plan when the state did.
+func TestPipelinePermissionsPlan_allPipelinesTurnedOff(t *testing.T) {
+	api := &pipelinePermissionsFakeAPI{all: true}
+
+	stale := pipelinePermissionsPlanWarningsOf(t, pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false), pipelinePermissionsPlanValues(false, pipelinePermissionsIDA)))
+	require.Len(t, stale, 1, "the state says all pipelines are off, the service says they are on")
+	assert.Contains(t, stale[0].Detail(), "all pipelines")
+
+	shown := pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false), pipelinePermissionsPlanValues(true))
+	assert.Empty(t, shown, "the plan shows all_pipelines going from true to false")
+}
+
 func TestPipelinePermissionsPlan_anUpdateWarnsOnlyOfWhatThePlanDoesNotShow(t *testing.T) {
-	// the state held 1 and 2; the service now also authorises 3; the plan removes 2 (shown) and 3 is not
-	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{1: true, 2: true, 3: true}}
+	// the state held A and B; the service now also authorises C; the plan removes B (shown) and C is not
+	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{pipelinePermissionsIDA: true, pipelinePermissionsIDB: true, pipelinePermissionsIDC: true}}
 
 	warnings := pipelinePermissionsPlanWarningsOf(t, pipelinePermissionsPlanRun(t, api,
-		pipelinePermissionsPlanValues(false, 1), pipelinePermissionsPlanValues(false, 1, 2)))
+		pipelinePermissionsPlanValues(false, pipelinePermissionsIDA), pipelinePermissionsPlanValues(false, pipelinePermissionsIDA, pipelinePermissionsIDB)))
 
 	require.Len(t, warnings, 1)
-	assert.Contains(t, warnings[0].Detail(), "ids 3")
-	assert.NotContains(t, warnings[0].Detail(), "2")
+	assert.Contains(t, warnings[0].Detail(), "ids 9030")
+	assert.NotContains(t, warnings[0].Detail(), "7020")
+	assert.NotContains(t, warnings[0].Detail(), "4010")
 }
 
 func TestPipelinePermissionsPlan_silentWhenNothingIsRevokedUnseen(t *testing.T) {
-	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{1: true, 2: true}}
+	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{pipelinePermissionsIDA: true, pipelinePermissionsIDB: true}}
 
-	assert.Empty(t, pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, 1, 2), nil), "the plan lists everything the service holds")
-	assert.Empty(t, pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, 1), pipelinePermissionsPlanValues(false, 1, 2)),
-		"the removed pipeline is a line of the plan")
+	assert.Empty(t, pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, pipelinePermissionsIDA, pipelinePermissionsIDB), nil), "the plan lists everything the service holds")
+	assert.Empty(t, pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, pipelinePermissionsIDA),
+		pipelinePermissionsPlanValues(false, pipelinePermissionsIDA, pipelinePermissionsIDB)), "the removed pipeline is a line of the plan")
 }
 
 func TestPipelinePermissionsPlan_silentOnADestroyAnUnchangedPlanAndAResourceTheServiceDoesNotHave(t *testing.T) {
-	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{4: true}}
-	assert.Empty(t, pipelinePermissionsPlanRun(t, api, nil, pipelinePermissionsPlanValues(false, 1)), "a destroy")
-	assert.Empty(t, pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, 1), pipelinePermissionsPlanValues(false, 1)), "an unchanged plan")
+	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{pipelinePermissionsIDC: true}}
+	assert.Empty(t, pipelinePermissionsPlanRun(t, api, nil, pipelinePermissionsPlanValues(false, pipelinePermissionsIDA)), "a destroy")
+	assert.Empty(t, pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, pipelinePermissionsIDA), pipelinePermissionsPlanValues(false, pipelinePermissionsIDA)), "an unchanged plan")
 	assert.Zero(t, api.gets, "neither reads the service")
 
 	missing := &pipelinePermissionsFakeAPI{missing: true}
-	assert.Empty(t, pipelinePermissionsPlanRun(t, missing, pipelinePermissionsPlanValues(false, 1), nil), "nothing to revoke on a resource the service does not know")
+	assert.Empty(t, pipelinePermissionsPlanRun(t, missing, pipelinePermissionsPlanValues(false, pipelinePermissionsIDA), nil), "nothing to revoke on a resource the service does not know")
 }
 
-func TestPipelinePermissionsPlan_silentWhileAValueIsUnknown(t *testing.T) {
-	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{4: true}}
+// A pipeline id that is created in the same apply is unknown at plan time. The create then revokes every
+// other authorised pipeline: the warning names those that are not among the known ids and says they keep
+// their authorisation only if they are one of the ids not yet known.
+func TestPipelinePermissionsPlan_unknownPipelineIDsDoNotSilenceTheWarning(t *testing.T) {
+	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{pipelinePermissionsIDA: true, pipelinePermissionsIDB: true, pipelinePermissionsIDC: true}}
 	for name, mutate := range map[string]func(map[string]attr.Value){
-		"resource id":      func(v map[string]attr.Value) { v["resource_id"] = types.StringUnknown() },
-		"project id":       func(v map[string]attr.Value) { v["project_id"] = types.StringUnknown() },
-		"the whole id set": func(v map[string]attr.Value) { v["pipeline_ids"] = types.SetUnknown(types.Int64Type) },
-		"one id of the set": func(v map[string]attr.Value) {
-			v["pipeline_ids"] = types.SetValueMust(types.Int64Type, []attr.Value{types.Int64Unknown()})
+		"one id of the set is unknown": func(v map[string]attr.Value) {
+			v["pipeline_ids"] = types.SetValueMust(types.Int64Type, []attr.Value{types.Int64Value(pipelinePermissionsIDB), types.Int64Unknown()})
 		},
-		"all pipelines flag": func(v map[string]attr.Value) { v["all_pipelines"] = types.BoolUnknown() },
+		"the whole id set is unknown": func(v map[string]attr.Value) { v["pipeline_ids"] = types.SetUnknown(types.Int64Type) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			values := pipelinePermissionsPlanValues(false, 1)
+			values := pipelinePermissionsPlanValues(false)
 			mutate(values)
-			assert.Empty(t, pipelinePermissionsPlanRun(t, api, values, nil))
-			assert.Zero(t, api.gets, "an unknown value is not read")
+			before := api.gets
+
+			warnings := pipelinePermissionsPlanWarningsOf(t, pipelinePermissionsPlanRun(t, api, values, nil))
+
+			require.Len(t, warnings, 1)
+			assert.Greater(t, api.gets, before, "the service is read")
+			assert.Contains(t, warnings[0].Detail(), "not known until the apply")
+			assert.Contains(t, warnings[0].Detail(), "only if it is one of them")
+			assert.Contains(t, warnings[0].Detail(), "4010")
+			assert.Contains(t, warnings[0].Detail(), "9030")
+			if name == "one id of the set is unknown" {
+				assert.NotContains(t, warnings[0].Detail(), "7020", "a known planned id is not named")
+			}
 		})
 	}
+}
+
+func TestPipelinePermissionsPlan_silentOnlyWhileTheTargetIsUnknown(t *testing.T) {
+	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{pipelinePermissionsIDA: true}}
+	for name, mutate := range map[string]func(map[string]attr.Value){
+		"resource id": func(v map[string]attr.Value) { v["resource_id"] = types.StringUnknown() },
+		"project id":  func(v map[string]attr.Value) { v["project_id"] = types.StringUnknown() },
+		"type":        func(v map[string]attr.Value) { v["resource_type"] = types.StringUnknown() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			values := pipelinePermissionsPlanValues(false, pipelinePermissionsIDB)
+			mutate(values)
+			assert.Empty(t, pipelinePermissionsPlanRun(t, api, values, nil))
+			assert.Zero(t, api.gets, "an unknown target is not read")
+		})
+	}
+
+	t.Run("an unknown all_pipelines flag still names the pipelines", func(t *testing.T) {
+		values := pipelinePermissionsPlanValues(false, pipelinePermissionsIDB)
+		values["all_pipelines"] = types.BoolUnknown()
+		warnings := pipelinePermissionsPlanWarningsOf(t, pipelinePermissionsPlanRun(t, api, values, nil))
+		require.Len(t, warnings, 1)
+		assert.Contains(t, warnings[0].Detail(), "ids 4010")
+		assert.NotContains(t, warnings[0].Detail(), "all pipelines")
+	})
+}
+
+// On a replace the state belongs to another object: its pipelines are not subtracted.
+func TestPipelinePermissionsPlan_aReplaceIgnoresThePriorState(t *testing.T) {
+	api := &pipelinePermissionsFakeAPI{granted: map[int]bool{pipelinePermissionsIDA: true, pipelinePermissionsIDB: true}}
+	state := pipelinePermissionsPlanValues(false, pipelinePermissionsIDA, pipelinePermissionsIDB)
+	for name, mutate := range map[string]func(map[string]attr.Value){
+		"resource id changes": func(v map[string]attr.Value) { v["resource_id"] = types.StringValue("res-2") },
+		"project changes":     func(v map[string]attr.Value) { v["project_id"] = types.StringValue("proj-2") },
+		"type changes":        func(v map[string]attr.Value) { v["resource_type"] = types.StringValue("queue") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			plan := pipelinePermissionsPlanValues(false, pipelinePermissionsIDA)
+			mutate(plan)
+
+			warnings := pipelinePermissionsPlanWarningsOf(t, pipelinePermissionsPlanRun(t, api, plan, state))
+
+			require.Len(t, warnings, 1, "B is authorised on the new resource and the plan does not show it going")
+			assert.Contains(t, warnings[0].Detail(), "ids 7020")
+			assert.NotContains(t, warnings[0].Detail(), "4010")
+		})
+	}
+
+	same := pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, pipelinePermissionsIDA), state)
+	assert.Empty(t, same, "with the same target the removed pipeline is a line of the plan")
 }
 
 func TestPipelinePermissionsPlan_aFailedReadIsAWarningNotAnError(t *testing.T) {
 	api := &pipelinePermissionsFakeAPI{getErr: errors.New("service unavailable")}
 
-	diags := pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, 1), nil)
+	diags := pipelinePermissionsPlanRun(t, api, pipelinePermissionsPlanValues(false, pipelinePermissionsIDA), nil)
 
 	require.False(t, diags.HasError())
 	warnings := diags.Warnings()
@@ -214,7 +356,7 @@ func TestPipelinePermissionsPlan_aProviderWithoutAClientChecksNothing(t *testing
 	r := &PipelinePermissionsResource{}
 	sch := pipelinePermissionsPlanSchema(t, r)
 	req := resource.ModifyPlanRequest{
-		Plan:  tfsdk.Plan{Schema: sch, Raw: pipelinePermissionsPlanTfValue(t, sch, pipelinePermissionsPlanValues(false, 1))},
+		Plan:  tfsdk.Plan{Schema: sch, Raw: pipelinePermissionsPlanTfValue(t, sch, pipelinePermissionsPlanValues(false, pipelinePermissionsIDA))},
 		State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)},
 	}
 	resp := resource.ModifyPlanResponse{Plan: req.Plan}

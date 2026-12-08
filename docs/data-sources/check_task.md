@@ -3,12 +3,12 @@
 page_title: "betterado_check_task Data Source - betterado"
 subcategory: ""
 description: |-
-  Reads a task check configured on a pipeline resource.
+  Reads a task check configured on a pipeline resource. A check of a task definition that has its own data source (Invoke Azure Function, Invoke REST API, Query Azure Monitor alerts, Evaluate artifact, branch control, business hours) is refused: read it with that data source.
 ---
 
 # betterado_check_task (Data Source)
 
-Reads a task check configured on a pipeline resource.
+Reads a task check configured on a pipeline resource. A check of a task definition that has its own data source (Invoke Azure Function, Invoke REST API, Query Azure Monitor alerts, Evaluate artifact, branch control, business hours) is refused: read it with that data source.
 
 ## Example Usage
 

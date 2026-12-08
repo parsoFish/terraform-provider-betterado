@@ -71,7 +71,10 @@ func (r *TaskCheckResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 	resp.Schema = schema.Schema{
 		Description: "Manages a task check on a pipeline resource (service connection, variable group, environment, " +
 			"agent queue, secure file, repository): a check that runs the server task named by `definition_id`, " +
-			"`definition_name` and `definition_version` with the given `inputs`.",
+			"`definition_name` and `definition_version` with the given `inputs`. A task definition that has its own " +
+			"resource (Invoke Azure Function, Invoke REST API, Query Azure Monitor alerts, Evaluate artifact, branch control, " +
+			"business hours) is refused: use that resource, which keeps the inputs the service returns in clear text, " +
+			"such as a function key, out of plans and state.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -227,6 +230,9 @@ func (r *TaskCheckResource) ImportState(ctx context.Context, req resource.Import
 // service answered with.
 func (r *TaskCheckResource) write(ctx context.Context, plan *taskCheckModel) diag.Diagnostics {
 	var diags diag.Diagnostics
+	if refused := taskCheckTypedDiagnostics(plan.DefinitionID.ValueString(), "resource", "Task definition has a typed resource"); refused.HasError() {
+		return refused
+	}
 	check, err := expandTaskCheck(ctx, plan)
 	if err != nil {
 		diags.AddError("Invalid task check configuration", err.Error())
@@ -276,6 +282,12 @@ func flattenTaskCheck(ctx context.Context, m *taskCheckModel, check *pipelinesch
 	settings, err := taskCheckDecodeSettings(check)
 	if err != nil {
 		diags.AddError("Error reading task check", err.Error())
+		return diags
+	}
+	// Every path that puts a check into the state or the result of a data source passes here: a check
+	// of a definition with a typed type is refused before anything is copied out of it.
+	if refused := taskCheckTypedDiagnostics(settings.Definition.ID, "resource and data source", "Task definition has a typed type"); refused.HasError() {
+		diags.Append(refused...)
 		return diags
 	}
 	m.ID = types.StringValue(env.ID)
