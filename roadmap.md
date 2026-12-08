@@ -48,12 +48,12 @@ prerequisite, most first:
 The work is to run each group once in an organisation that has the prerequisite,
 and to move the item to "implemented" in its parity record.
 
-Five types go one step further: nothing of theirs has ever run live, so they are
-not served until they have. They are listed under "Held back from 3.0.0" in the
-gap registry. 3.0.0 leaves none of them for a later version: each is run live
-and served, or removed before the release (seven more types that could not run
-in any organisation the provider is tested in are already removed; see
-"Removed before 3.0.0" there).
+One type goes one step further: `betterado_audit_stream` has never run live, so it
+is not served until the operator decides whether a stream may be created in the test
+organisation (the service starts it enabled and the provider disables it a request
+later). It is listed under "Held back from 3.0.0" in the gap registry. 3.0.0 leaves it
+for no later version: it is served or removed before the release. The other
+held-back types were run or ruled on and are listed under "Removed before 3.0.0".
 
 ### 2. Blocked items
 

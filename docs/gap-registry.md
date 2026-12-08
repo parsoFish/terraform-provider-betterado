@@ -58,13 +58,11 @@ Generated 2026-12-07. The coverage of the `betterado` provider against the Azure
 
 ## Held back from 3.0.0
 
-These types are built, unit-tested and counted in the table above, but the provider does not serve them yet: no request of theirs has ever succeeded against a live organisation, and several can lock an organisation out when applied. Their code, tests and examples are in the repository (`azuredevops/internal/provider/held_back.go`). 3.0.0 leaves none of them for a later version: each is run live and served, or removed before the release.
+This type is built, unit-tested and counted in the table above, but the provider does not serve it yet: no request of its has ever succeeded against a live organisation. Its code, tests and example are in the repository (`azuredevops/internal/provider/held_back.go`). 3.0.0 leaves it for no later version: it is run live and served, or removed before the release.
 
 | Type | What it needs before it is served |
 |---|---|
-| `betterado_oauth_host_authorization` | a live write in an organisation where it can be undone |
-| `betterado_oauth_app_registration` | a live create and delete of a registration |
-| `betterado_audit_stream` | a live create of a disabled stream to a made-up endpoint |
+| `betterado_audit_stream` | the operator's decision whether a stream may be created live: the service starts a new stream enabled and the provider disables it with a second request, so for a moment the stream is enabled (its endpoint is a name that never resolves) |
 
 ## Removed before 3.0.0
 
@@ -81,6 +79,8 @@ These types were removed after the comparison was made (operator's ruling of 202
 | `betterado_collection` | could rename the organisation and transfer its owner, which cannot be undone safely | `betterado_collection_avatar`, `betterado_collection_properties` |
 | `betterado_oauth_whitelist_entry` | the entry's fields have never been seen (the list is empty) and cannot be learned with read-only requests, so no test can be written; a write changes who can get into the organisation | `data.betterado_oauth_whitelist_entries` (read only) |
 | `betterado_organization_policy` | every policy it can write governs how people or tokens get in, so the only one safe to write briefly (`Policy.AllowRequestAccessToken`, the request-access setting) was tried: the service does not list it for the test organisation (the policy list answers "not in the organisation's policy list"), so no write was made and none can be tested | `data.betterado_organization_policy`, `data.betterado_organization_policies` (read only) |
+| `betterado_oauth_app_registration` | the one live create the provider tried (a confidential client with a made-up name, scope `vso.work` and example-domain redirect URIs, secret discarded) was refused by the service with "Registration details is required."; Microsoft has announced the retirement of Azure DevOps OAuth app registration | `data.betterado_oauth_app_registration`, `data.betterado_oauth_app_registrations` (read only) |
+| `betterado_oauth_host_authorization` | needs an OAuth app registration to authorise, and none can be created (see `betterado_oauth_app_registration`) | `data.betterado_oauth_host_authorization` (read only) |
 | `betterado_token_revocation_rule` | a rule can revoke the provider's own token and cannot be undone | `data.betterado_token_revocation_rules` (read only) |
 | `data.betterado_entra_app_info` | needs an Entra-backed organisation; the service answers 404 otherwise | none |
 | `data.betterado_tenant_policy_information` | needs an Entra-backed organisation; the service answers 400 otherwise | `data.betterado_organization_policy_information` for organisation policies |
