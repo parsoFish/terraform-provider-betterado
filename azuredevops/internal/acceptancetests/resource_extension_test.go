@@ -210,6 +210,46 @@ func TestAccExtension_update(t *testing.T) {
 	})
 }
 
+// TestAccExtension_createDisabled installs the extension already disabled (a non-default value on
+// create, which needs a second call after the install), then enables it again. The scenario came
+// from the acceptance test of betterado_extension_install, removed in 3.0.0.
+func TestAccExtension_createDisabled(t *testing.T) {
+	disabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, true)
+	enabled := hclExtensionUpdate(extensionTestPublisher, extensionTestName, false)
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             checkExtensionDestroyed,
+		Steps: []resource.TestStep{
+			{
+				Config: disabled,
+				Check: resource.ComposeTestCheckFunc(
+					checkExtensionExist(extensionTestName),
+					resource.TestCheckResourceAttr(extensionTestNode, "disabled", "true"),
+					resource.TestCheckResourceAttrWith(extensionTestNode, "install_state_flags", func(value string) error {
+						if !strings.Contains(value, "disabled") {
+							return fmt.Errorf("install_state_flags is %q, expected it to hold the disabled flag", value)
+						}
+						return nil
+					}),
+					checkExtensionMatchesService(extensionTestNode),
+				),
+			},
+			extensionIdempotentStep(disabled),
+			{
+				Config: enabled,
+				Check: resource.ComposeTestCheckFunc(
+					checkExtensionExist(extensionTestName),
+					resource.TestCheckResourceAttr(extensionTestNode, "disabled", "false"),
+					checkExtensionMatchesService(extensionTestNode),
+				),
+			},
+			extensionIdempotentStep(enabled),
+			extensionImportStep(),
+		},
+	})
+}
+
 // TestAccExtension_version installs the extension, then pins the version the service installed.
 // The service installs and keeps the latest published version, so pinning that version is the one
 // pin that holds: it changes nothing, and it survives an import.
