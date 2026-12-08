@@ -43,9 +43,10 @@ func (teamMemberCapacityTimestampValidator) ValidateString(_ context.Context, re
 }
 
 const (
-	teamMemberCapacityDescription = "Manages one team member's capacity in one iteration of a team: the hours per day they can work on each " +
-		"activity and the days they are off. The capacity API has no delete: destroying the resource resets the member's " +
-		"activities and days off to empty. The member must already belong to the team and the iteration must already be " +
+	teamMemberCapacityDescription = "Adopts the capacity a team member already has in one iteration of a team when it is created, recording it, " +
+		"and puts the recorded capacity back when it is destroyed (a member who had none is reset to none); a resource that was imported has " +
+		"no record, so destroying it leaves the capacity as it is. The resource manages the hours per day the member can work on each " +
+		"activity and the days they are off. The member must already belong to the team and the iteration must already be " +
 		"one of the team's iterations."
 	teamMemberCapacityActivityDescription = "The activities the member can work on, with the hours per day for each. Omit to leave the member with no activities."
 	teamMemberCapacityDaysOffDescription  = "The days the member is off, as date ranges inside the iteration. Omit to leave the member with no days off."

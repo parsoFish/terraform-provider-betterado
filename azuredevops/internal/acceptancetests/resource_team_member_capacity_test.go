@@ -10,11 +10,17 @@ import (
 )
 
 func TestAccTeamMemberCapacity_basic(t *testing.T) {
+	var prior teamMemberCapacityAccPrior
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             teamMemberCapacityAccCheckDestroyed,
+		CheckDestroy:             teamMemberCapacityAccCheckRestored(&prior),
 		Steps: []resource.TestStep{
+			// Record what the member holds before the resource adopts it.
+			{
+				Config: teamMemberCapacityAccBase("Iteration 1"),
+				Check:  teamMemberCapacityAccRecordPrior(t, &prior),
+			},
 			{
 				Config: hclTeamMemberCapacityAcc("Iteration 1", `
   activities = [
@@ -81,6 +87,7 @@ func TestAccTeamMemberCapacity_basic(t *testing.T) {
 // TestAccTeamMemberCapacity_daysOff sets days off with the activities, changes
 // them, and then clears both.
 func TestAccTeamMemberCapacity_daysOff(t *testing.T) {
+	var prior teamMemberCapacityAccPrior
 	first := `
   activities = [
     { name = "Development", capacity_per_day = 4 },
@@ -99,8 +106,13 @@ func TestAccTeamMemberCapacity_daysOff(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             teamMemberCapacityAccCheckDestroyed,
+		CheckDestroy:             teamMemberCapacityAccCheckRestored(&prior),
 		Steps: []resource.TestStep{
+			// Record what the member holds before the resource adopts it.
+			{
+				Config: teamMemberCapacityAccBase("Iteration 3"),
+				Check:  teamMemberCapacityAccRecordPrior(t, &prior),
+			},
 			{
 				Config: hclTeamMemberCapacityAcc("Iteration 3", first),
 				Check: resource.ComposeTestCheckFunc(

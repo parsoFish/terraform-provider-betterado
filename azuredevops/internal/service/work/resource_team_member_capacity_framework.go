@@ -10,9 +10,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
 // Compile-time interface checks.
@@ -94,7 +97,37 @@ func (r *TeamMemberCapacityResource) Create(ctx context.Context, req resource.Cr
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.write(ctx, &model, &resp.State, &resp.Diagnostics, "creating")
+	key, err := teamMemberCapacityKeyOf(&model)
+	if err != nil {
+		resp.Diagnostics.AddError("Error creating team member capacity", err.Error())
+		return
+	}
+	if _, d := teamMemberCapacityExpand(ctx, &model); d.HasError() {
+		resp.Diagnostics.Append(d...)
+		return
+	}
+
+	// A member has a capacity (or none) in the iteration before Terraform manages it:
+	// record it so that destroying the resource puts it back.
+	current, err := r.client.WorkClient.GetCapacityWithIdentityRef(ctx, key.getArgs())
+	prior := teamMemberCapacityPriorOf(nil)
+	switch {
+	case err == nil:
+		prior = teamMemberCapacityPriorOf(current)
+	case utils.ResponseWasNotFound(err):
+		resp.Diagnostics.AddError("Iteration not found", fmt.Sprintf("iteration %s of team %s in project %s does not exist",
+			model.IterationID.ValueString(), model.TeamID.ValueString(), model.ProjectID.ValueString()))
+		return
+	case !teamMemberCapacityNotSet(err):
+		resp.Diagnostics.AddError("Error reading team member capacity", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, teamMemberCapacityPriorKey, prior)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	r.write(ctx, &model, &resp.State, &resp.Diagnostics, "creating", true)
 }
 
 func (r *TeamMemberCapacityResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -103,16 +136,13 @@ func (r *TeamMemberCapacityResource) Update(ctx context.Context, req resource.Up
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.write(ctx, &model, &resp.State, &resp.Diagnostics, "updating")
+	r.write(ctx, &model, &resp.State, &resp.Diagnostics, "updating", false)
 }
 
-// teamMemberCapacityStateSetter is the part of a response's State that write needs.
-type teamMemberCapacityStateSetter interface {
-	Set(ctx context.Context, val interface{}) diag.Diagnostics
-}
-
-// write PATCHes the planned capacity and records the settled result as state.
-func (r *TeamMemberCapacityResource) write(ctx context.Context, model *teamMemberCapacityModel, state teamMemberCapacityStateSetter, diags *diag.Diagnostics, verb string) {
+// write PATCHes the planned capacity and records the settled result as state. keep is
+// true for Create: the state is saved as soon as the write is accepted, before the reads
+// that can still fail, so the record of the prior capacity is not lost.
+func (r *TeamMemberCapacityResource) write(ctx context.Context, model *teamMemberCapacityModel, state *tfsdk.State, diags *diag.Diagnostics, verb string, keep bool) {
 	key, err := teamMemberCapacityKeyOf(model)
 	if err != nil {
 		diags.AddError("Error "+verb+" team member capacity", err.Error())
@@ -127,6 +157,11 @@ func (r *TeamMemberCapacityResource) write(ctx context.Context, model *teamMembe
 	if err != nil {
 		diags.AddError("Error "+verb+" team member capacity", err.Error())
 		return
+	}
+	if keep {
+		kept := *model
+		kept.ID = types.StringValue(teamMemberCapacityID(model.ProjectID.ValueString(), model.TeamID.ValueString(), model.IterationID.ValueString(), model.TeamMemberID.ValueString()))
+		diags.Append(adoption.Keep(ctx, state, &kept)...)
 	}
 	settled, settleErr := r.settle(ctx, key, teamMemberCapacityWantedOf(patch), written)
 	if settled == nil {
@@ -178,7 +213,9 @@ func (r *TeamMemberCapacityResource) Read(ctx context.Context, req resource.Read
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// Delete resets the member's capacity: the API has no delete route.
+// Delete puts the capacity the member had when the resource adopted it back and reads
+// it back; a member that had none is reset to the empty capacity. A resource without a
+// record (an imported one) leaves the capacity as it is.
 func (r *TeamMemberCapacityResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var model teamMemberCapacityModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
@@ -187,13 +224,11 @@ func (r *TeamMemberCapacityResource) Delete(ctx context.Context, req resource.De
 	}
 	key, err := teamMemberCapacityKeyOf(&model)
 	if err != nil {
-		resp.Diagnostics.AddError("Error resetting team member capacity", err.Error())
+		resp.Diagnostics.AddError("Error restoring team member capacity", err.Error())
 		return
 	}
-	empty := teamMemberCapacityEmptyPatch()
-	if _, err := r.client.WorkClient.UpdateCapacityWithIdentityRef(ctx, key.updateArgs(empty)); err != nil && !teamMemberCapacityNotSet(err) {
-		resp.Diagnostics.AddError("Error resetting team member capacity", err.Error())
-	}
+	resp.Diagnostics.Append(adoption.Restore(ctx, req.Private, r.restorePlan(key,
+		fmt.Sprintf("capacity of member %s in iteration %s of team %s", model.TeamMemberID.ValueString(), model.IterationID.ValueString(), model.TeamID.ValueString())))...)
 }
 
 // ImportState accepts "<project_id>/<team_id>/<iteration_id>/<team_member_id>".

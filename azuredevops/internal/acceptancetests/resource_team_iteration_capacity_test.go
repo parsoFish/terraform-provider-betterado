@@ -137,3 +137,41 @@ func TestAccTeamIterationCapacity_totals(t *testing.T) {
 		},
 	})
 }
+
+// TestAccTeamIterationCapacity_restoresTheAdoptedCapacity gives the sprint's member a
+// capacity before the resource exists, lets the resource adopt and overwrite it, and then
+// removes the resource: the capacity the member held is read back through the API.
+func TestAccTeamIterationCapacity_restoresTheAdoptedCapacity(t *testing.T) {
+	sprintName := testutils.GenerateResourceName()
+	var prior teamIterationCapacityAccPrior
+	adopted := `
+      activities = [
+        { name = "Testing", capacity_per_day = 5 },
+      ]`
+
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
+		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		CheckDestroy:             teamIterationCapacityAccCheckRestored(&prior),
+		Steps: []resource.TestStep{
+			// The sprint and its member have a capacity before Terraform manages it.
+			{
+				Config: teamIterationCapacityAccBase(sprintName),
+				Check:  teamIterationCapacityAccSeedPrior(&prior),
+			},
+			// The resource adopts it and writes its own.
+			{
+				Config: hclTeamIterationCapacityAcc(sprintName, adopted),
+				Check: resource.ComposeTestCheckFunc(
+					teamIterationCapacityAccLiveActivities(teamIterationCapacityAccNode, "Testing=5"),
+					teamIterationCapacityAccLiveDaysOff(teamIterationCapacityAccNode),
+				),
+			},
+			// The resource is removed: destroying it puts the adopted capacity back.
+			{
+				Config: teamIterationCapacityAccBase(sprintName),
+				Check:  teamIterationCapacityAccCheckRestored(&prior),
+			},
+		},
+	})
+}

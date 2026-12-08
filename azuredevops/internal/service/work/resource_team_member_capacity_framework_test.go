@@ -177,6 +177,7 @@ func TestTeamMemberCapacityResource_Create_SendsPatchAndBuildsStateFromTheRespon
 	dayOff := [2]string{"2026-12-07T00:00:00Z", "2026-12-08T00:00:00Z"}
 	start, _ := time.Parse(time.RFC3339, dayOff[0])
 	end, _ := time.Parse(time.RFC3339, dayOff[1])
+	work.EXPECT().GetCapacityWithIdentityRef(gomock.Any(), gomock.Any()).Return(nil, teamMemberCapacityTestNotSet()) // adopted: the member had none
 	work.EXPECT().UpdateCapacityWithIdentityRef(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args azwork.UpdateCapacityWithIdentityRefArgs) (*azwork.TeamMemberCapacityIdentityRef, error) {
 			assert.Equal(t, teamMemberCapacityTestProject, *args.Project)
@@ -197,6 +198,7 @@ func TestTeamMemberCapacityResource_Create_SendsPatchAndBuildsStateFromTheRespon
 		teamMemberCapacityTestDaysOff(t, dayOff),
 	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	teamAdoptionTestPrivate(t, &cresp)
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.False(t, cresp.Diagnostics.HasError(), "%v", cresp.Diagnostics)
 
@@ -251,6 +253,7 @@ func TestTeamMemberCapacityResource_Create_TimesOutWhenTheReadNeverShowsTheWrite
 	planModel := teamMemberCapacityTestPlanModel(teamMemberCapacityTestActivities(t, map[string]float64{"Development": 7.5}), teamMemberCapacityTestDaysOff(t))
 	plan := tfsdk.Plan{Schema: resp.Schema, Raw: teamMemberCapacityTestRaw(t, planModel)}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	teamAdoptionTestPrivate(t, &cresp)
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.True(t, cresp.Diagnostics.HasError())
 	assert.Contains(t, cresp.Diagnostics.Errors()[0].Detail(), "did not show the written values")
@@ -261,11 +264,13 @@ func TestTeamMemberCapacityResource_Create_WriteErrorIsReported(t *testing.T) {
 	ctx := context.Background()
 	resp, typ := teamMemberCapacityTestSchema(t)
 
+	work.EXPECT().GetCapacityWithIdentityRef(gomock.Any(), gomock.Any()).Return(nil, teamMemberCapacityTestNotSet()) // adopted: the member had none
 	work.EXPECT().UpdateCapacityWithIdentityRef(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 	plan := tfsdk.Plan{Schema: resp.Schema, Raw: teamMemberCapacityTestRaw(t, teamMemberCapacityTestPlanModel(
 		teamMemberCapacityTestActivities(t, map[string]float64{"Development": 7.5}), teamMemberCapacityTestDaysOff(t),
 	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	teamAdoptionTestPrivate(t, &cresp)
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.True(t, cresp.Diagnostics.HasError())
 	assert.Contains(t, cresp.Diagnostics.Errors()[0].Detail(), "boom")
@@ -278,6 +283,7 @@ func TestTeamMemberCapacityResource_Create_EmptyConfigurationSendsEmptyLists(t *
 	ctx := context.Background()
 	resp, typ := teamMemberCapacityTestSchema(t)
 
+	work.EXPECT().GetCapacityWithIdentityRef(gomock.Any(), gomock.Any()).Return(nil, teamMemberCapacityTestNotSet()) // adopted: the member had none
 	work.EXPECT().UpdateCapacityWithIdentityRef(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args azwork.UpdateCapacityWithIdentityRefArgs) (*azwork.TeamMemberCapacityIdentityRef, error) {
 			require.NotNil(t, args.Patch.Activities)
@@ -291,6 +297,7 @@ func TestTeamMemberCapacityResource_Create_EmptyConfigurationSendsEmptyLists(t *
 		teamMemberCapacityTestActivities(t, nil), teamMemberCapacityTestDaysOff(t),
 	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	teamAdoptionTestPrivate(t, &cresp)
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.False(t, cresp.Diagnostics.HasError(), "%v", cresp.Diagnostics)
 	got := teamMemberCapacityTestStateModel(t, cresp.State.Raw)
@@ -307,6 +314,7 @@ func TestTeamMemberCapacityResource_Create_RejectsAnInvalidDayOff(t *testing.T) 
 		teamMemberCapacityTestActivities(t, nil), teamMemberCapacityTestDaysOff(t, [2]string{"yesterday", "2026-12-08T00:00:00Z"}),
 	))}
 	cresp := resource.CreateResponse{State: tfsdk.State{Schema: resp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	teamAdoptionTestPrivate(t, &cresp)
 	r.Create(ctx, resource.CreateRequest{Plan: plan}, &cresp)
 	require.True(t, cresp.Diagnostics.HasError())
 }
@@ -378,39 +386,6 @@ func TestTeamMemberCapacityResource_Read(t *testing.T) {
 }
 
 // ── Delete ────────────────────────────────────────────────────────────────────
-
-func TestTeamMemberCapacityResource_Delete(t *testing.T) {
-	ctx := context.Background()
-	t.Run("resets activities and days off to empty", func(t *testing.T) {
-		r, work := teamMemberCapacityTestNewResource(t)
-		work.EXPECT().UpdateCapacityWithIdentityRef(gomock.Any(), gomock.Any()).DoAndReturn(
-			func(_ context.Context, args azwork.UpdateCapacityWithIdentityRefArgs) (*azwork.TeamMemberCapacityIdentityRef, error) {
-				require.NotNil(t, args.Patch.Activities)
-				require.NotNil(t, args.Patch.DaysOff)
-				teamMemberCapacityTestAssertNoActivities(t, *args.Patch.Activities)
-				assert.Empty(t, *args.Patch.DaysOff)
-				return teamMemberCapacityTestAPI(nil), nil
-			},
-		)
-		var resp resource.DeleteResponse
-		r.Delete(ctx, resource.DeleteRequest{State: teamMemberCapacityTestState(t)}, &resp)
-		assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	})
-	t.Run("a capacity already gone is not an error", func(t *testing.T) {
-		r, work := teamMemberCapacityTestNewResource(t)
-		work.EXPECT().UpdateCapacityWithIdentityRef(gomock.Any(), gomock.Any()).Return(nil, teamMemberCapacityTestNotSet())
-		var resp resource.DeleteResponse
-		r.Delete(ctx, resource.DeleteRequest{State: teamMemberCapacityTestState(t)}, &resp)
-		assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	})
-	t.Run("any other error is returned", func(t *testing.T) {
-		r, work := teamMemberCapacityTestNewResource(t)
-		work.EXPECT().UpdateCapacityWithIdentityRef(gomock.Any(), gomock.Any()).Return(nil, teamMemberCapacityTestWrapped(http.StatusForbidden, "forbidden", ""))
-		var resp resource.DeleteResponse
-		r.Delete(ctx, resource.DeleteRequest{State: teamMemberCapacityTestState(t)}, &resp)
-		assert.True(t, resp.Diagnostics.HasError())
-	})
-}
 
 // ── Import ────────────────────────────────────────────────────────────────────
 

@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -262,4 +263,139 @@ func teamIterationCapacityAccCheckDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
+}
+
+// teamIterationCapacityAccPrior is the capacity the sprint held for its members before the
+// resource adopted it, as sorted "member:name=hours" activities and "member:start/end" days
+// off. Destroying the resource must put it back.
+type teamIterationCapacityAccPrior struct {
+	project, team, member string
+	iteration             uuid.UUID
+	activities, daysOff   []string
+	recorded              bool
+}
+
+// teamIterationCapacityAccSummary lists the named activities and the days off of every member.
+func teamIterationCapacityAccSummary(c *azwork.TeamCapacity) (activities, daysOff []string) {
+	activities, daysOff = []string{}, []string{}
+	if c != nil && c.TeamMembers != nil {
+		for _, m := range *c.TeamMembers {
+			if m.TeamMember == nil || m.TeamMember.Id == nil {
+				continue
+			}
+			id := *m.TeamMember.Id
+			if m.Activities != nil {
+				for _, a := range *m.Activities {
+					if a.Name != nil && *a.Name != "" && a.CapacityPerDay != nil {
+						activities = append(activities, id+":"+*a.Name+"="+strconv.FormatFloat(float64(*a.CapacityPerDay), 'f', -1, 32))
+					}
+				}
+			}
+			if m.DaysOff != nil {
+				for _, d := range *m.DaysOff {
+					if d.Start != nil && d.End != nil {
+						daysOff = append(daysOff, id+":"+d.Start.Time.UTC().Format(time.RFC3339)+"/"+d.End.Time.UTC().Format(time.RFC3339))
+					}
+				}
+			}
+		}
+	}
+	sort.Strings(activities)
+	sort.Strings(daysOff)
+	return activities, daysOff
+}
+
+// teamIterationCapacityAccSeedPrior is a step check, run on a configuration that holds the
+// sprint but not yet the resource. It gives the sprint's one member a capacity through the
+// API, as someone would in the web UI before Terraform took over, and records what the
+// service then shows. The sprint is the test's own and goes with it.
+func teamIterationCapacityAccSeedPrior(p *teamIterationCapacityAccPrior) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		attr := func(node, key string) (string, error) {
+			rs, ok := s.RootModule().Resources[node]
+			if !ok {
+				return "", fmt.Errorf("%s not found in state", node)
+			}
+			return rs.Primary.Attributes[key], nil
+		}
+		var err error
+		if p.project, err = attr("data.betterado_project.project", "id"); err != nil {
+			return err
+		}
+		if p.team, err = attr("data.betterado_team.default", "id"); err != nil {
+			return err
+		}
+		if p.member, err = attr("data.betterado_team_members.default", "members.0.id"); err != nil {
+			return err
+		}
+		iteration, err := attr("betterado_team_iteration.sprint", "iteration_id")
+		if err != nil {
+			return err
+		}
+		if p.iteration, err = uuid.Parse(iteration); err != nil {
+			return err
+		}
+		clients, err := teamIterationCapacityAccClient()
+		if err != nil {
+			return err
+		}
+		perDay := float32(3)
+		start, end := teamIterationCapacityAccDay(3), teamIterationCapacityAccDay(4)
+		startTime, _ := time.Parse(time.RFC3339, start)
+		endTime, _ := time.Parse(time.RFC3339, end)
+		seeded := []azwork.TeamMemberCapacityIdentityRef{{
+			TeamMember: &webapi.IdentityRef{Id: &p.member},
+			Activities: &[]azwork.Activity{{Name: converter.String("Development"), CapacityPerDay: &perDay}},
+			DaysOff:    &[]azwork.DateRange{{Start: &azuredevops.Time{Time: startTime}, End: &azuredevops.Time{Time: endTime}}},
+		}}
+		if _, err := clients.WorkClient.ReplaceCapacitiesWithIdentityRef(clients.Ctx, azwork.ReplaceCapacitiesWithIdentityRefArgs{
+			Capacities: &seeded, Project: &p.project, Team: &p.team, IterationId: &p.iteration,
+		}); err != nil {
+			return fmt.Errorf("giving the member a capacity before the test: %w", err)
+		}
+		return testutils.EventuallyGone(func() error {
+			got, err := clients.WorkClient.GetCapacitiesWithIdentityRefAndTotals(clients.Ctx, azwork.GetCapacitiesWithIdentityRefAndTotalsArgs{
+				Project: &p.project, Team: &p.team, IterationId: &p.iteration,
+			})
+			if err != nil {
+				return err
+			}
+			activities, daysOff := teamIterationCapacityAccSummary(got)
+			if len(activities) != 1 || len(daysOff) != 1 {
+				return fmt.Errorf("the service does not show the seeded capacity yet: %v %v", activities, daysOff)
+			}
+			p.activities, p.daysOff, p.recorded = activities, daysOff, true
+			return nil
+		})
+	}
+}
+
+// teamIterationCapacityAccCheckRestored reads the capacities through the API and asserts the
+// destroyed resource put back what the members held before it adopted them.
+func teamIterationCapacityAccCheckRestored(p *teamIterationCapacityAccPrior) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		if !p.recorded {
+			return fmt.Errorf("the capacity was not recorded before the resource adopted it, so the restore cannot be checked")
+		}
+		clients, err := teamIterationCapacityAccClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
+		}
+		return testutils.EventuallyGone(func() error {
+			got, err := clients.WorkClient.GetCapacitiesWithIdentityRefAndTotals(clients.Ctx, azwork.GetCapacitiesWithIdentityRefAndTotalsArgs{
+				Project: &p.project, Team: &p.team, IterationId: &p.iteration,
+			})
+			if err != nil {
+				return err
+			}
+			activities, daysOff := teamIterationCapacityAccSummary(got)
+			if strings.Join(activities, ",") != strings.Join(p.activities, ",") {
+				return fmt.Errorf("after destroy the members hold activities [%s], they held [%s] before", strings.Join(activities, ","), strings.Join(p.activities, ","))
+			}
+			if strings.Join(daysOff, ",") != strings.Join(p.daysOff, ",") {
+				return fmt.Errorf("after destroy the members hold days off [%s], they held [%s] before", strings.Join(daysOff, ","), strings.Join(p.daysOff, ","))
+			}
+			return nil
+		})
+	}
 }

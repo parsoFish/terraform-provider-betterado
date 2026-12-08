@@ -2,7 +2,6 @@ package work
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 
@@ -22,6 +21,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -185,14 +185,18 @@ func (r *TeamSettingsResource) Create(ctx context.Context, req resource.CreateRe
 		resp.Diagnostics.AddError("Reading the team settings", err.Error())
 		return
 	}
-	restore, err := json.Marshal(teamSettingsRestorePatch(prior))
-	if err != nil {
-		resp.Diagnostics.AddError("Recording the prior team settings", err.Error())
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, teamSettingsPriorKey, teamSettingsRestorePatch(prior))...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(resp.Private.SetKey(ctx, teamSettingsPriorKey, restore)...)
 
-	state, diags := r.apply(ctx, projectID, teamID, cfg, plan.BacklogVisibilities, prior)
+	// The write is accepted before the settle that can still fail: keep the state (the
+	// resource is tainted by the error) so the record of the prior settings is not lost.
+	state, diags := r.apply(ctx, projectID, teamID, cfg, plan.BacklogVisibilities, prior, func() {
+		kept := plan
+		kept.ID = types.StringValue(teamSettingsResourceID(projectID, teamID))
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+	})
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -235,7 +239,7 @@ func (r *TeamSettingsResource) Update(ctx context.Context, req resource.UpdateRe
 	}
 	projectID, teamID := plan.ProjectID.ValueString(), plan.TeamID.ValueString()
 
-	state, diags := r.apply(ctx, projectID, teamID, cfg, plan.BacklogVisibilities, nil)
+	state, diags := r.apply(ctx, projectID, teamID, cfg, plan.BacklogVisibilities, nil, nil)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -254,34 +258,44 @@ func (r *TeamSettingsResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 	projectID, teamID := state.ProjectID.ValueString(), state.TeamID.ValueString()
 
-	raw, diags := req.Private.GetKey(ctx, teamSettingsPriorKey)
+	restore, found, diags := adoption.Recorded[work.TeamSettingsPatch](ctx, req.Private, teamSettingsPriorKey)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if len(raw) == 0 {
-		log.Printf("[DEBUG] betterado_team_settings: no prior settings recorded for team %s, leaving them as they are", teamID)
+	if !found || teamSettingsPatchIsEmpty(&restore) {
+		log.Printf("[DEBUG] betterado_team_settings: nothing to restore for team %s, leaving the settings as they are", teamID)
 		return
 	}
-	var restore work.TeamSettingsPatch
-	if err := json.Unmarshal(raw, &restore); err != nil {
-		resp.Diagnostics.AddError("Reading the recorded prior team settings", err.Error())
-		return
-	}
-	if teamSettingsPatchIsEmpty(&restore) {
-		return
-	}
-	_, err := r.client.WorkClient.UpdateTeamSettings(ctx, work.UpdateTeamSettingsArgs{
-		Project:           converter.String(projectID),
-		Team:              converter.String(teamID),
-		TeamSettingsPatch: &restore,
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("Restoring the team settings", err.Error())
-	}
+	var lastRead *work.TeamSetting // the settings the last read-back returned, for Matches
+	resp.Diagnostics.Append(adoption.Restore(ctx, req.Private, adoption.Plan[work.TeamSettingsPatch]{
+		What: fmt.Sprintf("settings of team %s", teamID),
+		Key:  teamSettingsPriorKey,
+		Put: func(ctx context.Context, want work.TeamSettingsPatch) error {
+			_, err := r.client.WorkClient.UpdateTeamSettings(ctx, work.UpdateTeamSettingsArgs{
+				Project:           converter.String(projectID),
+				Team:              converter.String(teamID),
+				TeamSettingsPatch: &want,
+			})
+			return err
+		},
+		Get: func(ctx context.Context) (work.TeamSettingsPatch, error) {
+			got, err := r.getSettings(ctx, projectID, teamID)
+			if err != nil {
+				return work.TeamSettingsPatch{}, err
+			}
+			lastRead = got
+			return *teamSettingsRestorePatch(got), nil
+		},
+		// The read-back is compared on what the record holds: a setting the service
+		// cannot be asked to restore (a backlog iteration that was never chosen) is not in it.
+		Matches: func(want, _ work.TeamSettingsPatch) bool {
+			return teamSettingsDifference(&want, lastRead) == ""
+		},
+		Gone:     utils.ResponseWasNotFound,
+		Timeout:  r.settle.timeout,
+		Interval: r.settle.interval,
+	})...)
 }
 
 // ImportState adopts the settings of a team, by "<project_id>/<team_id>".
@@ -299,8 +313,9 @@ func (r *TeamSettingsResource) ImportState(ctx context.Context, req resource.Imp
 // apply sends what the configuration sets, waits for the service's reads to show
 // it, and returns the state built from the settled read. current, when given, is
 // the settings the caller has just read and is used as is when there is nothing
-// to send.
-func (r *TeamSettingsResource) apply(ctx context.Context, projectID, teamID string, cfg teamSettingsModel, plannedVisibilities types.Map, current *work.TeamSetting) (teamSettingsModel, diag.Diagnostics) {
+// to send. accepted, when set, is called as soon as the service has accepted the write,
+// before the reads that can still fail.
+func (r *TeamSettingsResource) apply(ctx context.Context, projectID, teamID string, cfg teamSettingsModel, plannedVisibilities types.Map, current *work.TeamSetting, accepted func()) (teamSettingsModel, diag.Diagnostics) {
 	patch, diags := teamSettingsExpandPatch(ctx, cfg)
 	if diags.HasError() {
 		return teamSettingsModel{}, diags
@@ -314,6 +329,9 @@ func (r *TeamSettingsResource) apply(ctx context.Context, projectID, teamID stri
 		}); err != nil {
 			diags.AddError("Updating the team settings", err.Error())
 			return teamSettingsModel{}, diags
+		}
+		if accepted != nil {
+			accepted()
 		}
 		settled, err := r.teamSettingsSettle(ctx, projectID, teamID, patch)
 		if err != nil {
