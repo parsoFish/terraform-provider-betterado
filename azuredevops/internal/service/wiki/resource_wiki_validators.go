@@ -13,9 +13,6 @@ import (
 	azwiki "github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 )
 
-// uuidPattern is the canonical 8-4-4-4-12 hexadecimal UUID form the wiki API takes.
-var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // nonBlankValidator rejects an empty or whitespace-only value.
 func nonBlankValidator() validator.String {
 	return stringvalidator.RegexMatches(regexp.MustCompile(`\S`), "must not be empty or blank")

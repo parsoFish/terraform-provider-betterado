@@ -3,7 +3,6 @@ package notification
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -12,9 +11,6 @@ import (
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-// notificationSubscriptionsUUIDPattern matches the canonical text form of a UUID.
-var notificationSubscriptionsUUIDPattern = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // notificationSubscriptionsQueryFlagValues are the values the service accepts in a query's flags.
 var notificationSubscriptionsQueryFlagValues = []string{

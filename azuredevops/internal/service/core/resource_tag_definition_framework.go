@@ -22,9 +22,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/tagging"
 )
 
-// tagDefinitionUUIDPattern matches a canonical UUID.
-var tagDefinitionUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // Compile-time interface checks.
 var (
 	_ resource.Resource                = (*TagDefinitionResource)(nil)

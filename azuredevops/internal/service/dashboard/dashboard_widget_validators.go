@@ -3,13 +3,9 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 )
-
-// dashboardWidgetUUIDPattern is the canonical 8-4-4-4-12 hexadecimal UUID form.
-var dashboardWidgetUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // dashboardWidgetJSONValidatorImpl rejects a settings value that is not a JSON document.
 type dashboardWidgetJSONValidatorImpl struct{}

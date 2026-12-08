@@ -3,7 +3,6 @@ package pipelines
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -116,9 +115,6 @@ func (r *PipelineResource) Metadata(_ context.Context, req resource.MetadataRequ
 }
 
 // ── Schema ────────────────────────────────────────────────────────────────────
-
-// pipelineGUIDPattern matches a service connection id.
-var pipelineGUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 func (r *PipelineResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{

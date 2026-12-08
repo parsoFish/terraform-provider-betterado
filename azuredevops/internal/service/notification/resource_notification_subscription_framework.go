@@ -3,7 +3,6 @@ package notification
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -77,9 +76,6 @@ var (
 	_ resource.ResourceWithModifyPlan     = &notificationSubscriptionResource{}
 	_ resource.ResourceWithValidateConfig = &notificationSubscriptionResource{}
 )
-
-// notifSubUUIDPattern matches the canonical textual form of a UUID.
-var notifSubUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // notificationSubscriptionResource is the terraform-plugin-framework implementation of
 // betterado_notification_subscription.

@@ -3,7 +3,6 @@ package release
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -22,9 +21,6 @@ var (
 	_ datasource.DataSource              = &releaseTaskAttachmentsDataSource{}
 	_ datasource.DataSourceWithConfigure = &releaseTaskAttachmentsDataSource{}
 )
-
-// releaseTaskAttachmentsUUIDPattern matches the canonical text form of a plan id.
-var releaseTaskAttachmentsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // releaseTaskAttachmentsDataSource is the data source betterado_release_task_attachments: the
 // metadata of the attachments of one type that the tasks of one deployment attempt added.

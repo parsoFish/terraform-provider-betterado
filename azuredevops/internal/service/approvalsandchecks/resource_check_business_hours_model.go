@@ -24,9 +24,6 @@ const businessHoursDefaultTimeout = 1440
 // businessHoursTimeoutMax is the largest timeout the API accepts (a 32-bit signed integer).
 const businessHoursTimeoutMax = 2147483647
 
-// businessHoursUUIDPattern matches a project id.
-var businessHoursUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // businessHoursNotBlankPattern matches a string with at least one non-space character.
 var businessHoursNotBlankPattern = regexp.MustCompile(`\S`)
 

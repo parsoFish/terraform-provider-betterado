@@ -18,9 +18,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 )
 
-// build06UUIDPattern matches the canonical text form of a UUID.
-const build06UUIDPattern = `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`
-
 // build06ConfigureClient returns the aggregated client a data source was configured with, or nil
 // when the provider has not been configured yet. A wrong type is reported on diags' owner.
 func build06ConfigureClient(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse, typeName string) *client.AggregatedClient {

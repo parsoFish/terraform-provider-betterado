@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"sort"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -24,8 +23,6 @@ const teamMembersDataSourcePageSize = 100
 // teamMembersDataSourceMaxPages bounds the paging loop, so a service that
 // ignores $skip and keeps answering cannot make the read spin.
 const teamMembersDataSourceMaxPages = 1000
-
-var teamMembersDataSourceUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // Compile-time interface checks.
 var (

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,9 +11,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/delegatedauthorization"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/oauthhostauthorization"
 )
-
-// oauthHostAuthorizationUUIDPattern matches the text form of a UUID.
-var oauthHostAuthorizationUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // Bounds on waiting for the host authorization list to show an authorization
 // the service has just granted. Variables so a test can shorten them.

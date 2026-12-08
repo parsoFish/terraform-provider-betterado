@@ -22,9 +22,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
-// branchControlUUIDPattern matches a project id.
-var branchControlUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // branchControlNotBlankPattern matches a string with at least one non-space character.
 var branchControlNotBlankPattern = regexp.MustCompile(`\S`)
 

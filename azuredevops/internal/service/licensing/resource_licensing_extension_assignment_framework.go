@@ -43,12 +43,8 @@ const (
 	licensingExtensionResultError = "error"
 )
 
-var (
-	// licensingExtensionAssignmentUserIDRegexp matches the textual form of a user id.
-	licensingExtensionAssignmentUserIDRegexp = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	// licensingExtensionAssignmentExtensionIDRegexp matches a gallery id, <publisher>.<extension>.
-	licensingExtensionAssignmentExtensionIDRegexp = regexp.MustCompile(`^[^./\s]+\.[^/\s]+$`)
-)
+// licensingExtensionAssignmentExtensionIDRegexp matches a gallery id, <publisher>.<extension>.
+var licensingExtensionAssignmentExtensionIDRegexp = regexp.MustCompile(`^[^./\s]+\.[^/\s]+$`)
 
 // ExtensionAssignmentResource is the betterado_licensing_extension_assignment resource: one
 // extension licence held by one user of the organization.

@@ -15,10 +15,6 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
-// dashboardIDPattern matches the canonical 8-4-4-4-12 form of a UUID. The
-// provider stores project, team and dashboard ids in this form only.
-var dashboardIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // dashboardIDValidators rejects anything but a UUID, which is what Read and
 // ImportState parse the attribute as.
 func dashboardIDValidators() []validator.String {

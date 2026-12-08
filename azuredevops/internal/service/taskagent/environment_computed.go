@@ -20,9 +20,6 @@ import (
 // environmentExpandResources asks GetEnvironmentById to include the resource references.
 var environmentExpandResources = taskagent.EnvironmentExpandsValues.ResourceReferences
 
-// environmentProjectIDPattern matches a project id (a UUID).
-var environmentProjectIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // environmentNonBlankPattern matches a string with at least one non-whitespace character.
 var environmentNonBlankPattern = regexp.MustCompile(`\S`)
 

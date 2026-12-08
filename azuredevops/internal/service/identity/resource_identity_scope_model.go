@@ -27,9 +27,6 @@ type identityScopeModel struct {
 	IsGlobal              types.Bool   `tfsdk:"is_global"`
 }
 
-// identityScopeUUIDPattern is the canonical 8-4-4-4-12 hexadecimal UUID form.
-var identityScopeUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // identityScopeNonBlankValidator rejects an empty or whitespace-only value.
 func identityScopeNonBlankValidator() validator.String {
 	return stringvalidator.RegexMatches(regexp.MustCompile(`\S`), "must not be empty or blank")

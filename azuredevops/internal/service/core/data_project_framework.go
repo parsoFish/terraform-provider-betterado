@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -56,9 +55,6 @@ type projectDataModel struct {
 	WebURL              types.String `tfsdk:"web_url"`
 	DefaultTeamImageURL types.String `tfsdk:"default_team_image_url"`
 }
-
-// projectIDPattern matches a project id (a UUID).
-var projectIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // ── Metadata ──────────────────────────────────────────────────────────────────
 

@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -27,9 +26,6 @@ var (
 	_ resource.ResourceWithConfigure   = (*ConnectedServiceResource)(nil)
 	_ resource.ResourceWithImportState = (*ConnectedServiceResource)(nil)
 )
-
-// connectedServiceProjectIDPattern matches a project id.
-var connectedServiceProjectIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // The service lists and reads a connected service only after a short delay
 // following the create, and keeps serving it for a while after the delete.

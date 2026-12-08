@@ -2,7 +2,6 @@ package memberentitlementmanagement
 
 import (
 	"context"
-	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -20,9 +19,6 @@ var (
 	_ datasource.DataSource              = (*LicensingUserExtensionEntitlementsDataSource)(nil)
 	_ datasource.DataSourceWithConfigure = (*LicensingUserExtensionEntitlementsDataSource)(nil)
 )
-
-// licensingUserExtensionUUIDPattern matches the textual form of a UUID.
-var licensingUserExtensionUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // LicensingUserExtensionEntitlementsDataSource is the terraform-plugin-framework
 // implementation of the betterado_licensing_user_extension_entitlements data source.

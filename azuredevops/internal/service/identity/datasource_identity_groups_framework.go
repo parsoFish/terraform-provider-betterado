@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -39,9 +38,6 @@ const identityGroupsReadChunkSize = 50
 
 // identityGroupsIDPrefix prefixes the data source id.
 const identityGroupsIDPrefix = "identity-groups"
-
-// identityGroupsUUIDPattern matches the canonical textual form of a UUID.
-var identityGroupsUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // identityGroupsQueryMembershipValues are the membership modes of the identity
 // service, spelled as the REST API documents them. The service reads them

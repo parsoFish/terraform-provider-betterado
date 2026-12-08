@@ -3,7 +3,6 @@ package build
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
@@ -74,9 +73,6 @@ type buildDefinitionsDefinitionRow struct {
 	LatestCompletedBuildNo    types.String `tfsdk:"latest_completed_build_number"`
 	LatestCompletedBuildState types.String `tfsdk:"latest_completed_build_result"`
 }
-
-// buildDefinitionsGUIDPattern matches the textual form of a GUID.
-var buildDefinitionsGUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // buildDefinitionsProcessTypes are the process types the service filters by: 1 is a designer
 // (classic) definition, 2 a YAML definition.

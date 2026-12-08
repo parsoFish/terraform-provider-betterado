@@ -43,10 +43,7 @@ var (
 	testPointTesterSettleInterval = time.Second
 )
 
-var (
-	testPointTesterNumericID = regexp.MustCompile(`^[1-9][0-9]*$`)
-	testPointTesterIdentity  = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-)
+var testPointTesterNumericID = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // TestPointTesterResource is the terraform-plugin-framework implementation of
 // betterado_test_point_tester: the tester assigned to one test point. A test point is

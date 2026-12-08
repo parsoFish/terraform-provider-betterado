@@ -3,7 +3,6 @@ package release
 import (
 	"context"
 	"fmt"
-	"regexp"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
@@ -26,9 +25,6 @@ var (
 	_ datasource.DataSourceWithConfigure        = &releaseDefinitionEnvironmentsDataSource{}
 	_ datasource.DataSourceWithConfigValidators = &releaseDefinitionEnvironmentsDataSource{}
 )
-
-// releaseDefinitionEnvironmentsGUID matches a GUID.
-var releaseDefinitionEnvironmentsGUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // releaseDefinitionEnvironmentsDataSource is the data source for
 // betterado_release_definition_environments.

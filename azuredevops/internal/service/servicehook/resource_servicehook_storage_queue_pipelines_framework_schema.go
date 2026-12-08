@@ -34,8 +34,6 @@ const (
 const sqpPayloadAll = "all"
 
 var (
-	// uuidRegexp matches a standard UUID (RFC 4122).
-	uuidRegexp = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 	// sqpQueueNameRegexp is the descriptor's queueName pattern.
 	sqpQueueNameRegexp = regexp.MustCompile(`^[a-z0-9]+[a-z0-9-]+[a-z0-9]$`)

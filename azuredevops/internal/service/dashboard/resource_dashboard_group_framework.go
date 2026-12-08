@@ -3,7 +3,6 @@ package dashboard
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -27,9 +26,6 @@ var (
 	_ resource.ResourceWithConfigure   = (*DashboardGroupResource)(nil)
 	_ resource.ResourceWithImportState = (*DashboardGroupResource)(nil)
 )
-
-// dashboardGroupUUID is the canonical form of a project, team or dashboard id.
-var dashboardGroupUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // dashboardGroupNameMaxLength is the longest dashboard name the service accepts (VS402422).
 const dashboardGroupNameMaxLength = 32
