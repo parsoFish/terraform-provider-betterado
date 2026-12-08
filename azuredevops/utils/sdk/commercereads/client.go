@@ -22,6 +22,10 @@ const (
 	metersLocationID            = "afb09d56-7740-4eb0-867f-792021fab7c9"
 
 	apiVersion = "7.1-preview.1"
+	// The meters list answers HTTP 500 under 7.1-preview.1 and works under
+	// 7.1-preview.2 (see the SDK fork's commerce client). The named meter and
+	// the other routes were verified live under preview.1 and stay on it.
+	metersListAPIVersion = "7.1-preview.2"
 )
 
 // MeterUsage is what the named meter route answers: the quantities and state of
@@ -44,7 +48,7 @@ type Client interface {
 	GetCommercePackage(context.Context) (*commerce.ICommercePackage, error)
 	// GetMeter returns the usage of one resource by name.
 	GetMeter(context.Context, GetMeterArgs) (*MeterUsage, error)
-	// ListMeters returns the offer meter definitions served by the meters route.
+	// ListMeters lists the meters route (requested under 7.1-preview.2, the version that answers).
 	ListMeters(context.Context) (*[]commerce.OfferMeter, error)
 	// GetOfferSubscription returns the offer subscription of one resource by name.
 	GetOfferSubscription(context.Context, GetOfferSubscriptionArgs) (*commerce.OfferSubscription, error)
@@ -76,12 +80,12 @@ type GetOfferSubscriptionArgs struct {
 	ResourceName *string
 }
 
-func (client *ClientImpl) send(ctx context.Context, location string, routeValues map[string]string) (*http.Response, error) {
+func (client *ClientImpl) send(ctx context.Context, location, version string, routeValues map[string]string) (*http.Response, error) {
 	locationID, err := uuid.Parse(location)
 	if err != nil {
 		return nil, err
 	}
-	return client.Client.Send(ctx, http.MethodGet, locationID, apiVersion, routeValues, nil, nil, "", "application/json", nil)
+	return client.Client.Send(ctx, http.MethodGet, locationID, version, routeValues, nil, nil, "", "application/json", nil)
 }
 
 func resourceNameRoute(name *string, argName string) (map[string]string, error) {
@@ -92,7 +96,7 @@ func resourceNameRoute(name *string, argName string) (map[string]string, error) 
 }
 
 func (client *ClientImpl) GetCommercePackage(ctx context.Context) (*commerce.ICommercePackage, error) {
-	resp, err := client.send(ctx, commercePackageLocationID, nil)
+	resp, err := client.send(ctx, commercePackageLocationID, apiVersion, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +110,7 @@ func (client *ClientImpl) GetMeter(ctx context.Context, args GetMeterArgs) (*Met
 	if err != nil {
 		return nil, err
 	}
-	resp, err := client.send(ctx, metersLocationID, routeValues)
+	resp, err := client.send(ctx, metersLocationID, apiVersion, routeValues)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +120,7 @@ func (client *ClientImpl) GetMeter(ctx context.Context, args GetMeterArgs) (*Met
 }
 
 func (client *ClientImpl) ListMeters(ctx context.Context) (*[]commerce.OfferMeter, error) {
-	resp, err := client.send(ctx, metersLocationID, nil)
+	resp, err := client.send(ctx, metersLocationID, metersListAPIVersion, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +134,7 @@ func (client *ClientImpl) GetOfferSubscription(ctx context.Context, args GetOffe
 	if err != nil {
 		return nil, err
 	}
-	resp, err := client.send(ctx, offerSubscriptionLocationID, routeValues)
+	resp, err := client.send(ctx, offerSubscriptionLocationID, apiVersion, routeValues)
 	if err != nil {
 		return nil, err
 	}
