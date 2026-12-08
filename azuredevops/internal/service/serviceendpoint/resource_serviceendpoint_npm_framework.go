@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -44,7 +45,6 @@ const (
 var (
 	serviceEndpointNpmURLRegexp      = regexp.MustCompile(`^https?://[^\s/]+\S*$`)
 	serviceEndpointNpmNonBlankRegexp = regexp.MustCompile(`\S`)
-	serviceEndpointNpmUUIDRegexp     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
 // ServiceEndpointNpmResource is the terraform-plugin-framework implementation
@@ -88,10 +88,7 @@ func (r *ServiceEndpointNpmResource) Schema(_ context.Context, _ resource.Schema
 				Description:   "The ID of the project.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						serviceEndpointNpmUUIDRegexp,
-						"must be a valid project ID (a UUID)",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"service_endpoint_name": schema.StringAttribute{

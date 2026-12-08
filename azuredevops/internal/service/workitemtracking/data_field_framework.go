@@ -12,6 +12,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -75,7 +76,7 @@ func (d *FieldDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 				Optional:    true,
 				Description: "The ID of a project to scope the lookup to.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(uuidRegexp, "value must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name":                  schema.StringAttribute{Computed: true, Description: "The friendly name of the field."},

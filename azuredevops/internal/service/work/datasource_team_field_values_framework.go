@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -34,7 +34,7 @@ func (d *TeamFieldValuesDataSource) Metadata(_ context.Context, _ datasource.Met
 }
 
 func (d *TeamFieldValuesDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(teamFieldValuesUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	resp.Schema = schema.Schema{
 		Description: "Reads the area paths a team owns: the default one and the list, with whether the areas below " +
 			"each belong to the team as well. A team created through the API has none.",

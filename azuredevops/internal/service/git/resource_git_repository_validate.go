@@ -18,7 +18,7 @@ const (
 )
 
 // ---- ValidateConfig ---------------------------------------------------------
-// Implements RequiredWith / ConflictsWith parity with SDKv2 for nested
+// Implements RequiredWith / ConflictsWith rules of provider 2.0.2 for nested
 // initialization block attributes.
 
 func (r *gitRepositoryResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {

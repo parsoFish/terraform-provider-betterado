@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -82,7 +83,7 @@ func dashboardWidgetResourceSchema() schema.Schema {
 				Required:      true,
 				Description:   "The ID of the dashboard the widget is placed on. Changing it forces a new widget.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []validator.String{dashboardWidgetUUIDValidator()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Required:    true,

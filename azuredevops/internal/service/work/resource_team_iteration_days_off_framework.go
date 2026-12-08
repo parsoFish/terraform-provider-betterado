@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -18,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -45,7 +45,7 @@ func (r *TeamIterationDaysOffResource) Metadata(_ context.Context, _ resource.Me
 }
 
 func (r *TeamIterationDaysOffResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
-	uuidValidator := stringvalidator.RegexMatches(boardChartUUIDPattern, "must be a valid UUID")
+	uuidValidator := validate.UUIDStringCanonical()
 	resp.Schema = schema.Schema{
 		Description: "Manages the days the whole team is off in one of its iterations. The resource owns the " +
 			"complete list: the ranges named here replace the ones the iteration has, and destroying the " +

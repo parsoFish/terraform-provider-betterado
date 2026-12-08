@@ -28,43 +28,51 @@ var secretsScanningDataText = policybase.DataText{
 	CreatedDate:       "The time the current revision of the policy was created (RFC 3339, UTC).",
 }
 
-// secretsScanningSpec describes one of the two secrets scanning restriction
-// policy types, which reject pushes that contain credentials or secrets. The
-// policy's only setting is its scope. Unlike the older repository policies it
-// refuses a configuration of another policy type on every read, tolerates a
-// delete of one that is already gone, and its data source takes only a
-// positive integer id.
-func secretsScanningSpec(typeSuffix, subject string, typeID uuid.UUID) policybase.Spec {
-	typeName := "betterado" + typeSuffix
-	return policybase.Spec{
-		TypeSuffix:      typeSuffix,
-		TypeID:          typeID,
-		Subject:         subject,
-		Description:     fmt.Sprintf("Manages the secrets scanning restriction policy (policy type %s), which rejects pushes that contain credentials or secrets, for a project or for chosen repositories.", typeID),
-		Layout:          repositoryLayout,
-		Data:            secretsScanningDataText,
-		DataDescription: fmt.Sprintf("Reads a secrets scanning restriction policy configuration (policy type %s) of a project.", typeID),
-		DataIDValidators: []validator.String{
-			stringvalidator.RegexMatches(secretsScanningConfigurationIDRegexp, "must be a positive integer"),
-		},
-		DataProjectIDValidators: []validator.String{stringvalidator.LengthAtLeast(1)},
-		DataRequiresPositiveID:  true,
-		DeleteToleratesGone:     true,
-		RefuseOtherType: func(id int, got *uuid.UUID) (string, string) {
-			gotType := "none"
-			if got != nil {
-				gotType = got.String()
-			}
-			return "Unexpected policy type",
-				fmt.Sprintf("policy configuration %d is of policy type %s, expected %s (%s)", id, gotType, typeID, typeName)
-		},
-	}
-}
+// secretsScanningTypeName is the Terraform type name shared by the resource and the data source.
+const secretsScanningTypeName = "betterado_repository_policy_secrets_scanning"
 
-var (
-	secretsScanningSpecPrimary = secretsScanningSpec("_repository_policy_secrets_scanning", "repository policy secrets scanning", SecretsScanning)
-	secretsScanningSpecAlt     = secretsScanningSpec("_repository_policy_secrets_scanning_alt", "repository policy secrets scanning (alt)", SecretsScanningAlt)
-)
+// The service lists two policy types named "Secrets scanning restriction", with
+// the same description (ec003f37-... and 90f9629b-...). Nothing documents which
+// is current, and no difference between them can be observed: both create, both
+// coexist on one scope, both take the same settings and answer the same shape.
+// Only the first is modelled (rule 1 of AGENTS.md: one type per object); a
+// configuration of the other is refused.
+//
+// secretsScanningUnmanagedTwinID is the second policy type of that name; it is
+// named in the description only.
+const secretsScanningUnmanagedTwinID = "90f9629b-664b-4804-a560-dd79b0c628f8"
+
+// secretsScanningSpec describes the secrets scanning restriction policy type,
+// which rejects pushes that contain credentials or secrets. The policy's only
+// setting is its scope. Unlike the older repository policies it refuses a
+// configuration of another policy type on every read, tolerates a delete of
+// one that is already gone, and its data source takes only a positive integer
+// id.
+var secretsScanningSpecPrimary = policybase.Spec{
+	TypeSuffix: "_repository_policy_secrets_scanning",
+	TypeID:     SecretsScanning,
+	Subject:    "repository policy secrets scanning",
+	Description: fmt.Sprintf("Manages the secrets scanning restriction policy (policy type %s), which rejects pushes that contain credentials or secrets, for a project or for chosen repositories. "+
+		"The service lists a second policy type with the same name and description (%s) that nothing documents and that behaves the same; "+
+		"this resource manages the first only and refuses a configuration of the other.", SecretsScanning, secretsScanningUnmanagedTwinID),
+	Layout:          repositoryLayout,
+	Data:            secretsScanningDataText,
+	DataDescription: fmt.Sprintf("Reads a secrets scanning restriction policy configuration (policy type %s) of a project.", SecretsScanning),
+	DataIDValidators: []validator.String{
+		stringvalidator.RegexMatches(secretsScanningConfigurationIDRegexp, "must be a positive integer"),
+	},
+	DataProjectIDValidators: []validator.String{stringvalidator.LengthAtLeast(1)},
+	DataRequiresPositiveID:  true,
+	DeleteToleratesGone:     true,
+	RefuseOtherType: func(id int, got *uuid.UUID) (string, string) {
+		gotType := "none"
+		if got != nil {
+			gotType = got.String()
+		}
+		return "Unexpected policy type",
+			fmt.Sprintf("policy configuration %d is of policy type %s, expected %s (%s)", id, gotType, SecretsScanning, secretsScanningTypeName)
+	},
+}
 
 // NewSecretsScanningResource returns betterado_repository_policy_secrets_scanning
 // (policy type ec003f37-8db0-4e10-992a-a2895045752c).
@@ -72,18 +80,7 @@ func NewSecretsScanningResource() resource.Resource {
 	return policybase.NewResource(secretsScanningSpecPrimary)
 }
 
-// NewSecretsScanningAltResource returns betterado_repository_policy_secrets_scanning_alt
-// (policy type 90f9629b-664b-4804-a560-dd79b0c628f8).
-func NewSecretsScanningAltResource() resource.Resource {
-	return policybase.NewResource(secretsScanningSpecAlt)
-}
-
 // NewSecretsScanningDataSource returns the betterado_repository_policy_secrets_scanning data source.
 func NewSecretsScanningDataSource() datasource.DataSource {
 	return policybase.NewDataSource(secretsScanningSpecPrimary)
-}
-
-// NewSecretsScanningAltDataSource returns the betterado_repository_policy_secrets_scanning_alt data source.
-func NewSecretsScanningAltDataSource() datasource.DataSource {
-	return policybase.NewDataSource(secretsScanningSpecAlt)
 }

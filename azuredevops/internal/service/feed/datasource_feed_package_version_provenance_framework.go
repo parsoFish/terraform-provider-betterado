@@ -12,6 +12,7 @@ import (
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance at compile time.
@@ -63,17 +64,17 @@ func (d *feedPackageVersionProvenanceDataSource) Schema(_ context.Context, _ dat
 			"project_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the project for a project-scoped feed. Omit for an organisation-scoped feed.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID (UUID) of the package, as `betterado_feed_packages` reports it. It is not the package name.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"package_version_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID (UUID) of the package version, as `betterado_feed_package_version` reports it.",
-				Validators:  []validator.String{stringIsUUID()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 			},
 			"provenance_source": feedPackageComputedString("What produced the version, for example an internal build or a release."),
 			"publisher_user_identity_id": feedPackageComputedString(

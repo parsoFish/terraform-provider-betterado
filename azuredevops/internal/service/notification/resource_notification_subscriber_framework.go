@@ -17,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // notificationSubscriberPriorKey is the private-state key under which Create
@@ -96,7 +97,7 @@ func (r *notificationSubscriberResource) Schema(_ context.Context, _ resource.Sc
 					stringplanmodifier.RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(notificationSubscriberUUIDRegexp, "must be a GUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"delivery_preference": schema.StringAttribute{

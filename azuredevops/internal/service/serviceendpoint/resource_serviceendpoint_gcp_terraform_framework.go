@@ -4,16 +4,19 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -120,7 +123,8 @@ func (r *ServiceEndpointGcpTerraformResource) Schema(_ context.Context, _ resour
 				},
 			},
 			"project_id": schema.StringAttribute{
-				Required: true,
+				Required:   true,
+				Validators: []validator.String{validate.UUIDString()},
 				PlanModifiers: []planmodifier.String{
 					seGcpRequiresReplace(),
 				},
@@ -179,8 +183,11 @@ func (r *ServiceEndpointGcpTerraformResource) Configure(_ context.Context, req r
 	r.client = c
 }
 
-func (r *ServiceEndpointGcpTerraformResource) buildEndpoint(plan *serviceEndpointGcpTerraformModel) *serviceendpoint.ServiceEndpoint {
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
+func (r *ServiceEndpointGcpTerraformResource) buildEndpoint(plan *serviceEndpointGcpTerraformModel, diags *diag.Diagnostics) *serviceendpoint.ServiceEndpoint {
+	projectID, projectIDParsed := validate.ParseUUIDAttribute(diags, path.Root("project_id"), plan.ProjectID.ValueString())
+	if !projectIDParsed {
+		return nil
+	}
 	name := plan.ServiceEndpointName.ValueString()
 	description := plan.Description.ValueString()
 	return &serviceendpoint.ServiceEndpoint{
@@ -256,7 +263,10 @@ func (r *ServiceEndpointGcpTerraformResource) Create(ctx context.Context, req re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	ep := r.buildEndpoint(&plan)
+	ep := r.buildEndpoint(&plan, &resp.Diagnostics)
+	if ep == nil {
+		return
+	}
 	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{Endpoint: ep})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating service endpoint", err.Error())
@@ -277,7 +287,10 @@ func (r *ServiceEndpointGcpTerraformResource) Read(ctx context.Context, req reso
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
 		EndpointId: &endpointID,
@@ -322,8 +335,14 @@ func (r *ServiceEndpointGcpTerraformResource) Update(ctx context.Context, req re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	ep := r.buildEndpoint(&plan)
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
+	ep := r.buildEndpoint(&plan, &resp.Diagnostics)
+	if ep == nil {
+		return
+	}
 	ep.Id = &endpointID
 	updated, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
 		Endpoint:   ep,
@@ -348,7 +367,10 @@ func (r *ServiceEndpointGcpTerraformResource) Delete(ctx context.Context, req re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 	projectIDs := []string{projectID}
 	if err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{

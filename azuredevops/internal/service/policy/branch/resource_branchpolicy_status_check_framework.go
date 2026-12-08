@@ -3,7 +3,6 @@ package branch
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -15,10 +14,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/policy"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/policy/policybase"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-// statusCheckAuthorIDPattern matches a GUID.
-var statusCheckAuthorIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // statusCheckApplicabilityConditional is the service's policyApplicability
 // value of a status check that applies only when the status is posted.
@@ -70,7 +67,7 @@ var statusCheckSpec = policybase.Spec{
 				Validators: []validator.String{
 					stringvalidator.Any(
 						stringvalidator.OneOf(""),
-						stringvalidator.RegexMatches(statusCheckAuthorIDPattern, "must be empty or a valid UUID"),
+						validate.UUIDStringCanonical(),
 					),
 				},
 			},

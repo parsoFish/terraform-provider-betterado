@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &gitPermissionsDataSource{}
@@ -53,14 +54,14 @@ func (d *gitPermissionsDataSource) Schema(_ context.Context, _ datasource.Schema
 				Required:    true,
 				Description: "The ID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(gitPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"repository_id": schema.StringAttribute{
 				Optional:    true,
 				Description: "The ID of the repository. Without it the project-wide token is read.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(gitPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"branch_name": schema.StringAttribute{

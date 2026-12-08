@@ -302,7 +302,7 @@ func (r *GroupEntitlementResource) Delete(ctx context.Context, req resource.Dele
 	}
 
 	// Also delete the org-wide group if it's an Azure DevOps local group (origin == "vsts").
-	// This matches the SDKv2 delete logic.
+	// Provider 2.0.2 deleted it the same way.
 	origin := model.Origin.ValueString()
 	if origin == "vsts" {
 		descriptor := model.Descriptor.ValueString()

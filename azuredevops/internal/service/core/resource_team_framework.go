@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // teamDescriptionMaxLength is the longest team description the service accepts.
@@ -84,10 +85,7 @@ func (r *TeamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Required:    true,
 				Description: "The UUID of the project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
@@ -228,7 +226,7 @@ func (r *TeamResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if !model.Administrators.IsNull() && !model.Administrators.IsUnknown() {
 		var admins []string
 		model.Administrators.ElementsAs(ctx, &admins, false)
-		if err := updateTeamAdministrators(nil, r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("setting team administrators", err.Error())
 			return
 		}
@@ -325,7 +323,7 @@ func (r *TeamResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if !plan.Administrators.Equal(state.Administrators) {
 		var admins []string
 		plan.Administrators.ElementsAs(ctx, &admins, false)
-		if err := updateTeamAdministrators(nil, r.client, team, &admins); err != nil {
+		if err := updateTeamAdministrators(r.client, team, &admins); err != nil {
 			resp.Diagnostics.AddError("updating team administrators", err.Error())
 			return
 		}
@@ -425,29 +423,19 @@ func (r *TeamResource) readTeamIntoModel(ctx context.Context, model *teamModel) 
 	applyListedTeam(model, listed)
 
 	// Members.
-	membersSet, err := getTeamMembers(r.client, team)
+	members, err := getTeamMembers(r.client, team)
 	if err != nil {
 		return fmt.Errorf("reading team members: %w", err)
 	}
-	membersList := membersSet.List()
-	memberStrings := make([]string, len(membersList))
-	for i, m := range membersList {
-		memberStrings[i] = m.(string)
-	}
-	membersVal, _ := types.SetValueFrom(ctx, types.StringType, memberStrings)
+	membersVal, _ := types.SetValueFrom(ctx, types.StringType, members)
 	model.Members = membersVal
 
-	// Administrators — pass nil for schema.ResourceData (not needed by helper for reads).
-	adminsSet, err := getTeamAdministrators(nil, r.client, team)
+	// Administrators.
+	admins, err := getTeamAdministrators(r.client, team)
 	if err != nil {
 		return fmt.Errorf("reading team administrators: %w", err)
 	}
-	adminsList := adminsSet.List()
-	adminStrings := make([]string, len(adminsList))
-	for i, a := range adminsList {
-		adminStrings[i] = a.(string)
-	}
-	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, adminStrings)
+	adminsVal, _ := types.SetValueFrom(ctx, types.StringType, admins)
 	model.Administrators = adminsVal
 
 	// Descriptor.

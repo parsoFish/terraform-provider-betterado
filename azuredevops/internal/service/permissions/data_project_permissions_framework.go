@@ -11,9 +11,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -58,10 +58,7 @@ func (d *projectPermissionsDataSource) Schema(_ context.Context, _ datasource.Sc
 				Required:    true,
 				Description: "The ID of the Azure DevOps project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{
@@ -125,10 +122,9 @@ func (d *projectPermissionsDataSource) Read(ctx context.Context, req datasource.
 	principal := model.Principal.ValueString()
 	token := projectPermissionsTokenPrefix + projectID
 	sn, err := securityhelper.NewSecurityNamespace(
-		nil,
 		d.client,
 		securityhelper.SecurityNamespaceIDValues.Project,
-		securityhelper.TokenCreatorFunc(func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) {
+		securityhelper.TokenCreatorFunc(func(_ *client.AggregatedClient) (string, error) {
 			return token, nil
 		}),
 	)

@@ -3,11 +3,7 @@ package build
 // resource_pipeline_authorization_framework.go — terraform-plugin-framework implementation of
 // betterado_pipeline_authorization.
 //
-// The SDKv2 ResourcePipelineAuthorization() in resource_pipeline_authorization.go remains
-// in place for state-file compatibility. The mux serves new apply/plan calls through this
-// framework resource once it is registered in framework_provider.go Resources().
-// The SDKv2 "betterado_pipeline_authorization" entry in provider.go ResourcesMap is removed
-// (commented with a migration note) to avoid "Invalid Provider Server Combination".
+// The resource is registered in framework_provider.go Resources().
 //
 // No build tag on this production file — only _test.go files carry //go:build.
 //
@@ -72,7 +68,10 @@ func (r *PipelineAuthorizationResource) Metadata(_ context.Context, req resource
 
 func (r *PipelineAuthorizationResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages pipeline authorization for a resource in an Azure DevOps project.",
+		Description: "Manages one entry of the pipeline authorisation of a resource (service connection, variable group, environment, agent queue, secure file or repository): " +
+			"it authorises one pipeline (or all pipelines, without `pipeline_id`) to use the resource and leaves every other entry alone. " +
+			"Do not manage the same resource with `betterado_pipeline_permissions` as well: that resource owns the whole set and revokes every pipeline it does not name, " +
+			"so the two undo each other on every apply.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,

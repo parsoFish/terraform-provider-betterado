@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 const (
@@ -103,13 +104,13 @@ func (r *VariableGroupProjectShareResource) Schema(_ context.Context, _ resource
 				Required:      true,
 				Description:   "The ID of a project that already holds the variable group. Its name and description are read there to build the share.",
 				PlanModifiers: requiresReplace,
-				Validators:    []validator.String{variableGroupUUIDValidator()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The ID of the project to share the variable group with.",
 				PlanModifiers: requiresReplace,
-				Validators:    []validator.String{variableGroupUUIDValidator()},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"name": schema.StringAttribute{
 				Computed:      true,

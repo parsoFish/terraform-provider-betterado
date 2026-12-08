@@ -17,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -26,7 +27,7 @@ var (
 	_ resource.ResourceWithImportState = (*BusinessHoursResource)(nil)
 )
 
-// validTimezoneIds mirrors the SDKv2 validation.StringInSlice list for SDKv2 parity.
+// validTimezoneIds is the list of time zones provider 2.0.2 accepted.
 var validTimezoneIds = []string{
 	"AUS Central Standard Time", "AUS Eastern Standard Time", "Afghanistan Standard Time",
 	"Alaskan Standard Time", "Aleutian Standard Time", "Altai Standard Time",
@@ -101,7 +102,7 @@ func (r *BusinessHoursResource) Configure(_ context.Context, req resource.Config
 	r.client = agg
 }
 
-// businessHoursTimeRegexp validates 24-hour HH:MM with range checks (SDKv2 parity: ^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$).
+// businessHoursTimeRegexp validates 24-hour HH:MM with range checks (the pattern of provider 2.0.2: ^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$).
 var businessHoursTimeRegexp = regexp.MustCompile(`^(0[0-9]|1[0-9]|2[0-3]):[0-5][0-9]$`)
 
 func (r *BusinessHoursResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
@@ -113,7 +114,7 @@ func (r *BusinessHoursResource) Schema(_ context.Context, _ resource.SchemaReque
 			},
 			"project_id": schema.StringAttribute{
 				Required:      true,
-				Validators:    []validator.String{stringvalidator.RegexMatches(businessHoursUUIDPattern, "must be a project id (a UUID)")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{checkRequiresReplace()},
 			},
 			"target_resource_id": schema.StringAttribute{

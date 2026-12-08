@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // ── plan modifier helpers ─────────────────────────────────────────────────────
@@ -103,7 +104,8 @@ func (r *ServiceEndpointAzureRMResource) Schema(_ context.Context, _ resource.Sc
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
-				Description: "The project ID or project name.",
+				Description: "The ID of the project (a UUID, not its name).",
+				Validators:  []validator.String{validate.UUIDString()},
 				PlanModifiers: []planmodifier.String{
 					seAzureRMRequiresReplace(),
 				},

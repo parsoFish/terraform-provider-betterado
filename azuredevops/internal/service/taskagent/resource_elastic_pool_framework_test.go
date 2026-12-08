@@ -726,14 +726,6 @@ func TestUnitElasticPool_Validators(t *testing.T) {
 	})
 }
 
-func TestUnitElasticPool_ValidatorsSkipUnknownAndNull(t *testing.T) {
-	for _, val := range []types.String{types.StringUnknown(), types.StringNull()} {
-		var resp validator.StringResponse
-		elasticPoolUUID().ValidateString(context.Background(), validator.StringRequest{ConfigValue: val}, &resp)
-		assert.False(t, resp.Diagnostics.HasError())
-	}
-}
-
 func TestUnitElasticPool_ExpectationOnlyChecksWhatWasWritten(t *testing.T) {
 	plan, cfg := elasticPoolPlanModel("n"), elasticPoolConfigModel("n")
 	got := elasticPoolPlanModel("n")

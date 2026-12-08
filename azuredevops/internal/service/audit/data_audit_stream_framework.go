@@ -118,3 +118,11 @@ func (d *AuditStreamDataSource) Read(ctx context.Context, req datasource.ReadReq
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
+
+// auditStreamNullableString is null for an empty value.
+func auditStreamNullableString(value string) types.String {
+	if value == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(value)
+}

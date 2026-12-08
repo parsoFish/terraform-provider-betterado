@@ -10,8 +10,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -72,6 +75,7 @@ func (d *workItemTypesDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 			},
 			"work_item_types": schema.SetNestedAttribute{
@@ -156,9 +160,13 @@ func (d *workItemTypesDataSource) Read(ctx context.Context, req datasource.ReadR
 		return
 	}
 
+	processUUID, processUUIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processUUIDParsed {
+		return
+	}
 	processID := model.ProcessID.ValueString()
 
-	wits, err := witTypesFetchExpanded(ctx, d.client, processID)
+	wits, err := witTypesFetchExpanded(ctx, d.client, processUUID)
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("reading work item types for process %s: %s", processID, err))
 		return

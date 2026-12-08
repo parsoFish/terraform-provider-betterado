@@ -18,6 +18,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -74,7 +75,7 @@ func (r *VariableGroupVariableResource) Schema(_ context.Context, _ resource.Sch
 			"project_id": schema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the project.",
-				Validators:  []validator.String{variableGroupUUIDValidator()},
+				Validators:  []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: []planmodifier.String{
 					requiresReplace(),
 				},

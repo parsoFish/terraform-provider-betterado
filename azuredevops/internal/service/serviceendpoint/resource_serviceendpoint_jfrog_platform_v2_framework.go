@@ -4,16 +4,18 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -117,6 +119,7 @@ func (r *ServiceEndpointJFrogPlatformV2Resource) Schema(_ context.Context, _ res
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the project.",
 				PlanModifiers: []planmodifier.String{
 					seJFrogPlatformV2RequiresReplace(),
@@ -221,6 +224,10 @@ func (r *ServiceEndpointJFrogPlatformV2Resource) Create(ctx context.Context, req
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	projectID, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString())
+	if !projectIDParsed {
+		return
+	}
 
 	endpoint, scheme, err := seJFrogPlatformV2BuildEndpoint(plan)
 	if err != nil {
@@ -228,7 +235,6 @@ func (r *ServiceEndpointJFrogPlatformV2Resource) Create(ctx context.Context, req
 		return
 	}
 
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
 	endpoint.ServiceEndpointProjectReferences = &[]serviceendpoint.ServiceEndpointProjectReference{
 		{
 			ProjectReference: &serviceendpoint.ProjectReference{Id: &projectID},
@@ -261,7 +267,10 @@ func (r *ServiceEndpointJFrogPlatformV2Resource) Read(ctx context.Context, req r
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 
 	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
@@ -317,14 +326,20 @@ func (r *ServiceEndpointJFrogPlatformV2Resource) Update(ctx context.Context, req
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	projectID, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString())
+	if !projectIDParsed {
+		return
+	}
 	var state serviceEndpointJFrogPlatformV2Model
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
-	projectID := uuid.MustParse(plan.ProjectID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 
 	endpoint, scheme, err := seJFrogPlatformV2BuildEndpoint(plan)
 	if err != nil {
@@ -366,7 +381,10 @@ func (r *ServiceEndpointJFrogPlatformV2Resource) Delete(ctx context.Context, req
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 	projectIDs := []string{projectID}
 

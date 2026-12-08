@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -12,6 +11,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -35,7 +35,7 @@ func (d *TeamIterationDaysOffDataSource) Metadata(_ context.Context, _ datasourc
 }
 
 func (d *TeamIterationDaysOffDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuidValidator := []validator.String{stringvalidator.RegexMatches(boardChartUUIDPattern, "must be a valid UUID")}
+	uuidValidator := []validator.String{validate.UUIDStringCanonical()}
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read the days the whole team is off in one of its iterations.",
 		Attributes: map[string]schema.Attribute{

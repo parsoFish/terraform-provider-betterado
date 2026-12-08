@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -19,7 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -134,6 +135,7 @@ func (r *pageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			},
 			"process_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the process.",
 				PlanModifiers: []planmodifier.String{
 					pageRequiresReplaceString{},
@@ -282,6 +284,10 @@ func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	page, diags := pageFromModel(ctx, model, true)
 	resp.Diagnostics.Append(diags...)
@@ -289,7 +295,6 @@ func (r *pageResource) Create(ctx context.Context, req resource.CreateRequest, r
 		return
 	}
 
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	createdPage, err := r.client.WorkItemTrackingProcessClient.AddPage(ctx, workitemtrackingprocess.AddPageArgs{
@@ -332,6 +337,9 @@ func (r *pageResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	if _, parsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString()); !parsed {
+		return
+	}
 
 	state, err := r.readPage(ctx, model)
 	if err != nil {
@@ -361,6 +369,10 @@ func (r *pageResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), plan.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	plan.ID = currentState.ID
 	pageID := plan.ID.ValueString()
@@ -372,7 +384,6 @@ func (r *pageResource) Update(ctx context.Context, req resource.UpdateRequest, r
 	}
 	updatePage.Id = &pageID
 
-	processID := converter.UUID(plan.ProcessID.ValueString())
 	witRefName := plan.WorkItemTypeID.ValueString()
 
 	updated, err := r.client.WorkItemTrackingProcessClient.UpdatePage(ctx, workitemtrackingprocess.UpdatePageArgs{
@@ -407,9 +418,12 @@ func (r *pageResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	processID, processIDParsed := validate.ParseUUIDAttributePtr(&resp.Diagnostics, path.Root("process_id"), model.ProcessID.ValueString())
+	if !processIDParsed {
+		return
+	}
 
 	pageID := model.ID.ValueString()
-	processID := converter.UUID(model.ProcessID.ValueString())
 	witRefName := model.WorkItemTypeID.ValueString()
 
 	err := r.client.WorkItemTrackingProcessClient.RemovePage(ctx, workitemtrackingprocess.RemovePageArgs{

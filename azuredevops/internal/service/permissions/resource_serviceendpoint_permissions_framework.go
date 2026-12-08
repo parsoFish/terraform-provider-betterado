@@ -19,6 +19,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -77,7 +78,7 @@ func (r *serviceendpointPermissionsFrameworkResource) Schema(ctx context.Context
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(serviceendpointPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"serviceendpoint_id": schema.StringAttribute{
@@ -87,7 +88,7 @@ func (r *serviceendpointPermissionsFrameworkResource) Schema(ctx context.Context
 					ppRequiresReplaceString(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(serviceendpointPermissionsUUIDRegex, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{

@@ -18,6 +18,7 @@ import (
 	azwiki "github.com/microsoft/azure-devops-go-api/azuredevops/v7/wiki"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -78,7 +79,7 @@ func (d *WikiPageDataSource) Metadata(_ context.Context, _ datasource.MetadataRe
 }
 
 func (d *WikiPageDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
-	uuid := stringvalidator.RegexMatches(wikiPageUUIDPattern, "must be a valid UUID")
+	uuid := validate.UUIDStringCanonical()
 	resp.Schema = schema.Schema{
 		Description: "Use this data source to read a page of an Azure DevOps wiki, by path or by page id.",
 		Attributes: map[string]schema.Attribute{

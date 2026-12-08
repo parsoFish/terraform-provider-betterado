@@ -10,9 +10,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	sdkschema "github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSourceWithConfigure = &taggingPermissionsDataSource{}
@@ -55,7 +55,7 @@ func (d *taggingPermissionsDataSource) Schema(_ context.Context, _ datasource.Sc
 				Optional:    true,
 				Description: "The id of the project whose tagging token is read. Unset reads the organisation root token.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(taggingUUIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{
@@ -110,8 +110,8 @@ func (d *taggingPermissionsDataSource) Read(ctx context.Context, req datasource.
 	if !model.ProjectID.IsNull() {
 		token = taggingTokenForProject(model.ProjectID.ValueString())
 	}
-	sn, err := securityhelper.NewSecurityNamespace(nil, d.client, securityhelper.SecurityNamespaceIDValues.Tagging,
-		func(_ *sdkschema.ResourceData, _ *client.AggregatedClient) (string, error) { return token, nil })
+	sn, err := securityhelper.NewSecurityNamespace(d.client, securityhelper.SecurityNamespaceIDValues.Tagging,
+		func(_ *client.AggregatedClient) (string, error) { return token, nil })
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return

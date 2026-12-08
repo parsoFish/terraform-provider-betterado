@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var _ datasource.DataSource = &feedPermissionsDataSource{}
@@ -61,7 +62,7 @@ func (d *feedPermissionsDataSource) Schema(_ context.Context, _ datasource.Schem
 			},
 			"project_id": schema.StringAttribute{
 				Optional: true, Description: "The ID of the project the feed belongs to. Omit for an organisation-scoped feed.",
-				Validators: []validator.String{stringIsUUID()},
+				Validators: []validator.String{validate.UUIDStringCanonical()},
 			},
 			"include_ids": schema.BoolAttribute{
 				Optional: true, Description: "Return the identity id of every permission. The service leaves it out otherwise.",

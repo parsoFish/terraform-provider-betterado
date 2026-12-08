@@ -15,6 +15,7 @@ import (
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance at compile time.
@@ -90,7 +91,7 @@ func (d *feedDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Computed:    true,
 				Description: "The UUID of the feed. Exactly one of name or feed_id must be set.",
 				Validators: []validator.String{
-					stringIsUUID(),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"project_id": schema.StringAttribute{
@@ -98,7 +99,7 @@ func (d *feedDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 				Computed:    true,
 				Description: "The ID of the project the feed belongs to. Omit for an org-scoped feed.",
 				Validators: []validator.String{
-					stringIsUUID(),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"description": schema.StringAttribute{
@@ -170,7 +171,7 @@ func (d *feedDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 // ConfigValidators implements datasource.DataSourceWithConfigValidators.
 // It enforces that 'name' and 'feed_id' are mutually exclusive at plan time
 // using datasourcevalidator.Conflicting from terraform-plugin-framework-validators,
-// replacing the SDKv2 ConflictsWith behaviour that was dropped during migration.
+// which keeps the conflict rule provider 2.0.2 enforced.
 func (d *feedDataSource) ConfigValidators(_ context.Context) []datasource.ConfigValidator {
 	return []datasource.ConfigValidator{
 		datasourcevalidator.Conflicting(
@@ -222,7 +223,7 @@ func (d *feedDataSource) Read(ctx context.Context, req datasource.ReadRequest, r
 		return
 	}
 
-	// Prefer feed_id (UUID) over name when both are set, matching SDKv2 behaviour.
+	// Prefer feed_id (UUID) over name when both are set, as provider 2.0.2 did.
 	identifier := feedID
 	if identifier == "" {
 		identifier = name

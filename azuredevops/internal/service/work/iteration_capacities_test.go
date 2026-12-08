@@ -173,10 +173,3 @@ func TestIterationCapacitiesDataSource_Read_Errors(t *testing.T) {
 		require.True(t, resp.Diagnostics.HasError())
 	})
 }
-
-func TestIterationCapacitiesDataSource_SchemaRejectsMalformedIDs(t *testing.T) {
-	assert.True(t, iterationCapacitiesUUIDPattern.MatchString(iterationCapacitiesTestIterationID))
-	assert.False(t, iterationCapacitiesUUIDPattern.MatchString("Iteration 1"))
-	assert.False(t, iterationCapacitiesUUIDPattern.MatchString(""))
-	assert.False(t, iterationCapacitiesUUIDPattern.MatchString(iterationCapacitiesTestIterationID+"x"))
-}

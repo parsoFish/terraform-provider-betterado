@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -140,10 +141,7 @@ func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.
 					seGenericV2RequiresReplace(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -211,7 +209,7 @@ func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.
 				Description: "The IDs of other projects the service connection is shared with. The project in `project_id` owns " +
 					"the connection and is not listed here.",
 				Validators: []validator.Set{
-					setvalidator.ValueStringsAre(stringvalidator.RegexMatches(seGenericV2UUIDPattern, "must be a valid UUID")),
+					setvalidator.ValueStringsAre(validate.UUIDStringCanonical()),
 				},
 			},
 			"is_ready": schema.BoolAttribute{
@@ -246,10 +244,7 @@ func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.
 	}
 }
 
-var (
-	seGenericV2ServerURLPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]*:\S`)
-	seGenericV2UUIDPattern      = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-)
+var seGenericV2ServerURLPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.\-]*:\S`)
 
 // ── Configure ─────────────────────────────────────────────────────────────────
 

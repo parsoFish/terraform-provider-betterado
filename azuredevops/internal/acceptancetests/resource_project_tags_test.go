@@ -19,7 +19,7 @@ import (
 )
 
 // buildTestClient creates an AggregatedClient from environment variables.
-// Used by framework-based tests that cannot call testutils.GetProvider().Meta().
+// Used by framework-based tests that cannot call testutils.GetCheckClient().
 func buildTestClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

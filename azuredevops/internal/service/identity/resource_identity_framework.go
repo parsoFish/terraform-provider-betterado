@@ -19,6 +19,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -78,7 +79,7 @@ func (r *identityResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Required:      true,
 				Description:   "The id (storage key) of the identity to manage. Changing it replaces the resource.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []validator.String{identityUUIDValidator{}},
+				Validators:    []validator.String{validate.UUIDString()},
 			},
 			"custom_display_name": schema.StringAttribute{
 				Optional:      true,

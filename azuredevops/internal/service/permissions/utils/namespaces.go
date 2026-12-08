@@ -8,7 +8,6 @@ import (
 
 	"github.com/ahmetb/go-linq"
 	"github.com/google/uuid"
-	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
@@ -191,10 +190,10 @@ type SecurityNamespace struct {
 }
 
 // TokenCreatorFunc signature for creating namespace tokens
-type TokenCreatorFunc func(d *schema.ResourceData, clients *client.AggregatedClient) (string, error)
+type TokenCreatorFunc func(clients *client.AggregatedClient) (string, error)
 
 // NewSecurityNamespace Creates a new instance of a security namespace
-func NewSecurityNamespace(d *schema.ResourceData, clients *client.AggregatedClient, namespaceID SecurityNamespaceID, tokenCreator TokenCreatorFunc) (*SecurityNamespace, error) {
+func NewSecurityNamespace(clients *client.AggregatedClient, namespaceID SecurityNamespaceID, tokenCreator TokenCreatorFunc) (*SecurityNamespace, error) {
 	if nil == clients.Ctx {
 		return nil, fmt.Errorf("context is nil")
 	}
@@ -209,7 +208,7 @@ func NewSecurityNamespace(d *schema.ResourceData, clients *client.AggregatedClie
 	sn.namespaceID = uuid.UUID(namespaceID)
 	sn.securityClient = clients.SecurityClient
 	sn.identityClient = clients.IdentityClient
-	token, err := tokenCreator(d, clients)
+	token, err := tokenCreator(clients)
 	if err != nil {
 		return nil, err
 	}

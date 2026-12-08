@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -180,6 +181,10 @@ func (r *ServiceEndpointAzureRMResource) Create(ctx context.Context, req resourc
 		return
 	}
 
+	if _, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString()); !projectIDParsed {
+		return
+	}
+
 	ep, err := r.expandToServiceEndpoint(&plan)
 	if err != nil {
 		resp.Diagnostics.AddError("Error building service endpoint", err.Error())
@@ -227,9 +232,8 @@ func (r *ServiceEndpointAzureRMResource) Read(ctx context.Context, req resource.
 		return
 	}
 
-	endpointID, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
 		return
 	}
 	projectID := state.ProjectID.ValueString()
@@ -277,9 +281,12 @@ func (r *ServiceEndpointAzureRMResource) Update(ctx context.Context, req resourc
 		return
 	}
 
-	endpointID, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
+
+	if _, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString()); !projectIDParsed {
 		return
 	}
 
@@ -328,7 +335,10 @@ func (r *ServiceEndpointAzureRMResource) Delete(ctx context.Context, req resourc
 		return
 	}
 
-	endpointID := uuid.MustParse(state.ID.ValueString())
+	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
+	if !endpointIDParsed {
+		return
+	}
 	projectID := state.ProjectID.ValueString()
 	projectIDs := []string{projectID}
 

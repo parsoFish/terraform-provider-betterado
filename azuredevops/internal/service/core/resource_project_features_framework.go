@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"sort"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -66,10 +66,7 @@ func (r *ProjectFeaturesResource) Schema(_ context.Context, _ resource.SchemaReq
 			"project_id": schema.StringAttribute{
 				Required: true,
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(
-						regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`),
-						"must be a valid UUID",
-					),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					projectForceReplace(),
@@ -198,7 +195,7 @@ func (r *ProjectFeaturesResource) Update(ctx context.Context, req resource.Updat
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete restores all managed features to "enabled" (matching SDKv2 behaviour).
+// Delete restores all managed features to "enabled", as provider 2.0.2 did.
 func (r *ProjectFeaturesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var model projectFeaturesModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
@@ -280,8 +277,8 @@ func featuresFromMap(ctx context.Context, m types.Map) (map[string]string, diag.
 }
 
 // readFeaturesIntoModel fetches the current feature states from ADO and updates
-// model.Features with only the keys already present in model.Features (matching
-// SDKv2 filter behaviour — we only track what the config declares). found is
+// model.Features with only the keys already present in model.Features (as
+// provider 2.0.2 did: we only track what the config declares). found is
 // false, with no error, when the project no longer exists.
 func (r *ProjectFeaturesResource) readFeaturesIntoModel(ctx context.Context, model *projectFeaturesModel) (found bool, diags diag.Diagnostics) {
 	projectID := model.ProjectID.ValueString()

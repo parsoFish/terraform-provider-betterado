@@ -2,7 +2,6 @@ package securityroles
 
 import (
 	"context"
-	"regexp"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -11,9 +10,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
-
-var identityIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // securityRoleAssignmentModel is the state/plan model of
 // betterado_securityrole_assignment.
@@ -75,7 +73,7 @@ func (r *securityRoleAssignmentFrameworkResource) Schema(ctx context.Context, _ 
 					sraRequiresReplaceFold(),
 				},
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(identityIDPattern, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"role_name": schema.StringAttribute{

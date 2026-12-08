@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -57,7 +58,7 @@ func (d *releaseDefinitionPermissionsDataSource) Schema(_ context.Context, _ dat
 				Required:    true,
 				Description: "The ID of the Azure DevOps project.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(releaseDefinitionPermissionsProjectID, "must be a valid UUID"),
+					validate.UUIDStringCanonical(),
 				},
 			},
 			"principal": schema.StringAttribute{

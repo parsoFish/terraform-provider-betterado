@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
@@ -100,7 +101,7 @@ func (r *BuildDefinitionTemplateResource) Schema(_ context.Context, _ resource.S
 				Computed:      true,
 				Description:   "The ID (a UUID) of the task whose icon is shown for the template.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-				Validators:    []validator.String{stringvalidator.RegexMatches(buildRetentionLeaseUUIDPattern, "must be a UUID")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 			},
 			"icons": schema.MapAttribute{
 				Computed:      true,

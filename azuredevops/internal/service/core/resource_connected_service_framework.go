@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -26,9 +26,6 @@ var (
 	_ resource.ResourceWithConfigure   = (*ConnectedServiceResource)(nil)
 	_ resource.ResourceWithImportState = (*ConnectedServiceResource)(nil)
 )
-
-// connectedServiceProjectIDPattern matches a project id.
-var connectedServiceProjectIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // The service lists and reads a connected service only after a short delay
 // following the create, and keeps serving it for a while after the delete.
@@ -77,7 +74,7 @@ func (r *ConnectedServiceResource) Schema(_ context.Context, _ resource.SchemaRe
 			"project_id": schema.StringAttribute{
 				Required:      true,
 				Description:   "The id of the project.",
-				Validators:    []validator.String{stringvalidator.RegexMatches(connectedServiceProjectIDPattern, "must be a valid UUID")},
+				Validators:    []validator.String{validate.UUIDStringCanonical()},
 				PlanModifiers: replace,
 			},
 			"name": schema.StringAttribute{

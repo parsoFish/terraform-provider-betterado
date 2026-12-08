@@ -351,7 +351,7 @@ func TestAccServicehookStorageQueuePipelinesFramework_events(t *testing.T) {
 
 // checkServicehookStorageQueuePipelinesFrameworkDestroyed verifies the subscription
 // is gone after destroy. Uses getDirectClient (defined in resource_task_group_test.go)
-// because ProtoV6ProviderFactories does not wire the SDKv2 singleton's Meta.
+// because the provider the test harness starts runs in another process.
 func checkServicehookStorageQueuePipelinesFrameworkDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {

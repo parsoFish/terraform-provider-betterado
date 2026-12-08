@@ -18,6 +18,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	notificationapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/notification"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 var (
@@ -88,7 +89,7 @@ func (r *notificationSubscriptionUserSettingsResource) Schema(_ context.Context,
 				Required:    true,
 				Description: "The identity id (a GUID) of the user the setting applies to.",
 				Validators: []validator.String{
-					stringvalidator.RegexMatches(notificationUserSettingsUUIDPattern, "must be a GUID"),
+					validate.UUIDStringCanonical(),
 				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),

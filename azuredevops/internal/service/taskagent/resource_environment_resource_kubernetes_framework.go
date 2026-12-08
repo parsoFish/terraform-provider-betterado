@@ -3,7 +3,6 @@ package taskagent
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -21,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Compile-time interface checks.
@@ -440,12 +440,9 @@ func parseEnvironmentResourceKubernetesImportID(id string) (string, int, int, er
 	return parts[0], environmentID, resourceID, nil
 }
 
-// environmentResourceKubernetesUUIDPattern matches a canonical UUID.
-var environmentResourceKubernetesUUIDPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-
 // environmentResourceKubernetesUUIDValidator rejects a value that is not a UUID.
 func environmentResourceKubernetesUUIDValidator(attrName string) validator.String {
-	return stringvalidator.RegexMatches(environmentResourceKubernetesUUIDPattern, attrName+" must be a UUID")
+	return validate.UUIDStringCanonical()
 }
 
 // expandStringSetAttr converts a types.Set of strings to a []string.

@@ -17,21 +17,14 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
-const (
-	secretsScanningTypeID    = "ec003f37-8db0-4e10-992a-a2895045752c"
-	secretsScanningAltTypeID = "90f9629b-664b-4804-a560-dd79b0c628f8"
-)
+const secretsScanningTypeID = "ec003f37-8db0-4e10-992a-a2895045752c"
 
 func TestAccRepositoryPolicySecretsScanning_basic(t *testing.T) {
 	secretsScanningAccBasic(t, "betterado_repository_policy_secrets_scanning", secretsScanningTypeID)
 }
 
-func TestAccRepositoryPolicySecretsScanningAlt_basic(t *testing.T) {
-	secretsScanningAccBasic(t, "betterado_repository_policy_secrets_scanning_alt", secretsScanningAltTypeID)
-}
-
-// secretsScanningAccBasic runs the create, idempotency, update and import cycle of one of the
-// two secrets scanning policy types against a repository of the shared fixture project.
+// secretsScanningAccBasic runs the create, idempotency, update and import cycle of the secrets
+// scanning policy type against a repository of the shared fixture project.
 func secretsScanningAccBasic(t *testing.T, typeName, typeID string) {
 	projectID := SharedFixtureProjectID(t)
 	repoName := testutils.GenerateResourceName()

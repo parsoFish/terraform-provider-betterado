@@ -6,6 +6,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 const (
@@ -22,7 +23,6 @@ const (
 )
 
 var (
-	exclusiveLockUUIDPattern     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	exclusiveLockNonBlankPattern = regexp.MustCompile(`\S`)
 
 	// exclusiveLockTargetResourceTypes are the resource types a check can be configured on.
@@ -30,7 +30,7 @@ var (
 )
 
 func exclusiveLockProjectIDValidators() []validator.String {
-	return []validator.String{stringvalidator.RegexMatches(exclusiveLockUUIDPattern, "must be a valid UUID")}
+	return []validator.String{validate.UUIDStringCanonical()}
 }
 
 func exclusiveLockNonBlankValidators() []validator.String {

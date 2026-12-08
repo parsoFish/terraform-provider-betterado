@@ -123,12 +123,3 @@ func flattenTeamsDataSourceItem(ctx context.Context, team *adocore.WebApiTeam, d
 
 	return types.ObjectValueFrom(ctx, teamItemAttrTypes, item)
 }
-
-// teamsDataSourceStrings returns the string elements of a schema.Set-like list.
-func teamsDataSourceStrings(list []interface{}) []string {
-	out := make([]string, len(list))
-	for i, v := range list {
-		out[i] = v.(string)
-	}
-	return out
-}

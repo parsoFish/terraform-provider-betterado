@@ -2,36 +2,13 @@ package identity
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 )
-
-// identitySnapshotUUIDValidator rejects a string that is not a UUID.
-type identitySnapshotUUIDValidator struct{}
-
-func (identitySnapshotUUIDValidator) Description(_ context.Context) string {
-	return "value must be a valid UUID"
-}
-
-func (v identitySnapshotUUIDValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (identitySnapshotUUIDValidator) ValidateString(_ context.Context, req validator.StringRequest, resp *validator.StringResponse) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-	if _, err := uuid.Parse(req.ConfigValue.ValueString()); err != nil {
-		resp.Diagnostics.AddAttributeError(req.Path, "Invalid UUID",
-			fmt.Sprintf("%q is not a valid UUID: %v", req.ConfigValue.ValueString(), err))
-	}
-}
 
 var (
 	identitySnapshotStringListType = types.ListType{ElemType: types.StringType}

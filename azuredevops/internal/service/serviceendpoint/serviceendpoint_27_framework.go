@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Shared pieces of the App Center, AWS for Terraform, Azure Classic, Azure
@@ -37,7 +38,6 @@ const (
 )
 
 var (
-	se27UUIDRegexp     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	se27NonBlankRegexp = regexp.MustCompile(`\S`)
 	se27HTTPURLRegexp  = regexp.MustCompile(`^https?://\S+$`)
 )
@@ -197,7 +197,7 @@ func se27ProjectIDAttribute() schema.Attribute {
 		Description:   "The ID of the project.",
 		PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 		Validators: []validator.String{
-			stringvalidator.RegexMatches(se27UUIDRegexp, "must be a valid project ID (a UUID)"),
+			validate.UUIDStringCanonical(),
 		},
 	}
 }
@@ -426,6 +426,7 @@ func se27DataAttributes(extra map[string]dsschema.Attribute) map[string]dsschema
 		},
 		"service_endpoint_id": dsschema.StringAttribute{
 			Optional:    true,
+			Validators:  []validator.String{validate.UUIDStringOrEmpty()},
 			Computed:    true,
 			Description: "The service endpoint ID. Exactly one of service_endpoint_id or service_endpoint_name must be set.",
 		},

@@ -7,18 +7,18 @@ import (
 	"context"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
 // witTypesFetchExpanded lists the work item types of a process once per expansion (the API
 // accepts one expand value per request) and returns the layout response with the states and
 // behaviors of the same type merged in, matched by reference name.
-func witTypesFetchExpanded(ctx context.Context, c *client.AggregatedClient, processID string) ([]workitemtrackingprocess.ProcessWorkItemType, error) {
+func witTypesFetchExpanded(ctx context.Context, c *client.AggregatedClient, processID *uuid.UUID) ([]workitemtrackingprocess.ProcessWorkItemType, error) {
 	list := func(expand workitemtrackingprocess.GetWorkItemTypeExpand) ([]workitemtrackingprocess.ProcessWorkItemType, error) {
 		wits, err := c.WorkItemTrackingProcessClient.GetProcessWorkItemTypes(ctx, workitemtrackingprocess.GetProcessWorkItemTypesArgs{
-			ProcessId: converter.UUID(processID),
+			ProcessId: processID,
 			Expand:    &expand,
 		})
 		if err != nil || wits == nil {

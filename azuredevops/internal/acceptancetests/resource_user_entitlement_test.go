@@ -443,7 +443,7 @@ func TestAccUserEntitlement_ImportExisting(t *testing.T) {
 
 // Given the principalName of an AzDO userEntitlement, this will return a function that will check whether
 // or not the userEntitlement (1) exists in the state and (2) exist in AzDO and (3) has the correct name.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkUserEntitlementExists(expectedPrincipalName string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		res, ok := s.RootModule().Resources[userEntitlementTfNode]
@@ -594,7 +594,7 @@ func checkUserEntitlementIDUnchanged(tfNode string, before *string) resource.Tes
 
 // checkUserEntitlementDestroyed verifies that all user entitlements referenced in the state are
 // destroyed (status == none or deleted) after terraform destroy.
-// Uses getDirectClient() because ProtoV6ProviderFactories does not wire the SDKv2 Meta() singleton.
+// Uses getDirectClient(): the provider the test harness starts runs in another process.
 func checkUserEntitlementDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {

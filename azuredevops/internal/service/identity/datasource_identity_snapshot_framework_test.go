@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -99,20 +98,6 @@ func TestIdentitySnapshotDataSource_Schema(t *testing.T) {
 	var meta datasource.MetadataResponse
 	(&identitySnapshotDataSource{}).Metadata(context.Background(), datasource.MetadataRequest{ProviderTypeName: "betterado"}, &meta)
 	assert.Equal(t, "betterado_identity_snapshot", meta.TypeName)
-}
-
-func TestIdentitySnapshotUUIDValidator(t *testing.T) {
-	t.Parallel()
-	check := func(value types.String) bool {
-		resp := &validator.StringResponse{}
-		identitySnapshotUUIDValidator{}.ValidateString(context.Background(), validator.StringRequest{ConfigValue: value}, resp)
-		return resp.Diagnostics.HasError()
-	}
-	assert.False(t, check(types.StringValue(identitySnapshotTestScopeID)))
-	assert.False(t, check(types.StringNull()))
-	assert.False(t, check(types.StringUnknown()))
-	assert.True(t, check(types.StringValue("Fabrikam")))
-	assert.True(t, check(types.StringValue("")))
 }
 
 func TestIdentitySnapshotDataSource_ReadFlattensEveryField(t *testing.T) {

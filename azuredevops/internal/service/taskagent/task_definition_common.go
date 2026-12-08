@@ -191,9 +191,6 @@ func taskDefinitionStringsOf(in *[]interface{}) ([]string, error) {
 	return out, nil
 }
 
-// taskDefinitionUUIDPattern accepts a task id in its canonical, dashed form.
-const taskDefinitionUUIDPattern = `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`
-
 // taskDefinitionVersionPattern accepts "major.minor.patch".
 const taskDefinitionVersionPattern = `^[0-9]+\.[0-9]+\.[0-9]+$`
 

@@ -230,8 +230,7 @@ func captureIdentityGroupEvidence(tfNode string) resource.TestCheckFunc {
 }
 
 // identityGetDirectClient builds an AggregatedClient directly from AZDO env vars.
-// Used by evidence helpers when using ProtoV6ProviderFactories (which does not wire
-// the SDKv2 provider singleton's Meta).
+// Used by evidence helpers: the provider the test harness starts runs in another process.
 func identityGetDirectClient() (*client.AggregatedClient, error) {
 	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
 	pat := os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")

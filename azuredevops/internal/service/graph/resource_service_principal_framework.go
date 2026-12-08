@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Ensure interface compliance.
@@ -86,7 +87,7 @@ func (r *ServicePrincipalResource) Schema(_ context.Context, _ resource.SchemaRe
 				Required:      true,
 				Description:   "The object id of the service principal in Microsoft Entra ID. Changing it creates a new service principal.",
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []schemavalidator.String{uuidString()},
+				Validators:    []schemavalidator.String{validate.UUIDString()},
 			},
 			"service_principal_id": schema.StringAttribute{
 				Optional:    true,
@@ -96,7 +97,7 @@ func (r *ServicePrincipalResource) Schema(_ context.Context, _ resource.SchemaRe
 					stringplanmodifier.UseStateForUnknown(),
 					stringplanmodifier.RequiresReplaceIfConfigured(),
 				},
-				Validators: []schemavalidator.String{uuidString()},
+				Validators: []schemavalidator.String{validate.UUIDString()},
 			},
 			"member_of": schema.SetAttribute{
 				Optional:    true,

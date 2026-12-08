@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
-	schemavalidator "github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/cix"
@@ -70,18 +69,6 @@ func TestUnitPipelineRepositoryAnalysis_SchemaInputs(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestUnitPipelineAnalysisUUIDValidator(t *testing.T) {
-	for value, valid := range map[string]bool{pipelineAnalysisTestConnection: true, "not-a-guid": false, "": false} {
-		resp := &schemavalidator.StringResponse{}
-		pipelineAnalysisUUIDValidator{}.ValidateString(context.Background(),
-			schemavalidator.StringRequest{ConfigValue: types.StringValue(value)}, resp)
-		assert.Equal(t, !valid, resp.Diagnostics.HasError(), "value %q", value)
-	}
-	resp := &schemavalidator.StringResponse{}
-	pipelineAnalysisUUIDValidator{}.ValidateString(context.Background(), schemavalidator.StringRequest{ConfigValue: types.StringNull()}, resp)
-	assert.False(t, resp.Diagnostics.HasError(), "a null value is not validated")
 }
 
 func TestUnitPipelineDetectedBuildFrameworks_ReadFlattensFrameworks(t *testing.T) {

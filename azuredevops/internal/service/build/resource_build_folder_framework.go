@@ -3,18 +3,13 @@ package build
 // resource_build_folder_framework.go — terraform-plugin-framework implementation of
 // betterado_build_folder.
 //
-// The SDKv2 ResourceBuildFolder() in resource_build_folder.go remains in place for
-// state-file compatibility. The mux serves new apply/plan calls through this
-// framework resource once it is registered in framework_provider.go Resources().
-// The SDKv2 "betterado_build_folder" entry in provider.go ResourcesMap is removed
-// (commented with a migration note) to avoid "Invalid Provider Server Combination".
-//
 // No build tag on this production file — only _test.go files carry //go:build.
 
 import (
 	"context"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
@@ -24,6 +19,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
@@ -84,6 +81,7 @@ func (r *BuildFolderResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"project_id": schema.StringAttribute{
 				Required:    true,
+				Validators:  []validator.String{validate.UUIDString()},
 				Description: "The ID of the project the build folder belongs to.",
 				PlanModifiers: []planmodifier.String{
 					bfRequiresReplace(),
@@ -420,4 +418,26 @@ func (bfRequiresReplaceImpl) PlanModifyString(_ context.Context, req planmodifie
 		return
 	}
 	resp.RequiresReplace = true
+}
+
+// create a Folder object to pass to the API
+func createBuildFolder(clients *client.AggregatedClient, path string, project string, description string) (*build.Folder, error) {
+	projectUuid, err := uuid.Parse(project)
+	if err != nil {
+		return nil, err
+	}
+
+	createdBuild, err := clients.BuildClient.CreateFolder(clients.Ctx, build.CreateFolderArgs{
+		Folder: &build.Folder{
+			Description: &description,
+			Path:        &path,
+			Project: &core.TeamProjectReference{
+				Id: &projectUuid,
+			},
+		},
+		Project: &project,
+		Path:    &path,
+	})
+
+	return createdBuild, err
 }

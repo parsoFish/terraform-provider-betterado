@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // Pieces shared by the two Python feed resources
@@ -51,6 +52,7 @@ func sePythonFeedSchemaAttributes(urlDescription string) map[string]schema.Attri
 		},
 		"project_id": schema.StringAttribute{
 			Required:      true,
+			Validators:    []validator.String{validate.UUIDString()},
 			Description:   "The ID of the project.",
 			PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 		},

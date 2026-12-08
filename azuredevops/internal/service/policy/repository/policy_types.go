@@ -21,8 +21,7 @@ var (
 	// The service lists two policy types named "Secrets scanning restriction",
 	// with the same description; which one is current is not documented, so
 	// both are modelled, each as its own resource and data source.
-	SecretsScanning    = uuid.MustParse("ec003f37-8db0-4e10-992a-a2895045752c")
-	SecretsScanningAlt = uuid.MustParse("90f9629b-664b-4804-a560-dd79b0c628f8")
+	SecretsScanning = uuid.MustParse("ec003f37-8db0-4e10-992a-a2895045752c")
 )
 
 // repositoryLayout is the layout of a repository policy: the type's fields are
