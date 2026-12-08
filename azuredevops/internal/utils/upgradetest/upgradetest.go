@@ -88,34 +88,104 @@ func AssertEmptyPlan(t *testing.T, c Case) Result {
 // Run refreshes the older state and plans the configuration against it.
 func Run(t *testing.T, c Case) Result {
 	t.Helper()
+	h := newHarness(t, c)
+	res, _ := h.run(h.value(c.State), h.value(c.Config))
+	return res
+}
+
+// Settles refreshes and plans like Run, applies what was planned, then refreshes and plans
+// again. A first plan may show a change (a state the older release shaped differently); the
+// second must be empty, or the diff never settles. The service fake is not changed by the
+// apply: it must already answer with what the configuration means.
+func Settles(t *testing.T, c Case) (first, second Result) {
+	t.Helper()
 	ctx := context.Background()
 	h := newHarness(t, c)
-
-	prior := h.value(c.State)
 	config := h.value(c.Config)
+	first, applyInput := h.run(h.value(c.State), config)
+	require.Empty(t, first.Errors, "the first plan failed")
+	if first.Empty() {
+		return first, first
+	}
+	applied, err := h.server.ApplyResourceChange(ctx, &tfprotov6.ApplyResourceChangeRequest{
+		TypeName: h.typeName, PriorState: h.dyn(first.Refreshed), PlannedState: applyInput.plannedState,
+		Config: h.dyn(config), PlannedPrivate: applyInput.plannedPrivate,
+	})
+	require.NoError(t, err)
+	first.collect(applied.Diagnostics)
+	require.Empty(t, first.Errors, "applying the first plan failed")
+	require.NotNil(t, applied.NewState)
+	newState, err := applied.NewState.Unmarshal(h.objType)
+	require.NoError(t, err)
+	second, _ = h.run(newState, config)
+	return first, second
+}
 
+// AssertCreateSettles creates the configured resource (a plan from no state, then an apply),
+// then refreshes and plans again, and fails the test unless that second plan is empty: a
+// resource this release wrote itself must not show a change on its next plan. State and Config
+// of the Case are used as the configuration only; State is ignored.
+func AssertCreateSettles(t *testing.T, c Case) Result {
+	t.Helper()
+	ctx := context.Background()
+	h := newHarness(t, c)
+	config := h.value(c.Config)
+	nothing := tftypes.NewValue(h.objType, nil)
+
+	plan, err := h.server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+		TypeName: h.typeName, PriorState: h.dyn(nothing), ProposedNewState: h.dyn(proposedNew(h.block, nothing, config)), Config: h.dyn(config),
+	})
+	require.NoError(t, err)
 	var res Result
+	res.collect(plan.Diagnostics)
+	require.Empty(t, res.Errors, "planning the create failed")
+	applied, err := h.server.ApplyResourceChange(ctx, &tfprotov6.ApplyResourceChangeRequest{
+		TypeName: h.typeName, PriorState: h.dyn(nothing), PlannedState: plan.PlannedState, Config: h.dyn(config), PlannedPrivate: plan.PlannedPrivate,
+	})
+	require.NoError(t, err)
+	res.collect(applied.Diagnostics)
+	require.Empty(t, res.Errors, "applying the create failed")
+	require.NotNil(t, applied.NewState)
+	created, err := applied.NewState.Unmarshal(h.objType)
+	require.NoError(t, err)
+
+	second, _ := h.run(created, config)
+	require.True(t, second.Empty(), "the plan after a create is not empty:\n%s", second)
+	return second
+}
+
+type applyInput struct {
+	plannedState   *tfprotov6.DynamicValue
+	plannedPrivate []byte
+}
+
+// run refreshes prior and plans config against the result.
+func (h *harness) run(prior, config tftypes.Value) (Result, applyInput) {
+	h.t.Helper()
+	ctx := context.Background()
+	var res Result
+	var in applyInput
 	readResp, err := h.server.ReadResource(ctx, &tfprotov6.ReadResourceRequest{
 		TypeName: h.typeName, CurrentState: h.dyn(prior),
 	})
-	require.NoError(t, err)
+	require.NoError(h.t, err)
 	res.collect(readResp.Diagnostics)
 	if len(res.Errors) > 0 {
-		return res
+		return res, in
 	}
-	require.NotNil(t, readResp.NewState, "Read returned no state")
+	require.NotNil(h.t, readResp.NewState, "Read returned no state")
 	refreshed, err := readResp.NewState.Unmarshal(h.objType)
-	require.NoError(t, err)
-	require.False(t, refreshed.IsNull(), "Read removed the resource from state")
+	require.NoError(h.t, err)
+	require.False(h.t, refreshed.IsNull(), "Read removed the resource from state")
 	res.Refreshed = refreshed
 
 	validate, err := h.server.ValidateResourceConfig(ctx, &tfprotov6.ValidateResourceConfigRequest{
 		TypeName: h.typeName, Config: h.dyn(config),
 	})
-	require.NoError(t, err)
+	require.NoError(h.t, err)
 	res.collect(validate.Diagnostics)
 	if len(res.Errors) > 0 {
-		return res
+		return res, in
 	}
 
 	plan, err := h.server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
@@ -125,25 +195,47 @@ func Run(t *testing.T, c Case) Result {
 		Config:           h.dyn(config),
 		PriorPrivate:     readResp.Private,
 	})
-	require.NoError(t, err)
+	require.NoError(h.t, err)
 	res.collect(plan.Diagnostics)
 	if len(res.Errors) > 0 {
-		return res
+		return res, in
 	}
+	in = applyInput{plannedState: plan.PlannedState, plannedPrivate: plan.PlannedPrivate}
 	planned, err := plan.PlannedState.Unmarshal(h.objType)
-	require.NoError(t, err)
+	require.NoError(h.t, err)
 	res.Planned = planned
 
 	diffs, err := planned.Diff(refreshed)
-	require.NoError(t, err)
+	require.NoError(h.t, err)
 	for _, d := range diffs {
-		res.Diffs = append(res.Diffs, d.Path.String())
+		res.Diffs = append(res.Diffs, shortPath(d.Path))
 	}
 	sort.Strings(res.Diffs)
 	for _, p := range plan.RequiresReplace {
-		res.RequiresReplace = append(res.RequiresReplace, p.String())
+		res.RequiresReplace = append(res.RequiresReplace, shortPath(p))
 	}
-	return res
+	return res, in
+}
+
+// shortPath writes an attribute path as a.b[0].c; the elements of a set are not written out.
+func shortPath(p *tftypes.AttributePath) string {
+	var b strings.Builder
+	for _, step := range p.Steps() {
+		switch s := step.(type) {
+		case tftypes.AttributeName:
+			if b.Len() > 0 {
+				b.WriteString(".")
+			}
+			b.WriteString(string(s))
+		case tftypes.ElementKeyInt:
+			fmt.Fprintf(&b, "[%d]", int64(s))
+		case tftypes.ElementKeyString:
+			fmt.Fprintf(&b, "[%q]", string(s))
+		default:
+			b.WriteString("[...]")
+		}
+	}
+	return b.String()
 }
 
 // RefreshedString returns a top-level string attribute of the refreshed state and whether it

@@ -409,6 +409,14 @@ func (r *BuildDefinitionResource) Update(ctx context.Context, req resource.Updat
 		return
 	}
 
+	// A state written by 2.0.2 spells out every default of a variable block; when that is all the
+	// plan changes, state takes the configured spelling and the service is not written to.
+	if bdFwOnlyVariableSpellingChanged(req.Plan.Raw, req.State.Raw) {
+		state.Variable = plan.Variable
+		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+		return
+	}
+
 	// Submit against the revision held in state; a stale one is retried by updateBdFwDefinition.
 	plan.Revision = state.Revision
 	def, expandErr := r.expandBuildDefinitionFw(ctx, plan, defIDStr)

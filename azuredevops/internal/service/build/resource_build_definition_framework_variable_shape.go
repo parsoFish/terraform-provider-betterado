@@ -1,0 +1,124 @@
+package build
+
+// resource_build_definition_framework_variable_shape.go — a state written by 2.0.2 spells every
+// attribute of a `variable` block out (`is_secret = false`, `allow_override = true`, `value = ""`,
+// `secret_value = ""`), while a configuration names only what it means. A set element cannot
+// carry a schema default, so the plan shows the variable set as changed until an apply writes the
+// configured shape into state. The change is in spelling only: it must not become a write of the
+// whole definition (a new revision) to a service that already holds exactly that.
+
+import (
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+)
+
+const bdFwVariableAttr = "variable"
+
+// bdFwOnlyVariableSpellingChanged reports whether the plan differs from the state in nothing but
+// the way the variable blocks are written: every other attribute is equal or still to be
+// computed, and the variables mean the same (same names, secrecy, override flag and value).
+func bdFwOnlyVariableSpellingChanged(plan, state tftypes.Value) bool {
+	planAttrs, stateAttrs := map[string]tftypes.Value{}, map[string]tftypes.Value{}
+	if plan.As(&planAttrs) != nil || state.As(&stateAttrs) != nil {
+		return false
+	}
+	for name, p := range planAttrs {
+		if name == bdFwVariableAttr {
+			continue
+		}
+		s, ok := stateAttrs[name]
+		if !ok || !bdFwEqualOrComputed(p, s) {
+			return false
+		}
+	}
+	planVars, ok := bdFwEffectiveVariables(planAttrs[bdFwVariableAttr])
+	if !ok {
+		return false
+	}
+	stateVars, ok := bdFwEffectiveVariables(stateAttrs[bdFwVariableAttr])
+	if !ok || len(planVars) != len(stateVars) {
+		return false
+	}
+	for name, p := range planVars {
+		if s, found := stateVars[name]; !found || s != p {
+			return false
+		}
+	}
+	return true
+}
+
+// bdFwEqualOrComputed reports whether a planned value equals the stored one, or differs from it
+// only where the plan says "known after apply".
+func bdFwEqualOrComputed(plan, state tftypes.Value) bool {
+	if plan.Equal(state) {
+		return true
+	}
+	if !plan.IsKnown() {
+		return true
+	}
+	diffs, err := plan.Diff(state)
+	if err != nil || len(diffs) == 0 {
+		return err == nil
+	}
+	for _, d := range diffs {
+		if d.Value1 == nil || d.Value1.IsKnown() {
+			return false
+		}
+	}
+	return true
+}
+
+// bdFwEffectiveVariable is what a variable block means to the service.
+type bdFwEffectiveVariable struct {
+	isSecret      bool
+	allowOverride bool
+	value         string
+}
+
+// bdFwEffectiveVariables reads the variable blocks of a value as the service would receive
+// them, by name. It reports false when a value is not yet known or the shape is unexpected.
+func bdFwEffectiveVariables(v tftypes.Value) (map[string]bdFwEffectiveVariable, bool) {
+	out := map[string]bdFwEffectiveVariable{}
+	if v.IsNull() {
+		return out, true
+	}
+	if !v.IsFullyKnown() {
+		return nil, false
+	}
+	var elems []tftypes.Value
+	if v.As(&elems) != nil {
+		return nil, false
+	}
+	for _, e := range elems {
+		var attrs map[string]tftypes.Value
+		if e.As(&attrs) != nil {
+			return nil, false
+		}
+		var name string
+		if attrs["name"].As(&name) != nil {
+			return nil, false
+		}
+		ev := bdFwEffectiveVariable{allowOverride: true}
+		bdFwVariableBoolOr(attrs["is_secret"], &ev.isSecret)
+		bdFwVariableBoolOr(attrs["allow_override"], &ev.allowOverride)
+		valueAttr := "value"
+		if ev.isSecret {
+			valueAttr = "secret_value"
+		}
+		bdFwVariableStringOr(attrs[valueAttr], &ev.value)
+		out[name] = ev
+	}
+	return out, true
+}
+
+// bdFwVariableBoolOr and bdFwVariableStringOr leave dst alone when the value is null.
+func bdFwVariableBoolOr(v tftypes.Value, dst *bool) {
+	if !v.IsNull() {
+		_ = v.As(dst)
+	}
+}
+
+func bdFwVariableStringOr(v tftypes.Value, dst *string) {
+	if !v.IsNull() {
+		_ = v.As(dst)
+	}
+}
