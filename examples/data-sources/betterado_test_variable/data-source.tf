@@ -9,3 +9,8 @@ data "betterado_test_variable" "by_id" {
   project_id  = var.project_id
   variable_id = "42"
 }
+
+variable "project_id" {
+  type        = string
+  description = "Id of the project."
+}

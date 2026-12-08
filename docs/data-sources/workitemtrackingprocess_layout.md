@@ -13,6 +13,11 @@ Reads the form layout of a work item type in a process: its pages, sections, gro
 ## Example Usage
 
 ```terraform
+resource "betterado_workitemtrackingprocess_process" "example" {
+  name                   = "Fabrikam Process"
+  parent_process_type_id = "adcc42ab-9882-485e-a3ed-7678f01f66bc" # Agile process type ID
+}
+
 data "betterado_workitemtrackingprocess_layout" "example" {
   process_id        = betterado_workitemtrackingprocess_process.example.id
   work_item_type_id = "Microsoft.VSTS.WorkItemTypes.Bug"

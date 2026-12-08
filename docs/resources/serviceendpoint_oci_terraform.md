@@ -27,7 +27,13 @@ resource "betterado_serviceendpoint_oci_terraform" "example" {
   tenancy               = "ocid1.tenancy.oc1..example"
   region                = "us-ashburn-1"
   fingerprint           = "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99"
-  private_key           = file("oci_api_key.pem")
+  private_key           = var.oci_api_private_key
+}
+
+variable "oci_api_private_key" {
+  type        = string
+  description = "PEM content of the OCI API signing key."
+  sensitive   = true
 }
 ```
 

@@ -13,3 +13,9 @@ resource "betterado_servicehook_office365_post_message_to_group" "example" {
 
   office_connector_url = var.office_connector_url
 }
+
+variable "office_connector_url" {
+  type        = string
+  description = "Webhook URL of the Microsoft 365 connector."
+  sensitive   = true
+}

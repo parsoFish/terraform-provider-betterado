@@ -81,7 +81,7 @@ state and testing pages (`developer.hashicorp.com/terraform/plugin`).
    pages are generated (`make docs`), never hand-edited. Every example validates alone. Files
    stay under 800 lines.
    *Prevents:* copies of one poll loop in every package; examples that did not match the schema.
-   *Check:* `make docs` leaves the tree unchanged; `terraform validate` of the example.
+   *Check:* `make docs` leaves the tree unchanged; `make examples-check` validates every served type's example folder alone.
 
 ## Conventions
 
