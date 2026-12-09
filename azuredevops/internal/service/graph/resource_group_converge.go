@@ -2,10 +2,13 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // groupConvergeTimeout bounds how long a write waits for the Graph service to
@@ -37,39 +40,36 @@ const (
 // show it empty; otherwise a description the plan leaves unset is not compared,
 // because an externally backed group carries one of its own.
 func (r *GroupResource) readConverged(ctx context.Context, descriptor string, plan groupResourceModel, descriptionCleared bool) (groupResourceModel, diag.Diagnostics) {
-	timeout := groupConvergeTimeout
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	stable := 0
-	for {
-		got, diags := r.readGroupIntoModel(descriptor, plan)
-		if diags.HasError() {
-			return got, diags
+	var diags diag.Diagnostics
+	var got groupResourceModel
+	var mismatch string
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     fmt.Sprintf("group %q to read back as written", descriptor),
+		Timeout:  groupConvergeTimeout,
+		Interval: groupConvergeInterval,
+		Stable:   groupConvergeStable,
+	}, func(context.Context) (string, error) {
+		var readDiags diag.Diagnostics
+		got, readDiags = r.readGroupIntoModel(descriptor, plan)
+		if readDiags.HasError() {
+			return "", diagsErr{readDiags}
 		}
-		mismatch := groupMismatch(plan, got, descriptionCleared)
-		if mismatch == "" {
-			stable++
-		} else {
-			stable = 0
-		}
-		if stable >= groupConvergeStable {
-			return got, diags
-		}
-		wait := time.NewTimer(groupConvergeInterval)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			diags.AddError("Group write was cancelled before it converged",
-				fmt.Sprintf("group %q: the apply was cancelled (%v) while waiting for %s to read back as written", descriptor, ctx.Err(), mismatchOrAll(mismatch)))
-			return got, diags
-		case <-timer.C:
-			wait.Stop()
-			diags.AddError("Group write did not converge",
-				fmt.Sprintf("group %q: %s still did not read back as written after %s (%d consecutive matching reads were required). The Azure DevOps Graph service serves reads from lagging replicas; the write was accepted, so run terraform apply again once it has settled", descriptor, mismatchOrAll(mismatch), timeout, groupConvergeStable))
-			return got, diags
-		case <-wait.C:
-		}
+		mismatch = groupMismatch(plan, got, descriptionCleared)
+		return mismatch, nil
+	})
+	var failed diagsErr
+	switch {
+	case err == nil:
+	case errors.As(err, &failed):
+		diags = failed.diags
+	case retry.IsTimeout(err) && !retry.ContextEnded(err):
+		diags.AddError("Group write did not converge",
+			fmt.Sprintf("group %q: %s still did not read back as written after %s (%d consecutive matching reads were required). The Azure DevOps Graph service serves reads from lagging replicas; the write was accepted, so run terraform apply again once it has settled", descriptor, mismatchOrAll(mismatch), groupConvergeTimeout, groupConvergeStable))
+	default:
+		diags.AddError("Group write was cancelled before it converged",
+			fmt.Sprintf("group %q: the apply was cancelled (%v) while waiting for %s to read back as written", descriptor, ctx.Err(), mismatchOrAll(mismatch)))
 	}
+	return got, diags
 }
 
 func mismatchOrAll(attribute string) string {
@@ -104,4 +104,21 @@ func known[T interface {
 	IsUnknown() bool
 }](v T) bool {
 	return !v.IsNull() && !v.IsUnknown()
+}
+
+// readErr marks a failed read inside a convergence wait, so the caller can tell it from
+// the wait running out of time.
+type readErr struct{ err error }
+
+func (e readErr) Error() string { return e.err.Error() }
+func (e readErr) Unwrap() error { return e.err }
+
+// diagsErr carries the diagnostics of a failed read out of a convergence wait.
+type diagsErr struct{ diags diag.Diagnostics }
+
+func (e diagsErr) Error() string {
+	if len(e.diags) == 0 {
+		return "read failed"
+	}
+	return e.diags[0].Detail()
 }

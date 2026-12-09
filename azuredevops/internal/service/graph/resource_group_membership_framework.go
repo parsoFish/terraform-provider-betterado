@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -379,46 +378,33 @@ func (r *GroupMembershipResource) waitForMembershipSync(group string, toAdd, toR
 	toAddSet := toStringSet(toAdd)
 	toRemoveSet := toStringSet(toRemove)
 
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Synched"},
-		Refresh: func() (interface{}, string, error) {
-			actual, err := getGroupMemberships(r.client, group)
-			if err != nil {
-				return nil, "", fmt.Errorf("reading group memberships: %+v", err)
+	err := retry.Until(r.client.Ctx, retry.Options{
+		What:   fmt.Sprintf("memberships of group [%s] to sync", group),
+		Stable: continuousOccurrences,
+	}, func(context.Context) (bool, error) {
+		actual, err := getGroupMemberships(r.client, group)
+		if err != nil {
+			return false, fmt.Errorf("reading group memberships: %+v", err)
+		}
+		actualSet := map[string]bool{}
+		for _, m := range *actual {
+			actualSet[*m.MemberDescriptor] = true
+		}
+		// If any member we want to ADD is not yet present, or any member we want to REMOVE
+		// is still present, the memberships are not in sync yet.
+		for mbr := range toAddSet {
+			if !actualSet[mbr] {
+				return false, nil
 			}
-			actualSet := map[string]bool{}
-			for _, m := range *actual {
-				actualSet[*m.MemberDescriptor] = true
+		}
+		for mbr := range toRemoveSet {
+			if actualSet[mbr] {
+				return false, nil
 			}
-
-			syncState := "Synched"
-			// If any member we want to ADD is not yet present — still waiting.
-			for mbr := range toAddSet {
-				if !actualSet[mbr] {
-					syncState = "Waiting"
-					break
-				}
-			}
-			// If any member we want to REMOVE is still present — still waiting.
-			if syncState == "Synched" {
-				for mbr := range toRemoveSet {
-					if actualSet[mbr] {
-						syncState = "Waiting"
-						break
-					}
-				}
-			}
-
-			return syncState, syncState, nil
-		},
-		Timeout:                   60 * time.Minute,
-		MinTimeout:                5 * time.Second,
-		Delay:                     5 * time.Second,
-		ContinuousTargetOccurence: continuousOccurrences,
-	}
-
-	if _, err := stateConf.WaitForStateContext(r.client.Ctx); err != nil {
+		}
+		return true, nil
+	})
+	if err != nil {
 		return fmt.Errorf("error waiting for DevOps synching memberships for group [%s]: %+v", group, err)
 	}
 	return nil

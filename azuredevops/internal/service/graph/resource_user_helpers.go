@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // userConvergeTimeout bounds how long a write waits for the Graph service to
@@ -28,33 +30,38 @@ var (
 // userConvergeTimeout; any other error, and a 404 on a plain read, is returned.
 // A nil key means the service sent none.
 func (r *userResource) storageKey(ctx context.Context, descriptor string, waitForUser bool) (*string, error) {
-	timer := time.NewTimer(userConvergeTimeout)
-	defer timer.Stop()
-	for {
-		result, err := r.client.GraphClient.GetStorageKey(r.client.Ctx, graph.GetStorageKeyArgs{
+	o := retry.Options{
+		What:     fmt.Sprintf("user %s to be served", descriptor),
+		Timeout:  userConvergeTimeout,
+		Interval: userConvergeInterval,
+	}
+	if waitForUser {
+		o.Retryable = utils.ResponseWasNotFound
+	}
+	key, err := retry.UntilValue(ctx, o, func(ctx context.Context) (*string, bool, error) {
+		result, err := r.client.GraphClient.GetStorageKey(ctx, graph.GetStorageKeyArgs{
 			SubjectDescriptor: converter.String(descriptor),
 		})
-		if err == nil {
-			if result == nil || result.Value == nil {
-				return nil, nil
-			}
-			key := result.Value.String()
-			return &key, nil
+		if err != nil {
+			return nil, false, err
 		}
-		if !waitForUser || !utils.ResponseWasNotFound(err) {
-			return nil, fmt.Errorf("reading the storage key of user %s: %w", descriptor, err)
+		if result == nil || result.Value == nil {
+			return nil, true, nil
 		}
-		wait := time.NewTimer(userConvergeInterval)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return nil, fmt.Errorf("the apply was cancelled (%v) while waiting for the service to serve user %s", ctx.Err(), descriptor)
-		case <-timer.C:
-			wait.Stop()
-			return nil, fmt.Errorf("user %s was still not served %s after it was created (%w); the user exists, run terraform apply again once the service has settled", descriptor, userConvergeTimeout, err)
-		case <-wait.C:
-		}
+		key := result.Value.String()
+		return &key, true, nil
+	})
+	var timeout *retry.TimeoutError
+	switch {
+	case err == nil:
+	case errors.As(err, &timeout) && !timeout.ByContext:
+		return nil, fmt.Errorf("user %s was still not served %s after it was created (%w); the user exists, run terraform apply again once the service has settled", descriptor, timeout.Timeout, timeout.LastError)
+	case ctx.Err() != nil:
+		return nil, fmt.Errorf("the apply was cancelled (%v) while waiting for the service to serve user %s", ctx.Err(), descriptor)
+	default:
+		return nil, fmt.Errorf("reading the storage key of user %s: %w", descriptor, err)
 	}
+	return key, nil
 }
 
 // userModelFromAPI builds the state of a user from what the service returned.

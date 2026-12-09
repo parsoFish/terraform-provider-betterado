@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The entitlement service acknowledges a write before every replica serves it:
@@ -18,8 +19,8 @@ import (
 // State is therefore built from the write's own response when that response
 // already shows what was sent, and otherwise from reads polled until they do.
 var (
-	userEntitlementPollInterval = 2 * time.Second
-	userEntitlementPollTimeout  = 90 * time.Second
+	userEntitlementPollInterval time.Duration // zero: the retry package's default
+	userEntitlementPollTimeout  time.Duration // zero: the retry package's default
 )
 
 // userEntitlementFetch reads one entitlement. gone is true when the service has
@@ -131,37 +132,31 @@ func userEntitlementHasTeam(have *[]memberentitlementmanagement.TeamRef, wt memb
 	return false
 }
 
-// userEntitlementSettle returns the entitlement a write produced. The write's
-// own response is used when it already satisfies want; otherwise the
-// entitlement is read until two consecutive reads do. A read error ends the
+// userEntitlementSettle returns the entitlement a write produced.
+// The write's own response is used when it already satisfies want; otherwise
+// the entitlement is read until two consecutive reads do. A read error ends the
 // wait; running out of time is an error that names what was still missing.
 func userEntitlementSettle(ctx context.Context, c *client.AggregatedClient, id uuid.UUID, want, written *memberentitlementmanagement.UserEntitlement) (*memberentitlementmanagement.UserEntitlement, error) {
 	if written != nil && userEntitlementSatisfies(want, written) {
 		return written, nil
 	}
 
-	deadline := time.Now().Add(userEntitlementPollTimeout)
-	matches := 0
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the user entitlement to show the written access level and project entitlements",
+		Timeout:  userEntitlementPollTimeout,
+		Interval: userEntitlementPollInterval,
+		Stable:   2,
+	}, func(context.Context) (*memberentitlementmanagement.UserEntitlement, bool, error) {
 		got, gone, err := userEntitlementFetch(c, id)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if !gone && userEntitlementSatisfies(want, got) {
-			matches++
-			if matches >= 2 {
-				return got, nil
-			}
-		} else {
-			matches = 0
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("user entitlement %s did not show the written access level and project entitlements within %s", id, userEntitlementPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(userEntitlementPollInterval):
-		}
+		return got, !gone && userEntitlementSatisfies(want, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("user entitlement %s did not show the written access level and project entitlements within %s", id, t.Timeout)
+		})
 	}
+	return got, nil
 }

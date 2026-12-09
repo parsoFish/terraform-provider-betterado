@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/memberentitlementmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The entitlement service acknowledges a write before every replica serves it:
@@ -18,8 +19,8 @@ import (
 // State is therefore built from the write's own response when that response
 // already shows what was sent, and otherwise from reads polled until they do.
 var (
-	servicePrincipalEntitlementPollInterval = 2 * time.Second
-	servicePrincipalEntitlementPollTimeout  = 90 * time.Second
+	servicePrincipalEntitlementPollInterval time.Duration // zero: the retry package's default
+	servicePrincipalEntitlementPollTimeout  time.Duration // zero: the retry package's default
 )
 
 // servicePrincipalEntitlementFetch reads one entitlement for the resource. gone
@@ -144,28 +145,22 @@ func servicePrincipalEntitlementSettle(ctx context.Context, c *client.Aggregated
 		return written, nil
 	}
 
-	deadline := time.Now().Add(servicePrincipalEntitlementPollTimeout)
-	matches := 0
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the service principal entitlement to show the written access level and project entitlements",
+		Timeout:  servicePrincipalEntitlementPollTimeout,
+		Interval: servicePrincipalEntitlementPollInterval,
+		Stable:   2,
+	}, func(context.Context) (*memberentitlementmanagement.ServicePrincipalEntitlement, bool, error) {
 		got, gone, err := servicePrincipalEntitlementFetch(c, id)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if !gone && servicePrincipalEntitlementSatisfies(want, got) {
-			matches++
-			if matches >= 2 {
-				return got, nil
-			}
-		} else {
-			matches = 0
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("service principal entitlement %s did not show the written access level and project entitlements within %s", id, servicePrincipalEntitlementPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(servicePrincipalEntitlementPollInterval):
-		}
+		return got, !gone && servicePrincipalEntitlementSatisfies(want, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("service principal entitlement %s did not show the written access level and project entitlements within %s", id, t.Timeout)
+		})
 	}
+	return got, nil
 }
