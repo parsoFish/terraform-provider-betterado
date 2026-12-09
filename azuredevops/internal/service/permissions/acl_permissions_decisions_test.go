@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	datasourceschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -293,5 +294,21 @@ func TestACLPermissionsDecisions_anUnknownPrincipalIsGone(t *testing.T) {
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 			assert.True(t, resp.State.Raw.IsNull())
 		})
+	}
+}
+
+// Every permissions resource has the timeouts block (create and update), and every data source describes its id the same way.
+func TestACLPermissionsDecisions_oneTimeoutsBlockAndOneDataSourceID(t *testing.T) {
+	ctx := context.Background()
+	for name, spec := range scopedPermissionsSpecsUnderTest() {
+		res := &scopedPermissionsResource{spec: spec}
+		var resp resource.SchemaResponse
+		res.Schema(ctx, resource.SchemaRequest{}, &resp)
+		assert.Contains(t, resp.Schema.Attributes, "timeouts", name)
+	}
+	for name, spec := range aclPermissionsSpecsUnderTest() {
+		idAttribute, ok := spec.dataSourceSchema().Attributes["id"].(datasourceschema.StringAttribute)
+		require.True(t, ok, name)
+		assert.Equal(t, "`<acl token>/<principal>`, the same ID `betterado_"+name+"_permissions` uses.", idAttribute.Description, name)
 	}
 }

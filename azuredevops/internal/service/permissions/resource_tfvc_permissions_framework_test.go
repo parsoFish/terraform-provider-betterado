@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -24,12 +26,13 @@ import (
 )
 
 type tfvcPermissionsModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProjectID   types.String `tfsdk:"project_id"`
-	Path        types.String `tfsdk:"path"`
-	Principal   types.String `tfsdk:"principal"`
-	Permissions types.Map    `tfsdk:"permissions"`
-	Replace     types.Bool   `tfsdk:"replace"`
+	Timeouts    timeouts.Value `tfsdk:"timeouts"`
+	ID          types.String   `tfsdk:"id"`
+	ProjectID   types.String   `tfsdk:"project_id"`
+	Path        types.String   `tfsdk:"path"`
+	Principal   types.String   `tfsdk:"principal"`
+	Permissions types.Map      `tfsdk:"permissions"`
+	Replace     types.Bool     `tfsdk:"replace"`
 }
 
 const (
@@ -172,6 +175,7 @@ func tfvcPermsModel(path string, perms map[string]string, replace bool) tfvcPerm
 		pth = types.StringValue(path)
 	}
 	return tfvcPermissionsModel{
+		Timeouts:    aclPermissionsNullTimeouts(),
 		ID:          types.StringUnknown(),
 		ProjectID:   types.StringValue(tfvcPermsProject),
 		Path:        pth,

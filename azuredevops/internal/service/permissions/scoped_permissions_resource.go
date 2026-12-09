@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -121,8 +122,10 @@ func (r *scopedPermissionsResource) Metadata(_ context.Context, req resource.Met
 	resp.TypeName = req.ProviderTypeName + "_" + r.spec.TypeSuffix
 }
 
-func (r *scopedPermissionsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
+func (r *scopedPermissionsResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	attrs := map[string]schema.Attribute{
+		// The wait for a write to read back; it defaults to the timing of the type's service.
+		"timeouts": timeouts.Attributes(ctx, timeouts.Opts{Create: true, Update: true}),
 		"id": schema.StringAttribute{
 			Computed:    true,
 			Description: aclPermissionsIDDescription,
@@ -233,6 +236,9 @@ func (r *scopedPermissionsResource) namespace(v scopedPermissionsValues) (*secur
 // timing is the poll timing Apply and Clear are given: the resource's when set, else the spec's.
 func (r *scopedPermissionsResource) timing() scopedPermissionsTiming {
 	t := scopedPermissionsTiming{Interval: r.spec.PollInterval, Timeout: r.spec.PollTimeout}
+	if t.Timeout <= 0 {
+		t.Timeout = scopedPermissionsPollTimeout
+	}
 	if r.pollInterval > 0 {
 		t.Interval = r.pollInterval
 	}
@@ -275,10 +281,24 @@ func (r *scopedPermissionsResource) write(ctx context.Context, op string, plan t
 		diags.AddError(op+" error", fmt.Sprintf("creating security namespace: %s", err))
 		return
 	}
-	if r.spec.Apply != nil {
-		err = r.spec.Apply(ctx, sn, v.Principal, v.Permissions, v.Replace, r.timing())
+	timing := r.timing()
+	var planned timeouts.Value
+	diags.Append(plan.GetAttribute(ctx, path.Root("timeouts"), &planned)...)
+	var timeout time.Duration
+	if op == "Create" {
+		timeout, d = planned.Create(ctx, timing.Timeout)
 	} else {
-		err = scopedPermissionsApply(ctx, sn, v.Principal, v.Permissions, v.Replace, v.Replace)
+		timeout, d = planned.Update(ctx, timing.Timeout)
+	}
+	diags.Append(d...)
+	if diags.HasError() {
+		return
+	}
+	timing.Timeout = timeout
+	if r.spec.Apply != nil {
+		err = r.spec.Apply(ctx, sn, v.Principal, v.Permissions, v.Replace, timing)
+	} else {
+		err = scopedPermissionsApply(ctx, sn, v.Principal, v.Permissions, v.Replace, v.Replace, timing.Timeout)
 	}
 	if err != nil {
 		diags.AddError(op+" error", err.Error())
@@ -397,6 +417,7 @@ func (r *scopedPermissionsResource) ImportState(ctx context.Context, req resourc
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), imported.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("principal"), imported.Principal)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("timeouts"), aclPermissionsNullTimeoutsValue())...)
 	for _, name := range r.spec.ScopeNames {
 		val := types.StringNull()
 		if s := imported.Scope[name]; s != "" {

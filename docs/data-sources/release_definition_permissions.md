@@ -49,7 +49,7 @@ output "readers_can_view_releases" {
 ### Read-Only
 
 - `effective_permissions` (Map of String) Every permission of the namespace as the principal effectively holds it on the token once inheritance is resolved: `allow`, `deny` or `notset`.
-- `id` (String) The data source ID, formed as `<token>/<principal>`.
+- `id` (String) `<acl token>/<principal>`, the same ID `betterado_release_definition_permissions` uses.
 - `inherit_permissions` (Boolean) Whether the token inherits permissions from its parent.
 - `inherited_permissions` (Map of String) Every permission of the namespace as the principal inherits it from the parent token: `allow`, `deny` or `notset`.
 - `permissions` (Map of String) Every permission of the namespace, set explicitly for the principal on the token: `allow`, `deny` or `notset`.

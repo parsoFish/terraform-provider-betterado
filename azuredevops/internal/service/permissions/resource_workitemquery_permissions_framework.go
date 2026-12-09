@@ -42,7 +42,6 @@ func workitemqueryPermissionsSpec() aclPermissionsSpec {
 			"inherited_permissions": "The permissions the principal inherits from parent folders: every permission of the namespace mapped to `allow`, `deny` or `notset`. Null when the service sends no extended information.",
 		},
 		DataDescriptions: map[string]string{
-			"id":                    "`<acl token>/<principal>`, the same ID `betterado_workitemquery_permissions` uses.",
 			"principal":             "The subject descriptor of the user or group.",
 			"permissions":           "The permissions set on the folder itself: every permission of the namespace mapped to `allow`, `deny` or `notset`.",
 			"inherit_permissions":   "Whether the ACL of the folder inherits permissions from its parent. Null when the folder has no ACL.",

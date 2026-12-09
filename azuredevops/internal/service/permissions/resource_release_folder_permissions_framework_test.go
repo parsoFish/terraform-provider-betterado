@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -27,12 +29,13 @@ import (
 )
 
 type releaseFolderPermissionsModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProjectID   types.String `tfsdk:"project_id"`
-	Path        types.String `tfsdk:"path"`
-	Principal   types.String `tfsdk:"principal"`
-	Permissions types.Map    `tfsdk:"permissions"`
-	Replace     types.Bool   `tfsdk:"replace"`
+	Timeouts    timeouts.Value `tfsdk:"timeouts"`
+	ID          types.String   `tfsdk:"id"`
+	ProjectID   types.String   `tfsdk:"project_id"`
+	Path        types.String   `tfsdk:"path"`
+	Principal   types.String   `tfsdk:"principal"`
+	Permissions types.Map      `tfsdk:"permissions"`
+	Replace     types.Bool     `tfsdk:"replace"`
 }
 
 const (
@@ -103,6 +106,7 @@ func releaseFolderPermsModel(t *testing.T, folderPath string, perms map[string]s
 	permMap, diags := types.MapValueFrom(context.Background(), types.StringType, perms)
 	require.False(t, diags.HasError(), "%v", diags)
 	return releaseFolderPermissionsModel{
+		Timeouts:    aclPermissionsNullTimeouts(),
 		ID:          types.StringUnknown(),
 		ProjectID:   types.StringValue(releaseFolderPermsTestProject),
 		Path:        types.StringValue(folderPath),

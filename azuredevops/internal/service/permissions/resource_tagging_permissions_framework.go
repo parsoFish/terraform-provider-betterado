@@ -35,7 +35,6 @@ func taggingPermissionsSpec() aclPermissionsSpec {
 			"inherited_permissions": "Every tagging action the principal inherits on the token: `allow`, `deny` or `notset`.",
 		},
 		DataDescriptions: map[string]string{
-			"id":                    "`<token>/<principal>`, the id `betterado_tagging_permissions` is imported with.",
 			"principal":             "The subject descriptor of the group or user.",
 			"permissions":           "Every tagging action the principal sets explicitly on the token: `allow`, `deny` or `notset`.",
 			"inherit_permissions":   "Whether the token inherits permissions from its parent.",

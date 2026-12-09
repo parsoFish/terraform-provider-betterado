@@ -62,7 +62,7 @@ func scopedPermissionsNormalise(perms map[string]string) (map[securityhelper.Act
 
 // scopedPermissionsApply writes the ACE and waits until the read reflects it. With dropUnmanaged (replace) the
 // write starts from an empty entry, so a permission the principal holds and perms does not name is cleared.
-func scopedPermissionsApply(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, perms map[string]string, replace, dropUnmanaged bool) error {
+func scopedPermissionsApply(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, perms map[string]string, replace, dropUnmanaged bool, timeout time.Duration) error {
 	want, err := scopedPermissionsNormalise(perms)
 	if err != nil {
 		return err
@@ -78,13 +78,16 @@ func scopedPermissionsApply(ctx context.Context, sn *securityhelper.SecurityName
 	if err != nil {
 		return fmt.Errorf("setting principal permissions: %w", err)
 	}
-	return scopedPermissionsWait(ctx, sn, principal, want, dropUnmanaged)
+	return scopedPermissionsWait(ctx, sn, principal, want, dropUnmanaged, timeout)
 }
 
 // scopedPermissionsWait polls until every wanted action reads back as wanted and, with dropUnmanaged, every
 // other action reads as not set.
-func scopedPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool) error {
-	deadline := time.Now().Add(scopedPermissionsPollTimeout)
+func scopedPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = scopedPermissionsPollTimeout
+	}
+	deadline := time.Now().Add(timeout)
 	matched := 0
 	for {
 		current, found, err := scopedPermissionsReadAll(sn, principal)
@@ -100,7 +103,7 @@ func scopedPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNames
 		} else {
 			matched = 0
 			if time.Now().After(deadline) {
-				return fmt.Errorf("permissions did not read back as written within %s: %s", scopedPermissionsPollTimeout, diff)
+				return fmt.Errorf("permissions did not read back as written within %s: %s", timeout, diff)
 			}
 		}
 		select {
@@ -205,5 +208,5 @@ func scopedPermissionsClear(ctx context.Context, sn *securityhelper.SecurityName
 	for action := range declared {
 		notset[action] = string(securityhelper.PermissionTypeValues.NotSet)
 	}
-	return scopedPermissionsApply(ctx, sn, principal, notset, true, false)
+	return scopedPermissionsApply(ctx, sn, principal, notset, true, false, 0)
 }

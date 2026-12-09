@@ -44,6 +44,7 @@ func tfvcPermissionsSpec() scopedPermissionsSpec {
 		TypeSuffix:  "tfvc_permissions",
 		Description: "Manages the permissions of one principal on a path of the Team Foundation Version Control (TFVC) repository of a project: the VersionControlItems security namespace.",
 		Namespace:   securityhelper.SecurityNamespaceIDValues.VersionControlItems,
+		PollTimeout: tfvcPermissionsSyncTimeout,
 		ScopeNames:  []string{"project_id", "path"},
 		ScopeAttributes: map[string]schema.Attribute{
 			"project_id": schema.StringAttribute{
@@ -97,7 +98,7 @@ func tfvcPermissionsSpec() scopedPermissionsSpec {
 			}
 			return scopedPermissionsImport{Scope: map[string]string{"project_id": projectID, "path": itemPath}, Principal: principal, ID: id}, nil
 		},
-		Apply: func(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, planned map[string]string, replace bool, _ scopedPermissionsTiming) error {
+		Apply: func(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, planned map[string]string, replace bool, timing scopedPermissionsTiming) error {
 			permMap := make(map[securityhelper.ActionName]securityhelper.PermissionType, len(planned))
 			for action, value := range planned {
 				permMap[securityhelper.ActionName(action)] = securityhelper.PermissionType(strings.ToLower(value))
@@ -113,7 +114,7 @@ func tfvcPermissionsSpec() scopedPermissionsSpec {
 			if err := sn.SetPrincipalPermissions(&setPerm); err != nil {
 				return fmt.Errorf("setting principal permissions: %w", err)
 			}
-			return tfvcPermissionsWaitForSync(ctx, sn, principal, permMap, replace)
+			return tfvcPermissionsWaitForSync(ctx, sn, principal, permMap, replace, timing.Timeout)
 		},
 		ReadBack: func(sn *securityhelper.SecurityNamespace, principal string, declared map[string]string) (map[string]string, bool, error) {
 			principalPermissions, err := sn.GetPrincipalPermissions(&[]string{principal})
@@ -198,8 +199,8 @@ func tfvcPermissionsFromACE(principalPermissions *[]securityhelper.PrincipalPerm
 // the service answers a read straight after a write with the previous entry. With dropUnmanaged (replace)
 // every permission that is not written must also read as not set. It gives up with an error after
 // tfvcPermissionsSyncTimeout.
-func tfvcPermissionsWaitForSync(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool) error {
-	deadline := time.Now().Add(tfvcPermissionsSyncTimeout)
+func tfvcPermissionsWaitForSync(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
 	for {
 		current, err := sn.GetPrincipalPermissions(&[]string{principal})
 		if err != nil {
@@ -209,7 +210,7 @@ func tfvcPermissionsWaitForSync(ctx context.Context, sn *securityhelper.Security
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("timed out after %s waiting for the permissions of %q on %q to be readable as written", tfvcPermissionsSyncTimeout, principal, sn.GetToken())
+			return fmt.Errorf("timed out after %s waiting for the permissions of %q on %q to be readable as written", timeout, principal, sn.GetToken())
 		}
 		select {
 		case <-ctx.Done():

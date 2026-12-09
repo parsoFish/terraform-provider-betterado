@@ -35,7 +35,6 @@ func projectPermissionsSpec() aclPermissionsSpec {
 			"inherit_permissions": "Whether the project token inherits permissions from its parent. A property of the token, shared by every principal; it is changed with `betterado_security_acl`, not here.",
 		},
 		DataDescriptions: map[string]string{
-			"id":                    "The id, formed as `<token>/<principal>`.",
 			"principal":             "The subject descriptor of the group or user.",
 			"permissions":           "Every permission of the Project namespace mapped to what the principal's own entry on the project sets: `allow`, `deny` or `notset`.",
 			"inherit_permissions":   "Whether the project token inherits permissions from its parent.",

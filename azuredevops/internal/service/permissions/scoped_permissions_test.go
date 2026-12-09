@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -30,12 +32,13 @@ const (
 )
 
 type scopedTestEnvironmentModel struct {
-	ID            types.String `tfsdk:"id"`
-	ProjectID     types.String `tfsdk:"project_id"`
-	EnvironmentID types.String `tfsdk:"environment_id"`
-	Principal     types.String `tfsdk:"principal"`
-	Permissions   types.Map    `tfsdk:"permissions"`
-	Replace       types.Bool   `tfsdk:"replace"`
+	ID            types.String   `tfsdk:"id"`
+	ProjectID     types.String   `tfsdk:"project_id"`
+	EnvironmentID types.String   `tfsdk:"environment_id"`
+	Principal     types.String   `tfsdk:"principal"`
+	Permissions   types.Map      `tfsdk:"permissions"`
+	Replace       types.Bool     `tfsdk:"replace"`
+	Timeouts      timeouts.Value `tfsdk:"timeouts"`
 }
 
 type scopedTestMocks struct {
@@ -113,6 +116,7 @@ func scopedTestModel(t *testing.T, id string, perms map[string]string) scopedTes
 		Principal:     types.StringValue(scopedTestPrincipal),
 		Permissions:   m,
 		Replace:       types.BoolValue(true),
+		Timeouts:      aclPermissionsNullTimeouts(),
 	}
 }
 

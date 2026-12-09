@@ -272,10 +272,7 @@ func (r *aclPermissionsResource) ImportState(ctx context.Context, req resource.I
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), stateID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("principal"), id.Principal)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("replace"), true)...)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("timeouts"), timeouts.Value{Object: types.ObjectNull(map[string]attr.Type{
-		"create": types.StringType,
-		"update": types.StringType,
-	})})...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("timeouts"), aclPermissionsNullTimeoutsValue())...)
 	for _, scope := range spec.Scope {
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(scope.Name), scope.importValue(id.Scope[scope.Name]))...)
 	}
@@ -305,4 +302,12 @@ func (r *aclPermissionsResource) ModifyPlan(ctx context.Context, req resource.Mo
 		sn, err := r.spec.open(ctx, r.client, scope)
 		return permissionsNamespaceUnlessGone(sn, err, r.spec.Gone)
 	})...)
+}
+
+// aclPermissionsNullTimeoutsValue is the value of a timeouts block that was not written.
+func aclPermissionsNullTimeoutsValue() timeouts.Value {
+	return timeouts.Value{Object: types.ObjectNull(map[string]attr.Type{
+		"create": types.StringType,
+		"update": types.StringType,
+	})}
 }

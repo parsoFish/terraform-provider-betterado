@@ -40,7 +40,6 @@ func releaseDefinitionPermissionsSpec() aclPermissionsSpec {
 			"inherit_permissions": "Whether the token inherits permissions from its parent. A property of the token, not of the principal; it is changed with `betterado_security_acl`.",
 		},
 		DataDescriptions: map[string]string{
-			"id":                    "The data source ID, formed as `<token>/<principal>`.",
 			"principal":             "The group or user descriptor whose permissions are read.",
 			"permissions":           "Every permission of the namespace, set explicitly for the principal on the token: `allow`, `deny` or `notset`.",
 			"inherit_permissions":   "Whether the token inherits permissions from its parent.",

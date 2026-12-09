@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -29,12 +31,13 @@ import (
 )
 
 type taskGroupPermissionsModel struct {
-	ID          types.String `tfsdk:"id"`
-	ProjectID   types.String `tfsdk:"project_id"`
-	TaskGroupID types.String `tfsdk:"task_group_id"`
-	Principal   types.String `tfsdk:"principal"`
-	Permissions types.Map    `tfsdk:"permissions"`
-	Replace     types.Bool   `tfsdk:"replace"`
+	Timeouts    timeouts.Value `tfsdk:"timeouts"`
+	ID          types.String   `tfsdk:"id"`
+	ProjectID   types.String   `tfsdk:"project_id"`
+	TaskGroupID types.String   `tfsdk:"task_group_id"`
+	Principal   types.String   `tfsdk:"principal"`
+	Permissions types.Map      `tfsdk:"permissions"`
+	Replace     types.Bool     `tfsdk:"replace"`
 }
 
 const (
@@ -223,6 +226,7 @@ func taskGroupPermsPlan(t *testing.T, sch resource.SchemaResponse, perms map[str
 	require.False(t, diags.HasError())
 	plan := tfsdk.Plan{Schema: sch.Schema}
 	require.False(t, plan.Set(context.Background(), taskGroupPermissionsModel{
+		Timeouts:    aclPermissionsNullTimeouts(),
 		ID:          types.StringUnknown(),
 		ProjectID:   types.StringValue(taskGroupPermsProjectID),
 		TaskGroupID: types.StringValue(taskGroupPermsTaskGroupID),
@@ -317,6 +321,7 @@ func taskGroupPermsState(t *testing.T, sch resource.SchemaResponse, perms types.
 	t.Helper()
 	state := tfsdk.State{Schema: sch.Schema}
 	require.False(t, state.Set(context.Background(), taskGroupPermissionsModel{
+		Timeouts:    aclPermissionsNullTimeouts(),
 		ID:          types.StringValue("x"),
 		ProjectID:   types.StringValue(taskGroupPermsProjectID),
 		TaskGroupID: types.StringValue(taskGroupPermsTaskGroupID),
