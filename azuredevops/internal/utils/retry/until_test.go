@@ -330,15 +330,15 @@ func TestDefaults_oneIntervalAndOneBackoffForEveryCaller(t *testing.T) {
 
 	var got []time.Duration
 	for d, i := time.Duration(0), 0; i < 6; i++ {
-		d = nextInterval(d, 0)
+		d = nextInterval(d, 0, 0)
 		got = append(got, d)
 	}
 	require.Equal(t, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 10 * time.Second, 10 * time.Second}, got)
 }
 
 func TestNextInterval_aFixedIntervalDoesNotBackOff(t *testing.T) {
-	require.Equal(t, 3*time.Second, nextInterval(0, 3*time.Second))
-	require.Equal(t, 3*time.Second, nextInterval(3*time.Second, 3*time.Second))
+	require.Equal(t, 3*time.Second, nextInterval(0, 3*time.Second, 0))
+	require.Equal(t, 3*time.Second, nextInterval(3*time.Second, 3*time.Second, 0))
 }
 
 func TestOptions_zeroValuesTakeTheDefaults(t *testing.T) {
@@ -360,4 +360,49 @@ func TestIsTimeout(t *testing.T) {
 	require.True(t, IsTimeout(err))
 	require.False(t, IsTimeout(errors.New("other")))
 	require.False(t, IsTimeout(nil))
+}
+
+func TestDescribe_wordsATimeoutAndKeepsItTyped(t *testing.T) {
+	err := Until(context.Background(), Options{What: "x", Timeout: 10 * time.Millisecond, Interval: quick},
+		func(context.Context) (bool, error) { return false, nil })
+
+	described := Describe(err, func(te *TimeoutError) string { return "my words about " + te.What })
+
+	require.EqualError(t, described, "my words about x")
+	require.True(t, IsTimeout(described))
+	other := errors.New("other")
+	require.Same(t, other, Describe(other, func(*TimeoutError) string { return "unused" }))
+	require.NoError(t, Describe(nil, func(*TimeoutError) string { return "unused" }))
+}
+
+func TestUntil_delayHoldsBackTheFirstRead(t *testing.T) {
+	started := time.Now()
+	var first time.Duration
+	o := quickOptions("x")
+	o.Delay = 50 * time.Millisecond
+
+	err := Until(context.Background(), o, func(context.Context) (bool, error) {
+		first = time.Since(started)
+		return true, nil
+	})
+
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, first, 50*time.Millisecond)
+}
+
+func TestUntil_aTimeoutDuringTheDelayIsATimeout(t *testing.T) {
+	o := Options{What: "x", Timeout: 10 * time.Millisecond, Delay: time.Minute}
+
+	err := Until(context.Background(), o, func(context.Context) (bool, error) { return true, nil })
+
+	require.True(t, IsTimeout(err))
+}
+
+func TestNextInterval_aMaxIntervalMakesTheIntervalTheFirstStepOfABackoff(t *testing.T) {
+	var got []time.Duration
+	for d, i := time.Duration(0), 0; i < 5; i++ {
+		d = nextInterval(d, time.Second, 5*time.Second)
+		got = append(got, d)
+	}
+	require.Equal(t, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second}, got)
 }

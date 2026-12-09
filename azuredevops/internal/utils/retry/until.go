@@ -27,10 +27,16 @@ type Options struct {
 	// Timeout bounds the whole wait; 0 means DefaultTimeout. A deadline on the context
 	// (a resource's configured timeout) shortens it, never lengthens it.
 	Timeout time.Duration
+	// Delay is how long to wait before the first read, for an operation that cannot
+	// have finished sooner (a project create). It counts against Timeout.
+	Delay time.Duration
 	// Interval is a fixed pause between reads; 0 means the default backoff
 	// (DefaultInterval doubling to DefaultMaxInterval). Set it only where a resource has
 	// a reason to be slower or quicker, and say why beside the call.
 	Interval time.Duration
+	// MaxInterval, when above Interval, turns Interval into the first pause of a
+	// backoff that doubles up to MaxInterval (for a slow operation: a project create).
+	MaxInterval time.Duration
 	// Stable is how many reads in a row must settle; 0 means 1. Replicas of the
 	// service catch up one at a time, so a single good read can be followed by a stale one.
 	Stable int
@@ -52,14 +58,20 @@ type StateSet struct {
 // nextInterval is the pause after one that lasted last (0 before the first
 // pause). A fixed interval is returned as it is; the default backoff doubles up
 // to DefaultMaxInterval.
-func nextInterval(last, fixed time.Duration) time.Duration {
-	if fixed > 0 {
+func nextInterval(last, fixed, ceiling time.Duration) time.Duration {
+	top := DefaultMaxInterval
+	if ceiling > fixed {
+		top = ceiling
+	} else if fixed > 0 {
 		return fixed
 	}
 	if last <= 0 {
+		if fixed > 0 {
+			return fixed
+		}
 		return DefaultInterval
 	}
-	return min(last*2, DefaultMaxInterval)
+	return min(last*2, top)
 }
 
 // verdict is what one read says about the wait.
@@ -87,6 +99,15 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 	var lastDetail string
 	var lastErr error
 	var pause time.Duration
+	if o.Delay > 0 {
+		timer := time.NewTimer(o.Delay)
+		select {
+		case <-wctx.Done():
+			timer.Stop()
+			return waitEnded(ctx, o, timeout, "", nil)
+		case <-timer.C:
+		}
+	}
 	for {
 		v, err := read(wctx)
 		switch {
@@ -109,11 +130,14 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 		}
 
 		if streak == 0 {
-			pause = nextInterval(pause, o.Interval)
+			pause = nextInterval(pause, o.Interval, o.MaxInterval)
 		} else if o.Interval <= 0 {
 			pause = DefaultInterval // a streak is being built: read again soon
 		} else {
 			pause = o.Interval
+			if o.MaxInterval > o.Interval {
+				pause = nextInterval(0, o.Interval, 0)
+			}
 		}
 		timer := time.NewTimer(pause)
 		select {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/ahmetb/go-linq"
 	"github.com/google/uuid"
@@ -21,6 +20,7 @@ import (
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -441,30 +441,16 @@ func teamAdministratorsSettled(mode string, want, removed, listed []string) bool
 // waitForTeamAdministrators reads the administrators until cfg.stableReads
 // reads in a row show the write, or fails when cfg.timeout passes or ctx ends.
 func waitForTeamAdministrators(ctx context.Context, mode string, want, removed []string, read func() ([]string, error), cfg teamConvergeConfig) error {
-	deadline := time.Now().Add(cfg.timeout)
-	stable := 0
-	for {
+	err := retry.Until(ctx, cfg.options("the team administrators"), func(context.Context) (bool, error) {
 		listed, err := read()
 		if err != nil {
-			return err
+			return false, err
 		}
-		if teamAdministratorsSettled(mode, want, removed, listed) {
-			stable++
-		} else {
-			stable = 0
-		}
-		if stable >= cfg.stableReads {
-			return nil
-		}
-		if !time.Now().Add(cfg.interval).Before(deadline) {
-			return fmt.Errorf("after waiting %s the service still does not list the written administrators; apply again once it has caught up", cfg.timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for the team administrators: %w", ctx.Err())
-		case <-time.After(cfg.interval):
-		}
-	}
+		return teamAdministratorsSettled(mode, want, removed, listed), nil
+	})
+	return retry.Describe(err, func(*retry.TimeoutError) string {
+		return fmt.Sprintf("after waiting %s the service still does not list the written administrators; apply again once it has caught up", cfg.timeout)
+	})
 }
 
 // settleAdministrators waits until the service lists the written administrators.

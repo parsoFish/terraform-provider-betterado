@@ -18,6 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -340,9 +341,10 @@ func GetProjectFeatureStatesForEvidence(clients *client.AggregatedClient, projec
 
 // projectFeaturesPollTimeout and projectFeaturesPollInterval bound the wait for
 // a read to reflect a write.
+// The zero values are the retry package's defaults; vars so tests run fast.
 var (
-	projectFeaturesPollTimeout  = 60 * time.Second
-	projectFeaturesPollInterval = 2 * time.Second
+	projectFeaturesPollTimeout  time.Duration
+	projectFeaturesPollInterval time.Duration
 	// projectFeaturesStableReads is how many reads in a row must show the write:
 	// reads served by different replicas flip between the old and the new state
 	// for a short while, so one matching read does not settle it.
@@ -418,12 +420,15 @@ func (r *ProjectFeaturesResource) applyFeatureStates(ctx context.Context, projec
 // awaitFeatureStates polls the project's feature states until every entry of
 // want is read back, the context ends, or projectFeaturesPollTimeout passes.
 func (r *ProjectFeaturesResource) awaitFeatureStates(ctx context.Context, projectID string, want map[string]string) error {
-	deadline := time.Now().Add(projectFeaturesPollTimeout)
-	stable := 0
-	for {
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     fmt.Sprintf("project %s to report the requested states of features", projectID),
+		Timeout:  projectFeaturesPollTimeout,
+		Interval: projectFeaturesPollInterval,
+		Stable:   projectFeaturesStableReads,
+	}, func(ctx context.Context) (string, error) {
 		states, err := getProjectFeatureStates(ctx, r.client.FeatureManagementClient, projectID)
 		if err != nil {
-			return err
+			return "", err
 		}
 		var pending []string
 		for k, v := range want {
@@ -432,25 +437,17 @@ func (r *ProjectFeaturesResource) awaitFeatureStates(ctx context.Context, projec
 			}
 		}
 		if len(pending) == 0 {
-			stable++
-			if stable >= projectFeaturesStableReads {
-				return nil
-			}
-		} else {
-			stable = 0
-			sort.Strings(pending)
+			return "", nil
 		}
-		if !time.Now().Before(deadline) {
-			if len(pending) == 0 {
-				pending = []string{"(reads kept flipping between the old and the new state)"}
-			}
-			return fmt.Errorf("timed out after %s waiting for project %s to report the requested states of features %v",
-				projectFeaturesPollTimeout, projectID, pending)
+		sort.Strings(pending)
+		return fmt.Sprint(pending), nil
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		pending := timeout.LastState
+		if pending == "" {
+			pending = "(reads kept flipping between the old and the new state)"
 		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for project %s to report the requested states of features %v: %w", projectID, pending, ctx.Err())
-		case <-time.After(projectFeaturesPollInterval):
-		}
-	}
+		return fmt.Sprintf("timed out after %s waiting for project %s to report the requested states of features %v",
+			timeout.Timeout, projectID, pending)
+	})
 }

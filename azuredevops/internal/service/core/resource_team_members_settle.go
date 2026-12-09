@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // teamMembersStableReads is how many membership reads in a row must show a
@@ -84,31 +85,15 @@ func teamMembersMissing(reported, want []string, overwrite bool) []string {
 // service has not caught up on. It fails when the service has not shown the
 // write within cfg.timeout, or when ctx ends first.
 func settleTeamMembersAfterWrite(ctx context.Context, read teamMembersReader, want []string, overwrite bool, cfg teamConvergeConfig) error {
-	needStable := max(cfg.stableReads, 1)
-	deadline := time.Now().Add(cfg.timeout)
-	stable := 0
-	for {
+	err := retry.UntilDiff(ctx, cfg.options("the team's members to show what was written"), func(ctx context.Context) (string, error) {
 		reported, err := read(ctx)
 		if err != nil {
-			return fmt.Errorf("reading team members after the write: %w", err)
+			return "", fmt.Errorf("reading team members after the write: %w", err)
 		}
-		differing := teamMembersMissing(reported, want, overwrite)
-		if len(differing) == 0 {
-			stable++
-		} else {
-			stable = 0
-		}
-		if stable >= needStable {
-			return nil
-		}
-		if !time.Now().Add(cfg.interval).Before(deadline) {
-			return fmt.Errorf("after waiting %s the service still shows the team's members different from what was written (%s); apply again once it has caught up",
-				cfg.timeout, strings.Join(differing, ", "))
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for the team's members to show what was written: %w", ctx.Err())
-		case <-time.After(cfg.interval):
-		}
-	}
+		return strings.Join(teamMembersMissing(reported, want, overwrite), ", "), nil
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("after waiting %s the service still shows the team's members different from what was written (%s); apply again once it has caught up",
+			cfg.timeout, timeout.LastState)
+	})
 }

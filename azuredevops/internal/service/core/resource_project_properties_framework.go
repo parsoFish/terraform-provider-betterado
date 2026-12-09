@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
@@ -23,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -394,30 +394,16 @@ func (r *ProjectPropertiesResource) settle(ctx context.Context, projectID uuid.U
 // reads in a row hold every wanted property with its value, and fails with a
 // clear error on timeout or when ctx ends.
 func waitForProjectProperties(ctx context.Context, want map[string]string, removed []string, read func() (map[string]string, error), cfg teamConvergeConfig) error {
-	deadline := time.Now().Add(cfg.timeout)
-	stable := 0
-	for {
+	err := retry.Until(ctx, cfg.options("the project properties"), func(context.Context) (bool, error) {
 		got, err := read()
 		if err != nil {
-			return err
+			return false, err
 		}
-		if projectPropertiesShow(got, want, removed) {
-			stable++
-		} else {
-			stable = 0
-		}
-		if stable >= cfg.stableReads {
-			return nil
-		}
-		if !time.Now().Add(cfg.interval).Before(deadline) {
-			return fmt.Errorf("after waiting %s the service still does not show the written properties; apply again once it has caught up", cfg.timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for the project properties: %w", ctx.Err())
-		case <-time.After(cfg.interval):
-		}
-	}
+		return projectPropertiesShow(got, want, removed), nil
+	})
+	return retry.Describe(err, func(*retry.TimeoutError) string {
+		return fmt.Sprintf("after waiting %s the service still does not show the written properties; apply again once it has caught up", cfg.timeout)
+	})
 }
 
 // projectPropertiesShow reports whether got holds every wanted property with

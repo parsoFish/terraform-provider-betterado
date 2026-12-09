@@ -56,9 +56,15 @@ type TimeoutError struct {
 	// What names what was waited for ("the board columns to show the write"). The
 	// Until family always sets it.
 	What string
+	// Message, when set, is the whole text of the error: the caller's own wording of
+	// the timeout (see Describe), the error staying a *TimeoutError.
+	Message string
 }
 
 func (e *TimeoutError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
 	if e.What != "" {
 		return e.whatMessage()
 	}
@@ -104,4 +110,17 @@ func (e *TimeoutError) whatMessage() string {
 func IsTimeout(err error) bool {
 	var timeout *TimeoutError
 	return errors.As(err, &timeout)
+}
+
+// Describe words a timeout in the caller's terms. When err is, or wraps, a
+// TimeoutError the result is a copy of it whose text is words(it), still a
+// *TimeoutError for errors.As; any other error is returned as it is.
+func Describe(err error, words func(*TimeoutError) string) error {
+	var timeout *TimeoutError
+	if !errors.As(err, &timeout) {
+		return err
+	}
+	described := *timeout
+	described.Message = words(timeout)
+	return &described
 }

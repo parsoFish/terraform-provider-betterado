@@ -35,62 +35,66 @@ import (
 // may be busy (e.g. other apply operations in progress).
 var projectBusyTimeoutDuration time.Duration = 6 * time.Minute
 
-// pollOperationResult returns a StateRefreshFunc that polls an ADO operation
-// until it succeeds, fails, or is cancelled.
-func pollOperationResult(clients *client.AggregatedClient, operationRef *operations.OperationReference) retry.StateRefreshFunc {
-	return func() (interface{}, string, error) {
-		ret, err := clients.OperationsClient.GetOperation(clients.Ctx, operations.GetOperationArgs{
-			OperationId: operationRef.Id,
-			PluginId:    operationRef.PluginId,
-		})
-		if err != nil {
-			return nil, string(operations.OperationStatusValues.Failed), err
-		}
-
-		if *ret.Status != operations.OperationStatusValues.Succeeded {
-			log.Printf("[DEBUG] Waiting for project operation success. Operation result %v", ret.DetailedMessage)
-		}
-
-		return ret, string(*ret.Status), nil
-	}
-}
-
 // projectOperationPollDelay and projectOperationPollInterval pace the polling of a
-// long-running project operation (variables so unit tests can shorten them).
+// long-running project operation (variables so unit tests can shorten them). A
+// project operation is never done within seconds of being queued, so the first read
+// waits; the interval is zero, the retry package's default backoff.
 var (
 	projectOperationPollDelay    = 5 * time.Second
-	projectOperationPollInterval = 5 * time.Second
+	projectOperationPollInterval time.Duration
 )
+
+var (
+	// projectOperationPending are the statuses of an operation still running.
+	projectOperationPending = []string{
+		string(operations.OperationStatusValues.InProgress),
+		string(operations.OperationStatusValues.Queued),
+		string(operations.OperationStatusValues.NotSet),
+	}
+	// projectOperationDone are the statuses that end it.
+	projectOperationDone = []string{
+		string(operations.OperationStatusValues.Failed),
+		string(operations.OperationStatusValues.Succeeded),
+		string(operations.OperationStatusValues.Cancelled),
+	}
+)
+
+// projectBusyRetryable: any refusal of a project write may be the project being busy
+// with another operation, so every error is tried again until the busy timeout.
+func projectBusyRetryable(error) bool { return true }
 
 // waitForProjectOperation polls a queued project operation until it reaches a terminal
 // status or timeout passes. A failed or cancelled operation is an error carrying the
 // service's detailed message.
 func waitForProjectOperation(clients *client.AggregatedClient, operationRef *operations.OperationReference, timeout time.Duration) error {
-	stateConf := &retry.StateChangeConf{
-		ContinuousTargetOccurence: 1,
-		Delay:                     projectOperationPollDelay,
-		MinTimeout:                projectOperationPollInterval,
-		Timeout:                   timeout,
-		Pending: []string{
-			string(operations.OperationStatusValues.InProgress),
-			string(operations.OperationStatusValues.Queued),
-			string(operations.OperationStatusValues.NotSet),
-		},
-		Target: []string{
-			string(operations.OperationStatusValues.Failed),
-			string(operations.OperationStatusValues.Succeeded),
-			string(operations.OperationStatusValues.Cancelled),
-		},
-		Refresh: pollOperationResult(clients, operationRef),
-	}
-
-	result, err := stateConf.WaitForStateContext(clients.Ctx)
+	var op *operations.Operation
+	err := retry.UntilState(clients.Ctx, retry.Options{
+		What:        "the project operation to finish",
+		Timeout:     timeout,
+		Delay:       projectOperationPollDelay,
+		Interval:    projectOperationPollInterval,
+		MaxInterval: retry.DefaultMaxInterval,
+	}, retry.StateSet{Target: projectOperationDone, Pending: projectOperationPending}, func(ctx context.Context) (string, error) {
+		ret, err := clients.OperationsClient.GetOperation(ctx, operations.GetOperationArgs{
+			OperationId: operationRef.Id,
+			PluginId:    operationRef.PluginId,
+		})
+		if err != nil {
+			return "", err
+		}
+		if ret == nil || ret.Status == nil {
+			return "", fmt.Errorf("the project operation returned no status")
+		}
+		op = ret
+		if *ret.Status != operations.OperationStatusValues.Succeeded {
+			log.Printf("[DEBUG] Waiting for project operation success. Operation result %v", ret.DetailedMessage)
+		}
+		return string(*ret.Status), nil
+	})
 	if err != nil {
-		return fmt.Errorf("waiting for the project operation: %w", err)
-	}
-	op, ok := result.(*operations.Operation)
-	if !ok || op.Status == nil {
-		return fmt.Errorf("the project operation returned no status")
+		return fmt.Errorf("waiting for the project operation: %w", retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("timeout after %s waiting for the project operation to finish (last status %q)", t.Timeout, t.LastState)
+		}))
 	}
 	if *op.Status != operations.OperationStatusValues.Succeeded {
 		message := ""
@@ -110,37 +114,32 @@ func getProject(clients *client.AggregatedClient, projectID string, projectName 
 		identifier = projectName
 	}
 
-	var project *adocore.TeamProject
-	stateConf := &retry.StateChangeConf{
-		ContinuousTargetOccurence: 1,
-		Delay:                     projectOperationPollDelay,
-		MinTimeout:                20 * time.Second,
-		Timeout:                   timeout,
-		Pending:                   []string{"pending"},
-		Target:                    []string{"success"},
-		Refresh: func() (result interface{}, state string, err error) {
-			project, err = clients.CoreClient.GetProject(clients.Ctx, adocore.GetProjectArgs{
-				ProjectId:           &identifier,
-				IncludeCapabilities: converter.Bool(true),
-				IncludeHistory:      converter.Bool(false),
-			})
-			if err != nil {
-				if utils.ResponseWasNotFound(err) {
-					log.Printf("[INFO] Project not found. ID/Name: %s . Error: %+v", identifier, err)
-				}
-				return project, "pending", err
+	project, err := retry.UntilValue(clients.Ctx, retry.Options{
+		What:      fmt.Sprintf("project %s to be served", identifier),
+		Timeout:   timeout,
+		Delay:     projectOperationPollDelay,
+		Interval:  projectOperationPollInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*adocore.TeamProject, bool, error) {
+		project, err := clients.CoreClient.GetProject(ctx, adocore.GetProjectArgs{
+			ProjectId:           &identifier,
+			IncludeCapabilities: converter.Bool(true),
+			IncludeHistory:      converter.Bool(false),
+		})
+		if err != nil {
+			if utils.ResponseWasNotFound(err) {
+				log.Printf("[INFO] Project not found. ID/Name: %s . Error: %+v", identifier, err)
 			}
-			return project, "success", nil
-		},
-	}
-
-	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
+			return nil, false, err
+		}
+		return project, true, nil
+	})
+	if err != nil {
 		if utils.ResponseWasNotFound(err) {
 			return nil, err
 		}
 		return nil, fmt.Errorf("Project not found. (ID: %s or name: %s), Error: %+v", projectID, projectName, err)
 	}
-
 	return project, nil
 }
 
@@ -149,43 +148,22 @@ func getProject(clients *client.AggregatedClient, projectID string, projectName 
 func updateProject(clients *client.AggregatedClient, project *adocore.TeamProject, timeout time.Duration) error {
 	var operationRef *operations.OperationReference
 
-	err := retry.RetryContext(clients.Ctx, projectBusyTimeoutDuration, func() *retry.RetryError {
+	err := retry.Retry(clients.Ctx, retry.Options{What: "the project to accept the update", Timeout: projectBusyTimeoutDuration, Retryable: projectBusyRetryable}, func(ctx context.Context) error {
 		var updateErr error
 		operationRef, updateErr = clients.CoreClient.UpdateProject(
-			clients.Ctx,
+			ctx,
 			adocore.UpdateProjectArgs{
 				ProjectUpdate: project,
 				ProjectId:     project.Id,
 			},
 		)
-		if updateErr != nil {
-			return retry.RetryableError(updateErr)
-		}
-		return nil
+		return updateErr
 	})
 	if err != nil {
 		return err
 	}
 
-	stateConf := &retry.StateChangeConf{
-		ContinuousTargetOccurence: 1,
-		Delay:                     projectOperationPollDelay,
-		MinTimeout:                projectOperationPollInterval,
-		Timeout:                   timeout,
-		Pending: []string{
-			string(operations.OperationStatusValues.InProgress),
-			string(operations.OperationStatusValues.Queued),
-			string(operations.OperationStatusValues.NotSet),
-		},
-		Target: []string{
-			string(operations.OperationStatusValues.Failed),
-			string(operations.OperationStatusValues.Succeeded),
-			string(operations.OperationStatusValues.Cancelled),
-		},
-		Refresh: pollOperationResult(clients, operationRef),
-	}
-
-	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
+	if err := waitForProjectOperation(clients, operationRef, timeout); err != nil {
 		return fmt.Errorf("waiting for project ready. %v ", err)
 	}
 	return nil
@@ -201,40 +179,18 @@ func deleteProject(clients *client.AggregatedClient, id string, timeout time.Dur
 
 	var operationRef *operations.OperationReference
 
-	err = retry.RetryContext(clients.Ctx, projectBusyTimeoutDuration, func() *retry.RetryError {
+	err = retry.Retry(clients.Ctx, retry.Options{What: "the project to accept the delete", Timeout: projectBusyTimeoutDuration, Retryable: projectBusyRetryable}, func(ctx context.Context) error {
 		var deleteErr error
-		operationRef, deleteErr = clients.CoreClient.QueueDeleteProject(clients.Ctx, adocore.QueueDeleteProjectArgs{
+		operationRef, deleteErr = clients.CoreClient.QueueDeleteProject(ctx, adocore.QueueDeleteProjectArgs{
 			ProjectId: &projectUUID,
 		})
-
-		if deleteErr != nil {
-			return retry.RetryableError(deleteErr)
-		}
-		return nil
+		return deleteErr
 	})
 	if err != nil {
 		return err
 	}
 
-	stateConf := &retry.StateChangeConf{
-		ContinuousTargetOccurence: 1,
-		Delay:                     projectOperationPollDelay,
-		MinTimeout:                projectOperationPollInterval,
-		Timeout:                   timeout,
-		Pending: []string{
-			string(operations.OperationStatusValues.InProgress),
-			string(operations.OperationStatusValues.Queued),
-			string(operations.OperationStatusValues.NotSet),
-		},
-		Target: []string{
-			string(operations.OperationStatusValues.Failed),
-			string(operations.OperationStatusValues.Succeeded),
-			string(operations.OperationStatusValues.Cancelled),
-		},
-		Refresh: pollOperationResult(clients, operationRef),
-	}
-
-	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
+	if err := waitForProjectOperation(clients, operationRef, timeout); err != nil {
 		return fmt.Errorf("waiting for project delete. %v ", err)
 	}
 	return nil
@@ -390,21 +346,25 @@ var projectProcessTemplateLookupTimeout = 2 * time.Minute
 // process after a delay; a failure of the list call is returned at once.
 func lookupProcessTemplateID(clients *client.AggregatedClient, templateName string) (string, error) {
 	var id string
-	err := retry.RetryContext(clients.Ctx, projectProcessTemplateLookupTimeout, func() *retry.RetryError {
-		processes, err := clients.CoreClient.GetProcesses(clients.Ctx, adocore.GetProcessesArgs{})
+	err := retry.Until(clients.Ctx, retry.Options{
+		What:    fmt.Sprintf("process template %q to be listed", templateName),
+		Timeout: projectProcessTemplateLookupTimeout,
+	}, func(ctx context.Context) (bool, error) {
+		processes, err := clients.CoreClient.GetProcesses(ctx, adocore.GetProcessesArgs{})
 		if err != nil {
-			return retry.NonRetryableError(err)
+			return false, err
 		}
 		if processes != nil {
 			for _, p := range *processes {
 				if p.Name != nil && p.Id != nil && strings.EqualFold(*p.Name, templateName) {
 					id = p.Id.String()
-					return nil
+					return true, nil
 				}
 			}
 		}
-		return retry.RetryableError(fmt.Errorf("No process template found"))
+		return false, nil
 	})
+	err = retry.Describe(err, func(*retry.TimeoutError) string { return "No process template found" })
 	if err != nil {
 		return "", err
 	}
