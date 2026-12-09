@@ -58,7 +58,7 @@ func configured(v types.String) bool {
 }
 
 // ValidateConfig rejects combinations of attributes the service cannot honour, at plan time.
-func (r *ServiceEndpointAzureRMResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+func serviceEndpointAzureRMValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	attrs, diags := readAzureRMConfigAttrs(ctx, req.Config)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -147,7 +147,7 @@ func validateAzureRMConfig(a azureRMConfigAttrs) []azureRMConfigProblem {
 // validateConnectionIfRequested tests the connection when the configuration asks for it with
 // `features { validate = true }`. The endpoint was already written; a failure is reported as an
 // error diagnostic and leaves it in state.
-func (r *ServiceEndpointAzureRMResource) validateConnectionIfRequested(ctx context.Context, plan *serviceEndpointAzureRMModel, ep *serviceendpoint.ServiceEndpoint, diags *diag.Diagnostics) {
+func (r *azureRMKind) validateConnectionIfRequested(ctx context.Context, plan *serviceEndpointAzureRMModel, ep *serviceendpoint.ServiceEndpoint, diags *diag.Diagnostics) {
 	if len(plan.Features) == 0 || plan.Features[0].Validate.IsNull() || plan.Features[0].Validate.IsUnknown() || !plan.Features[0].Validate.ValueBool() {
 		return
 	}
@@ -158,7 +158,7 @@ func (r *ServiceEndpointAzureRMResource) validateConnectionIfRequested(ctx conte
 }
 
 // testConnection asks the service to test the endpoint the way the web UI's "Verify" does.
-func (r *ServiceEndpointAzureRMResource) testConnection(ctx context.Context, projectID, endpointID string, ep *serviceendpoint.ServiceEndpoint) error {
+func (r *azureRMKind) testConnection(ctx context.Context, projectID, endpointID string, ep *serviceendpoint.ServiceEndpoint) error {
 	result, err := r.client.ServiceEndpointClient.ExecuteServiceEndpointRequest(ctx, serviceendpoint.ExecuteServiceEndpointRequestArgs{
 		ServiceEndpointRequest: &serviceendpoint.ServiceEndpointRequest{
 			DataSourceDetails: &serviceendpoint.DataSourceDetails{

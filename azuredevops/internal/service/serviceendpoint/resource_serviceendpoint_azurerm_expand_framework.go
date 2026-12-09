@@ -48,7 +48,7 @@ const (
 	azureRMScopeMLWorkspace     = "AzureMLWorkspace"
 )
 
-func (r *ServiceEndpointAzureRMResource) expandToServiceEndpoint(plan *serviceEndpointAzureRMModel) (*serviceendpoint.ServiceEndpoint, error) {
+func (r *azureRMKind) expandToServiceEndpoint(plan *serviceEndpointAzureRMModel) (*serviceendpoint.ServiceEndpoint, error) {
 	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
 	if err != nil {
 		return nil, fmt.Errorf("project_id %q is not a UUID (it takes the project's ID, not its name; read it from data.betterado_project): %w",

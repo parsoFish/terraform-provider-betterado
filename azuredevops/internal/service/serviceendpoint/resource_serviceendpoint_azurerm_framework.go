@@ -3,35 +3,357 @@ package serviceendpoint
 import (
 	"context"
 	"fmt"
+	"regexp"
 
-	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
-// Compile-time interface checks.
-var (
-	_ resource.Resource               = (*ServiceEndpointAzureRMResource)(nil)
-	_ resource.ResourceWithConfigure  = (*ServiceEndpointAzureRMResource)(nil)
-	_ resource.ResourceWithModifyPlan = (*ServiceEndpointAzureRMResource)(nil)
-
-	_ resource.ResourceWithImportState    = (*ServiceEndpointAzureRMResource)(nil)
-	_ resource.ResourceWithValidateConfig = (*ServiceEndpointAzureRMResource)(nil)
-)
-
-// NewServiceEndpointAzureRMResource is the constructor for the framework provider.
+// NewServiceEndpointAzureRMResource returns the betterado_serviceendpoint_azurerm resource.
 func NewServiceEndpointAzureRMResource() resource.Resource {
-	return &ServiceEndpointAzureRMResource{}
+	return newEndpointResource(serviceEndpointAzureRMSpec())
 }
 
-// ServiceEndpointAzureRMResource is the terraform-plugin-framework implementation
-// of betterado_serviceendpoint_azurerm.
-type ServiceEndpointAzureRMResource struct {
-	client *client.AggregatedClient
+func serviceEndpointAzureRMSpec() endpointSpec {
+	return endpointSpec{
+		TypeName:     "azurerm",
+		EndpointType: "azurerm",
+		Description:  "Manages an Azure RM service endpoint within Azure DevOps.",
+		Common:       endpointCommon{},
+		Style: endpointStyle{
+			NoIDDetail:           "the service returned no endpoint ID",
+			UpdateNoResultDetail: "the service returned no endpoint",
+			WriteStateSummary:    "Error reading service endpoint response",
+			ProviderDataSummary:  "Unexpected provider data type",
+		},
+		Attributes: map[string]rschema.Attribute{
+			"id": rschema.StringAttribute{
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"project_id": rschema.StringAttribute{
+				Required:    true,
+				Description: "The ID of the project (a UUID, not its name).",
+				Validators:  []validator.String{validate.UUIDString()},
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+			},
+			"service_endpoint_name": rschema.StringAttribute{
+				Required:    true,
+				Description: "The service endpoint name.",
+			},
+			"description": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString("Managed by Terraform"),
+				Description: "The service endpoint description.",
+			},
+			"authorization": rschema.MapAttribute{
+				Computed:    true,
+				ElementType: types.StringType,
+			},
+			"azurerm_spn_tenantid": rschema.StringAttribute{
+				Required:    true,
+				Description: "The service principal tenant id which should be used.",
+			},
+			"azurerm_subscription_id": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Description: "The Azure subscription Id which should be used.",
+			},
+			"azurerm_subscription_name": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Description: "The Azure subscription name which should be used.",
+			},
+			"azurerm_management_group_id": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Description: "The Azure managementGroup Id which should be used.",
+			},
+			"azurerm_management_group_name": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Description: "The Azure managementGroup name which should be used.",
+			},
+			"resource_group": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Description: "Scope Resource Group",
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+			},
+			"environment": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString("AzureCloud"),
+				Description: "Environment (Azure Cloud type)",
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+				Validators: []validator.String{
+					stringvalidator.OneOf("AzureCloud", "AzureChinaCloud", "AzureUSGovernment", "AzureGermanCloud", "AzureStack"),
+				},
+			},
+			"service_endpoint_authentication_scheme": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString("ServicePrincipal"),
+				Description: "The AzureRM Service Endpoint Authentication Scheme: `WorkloadIdentityFederation`, `ManagedServiceIdentity`, `ServicePrincipal` or `PublishProfile`.",
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+				},
+				Validators: []validator.String{
+					stringvalidator.OneOf("WorkloadIdentityFederation", "ManagedServiceIdentity", "ServicePrincipal", "PublishProfile"),
+				},
+			},
+			"server_url": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "A URL to the server for AzureStack environments.",
+				PlanModifiers: []planmodifier.String{
+					endpointRequiresReplace{},
+					endpointUseStateForUnknown{},
+				},
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(
+						regexp.MustCompile(`^https?://`),
+						"must be a valid URL beginning with http:// or https://",
+					),
+				},
+			},
+			"workload_identity_federation_issuer": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The issuer of the workload identity federation service principal.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"workload_identity_federation_subject": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The subject of the workload identity federation service principal.",
+				PlanModifiers: []planmodifier.String{
+					endpointUseStateForUnknown{},
+				},
+			},
+			"azurerm_ml_workspace_name": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Description: "The Azure Machine Learning workspace name; scopes the service endpoint to that workspace. Requires `azurerm_ml_workspace_location`, `azurerm_subscription_id` and `resource_group`.",
+			},
+			"azurerm_ml_workspace_location": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString(""),
+				Description: "The Azure Machine Learning workspace location. Requires `azurerm_ml_workspace_name`.",
+			},
+			"publish_profile": rschema.StringAttribute{
+				Optional:    true,
+				Sensitive:   true,
+				Description: "The publish profile document (XML), used and required when `service_endpoint_authentication_scheme` is `PublishProfile`. The service never returns it.",
+			},
+			"role": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The RBAC role assigned to the service principal that Azure DevOps creates automatically (a service principal or workload identity federation endpoint without a `credentials` block).",
+			},
+			"access_token": rschema.StringAttribute{
+				Optional:    true,
+				Sensitive:   true,
+				Description: "The on-behalf-of access token used to create the service principal automatically, or to fetch the publish profile. The service never returns it.",
+			},
+			"access_token_fetching_method": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "How the access token is fetched. Sent together with `access_token`.",
+			},
+			"obo_authorization": rschema.BoolAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "Marks the connection as created on behalf of the signed-in user (`data.oboAuthorization`).",
+			},
+			"app_object_id": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The object ID of the service principal's associated application.",
+			},
+			"spn_object_id": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The object ID of the service principal.",
+			},
+			"az_spn_role_assignment_id": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal role assignment ID.",
+			},
+			"az_spn_role_permissions": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The permissions of the service principal role assignment.",
+			},
+			"resource_id": rschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The Azure resource identifier of the scope. Required when `service_endpoint_authentication_scheme` is `PublishProfile` (the resource the publish profile belongs to); otherwise set by the service.",
+			},
+			"identity_type": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The identity type the service reports for the connection, for example `AppRegistrationManual`.",
+			},
+			"scope_level": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The scope level the service reports for the connection: `Subscription`, `ManagementGroup` or `AzureMLWorkspace`.",
+			},
+			"creation_mode": rschema.StringAttribute{
+				Computed:    true,
+				Description: "How the connection was created: `Manual` (with `credentials`) or `Automatic`.",
+			},
+			"is_draft": rschema.BoolAttribute{
+				Computed:    true,
+				Description: "Whether the service reports the connection as a draft.",
+			},
+			"revert_scheme_deadline": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The ISO 8601 time until which the connection can be converted back to its original authentication scheme, when the service sets one.",
+			},
+			"workload_identity_federation_issuer_type": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The type of the workload identity federation issuer.",
+			},
+			"service_principal_id": rschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal ID.",
+				// No UseStateForUnknown here — ModifyPlan sets this from credentials
+				// or state as appropriate, ensuring idempotency on re-plan and correct
+				// value propagation on update.
+			},
+		},
+		Blocks: map[string]rschema.Block{
+			"credentials": rschema.ListNestedBlock{
+				Description: "Service principal credentials.",
+				NestedObject: rschema.NestedBlockObject{
+					Attributes: map[string]rschema.Attribute{
+						"serviceprincipalid": rschema.StringAttribute{
+							Required:    true,
+							Description: "The service principal id which should be used.",
+							Validators: []validator.String{
+								stringvalidator.LengthAtLeast(1),
+							},
+						},
+						"serviceprincipalkey": rschema.StringAttribute{
+							Optional:    true,
+							Computed:    true,
+							Sensitive:   true,
+							Default:     stringdefault.StaticString(""),
+							Description: "The service principal key.",
+						},
+						"serviceprincipalcertificate": rschema.StringAttribute{
+							Optional:    true,
+							Computed:    true,
+							Sensitive:   true,
+							Default:     stringdefault.StaticString(""),
+							Description: "The service principal certificate.",
+						},
+					},
+				},
+			},
+			"features": rschema.ListNestedBlock{
+				Description: "Feature flags.",
+				NestedObject: rschema.NestedBlockObject{
+					Attributes: map[string]rschema.Attribute{
+						"validate": rschema.BoolAttribute{
+							Optional:    true,
+							Computed:    true,
+							Default:     booldefault.StaticBool(false),
+							Description: "Whether or not to validate connection with Azure after create or update operations.",
+						},
+					},
+				},
+			},
+		},
+		ValidateConfig: serviceEndpointAzureRMValidateConfig,
+		ModifyPlan:     serviceEndpointAzureRMModifyPlan,
+		ImportValues: map[string]attr.Value{
+			"azurerm_subscription_id":       types.StringValue(""),
+			"azurerm_subscription_name":     types.StringValue(""),
+			"azurerm_management_group_id":   types.StringValue(""),
+			"azurerm_management_group_name": types.StringValue(""),
+			"azurerm_ml_workspace_name":     types.StringValue(""),
+			"azurerm_ml_workspace_location": types.StringValue(""),
+			"resource_group":                types.StringValue(""),
+		},
+		Expand: func(ctx context.Context, plan endpointValues) (endpointWire, diag.Diagnostics) {
+			model, diags := modelOf[serviceEndpointAzureRMModel](ctx, serviceEndpointAzureRMSpec().resourceAttrTypes(), plan)
+			if diags.HasError() {
+				return endpointWire{}, diags
+			}
+			ep, err := (&azureRMKind{}).expandToServiceEndpoint(&model)
+			if err != nil {
+				return endpointWire{}, expandError(err)
+			}
+			return wireOfEndpoint(ep), diags
+		},
+		WriteState: func(ctx context.Context, plan, _ endpointValues, written *serviceendpoint.ServiceEndpoint, _ endpointWire) (endpointValues, error) {
+			attrTypes := serviceEndpointAzureRMSpec().resourceAttrTypes()
+			model, diags := modelOf[serviceEndpointAzureRMModel](ctx, attrTypes, plan)
+			if diags.HasError() {
+				return plan, fmt.Errorf("%s", diags.Errors()[0].Detail())
+			}
+			if err := (&azureRMKind{}).flattenFromServiceEndpoint(ctx, written, &model); err != nil {
+				return plan, err
+			}
+			values, diags := valuesOf(ctx, attrTypes, model)
+			if diags.HasError() {
+				return plan, fmt.Errorf("%s", diags.Errors()[0].Detail())
+			}
+			return values, nil
+		},
+		Refresh: func(ctx context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			attrTypes := serviceEndpointAzureRMSpec().resourceAttrTypes()
+			model, diags := modelOf[serviceEndpointAzureRMModel](ctx, attrTypes, state)
+			if diags.HasError() {
+				return state, diags
+			}
+			if err := (&azureRMKind{}).flattenFromServiceEndpoint(ctx, ep, &model); err != nil {
+				diags.AddError("Error reading service endpoint response", err.Error())
+				return state, diags
+			}
+			recoverManualCredentials(&model)
+			values, d := valuesOf(ctx, attrTypes, model)
+			diags.Append(d...)
+			return values, diags
+		},
+		// State is saved before the connection is validated: a failed validation leaves the
+		// endpoint in state, tainted, so the next apply replaces it and destroy removes it.
+		AfterWrite: func(ctx context.Context, c *client.AggregatedClient, _ idOp, state endpointValues, sent, _ *serviceendpoint.ServiceEndpoint) diag.Diagnostics {
+			var diags diag.Diagnostics
+			model, d := modelOf[serviceEndpointAzureRMModel](ctx, serviceEndpointAzureRMSpec().resourceAttrTypes(), state)
+			diags.Append(d...)
+			if diags.HasError() {
+				return diags
+			}
+			(&azureRMKind{client: c}).validateConnectionIfRequested(ctx, &model, sent, &diags)
+			return diags
+		},
+	}
 }
 
 // serviceEndpointAzureRMCredentialsModel maps the credentials block.
@@ -87,11 +409,7 @@ type serviceEndpointAzureRMModel struct {
 	Features                             []serviceEndpointAzureRMFeaturesModel    `tfsdk:"features"`
 }
 
-func (r *ServiceEndpointAzureRMResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
-	resp.TypeName = req.ProviderTypeName + "_serviceendpoint_azurerm"
-}
-
-// ModifyPlan propagates service_principal_id from credentials[0].serviceprincipalid
+// serviceEndpointAzureRMModifyPlan propagates service_principal_id from credentials[0].serviceprincipalid
 // when credentials are present, so the plan always carries the correct known value.
 //
 // Without this, UseStateForUnknown would freeze the old SPN-ID in the plan during
@@ -101,7 +419,7 @@ func (r *ServiceEndpointAzureRMResource) Metadata(_ context.Context, req resourc
 //   - Update (changed creds): new ID is known → plan matches new API response.
 //   - Idempotency re-plan: ID unchanged → plan matches state → no diff.
 //   - No credentials (Automatic/MSI/WIF): fall back to prior state value if known.
-func (r *ServiceEndpointAzureRMResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+func serviceEndpointAzureRMModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	// Only act on create/update (plan is non-null).
 	if req.Plan.Raw.IsNull() {
 		return
@@ -138,214 +456,7 @@ func (r *ServiceEndpointAzureRMResource) ModifyPlan(ctx context.Context, req res
 	}
 }
 
-func (r *ServiceEndpointAzureRMResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-	c, ok := req.ProviderData.(*client.AggregatedClient)
-	if !ok {
-		resp.Diagnostics.AddError("Unexpected provider data type",
-			fmt.Sprintf("Expected *client.AggregatedClient, got %T", req.ProviderData))
-		return
-	}
-	r.client = c
-}
-
-// ── ImportState ───────────────────────────────────────────────────────────────
-
-// ImportState adopts an existing endpoint by "<project_id>/<service_endpoint_id>" (the project may be
-// given by name). Secrets are never returned by the service, so they stay unset; the attributes whose
-// schema default is the empty string are recorded so the Read that follows leaves no spurious diff.
-func (r *ServiceEndpointAzureRMResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	importServiceEndpointState(ctx, r.client, req, resp, map[string]string{
-		"azurerm_subscription_id":       "",
-		"azurerm_subscription_name":     "",
-		"azurerm_management_group_id":   "",
-		"azurerm_management_group_name": "",
-		"azurerm_ml_workspace_name":     "",
-		"azurerm_ml_workspace_location": "",
-		"resource_group":                "",
-	})
-}
-
-// ── Create ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureRMResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var plan serviceEndpointAzureRMModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	if _, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString()); !projectIDParsed {
-		return
-	}
-
-	ep, err := r.expandToServiceEndpoint(&plan)
-	if err != nil {
-		resp.Diagnostics.AddError("Error building service endpoint", err.Error())
-		return
-	}
-
-	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{
-		Endpoint: ep,
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Error creating service endpoint", err.Error())
-		return
-	}
-	if created == nil || created.Id == nil {
-		resp.Diagnostics.AddError("Error creating service endpoint", "the service returned no endpoint ID")
-		return
-	}
-
-	// State is built from the write's own response, never from a read issued after it.
-	plan.ID = types.StringValue(created.Id.String())
-	if err := r.flattenFromServiceEndpoint(ctx, created, &plan); err != nil {
-		resp.Diagnostics.AddError("Error reading service endpoint response", err.Error())
-		return
-	}
-
-	// State is saved before the connection is validated: a failed validation leaves the
-	// endpoint in state, tainted, so the next apply replaces it and destroy removes it.
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.validateConnectionIfRequested(ctx, &plan, ep, &resp.Diagnostics)
-}
-
-// ── Read ──────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureRMResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointAzureRMModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
-	if !endpointIDParsed {
-		return
-	}
-	projectID := state.ProjectID.ValueString()
-
-	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
-		EndpointId: &endpointID,
-		Project:    &projectID,
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
-		return
-	}
-	if ep == nil || ep.Id == nil {
-		resp.State.RemoveResource(ctx)
-		return
-	}
-
-	if err := r.flattenFromServiceEndpoint(ctx, ep, &state); err != nil {
-		resp.Diagnostics.AddError("Error reading service endpoint response", err.Error())
-		return
-	}
-	recoverManualCredentials(&state)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-}
-
-// ── Update ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureRMResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var plan serviceEndpointAzureRMModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	var state serviceEndpointAzureRMModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
-	if !endpointIDParsed {
-		return
-	}
-
-	if _, projectIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("project_id"), plan.ProjectID.ValueString()); !projectIDParsed {
-		return
-	}
-
-	ep, err := r.expandToServiceEndpoint(&plan)
-	if err != nil {
-		resp.Diagnostics.AddError("Error building service endpoint", err.Error())
-		return
-	}
-	ep.Id = &endpointID
-
-	updated, err := r.client.ServiceEndpointClient.UpdateServiceEndpoint(ctx, serviceendpoint.UpdateServiceEndpointArgs{
-		Endpoint:   ep,
-		EndpointId: &endpointID,
-	})
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating service endpoint", err.Error())
-		return
-	}
-	if updated == nil {
-		resp.Diagnostics.AddError("Error updating service endpoint", "the service returned no endpoint")
-		return
-	}
-
-	plan.ID = state.ID
-	if err := r.flattenFromServiceEndpoint(ctx, updated, &plan); err != nil {
-		resp.Diagnostics.AddError("Error reading service endpoint response", err.Error())
-		return
-	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	r.validateConnectionIfRequested(ctx, &plan, ep, &resp.Diagnostics)
-}
-
-// ── Delete ────────────────────────────────────────────────────────────────────
-
-func (r *ServiceEndpointAzureRMResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	if r.client == nil {
-		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
-		return
-	}
-	var state serviceEndpointAzureRMModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	endpointID, endpointIDParsed := validate.ParseUUIDAttribute(&resp.Diagnostics, path.Root("id"), state.ID.ValueString())
-	if !endpointIDParsed {
-		return
-	}
-	projectID := state.ProjectID.ValueString()
-	projectIDs := []string{projectID}
-
-	if err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
-		EndpointId: &endpointID,
-		ProjectIds: &projectIDs,
-	}); err != nil {
-		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())
-	}
+// azureRMKind carries the parts of the Azure RM mapping that need the client (the connection test).
+type azureRMKind struct {
+	client *client.AggregatedClient
 }

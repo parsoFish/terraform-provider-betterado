@@ -49,7 +49,7 @@ func azureRMServerBool(current types.Bool, m *map[string]string, key string) (ty
 
 // flattenFromServiceEndpoint copies the service's view of an endpoint into state. Values the
 // service never returns (secrets) keep what state already holds.
-func (r *ServiceEndpointAzureRMResource) flattenFromServiceEndpoint(ctx context.Context, ep *serviceendpoint.ServiceEndpoint, state *serviceEndpointAzureRMModel) error {
+func (r *azureRMKind) flattenFromServiceEndpoint(ctx context.Context, ep *serviceendpoint.ServiceEndpoint, state *serviceEndpointAzureRMModel) error {
 	if ep.Name != nil {
 		state.ServiceEndpointName = types.StringValue(*ep.Name)
 	}

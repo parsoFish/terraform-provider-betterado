@@ -171,6 +171,9 @@ type endpointStyle struct {
 	// IsGone says whether an error from the service means the endpoint is gone;
 	// nil is utils.ResponseWasNotFound.
 	IsGone func(err error) bool
+	// WriteStateSummary is the summary raised when WriteState fails; empty is
+	// "Error reading the created service endpoint" (or "updated").
+	WriteStateSummary string
 	// WrapAPIErrors names the operation and the endpoint in the detail of an
 	// error the service answered with.
 	WrapAPIErrors bool

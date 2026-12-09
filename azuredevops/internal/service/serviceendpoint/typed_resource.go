@@ -151,7 +151,11 @@ func (r *endpointResource) writeState(ctx context.Context, verb string, plan, pr
 	case r.spec.WriteState != nil:
 		state, err := r.spec.WriteState(ctx, plan, prior, written, wire)
 		if err != nil {
-			diags.AddError("Error reading the "+verb+" "+r.spec.subject(), err.Error())
+			summary := r.spec.Style.WriteStateSummary
+			if summary == "" {
+				summary = "Error reading the " + verb + " " + r.spec.subject()
+			}
+			diags.AddError(summary, err.Error())
 		}
 		return state, diags
 	case r.spec.Style.WriteFromResponse:
