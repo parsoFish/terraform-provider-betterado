@@ -28,7 +28,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
@@ -361,7 +360,7 @@ func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resou
 	plan.Parameters = seGenericV2KnownMap(ctx, plan.Parameters)
 
 	if len(shared) > 0 {
-		confirmed, waitErr := r.awaitSharing(ctx, *created.Id, plan.ProjectID.ValueString(), shared, created)
+		confirmed, waitErr := r.awaitSharing(ctx, *created.Id, projectID.String(), shared, created)
 		if waitErr != nil {
 			// The endpoint exists: keep it in state so the next apply repairs the sharing.
 			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -390,7 +389,11 @@ func (r *ServiceEndpointGenericV2Resource) Read(ctx context.Context, req resourc
 	if !ok {
 		return
 	}
-	ep, err := r.readEndpoint(ctx, endpointID, state.ProjectID.ValueString())
+	stateProject, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, state.ProjectID.ValueString())
+	if !ok {
+		return
+	}
+	ep, err := r.readEndpoint(ctx, endpointID, stateProject.String())
 	if err != nil {
 		if endpointGone(err) {
 			resp.State.RemoveResource(ctx)
@@ -489,7 +492,7 @@ func (r *ServiceEndpointGenericV2Resource) Update(ctx context.Context, req resou
 		}
 	}
 	if len(wantShared) > 0 || len(hadShared) > 0 {
-		confirmed, waitErr := r.awaitSharing(ctx, endpointID, plan.ProjectID.ValueString(), wantShared, updated)
+		confirmed, waitErr := r.awaitSharing(ctx, endpointID, projectID.String(), wantShared, updated)
 		if waitErr != nil {
 			plan.SharedProjectIDs = state.SharedProjectIDs
 			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -519,19 +522,23 @@ func (r *ServiceEndpointGenericV2Resource) Delete(ctx context.Context, req resou
 	if !ok {
 		return
 	}
+	stateProject, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, state.ProjectID.ValueString())
+	if !ok {
+		return
+	}
 	shared, diags := seGenericV2PlannedSharedIDs(ctx, state.SharedProjectIDs)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	// The endpoint is removed from its own project and from every project it is shared with.
-	projectIDs := append([]string{state.ProjectID.ValueString()}, shared...)
+	projectIDs := append([]string{stateProject.String()}, shared...)
 
 	if err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
 		EndpointId: &endpointID,
 		ProjectIds: &projectIDs,
 	}); err != nil {
-		if utils.ResponseWasNotFound(err) {
+		if endpointGone(err) {
 			return
 		}
 		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())
@@ -706,11 +713,19 @@ func seGenericV2ApplyReadBack(ctx context.Context, ep *serviceendpoint.ServiceEn
 		model.Parameters = dataMap
 	}
 
-	shared, diags := seGenericV2SharedProjectSet(ep, model.ProjectID.ValueString(), model.SharedProjectIDs)
+	shared, diags := seGenericV2SharedProjectSet(ep, canonicalProjectID(model.ProjectID.ValueString()), model.SharedProjectIDs)
 	all.Append(diags...)
 	if !diags.HasError() {
 		model.SharedProjectIDs = shared
 	}
 	seGenericV2ApplyComputed(model, ep, nil)
 	return all
+}
+
+// canonicalProjectID is a project id in the form the service uses; a value that is not a UUID is returned as it is.
+func canonicalProjectID(v string) string {
+	if parsed, err := uuid.Parse(v); err == nil {
+		return parsed.String()
+	}
+	return v
 }

@@ -172,3 +172,30 @@ func TestEveryKindDataSource_ChecksTheTypeAndRequiresExactlyOneOfIDAndName(t *te
 		})
 	}
 }
+
+// The 400 that says a project does not exist means the endpoint is gone; the 400s that say a work item type or a
+// permission is missing do not.
+func TestEveryKind_OnlyANotFoundOrAMissingProjectMeansGone(t *testing.T) {
+	noPermission := azuredevops.WrappedError{StatusCode: converter.Int(400), Message: converter.String("VS1640142: not found or you do not have permission")}
+	pointer404 := &azuredevops.WrappedError{StatusCode: converter.Int(404)}
+	for name, spec := range allKindSpecs() {
+		t.Run(name, func(t *testing.T) {
+			se, _, agg := newImportMocks(t)
+			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(nil, noPermission)
+			se.EXPECT().DeleteServiceEndpoint(gomock.Any(), gomock.Any()).Return(noPermission)
+			r := endpointResourceWithClient(spec, agg)
+
+			read := runReadFrom(t, r, se27State(t, r, kindState(t, r)))
+			assert.True(t, read.Diagnostics.HasError(), "a read that fails on a permission is an error, not a removal")
+			assert.False(t, read.State.Raw.IsNull())
+
+			del := &resource.DeleteResponse{}
+			r.Delete(context.Background(), resource.DeleteRequest{State: se27State(t, r, kindState(t, r))}, del)
+			assert.True(t, del.Diagnostics.HasError(), "a delete that fails on a permission is an error")
+		})
+	}
+	assert.True(t, endpointGone(pointer404))
+	assert.True(t, endpointGone(azuredevops.WrappedError{StatusCode: converter.Int(404)}))
+	assert.False(t, endpointGone(errors.New("boom")))
+	assert.False(t, endpointGone(nil))
+}

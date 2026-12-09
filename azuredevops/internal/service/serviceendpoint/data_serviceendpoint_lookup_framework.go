@@ -12,7 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // Shared pieces of the typed service endpoint data sources
@@ -70,7 +69,7 @@ func lookupServiceEndpoint(
 			Project:    &project,
 		})
 		if err != nil {
-			if utils.ResponseWasNotFound(err) {
+			if endpointGone(err) {
 				return nil, fmt.Errorf("no service endpoint with ID %s found in project %q", endpointID, project)
 			}
 			return nil, fmt.Errorf("reading service endpoint %s: %w", endpointID, err)

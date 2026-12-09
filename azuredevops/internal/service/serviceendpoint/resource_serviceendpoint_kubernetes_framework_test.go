@@ -576,3 +576,34 @@ func TestKubernetes_AzureSubscriptionChangesReplaceTheEndpoint(t *testing.T) {
 		assert.Equal(t, wantReplace, replaces, "azure_subscription.%s", name)
 	}
 }
+
+// An update the service answers without a body leaves what was sent: the planned names and cluster_context stay.
+func TestKubernetes_UpdateWithAnEmptyBodyKeepsThePlannedValues(t *testing.T) {
+	se, _, agg := newImportMocks(t)
+	se.EXPECT().UpdateServiceEndpoint(gomock.Any(), gomock.Any()).Return(nil, nil)
+
+	prior := kubeBaseModel("Kubeconfig")
+	prior.ServiceAccountName = types.StringValue("old-sa")
+	prior.SecretName = types.StringValue("old-secret")
+	prior.Kubeconfig = []seKubernetesKubeconfigModel{{
+		KubeConfig: types.StringValue("cfg"), ClusterContext: types.StringValue("ctx-1"), AcceptUntrustedCerts: types.BoolValue(true),
+	}}
+	plan := prior
+	plan.Authorization = types.MapUnknown(types.StringType)
+	plan.ServiceAccountName = types.StringUnknown()
+	plan.SecretName = types.StringUnknown()
+	plan.RoleBindingName = types.StringUnknown()
+	sResp, typ := resourceSchemaAndType(t, kubeResource(nil))
+	planState := tfsdk.Plan{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}
+	require.False(t, planState.Set(context.Background(), &plan).HasError())
+
+	resp := &resource.UpdateResponse{State: tfsdk.State{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
+	kubeResource(agg).Update(context.Background(), resource.UpdateRequest{Plan: planState, State: kubeStateFromModel(t, prior)}, resp)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	m := kubeModel(t, resp.State)
+	assert.Equal(t, "ctx-1", m.Kubeconfig[0].ClusterContext.ValueString())
+	assert.Equal(t, "old-sa", m.ServiceAccountName.ValueString())
+	assert.Equal(t, "old-secret", m.SecretName.ValueString())
+	assert.Equal(t, "Kubernetes", m.Authorization.Elements()["scheme"].(types.String).ValueString())
+}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -15,7 +17,6 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -323,7 +324,8 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 		resp.Diagnostics.AddError("Error updating service endpoint", "the service returned no endpoint")
 		return
 	}
-	written := serviceendpoint.ServiceEndpoint{}
+	// An update that answers without a body leaves the endpoint as it was sent.
+	written := *sent
 	if updated != nil {
 		written = *updated
 	}
@@ -386,13 +388,28 @@ func (r *endpointResource) ImportState(ctx context.Context, req resource.ImportS
 	}
 }
 
-// endpointGone says whether an error from the service means the endpoint is gone: utils.ResponseWasNotFound, which
-// reads the SDK's wrapped error returned by value, and the same error returned by pointer, which the SDK does when
-// the response had a body.
+// endpointGone says whether an error from the service means the endpoint is gone: a 404, or the 400 the service
+// answers with when the project does not exist (VS800075), whether the SDK returned its wrapped error by value or by
+// pointer (it does either, depending on whether the response had a body). Other 400s that utils.ResponseWasNotFound
+// treats as not found (a work item type, "or you do not have permission") are not "the endpoint is gone".
 func endpointGone(err error) bool {
-	var wrapped *azuredevops.WrappedError
-	if errors.As(err, &wrapped) && wrapped != nil {
-		return utils.ResponseWasNotFound(*wrapped)
+	var wrapped azuredevops.WrappedError
+	var pointer *azuredevops.WrappedError
+	switch {
+	case errors.As(err, &wrapped):
+	case errors.As(err, &pointer) && pointer != nil:
+		wrapped = *pointer
+	default:
+		return false
 	}
-	return utils.ResponseWasNotFound(err)
+	if wrapped.StatusCode == nil {
+		return false
+	}
+	switch *wrapped.StatusCode {
+	case http.StatusNotFound:
+		return true
+	case http.StatusBadRequest:
+		return wrapped.Message != nil && strings.Contains(*wrapped.Message, "VS800075")
+	}
+	return false
 }
