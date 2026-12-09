@@ -344,7 +344,7 @@ func TestRetry_withoutAClassifierEveryErrorIsFatal(t *testing.T) {
 
 func TestDefaults_oneIntervalAndOneBackoffForEveryCaller(t *testing.T) {
 	require.Equal(t, time.Second, DefaultInterval)
-	require.Equal(t, 10*time.Second, DefaultMaxInterval)
+	require.Equal(t, 5*time.Second, DefaultMaxInterval)
 	require.Equal(t, time.Minute, DefaultTimeout)
 
 	var got []time.Duration
@@ -352,7 +352,7 @@ func TestDefaults_oneIntervalAndOneBackoffForEveryCaller(t *testing.T) {
 		d = nextInterval(d, 0, 0)
 		got = append(got, d)
 	}
-	require.Equal(t, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 10 * time.Second, 10 * time.Second}, got)
+	require.Equal(t, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second, 5 * time.Second}, got)
 }
 
 func TestNextInterval_aFixedIntervalDoesNotBackOff(t *testing.T) {

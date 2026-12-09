@@ -15,7 +15,7 @@ const (
 	DefaultInterval = time.Second
 	// DefaultMaxInterval is the longest pause the default backoff reaches. The pause
 	// doubles after every read that did not settle and is held while a streak builds.
-	DefaultMaxInterval = 10 * time.Second
+	DefaultMaxInterval = 5 * time.Second
 )
 
 // Options bounds one wait. The zero value is a sensible wait: one minute, with

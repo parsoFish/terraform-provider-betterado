@@ -207,6 +207,8 @@ func tfvcPermissionsWaitForSync(ctx context.Context, sn *securityhelper.Security
 		What:     fmt.Sprintf("the permissions of %q on %q to be readable as written", principal, sn.GetToken()),
 		Timeout:  timeout,
 		Interval: tfvcPermissionsPollInterval,
+		// Replicas answer reads one at a time: a single matching read was followed by a stale one.
+		Stable: scopedPermissionsConfirmations,
 	}, func(context.Context) (bool, error) {
 		current, err := sn.GetPrincipalPermissions(&[]string{principal})
 		if err != nil {
