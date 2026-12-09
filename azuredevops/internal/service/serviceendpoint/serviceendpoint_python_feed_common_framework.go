@@ -39,12 +39,14 @@ func sePythonFeedAttributes(urlDescription string, extra map[string]rschema.Attr
 		"url": requiredString(urlDescription, stringvalidator.LengthAtLeast(1)),
 		"username": optionalString(
 			"The username of the feed. Set together with `password` to authenticate with a username and password; conflicts with `personal_access_token`.",
-			stringvalidator.LengthBetween(1, sePythonFeedMaxUsernameLength)),
+			stringvalidator.LengthBetween(1, sePythonFeedMaxUsernameLength),
+		),
 		"password": optionalSecret("The password of the feed. The API never returns it, so it is empty after an import.",
 			stringvalidator.LengthBetween(1, sePythonFeedMaxPasswordLength)),
 		"personal_access_token": optionalSecret(
 			"A personal access token for a feed that supports them (Azure Artifacts, for instance); conflicts with `username` and `password`. The API never returns it, so it is empty after an import.",
-			stringvalidator.LengthAtLeast(1)),
+			stringvalidator.LengthAtLeast(1),
+		),
 	}
 	for name, a := range extra {
 		attrs[name] = a

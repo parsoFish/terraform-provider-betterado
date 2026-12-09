@@ -173,4 +173,3 @@ type seBitBucketMember struct {
 	name  string
 	value types.String
 }
-

@@ -67,14 +67,6 @@ func (v endpointValues) refreshedData(ep *serviceendpoint.ServiceEndpoint, name,
 	return v
 }
 
-// refreshedDataNonEmpty is refreshedData for a value that counts as returned only when not empty.
-func (v endpointValues) refreshedDataNonEmpty(ep *serviceendpoint.ServiceEndpoint, name, key string) endpointValues {
-	if got, ok := responseData(ep, key); ok && got != "" {
-		return v.with(name, types.StringValue(got))
-	}
-	return v
-}
-
 // expandTokenOrBasic is Expand for a kind configured with an
 // authentication_token or an authentication_basic block (one of them is
 // required) and a url.

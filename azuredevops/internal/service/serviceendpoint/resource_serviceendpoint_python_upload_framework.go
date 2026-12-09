@@ -39,7 +39,7 @@ func serviceEndpointPythonUploadSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "python_upload",
 		EndpointType:    serviceEndpointPythonUploadType,
-		DataType:        "externalPythonUploadFeed",
+		DataType:        serviceEndpointPythonUploadType,
 		Description:     "Manages a Python package upload Service Connection (a Python feed pipelines publish packages to) within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Python package upload Service Connection within Azure DevOps. The password and token are never returned by the API and are not exposed.",
 		Common:          sePythonFeedCommon(),

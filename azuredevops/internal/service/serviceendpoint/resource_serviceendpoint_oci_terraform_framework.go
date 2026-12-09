@@ -39,7 +39,7 @@ func serviceEndpointOCITerraformSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "oci_terraform",
 		EndpointType:    serviceEndpointOCITerraformType,
-		DataType:        "OracleCloudInfrastructureServiceEndpoint",
+		DataType:        serviceEndpointOCITerraformType,
 		Description:     "Manages an OCI for Terraform (Oracle Cloud Infrastructure) Service Connection within Azure DevOps. The endpoint type is contributed by a marketplace extension that must be installed in the organisation.",
 		DataDescription: "Use this data source to access information about an existing OCI for Terraform Service Connection within Azure DevOps. The private key is never returned by the service and is not exposed.",
 		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}, AuthorizationDescription: "Specifies the authorization scheme."},
@@ -59,28 +59,28 @@ func serviceEndpointOCITerraformSpec() endpointSpec {
 			"user": rschema.StringAttribute{
 				Required:    true,
 				Description: "The OCID of the OCI user.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"tenancy": rschema.StringAttribute{
 				Required:    true,
 				Description: "The OCID of the OCI tenancy.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"region": rschema.StringAttribute{
 				Required:    true,
 				Description: "The OCI region, for example `us-ashburn-1`.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"fingerprint": rschema.StringAttribute{
 				Required:    true,
 				Description: "The fingerprint of the OCI API signing key.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"private_key": rschema.StringAttribute{
 				Required:    true,
 				Sensitive:   true,
 				Description: "The OCI API signing private key. The service never returns it.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{

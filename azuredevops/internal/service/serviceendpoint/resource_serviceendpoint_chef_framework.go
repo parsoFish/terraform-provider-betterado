@@ -35,7 +35,7 @@ func serviceEndpointChefSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "chef",
 		EndpointType:    serviceEndpointChefType,
-		DataType:        "chef",
+		DataType:        serviceEndpointChefType,
 		Description:     "Manages a Chef Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Chef Service Connection within Azure DevOps. The client key is never returned by the service and is not exposed.",
 		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}, AuthorizationDescription: "Specifies the authorization scheme."},
@@ -50,18 +50,18 @@ func serviceEndpointChefSpec() endpointSpec {
 			"url": rschema.StringAttribute{
 				Required:    true,
 				Description: "The URL of the Chef server.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"username": rschema.StringAttribute{
 				Required:    true,
 				Description: "The Chef node name (username).",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"password": rschema.StringAttribute{
 				Required:    true,
 				Sensitive:   true,
 				Description: "The Chef client key, the contents of the .pem file. The service never returns it.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{

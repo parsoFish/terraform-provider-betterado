@@ -217,13 +217,15 @@ func serviceEndpointKubernetesSpec() endpointSpec {
 			if diags.HasError() {
 				return endpointWire{}, diags
 			}
-			var priorModel *serviceEndpointKubernetesModel
-			if prior != nil {
-				p, d := modelOf[serviceEndpointKubernetesModel](ctx, attrTypes, prior)
+			var ep *serviceendpoint.ServiceEndpoint
+			var err error
+			if prior == nil {
+				ep, err = seKubernetesBuildEndpoint(planModel)
+			} else {
+				priorModel, d := modelOf[serviceEndpointKubernetesModel](ctx, attrTypes, prior)
 				diags.Append(d...)
-				priorModel = &p
+				ep, err = seKubernetesBuildEndpointFrom(planModel, &priorModel)
 			}
-			ep, err := seKubernetesBuildEndpointFrom(planModel, priorModel)
 			if err != nil {
 				diags.Append(expandError(err)...)
 				return endpointWire{}, diags

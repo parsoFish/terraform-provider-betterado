@@ -29,7 +29,7 @@ func serviceEndpointPythonDownloadSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "python_download",
 		EndpointType:    serviceEndpointPythonDownloadType,
-		DataType:        "externalPythonDownloadFeed",
+		DataType:        serviceEndpointPythonDownloadType,
 		Description:     "Manages a Python package download Service Connection (a Python feed pipelines install packages from) within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Python package download Service Connection within Azure DevOps. The password and token are never returned by the API and are not exposed.",
 		Common:          sePythonFeedCommon(),

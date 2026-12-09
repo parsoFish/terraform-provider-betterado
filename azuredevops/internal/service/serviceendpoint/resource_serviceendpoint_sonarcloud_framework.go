@@ -21,8 +21,6 @@ const (
 	serviceEndpointSonarCloudURL = "https://sonarcloud.io"
 	// serviceEndpointSonarCloudScheme is the authorization scheme of the connection.
 	serviceEndpointSonarCloudScheme = "Token"
-	// serviceEndpointSonarCloudDefaultDescription is the description applied when none is configured.
-	serviceEndpointSonarCloudDefaultDescription = "Managed by Terraform"
 	// serviceEndpointSonarCloudMaxDescription is the longest description the service accepts.
 	serviceEndpointSonarCloudMaxDescription = 1024
 )

@@ -34,7 +34,7 @@ func serviceEndpointDockerhostSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "dockerhost",
 		EndpointType:    serviceEndpointDockerhostType,
-		DataType:        "dockerhost",
+		DataType:        serviceEndpointDockerhostType,
 		Description:     "Manages a Docker Host Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Docker Host Service Connection within Azure DevOps. The certificates and key are never returned by the service and are not exposed.",
 		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}, AuthorizationDescription: "Specifies the authorization scheme."},
@@ -49,25 +49,25 @@ func serviceEndpointDockerhostSpec() endpointSpec {
 			"url": rschema.StringAttribute{
 				Required:    true,
 				Description: "The URL of the Docker host.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"ca_certificate": rschema.StringAttribute{
 				Required:    true,
 				Sensitive:   true,
 				Description: "The CA certificate, the contents of ca.pem. The service never returns it.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"client_certificate": rschema.StringAttribute{
 				Required:    true,
 				Sensitive:   true,
 				Description: "The client certificate, the contents of cert.pem. The service never returns it.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"client_key": rschema.StringAttribute{
 				Required:    true,
 				Sensitive:   true,
 				Description: "The client key, the contents of key.pem. The service never returns it.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{

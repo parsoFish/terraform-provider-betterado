@@ -43,7 +43,7 @@ func ghNewMocks(t *testing.T) (*azdosdkmocks.MockServiceendpointClient, *azdosdk
 func ghSchema(t *testing.T) (resource.SchemaResponse, tftypes.Object) {
 	t.Helper()
 	var resp resource.SchemaResponse
-	(newEndpointResource(serviceEndpointGitHubSpec())).Schema(context.Background(), resource.SchemaRequest{}, &resp)
+	newEndpointResource(serviceEndpointGitHubSpec()).Schema(context.Background(), resource.SchemaRequest{}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	obj, ok := resp.Schema.Type().TerraformType(context.Background()).(tftypes.Object)
 	require.True(t, ok)
@@ -172,7 +172,7 @@ func TestServiceEndpointGitHub_ValidateConfig(t *testing.T) {
 			t.Setenv(seGitHubPATEnvVar, tc.env)
 			sResp, _ := ghSchema(t)
 			resp := &resource.ValidateConfigResponse{}
-			(newEndpointResource(serviceEndpointGitHubSpec())).ValidateConfig(context.Background(),
+			newEndpointResource(serviceEndpointGitHubSpec()).ValidateConfig(context.Background(),
 				resource.ValidateConfigRequest{Config: tfsdk.Config{Schema: sResp.Schema, Raw: ghObject(obj, tc.cfg)}}, resp)
 			if tc.wantErr == "" {
 				assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

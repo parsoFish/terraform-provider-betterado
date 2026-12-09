@@ -35,7 +35,7 @@ func serviceEndpointAwsSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "aws",
 		EndpointType:    "aws",
-		DataType:        "AWS",
+		DataType:        serviceEndpointAwsType,
 		Description:     "Manages an AWS service endpoint within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing AWS Service Connection within Azure DevOps. The secret access key and session token are never returned by the API and are not exposed.",
 		Common:          endpointCommon{Undescribed: true},

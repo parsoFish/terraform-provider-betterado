@@ -529,7 +529,7 @@ func TestServiceEndpointNpm_Delete(t *testing.T) {
 			EndpointId: &importTestEndpointID, ProjectIds: &[]string{importTestProjectID.String()},
 		}).Return(err)
 		resp := &resource.DeleteResponse{State: state}
-		(endpointResourceWithClient(serviceEndpointNpmSpec(), agg)).Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+		endpointResourceWithClient(serviceEndpointNpmSpec(), agg).Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
 		return resp
 	}
 	assert.False(t, run(t, nil).Diagnostics.HasError())

@@ -44,7 +44,7 @@ func serviceEndpointExternalTFSSpec() endpointSpec {
 		TypeName:        "externaltfs",
 		EndpointType:    seExternalTFSType,
 		URLAttr:         "connection_url",
-		DataType:        "externaltfs",
+		DataType:        seExternalTFSType,
 		Description:     "Manages an External TFS Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing External TFS (Azure DevOps Server or Azure Repos) Service Connection within Azure DevOps. The token and password are never returned by the API and are not exposed.",
 		Style:           endpointStyle{ParseProject: projectForEveryOp(parseProjectInBuild("Invalid service endpoint configuration")), ParseID: sameForEveryOp(parseWithQuotedError("Invalid service endpoint ID")), NoIDDetail: "The API returned no service endpoint ID.", DeleteToleratesGone: false},

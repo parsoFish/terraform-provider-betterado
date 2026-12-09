@@ -43,7 +43,7 @@ func serviceEndpointGitHubEnterpriseCloudSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "github_enterprise_cloud",
 		EndpointType:    serviceEndpointGitHubEnterpriseCloudType,
-		DataType:        "githubproximapipelines",
+		DataType:        serviceEndpointGitHubEnterpriseCloudType,
 		Description:     "Manages a GitHub Enterprise Cloud with data residency Service Connection within Azure DevOps, authorized through an OAuth configuration. The OAuth grant itself is completed interactively in Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing GitHub Enterprise Cloud with data residency Service Connection within Azure DevOps.",
 		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}, AuthorizationDescription: "Specifies the authorization scheme."},
@@ -58,7 +58,7 @@ func serviceEndpointGitHubEnterpriseCloudSpec() endpointSpec {
 			"url": rschema.StringAttribute{
 				Required:    true,
 				Description: "The URL of the GitHub Enterprise Cloud tenant, in the form `https://SUBDOMAIN.ghe.com`.",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 			"installation_name": rschema.StringAttribute{
 				Computed:      true,
@@ -68,7 +68,7 @@ func serviceEndpointGitHubEnterpriseCloudSpec() endpointSpec {
 			"oauth_configuration_id": rschema.StringAttribute{
 				Required:    true,
 				Description: "The ID of the OAuth configuration (see `betterado_serviceendpoint_oauth_configuration`) the endpoint authorizes through (scheme OAuth2).",
-				Validators:  se28NonEmpty(),
+				Validators:  nonEmptyValidators(),
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{

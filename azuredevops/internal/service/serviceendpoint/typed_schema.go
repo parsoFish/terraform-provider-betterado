@@ -3,6 +3,8 @@ package serviceendpoint
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -200,4 +202,9 @@ func (s endpointSpec) descriptionText() string {
 		return s.Common.DescriptionText
 	}
 	return s.commonText("The Service Endpoint description.")
+}
+
+// nonEmptyValidators rejects an empty string.
+func nonEmptyValidators() []validator.String {
+	return []validator.String{stringvalidator.LengthAtLeast(1)}
 }

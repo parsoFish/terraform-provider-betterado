@@ -41,7 +41,7 @@ func serviceEndpointSubversionSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "subversion",
 		EndpointType:    serviceEndpointSubversionType,
-		DataType:        "subversion",
+		DataType:        serviceEndpointSubversionType,
 		Description:     "Manages a Subversion Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Subversion Service Connection within Azure DevOps. The password and token are never returned by the API and are not exposed.",
 		Common:          endpointCommon{DescriptionText: seFeedRepoDescriptionText, AuthorizationDescription: "The authorization scheme the service recorded (`UsernamePassword`)."},

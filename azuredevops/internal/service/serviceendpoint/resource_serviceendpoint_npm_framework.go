@@ -48,7 +48,7 @@ func serviceEndpointNpmSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "npm",
 		EndpointType:    serviceEndpointNpmType,
-		DataType:        "externalnpmregistry",
+		DataType:        serviceEndpointNpmType,
 		Description:     "Manages an npm Service Connection within Azure DevOps. Authenticate with either an access token (`access_token`) or a user name and password (`username` and `password`), not both.",
 		DataDescription: "Use this data source to access information about an existing npm Service Connection.",
 		Common: endpointCommon{

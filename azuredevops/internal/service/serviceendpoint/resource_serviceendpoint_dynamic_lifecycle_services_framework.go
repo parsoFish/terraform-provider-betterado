@@ -29,7 +29,7 @@ func NewServiceEndpointDynamicsLifecycleServicesDataSource() datasource.DataSour
 func serviceEndpointDynamicsLifecycleServicesSpec() endpointSpec {
 	return endpointSpec{
 		TypeName:        "dynamics_lifecycle_services",
-		EndpointType:    "lcsserviceendpoint",
+		EndpointType:    serviceEndpointDynamicsLCSType,
 		URLAttr:         "authorization_endpoint",
 		Description:     "Manages a Microsoft Dynamics Lifecycle Services Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Microsoft Dynamics Lifecycle Services Service Connection within Azure DevOps. The password is never returned by the API and is not exposed.",
