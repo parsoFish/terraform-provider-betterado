@@ -392,3 +392,9 @@ func TestUnitTestPointTesterResource_Validators(t *testing.T) {
 		assert.False(t, testPointTesterNumericID.MatchString(bad), bad)
 	}
 }
+
+// testPointTesterAdopt assigns the planned tester to an existing point. It returns the
+// model as the point reads back and the tester the point had before, which destroy restores.
+func (r *TestPointTesterResource) testPointTesterAdopt(ctx context.Context, plan testPointTesterModel) (testPointTesterModel, testPointTesterPrior, error) {
+	return r.testPointTesterAdoptThen(ctx, plan, testPointTesterAdoptHooks{})
+}

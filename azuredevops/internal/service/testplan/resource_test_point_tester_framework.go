@@ -215,12 +215,6 @@ type testPointTesterAdoptHooks struct {
 	accepted func(key testPointTesterKey)
 }
 
-// testPointTesterAdopt assigns the planned tester to an existing point. It returns the
-// model as the point reads back and the tester the point had before, which destroy restores.
-func (r *TestPointTesterResource) testPointTesterAdopt(ctx context.Context, plan testPointTesterModel) (testPointTesterModel, testPointTesterPrior, error) {
-	return r.testPointTesterAdoptThen(ctx, plan, testPointTesterAdoptHooks{})
-}
-
 // testPointTesterAdoptThen is testPointTesterAdopt with hooks.
 func (r *TestPointTesterResource) testPointTesterAdoptThen(ctx context.Context, plan testPointTesterModel, hooks testPointTesterAdoptHooks) (testPointTesterModel, testPointTesterPrior, error) {
 	key, err := testPointTesterKeyOf(&plan)
