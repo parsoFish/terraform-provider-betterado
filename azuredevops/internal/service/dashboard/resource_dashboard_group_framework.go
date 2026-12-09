@@ -198,12 +198,6 @@ func (r *DashboardGroupResource) Update(ctx context.Context, req resource.Update
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// apply writes the planned names and positions and returns the state the service shows afterwards.
-// It reads the group first and sends it back whole, because the service removes the dashboards a write omits.
-func (r *DashboardGroupResource) apply(ctx context.Context, plan dashboardGroupResourceModel, diags *diag.Diagnostics, summary string) (dashboardGroupResourceModel, bool) {
-	return r.applyThen(ctx, plan, diags, summary, dashboardGroupApplyHooks{})
-}
-
 // dashboardGroupApplyHooks are the points of a write where Create saves what would be lost if a
 // later step failed. Both are optional.
 type dashboardGroupApplyHooks struct {
