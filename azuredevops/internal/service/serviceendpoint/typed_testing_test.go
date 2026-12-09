@@ -34,7 +34,7 @@ func endpointDataSourceWithClient(spec endpointSpec, c *client.AggregatedClient)
 // buildEndpointForTest expands a plan through the kind's specification and builds the request the way
 // Create does; it returns the request, the authorization scheme it sends, and the expansion's error.
 func buildEndpointForTest(spec endpointSpec, plan endpointValues) (*serviceendpoint.ServiceEndpoint, string, error) {
-	wire, diags := spec.expand(context.Background(), plan)
+	wire, diags := spec.expand(context.Background(), plan, nil)
 	if diags.HasError() {
 		return nil, "", errors.New(diags.Errors()[0].Detail())
 	}

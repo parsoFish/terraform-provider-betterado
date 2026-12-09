@@ -82,6 +82,8 @@ type endpointSpec struct {
 	Expand func(ctx context.Context, plan endpointValues) (endpointWire, diag.Diagnostics)
 	// BeforeUpdate may refuse an update, given the plan and the prior state.
 	BeforeUpdate func(plan, prior endpointValues) diag.Diagnostics
+	// ExpandWithPrior is Expand for a kind whose request depends on the prior state too (prior is nil on create).
+	ExpandWithPrior func(ctx context.Context, plan, prior endpointValues) (endpointWire, diag.Diagnostics)
 	// WriteState builds the state after a create or update from the plan and
 	// the write's own response (the service is eventually consistent, so state
 	// is never read back straight after a write). Nil keeps the plan and sets
@@ -91,9 +93,9 @@ type endpointSpec struct {
 	// Refresh updates state from a read. Nil refreshes the shared attributes
 	// only.
 	Refresh func(ctx context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics)
-	// AfterWrite runs once state has been stored by a create or update, for
-	// work that must not lose the stored endpoint when it fails.
-	AfterWrite func(ctx context.Context, c *client.AggregatedClient, plan endpointValues, sent *serviceendpoint.ServiceEndpoint) diag.Diagnostics
+	// AfterWrite runs once state has been stored by a create or update (op says which), with the state
+	// stored and the response, for work that must not lose the stored endpoint when it fails.
+	AfterWrite func(ctx context.Context, c *client.AggregatedClient, op idOp, state endpointValues, sent, written *serviceendpoint.ServiceEndpoint) diag.Diagnostics
 	// ImportValues are recorded by an import beyond project_id and id: the
 	// attributes the service never returns, with the value they start with.
 	// ImportEmptyLists name list attributes that start as an empty list.

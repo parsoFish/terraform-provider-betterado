@@ -160,7 +160,10 @@ func (r *endpointResource) writeState(ctx context.Context, verb string, plan, pr
 	return plan.with(attrEndpointAuth, authorizationMap(ctx, wire.Scheme)), diags
 }
 
-func (s endpointSpec) expand(ctx context.Context, plan endpointValues) (endpointWire, diag.Diagnostics) {
+func (s endpointSpec) expand(ctx context.Context, plan, prior endpointValues) (endpointWire, diag.Diagnostics) {
+	if s.ExpandWithPrior != nil {
+		return s.ExpandWithPrior(ctx, plan, prior)
+	}
 	return s.Expand(ctx, plan)
 }
 
@@ -178,7 +181,7 @@ func (r *endpointResource) Create(ctx context.Context, req resource.CreateReques
 	if !ok {
 		return
 	}
-	wire, diags := r.spec.expand(ctx, plan)
+	wire, diags := r.spec.expand(ctx, plan, nil)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -204,14 +207,14 @@ func (r *endpointResource) Create(ctx context.Context, req resource.CreateReques
 	}
 	state = state.with(attrEndpointID, types.StringValue(created.Id.String()))
 	resp.Diagnostics.Append(storeEndpointValues(ctx, &resp.State, r.attrTypes, state)...)
-	r.afterWrite(ctx, state, sent, &resp.Diagnostics)
+	r.afterWrite(ctx, opCreate, state, sent, created, &resp.Diagnostics)
 }
 
-func (r *endpointResource) afterWrite(ctx context.Context, state endpointValues, sent *serviceendpoint.ServiceEndpoint, d *diag.Diagnostics) {
+func (r *endpointResource) afterWrite(ctx context.Context, op idOp, state endpointValues, sent, written *serviceendpoint.ServiceEndpoint, d *diag.Diagnostics) {
 	if r.spec.AfterWrite == nil || d.HasError() {
 		return
 	}
-	d.Append(r.spec.AfterWrite(ctx, r.client, state, sent)...)
+	d.Append(r.spec.AfterWrite(ctx, r.client, op, state, sent, written)...)
 }
 
 func (r *endpointResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -308,7 +311,7 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 	if !ok {
 		return
 	}
-	wire, diags := r.spec.expand(ctx, plan)
+	wire, diags := r.spec.expand(ctx, plan, prior)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -338,7 +341,7 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 	state = state.with(attrEndpointID, prior.str(attrEndpointID))
 	resp.Diagnostics.Append(storeEndpointValues(ctx, &resp.State, r.attrTypes, state)...)
-	r.afterWrite(ctx, state, sent, &resp.Diagnostics)
+	r.afterWrite(ctx, opUpdate, state, sent, &written, &resp.Diagnostics)
 }
 
 func (r *endpointResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

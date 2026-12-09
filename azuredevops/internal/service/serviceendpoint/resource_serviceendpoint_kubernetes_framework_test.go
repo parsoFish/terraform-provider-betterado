@@ -26,8 +26,8 @@ import (
 
 const kubeClusterID = "/subscriptions/sub-1/resourcegroups/rg-1/providers/Microsoft.ContainerService/managedClusters/aks-1"
 
-func kubeResource(c *client.AggregatedClient) *ServiceEndpointKubernetesResource {
-	return &ServiceEndpointKubernetesResource{client: c}
+func kubeResource(c *client.AggregatedClient) *endpointResource {
+	return endpointResourceWithClient(serviceEndpointKubernetesSpec(), c)
 }
 
 func kubeAzureEndpoint() *serviceendpoint.ServiceEndpoint {
