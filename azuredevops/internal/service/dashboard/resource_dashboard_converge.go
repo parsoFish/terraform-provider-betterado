@@ -9,6 +9,7 @@ import (
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // dashboardConvergeConfig bounds the wait for the service to show a write.
@@ -21,7 +22,7 @@ type dashboardConvergeConfig struct {
 // service is eventually consistent: a read straight after a write can answer
 // "not found" or the previous values, and the write's own response omits
 // server-computed attributes such as dashboard_scope.
-var dashboardDefaultConverge = dashboardConvergeConfig{timeout: 60 * time.Second, interval: time.Second}
+var dashboardDefaultConverge dashboardConvergeConfig // zero values: the retry package's defaults
 
 // dashboardWritten is what a write sent, to be matched by a read.
 type dashboardWritten struct {
@@ -83,30 +84,31 @@ func (r *DashboardResource) dashboardAwaitWrite(ctx context.Context, model *dash
 		args.Team = converter.String(model.TeamID.ValueString())
 	}
 
-	deadline := time.Now().Add(cfg.timeout)
 	var last string
-	for {
+	dashboard, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("dashboard %s to show the write", dashboardID),
+		Timeout:   cfg.timeout,
+		Interval:  cfg.interval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(context.Context) (*azdodashboard.Dashboard, bool, error) {
 		got, err := r.client.DashboardClient.GetDashboard(r.client.Ctx, args)
 		switch {
-		case err == nil && got != nil:
-			last = written.mismatch(got)
-			if last == "" {
-				return got, nil
-			}
 		case err != nil && utils.ResponseWasNotFound(err):
 			last = "not found"
+			return nil, false, err
 		case err != nil:
-			return nil, err
-		default:
+			return nil, false, err
+		case got == nil:
 			last = "empty response"
+			return nil, false, nil
 		}
-		if !time.Now().Add(cfg.interval).Before(deadline) {
-			return nil, fmt.Errorf("dashboard %s did not show the write within %s: %s", dashboardID, cfg.timeout, last)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(cfg.interval):
-		}
+		last = written.mismatch(got)
+		return got, last == "", nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("dashboard %s did not show the write within %s: %s", dashboardID, t.Timeout, last)
+		})
 	}
+	return dashboard, nil
 }

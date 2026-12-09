@@ -10,14 +10,15 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/extensionmanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/extensionmanagementextras"
 )
 
 var (
 	// extensionReadTimeout bounds how long a write waits for the service to show its result.
-	extensionReadTimeout = time.Minute
+	extensionReadTimeout time.Duration // zero: the retry package's default
 	// extensionPollInterval is the pause between two reads while waiting for a write to show.
-	extensionPollInterval = 2 * time.Second
+	extensionPollInterval time.Duration // zero: the retry package's default
 	// extensionAssetTypes asks the by-name read for every file of the installed version.
 	extensionAssetTypes = []string{"*"}
 	// errExtensionNotFound reports that the extension is not installed in the organization.
@@ -80,29 +81,26 @@ func extensionLastVersionCheck(states *[]extensionmanagement.ExtensionState, pub
 // the context ends; a read failure other than "not installed" ends it at once. ready says whether
 // the read shows the write and, when it does not, what it shows instead.
 func awaitExtensionSnapshot(ctx context.Context, c *client.AggregatedClient, publisherID, extensionID, waitingFor string, ready func(*extensionSnapshot) (bool, string)) (*extensionSnapshot, error) {
-	deadline := time.Now().Add(extensionReadTimeout)
 	var lastSeen string
-	for {
+	snapshot, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("extension %s/%s to show %s", publisherID, extensionID, waitingFor),
+		Timeout:   extensionReadTimeout,
+		Interval:  extensionPollInterval,
+		Retryable: func(err error) bool { return errors.Is(err, errExtensionNotFound) },
+	}, func(ctx context.Context) (*extensionSnapshot, bool, error) {
 		snapshot, err := loadExtensionSnapshot(ctx, c, publisherID, extensionID)
-		switch {
-		case err == nil:
-			ok, seen := ready(snapshot)
-			if ok {
-				return snapshot, nil
-			}
-			lastSeen = seen
-		case errors.Is(err, errExtensionNotFound):
+		if err != nil {
 			lastSeen = err.Error()
-		default:
-			return nil, err
+			return nil, false, err
 		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("extension %s/%s did not show %s within %s: %s", publisherID, extensionID, waitingFor, extensionReadTimeout, lastSeen)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for extension %s/%s to show %s: %w", publisherID, extensionID, waitingFor, ctx.Err())
-		case <-time.After(extensionPollInterval):
-		}
+		ok, seen := ready(snapshot)
+		lastSeen = seen
+		return snapshot, ok, nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("extension %s/%s did not show %s within %s: %s", publisherID, extensionID, waitingFor, t.Timeout, lastSeen)
+		})
 	}
+	return snapshot, nil
 }

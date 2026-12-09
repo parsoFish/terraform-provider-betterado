@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	featuremanagementapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
@@ -209,66 +210,65 @@ func featureFlagSettledWrite(ctx context.Context, fc featuremanagementapi.Client
 // featureFlagSettledWriteThen is featureFlagSettledWrite with a hook that runs once, as soon as
 // the service has accepted the first write and before the wait that can still fail.
 func featureFlagSettledWriteThen(ctx context.Context, fc featuremanagementapi.Client, featureID string, scope featureFlagScope, want featuremanagementapi.ContributedFeatureEnabledValue, reason, reasonCode types.String, accepted func()) (*featuremanagementapi.ContributedFeatureState, error) {
-	ctx, cancel := context.WithTimeout(ctx, featureFlagSettleTimeout)
-	defer cancel()
-
 	var last string
-	for {
+	// Each round writes, then waits up to featureFlagRewriteAfter for the state to read
+	// back stably; a write that raced a stale node can be dropped, so the next round writes again.
+	state, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("feature %q at scope %s to reach state %q", featureID, scope, want),
+		Timeout:  featureFlagSettleTimeout,
+		Interval: featureFlagSettleInterval,
+	}, func(ctx context.Context) (*featuremanagementapi.ContributedFeatureState, bool, error) {
 		if err := featureFlagSet(ctx, fc, featureID, scope, want, reason, reasonCode); err != nil {
-			return nil, featureFlagWriteError{err: err}
+			return nil, false, featureFlagWriteError{err: err}
 		}
 		if accepted != nil {
 			accepted()
 			accepted = nil
 		}
-
 		attemptCtx, attemptCancel := context.WithTimeout(ctx, featureFlagRewriteAfter)
+		defer attemptCancel()
 		state, attemptLast := featureFlagAwaitStable(attemptCtx, fc, featureID, scope, string(want))
-		attemptCancel()
-		if state != nil {
-			return state, nil
-		}
 		last = attemptLast
-		if ctx.Err() != nil {
-			return nil, fmt.Errorf("feature %q at scope %s did not reach state %q within %s: %s",
-				featureID, scope, want, featureFlagSettleTimeout, last)
+		return state, state != nil, nil
+	})
+	if err != nil {
+		if retry.IsTimeout(err) {
+			return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+				return fmt.Sprintf("feature %q at scope %s did not reach state %q within %s: %s", featureID, scope, want, t.Timeout, last)
+			})
 		}
+		return nil, err
 	}
+	return state, nil
 }
 
 // featureFlagAwaitStable polls the read path until featureFlagStableReads
 // consecutive reads serve the wanted state. It returns the last read on
 // success and nil, with a description of what the service kept saying, when
-// the context ends first.
+// the context ends first. A failed read is not final: the nodes that answer
+// reads come and go, so it restarts the run and is named if the wait ends.
 func featureFlagAwaitStable(ctx context.Context, fc featuremanagementapi.Client, featureID string, scope featureFlagScope, want string) (*featuremanagementapi.ContributedFeatureState, string) {
 	last := "no state returned"
-	matches := 0
-	for {
+	state, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("feature %q to serve state %q", featureID, want),
+		Interval:  featureFlagSettleInterval,
+		Stable:    featureFlagStableReads,
+		Retryable: func(error) bool { return true },
+	}, func(ctx context.Context) (*featuremanagementapi.ContributedFeatureState, bool, error) {
 		state, err := featureFlagGet(ctx, fc, featureID, scope)
 		switch {
 		case err != nil:
-			matches = 0
-			if ctx.Err() == nil {
-				last = err.Error()
-			}
+			last = err.Error()
+			return nil, false, err
 		case state != nil && state.State != nil && string(*state.State) == want:
-			matches++
-			if matches >= featureFlagStableReads {
-				return state, last
-			}
+			return state, true, nil
 		case state != nil && state.State != nil:
-			matches = 0
 			last = fmt.Sprintf("service still reports state %q", string(*state.State))
-		default:
-			matches = 0
 		}
-
-		timer := time.NewTimer(featureFlagSettleInterval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, last
-		case <-timer.C:
-		}
+		return nil, false, nil
+	})
+	if err != nil {
+		return nil, last
 	}
+	return state, last
 }
