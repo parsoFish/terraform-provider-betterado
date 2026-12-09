@@ -116,9 +116,11 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 		case err == nil:
 			streak = 0
 			lastDetail = v.detail
-		case wctx.Err() != nil:
-			// The read was cut by the wait's own deadline or a cancellation.
-			if err != context.DeadlineExceeded && err != context.Canceled { //nolint:errorlint // the bare context errors only
+		case wctx.Err() != nil && (isContextError(err) || o.Retryable != nil && o.Retryable(err)):
+			// The wait ran out while the read was in flight, or the read was cut by it. A
+			// fatal error that is the read's own, and not the context's, is returned below
+			// whatever the clock says: the service answered before the wait ended.
+			if !isContextError(err) {
 				lastErr = err // what the cut read said is the last word
 			}
 			return waitEnded(ctx, o, timeout, lastDetail, lastErr)
@@ -147,6 +149,12 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 		case <-timer.C:
 		}
 	}
+}
+
+// isContextError reports whether err is the context ending (its deadline or its cancellation),
+// as opposed to a read that failed for its own reason.
+func isContextError(err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
 }
 
 // waitEnded is the error of a wait whose context ended: a TimeoutError when a

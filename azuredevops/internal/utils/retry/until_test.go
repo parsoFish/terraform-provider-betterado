@@ -452,3 +452,16 @@ func TestContextEnded_toldApartFromTheWaitsOwnTimeout(t *testing.T) {
 	require.False(t, ContextEnded(own), "the wait's own bound is not the caller's deadline")
 	require.False(t, ContextEnded(nil))
 }
+
+func TestUntil_aFatalErrorThatArrivesAsTheWaitEndsIsStillReturned(t *testing.T) {
+	boom := errors.New("boom")
+	o := Options{What: "x", Timeout: 20 * time.Millisecond, Interval: quick}
+
+	err := Until(context.Background(), o, func(ctx context.Context) (bool, error) {
+		<-ctx.Done()
+		return false, boom // the service's own answer, not the context's
+	})
+
+	require.ErrorIs(t, err, boom)
+	require.False(t, IsTimeout(err))
+}
