@@ -190,3 +190,45 @@ func TestEndpointSpec_SchemaHasTheSharedAttributesAndTheKindsOwn(t *testing.T) {
 	assert.Empty(t, schema.Attributes[attrEndpointID].GetDescription(), "an undescribed kind has no description on the shared attributes")
 	assert.Equal(t, "The URL.", schema.Attributes["url"].GetDescription())
 }
+
+// A kind whose url is fixed by its endpoint type must not leave it unknown after a create: Terraform
+// rejects a state that holds an unknown value.
+func TestEndpointResource_CreateLeavesNoComputedURLUnknown(t *testing.T) {
+	for name, tc := range map[string]struct {
+		spec   endpointSpec
+		plan   map[string]any
+		wanted string
+	}{
+		"oci_terraform": {
+			spec: serviceEndpointOCITerraformSpec(),
+			plan: map[string]any{
+				"user": "u", "tenancy": "t", "region": "r", "fingerprint": "f", "private_key": "k",
+			},
+			wanted: serviceEndpointOCITerraformFixedURL,
+		},
+		"aws_terraform": {
+			spec: serviceEndpointAwsTerraformSpec(),
+			plan: map[string]any{
+				"access_key_id": "a", "secret_access_key": "s", "region": "r",
+			},
+			wanted: serviceEndpointAwsTerraformURL,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			se, _, agg := newImportMocks(t)
+			se.EXPECT().CreateServiceEndpoint(gomock.Any(), gomock.Any()).Return(&serviceendpoint.ServiceEndpoint{Id: &importTestEndpointID}, nil)
+			r := endpointResourceWithClient(tc.spec, agg)
+			values := map[string]any{
+				"project_id": importTestProjectID.String(), "service_endpoint_name": "n", "description": "d",
+				"id": se27Unknown{}, "authorization": se27Unknown{}, "url": se27Unknown{},
+			}
+			for k, v := range tc.plan {
+				values[k] = v
+			}
+			resp := &resource.CreateResponse{State: se27EmptyState(t, r)}
+			r.Create(context.Background(), resource.CreateRequest{Plan: se27Plan(t, r, values)}, resp)
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.Equal(t, tc.wanted, stringAttr(t, resp.State, "url").ValueString())
+		})
+	}
+}

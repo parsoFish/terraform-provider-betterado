@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
@@ -104,6 +105,9 @@ func serviceEndpointOCITerraformSpec() endpointSpec {
 				Computed:    true,
 				Description: "The fingerprint of the OCI API signing key.",
 			},
+		},
+		WriteState: func(ctx context.Context, plan, _ endpointValues, _ *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error) {
+			return plan.with("url", types.StringValue(serviceEndpointOCITerraformFixedURL)).with(attrEndpointAuth, authorizationMap(ctx, wire.Scheme)), nil
 		},
 		Expand: func(_ context.Context, plan endpointValues) (endpointWire, diag.Diagnostics) {
 			return endpointWire{
