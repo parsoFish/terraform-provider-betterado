@@ -5,7 +5,6 @@ package workitemtrackingprocess
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -589,9 +588,6 @@ func (r *controlResource) readControlIntoModel(ctx context.Context, model *contr
 
 // controlWriteTimeout bounds how long Update waits for the layout to show a write.
 const controlWriteTimeout = retry.DefaultTimeout
-
-// errControlWriteNotVisible marks a read that does not yet reflect the written control.
-var errControlWriteNotVisible = errors.New("the layout does not yet show the written control")
 
 // controlWriteVisible reports whether the read-back control carries the fields a
 // write sets deterministically (label, visibility, read-only). Order is

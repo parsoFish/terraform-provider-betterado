@@ -129,15 +129,15 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 			return err
 		}
 
-		if streak == 0 {
+		switch {
+		case streak == 0:
 			pause = nextInterval(pause, o.Interval, o.MaxInterval)
-		} else if o.Interval <= 0 {
+		case o.Interval <= 0:
 			pause = DefaultInterval // a streak is being built: read again soon
-		} else {
+		case o.MaxInterval > o.Interval:
+			pause = nextInterval(0, o.Interval, 0)
+		default:
 			pause = o.Interval
-			if o.MaxInterval > o.Interval {
-				pause = nextInterval(0, o.Interval, 0)
-			}
 		}
 		timer := time.NewTimer(pause)
 		select {

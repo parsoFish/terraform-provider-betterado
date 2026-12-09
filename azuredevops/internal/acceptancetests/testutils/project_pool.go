@@ -578,14 +578,15 @@ func poolRenameDefaultTeam(ctx context.Context, api poolAPI, project poolProject
 	teamID := info.DefaultTeamID
 	renamed := false
 	err := retry.Until(ctx, retry.Options{
-		What:     fmt.Sprintf("the default team of project %s to be renamed to %q", project.ID, want),
-		Timeout:  max(opts.TeamWait, time.Nanosecond), // a zero wait is one try, not the default
-		Interval: opts.PollInterval,
+		What:      fmt.Sprintf("the default team of project %s to be renamed to %q", project.ID, want),
+		Timeout:   max(opts.TeamWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(error) bool { return true },
 	}, func(ctx context.Context) (bool, error) {
 		teams, err := api.ListTeams(ctx, project.ID)
 		if err != nil {
 			lastErr = err
-			return false, nil
+			return false, err // retried: the last error is named if the wait runs out
 		}
 		for _, team := range teams {
 			if team.Name == want && (teamID == "" || team.ID == teamID) {
