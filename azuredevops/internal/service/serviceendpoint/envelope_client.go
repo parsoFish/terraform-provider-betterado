@@ -13,6 +13,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The envelope's view of the service endpoint API. A typed resource builds its
@@ -35,7 +36,7 @@ var (
 	// envelopeReadyTimeout bounds the wait for isReady after a write.
 	envelopeReadyTimeout = 5 * time.Minute
 	// envelopeReadyInterval is the pause between reads while waiting.
-	envelopeReadyInterval = 2 * time.Second
+	envelopeReadyInterval time.Duration // zero: the retry package's default
 	// envelopeVisibleTimeout bounds the wait for a written endpoint to become readable.
 	envelopeVisibleTimeout = 20 * time.Second
 )
@@ -233,34 +234,32 @@ func (c *envelopeServiceEndpointClient) withStoredValues(ctx context.Context, la
 		return &out
 	}
 	id := *latest.Id
-	deadline := time.Now().Add(envelopeVisibleTimeout)
-	for {
+	read, err := retry.UntilValue(ctx, retry.Options{
+		What:      "the service endpoint to be readable for its timestamps",
+		Timeout:   envelopeVisibleTimeout,
+		Interval:  envelopeReadyInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*serviceendpoint.ServiceEndpoint, bool, error) {
 		read, err := c.Client.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{EndpointId: &id, Project: &project})
-		if err == nil && read != nil && read.Id != nil {
-			out.CreationDate = read.CreationDate
-			out.ModificationDate = read.ModificationDate
-			if out.ModifiedBy == nil {
-				out.ModifiedBy = read.ModifiedBy // an update's response does not name the modifier
-			}
-			if read.ServiceEndpointProjectReferences != nil {
-				out.ServiceEndpointProjectReferences = read.ServiceEndpointProjectReferences // a write's carry no project names
-			}
-			return &out
-		}
-		if err != nil && !utils.ResponseWasNotFound(err) {
-			tflog.Warn(ctx, "could not read the service endpoint back for its timestamps; the write's are used", map[string]any{"id": id.String(), "error": err.Error()})
-			return &out
-		}
-		if !time.Now().Before(deadline) {
+		return read, err == nil && read != nil && read.Id != nil, err
+	})
+	if err != nil {
+		if retry.IsTimeout(err) {
 			tflog.Warn(ctx, "the service endpoint was not readable in time for its timestamps; the write's are used", map[string]any{"id": id.String()})
-			return &out
+		} else if ctx.Err() == nil {
+			tflog.Warn(ctx, "could not read the service endpoint back for its timestamps; the write's are used", map[string]any{"id": id.String(), "error": err.Error()})
 		}
-		select {
-		case <-ctx.Done():
-			return &out
-		case <-time.After(envelopeReadyInterval):
-		}
+		return &out
 	}
+	out.CreationDate = read.CreationDate
+	out.ModificationDate = read.ModificationDate
+	if out.ModifiedBy == nil {
+		out.ModifiedBy = read.ModifiedBy // an update's response does not name the modifier
+	}
+	if read.ServiceEndpointProjectReferences != nil {
+		out.ServiceEndpointProjectReferences = read.ServiceEndpointProjectReferences // a write's carry no project names
+	}
+	return &out
 }
 
 // waitUntilReady returns the endpoint once it reports isReady (an endpoint
@@ -270,41 +269,42 @@ func (c *envelopeServiceEndpointClient) withStoredValues(ctx context.Context, la
 // returns the latest endpoint it saw.
 func (c *envelopeServiceEndpointClient) waitUntilReady(ctx context.Context, ep *serviceendpoint.ServiceEndpoint, project string) (*serviceendpoint.ServiceEndpoint, error) {
 	current := ep
-	var deadline time.Time
-	for {
+	verdict := func() (done bool, err error) {
 		if failure := envelopeOperationFailure(current); failure != nil && !envelopeIsReady(current) {
-			return current, fmt.Errorf("service endpoint %s: %w", envelopeID(current), failure)
+			return false, fmt.Errorf("service endpoint %s: %w", envelopeID(current), failure)
 		}
-		if envelopeIsReady(current) {
-			return current, nil
-		}
-		if current.Id == nil || project == "" {
-			// no way to read it again: the write's answer is all there is
-			return current, nil
-		}
-		if deadline.IsZero() {
-			deadline = time.Now().Add(envelopeReadyTimeout)
-		}
-		if !time.Now().Before(deadline) {
-			return current, fmt.Errorf("timed out after %s waiting for service endpoint %s to become ready", envelopeReadyTimeout, current.Id)
-		}
-		select {
-		case <-ctx.Done():
-			return current, fmt.Errorf("waiting for service endpoint %s to become ready: %w", current.Id, ctx.Err())
-		case <-time.After(envelopeReadyInterval):
-		}
-		id := *current.Id
+		// no way to read it again: the write's answer is all there is
+		return envelopeIsReady(current) || current.Id == nil || project == "", nil
+	}
+	if done, err := verdict(); done || err != nil {
+		return current, err
+	}
+	id := *current.Id
+	// The first read waits: the write's answer says the endpoint is not ready yet.
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("service endpoint %s to become ready", id),
+		Timeout:  envelopeReadyTimeout, // cloud endpoints are provisioned in the background
+		Delay:    envelopeReadyInterval,
+		Interval: envelopeReadyInterval,
+	}, func(ctx context.Context) (bool, error) {
 		next, err := c.Client.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
 			EndpointId: &id,
 			Project:    &project,
 		})
 		if err != nil {
-			return current, fmt.Errorf("reading service endpoint %s while waiting for it to become ready: %w", id, err)
+			return false, fmt.Errorf("reading service endpoint %s while waiting for it to become ready: %w", id, err)
 		}
 		if next != nil {
 			current = next
 		}
+		return verdict()
+	})
+	if err != nil {
+		return current, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("timed out after %s waiting for service endpoint %s to become ready", t.Timeout, id)
+		})
 	}
+	return current, nil
 }
 
 func envelopeIsReady(ep *serviceendpoint.ServiceEndpoint) bool {
