@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ProjectPoolSizeEnvVar sets how many standing projects the range holds (1 to
@@ -382,25 +384,29 @@ func poolTryRename(ctx context.Context, api poolAPI, lock *poolFileLock, id uuid
 // name: some group carries "[<name>]\" and none carries "[<was>]\". A fresh project has
 // them at once, and a test may look a group up by that name straight after the create.
 func poolWaitGroupsRenamed(ctx context.Context, api poolAPI, id uuid.UUID, name, was string, opts poolOptions) error {
-	deadline := time.Now().Add(opts.GroupWait)
-	var lastErr error
-	for {
+	lastErr := errors.New("the groups still carry the old name")
+	err := retry.Until(ctx, retry.Options{
+		What:      fmt.Sprintf("the identity groups of project %s to carry the name %q", id, name),
+		Timeout:   max(opts.GroupWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(error) bool { return true },
+	}, func(ctx context.Context) (bool, error) {
 		names, err := api.GroupNames(ctx, id)
-		switch {
-		case err != nil:
+		if err != nil {
 			lastErr = err
-		case poolGroupsCarryName(names, name, was):
-			return nil
-		default:
-			lastErr = errors.New("the groups still carry the old name")
+			return false, err
 		}
-		if !time.Now().Before(deadline) {
-			return fmt.Errorf("the identity groups of project %s do not carry the name %q within %s (last: %v)", id, name, opts.GroupWait, lastErr)
+		if poolGroupsCarryName(names, name, was) {
+			return true, nil
 		}
-		if err := poolSleep(ctx, opts.PollInterval); err != nil {
-			return err
-		}
+		lastErr = errors.New("the groups still carry the old name")
+		return false, nil
+	})
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) && !timedOut.ByContext {
+		return fmt.Errorf("the identity groups of project %s do not carry the name %q within %s (last: %v)", id, name, opts.GroupWait, lastErr)
 	}
+	return err
 }
 
 // poolGroupsCarryName reports whether some group name starts with "[<name>]\" and none

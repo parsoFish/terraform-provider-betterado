@@ -91,6 +91,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ProjectPoolEnvVar enables the pool when it is exactly "1".
@@ -484,19 +486,17 @@ func poolRestoreOne(ctx context.Context, api poolAPI, pick poolProject, name str
 // project that was just restored answers "does not exist" (VS800075) or "ongoing work
 // for the team project" (VS402392) until the restore has finished.
 func poolRenameProject(ctx context.Context, api poolAPI, id uuid.UUID, name string, opts poolOptions) error {
-	deadline := time.Now().Add(opts.RenameWait)
-	for {
-		err := api.RenameProject(ctx, id, name)
-		if err == nil {
-			return nil
-		}
-		if !time.Now().Before(deadline) {
-			return fmt.Errorf("not renamed within %s: last error: %w", opts.RenameWait, err)
-		}
-		if sleepErr := poolSleep(ctx, opts.PollInterval); sleepErr != nil {
-			return errors.Join(err, sleepErr)
-		}
+	err := retry.Retry(ctx, retry.Options{
+		What:      fmt.Sprintf("project %s to be renamed to %q", id, name),
+		Timeout:   max(opts.RenameWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(error) bool { return true },
+	}, func(ctx context.Context) error { return api.RenameProject(ctx, id, name) })
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) && !timedOut.ByContext && timedOut.LastError != nil {
+		return fmt.Errorf("not renamed within %s: last error: %w", opts.RenameWait, timedOut.LastError)
 	}
+	return err
 }
 
 // poolPutBack soft-deletes a project the pool restored and cannot use, and returns
@@ -517,26 +517,26 @@ func poolPutBack(api poolAPI, id uuid.UUID, opts poolOptions, cause error) error
 // poolDefaultTeamWait): the error says so, and only a context that ended stops the
 // restore.
 func poolWaitDefaultTeam(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) error {
-	deadline := time.Now().Add(opts.DefaultTeamWait)
-	var lastErr error
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:      fmt.Sprintf("project %s to report a default team", id),
+		Timeout:   max(opts.DefaultTeamWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(error) bool { return true },
+	}, func(ctx context.Context) (bool, error) {
 		info, err := api.Get(ctx, id)
-		switch {
-		case err != nil:
-			lastErr = err
-		case info != nil && info.DefaultTeamID != "":
-			return nil
+		if err != nil {
+			return false, err
 		}
-		if !time.Now().Before(deadline) {
-			if lastErr != nil {
-				return fmt.Errorf("project %s reported no default team within %s: last error: %w", id, opts.DefaultTeamWait, lastErr)
-			}
-			return fmt.Errorf("project %s reported no default team within %s", id, opts.DefaultTeamWait)
+		return info != nil && info.DefaultTeamID != "", nil
+	})
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) && !timedOut.ByContext {
+		if timedOut.LastError != nil {
+			return fmt.Errorf("project %s reported no default team within %s: last error: %w", id, opts.DefaultTeamWait, timedOut.LastError)
 		}
-		if err := poolSleep(ctx, opts.PollInterval); err != nil {
-			return err
-		}
+		return fmt.Errorf("project %s reported no default team within %s", id, opts.DefaultTeamWait)
 	}
+	return err
 }
 
 // poolWaitWellFormed polls until the project is wellFormed under name. A project
@@ -549,30 +549,33 @@ func poolWaitWellFormed(ctx context.Context, api poolAPI, id uuid.UUID, name str
 // renamed: it is eventually consistent, so the project still answering under the name
 // it had (stale) is the rename's lag and is polled on, not taken by another process.
 func poolWaitWellFormedAs(ctx context.Context, api poolAPI, id uuid.UUID, name, stale string, opts poolOptions) (*poolProjectInfo, error) {
-	deadline := time.Now().Add(opts.RestoreWait)
-	var lastErr error
-	for {
+	info, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("project %s to be wellFormed as %q", id, name),
+		Timeout:   max(opts.RestoreWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(err error) bool { return !errors.Is(err, errPoolTaken) },
+	}, func(ctx context.Context) (*poolProjectInfo, bool, error) {
 		info, err := api.Get(ctx, id)
 		switch {
 		case err != nil:
-			lastErr = err
+			return nil, false, err
 		case info != nil && info.State == poolWellFormedState && info.Name == name:
-			return info, nil
+			return info, true, nil
 		case info != nil && info.State == poolWellFormedState && stale != "" && info.Name == stale:
 			// the rename is not visible yet
 		case info != nil && info.State == poolWellFormedState:
-			return nil, fmt.Errorf("%w (it is now %q)", errPoolTaken, info.Name)
+			return nil, false, fmt.Errorf("%w (it is now %q)", errPoolTaken, info.Name)
 		}
-		if !time.Now().Before(deadline) {
-			if lastErr != nil {
-				return nil, fmt.Errorf("not wellFormed as %q within %s: last error: %w", name, opts.RestoreWait, lastErr)
-			}
-			return nil, fmt.Errorf("not wellFormed as %q within %s", name, opts.RestoreWait)
+		return nil, false, nil
+	})
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) && !timedOut.ByContext {
+		if timedOut.LastError != nil {
+			return nil, fmt.Errorf("not wellFormed as %q within %s: last error: %w", name, opts.RestoreWait, timedOut.LastError)
 		}
-		if err := poolSleep(ctx, opts.PollInterval); err != nil {
-			return nil, err
-		}
+		return nil, fmt.Errorf("not wellFormed as %q within %s", name, opts.RestoreWait)
 	}
+	return info, err
 }
 
 // poolRenameDefaultTeam renames the restored project's default team to what a fresh
@@ -627,33 +630,30 @@ func poolRenameDefaultTeam(ctx context.Context, api poolAPI, project poolProject
 // leave it live, and waits until the service stops serving it. Only a project the
 // pool restored in this call is ever released.
 func poolSoftDeleteRestored(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) error {
-	deadline := time.Now().Add(opts.DeleteWait)
-	var lastErr error
 	queued := false
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:      fmt.Sprintf("restored project %s to be soft-deleted", id),
+		Timeout:   max(opts.DeleteWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(error) bool { return true },
+	}, func(ctx context.Context) (bool, error) {
 		if !queued {
 			if err := api.SoftDelete(ctx, id); err != nil {
-				lastErr = err
-			} else {
-				queued = true
+				return false, err
 			}
+			queued = true
 		}
-		if queued {
-			info, err := api.Get(ctx, id)
-			if err == nil && info == nil {
-				return nil
-			}
-			if err != nil {
-				lastErr = err
-			}
-		}
-		if !time.Now().Before(deadline) {
-			return fmt.Errorf("project pool: could not soft-delete restored project %s within %s (last error: %v)", id, opts.DeleteWait, lastErr)
-		}
-		if err := poolSleep(ctx, opts.PollInterval); err != nil {
-			return fmt.Errorf("project pool: soft-deleting %s: %w", id, err)
-		}
+		info, err := api.Get(ctx, id)
+		return err == nil && info == nil, err
+	})
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) && !timedOut.ByContext {
+		return fmt.Errorf("project pool: could not soft-delete restored project %s within %s (last error: %v)", id, opts.DeleteWait, timedOut.LastError)
 	}
+	if err != nil {
+		return fmt.Errorf("project pool: soft-deleting %s: %w", id, err)
+	}
+	return nil
 }
 
 // poolDescribeTeams lists the team ids and names of a project for an error message.
@@ -673,21 +673,21 @@ func poolDescribeTeams(ctx context.Context, api poolAPI, id uuid.UUID) string {
 // service answers that it does not exist: right after a restore the project can
 // answer wellFormed once and then "does not exist" again for a moment.
 func poolGetEventually(ctx context.Context, api poolAPI, id uuid.UUID, opts poolOptions) (*poolProjectInfo, error) {
-	deadline := time.Now().Add(opts.RestoreWait)
-	var lastErr error
-	for {
+	info, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("restored project %s to be readable", id),
+		Timeout:   max(opts.RestoreWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(error) bool { return true },
+	}, func(ctx context.Context) (*poolProjectInfo, bool, error) {
 		info, err := api.Get(ctx, id)
-		if err == nil && info != nil {
-			return info, nil
-		}
-		if err != nil {
-			lastErr = err
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("project pool: restored project %s was not readable within %s (last error: %v)", id, opts.RestoreWait, lastErr)
-		}
-		if err := poolSleep(ctx, opts.PollInterval); err != nil {
-			return nil, fmt.Errorf("project pool: %w", err)
-		}
+		return info, err == nil && info != nil, err
+	})
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) && !timedOut.ByContext {
+		return nil, fmt.Errorf("project pool: restored project %s was not readable within %s (last error: %v)", id, opts.RestoreWait, timedOut.LastError)
 	}
+	if err != nil {
+		return nil, fmt.Errorf("project pool: %w", err)
+	}
+	return info, nil
 }

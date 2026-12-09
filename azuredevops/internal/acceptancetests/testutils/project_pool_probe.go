@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // ProjectPoolProbeEnvVar enables TestAccProjectPoolProbe when set to a non-empty value.
@@ -263,19 +265,24 @@ func poolProbeRenameProject(ctx context.Context, api poolAPI, cfg poolProbeConfi
 // passes (not an error: whether it ever does is what the probe records).
 func poolProbeWaitDefaultTeam(ctx context.Context, api poolAPI, cfg poolProbeConfig, out *poolProbeOutcome, id uuid.UUID) error {
 	begin := cfg.Now()
-	deadline := begin.Add(cfg.DefaultWait)
-	for {
-		if info, err := api.Get(ctx, id); err == nil && info != nil && info.DefaultTeamID != "" {
-			out.DefaultAfter = cfg.Now().Sub(begin)
-			return nil
+	err := retry.Until(ctx, retry.Options{
+		What:      fmt.Sprintf("project %s to report a default team", id),
+		Timeout:   max(cfg.DefaultWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval:  cfg.Opts.PollInterval,
+		Retryable: func(error) bool { return true },
+	}, func(ctx context.Context) (bool, error) {
+		info, err := api.Get(ctx, id)
+		if err != nil || info == nil || info.DefaultTeamID == "" {
+			return false, err
 		}
-		if !cfg.Now().Before(deadline) {
-			return nil
-		}
-		if err := poolSleep(ctx, cfg.Opts.PollInterval); err != nil {
-			return err
-		}
+		out.DefaultAfter = cfg.Now().Sub(begin)
+		return true, nil
+	})
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) && !timedOut.ByContext {
+		return nil // not reporting one is what the probe records
 	}
+	return err
 }
 
 // poolProbeRenameTeam renames the default team of a project that has the name it
