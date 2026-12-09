@@ -51,7 +51,7 @@ func buildFolderPermissionsSpec() aclPermissionsSpec {
 			return newBuildFolderPermissionsNamespace(ctx, c, scope["project_id"], scope["path"])
 		},
 		Gone: func(err error) bool { return errors.Is(err, errBuildFolderPermissionsFolderGone) },
-		ParseImport: func(id string) (aclImportID, error) {
+		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			token, principal, err := parseBuildFolderPermissionsID(id)
 			if err != nil {
 				return aclImportID{}, err

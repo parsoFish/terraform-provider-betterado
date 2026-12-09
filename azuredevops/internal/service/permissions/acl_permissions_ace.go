@@ -66,9 +66,9 @@ func (r *aclPermissionsResource) writeNamespace(ctx context.Context, scope map[s
 		if err != nil {
 			return nil, r.spec.resolveFailure(err)
 		}
-		return sn, nil
+		return sn.WithContext(ctx), nil
 	}
-	sn, err := r.spec.Namespace(ctx, r.client, scope)
+	sn, err := r.spec.open(ctx, r.client, scope)
 	if err != nil {
 		if r.spec.ResolveError != "" {
 			return nil, r.spec.resolveFailure(err)
@@ -118,8 +118,8 @@ func aclPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespac
 				return nil, ctx.Err()
 			}
 			if errors.Is(pollCtx.Err(), context.DeadlineExceeded) {
-				return nil, fmt.Errorf("timed out after %s waiting for the service to report the permissions on %q (not yet reflected: %s); raise the timeouts block if the service is slow",
-					timeout, sn.GetToken(), strings.Join(missing, ", "))
+				return nil, fmt.Errorf("timed out after %s waiting for the service to report the permissions of %q on %q (not yet reflected: %s); raise the timeouts block if the service is slow",
+					timeout, principal, sn.GetToken(), strings.Join(missing, ", "))
 			}
 			return nil, pollCtx.Err()
 		case <-time.After(interval):

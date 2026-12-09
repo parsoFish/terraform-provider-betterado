@@ -56,14 +56,14 @@ func (d *aclPermissionsDataSource) Read(ctx context.Context, req datasource.Read
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("principal"), &principal)...)
 	scope := make(map[string]string, len(spec.Scope))
 	for _, s := range spec.Scope {
-		var value types.String
-		resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(s.Name), &value)...)
-		scope[s.Name] = value.ValueString()
+		text, _, d := s.read(ctx, req.Config)
+		resp.Diagnostics.Append(d...)
+		scope[s.Name] = text
 	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	sn, err := spec.Namespace(ctx, d.client, scope)
+	sn, err := spec.open(ctx, d.client, scope)
 	if err != nil && spec.Gone != nil && spec.Gone(err) && spec.GoneMessage != nil {
 		resp.Diagnostics.AddError("Read error", spec.GoneMessage(scope))
 		return
@@ -75,6 +75,10 @@ func (d *aclPermissionsDataSource) Read(ctx context.Context, req datasource.Read
 	details, err := sn.GetPrincipalACEDetails(principal.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
+		return
+	}
+	if !details.PrincipalFound {
+		resp.Diagnostics.AddError("Read error", fmt.Sprintf("no active identity exists for the principal %q", principal.ValueString()))
 		return
 	}
 	explicit, diags := aclPermissionsMap(ctx, details.Explicit)

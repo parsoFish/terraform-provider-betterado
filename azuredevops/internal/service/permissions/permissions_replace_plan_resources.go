@@ -1,13 +1,12 @@
 package permissions
 
-// permissions_replace_plan_resources.go gives each of the twenty permissions resources its
-// ModifyPlan. Each one only says which of its attributes it hands the shared check and how it opens
-// the namespace on its token; the check itself is permissionsReplaceWarnings.
+// permissions_replace_plan_resources.go gives the scoped permissions resources their
+// ModifyPlan (the typed ones built on aclPermissionsSpec have their own in acl_permissions_resource.go): it reads
+// the plan attribute by attribute and hands it to the shared check, permissionsReplaceWarnings.
 
 import (
 	"context"
 
-	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -15,13 +14,7 @@ import (
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
 
-var (
-	_ resource.ResourceWithModifyPlan = &projectPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &releaseDefinitionPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &taggingPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &workitemqueryPermissionsFrameworkResource{}
-	_ resource.ResourceWithModifyPlan = &scopedPermissionsResource{}
-)
+var _ resource.ResourceWithModifyPlan = &scopedPermissionsResource{}
 
 // permissionsNamespaceUnlessGone passes a namespace on, or reports "nothing to check" (a nil namespace)
 // when opening it failed because the object the token hangs on does not exist yet.
@@ -30,46 +23,6 @@ func permissionsNamespaceUnlessGone(sn *securityhelper.SecurityNamespace, err er
 		return nil, nil
 	}
 	return sn, err
-}
-
-func (r *projectPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_project_permissions", r.client,
-		func(m *projectPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID}}
-		},
-		func(_ context.Context, m *projectPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
-		})
-}
-
-func (r *releaseDefinitionPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_release_definition_permissions", r.client,
-		func(m *releaseDefinitionPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.ReleaseDefinitionID}}
-		},
-		func(_ context.Context, m *releaseDefinitionPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
-		})
-}
-
-func (r *taggingPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_tagging_permissions", r.client,
-		func(m *taggingPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID}}
-		},
-		func(_ context.Context, m *taggingPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return r.newSecurityNamespace(m)
-		})
-}
-
-func (r *workitemqueryPermissionsFrameworkResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
-	permissionsModifyPlan(ctx, req, resp, "betterado_workitemquery_permissions", r.client,
-		func(m *workitemqueryPermissionsModel) permissionsReplaceTarget {
-			return permissionsReplaceTarget{m.Principal, m.Permissions, m.Replace, []attr.Value{m.ProjectID, m.Path}}
-		},
-		func(ctx context.Context, m *workitemqueryPermissionsModel) (*securityhelper.SecurityNamespace, error) {
-			return newWorkItemQueryPermissionsNamespaceForPath(ctx, r.client, m.ProjectID.ValueString(), m.Path.ValueString())
-		})
 }
 
 // ModifyPlan of the environment and agent pool resources: their scope attributes are chosen by the

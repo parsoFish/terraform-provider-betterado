@@ -5,6 +5,7 @@ package permissions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -30,6 +31,9 @@ func transformPath(path string) string {
 
 	return transformedPath
 }
+
+// errWorkItemQueryNotFound says that a query folder named in a path does not exist (any more).
+var errWorkItemQueryNotFound = errors.New("Unable to find query")
 
 // getQueryIDsFromPath resolves a path string to a list of query/folder IDs.
 func getQueryIDsFromPath(ctx context.Context, wiqClient workitemtracking.Client, projectID string, path string) (*[]string, error) {
@@ -57,7 +61,7 @@ func getQueryIDsFromPath(ctx context.Context, wiqClient workitemtracking.Client,
 	if len(pathItems) > 0 {
 		for _, v := range pathItems {
 			if qry.Children == nil || len(*qry.Children) == 0 {
-				return nil, fmt.Errorf("Unable to find query [%s] in folder [%s] because it has no children", v, converter.ToString(qry.Name, qry.Id.String()))
+				return nil, fmt.Errorf("%w [%s] in folder [%s] because it has no children", errWorkItemQueryNotFound, v, converter.ToString(qry.Name, qry.Id.String()))
 			}
 
 			segUUID, ok := uuid.Parse(v)
@@ -71,7 +75,7 @@ func getQueryIDsFromPath(ctx context.Context, wiqClient workitemtracking.Client,
 			}
 
 			if chldIdx < 0 {
-				return nil, fmt.Errorf("Unable to find query [%s] in folder [%s]", v, converter.ToString(qry.Name, qry.Id.String()))
+				return nil, fmt.Errorf("%w [%s] in folder [%s]", errWorkItemQueryNotFound, v, converter.ToString(qry.Name, qry.Id.String()))
 			}
 
 			qry, err = wiqClient.GetQuery(ctx, workitemtracking.GetQueryArgs{

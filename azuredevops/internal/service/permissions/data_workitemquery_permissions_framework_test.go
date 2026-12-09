@@ -20,6 +20,17 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type workitemqueryPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	Path                 types.String `tfsdk:"path"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 func wiqPermsReadDataSource(t *testing.T, f *wiqPermsFakes, path types.String) (datasource.ReadResponse, workitemqueryPermissionsDataModel) {
 	t.Helper()
 	ds := NewWorkItemQueryPermissionsDataSource()

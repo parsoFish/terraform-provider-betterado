@@ -32,7 +32,7 @@ func servicehookPermissionsSpec() aclPermissionsSpec {
 		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
 			return newServicehookPermissionsNamespace(c, scope["project_id"])
 		},
-		ParseImport: func(id string) (aclImportID, error) {
+		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			projectID, principal, err := servicehookPermissionsParseID(id)
 			if err != nil {
 				return aclImportID{}, err

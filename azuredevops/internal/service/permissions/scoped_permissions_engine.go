@@ -16,6 +16,8 @@ import (
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
 
+// Environments and agent pools are served by the pipelines service, which settles within a minute: 3m at 2s,
+// and a match must repeat before it is trusted, because the replicas that answer disagree for a while.
 // The service is eventually consistent after an ACE write: the engine polls the
 // read until it reflects what was written. Variables so the unit tests can
 // shorten them.

@@ -54,7 +54,7 @@ func serviceendpointPermissionsSpec() aclPermissionsSpec {
 		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
 			return newServiceEndpointPermissionsNamespace(c, scope["project_id"], scope["serviceendpoint_id"])
 		},
-		ParseImport: func(id string) (aclImportID, error) {
+		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			token, principal, err := parseServiceEndpointPermissionsID(id)
 			if err != nil {
 				return aclImportID{}, err

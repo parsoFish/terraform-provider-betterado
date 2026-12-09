@@ -56,7 +56,7 @@ func witProcessPermissionsSpec() aclPermissionsSpec {
 		GoneMessage: func(scope map[string]string) string {
 			return fmt.Sprintf("process %s does not exist", scope["process_id"])
 		},
-		ParseImport: func(id string) (aclImportID, error) {
+		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			token, principal, processID, err := parseWitProcessPermissionsID(id)
 			if err != nil {
 				return aclImportID{}, err

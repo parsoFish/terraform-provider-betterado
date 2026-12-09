@@ -86,7 +86,7 @@ func gitPermissionsSpec() aclPermissionsSpec {
 		Namespace: func(_ context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
 			return newGitPermissionsNamespace(c, scope["project_id"], scope["repository_id"], scope["branch_name"])
 		},
-		ParseImport: func(id string) (aclImportID, error) {
+		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			token, principal, err := parseGitPermissionsID(id)
 			if err != nil {
 				return aclImportID{}, err

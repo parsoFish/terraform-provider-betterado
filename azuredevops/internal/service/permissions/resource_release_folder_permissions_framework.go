@@ -25,6 +25,7 @@ import (
 )
 
 const (
+	// The release management service settles slowly after an ACL write (minutes under load): poll every 5s for 5m.
 	releaseFolderPermissionsRootPath     = `\`
 	releaseFolderPermissionsSyncTimeout  = 5 * time.Minute
 	releaseFolderPermissionsSyncInterval = 5 * time.Second

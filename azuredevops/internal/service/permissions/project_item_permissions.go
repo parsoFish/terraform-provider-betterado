@@ -23,7 +23,8 @@ import (
 
 const (
 	// projectItemPermissionsPollTimeout and projectItemPermissionsPollInterval bound the wait for a write
-	// to read back.
+	// to read back. Task group and secure file ACLs are served by the build and library services, which settle
+	// more slowly than the security service: 5m at 3s keeps the load on them low.
 	projectItemPermissionsPollTimeout  = 5 * time.Minute
 	projectItemPermissionsPollInterval = 3 * time.Second
 	// projectItemPermissionsImportParts is the parts of an import ID: project, item, principal.

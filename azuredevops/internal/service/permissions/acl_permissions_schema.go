@@ -80,6 +80,9 @@ func (s aclPermissionsSpec) resourceSchema(ctx context.Context) schema.Schema {
 	for _, scope := range s.Scope {
 		attrs[scope.Name] = scope.Attribute
 	}
+	for name, description := range s.Descriptions {
+		attrs[name] = describeResourceAttribute(attrs[name], description)
+	}
 	return schema.Schema{Description: s.Description, Attributes: attrs}
 }
 
@@ -120,5 +123,40 @@ func (s aclPermissionsSpec) dataSourceSchema() datasourceschema.Schema {
 	for _, scope := range s.Scope {
 		attrs[scope.Name] = scope.DataAttribute
 	}
+	for name, description := range s.DataDescriptions {
+		attrs[name] = describeDataAttribute(attrs[name], description)
+	}
 	return datasourceschema.Schema{Description: s.DataDescription, Attributes: attrs}
+}
+
+// describeResourceAttribute returns the attribute with another description.
+func describeResourceAttribute(attribute schema.Attribute, description string) schema.Attribute {
+	switch a := attribute.(type) {
+	case schema.StringAttribute:
+		a.Description = description
+		return a
+	case schema.MapAttribute:
+		a.Description = description
+		return a
+	case schema.BoolAttribute:
+		a.Description = description
+		return a
+	}
+	return attribute
+}
+
+// describeDataAttribute returns the data source attribute with another description.
+func describeDataAttribute(attribute datasourceschema.Attribute, description string) datasourceschema.Attribute {
+	switch a := attribute.(type) {
+	case datasourceschema.StringAttribute:
+		a.Description = description
+		return a
+	case datasourceschema.MapAttribute:
+		a.Description = description
+		return a
+	case datasourceschema.BoolAttribute:
+		a.Description = description
+		return a
+	}
+	return attribute
 }

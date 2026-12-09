@@ -17,7 +17,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
+	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -41,6 +43,8 @@ func aclPermissionsPlainSpecs() map[string]struct {
 		"serviceendpoint": {serviceendpointPermissionsSpec(), map[string]string{"project_id": project, "serviceendpoint_id": uuid}},
 		"servicehook":     {servicehookPermissionsSpec(), map[string]string{"project_id": project}},
 		"git":             {gitPermissionsSpec(), map[string]string{"project_id": project, "repository_id": uuid}},
+		"project":         {projectPermissionsSpec(), map[string]string{"project_id": project}},
+		"tagging":         {taggingPermissionsSpec(), map[string]string{"project_id": project}},
 	}
 }
 
@@ -258,5 +262,36 @@ func scopedPermissionsSpecsUnderTest() map[string]scopedPermissionsSpec {
 		"secure_file":    secureFilePermissionsSpec(),
 		"task_group":     taskGroupPermissionsSpec(),
 		"tfvc":           tfvcPermissionsSpec(),
+	}
+}
+
+// Decision 7: every typed type words a malformed import ID the same way.
+func TestACLPermissionsDecisions_importSummaryIsOneWording(t *testing.T) {
+	for name, spec := range aclPermissionsSpecsUnderTest() {
+		t.Run(name, func(t *testing.T) {
+			f := newLibraryPermissionsFakes(t)
+			sch := spec.resourceSchema(context.Background())
+			resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}
+			aclPermissionsTestResource(t, spec, f).ImportState(context.Background(), resource.ImportStateRequest{ID: "not an id"}, &resp)
+			require.True(t, resp.Diagnostics.HasError())
+			assert.Equal(t, "Invalid import ID", resp.Diagnostics.Errors()[0].Summary())
+		})
+	}
+}
+
+// Decision 9: a principal the service knows no identity for is gone: Read removes the resource, an import refuses it.
+func TestACLPermissionsDecisions_anUnknownPrincipalIsGone(t *testing.T) {
+	for name, c := range aclPermissionsPlainSpecs() {
+		t.Run(name, func(t *testing.T) {
+			f := newLibraryPermissionsFakes(t)
+			ident := azdosdkmocks.NewMockIdentityClient(gomock.NewController(t))
+			ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil).AnyTimes()
+			f.client.IdentityClient = ident
+			state := aclPermissionsTestState(t, c.spec, c.scope, map[string]string{"View": "allow"})
+			resp := resource.ReadResponse{State: state}
+			aclPermissionsTestResource(t, c.spec, f).Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			assert.True(t, resp.State.Raw.IsNull())
+		})
 	}
 }

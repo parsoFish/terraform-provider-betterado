@@ -11,9 +11,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/replaceplan"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
@@ -83,30 +81,4 @@ func permissionsReplaceWarnings(_ context.Context, typeName string, target permi
 		}
 	}
 	return replaceplan.Cleared(typeName, principal, sn.GetToken(), held, named)
-}
-
-// permissionsModifyPlan is the ModifyPlan of every permissions resource: it adds the warning of
-// permissionsReplaceWarnings to a plan that creates or updates the resource, and nothing to a plan that
-// destroys it or changes nothing. target picks what the check needs out of the planned model, namespace opens the
-// namespace on the token of the planned model.
-func permissionsModifyPlan[M any](
-	ctx context.Context,
-	req resource.ModifyPlanRequest,
-	resp *resource.ModifyPlanResponse,
-	typeName string,
-	c *client.AggregatedClient,
-	target func(*M) permissionsReplaceTarget,
-	namespace func(context.Context, *M) (*securityhelper.SecurityNamespace, error),
-) {
-	if c == nil || !replaceplan.PlanChangesTheResource(req) {
-		return
-	}
-	var model M
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	resp.Diagnostics.Append(permissionsReplaceWarnings(ctx, typeName, target(&model), func() (*securityhelper.SecurityNamespace, error) {
-		return namespace(ctx, &model)
-	})...)
 }

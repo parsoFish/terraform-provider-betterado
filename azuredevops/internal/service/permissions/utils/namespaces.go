@@ -279,6 +279,14 @@ func (sn *SecurityNamespace) GetAccessControlList(descriptorList *[]string) (*se
 	return &(*acl)[0], nil
 }
 
+// WithContext returns the namespace with every call it makes bound to ctx, for a caller that has the context of
+// its own request: the namespace is opened with the provider's context.
+func (sn *SecurityNamespace) WithContext(ctx context.Context) *SecurityNamespace {
+	bound := *sn
+	bound.context = ctx
+	return &bound
+}
+
 func (sn *SecurityNamespace) tryGetIdentitiesFromSubjects(principal *[]string) (*[]identity.Identity, error) {
 	descriptors := linq.From(*principal).
 		Aggregate(func(r interface{}, i interface{}) interface{} {

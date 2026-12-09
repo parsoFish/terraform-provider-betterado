@@ -9,12 +9,17 @@ package permissions
 import (
 	"context"
 	"regexp"
+	"strconv"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
@@ -62,6 +67,8 @@ type aclScope struct {
 	DataAttribute datasourceschema.Attribute
 	// NullWhenEmpty makes an import write null, not "", for a scope value the ID does not carry.
 	NullWhenEmpty bool
+	// Number marks a scope attribute that is an int64 (it is carried as its decimal text).
+	Number bool
 }
 
 // aclImportID is a parsed import ID.
@@ -86,6 +93,9 @@ type aclPermissionsSpec struct {
 	// IDVolatile leaves the id out of UseStateForUnknown: the token it holds can change in place.
 	IDVolatile bool
 	Words      aclWords
+	// Descriptions and DataDescriptions replace the description of a resource or data source attribute, by
+	// name, where the type words it its own way.
+	Descriptions, DataDescriptions map[string]string
 	// Scope lists the attributes the token is built from, in the order the plan check reads them.
 	Scope []aclScope
 
@@ -102,8 +112,8 @@ type aclPermissionsSpec struct {
 	Gone func(error) bool
 	// GoneMessage, when set, is the error import and the data source report for such an object.
 	GoneMessage func(scope map[string]string) string
-	// ParseImport splits an import ID.
-	ParseImport func(id string) (aclImportID, error)
+	// ParseImport splits an import ID; it may look objects up to turn the ID into scope values.
+	ParseImport func(ctx context.Context, c *client.AggregatedClient, id string) (aclImportID, error)
 	// ImportCheck, when set, rejects an import whose ID does not match the namespace opened for it.
 	ImportCheck func(scope map[string]string, id aclImportID, sn *securityhelper.SecurityNamespace) error
 }
@@ -126,4 +136,43 @@ func aclProjectIDScope(required bool, dataDescription string) aclScope {
 		Validators:  []validator.String{validate.UUIDStringCanonical()},
 	}
 	return aclScope{Name: "project_id", Attribute: resourceAttribute, DataAttribute: dataAttribute, NullWhenEmpty: !required}
+}
+
+// read returns a scope attribute of a plan, state or config: its text ("" for null or unknown) and its value.
+func (s aclScope) read(ctx context.Context, g aclAttrGetter) (string, attr.Value, diag.Diagnostics) {
+	if s.Number {
+		var n types.Int64
+		diags := g.GetAttribute(ctx, path.Root(s.Name), &n)
+		if n.IsNull() || n.IsUnknown() {
+			return "", n, diags
+		}
+		return strconv.FormatInt(n.ValueInt64(), 10), n, diags
+	}
+	var str types.String
+	diags := g.GetAttribute(ctx, path.Root(s.Name), &str)
+	return str.ValueString(), str, diags
+}
+
+// importValue is the value an import puts in state for the scope text the ID carried.
+func (s aclScope) importValue(text string) attr.Value {
+	if s.Number {
+		n, err := strconv.ParseInt(text, 10, 64)
+		if text == "" || err != nil {
+			return types.Int64Null()
+		}
+		return types.Int64Value(n)
+	}
+	if text == "" && s.NullWhenEmpty {
+		return types.StringNull()
+	}
+	return types.StringValue(text)
+}
+
+// open opens the namespace on the token of the scope values, bound to the context of the request.
+func (s aclPermissionsSpec) open(ctx context.Context, c *client.AggregatedClient, scope map[string]string) (*securityhelper.SecurityNamespace, error) {
+	sn, err := s.Namespace(ctx, c, scope)
+	if err != nil || sn == nil {
+		return sn, err
+	}
+	return sn.WithContext(ctx), nil
 }

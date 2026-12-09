@@ -83,7 +83,7 @@ func classificationPermissionsSpec(kind classificationPermissionsKind) aclPermis
 			return newClassificationPermissionsNamespace(ctx, c, kind, scope["project_id"], scope["path"])
 		},
 		Gone: aclPermissionsNotFound,
-		ParseImport: func(id string) (aclImportID, error) {
+		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			projectID, path, principal, err := parseClassificationPermissionsImportID(kind.Noun, id)
 			if err != nil {
 				return aclImportID{}, err

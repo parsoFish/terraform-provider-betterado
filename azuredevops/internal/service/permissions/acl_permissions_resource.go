@@ -91,9 +91,9 @@ func (r *aclPermissionsResource) values(ctx context.Context, g aclAttrGetter) (a
 	diags.Append(g.GetAttribute(ctx, path.Root("permissions"), &v.Permissions)...)
 	diags.Append(g.GetAttribute(ctx, path.Root("replace"), &replace)...)
 	for _, scope := range r.spec.Scope {
-		var s types.String
-		diags.Append(g.GetAttribute(ctx, path.Root(scope.Name), &s)...)
-		v.Scope[scope.Name] = s.ValueString()
+		text, _, d := scope.read(ctx, g)
+		diags.Append(d...)
+		v.Scope[scope.Name] = text
 	}
 	v.Principal = principal.ValueString()
 	v.Replace = replace.ValueBool()
@@ -155,7 +155,7 @@ func (r *aclPermissionsResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 	spec := r.spec
-	sn, err := spec.Namespace(ctx, r.client, v.Scope)
+	sn, err := spec.open(ctx, r.client, v.Scope)
 	if err != nil && spec.Gone != nil && spec.Gone(err) {
 		log.Printf("[INFO] %s: the object the permissions hang on is gone (%s); removing from state", spec.typeName(), err)
 		resp.State.RemoveResource(ctx)
@@ -173,6 +173,11 @@ func (r *aclPermissionsResource) Read(ctx context.Context, req resource.ReadRequ
 	}
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
+		return
+	}
+	if !details.PrincipalFound {
+		log.Printf("[INFO] %s: the service knows no active identity for principal %q; removing from state", spec.typeName(), v.Principal)
+		resp.State.RemoveResource(ctx)
 		return
 	}
 	configPerms, diags := v.configured(ctx)
@@ -198,7 +203,7 @@ func (r *aclPermissionsResource) Delete(ctx context.Context, req resource.Delete
 		return
 	}
 	spec := r.spec
-	sn, err := spec.Namespace(ctx, r.client, v.Scope)
+	sn, err := spec.open(ctx, r.client, v.Scope)
 	if err != nil && spec.Gone != nil && spec.Gone(err) {
 		// The permissions went with the object they hang on: nothing is left to clear.
 		log.Printf("[INFO] %s: the object the permissions hang on is gone (%s); nothing to delete", spec.typeName(), err)
@@ -225,12 +230,12 @@ func (r *aclPermissionsResource) ImportState(ctx context.Context, req resource.I
 		return
 	}
 	spec := r.spec
-	id, err := spec.ParseImport(req.ID)
+	id, err := spec.ParseImport(ctx, r.client, req.ID)
 	if err != nil {
-		resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+		resp.Diagnostics.AddError("Invalid import ID", err.Error())
 		return
 	}
-	sn, err := spec.Namespace(ctx, r.client, id.Scope)
+	sn, err := spec.open(ctx, r.client, id.Scope)
 	if err != nil && spec.Gone != nil && spec.Gone(err) && spec.GoneMessage != nil {
 		resp.Diagnostics.AddError("Import error", spec.GoneMessage(id.Scope))
 		return
@@ -241,7 +246,7 @@ func (r *aclPermissionsResource) ImportState(ctx context.Context, req resource.I
 	}
 	if spec.ImportCheck != nil {
 		if err := spec.ImportCheck(id.Scope, id, sn); err != nil {
-			resp.Diagnostics.AddError("Invalid Import ID", err.Error())
+			resp.Diagnostics.AddError("Invalid import ID", err.Error())
 			return
 		}
 	}
@@ -250,8 +255,16 @@ func (r *aclPermissionsResource) ImportState(ctx context.Context, req resource.I
 		resp.Diagnostics.AddError("Import error", fmt.Sprintf("getting principal permissions: %s", err))
 		return
 	}
+	if !details.PrincipalFound {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("no active identity exists for the principal %q", id.Principal))
+		return
+	}
 	if !details.ACLExists {
 		resp.Diagnostics.AddError("Import error", fmt.Sprintf("ACL token %q has no access control list", sn.GetToken()))
+		return
+	}
+	if len(aclPermissionsSetOnly(details)) == 0 {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("principal %q holds no permissions on token %q: nothing to import", id.Principal, sn.GetToken()))
 		return
 	}
 	// The id is the canonical token the namespace reports, not the text of the import ID.
@@ -264,11 +277,7 @@ func (r *aclPermissionsResource) ImportState(ctx context.Context, req resource.I
 		"update": types.StringType,
 	})})...)
 	for _, scope := range spec.Scope {
-		value := types.StringValue(id.Scope[scope.Name])
-		if scope.NullWhenEmpty && id.Scope[scope.Name] == "" {
-			value = types.StringNull()
-		}
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(scope.Name), value)...)
+		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(scope.Name), scope.importValue(id.Scope[scope.Name]))...)
 	}
 	resp.Diagnostics.Append(aclPermissionsSetManaged(ctx, &resp.State, details, aclPermissionsSetOnly(details))...)
 }
@@ -284,16 +293,16 @@ func (r *aclPermissionsResource) ModifyPlan(ctx context.Context, req resource.Mo
 	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("replace"), &target.Replace)...)
 	scope := make(map[string]string, len(r.spec.Scope))
 	for _, s := range r.spec.Scope {
-		var value types.String
-		resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root(s.Name), &value)...)
+		text, value, d := s.read(ctx, req.Plan)
+		resp.Diagnostics.Append(d...)
 		target.Scope = append(target.Scope, value)
-		scope[s.Name] = value.ValueString()
+		scope[s.Name] = text
 	}
 	if resp.Diagnostics.HasError() {
 		return
 	}
 	resp.Diagnostics.Append(permissionsReplaceWarnings(ctx, r.spec.typeName(), target, func() (*securityhelper.SecurityNamespace, error) {
-		sn, err := r.spec.Namespace(ctx, r.client, scope)
+		sn, err := r.spec.open(ctx, r.client, scope)
 		return permissionsNamespaceUnlessGone(sn, err, r.spec.Gone)
 	})...)
 }

@@ -62,7 +62,7 @@ func buildDefinitionPermissionsSpec() aclPermissionsSpec {
 			return newBuildDefinitionPermissionsNamespace(c, token)
 		},
 		Gone: utils.ResponseWasNotFound,
-		ParseImport: func(id string) (aclImportID, error) {
+		ParseImport: func(_ context.Context, _ *client.AggregatedClient, id string) (aclImportID, error) {
 			projectID, buildDefinitionID, principal, err := parseBuildDefinitionPermissionsID(id)
 			if err != nil {
 				return aclImportID{}, err

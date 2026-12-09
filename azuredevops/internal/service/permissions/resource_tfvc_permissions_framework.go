@@ -24,7 +24,7 @@ const (
 )
 
 var (
-	// tfvcPermissionsSyncTimeout bounds the wait for a written ACE to become readable. A variable so a
+	// tfvcPermissionsSyncTimeout bounds (the version control service settles within seconds, so 2m is generous) the wait for a written ACE to become readable. A variable so a
 	// unit test can shorten it.
 	tfvcPermissionsSyncTimeout = 2 * time.Minute
 	// tfvcPermissionsPollInterval is the wait between two reads while the service catches up with a write.
