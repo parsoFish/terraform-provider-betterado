@@ -2,11 +2,11 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -15,6 +15,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtracking"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // gitPullRequestRepositoryRef is the repository a repository ID names.
@@ -72,8 +73,11 @@ func (r *gitPullRequestResource) getPullRequestWorkItemRefs(ctx context.Context,
 // waitForWorkItems reads the work items of the pull request until they are exactly want, the timeout
 // passes or the context ends. It returns the last references read and whether they matched.
 func (r *gitPullRequestResource) waitForWorkItems(ctx context.Context, ref gitPullRequestRef, want []int64) (*[]webapi.ResourceRef, bool, error) {
-	start := time.Now()
-	for {
+	refs, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("the work items of pull request %s", ref),
+		Timeout:  r.settleTimeout,
+		Interval: r.pollInterval,
+	}, func(ctx context.Context) (*[]webapi.ResourceRef, bool, error) {
 		refs, err := r.getPullRequestWorkItemRefs(ctx, ref)
 		if err != nil {
 			return nil, false, err
@@ -83,20 +87,15 @@ func (r *gitPullRequestResource) waitForWorkItems(ctx context.Context, ref gitPu
 		if diags.HasError() {
 			return nil, false, fmt.Errorf("reading the work items of pull request %s: %v", ref, diags)
 		}
-		if gitPullRequestSameIDs(haveIDs, want) {
-			return refs, true, nil
-		}
-		if time.Since(start) >= r.settleTimeout {
-			return refs, false, nil
-		}
-		timer := time.NewTimer(r.pollInterval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return refs, false, fmt.Errorf("waiting for the work items of pull request %s: %w", ref, ctx.Err())
-		case <-timer.C:
-		}
+		return refs, gitPullRequestSameIDs(haveIDs, want), nil
+	})
+	switch {
+	case err == nil:
+		return refs, true, nil
+	case retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded):
+		return refs, false, nil
 	}
+	return refs, false, err
 }
 
 // settleLinked sets what lives behind routes of their own, the work items and the properties, in the

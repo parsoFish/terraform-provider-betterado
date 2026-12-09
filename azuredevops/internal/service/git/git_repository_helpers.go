@@ -79,26 +79,18 @@ func withPrefix(prefix, name string) string {
 
 // waitForBranch polls until the repository's default branch is set.
 func waitForBranch(clients *client.AggregatedClient, repoName *string, projectID fmt.Stringer, timeout time.Duration) error {
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Synched"},
-		Refresh: func() (interface{}, string, error) {
-			state := "Waiting"
-			gitRepo, err := gitRepositoryRead(clients, "", *repoName, projectID.String())
-			if err != nil {
-				return nil, "", fmt.Errorf("Retrieving repository: %+v", err)
-			}
-			if converter.ToString(gitRepo.DefaultBranch, "") != "" {
-				state = "Synched"
-			}
-			return state, state, nil
-		},
-		Timeout:                   timeout,
-		MinTimeout:                2 * time.Second,
-		Delay:                     1 * time.Second,
-		ContinuousTargetOccurence: 1,
-	}
-	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
+	err := retry.Until(clients.Ctx, retry.Options{
+		What:    fmt.Sprintf("repository %s to have a default branch", *repoName),
+		Timeout: timeout,
+		Delay:   time.Second,
+	}, func(context.Context) (bool, error) {
+		gitRepo, err := gitRepositoryRead(clients, "", *repoName, projectID.String())
+		if err != nil {
+			return false, fmt.Errorf("Retrieving repository: %+v", err)
+		}
+		return converter.ToString(gitRepo.DefaultBranch, "") != "", nil
+	})
+	if err != nil {
 		return fmt.Errorf("Retrieving expected branch for repository [%s]: %+v", *repoName, err)
 	}
 	return nil
@@ -106,25 +98,15 @@ func waitForBranch(clients *client.AggregatedClient, repoName *string, projectID
 
 // waitForRef polls until the repository holds the given ref.
 func waitForRef(clients *client.AggregatedClient, repoID string, ref string, timeout time.Duration) error {
-	stateConf := &retry.StateChangeConf{
-		Pending: []string{"Waiting"},
-		Target:  []string{"Present"},
-		Refresh: func() (interface{}, string, error) {
-			found, err := checkRepositoryBranchExists(clients, repoID, ref)
-			if err != nil {
-				return nil, "", err
-			}
-			if found != nil {
-				return "Present", "Present", nil
-			}
-			return "Waiting", "Waiting", nil
-		},
-		Timeout:                   timeout,
-		MinTimeout:                2 * time.Second,
-		Delay:                     1 * time.Second,
-		ContinuousTargetOccurence: 1,
-	}
-	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
+	err := retry.Until(clients.Ctx, retry.Options{
+		What:    fmt.Sprintf("ref %s in repository %s", ref, repoID),
+		Timeout: timeout,
+		Delay:   time.Second,
+	}, func(context.Context) (bool, error) {
+		found, err := checkRepositoryBranchExists(clients, repoID, ref)
+		return found != nil, err
+	})
+	if err != nil {
 		return fmt.Errorf("Waiting for ref %s in repository %s: %+v", ref, repoID, err)
 	}
 	return nil

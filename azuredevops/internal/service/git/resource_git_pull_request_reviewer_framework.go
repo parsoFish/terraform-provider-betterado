@@ -17,6 +17,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Defaults of the wait that follows a reviewer write: the service can answer a read with the reviewer
@@ -146,27 +147,28 @@ func (r *gitPullRequestReviewerResource) settle(
 	if last != nil && gitPullRequestReviewerFlagsOf(last) == want {
 		return last, nil
 	}
-	start := time.Now()
-	for {
+	rv, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("reviewer %s to show the written flags", ref),
+		Timeout:   r.settleTimeout,
+		Interval:  r.pollInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*git.IdentityRefWithVote, bool, error) {
 		rv, err := r.getReviewer(ctx, ref)
-		switch {
-		case err == nil && gitPullRequestReviewerFlagsOf(rv) == want:
-			return rv, nil
-		case err != nil && !utils.ResponseWasNotFound(err):
-			return nil, fmt.Errorf("reading reviewer %s: %w", ref, err)
+		if err != nil {
+			if utils.ResponseWasNotFound(err) {
+				return nil, false, err
+			}
+			return nil, false, fmt.Errorf("reading reviewer %s: %w", ref, err)
 		}
-		if time.Since(start) >= r.settleTimeout {
-			return nil, fmt.Errorf("reviewer %s did not show is_required=%t is_flagged=%t has_declined=%t within %s",
-				ref, want.isRequired, want.isFlagged, want.hasDeclined, r.settleTimeout)
-		}
-		timer := time.NewTimer(r.pollInterval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, fmt.Errorf("waiting for reviewer %s: %w", ref, ctx.Err())
-		case <-timer.C:
-		}
+		return rv, gitPullRequestReviewerFlagsOf(rv) == want, nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("reviewer %s did not show is_required=%t is_flagged=%t has_declined=%t within %s",
+				ref, want.isRequired, want.isFlagged, want.hasDeclined, t.Timeout)
+		})
 	}
+	return rv, nil
 }
 
 // flattenReviewer copies the reviewer into the model. The reviewer routes do not report the graph
