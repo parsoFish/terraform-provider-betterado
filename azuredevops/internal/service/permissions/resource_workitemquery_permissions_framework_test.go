@@ -459,3 +459,80 @@ func TestWorkItemQueryPermissions_importRejectsBadIDsAndUnknownPrincipals(t *tes
 	resp, _ = wiqPermsImport(t, f, wiqPermsTestProject+"/"+wiqPermsTestGroup)
 	assert.True(t, resp.Diagnostics.HasError(), "a principal the service does not know cannot be imported")
 }
+
+// The parent query was deleted outside Terraform: Read must drop the resource from
+// state, using the token the ID carries and not a lookup of the path (which would fail).
+func TestWorkItemQueryPermissions_readRemovesTheResourceWhenTheQueryIsGone(t *testing.T) {
+	f := newWiqPermsFakes(t)
+	wiqPermsDeletedParent(f, gomock.NewController(t))
+	r := wiqPermsTestResource(t, f.client)
+	state := wiqPermsStateOf(t, wiqPermsStoredModel())
+
+	resp := resource.ReadResponse{State: state}
+	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.True(t, resp.State.Raw.IsNull(), "the resource must be removed from state")
+}
+
+func TestWorkItemQueryPermissions_readRemovesTheResourceWhenTheQueryIsSoftDeleted(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	f := newWiqPermsFakes(t)
+	wit := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
+	folder := wiqPermsUUID(wiqPermsTestFolder)
+	wit.EXPECT().GetQuery(gomock.Any(), gomock.Any()).
+		Return(&workitemtracking.QueryHierarchyItem{Id: &folder, IsDeleted: converter.Bool(true)}, nil).AnyTimes()
+	f.client.WorkItemTrackingClient = wit
+	r := wiqPermsTestResource(t, f.client)
+	state := wiqPermsStateOf(t, wiqPermsStoredModel())
+
+	resp := resource.ReadResponse{State: state}
+	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.True(t, resp.State.Raw.IsNull())
+}
+
+func TestWorkItemQueryPermissions_readReturnsOtherLookupErrors(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	f := newWiqPermsFakes(t)
+	wit := azdosdkmocks.NewMockWorkitemtrackingClient(ctrl)
+	wit.EXPECT().GetQuery(gomock.Any(), gomock.Any()).Return(nil, wiqPermsStatusError(500, "boom")).AnyTimes()
+	f.client.WorkItemTrackingClient = wit
+	r := wiqPermsTestResource(t, f.client)
+	state := wiqPermsStateOf(t, wiqPermsStoredModel())
+
+	resp := resource.ReadResponse{State: state}
+	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+
+	assert.True(t, resp.Diagnostics.HasError(), "only a 404 means gone")
+	assert.False(t, resp.State.Raw.IsNull())
+}
+
+func TestWorkItemQueryPermissions_deleteSucceedsWithoutAWriteWhenTheQueryIsGone(t *testing.T) {
+	f := newWiqPermsFakes(t) // no SetAccessControlEntries expected: a write would fail the test
+	wiqPermsDeletedParent(f, gomock.NewController(t))
+	r := wiqPermsTestResource(t, f.client)
+	state := wiqPermsStateOf(t, wiqPermsStoredModel())
+
+	resp := resource.DeleteResponse{State: state}
+	r.Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+}
+
+func TestWorkItemQueryPermissions_readRemovesTheResourceWhenThePrincipalIsGone(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	f := newWiqPermsFakes(t)
+	ident := azdosdkmocks.NewMockIdentityClient(ctrl)
+	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil)
+	f.client.IdentityClient = ident
+	r := wiqPermsTestResource(t, f.client)
+	state := wiqPermsStateOf(t, wiqPermsStoredModel())
+
+	resp := resource.ReadResponse{State: state}
+	r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.True(t, resp.State.Raw.IsNull())
+}
