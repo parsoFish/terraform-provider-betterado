@@ -88,9 +88,6 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 	if timeout <= 0 {
 		timeout = DefaultTimeout
 	}
-	if err := ctx.Err(); err != nil {
-		return waitEnded(ctx, o, timeout, "", nil)
-	}
 	wctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 

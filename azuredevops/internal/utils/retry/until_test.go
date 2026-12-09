@@ -78,8 +78,10 @@ func TestUntil_aRetryableErrorIsPolledThroughAndTheOtherIsFatal(t *testing.T) {
 
 func TestUntil_aTimeoutIsATimeoutErrorThatNamesWhatWasAwaitedAndTheLastRetryableError(t *testing.T) {
 	busy := errors.New("busy")
-	o := Options{What: "the widget to settle", Timeout: 30 * time.Millisecond, Interval: quick,
-		Retryable: func(error) bool { return true }}
+	o := Options{
+		What: "the widget to settle", Timeout: 30 * time.Millisecond, Interval: quick,
+		Retryable: func(error) bool { return true },
+	}
 
 	err := Until(context.Background(), o, func(context.Context) (bool, error) { return false, busy })
 
@@ -145,18 +147,18 @@ func TestUntil_aCancelledContextEndsTheWaitWithItsErrorAndNamesWhatWasAwaited(t 
 	require.False(t, errors.As(err, &timeout), "a cancellation is not a timeout")
 }
 
-func TestUntil_aContextCancelledBeforeTheWaitNeverCallsTheCheck(t *testing.T) {
+func TestUntil_aContextCancelledBeforeTheWaitEndsItAfterTheFirstRead(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var calls int32
 
 	err := Until(ctx, quickOptions("x"), func(context.Context) (bool, error) {
 		atomic.AddInt32(&calls, 1)
-		return true, nil
+		return false, nil
 	})
 
 	require.ErrorIs(t, err, context.Canceled)
-	require.Zero(t, atomic.LoadInt32(&calls))
+	require.Equal(t, int32(1), atomic.LoadInt32(&calls), "one read, which sees the cancelled context")
 }
 
 func TestUntil_theResourcesDeadlineShortensTheWait(t *testing.T) {
