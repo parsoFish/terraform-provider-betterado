@@ -13,6 +13,7 @@ package adoption
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -20,14 +21,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
-	// DefaultTimeout bounds the read-back that confirms a restore.
-	DefaultTimeout = 60 * time.Second
-	// DefaultInterval is the pause between two read-backs.
-	DefaultInterval = 2 * time.Second
-
 	// maxShownLen cuts a value shown in an error message.
 	maxShownLen = 600
 )
@@ -135,37 +133,42 @@ func Restore[T any](ctx context.Context, store Store, p Plan[T]) diag.Diagnostic
 		return diags
 	}
 
-	timeout, interval := p.Timeout, p.Interval
-	if timeout <= 0 {
-		timeout = DefaultTimeout
-	}
-	if interval <= 0 {
-		interval = DefaultInterval
-	}
-	deadline := time.Now().Add(timeout)
-	for {
-		got, err := p.Get(ctx)
+	var got T
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     "the recorded value " + shown(want) + " to be confirmed",
+		Timeout:  p.Timeout,
+		Interval: p.Interval,
+	}, func(ctx context.Context) (string, error) {
+		read, err := p.Get(ctx)
 		if err != nil {
-			if p.isGone(err) {
-				return diags
-			}
-			diags.AddError(title, fmt.Sprintf("reading the %s back after putting the recorded value (%s) back: %s", p.What, shown(want), err))
-			return diags
+			return "", err
 		}
-		if p.Matches(want, got) {
-			return diags
+		got = read
+		if p.Matches(want, read) {
+			return "", nil
 		}
-		if !time.Now().Before(deadline) {
-			diags.AddError(title, fmt.Sprintf("the recorded value %s could not be put back: the service still shows %s after %s", shown(want), shown(got), timeout))
-			return diags
-		}
-		select {
-		case <-ctx.Done():
-			diags.AddError(title, fmt.Sprintf("stopped while confirming the recorded value %s: %s", shown(want), ctx.Err()))
-			return diags
-		case <-time.After(interval):
-		}
+		return shown(read), nil
+	})
+	switch {
+	case err == nil:
+	case retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded):
+		diags.AddError(title, fmt.Sprintf("the recorded value %s could not be put back: the service still shows %s after %s", shown(want), shown(got), timeoutOf(err)))
+	case ctx.Err() != nil:
+		diags.AddError(title, fmt.Sprintf("stopped while confirming the recorded value %s: %s", shown(want), ctx.Err()))
+	case p.isGone(err):
+	default:
+		diags.AddError(title, fmt.Sprintf("reading the %s back after putting the recorded value (%s) back: %s", p.What, shown(want), err))
 	}
+	return diags
+}
+
+// timeoutOf is the timeout a wait ran out of.
+func timeoutOf(err error) time.Duration {
+	var timeout *retry.TimeoutError
+	if errors.As(err, &timeout) {
+		return timeout.Timeout
+	}
+	return 0
 }
 
 func (p Plan[T]) isGone(err error) bool { return p.Gone != nil && p.Gone(err) }

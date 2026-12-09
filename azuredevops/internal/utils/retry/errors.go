@@ -114,11 +114,15 @@ func IsTimeout(err error) bool {
 
 // Describe words a timeout in the caller's terms. When err is, or wraps, a
 // TimeoutError the result is a copy of it whose text is words(it), still a
-// *TimeoutError for errors.As; any other error is returned as it is.
+// *TimeoutError for errors.As; any other error, and a wait ended by the context's own
+// deadline, is returned as it is.
 func Describe(err error, words func(*TimeoutError) string) error {
 	var timeout *TimeoutError
 	if !errors.As(err, &timeout) {
 		return err
+	}
+	if timeout.Message != "" {
+		return err // the resource's own deadline ended the wait: the context's words stand
 	}
 	described := *timeout
 	described.Message = words(timeout)

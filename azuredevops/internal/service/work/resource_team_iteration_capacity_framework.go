@@ -16,6 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -31,8 +32,8 @@ var (
 // with the members only, without the totals the state needs, so Create and
 // Update read the capacities until they show what was written.
 var (
-	teamIterationCapacityPollInterval = 2 * time.Second
-	teamIterationCapacityPollTimeout  = 90 * time.Second
+	teamIterationCapacityPollInterval time.Duration
+	teamIterationCapacityPollTimeout  time.Duration
 )
 
 // teamIterationCapacityGone reports whether err says the project, team or
@@ -266,29 +267,28 @@ func (r *TeamIterationCapacityResource) ImportState(ctx context.Context, req res
 // (nil when none were) with an error.
 func (r *TeamIterationCapacityResource) settle(ctx context.Context, key teamIterationCapacityKey, want []azwork.TeamMemberCapacityIdentityRef) (*azwork.TeamCapacity, error) {
 	var last *azwork.TeamCapacity
-	deadline := time.Now().Add(teamIterationCapacityPollTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the capacities to show the written values",
+		Timeout:  teamIterationCapacityPollTimeout,
+		Interval: teamIterationCapacityPollInterval,
+		// The route can answer a freshly written iteration with an error for a moment.
+		Retryable: func(err error) bool {
+			return teamIterationCapacityGone(err) || utils.ResponseWasStatusCode(err, http.StatusBadRequest)
+		},
+	}, func(ctx context.Context) (*azwork.TeamCapacity, bool, error) {
 		got, err := r.client.WorkClient.GetCapacitiesWithIdentityRefAndTotals(ctx, key.getArgs())
-		switch {
-		case err == nil:
-			if teamIterationCapacitySatisfied(want, got) {
-				return got, nil
-			}
-			if got != nil && got.TeamMembers != nil {
-				last = got
-			}
-		case teamIterationCapacityGone(err) || utils.ResponseWasStatusCode(err, http.StatusBadRequest):
-			// The route can answer a freshly written iteration with an error for a moment.
-		default:
-			return last, err
+		if err != nil {
+			return last, false, err
 		}
-		if time.Now().After(deadline) {
-			return last, fmt.Errorf("the capacities did not show the written values within %s", teamIterationCapacityPollTimeout)
+		if got != nil && got.TeamMembers != nil {
+			last = got
 		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(teamIterationCapacityPollInterval):
-		}
+		return got, teamIterationCapacitySatisfied(want, got), nil
+	})
+	if err != nil {
+		return last, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("the capacities did not show the written values within %s", timeout.Timeout)
+		})
 	}
+	return got, nil
 }

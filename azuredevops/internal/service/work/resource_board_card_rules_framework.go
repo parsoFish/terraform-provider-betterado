@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -30,13 +31,6 @@ var (
 	_ resource.Resource                = (*BoardCardRulesResource)(nil)
 	_ resource.ResourceWithConfigure   = (*BoardCardRulesResource)(nil)
 	_ resource.ResourceWithImportState = (*BoardCardRulesResource)(nil)
-)
-
-const (
-	// boardCardRulesSettleTimeout bounds the wait for the service to show a
-	// write; boardCardRulesSettleInterval is the pause between reads.
-	boardCardRulesSettleTimeout  = 60 * time.Second
-	boardCardRulesSettleInterval = 2 * time.Second
 )
 
 // boardCardRulesKnownKinds are the kinds of rule the service has: card fill
@@ -271,39 +265,30 @@ func (r *BoardCardRulesResource) write(ctx context.Context, plan boardCardRulesR
 
 // settle reads the rules until they show what was written.
 func (r *BoardCardRulesResource) settle(ctx context.Context, project, team, board string, want map[string][]adowork.Rule) (*adowork.BoardCardRuleSettings, error) {
-	timeout, interval := r.settleTimeout, r.settleInterval
-	if timeout == 0 {
-		timeout = boardCardRulesSettleTimeout
+	o := retry.Options{
+		What:     fmt.Sprintf("card rules of board %q of team %q to show the write", board, team),
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
 	}
-	if interval == 0 {
-		interval = boardCardRulesSettleInterval
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
 	var last string
-	for {
+	got, err := retry.UntilValue(ctx, o, func(context.Context) (*adowork.BoardCardRuleSettings, bool, error) {
 		got, err := r.client.WorkClient.GetBoardCardRuleSettings(r.client.Ctx, adowork.GetBoardCardRuleSettingsArgs{
 			Project: converter.String(project),
 			Team:    converter.String(team),
 			Board:   converter.String(board),
 		})
 		if err != nil {
-			return nil, fmt.Errorf("get card rules of board %q of team %q: %w", board, team, err)
-		}
-		if boardCardRulesSettled(want, got) {
-			return got, nil
+			return nil, false, fmt.Errorf("get card rules of board %q of team %q: %w", board, team, err)
 		}
 		last = boardCardRulesSummary(got)
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("card rules of board %q of team %q: %w", board, team, ctx.Err())
-		case <-deadline.C:
-			return nil, fmt.Errorf("card rules of board %q of team %q: the service still shows %s %s after the write", board, team, last, timeout)
-		case <-ticker.C:
-		}
+		return got, boardCardRulesSettled(want, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("card rules of board %q of team %q: the service still shows %s %s after the write", board, team, last, timeout.Timeout)
+		})
 	}
+	return got, nil
 }
 
 // boardCardRulesKeepNull keeps a null rules attribute null when the board has

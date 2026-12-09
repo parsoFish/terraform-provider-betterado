@@ -2,14 +2,15 @@ package work
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sort"
-	"time"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // teamIterationCapacityPriorKey is the private-state key that holds the capacity the
@@ -102,21 +103,24 @@ func (r *TeamIterationCapacityResource) restorePlan(key teamIterationCapacityKey
 			// The route can answer a freshly written iteration with a 400 for a moment: read again
 			// until it answers, and if it never does return that error. An empty answer is not
 			// made up for it: "no capacity" is a read the service served, and matches an empty record.
-			deadline := time.Now().Add(teamIterationCapacityPollTimeout)
-			for {
+			got, err := retry.UntilValue(ctx, retry.Options{
+				What:      "the capacities to answer",
+				Timeout:   teamIterationCapacityPollTimeout,
+				Interval:  teamIterationCapacityPollInterval,
+				Retryable: func(err error) bool { return utils.ResponseWasStatusCode(err, http.StatusBadRequest) },
+			}, func(ctx context.Context) ([]teamIterationCapacityPriorMember, bool, error) {
 				got, err := r.client.WorkClient.GetCapacitiesWithIdentityRefAndTotals(ctx, key.getArgs())
-				if err == nil {
-					return teamIterationCapacityPriorOf(got), nil
+				if err != nil {
+					return nil, false, err
 				}
-				if !utils.ResponseWasStatusCode(err, http.StatusBadRequest) || !time.Now().Before(deadline) {
-					return nil, err
-				}
-				select {
-				case <-ctx.Done():
-					return nil, ctx.Err()
-				case <-time.After(teamIterationCapacityPollInterval):
-				}
+				return teamIterationCapacityPriorOf(got), true, nil
+			})
+			// If it never answers, the service's own error is the one to report.
+			var timeout *retry.TimeoutError
+			if errors.As(err, &timeout) && timeout.LastError != nil && !errors.Is(timeout.LastError, context.DeadlineExceeded) {
+				return nil, timeout.LastError
 			}
+			return got, err
 		},
 		Matches: func(want, got []teamIterationCapacityPriorMember) bool {
 			refs := teamIterationCapacityPriorRefs(got)

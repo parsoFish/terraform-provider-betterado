@@ -16,6 +16,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -30,8 +31,8 @@ var (
 // state from the write's own response and poll the read only when that
 // response does not yet show what was asked for.
 var (
-	teamMemberCapacityPollInterval = 2 * time.Second
-	teamMemberCapacityPollTimeout  = 90 * time.Second
+	teamMemberCapacityPollInterval time.Duration
+	teamMemberCapacityPollTimeout  time.Duration
 )
 
 // teamMemberCapacityNotSetMessage is the service's code for a member that has no
@@ -263,29 +264,27 @@ func (r *TeamMemberCapacityResource) settle(ctx context.Context, key teamMemberC
 	if written != nil && written.TeamMember != nil && written.TeamMember.Id != nil {
 		last = written
 	}
-	deadline := time.Now().Add(teamMemberCapacityPollTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:      "the capacity to show the written values",
+		Timeout:   teamMemberCapacityPollTimeout,
+		Interval:  teamMemberCapacityPollInterval,
+		Retryable: teamMemberCapacityNotSet,
+	}, func(ctx context.Context) (*azwork.TeamMemberCapacityIdentityRef, bool, error) {
 		got, err := r.client.WorkClient.GetCapacityWithIdentityRef(ctx, key.getArgs())
-		switch {
-		case err == nil:
-			if teamMemberCapacitySatisfied(want, got) {
-				return got, nil
-			}
-			if got != nil && got.TeamMember != nil && got.TeamMember.Id != nil {
-				last = got
-			}
-		case !teamMemberCapacityNotSet(err):
-			return last, err
+		if err != nil {
+			return last, false, err
 		}
-		if time.Now().After(deadline) {
-			return last, fmt.Errorf("the capacity did not show the written values within %s", teamMemberCapacityPollTimeout)
+		if got != nil && got.TeamMember != nil && got.TeamMember.Id != nil {
+			last = got
 		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(teamMemberCapacityPollInterval):
-		}
+		return got, teamMemberCapacitySatisfied(want, got), nil
+	})
+	if err != nil {
+		return last, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("the capacity did not show the written values within %s", timeout.Timeout)
+		})
 	}
+	return got, nil
 }
 
 // teamMemberCapacityEmptyPatch clears the activities and days off (see

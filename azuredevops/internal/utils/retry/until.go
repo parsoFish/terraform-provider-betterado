@@ -118,6 +118,9 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 			lastDetail = v.detail
 		case wctx.Err() != nil:
 			// The read was cut by the wait's own deadline or a cancellation.
+			if err != context.DeadlineExceeded && err != context.Canceled { //nolint:errorlint // the bare context errors only
+				lastErr = err // what the cut read said is the last word
+			}
 			return waitEnded(ctx, o, timeout, lastDetail, lastErr)
 		case o.Retryable != nil && o.Retryable(err):
 			streak = 0
@@ -150,10 +153,22 @@ func poll(ctx context.Context, o Options, read func(context.Context) (verdict, e
 // deadline fell (the wait's own or the resource's), the context's error naming
 // what was awaited when it was cancelled.
 func waitEnded(ctx context.Context, o Options, timeout time.Duration, detail string, lastErr error) error {
-	if err := ctx.Err(); err != nil && !errors.Is(err, context.DeadlineExceeded) {
-		return fmt.Errorf("stopped while waiting for %s: %w", o.What, err)
+	ctxErr := ctx.Err()
+	if ctxErr == nil {
+		return &TimeoutError{What: o.What, Timeout: timeout, LastState: detail, LastError: lastErr}
 	}
-	return &TimeoutError{What: o.What, Timeout: timeout, LastState: detail, LastError: lastErr}
+	stopped := fmt.Sprintf("stopped while waiting for %s: %v", o.What, ctxErr)
+	cause := ctxErr
+	if lastErr != nil {
+		stopped += ": " + lastErr.Error()
+		cause = errors.Join(ctxErr, lastErr)
+	}
+	if !errors.Is(ctxErr, context.DeadlineExceeded) {
+		return fmt.Errorf("stopped while waiting for %s: %w", o.What, cause)
+	}
+	// The resource's own deadline fell before the wait's: still a timeout, and
+	// errors.Is(err, context.DeadlineExceeded) holds.
+	return &TimeoutError{What: o.What, Timeout: timeout, LastState: detail, LastError: cause, Message: stopped}
 }
 
 // Until polls check until it reports done (Options.Stable times in a row).
@@ -174,22 +189,28 @@ func UntilDiff(ctx context.Context, o Options, check func(context.Context) (stri
 	})
 }
 
-// UntilValue polls check until it reports done and returns the value of the read
-// that settled the wait. After a timeout or an error it returns the zero value.
+// UntilValue polls check until it reports done and returns the value of the read that
+// settled the wait. After a timeout it returns the last value a read produced without
+// an error (the zero value when none did), so a caller can show what the service
+// answered; after a fatal error it returns the zero value.
 func UntilValue[T any](ctx context.Context, o Options, check func(context.Context) (T, bool, error)) (T, error) {
-	var settled T
+	var last T
+	var fatal bool
 	err := poll(ctx, o, func(ctx context.Context) (verdict, error) {
 		value, done, err := check(ctx)
-		if err == nil && done {
-			settled = value
+		if err != nil {
+			fatal = true
+			return verdict{}, err
 		}
-		return verdict{done: done}, err
+		fatal = false
+		last = value
+		return verdict{done: done}, nil
 	})
-	if err != nil {
+	if err != nil && fatal && !IsTimeout(err) {
 		var zero T
 		return zero, err
 	}
-	return settled, nil
+	return last, err
 }
 
 // UntilGone polls probe until it reports that the object is no longer served

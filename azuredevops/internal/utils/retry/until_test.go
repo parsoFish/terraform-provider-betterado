@@ -171,6 +171,8 @@ func TestUntil_theResourcesDeadlineShortensTheWait(t *testing.T) {
 
 	var timeout *TimeoutError
 	require.ErrorAs(t, err, &timeout, "the resource's own timeout is a timeout")
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Contains(t, err.Error(), "stopped while waiting for x")
 	require.Less(t, time.Since(started), 5*time.Second)
 }
 
@@ -198,12 +200,27 @@ func TestUntilValue_returnsTheValueOfTheCheckThatHeld(t *testing.T) {
 	require.Equal(t, "new", got)
 }
 
-func TestUntilValue_aTimeoutReturnsTheZeroValue(t *testing.T) {
+func TestUntilValue_aTimeoutReturnsTheLastValueRead(t *testing.T) {
 	o := Options{What: "x", Timeout: 20 * time.Millisecond, Interval: quick}
 
 	got, err := UntilValue(context.Background(), o, func(context.Context) (int, bool, error) { return 7, false, nil })
 
-	require.Error(t, err)
+	require.True(t, IsTimeout(err))
+	require.Equal(t, 7, got)
+}
+
+func TestUntilValue_aFatalErrorReturnsTheZeroValue(t *testing.T) {
+	boom := errors.New("boom")
+	var calls int32
+
+	got, err := UntilValue(context.Background(), quickOptions("x"), func(context.Context) (int, bool, error) {
+		if atomic.AddInt32(&calls, 1) == 1 {
+			return 7, false, nil
+		}
+		return 9, false, boom
+	})
+
+	require.ErrorIs(t, err, boom)
 	require.Zero(t, got)
 }
 

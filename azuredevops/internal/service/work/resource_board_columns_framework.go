@@ -14,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -28,8 +29,8 @@ var (
 // state from the write's own response and poll the read only when that
 // response does not yet show what was asked for.
 var (
-	boardColumnsPollInterval = 2 * time.Second
-	boardColumnsPollTimeout  = 90 * time.Second
+	boardColumnsPollInterval time.Duration
+	boardColumnsPollTimeout  time.Duration
 )
 
 // BoardColumnsResource is the terraform-plugin-framework implementation of
@@ -227,29 +228,28 @@ func (r *BoardColumnsResource) settle(ctx context.Context, model *boardColumnsMo
 		return written, nil
 	}
 	last := written
-	deadline := time.Now().Add(boardColumnsPollTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the columns to show the written values",
+		Timeout:  boardColumnsPollTimeout,
+		Interval: boardColumnsPollInterval,
+	}, func(ctx context.Context) (*[]azwork.BoardColumn, bool, error) {
 		got, err := r.client.WorkClient.GetBoardColumns(ctx, azwork.GetBoardColumnsArgs{
 			Project: model.ProjectID.ValueStringPointer(),
 			Team:    model.TeamID.ValueStringPointer(),
 			Board:   model.Board.ValueStringPointer(),
 		})
 		if err != nil {
-			return last, err
-		}
-		if got != nil && boardColumnsSatisfied(want, *got) {
-			return got, nil
+			return last, false, err
 		}
 		if got != nil {
 			last = got
 		}
-		if time.Now().After(deadline) {
-			return last, fmt.Errorf("the columns did not show the written values within %s", boardColumnsPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return last, ctx.Err()
-		case <-time.After(boardColumnsPollInterval):
-		}
+		return got, got != nil && boardColumnsSatisfied(want, *got), nil
+	})
+	if err != nil {
+		return last, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("the columns did not show the written values within %s", timeout.Timeout)
+		})
 	}
+	return got, nil
 }
