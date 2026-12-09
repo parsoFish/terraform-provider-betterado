@@ -2,6 +2,7 @@ package permissions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // buildDefinitionPermissionsToken derives the ACL token of a build definition from the
@@ -43,22 +45,24 @@ func buildDefinitionPermissionsToken(ctx context.Context, c *client.AggregatedCl
 // definition that was created a moment ago: the service can still answer 404 for it,
 // so a 404 is retried until the timeout passes. Any other failure is returned at once.
 func waitForBuildDefinitionPermissionsToken(ctx context.Context, c *client.AggregatedClient, projectID, buildDefinitionID string, timeout, interval time.Duration) (string, error) {
-	pollCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	for {
-		token, err := buildDefinitionPermissionsToken(pollCtx, c, projectID, buildDefinitionID)
-		if err == nil || !utils.ResponseWasNotFound(err) {
-			return token, err
+	token, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("build definition %s to be found", buildDefinitionID),
+		Timeout:   timeout,
+		Interval:  interval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (string, bool, error) {
+		token, err := buildDefinitionPermissionsToken(ctx, c, projectID, buildDefinitionID)
+		return token, err == nil, err
+	})
+	if err != nil {
+		if retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded) {
+			return "", retry.Describe(err, func(t *retry.TimeoutError) string {
+				return fmt.Sprintf("build definition %s was still not found after %s: %v", buildDefinitionID, t.Timeout, t.LastError)
+			})
 		}
-		select {
-		case <-pollCtx.Done():
-			if ctx.Err() != nil {
-				return "", ctx.Err()
-			}
-			return "", fmt.Errorf("build definition %s was still not found after %s: %w", buildDefinitionID, timeout, err)
-		case <-time.After(interval):
-		}
+		return "", err
 	}
+	return token, nil
 }
 
 // newBuildDefinitionPermissionsNamespace builds the Build security namespace for a token.

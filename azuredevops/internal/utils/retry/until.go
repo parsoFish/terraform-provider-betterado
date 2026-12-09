@@ -248,29 +248,32 @@ func UntilState(ctx context.Context, o Options, states StateSet, read func(conte
 }
 
 // UntilAgree polls read until two reads in a row agree (equal reports true) and
-// returns the second.
+// returns the second. After a timeout it returns the last read with the
+// *TimeoutError, so a caller that accepts a still-changing value can use it; after
+// a fatal error it returns the zero value.
 func UntilAgree[T any](ctx context.Context, o Options, read func(context.Context) (T, error), equal func(a, b T) bool) (T, error) {
-	var prev, agreed T
-	have := false
-	err := poll(ctx, Options{What: o.What, Timeout: o.Timeout, Interval: o.Interval, Retryable: o.Retryable},
+	var last T
+	have, fatal := false, false
+	err := poll(ctx, Options{What: o.What, Timeout: o.Timeout, Delay: o.Delay, Interval: o.Interval, MaxInterval: o.MaxInterval, Retryable: o.Retryable},
 		func(ctx context.Context) (verdict, error) {
 			got, err := read(ctx)
 			if err != nil {
-				have = false
+				have, fatal = false, true
 				return verdict{}, err
 			}
-			if have && equal(prev, got) {
-				agreed = got
+			fatal = false
+			agreed := have && equal(last, got)
+			last, have = got, true
+			if agreed {
 				return verdict{done: true}, nil
 			}
-			prev, have = got, true
 			return verdict{detail: "the reads still differ"}, nil
 		})
-	if err != nil {
+	if err != nil && fatal && !IsTimeout(err) {
 		var zero T
 		return zero, err
 	}
-	return agreed, nil
+	return last, err
 }
 
 // Retry calls f until it returns nil. Errors o.Retryable accepts are retried until

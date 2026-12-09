@@ -21,6 +21,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -226,24 +227,17 @@ func releaseFolderPermissionsApply(ctx context.Context, sn *securityhelper.Secur
 		return fmt.Errorf("setting principal permissions: %w", err)
 	}
 
-	deadline := time.Now().Add(timing.Timeout)
-	for {
+	return retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the permissions of %s on token %q to be readable", principal, sn.GetToken()),
+		Timeout:  timing.Timeout,
+		Interval: timing.Interval,
+	}, func(context.Context) (bool, error) {
 		current, err := sn.GetPrincipalPermissions(&[]string{principal})
 		if err != nil {
-			return fmt.Errorf("polling permissions: %w", err)
+			return false, fmt.Errorf("polling permissions: %w", err)
 		}
-		if releaseFolderPermissionsSynced(current, want, replace) {
-			return nil
-		}
-		if !time.Now().Add(timing.Interval).Before(deadline) {
-			return fmt.Errorf("timed out after %s waiting for the permissions of %s on token %q to be readable", timing.Timeout, principal, sn.GetToken())
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(timing.Interval):
-		}
-	}
+		return releaseFolderPermissionsSynced(current, want, replace), nil
+	})
 }
 
 // releaseFolderPermissionsSynced reports whether the single principal's permissions read back match the wanted ones;

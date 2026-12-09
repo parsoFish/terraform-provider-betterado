@@ -6,6 +6,7 @@ package permissions
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 type aclPermissionsDataSource struct {
@@ -99,31 +101,22 @@ func (d *aclPermissionsDataSource) Read(ctx context.Context, req datasource.Read
 // the same moment, so a data source that reads straight after the resource it depends on can get the old entry. The
 // data source reads until two reads in a row agree. Variables so the unit tests can shorten them.
 var (
-	aclPermissionsDataSettleInterval = 2 * time.Second
-	aclPermissionsDataSettleTimeout  = 30 * time.Second
+	aclPermissionsDataSettleInterval time.Duration // zero: the retry package's default
+	aclPermissionsDataSettleTimeout  time.Duration // zero: the retry package's default
 )
 
 // aclPermissionsSettledDetails reads the principal's entry until two consecutive reads are the same, or the settle
 // timeout passes (the last read is then returned: the entry may simply be changing).
 func aclPermissionsSettledDetails(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string) (*securityhelper.PrincipalACEDetails, error) {
-	deadline := time.Now().Add(aclPermissionsDataSettleTimeout)
-	previous, err := sn.GetPrincipalACEDetails(principal)
-	if err != nil {
-		return nil, err
+	details, err := retry.UntilAgree(ctx, retry.Options{
+		What:     fmt.Sprintf("the entry of %q to stop changing", principal),
+		Timeout:  aclPermissionsDataSettleTimeout,
+		Interval: aclPermissionsDataSettleInterval,
+	}, func(context.Context) (*securityhelper.PrincipalACEDetails, error) {
+		return sn.GetPrincipalACEDetails(principal)
+	}, func(a, b *securityhelper.PrincipalACEDetails) bool { return reflect.DeepEqual(a, b) })
+	if retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded) {
+		return details, nil
 	}
-	for {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(aclPermissionsDataSettleInterval):
-		}
-		current, err := sn.GetPrincipalACEDetails(principal)
-		if err != nil {
-			return nil, err
-		}
-		if reflect.DeepEqual(previous, current) || time.Now().After(deadline) {
-			return current, nil
-		}
-		previous = current
-	}
+	return details, err
 }

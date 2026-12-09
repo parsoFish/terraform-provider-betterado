@@ -18,6 +18,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // aclAttrSetter is satisfied by tfsdk.State.
@@ -100,31 +101,30 @@ func (s aclPermissionsSpec) namespaceDiagnostic(err error) string {
 func aclPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string,
 	want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool, timeout, interval time.Duration,
 ) (*securityhelper.PrincipalACEDetails, error) {
-	pollCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	for {
+	var missing []string
+	details, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("the service to report the permissions of %q on %q", principal, sn.GetToken()),
+		Timeout:  timeout,
+		Interval: interval,
+	}, func(context.Context) (*securityhelper.PrincipalACEDetails, bool, error) {
 		details, err := sn.GetPrincipalACEDetails(principal)
 		if err != nil {
-			return nil, fmt.Errorf("polling permissions: %w", err)
+			return nil, false, fmt.Errorf("polling permissions: %w", err)
 		}
-		missing := aclPermissionsUnsynced(details, want, dropUnmanaged)
+		missing = aclPermissionsUnsynced(details, want, dropUnmanaged)
 		// Writing nothing but "notset" can leave no ACL behind, and that is converged too.
-		if len(missing) == 0 && (details.ACLExists || aclPermissionsAllNotSetTypes(want)) {
-			return details, nil
+		return details, len(missing) == 0 && (details.ACLExists || aclPermissionsAllNotSetTypes(want)), nil
+	})
+	if err != nil {
+		if retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded) {
+			return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+				return fmt.Sprintf("timed out after %s waiting for the service to report the permissions of %q on %q (not yet reflected: %s); raise the timeouts block if the service is slow",
+					t.Timeout, principal, sn.GetToken(), strings.Join(missing, ", "))
+			})
 		}
-		select {
-		case <-pollCtx.Done():
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			if errors.Is(pollCtx.Err(), context.DeadlineExceeded) {
-				return nil, fmt.Errorf("timed out after %s waiting for the service to report the permissions of %q on %q (not yet reflected: %s); raise the timeouts block if the service is slow",
-					timeout, principal, sn.GetToken(), strings.Join(missing, ", "))
-			}
-			return nil, pollCtx.Err()
-		case <-time.After(interval):
-		}
+		return nil, err
 	}
+	return details, nil
 }
 
 // aclPermissionsUnsynced names the permissions the ACE does not show as wanted yet. With dropUnmanaged

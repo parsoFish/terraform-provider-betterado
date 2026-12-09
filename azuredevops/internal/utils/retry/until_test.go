@@ -425,3 +425,15 @@ func TestNextInterval_aMaxIntervalMakesTheIntervalTheFirstStepOfABackoff(t *test
 	}
 	require.Equal(t, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 5 * time.Second, 5 * time.Second}, got)
 }
+
+func TestUntilAgree_aTimeoutReturnsTheLastRead(t *testing.T) {
+	var n int32
+	o := Options{What: "x", Timeout: 20 * time.Millisecond, Interval: quick}
+
+	got, err := UntilAgree(context.Background(), o, func(context.Context) (int32, error) {
+		return atomic.AddInt32(&n, 1), nil
+	}, func(a, b int32) bool { return a == b })
+
+	require.True(t, IsTimeout(err))
+	require.Positive(t, got)
+}
