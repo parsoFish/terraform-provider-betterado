@@ -45,7 +45,6 @@ func serviceEndpointCargoSpec() endpointSpec {
 		Description:     "Manages a Cargo Service Connection within Azure DevOps. Authenticate with either a token (`token`) or a user name and password (`username` and `password`), not both.",
 		DataDescription: "Use this data source to access information about an existing Cargo Service Connection. The password and the token are never returned by the service and are not exposed.",
 		Common:          modernCommon(),
-		Style:           modernStyle(),
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Required:    true,

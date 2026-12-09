@@ -34,8 +34,7 @@ func serviceEndpointGcpTerraformSpec() endpointSpec {
 		EndpointType:    serviceEndpointGcpTerraformType,
 		Description:     "Manages a GCP Terraform service endpoint within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing GCP Terraform Service Connection within Azure DevOps. The private key is never returned by the API and is not exposed.",
-		Common:          endpointCommon{Undescribed: true},
-		Style:           endpointStyle{WriteFromResponse: true, ProviderDataSummary: "Unexpected provider data type"},
+		Style:           endpointStyle{WriteFromResponse: true, UpdateNeedsResponse: true},
 		Attributes: map[string]rschema.Attribute{
 			"private_key": rschema.StringAttribute{
 				Required:    true,

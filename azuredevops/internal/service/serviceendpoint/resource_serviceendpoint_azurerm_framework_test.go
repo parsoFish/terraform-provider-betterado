@@ -468,6 +468,7 @@ func azureRMCreatedEndpoint(name string) *serviceendpoint.ServiceEndpoint {
 	return &serviceendpoint.ServiceEndpoint{
 		Id:          &importTestEndpointID,
 		Name:        converter.String(name),
+		Type:        converter.String("azurerm"),
 		Description: converter.String("Managed by Terraform"),
 		Url:         converter.String("https://management.azure.com/"),
 		Authorization: &serviceendpoint.EndpointAuthorization{

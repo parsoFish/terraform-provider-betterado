@@ -16,7 +16,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // NewServiceEndpointDockerRegistryResource returns the betterado_serviceendpoint_dockerregistry resource.
@@ -35,7 +34,6 @@ func serviceEndpointDockerRegistrySpec() endpointSpec {
 		EndpointType:    "dockerregistry",
 		Description:     "Manages a Docker Registry Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Docker Registry service endpoint.",
-		Style:           endpointStyle{Subject: "docker registry service endpoint", DataLegacyLookup: true, DataNoValidators: true, DataFillsEverything: true, DataNoAuthorization: true},
 		Attributes: map[string]rschema.Attribute{
 			"docker_registry": rschema.StringAttribute{
 				Optional:    true,
@@ -76,17 +74,6 @@ func serviceEndpointDockerRegistrySpec() endpointSpec {
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{
-			"service_endpoint_id": dschema.StringAttribute{
-				Optional:    true,
-				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
-				Computed:    true,
-				Description: "The service endpoint ID.",
-			},
-			"service_endpoint_name": dschema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The service endpoint name.",
-			},
 			"docker_registry": dschema.StringAttribute{
 				Computed:    true,
 				Description: "The DockerRegistry registry.",
@@ -145,12 +132,6 @@ func serviceEndpointDockerRegistrySpec() endpointSpec {
 			if diags.HasError() {
 				return base, diags
 			}
-			config.ServiceEndpointID = types.StringValue(ep.Id.String())
-			if ep.Name != nil {
-				config.ServiceEndpointName = types.StringValue(*ep.Name)
-			}
-			config.Description = endpointString(ep.Description)
-
 			if ep.Authorization != nil && ep.Authorization.Parameters != nil {
 				params := *ep.Authorization.Parameters
 				if v, ok := params["registry"]; ok {
@@ -178,6 +159,7 @@ func serviceEndpointDockerRegistrySpec() endpointSpec {
 
 // serviceEndpointDockerRegistryDataModel is the data source state model.
 type serviceEndpointDockerRegistryDataModel struct {
+	Authorization       types.Map    `tfsdk:"authorization"`
 	ProjectID           types.String `tfsdk:"project_id"`
 	ServiceEndpointID   types.String `tfsdk:"service_endpoint_id"`
 	ServiceEndpointName types.String `tfsdk:"service_endpoint_name"`

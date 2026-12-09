@@ -40,7 +40,6 @@ func serviceEndpointAwsTerraformSpec() endpointSpec {
 		Description:     "Manages an AWS for Terraform Service Connection within Azure DevOps. The endpoint type is contributed by a marketplace extension (AWS Terraform tasks) and exists in an organisation only once that extension is installed.",
 		DataDescription: "Use this data source to access information about an existing AWS for Terraform Service Connection. The secret access key is never returned by the service and is not exposed.",
 		Common:          modernCommon(),
-		Style:           modernStyle(),
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Computed:      true,

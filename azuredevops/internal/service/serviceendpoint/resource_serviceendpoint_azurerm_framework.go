@@ -20,7 +20,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // NewServiceEndpointAzureRMResource returns the betterado_serviceendpoint_azurerm resource.
@@ -39,43 +38,8 @@ func serviceEndpointAzureRMSpec() endpointSpec {
 		EndpointType:    "azurerm",
 		Description:     "Manages an Azure RM service endpoint within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Azure RM service endpoint.",
-		Common:          endpointCommon{},
-		Style: endpointStyle{
-			NoIDDetail:           "the service returned no endpoint ID",
-			UpdateNoResultDetail: "the service returned no endpoint",
-			WriteStateSummary:    "Error reading service endpoint response",
-			ProviderDataSummary:  "Unexpected provider data type",
-			DataLegacyLookup:     true, DataNoValidators: true, DataFillsEverything: true, DataNoAuthorization: true,
-		},
+		Style:           endpointStyle{UpdateNeedsResponse: true},
 		Attributes: map[string]rschema.Attribute{
-			"id": rschema.StringAttribute{
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					endpointUseStateForUnknown{},
-				},
-			},
-			"project_id": rschema.StringAttribute{
-				Required:    true,
-				Description: "The ID of the project (a UUID, not its name).",
-				Validators:  []validator.String{validate.UUIDString()},
-				PlanModifiers: []planmodifier.String{
-					endpointRequiresReplace{},
-				},
-			},
-			"service_endpoint_name": rschema.StringAttribute{
-				Required:    true,
-				Description: "The service endpoint name.",
-			},
-			"description": rschema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     stringdefault.StaticString("Managed by Terraform"),
-				Description: "The service endpoint description.",
-			},
-			"authorization": rschema.MapAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-			},
 			"azurerm_spn_tenantid": rschema.StringAttribute{
 				Required:    true,
 				Description: "The service principal tenant id which should be used.",
@@ -300,21 +264,6 @@ func serviceEndpointAzureRMSpec() endpointSpec {
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{
-			"service_endpoint_id": dschema.StringAttribute{
-				Optional:    true,
-				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
-				Computed:    true,
-				Description: "The service endpoint ID.",
-			},
-			"service_endpoint_name": dschema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The service endpoint name.",
-			},
-			"description": dschema.StringAttribute{
-				Computed:    true,
-				Description: "The service endpoint description.",
-			},
 			"azurerm_spn_tenantid": dschema.StringAttribute{
 				Computed:    true,
 				Description: "The service principal tenant id.",
@@ -408,7 +357,7 @@ func serviceEndpointAzureRMSpec() endpointSpec {
 				return state, diags
 			}
 			if err := (&azureRMKind{}).flattenFromServiceEndpoint(ctx, ep, &model); err != nil {
-				diags.AddError("Error reading service endpoint response", err.Error())
+				diags.AddError("Error reading service endpoint", err.Error())
 				return state, diags
 			}
 			recoverManualCredentials(&model)
@@ -433,16 +382,6 @@ func serviceEndpointAzureRMSpec() endpointSpec {
 			config, diags := modelOf[serviceEndpointAzureRMDataModel](ctx, attrTypes, base)
 			if diags.HasError() {
 				return base, diags
-			}
-			config.ServiceEndpointID = types.StringValue(ep.Id.String())
-			if ep.Name != nil {
-				config.ServiceEndpointName = types.StringValue(*ep.Name)
-			}
-
-			if ep.Description != nil {
-				config.Description = types.StringValue(*ep.Description)
-			} else {
-				config.Description = types.StringValue("")
 			}
 
 			if ep.Authorization != nil && ep.Authorization.Scheme != nil {
@@ -607,6 +546,7 @@ type azureRMKind struct {
 
 // serviceEndpointAzureRMDataModel is the data source state model.
 type serviceEndpointAzureRMDataModel struct {
+	Authorization                       types.Map    `tfsdk:"authorization"`
 	ProjectID                           types.String `tfsdk:"project_id"`
 	ServiceEndpointID                   types.String `tfsdk:"service_endpoint_id"`
 	ServiceEndpointName                 types.String `tfsdk:"service_endpoint_name"`

@@ -70,7 +70,7 @@ func seBitBucketHas(v types.String) bool { return !v.IsNull() && !v.IsUnknown() 
 // model. Secrets (password, api_token) are never returned and keep their state
 // value; a credential the API does not return keeps its state value too.
 func seBitBucketApplyRead(m endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, string) {
-	scheme := seBitBucketSchemeUsernamePassword
+	scheme := ""
 	if ep.Authorization != nil {
 		if ep.Authorization.Scheme != nil {
 			scheme = *ep.Authorization.Scheme

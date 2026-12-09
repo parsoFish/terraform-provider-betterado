@@ -24,14 +24,6 @@ const (
 	sePythonFeedMaxPasswordLength = 1024
 )
 
-// sePythonFeedCommon is how both kinds vary the shared attributes.
-func sePythonFeedCommon() endpointCommon {
-	return endpointCommon{
-		DescriptionText:          seFeedRepoDescriptionText,
-		AuthorizationDescription: "The authorization scheme the service recorded (`UsernamePassword` or `Token`).",
-	}
-}
-
 // sePythonFeedAttributes returns the attributes both resources add to the shared ones, and extra.
 // urlDescription documents the feed URL, which differs per resource.
 func sePythonFeedAttributes(urlDescription string, extra map[string]rschema.Attribute) map[string]rschema.Attribute {

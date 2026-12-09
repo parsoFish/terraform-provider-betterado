@@ -590,7 +590,12 @@ func TestAzureCRSchema_SubscriptionChangesReplace(t *testing.T) {
 		replaces := false
 		for _, m := range attr.StringPlanModifiers() {
 			resp := &planmodifier.StringResponse{}
-			m.PlanModifyString(ctx, planmodifier.StringRequest{StateValue: types.StringValue("a"), PlanValue: types.StringValue("b")}, resp)
+			// The framework always hands a modifier the whole state and plan of an update.
+			existing := tftypes.NewValue(tftypes.String, "existing")
+			m.PlanModifyString(ctx, planmodifier.StringRequest{
+				State: tfsdk.State{Raw: existing}, Plan: tfsdk.Plan{Raw: existing},
+				StateValue: types.StringValue("a"), PlanValue: types.StringValue("b"),
+			}, resp)
 			replaces = replaces || resp.RequiresReplace
 		}
 		assert.True(t, replaces, "%s: the service does not update it, a change must replace the connection", name)

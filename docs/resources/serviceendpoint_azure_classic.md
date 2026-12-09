@@ -43,7 +43,7 @@ resource "betterado_serviceendpoint_azure_classic" "certificate" {
 
 ### Required
 
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The Service Endpoint name.
 - `subscription_id` (String) The ID of the Azure subscription, from the publish settings file.
 - `subscription_name` (String) The name of the Azure subscription, from the publish settings file.
@@ -51,7 +51,7 @@ resource "betterado_serviceendpoint_azure_classic" "certificate" {
 ### Optional
 
 - `certificate` (String, Sensitive) The management certificate from the publish settings file (Certificate scheme). Conflicts with username and password. Never returned by the service, so it is not read back or set on import.
-- `description` (String) The Service Endpoint description.
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `environment` (String) The Azure environment of the subscription: one of AzureCloud, AzureChinaCloud, AzureUSGovernment or AzureGermanCloud. Defaults to AzureCloud.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
@@ -61,7 +61,7 @@ resource "betterado_serviceendpoint_azure_classic" "certificate" {
 
 ### Read-Only
 
-- `authorization` (Map of String) Specifies the authorization scheme.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.

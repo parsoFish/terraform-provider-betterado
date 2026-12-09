@@ -47,7 +47,6 @@ func serviceEndpointExternalTFSSpec() endpointSpec {
 		DataType:        seExternalTFSType,
 		Description:     "Manages an External TFS Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing External TFS (Azure DevOps Server or Azure Repos) Service Connection within Azure DevOps. The token and password are never returned by the API and are not exposed.",
-		Style:           endpointStyle{ParseProject: projectForEveryOp(parseProjectInBuild("Invalid service endpoint configuration")), ParseID: sameForEveryOp(parseWithQuotedError("Invalid service endpoint ID")), NoIDDetail: "The API returned no service endpoint ID.", DeleteToleratesGone: false},
 		Attributes: map[string]rschema.Attribute{
 			"connection_url": rschema.StringAttribute{
 				Required:    true,
@@ -123,7 +122,7 @@ func serviceEndpointExternalTFSSpec() endpointSpec {
 				}
 			default:
 				var diags diag.Diagnostics
-				diags.AddError("Invalid service endpoint configuration",
+				diags.AddError("Error building service endpoint",
 					fmt.Sprintf("exactly one of the %s and %s blocks must be set", seExternalTFSBlockPAT, seExternalTFSBlockBasic))
 				return wire, diags
 			}

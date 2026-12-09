@@ -52,14 +52,14 @@ variable "github_enterprise_password" {
 
 ### Required
 
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The Service Endpoint name.
 - `url` (String) The GitHub Enterprise server URL.
 
 ### Optional
 
 - `accept_untrusted_certs` (Boolean) Accept untrusted TLS certificates of the server, for a GitHub Enterprise Server with a self-signed certificate.
-- `description` (String) The Service Endpoint description.
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `oauth_configuration_id` (String) The OAuth2 configuration ID. Exactly one of personal_access_token, oauth_configuration_id or username (with password) must be set.
 - `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
@@ -70,7 +70,7 @@ variable "github_enterprise_password" {
 
 ### Read-Only
 
-- `authorization` (Map of String) Specifies the authorization scheme.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.

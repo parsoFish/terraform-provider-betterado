@@ -37,14 +37,7 @@ func serviceEndpointDockerhostSpec() endpointSpec {
 		DataType:        serviceEndpointDockerhostType,
 		Description:     "Manages a Docker Host Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Docker Host Service Connection within Azure DevOps. The certificates and key are never returned by the service and are not exposed.",
-		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}, AuthorizationDescription: "Specifies the authorization scheme."},
-		Style: endpointStyle{
-			ParseProject:        projectForEveryOp(parseProjectAsProjectID("Invalid service endpoint")),
-			ParseID:             parseIDWithOperation,
-			NoIDDetail:          "creating service endpoint: the service returned no endpoint ID",
-			DeleteToleratesGone: true,
-			WrapAPIErrors:       true,
-		},
+		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}},
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Required:    true,

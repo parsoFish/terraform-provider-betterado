@@ -1,3 +1,11 @@
+// betterado_serviceendpoint_generic_v2 is its own type and is not built on the typed endpoint base (typed_*.go).
+// The base is a specification of one endpoint kind: a fixed endpoint type, the shared attributes service_endpoint_name
+// and authorization, and a mapping from the kind's attributes to the endpoint's data and authorization parameters.
+// This type has none of that: the endpoint type, the scheme and both parameter maps are the user's own
+// (type, authorization_scheme, authorization_parameters, parameters), the name attribute is called name, and it
+// manages the projects an endpoint is shared with through several calls and a wait. Its diagnostics follow the same
+// wording as the base.
+
 package serviceendpoint
 
 import (
@@ -141,7 +149,7 @@ func (r *ServiceEndpointGenericV2Resource) Schema(_ context.Context, _ resource.
 					seGenericV2RequiresReplace(),
 				},
 				Validators: []validator.String{
-					validate.UUIDStringCanonical(),
+					validate.UUIDString(),
 				},
 			},
 			"name": schema.StringAttribute{
@@ -318,9 +326,8 @@ func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resou
 		return
 	}
 
-	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Invalid project ID", err.Error())
+	projectID, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, plan.ProjectID.ValueString())
+	if !ok {
 		return
 	}
 	shared, diags := seGenericV2PlannedSharedIDs(ctx, plan.SharedProjectIDs)
@@ -342,7 +349,7 @@ func (r *ServiceEndpointGenericV2Resource) Create(ctx context.Context, req resou
 		return
 	}
 	if created == nil || created.Id == nil {
-		resp.Diagnostics.AddError("Error creating service endpoint", "the service returned no endpoint ID")
+		resp.Diagnostics.AddError("Error creating service endpoint", "the service returned no ID for the new service endpoint")
 		return
 	}
 
@@ -379,9 +386,13 @@ func (r *ServiceEndpointGenericV2Resource) Read(ctx context.Context, req resourc
 		return
 	}
 
-	ep, err := r.readEndpoint(ctx, state.ID.ValueString(), state.ProjectID.ValueString())
+	endpointID, ok := parseAsAttribute(attrEndpointID, &resp.Diagnostics, state.ID.ValueString())
+	if !ok {
+		return
+	}
+	ep, err := r.readEndpoint(ctx, endpointID, state.ProjectID.ValueString())
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
+		if endpointGone(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -411,14 +422,12 @@ func (r *ServiceEndpointGenericV2Resource) Update(ctx context.Context, req resou
 		return
 	}
 
-	endpointID, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+	endpointID, ok := parseAsAttribute(attrEndpointID, &resp.Diagnostics, state.ID.ValueString())
+	if !ok {
 		return
 	}
-	projectID, err := uuid.Parse(plan.ProjectID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddAttributeError(path.Root("project_id"), "Invalid project ID", err.Error())
+	projectID, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, plan.ProjectID.ValueString())
+	if !ok {
 		return
 	}
 	wantShared, diags := seGenericV2PlannedSharedIDs(ctx, plan.SharedProjectIDs)
@@ -506,9 +515,8 @@ func (r *ServiceEndpointGenericV2Resource) Delete(ctx context.Context, req resou
 		return
 	}
 
-	endpointID, err := uuid.Parse(state.ID.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid service endpoint ID", err.Error())
+	endpointID, ok := parseAsAttribute(attrEndpointID, &resp.Diagnostics, state.ID.ValueString())
+	if !ok {
 		return
 	}
 	shared, diags := seGenericV2PlannedSharedIDs(ctx, state.SharedProjectIDs)
@@ -541,11 +549,7 @@ func (r *ServiceEndpointGenericV2Resource) ImportState(ctx context.Context, req 
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-func (r *ServiceEndpointGenericV2Resource) readEndpoint(ctx context.Context, id, projectID string) (*serviceendpoint.ServiceEndpoint, error) {
-	endpointID, err := uuid.Parse(id)
-	if err != nil {
-		return nil, fmt.Errorf("invalid service endpoint ID %q: %w", id, err)
-	}
+func (r *ServiceEndpointGenericV2Resource) readEndpoint(ctx context.Context, endpointID uuid.UUID, projectID string) (*serviceendpoint.ServiceEndpoint, error) {
 	return r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
 		EndpointId: &endpointID,
 		Project:    &projectID,

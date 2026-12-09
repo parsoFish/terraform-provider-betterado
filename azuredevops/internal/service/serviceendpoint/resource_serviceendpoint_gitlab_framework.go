@@ -32,7 +32,6 @@ func serviceEndpointGitLabSpec() endpointSpec {
 		EndpointType:    serviceEndpointGitLabType,
 		Description:     "Manages a GitLab Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing GitLab Service Connection within Azure DevOps. The API token is never returned by the API and is not exposed.",
-		Common:          endpointCommon{AuthorizationDescription: "Specifies the authorization scheme."},
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Required:    true,

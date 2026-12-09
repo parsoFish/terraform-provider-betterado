@@ -2,6 +2,7 @@ package serviceendpoint
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -11,8 +12,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -54,11 +57,7 @@ func (r *endpointResource) Configure(_ context.Context, req resource.ConfigureRe
 	}
 	c, ok := req.ProviderData.(*client.AggregatedClient)
 	if !ok {
-		summary := r.spec.Style.ProviderDataSummary
-		if summary == "" {
-			summary = "Unexpected Provider Data"
-		}
-		resp.Diagnostics.AddError(summary, fmt.Sprintf("Expected *client.AggregatedClient, got: %T", req.ProviderData))
+		resp.Diagnostics.AddError("Unexpected Provider Data", fmt.Sprintf("Expected *client.AggregatedClient, got: %T", req.ProviderData))
 		return
 	}
 	r.client = c
@@ -153,11 +152,7 @@ func (r *endpointResource) writeState(ctx context.Context, verb string, plan, pr
 	case r.spec.WriteState != nil:
 		state, err := r.spec.WriteState(ctx, plan, prior, written, wire)
 		if err != nil {
-			summary := r.spec.Style.WriteStateSummary
-			if summary == "" {
-				summary = "Error reading the " + verb + " " + r.spec.subject()
-			}
-			diags.AddError(summary, err.Error())
+			diags.AddError("Error reading the "+verb+" service endpoint", err.Error())
 		}
 		return state, diags
 	case r.spec.Style.WriteFromResponse:
@@ -183,7 +178,7 @@ func (r *endpointResource) Create(ctx context.Context, req resource.CreateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	projectID, ok := r.spec.parseProject(&resp.Diagnostics, opCreate, plan.str(attrEndpointProj).ValueString())
+	projectID, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, plan.str(attrEndpointProj).ValueString())
 	if !ok {
 		return
 	}
@@ -195,15 +190,11 @@ func (r *endpointResource) Create(ctx context.Context, req resource.CreateReques
 	sent := r.spec.build(plan, wire, projectID, nil)
 	created, err := r.client.ServiceEndpointClient.CreateServiceEndpoint(ctx, serviceendpoint.CreateServiceEndpointArgs{Endpoint: sent})
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating "+r.spec.subject(), r.spec.apiDetail("creating", nil, err))
+		resp.Diagnostics.AddError("Error creating service endpoint", err.Error())
 		return
 	}
 	if created == nil || created.Id == nil {
-		detail := r.spec.Style.NoIDDetail
-		if detail == "" {
-			detail = "the service returned no ID for the new service endpoint"
-		}
-		resp.Diagnostics.AddError("Error creating "+r.spec.subject(), detail)
+		resp.Diagnostics.AddError("Error creating service endpoint", "the service returned no ID for the new service endpoint")
 		return
 	}
 	state, diags := r.writeState(ctx, "created", plan, nil, created, wire)
@@ -233,28 +224,25 @@ func (r *endpointResource) Read(ctx context.Context, req resource.ReadRequest, r
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	endpointID, ok := r.spec.parseID(&resp.Diagnostics, opRead, state.str(attrEndpointID).ValueString())
+	endpointID, ok := parseAsAttribute(attrEndpointID, &resp.Diagnostics, state.str(attrEndpointID).ValueString())
 	if !ok {
 		return
 	}
-	projectID := state.str(attrEndpointProj).ValueString()
-	if r.spec.Style.CanonicalProject {
-		project, ok := r.spec.parseProject(&resp.Diagnostics, opRead, projectID)
-		if !ok {
-			return
-		}
-		projectID = project.String()
+	project, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, state.str(attrEndpointProj).ValueString())
+	if !ok {
+		return
 	}
+	projectID := project.String()
 	ep, err := r.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx, serviceendpoint.GetServiceEndpointDetailsArgs{
 		EndpointId: &endpointID,
 		Project:    &projectID,
 	})
 	if err != nil {
-		if r.spec.isGone(err) {
+		if endpointGone(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
-		resp.Diagnostics.AddError("Error reading "+r.spec.subject(), r.spec.apiDetail(opRead, &endpointID, err))
+		resp.Diagnostics.AddError("Error reading service endpoint", err.Error())
 		return
 	}
 	if ep == nil || ep.Id == nil {
@@ -309,11 +297,11 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 			return
 		}
 	}
-	endpointID, ok := r.spec.parseID(&resp.Diagnostics, opUpdate, prior.str(attrEndpointID).ValueString())
+	endpointID, ok := parseAsAttribute(attrEndpointID, &resp.Diagnostics, prior.str(attrEndpointID).ValueString())
 	if !ok {
 		return
 	}
-	projectID, ok := r.spec.parseProject(&resp.Diagnostics, opUpdate, plan.str(attrEndpointProj).ValueString())
+	projectID, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, plan.str(attrEndpointProj).ValueString())
 	if !ok {
 		return
 	}
@@ -328,11 +316,11 @@ func (r *endpointResource) Update(ctx context.Context, req resource.UpdateReques
 		EndpointId: &endpointID,
 	})
 	if err != nil {
-		resp.Diagnostics.AddError("Error updating "+r.spec.subject(), r.spec.apiDetail(opUpdate, &endpointID, err))
+		resp.Diagnostics.AddError("Error updating service endpoint", err.Error())
 		return
 	}
-	if updated == nil && r.spec.Style.UpdateNoResultDetail != "" {
-		resp.Diagnostics.AddError("Error updating "+r.spec.subject(), r.spec.Style.UpdateNoResultDetail)
+	if updated == nil && r.spec.Style.UpdateNeedsResponse {
+		resp.Diagnostics.AddError("Error updating service endpoint", "the service returned no endpoint")
 		return
 	}
 	written := serviceendpoint.ServiceEndpoint{}
@@ -360,24 +348,21 @@ func (r *endpointResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	endpointID, ok := r.spec.parseID(&resp.Diagnostics, opDelete, state.str(attrEndpointID).ValueString())
+	endpointID, ok := parseAsAttribute(attrEndpointID, &resp.Diagnostics, state.str(attrEndpointID).ValueString())
 	if !ok {
 		return
 	}
-	projectIDs := []string{state.str(attrEndpointProj).ValueString()}
-	if r.spec.Style.CanonicalProject {
-		project, ok := r.spec.parseProject(&resp.Diagnostics, opDelete, projectIDs[0])
-		if !ok {
-			return
-		}
-		projectIDs[0] = project.String()
+	project, ok := parseAsAttribute(attrEndpointProj, &resp.Diagnostics, state.str(attrEndpointProj).ValueString())
+	if !ok {
+		return
 	}
+	projectIDs := []string{project.String()}
 	err := r.client.ServiceEndpointClient.DeleteServiceEndpoint(ctx, serviceendpoint.DeleteServiceEndpointArgs{
 		EndpointId: &endpointID,
 		ProjectIds: &projectIDs,
 	})
-	if err != nil && !(r.spec.Style.DeleteToleratesGone && r.spec.isGone(err)) {
-		resp.Diagnostics.AddError("Error deleting "+r.spec.subject(), r.spec.apiDetail(opDelete, &endpointID, err))
+	if err != nil && !endpointGone(err) {
+		resp.Diagnostics.AddError("Error deleting service endpoint", err.Error())
 	}
 }
 
@@ -399,4 +384,15 @@ func (r *endpointResource) ImportState(ctx context.Context, req resource.ImportS
 		}
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root(name), types.ListValueMust(list.ElemType, []attr.Value{}))...)
 	}
+}
+
+// endpointGone says whether an error from the service means the endpoint is gone: utils.ResponseWasNotFound, which
+// reads the SDK's wrapped error returned by value, and the same error returned by pointer, which the SDK does when
+// the response had a body.
+func endpointGone(err error) bool {
+	var wrapped *azuredevops.WrappedError
+	if errors.As(err, &wrapped) && wrapped != nil {
+		return utils.ResponseWasNotFound(*wrapped)
+	}
+	return utils.ResponseWasNotFound(err)
 }

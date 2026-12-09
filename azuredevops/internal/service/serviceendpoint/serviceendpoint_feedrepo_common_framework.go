@@ -20,26 +20,9 @@ import (
 // object.
 
 const (
-	// seFeedRepoDefaultDescription is the description these resources default to; the schema says so.
-	seFeedRepoDescriptionText = "The Service Endpoint description. Defaults to `Managed by Terraform`."
-
 	seFeedRepoSchemeUsernamePassword = "UsernamePassword"
 	seFeedRepoSchemeToken            = "Token"
 )
-
-// feedRepoStyle is how these kinds behave: identifiers and API errors name the operation, project_id is
-// sent in its canonical form, and only a 404 means an endpoint is gone.
-func feedRepoStyle() endpointStyle {
-	return endpointStyle{
-		ParseProject:        parseFeedRepoProject,
-		ParseID:             parseFeedRepoID,
-		CanonicalProject:    true,
-		IsGone:              seFeedRepoNotFound,
-		WrapAPIErrors:       true,
-		NoIDDetail:          "creating service endpoint: the service returned no ID",
-		DeleteToleratesGone: true,
-	}
-}
 
 // feedRepoWriteState keeps the plan and records the authorization scheme the service recorded (the
 // requested one when the response omits it).

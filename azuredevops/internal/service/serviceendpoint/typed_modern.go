@@ -27,22 +27,11 @@ func nonBlankValidators() []validator.String {
 	return []validator.String{stringvalidator.RegexMatches(nonBlankRegexp, "must not be blank")}
 }
 
-// modernCommon is how these kinds vary the shared attributes.
+// modernCommon is how these kinds validate the shared attributes.
 func modernCommon() endpointCommon {
 	return endpointCommon{
-		ProjectIDCanonical:       true,
-		NameValidators:           nonBlankValidators(),
-		DescriptionValidators:    []validator.String{stringvalidator.LengthAtMost(modernMaxDescriptionLength)},
-		AuthorizationDescription: "Specifies the authorization scheme.",
-	}
-}
-
-// modernStyle is how these kinds behave.
-func modernStyle() endpointStyle {
-	return endpointStyle{
-		ParseProject:        projectForEveryOp(parseProjectInBuild("Error building service endpoint")),
-		ParseID:             sameForEveryOp(parseWithError("Invalid service endpoint ID")),
-		DeleteToleratesGone: true,
+		NameValidators:        nonBlankValidators(),
+		DescriptionValidators: []validator.String{stringvalidator.LengthAtMost(modernMaxDescriptionLength)},
 	}
 }
 

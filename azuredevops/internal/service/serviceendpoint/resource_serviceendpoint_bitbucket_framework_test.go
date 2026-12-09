@@ -373,7 +373,7 @@ func TestServiceEndpointBitBucket_DataSourceExposesUsernameAndDescription(t *tes
 	}{
 		"legacy scheme": {
 			ep: &serviceendpoint.ServiceEndpoint{
-				Id: &endpointID, Name: converter.String("ep"), Description: converter.String("desc"),
+				Id: &endpointID, Name: converter.String("ep"), Type: converter.String("Bitbucket"), Description: converter.String("desc"),
 				Authorization: &serviceendpoint.EndpointAuthorization{
 					Scheme: converter.String("UsernamePassword"), Parameters: &map[string]string{"username": "alice"},
 				},
@@ -382,7 +382,7 @@ func TestServiceEndpointBitBucket_DataSourceExposesUsernameAndDescription(t *tes
 		},
 		"token scheme has no username": {
 			ep: &serviceendpoint.ServiceEndpoint{
-				Id: &endpointID, Name: converter.String("ep"),
+				Id: &endpointID, Name: converter.String("ep"), Type: converter.String("Bitbucket"),
 				Authorization: &serviceendpoint.EndpointAuthorization{
 					Scheme: converter.String("Token"), Parameters: &map[string]string{"email": "a@example.com"},
 				},

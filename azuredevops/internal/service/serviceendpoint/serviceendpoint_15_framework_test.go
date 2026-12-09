@@ -397,7 +397,7 @@ func TestServiceEndpoint15_DockerRegistryDataSourceExposesDescription(t *testing
 
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(&serviceendpoint.ServiceEndpoint{
-		Id: &importTestEndpointID, Name: converter.String("ep-docker"), Description: converter.String("docker desc"),
+		Id: &importTestEndpointID, Name: converter.String("ep-docker"), Type: converter.String("dockerregistry"), Description: converter.String("docker desc"),
 		Authorization: &serviceendpoint.EndpointAuthorization{
 			Scheme:     converter.String("UsernamePassword"),
 			Parameters: &map[string]string{"registry": "https://r.example.com", "username": "u", "email": "e@example.com"},

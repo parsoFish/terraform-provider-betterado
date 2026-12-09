@@ -44,8 +44,6 @@ func serviceEndpointSubversionSpec() endpointSpec {
 		DataType:        serviceEndpointSubversionType,
 		Description:     "Manages a Subversion Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Subversion Service Connection within Azure DevOps. The password and token are never returned by the API and are not exposed.",
-		Common:          endpointCommon{DescriptionText: seFeedRepoDescriptionText, AuthorizationDescription: "The authorization scheme the service recorded (`UsernamePassword`)."},
-		Style:           feedRepoStyle(),
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Required:    true,
@@ -90,11 +88,6 @@ func serviceEndpointSubversionSpec() endpointSpec {
 			"username": dschema.StringAttribute{
 				Computed:    true,
 				Description: "The username used for authentication.",
-			},
-			"authorization": dschema.MapAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				Description: "Specifies the authorization scheme (`UsernamePassword`).",
 			},
 		},
 		Expand: func(_ context.Context, plan endpointValues) (endpointWire, diag.Diagnostics) {

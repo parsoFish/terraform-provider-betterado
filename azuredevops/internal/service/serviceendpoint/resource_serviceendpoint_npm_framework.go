@@ -51,13 +51,7 @@ func serviceEndpointNpmSpec() endpointSpec {
 		DataType:        serviceEndpointNpmType,
 		Description:     "Manages an npm Service Connection within Azure DevOps. Authenticate with either an access token (`access_token`) or a user name and password (`username` and `password`), not both.",
 		DataDescription: "Use this data source to access information about an existing npm Service Connection.",
-		Common: endpointCommon{
-			ProjectIDCanonical:       true,
-			NameValidators:           []validator.String{stringvalidator.RegexMatches(serviceEndpointNpmNonBlankRegexp, "must not be blank")},
-			DescriptionValidators:    []validator.String{stringvalidator.LengthAtMost(serviceEndpointNpmMaxDescription)},
-			AuthorizationDescription: "Specifies the authorization scheme.",
-		},
-		Style: modernStyle(),
+		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.RegexMatches(serviceEndpointNpmNonBlankRegexp, "must not be blank")}, DescriptionValidators: []validator.String{stringvalidator.LengthAtMost(serviceEndpointNpmMaxDescription)}},
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Required:    true,
@@ -85,10 +79,6 @@ func serviceEndpointNpmSpec() endpointSpec {
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{
-			"description": dschema.StringAttribute{
-				Computed:    true,
-				Description: "The service endpoint description.",
-			},
 			"url": dschema.StringAttribute{
 				Computed:    true,
 				Description: "The npm registry URL.",

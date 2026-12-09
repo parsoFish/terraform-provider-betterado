@@ -31,8 +31,7 @@ func serviceEndpointAzureServiceBusSpec() endpointSpec {
 		EndpointType:    serviceEndpointAzureServiceBusType,
 		Description:     "Manages an Azure Service Bus service endpoint within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Azure Service Bus Service Connection within Azure DevOps. The connection string is never returned by the API and is not exposed.",
-		Common:          endpointCommon{Undescribed: true},
-		Style:           endpointStyle{WriteFromResponse: true, ProviderDataSummary: "Unexpected provider data type"},
+		Style:           endpointStyle{WriteFromResponse: true, UpdateNeedsResponse: true},
 		Attributes: map[string]rschema.Attribute{
 			"connection_string": rschema.StringAttribute{
 				Required:  true,

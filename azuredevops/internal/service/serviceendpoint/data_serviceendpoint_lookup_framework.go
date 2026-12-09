@@ -39,7 +39,7 @@ func configureServiceEndpointDataSource(req datasource.ConfigureRequest, resp *d
 	}
 	c, ok := req.ProviderData.(*client.AggregatedClient)
 	if !ok {
-		resp.Diagnostics.AddError("Unexpected provider data type",
+		resp.Diagnostics.AddError("Unexpected Provider Data",
 			fmt.Sprintf("Expected *client.AggregatedClient, got %T", req.ProviderData))
 		return nil
 	}

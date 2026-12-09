@@ -39,7 +39,6 @@ func serviceEndpointAppCenterSpec() endpointSpec {
 		Description:     "Manages a Visual Studio App Center Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Visual Studio App Center Service Connection. The API token is never returned by the service and is not exposed.",
 		Common:          modernCommon(),
-		Style:           modernStyle(),
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Optional:    true,

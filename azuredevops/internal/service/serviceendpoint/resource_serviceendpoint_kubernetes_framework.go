@@ -39,7 +39,6 @@ func serviceEndpointKubernetesSpec() endpointSpec {
 		URLAttr:         "apiserver_url",
 		Description:     "Manages a Kubernetes Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Kubernetes Service Connection within Azure DevOps. Secrets (kubeconfig, token, certificate, service principal key) are never returned by the API and are not exposed.",
-		Style:           endpointStyle{NoIDDetail: "the API returned no service endpoint ID"},
 		Attributes: map[string]rschema.Attribute{
 			"apiserver_url": rschema.StringAttribute{
 				Required:    true,
@@ -217,7 +216,6 @@ func serviceEndpointKubernetesSpec() endpointSpec {
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{
-			"description":          dataString("The Service Endpoint description."),
 			"apiserver_url":        dataString("URL to Kubernetes API-Server."),
 			"authorization_type":   dataString("Type of credentials in use (AzureSubscription, Kubeconfig, ServiceAccount)."),
 			"service_account_name": dataString("The name of the service account the server created in the cluster."),

@@ -9,11 +9,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // NewServiceEndpointBitBucketResource returns the betterado_serviceendpoint_bitbucket resource.
@@ -34,8 +32,6 @@ func serviceEndpointBitBucketSpec() endpointSpec {
 			"email and API token (`email`, `api_token`), with a Bitbucket OAuth configuration (`oauth_configuration_id`), " +
 			"or with the legacy `username` and `password`, which Azure DevOps withdrew in June 2026. Set exactly one of the three.",
 		DataDescription: "Use this data source to access information about an existing Bitbucket Service Connection.",
-		Common:          endpointCommon{AuthorizationDescription: "Specifies the authorization scheme."},
-		Style:           endpointStyle{ParseProject: projectForEveryOp(parseWithError("Invalid project ID")), ParseID: sameForEveryOp(parseWithError("Invalid service endpoint ID")), NoIDDetail: "The API returned no endpoint ID.", DataLegacyLookup: true, DataNoValidators: true, DataFillsEverything: true, DataNoAuthorization: true},
 		Attributes: map[string]rschema.Attribute{
 			"username": rschema.StringAttribute{
 				Optional:    true,
@@ -75,25 +71,6 @@ func serviceEndpointBitBucketSpec() endpointSpec {
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{
-			"project_id": dschema.StringAttribute{
-				Required:    true,
-				Description: "The project ID.",
-			},
-			"service_endpoint_id": dschema.StringAttribute{
-				Optional:    true,
-				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
-				Computed:    true,
-				Description: "The service endpoint ID.",
-			},
-			"service_endpoint_name": dschema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The service endpoint name.",
-			},
-			"description": dschema.StringAttribute{
-				Computed:    true,
-				Description: "The service endpoint description.",
-			},
 			"username": dschema.StringAttribute{
 				Computed:    true,
 				Description: "The Bitbucket username of a connection using the legacy username and password scheme; empty for the Token and OAuth2 schemes.",
@@ -106,7 +83,7 @@ func serviceEndpointBitBucketSpec() endpointSpec {
 			scheme, params, err := seBitBucketAuthorization(plan)
 			if err != nil {
 				var diags diag.Diagnostics
-				diags.AddError("Invalid credentials", err.Error())
+				diags.AddError("Error building service endpoint", err.Error())
 				return endpointWire{}, diags
 			}
 			return endpointWire{URL: converter.String("https://api.bitbucket.org/"), Scheme: scheme, Params: params}, nil
@@ -131,14 +108,6 @@ func serviceEndpointBitBucketSpec() endpointSpec {
 			if diags.HasError() {
 				return base, diags
 			}
-			config.ServiceEndpointID = types.StringValue(ep.Id.String())
-			if ep.Name != nil {
-				config.ServiceEndpointName = types.StringValue(*ep.Name)
-			}
-			config.Description = types.StringValue("")
-			if ep.Description != nil {
-				config.Description = types.StringValue(*ep.Description)
-			}
 			config.Username = types.StringValue("")
 			if ep.Authorization != nil && ep.Authorization.Parameters != nil {
 				if u, ok := (*ep.Authorization.Parameters)[seBitBucketParamUsername]; ok {
@@ -154,6 +123,7 @@ func serviceEndpointBitBucketSpec() endpointSpec {
 
 // serviceEndpointBitBucketDataModel is the data source state model.
 type serviceEndpointBitBucketDataModel struct {
+	Authorization       types.Map    `tfsdk:"authorization"`
 	ProjectID           types.String `tfsdk:"project_id"`
 	ServiceEndpointID   types.String `tfsdk:"service_endpoint_id"`
 	ServiceEndpointName types.String `tfsdk:"service_endpoint_name"`

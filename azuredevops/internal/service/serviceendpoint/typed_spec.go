@@ -121,19 +121,9 @@ type endpointSpec struct {
 
 // endpointCommon varies the shared resource attributes.
 type endpointCommon struct {
-	// ProjectIDCanonical accepts only xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx for
-	// project_id, as a value the provider sends to the service as typed.
-	ProjectIDCanonical bool
-	// NameValidators and DescriptionValidators validate the name and the
-	// description.
+	// NameValidators and DescriptionValidators validate the name and the description.
 	NameValidators        []validator.String
 	DescriptionValidators []validator.String
-	// DescriptionText replaces the description of the description attribute.
-	DescriptionText string
-	// Undescribed leaves the shared attributes without a description.
-	Undescribed bool
-	// AuthorizationDescription describes the computed authorization map.
-	AuthorizationDescription string
 }
 
 // endpointWire is what a kind sends to the service.
@@ -154,56 +144,16 @@ type endpointWire struct {
 	Customize func(ep *serviceendpoint.ServiceEndpoint, projectID uuid.UUID)
 }
 
-// endpointStyle records the behaviours in which the typed endpoints differ.
-// The zero value is the classic style: identifiers are checked as attributes,
-// state after a write is the plan, and deleting an endpoint that is gone is an
-// error.
+// endpointStyle records the behaviours in which the typed endpoints still differ. Everything else (how
+// identifiers and API errors are reported, deleting an endpoint that is gone, the lookup of a data source)
+// is the same for every kind.
 type endpointStyle struct {
-	// Subject names the endpoint in "Error creating <Subject>"; empty is
-	// "service endpoint".
-	Subject string
-	// ParseProject checks project_id before a write and ParseID the id
-	// before a read, update or delete; nil checks the attribute and reports
-	// "Invalid UUID".
-	ParseProject func(d *diag.Diagnostics, op idOp, projectID string) (uuid.UUID, bool)
-	ParseID      func(d *diag.Diagnostics, op idOp, id string) (uuid.UUID, bool)
-	// CanonicalProject parses project_id on a read and a delete too, and sends
-	// it in its canonical form.
-	CanonicalProject bool
-	// IsGone says whether an error from the service means the endpoint is gone;
-	// nil is utils.ResponseWasNotFound.
-	IsGone func(err error) bool
-	// DataLegacyLookup reads a data source by id, or by name without a type check, and says so in its own
-	// words when the lookup fails; the kinds that always did so also have no exactly-one-of rule.
-	DataLegacyLookup bool
-	// DataNoAuthorization leaves the computed authorization map out of the data source.
-	DataNoAuthorization bool
-	// DataNoValidators leaves a data source without the rule that exactly one of id and name is set.
-	DataNoValidators bool
-	// DataFillsEverything leaves setting every attribute of the data source, the shared ones included, to
-	// DataFill.
-	DataFillsEverything bool
-	// WriteStateSummary is the summary raised when WriteState fails; empty is
-	// "Error reading the created service endpoint" (or "updated").
-	WriteStateSummary string
-	// WrapAPIErrors names the operation and the endpoint in the detail of an
-	// error the service answered with.
-	WrapAPIErrors bool
-	// NoIDDetail is the detail raised when a create returns no id; empty
-	// uses the generic one.
-	NoIDDetail string
-	// UpdateNoResultDetail, when set, raises it when an update returns no
-	// endpoint.
-	UpdateNoResultDetail string
 	// WriteFromResponse builds the state after a write from the plan and the
 	// response, read the way a read reads it.
 	WriteFromResponse bool
-	// DeleteToleratesGone makes Delete succeed when the service says the
-	// endpoint is gone.
-	DeleteToleratesGone bool
-	// ProviderDataSummary is the summary raised for provider data of the
-	// wrong type; empty is "Unexpected Provider Data".
-	ProviderDataSummary string
+	// UpdateNeedsResponse reports an update that returns no endpoint as an error: the kind's state
+	// is built from the response.
+	UpdateNeedsResponse bool
 }
 
 // expandError reports a plain error from building the request.
@@ -218,11 +168,4 @@ func (s endpointSpec) urlAttr() string {
 		return attrEndpointURL
 	}
 	return s.URLAttr
-}
-
-func (s endpointSpec) subject() string {
-	if s.Style.Subject == "" {
-		return "service endpoint"
-	}
-	return s.Style.Subject
 }

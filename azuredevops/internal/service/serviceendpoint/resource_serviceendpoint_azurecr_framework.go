@@ -3,13 +3,11 @@ package serviceendpoint
 import (
 	"context"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -17,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // NewServiceEndpointAzureCRResource returns the betterado_serviceendpoint_azurecr resource.
@@ -36,14 +33,7 @@ func serviceEndpointAzureCRSpec() endpointSpec {
 		EndpointType:    azureCRServiceEndpointType,
 		Description:     "Manages an Azure Container Registry Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Azure Container Registry service endpoint.",
-		Style: endpointStyle{
-			Subject:              "AzureCR service endpoint",
-			ParseProject:         projectForEveryOp(parseProjectAsAttributeError),
-			ParseID:              sameForEveryOp(parseWithError("Invalid service endpoint ID in state")),
-			NoIDDetail:           "The service returned no endpoint.",
-			UpdateNoResultDetail: "The service returned no endpoint.",
-			DataNoValidators:     true, DataFillsEverything: true, DataNoAuthorization: true,
-		},
+		Style:           endpointStyle{UpdateNeedsResponse: true},
 		Attributes: map[string]rschema.Attribute{
 			"azurecr_spn_tenantid": rschema.StringAttribute{
 				Required:    true,
@@ -223,21 +213,6 @@ func serviceEndpointAzureCRSpec() endpointSpec {
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{
-			"service_endpoint_id": dschema.StringAttribute{
-				Optional:    true,
-				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
-				Computed:    true,
-				Description: "The service endpoint ID.",
-			},
-			"service_endpoint_name": dschema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The service endpoint name.",
-			},
-			"description": dschema.StringAttribute{
-				Computed:    true,
-				Description: "The service endpoint description.",
-			},
 			"workload_identity_federation_issuer": dschema.StringAttribute{
 				Computed:    true,
 				Description: "The issuer of the workload identity federation service principal.",
@@ -302,9 +277,8 @@ func serviceEndpointAzureCRSpec() endpointSpec {
 			if diags.HasError() {
 				return endpointWire{}, diags
 			}
-			projectID, err := uuid.Parse(model.ProjectID.ValueString())
-			if err != nil {
-				diags.AddAttributeError(path.Root("project_id"), "Invalid project ID", err.Error())
+			projectID, ok := parseAsAttribute(attrEndpointProj, &diags, model.ProjectID.ValueString())
+			if !ok {
 				return endpointWire{}, diags
 			}
 			if prior != nil {
@@ -364,14 +338,6 @@ func serviceEndpointAzureCRSpec() endpointSpec {
 			config, diags := modelOf[serviceEndpointAzureCRDataModel](ctx, attrTypes, base)
 			if diags.HasError() {
 				return base, diags
-			}
-			config.ServiceEndpointID = types.StringValue(ep.Id.String())
-			if ep.Name != nil {
-				config.ServiceEndpointName = types.StringValue(*ep.Name)
-			}
-
-			if ep.Description != nil {
-				config.Description = types.StringValue(*ep.Description)
 			}
 
 			if ep.Authorization != nil && ep.Authorization.Scheme != nil {
@@ -568,6 +534,7 @@ func serviceEndpointAzureCRCarryForward(plan *serviceEndpointAzureCRModel, prior
 
 // serviceEndpointAzureCRDataModel is the data source state model.
 type serviceEndpointAzureCRDataModel struct {
+	Authorization                       types.Map    `tfsdk:"authorization"`
 	ProjectID                           types.String `tfsdk:"project_id"`
 	ServiceEndpointID                   types.String `tfsdk:"service_endpoint_id"`
 	ServiceEndpointName                 types.String `tfsdk:"service_endpoint_name"`

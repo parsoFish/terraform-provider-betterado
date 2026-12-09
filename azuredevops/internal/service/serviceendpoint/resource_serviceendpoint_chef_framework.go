@@ -38,14 +38,7 @@ func serviceEndpointChefSpec() endpointSpec {
 		DataType:        serviceEndpointChefType,
 		Description:     "Manages a Chef Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Chef Service Connection within Azure DevOps. The client key is never returned by the service and is not exposed.",
-		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}, AuthorizationDescription: "Specifies the authorization scheme."},
-		Style: endpointStyle{
-			ParseProject:        projectForEveryOp(parseProjectAsProjectID("Invalid service endpoint")),
-			ParseID:             parseIDWithOperation,
-			NoIDDetail:          "creating service endpoint: the service returned no endpoint ID",
-			DeleteToleratesGone: true,
-			WrapAPIErrors:       true,
-		},
+		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}},
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Required:    true,

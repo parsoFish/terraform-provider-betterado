@@ -46,14 +46,7 @@ func serviceEndpointGitHubEnterpriseCloudSpec() endpointSpec {
 		DataType:        serviceEndpointGitHubEnterpriseCloudType,
 		Description:     "Manages a GitHub Enterprise Cloud with data residency Service Connection within Azure DevOps, authorized through an OAuth configuration. The OAuth grant itself is completed interactively in Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing GitHub Enterprise Cloud with data residency Service Connection within Azure DevOps.",
-		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}, AuthorizationDescription: "Specifies the authorization scheme."},
-		Style: endpointStyle{
-			ParseProject:        projectForEveryOp(parseProjectAsProjectID("Invalid service endpoint")),
-			ParseID:             parseIDWithOperation,
-			NoIDDetail:          "creating service endpoint: the service returned no endpoint ID",
-			DeleteToleratesGone: true,
-			WrapAPIErrors:       true,
-		},
+		Common:          endpointCommon{NameValidators: []validator.String{stringvalidator.LengthAtLeast(1)}},
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Required:    true,

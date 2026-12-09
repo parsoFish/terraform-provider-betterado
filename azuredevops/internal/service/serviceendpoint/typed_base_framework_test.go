@@ -4,7 +4,6 @@ package serviceendpoint
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -13,7 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -42,46 +40,6 @@ func TestEndpointValues_FirstTakesTheFirstElementOfABlock(t *testing.T) {
 	first, ok := v.first("authentication_token")
 	require.True(t, ok)
 	assert.Equal(t, "one", first.str("token").ValueString())
-}
-
-func TestEndpointSpec_IdentifiersAreReportedTheWayTheKindAlwaysDid(t *testing.T) {
-	var d diag.Diagnostics
-	classic := endpointSpec{}
-	_, ok := classic.parseID(&d, opRead, "not-a-uuid")
-	require.False(t, ok)
-	require.Len(t, d.Errors(), 1)
-	assert.Equal(t, "Invalid UUID", d.Errors()[0].Summary(), "a classic kind reports the id as an invalid attribute")
-
-	d = diag.Diagnostics{}
-	modern := endpointSpec{Style: modernStyle()}
-	_, ok = modern.parseID(&d, opRead, "not-a-uuid")
-	require.False(t, ok)
-	assert.Equal(t, "Invalid service endpoint ID", d.Errors()[0].Summary())
-	_, ok = modern.parseProject(&d, opCreate, "not-a-uuid")
-	require.False(t, ok)
-	assert.Equal(t, "Error building service endpoint", d.Errors()[1].Summary())
-
-	good := uuid.New()
-	parsed, ok := modern.parseID(&d, opUpdate, good.String())
-	assert.True(t, ok)
-	assert.Equal(t, good, parsed)
-}
-
-func TestEndpointSpec_APIErrorsAreWrappedOnlyWhereTheKindNamesTheOperation(t *testing.T) {
-	id := uuid.New()
-	boom := errors.New("boom")
-	assert.Equal(t, "boom", endpointSpec{}.apiDetail(opRead, &id, boom))
-	wrapped := endpointSpec{Style: endpointStyle{WrapAPIErrors: true}}
-	assert.Equal(t, "reading service endpoint "+id.String()+": boom", wrapped.apiDetail(opRead, &id, boom))
-	assert.Equal(t, "creating service endpoint: boom", wrapped.apiDetail(opCreate, nil, boom))
-}
-
-func TestEndpointSpec_GoneIsA404UnlessTheKindSaysOtherwise(t *testing.T) {
-	notFound := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	assert.True(t, endpointSpec{}.isGone(notFound))
-	assert.False(t, endpointSpec{}.isGone(azuredevops.WrappedError{StatusCode: converter.Int(500)}))
-	custom := endpointSpec{Style: endpointStyle{IsGone: func(error) bool { return false }}}
-	assert.False(t, custom.isGone(notFound))
 }
 
 func TestEndpointSpec_BuildSendsOnlyWhatTheKindAsksFor(t *testing.T) {
@@ -155,39 +113,15 @@ func TestEndpointResource_CreateWithoutAnIDIsADiagnostic(t *testing.T) {
 	assert.Equal(t, "Error creating service endpoint", resp.Diagnostics.Errors()[0].Summary())
 }
 
-func TestEndpointResource_DeleteOfAGoneEndpointFollowsTheKind(t *testing.T) {
-	gone := azuredevops.WrappedError{StatusCode: converter.Int(404)}
-	for name, tc := range map[string]struct {
-		spec    endpointSpec
-		wantErr bool
-	}{
-		"classic":  {spec: serviceEndpointJenkinsSpec(), wantErr: true},
-		"modern":   {spec: serviceEndpointCargoSpec(), wantErr: false},
-		"feedrepo": {spec: serviceEndpointSubversionSpec(), wantErr: false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			se, _, agg := newImportMocks(t)
-			se.EXPECT().DeleteServiceEndpoint(gomock.Any(), gomock.Any()).Return(gone)
-			r := endpointResourceWithClient(tc.spec, agg)
-			resp := &resource.DeleteResponse{}
-			r.Delete(context.Background(), resource.DeleteRequest{State: se27State(t, r, map[string]any{
-				"id": importTestEndpointID.String(), "project_id": importTestProjectID.String(),
-			})}, resp)
-			assert.Equal(t, tc.wantErr, resp.Diagnostics.HasError())
-		})
-	}
-}
-
 func TestEndpointSpec_SchemaHasTheSharedAttributesAndTheKindsOwn(t *testing.T) {
 	spec := endpointSpec{
 		Attributes: map[string]rschema.Attribute{"url": requiredString("The URL.")},
-		Common:     endpointCommon{Undescribed: true},
 	}
 	schema := spec.resourceSchema()
 	for _, name := range []string{attrEndpointID, attrEndpointProj, attrEndpointName, attrEndpointDesc, attrEndpointAuth, "url"} {
 		assert.Contains(t, schema.Attributes, name)
 	}
-	assert.Empty(t, schema.Attributes[attrEndpointID].GetDescription(), "an undescribed kind has no description on the shared attributes")
+	assert.NotEmpty(t, schema.Attributes[attrEndpointID].GetDescription())
 	assert.Equal(t, "The URL.", schema.Attributes["url"].GetDescription())
 }
 
@@ -231,4 +165,16 @@ func TestEndpointResource_CreateLeavesNoComputedURLUnknown(t *testing.T) {
 			assert.Equal(t, tc.wanted, stringAttr(t, resp.State, "url").ValueString())
 		})
 	}
+}
+
+func TestEndpointSpec_AnIdThatIsNotAUUIDIsAnInvalidAttribute(t *testing.T) {
+	var d diag.Diagnostics
+	_, ok := parseAsAttribute(attrEndpointID, &d, "not-a-uuid")
+	require.False(t, ok)
+	require.Len(t, d.Errors(), 1)
+	assert.Equal(t, "Invalid UUID", d.Errors()[0].Summary())
+	good := uuid.New()
+	parsed, ok := parseAsAttribute(attrEndpointProj, &d, good.String())
+	assert.True(t, ok)
+	assert.Equal(t, good, parsed)
 }

@@ -50,7 +50,6 @@ func serviceEndpointAzureClassicSpec() endpointSpec {
 		Description:     "Manages an Azure Classic Service Connection within Azure DevOps. Authenticate with either a user name and password (`username` and `password`) or a management certificate (`certificate`), not both. The service does not validate the credentials on create.",
 		DataDescription: "Use this data source to access information about an existing Azure Classic Service Connection. The password and the certificate are never returned by the service and are not exposed.",
 		Common:          modernCommon(),
-		Style:           modernStyle(),
 		Attributes: map[string]rschema.Attribute{
 			"environment": rschema.StringAttribute{
 				Optional:    true,

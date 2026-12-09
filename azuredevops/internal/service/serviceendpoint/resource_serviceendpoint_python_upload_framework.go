@@ -9,7 +9,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 )
 
@@ -42,8 +41,6 @@ func serviceEndpointPythonUploadSpec() endpointSpec {
 		DataType:        serviceEndpointPythonUploadType,
 		Description:     "Manages a Python package upload Service Connection (a Python feed pipelines publish packages to) within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing Python package upload Service Connection within Azure DevOps. The password and token are never returned by the API and are not exposed.",
-		Common:          sePythonFeedCommon(),
-		Style:           feedRepoStyle(),
 		Attributes: sePythonFeedAttributes("The upload URL of the Python feed, `https://upload.pypi.org/legacy` for pypi.org.", map[string]rschema.Attribute{
 			"repository_name": requiredString(
 				"The unique repository name used for `twine upload`, at most 50 characters without spaces.",
@@ -63,11 +60,6 @@ func serviceEndpointPythonUploadSpec() endpointSpec {
 			"username": dschema.StringAttribute{
 				Computed:    true,
 				Description: "The username used for authentication; empty for a personal access token.",
-			},
-			"authorization": dschema.MapAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				Description: "Specifies the authorization scheme (`UsernamePassword` or `Token`).",
 			},
 		},
 		ConfigValidators: sePythonFeedConfigValidators,

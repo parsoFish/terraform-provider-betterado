@@ -289,8 +289,8 @@ func TestSe21SonarCloud_CreateErrors(t *testing.T) {
 		want string
 	}{
 		"api error":      {err: errors.New("kaboom"), want: "kaboom"},
-		"empty response": {ep: nil, want: "returned no endpoint"},
-		"no id":          {ep: &serviceendpoint.ServiceEndpoint{}, want: "returned no endpoint"},
+		"empty response": {ep: nil, want: "returned no ID for the new service endpoint"},
+		"no id":          {ep: &serviceendpoint.ServiceEndpoint{}, want: "returned no ID for the new service endpoint"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

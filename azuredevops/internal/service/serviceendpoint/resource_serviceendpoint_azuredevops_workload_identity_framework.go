@@ -64,7 +64,6 @@ func serviceEndpointAzureDevOpsWorkloadIdentitySpec() endpointSpec {
 		Description:     "Manages an Azure DevOps Service Connection that authenticates to Azure DevOps with workload identity federation (endpoint type `workloadidentityuser`). To connect to Azure DevOps with a personal access token, use `betterado_serviceendpoint_runpipeline`.",
 		DataDescription: "Use this data source to access information about an existing Azure DevOps Service Connection that uses workload identity federation (endpoint type `workloadidentityuser`).",
 		Common:          modernCommon(),
-		Style:           modernStyle(),
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Optional:    true,

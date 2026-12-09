@@ -44,8 +44,6 @@ func serviceEndpointGitHubEnterpriseSpec() endpointSpec {
 		EndpointType:    serviceEndpointGitHubEnterpriseType,
 		Description:     "Manages a GitHub Enterprise Service Connection within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing GitHub Enterprise Service Connection within Azure DevOps. The personal access token and the password are never returned by the API and are not exposed.",
-		Common:          endpointCommon{AuthorizationDescription: "Specifies the authorization scheme."},
-		Style:           endpointStyle{NoIDDetail: "the API returned no endpoint ID"},
 		Attributes: map[string]rschema.Attribute{
 			"url": rschema.StringAttribute{
 				Required:    true,
@@ -142,7 +140,7 @@ func serviceEndpointGitHubEnterpriseSpec() endpointSpec {
 				wire.Scheme = "UsernamePassword"
 				wire.Params = map[string]string{"username": plan.str("username").ValueString(), "password": plan.str("password").ValueString()}
 			default:
-				diags.AddError("Invalid GitHub Enterprise service endpoint configuration",
+				diags.AddError("Error building service endpoint",
 					"set one of personal_access_token, oauth_configuration_id, or username together with password")
 			}
 			return wire, diags

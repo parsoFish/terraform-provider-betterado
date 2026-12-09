@@ -14,7 +14,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 const (
@@ -48,19 +47,11 @@ func serviceEndpointSonarCloudSpec() endpointSpec {
 		EndpointType:    serviceEndpointSonarCloudType,
 		Description:     "Manages a SonarCloud Service Connection within Azure DevOps. The connection type is contributed by the SonarCloud marketplace extension, which must be installed in the organization.",
 		DataDescription: "Use this data source to access information about an existing SonarCloud Service Connection.",
-		Common: endpointCommon{ProjectIDCanonical: true, NameValidators: []validator.String{
+		Common: endpointCommon{NameValidators: []validator.String{
 			stringvalidator.RegexMatches(serviceEndpointSonarCloudNonBlankPattern, "must not be empty or only whitespace"),
 		}, DescriptionValidators: []validator.String{
 			stringvalidator.LengthAtMost(serviceEndpointSonarCloudMaxDescription),
 		}},
-		Style: endpointStyle{
-			Subject:             "SonarCloud service endpoint",
-			ParseProject:        projectForEveryOp(parseProjectAsAttributeError),
-			ParseID:             sameForEveryOp(parseWithError("Invalid service endpoint ID in state")),
-			NoIDDetail:          "The service returned no endpoint.",
-			DeleteToleratesGone: true,
-			DataLegacyLookup:    true, DataNoValidators: true, DataFillsEverything: true, DataNoAuthorization: true,
-		},
 		Attributes: map[string]rschema.Attribute{
 			"token": rschema.StringAttribute{
 				Required:    true,
@@ -72,17 +63,6 @@ func serviceEndpointSonarCloudSpec() endpointSpec {
 			},
 		},
 		DataAttributes: map[string]dschema.Attribute{
-			"service_endpoint_id": dschema.StringAttribute{
-				Optional:    true,
-				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
-				Computed:    true,
-				Description: "The service endpoint ID.",
-			},
-			"service_endpoint_name": dschema.StringAttribute{
-				Optional:    true,
-				Computed:    true,
-				Description: "The service endpoint name.",
-			},
 			"url": dschema.StringAttribute{
 				Computed:    true,
 				Description: "The URL of the SonarCloud service connection.",
@@ -103,12 +83,6 @@ func serviceEndpointSonarCloudSpec() endpointSpec {
 			if diags.HasError() {
 				return base, diags
 			}
-			config.ServiceEndpointID = types.StringValue(ep.Id.String())
-			if ep.Name != nil {
-				config.ServiceEndpointName = types.StringValue(*ep.Name)
-			}
-			config.Description = endpointString(ep.Description)
-			config.URL = endpointString(ep.Url)
 			values, d := valuesOf(ctx, attrTypes, config)
 			diags.Append(d...)
 			return values, diags
@@ -118,6 +92,7 @@ func serviceEndpointSonarCloudSpec() endpointSpec {
 
 // serviceEndpointSonarCloudDataModel is the data source state model.
 type serviceEndpointSonarCloudDataModel struct {
+	Authorization       types.Map    `tfsdk:"authorization"`
 	ProjectID           types.String `tfsdk:"project_id"`
 	ServiceEndpointID   types.String `tfsdk:"service_endpoint_id"`
 	ServiceEndpointName types.String `tfsdk:"service_endpoint_name"`

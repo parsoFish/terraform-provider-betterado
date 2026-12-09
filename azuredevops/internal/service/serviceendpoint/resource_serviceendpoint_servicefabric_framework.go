@@ -135,11 +135,6 @@ func serviceEndpointServiceFabricSpec() endpointSpec {
 				Computed:    true,
 				Description: "Client connection endpoint for the cluster.",
 			},
-			"authorization": dschema.MapAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				Description: "Specifies the authorization scheme (Certificate, UsernamePassword or None).",
-			},
 			"server_certificate_lookup": dschema.StringAttribute{
 				Computed:    true,
 				Description: "How the cluster's server certificate is looked up (Thumbprint or CommonName); empty for the None scheme.",

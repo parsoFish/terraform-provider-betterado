@@ -38,8 +38,7 @@ func serviceEndpointAwsSpec() endpointSpec {
 		DataType:        serviceEndpointAwsType,
 		Description:     "Manages an AWS service endpoint within Azure DevOps.",
 		DataDescription: "Use this data source to access information about an existing AWS Service Connection within Azure DevOps. The secret access key and session token are never returned by the API and are not exposed.",
-		Common:          endpointCommon{Undescribed: true},
-		Style:           endpointStyle{WriteFromResponse: true, ProviderDataSummary: "Unexpected provider data type"},
+		Style:           endpointStyle{WriteFromResponse: true, UpdateNeedsResponse: true},
 		Attributes: map[string]rschema.Attribute{
 			"access_key_id": rschema.StringAttribute{
 				Optional:    true,

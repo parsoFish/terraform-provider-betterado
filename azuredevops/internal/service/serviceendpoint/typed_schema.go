@@ -15,7 +15,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
-const defaultAuthorizationDescription = "Specifies the authorization scheme and parameters."
+// endpointAuthorizationDescription describes the computed authorization attribute of every kind.
+const endpointAuthorizationDescription = "The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it."
 
 // resourceSchema is the schema of the kind's resource: the shared attributes,
 // then the kind's own, which replace a shared one of the same name.
@@ -40,20 +41,16 @@ func (s endpointSpec) resourceAttrTypes() map[string]attr.Type {
 func (s endpointSpec) endpointIDAttribute() rschema.Attribute {
 	return rschema.StringAttribute{
 		Computed:      true,
-		Description:   s.commonText("The ID of the service endpoint."),
+		Description:   "The ID of the service endpoint.",
 		PlanModifiers: []planmodifier.String{endpointUseStateForUnknown{}},
 	}
 }
 
 func (s endpointSpec) projectIDAttribute() rschema.Attribute {
-	check := validate.UUIDString()
-	if s.Common.ProjectIDCanonical {
-		check = validate.UUIDStringCanonical()
-	}
 	return rschema.StringAttribute{
 		Required:      true,
-		Description:   s.commonText("The ID of the project."),
-		Validators:    []validator.String{check},
+		Description:   "The ID of the project (a UUID, not its name).",
+		Validators:    []validator.String{validate.UUIDString()},
 		PlanModifiers: []planmodifier.String{endpointRequiresReplace{}},
 	}
 }
@@ -61,7 +58,7 @@ func (s endpointSpec) projectIDAttribute() rschema.Attribute {
 func (s endpointSpec) nameAttribute() rschema.Attribute {
 	return rschema.StringAttribute{
 		Required:    true,
-		Description: s.commonText("The Service Endpoint name."),
+		Description: "The Service Endpoint name.",
 		Validators:  s.Common.NameValidators,
 	}
 }
@@ -71,17 +68,13 @@ func (s endpointSpec) descriptionAttribute() rschema.Attribute {
 		Optional:    true,
 		Computed:    true,
 		Default:     stringdefault.StaticString(endpointDefaultDS),
-		Description: s.descriptionText(),
+		Description: "The Service Endpoint description. Defaults to `Managed by Terraform`.",
 		Validators:  s.Common.DescriptionValidators,
 	}
 }
 
 func (s endpointSpec) authorizationAttribute() rschema.Attribute {
-	desc := s.Common.AuthorizationDescription
-	if desc == "" {
-		desc = defaultAuthorizationDescription
-	}
-	return rschema.MapAttribute{Computed: true, ElementType: types.StringType, Description: s.commonText(desc)}
+	return rschema.MapAttribute{Computed: true, ElementType: types.StringType, Description: endpointAuthorizationDescription}
 }
 
 // dataSchema is the schema of the kind's data source.
@@ -109,11 +102,8 @@ func (s endpointSpec) dataSchema() dschema.Schema {
 		attrEndpointAuth: dschema.MapAttribute{
 			Computed:    true,
 			ElementType: types.StringType,
-			Description: "Specifies the authorization scheme.",
+			Description: endpointAuthorizationDescription,
 		},
-	}
-	if s.Style.DataNoAuthorization {
-		delete(attrs, attrEndpointAuth)
 	}
 	for name, a := range s.DataAttributes {
 		attrs[name] = a
@@ -155,56 +145,45 @@ func dataBool(description string) dschema.BoolAttribute {
 
 // ── plan modifiers ───────────────────────────────────────────────────────────
 
-// endpointRequiresReplace forces a new endpoint when the value changes. It is a plain value so that two
+// endpointRequiresReplace forces a new endpoint when the value changes. It does what the framework's
+// stringplanmodifier.RequiresReplace does (a table test holds the two together); it is a plain value so that two
 // schemas built from the same specification compare equal.
 type endpointRequiresReplace struct{}
 
 func (endpointRequiresReplace) Description(_ context.Context) string {
-	return "forces replacement when value changes"
+	return "If the value of this attribute changes, Terraform will destroy and recreate the resource."
 }
 
-func (endpointRequiresReplace) MarkdownDescription(_ context.Context) string {
-	return "forces replacement when value changes"
+func (m endpointRequiresReplace) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
 }
 
 func (endpointRequiresReplace) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if req.StateValue.IsNull() || req.PlanValue.Equal(req.StateValue) {
+	// Not on create, not on destroy, not when nothing changes.
+	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || req.PlanValue.Equal(req.StateValue) {
 		return
 	}
 	resp.RequiresReplace = true
 }
 
-// endpointUseStateForUnknown keeps the prior value of a computed attribute an update does not change.
+// endpointUseStateForUnknown keeps the prior value of a computed attribute an update does not change. It does
+// what the framework's stringplanmodifier.UseStateForUnknown does (a table test holds the two together).
 type endpointUseStateForUnknown struct{}
 
 func (endpointUseStateForUnknown) Description(_ context.Context) string {
-	return "uses prior state value when unknown"
+	return "Once set, the value of this attribute in state will not change."
 }
 
-func (endpointUseStateForUnknown) MarkdownDescription(_ context.Context) string {
-	return "uses prior state value when unknown"
+func (m endpointUseStateForUnknown) MarkdownDescription(ctx context.Context) string {
+	return m.Description(ctx)
 }
 
 func (endpointUseStateForUnknown) PlanModifyString(_ context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
-	if !req.PlanValue.IsUnknown() || req.StateValue.IsNull() {
+	// Not on create, not when the plan is known, not when the configuration is unknown.
+	if req.State.Raw.IsNull() || !req.PlanValue.IsUnknown() || req.ConfigValue.IsUnknown() {
 		return
 	}
 	resp.PlanValue = req.StateValue
-}
-
-// commonText is the description of a shared attribute: some kinds have always shipped them undescribed.
-func (s endpointSpec) commonText(text string) string {
-	if s.Common.Undescribed {
-		return ""
-	}
-	return text
-}
-
-func (s endpointSpec) descriptionText() string {
-	if s.Common.DescriptionText != "" {
-		return s.Common.DescriptionText
-	}
-	return s.commonText("The Service Endpoint description.")
 }
 
 // nonEmptyValidators rejects an empty string.
