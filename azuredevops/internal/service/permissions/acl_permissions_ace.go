@@ -248,6 +248,11 @@ func aclPermissionsNotFound(err error) bool {
 	if err == nil {
 		return false
 	}
+	// A 404 from the definition of the namespace says the namespace is unavailable: an error, not a removal.
+	var definition *securityhelper.NamespaceDefinitionError
+	if errors.As(err, &definition) {
+		return false
+	}
 	if errors.Is(err, securityhelper.ErrClassificationNodeNotFound) {
 		return true
 	}

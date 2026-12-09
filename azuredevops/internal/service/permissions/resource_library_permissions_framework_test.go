@@ -395,7 +395,7 @@ func TestLibraryPermissions_readFillsTheComputedAttributes(t *testing.T) {
 func TestLibraryPermissions_deleteClearsTheManagedPermissions(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView|libraryPermissionsBitOwner, libraryPermissionsBitUse, nil, true), nil)
+		Return(libraryPermissionsACL(libraryPermissionsBitView|libraryPermissionsBitOwner, libraryPermissionsBitUse, nil, true), nil).AnyTimes()
 	var posted security.AccessControlEntry
 	var merge bool
 	libraryPermissionsCaptureWrite(f, &posted, &merge)

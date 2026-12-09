@@ -35,6 +35,9 @@ func transformPath(path string) string {
 // errWorkItemQueryNotFound says that a query folder named in a path does not exist (any more).
 var errWorkItemQueryNotFound = errors.New("Unable to find query")
 
+// errWorkItemQueryAmbiguous says that a name in a path matches more than one query folder.
+var errWorkItemQueryAmbiguous = errors.New("ambiguous query folder name")
+
 // getQueryIDsFromPath resolves a path string to a list of query/folder IDs.
 func getQueryIDsFromPath(ctx context.Context, wiqClient workitemtracking.Client, projectID string, path string) (*[]string, error) {
 	var pathItems []string
@@ -66,12 +69,19 @@ func getQueryIDsFromPath(ctx context.Context, wiqClient workitemtracking.Client,
 
 			segUUID, ok := uuid.Parse(v)
 			chldIdx := -1
+			matches := 0
 			for idx, chldItem := range *qry.Children {
-				if ok == nil && strings.EqualFold(segUUID.String(), chldItem.Id.String()) {
-					chldIdx = idx
-				} else if chldItem.Name != nil && strings.EqualFold(*chldItem.Name, v) {
-					chldIdx = idx
+				if chldItem.IsDeleted != nil && *chldItem.IsDeleted {
+					continue // a soft-deleted query is not a folder of the path
 				}
+				if (ok == nil && strings.EqualFold(segUUID.String(), chldItem.Id.String())) ||
+					(chldItem.Name != nil && strings.EqualFold(*chldItem.Name, v)) {
+					chldIdx = idx
+					matches++
+				}
+			}
+			if matches > 1 {
+				return nil, fmt.Errorf("%w: several queries in folder [%s] are named [%s]; name the folder by its id", errWorkItemQueryAmbiguous, converter.ToString(qry.Name, qry.Id.String()), v)
 			}
 
 			if chldIdx < 0 {
@@ -85,6 +95,9 @@ func getQueryIDsFromPath(ctx context.Context, wiqClient workitemtracking.Client,
 			})
 			if err != nil {
 				return nil, err
+			}
+			if qry.IsDeleted != nil && *qry.IsDeleted {
+				return nil, fmt.Errorf("%w [%s] in folder [%s]: it is deleted", errWorkItemQueryNotFound, v, converter.ToString(qry.Name, qry.Id.String()))
 			}
 			ret = append(ret, qry.Id.String())
 		}

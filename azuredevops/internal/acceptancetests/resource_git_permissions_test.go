@@ -11,6 +11,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/core"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -86,9 +88,16 @@ func TestAccGitPermissions_user(t *testing.T) {
 
 func TestAccGitPermissions_builtinUser(t *testing.T) {
 	tfNode := "betterado_git_permissions.test"
+	var projectID, principal string
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
+		// The test creates an ACE on the shared fixture project, not a project: destroy must clear it.
+		CheckDestroy: func(*terraform.State) error {
+			return testutils.EventuallyGone(func() error {
+				return checkGitPermissionsEntryCleared(projectID, principal, "CreateRepository", "DeleteRepository", "RenameRepository")
+			})
+		},
 		Steps: []resource.TestStep{
 			{
 				Config: hclGitPermissionsBuiltinUser(),
@@ -96,10 +105,41 @@ func TestAccGitPermissions_builtinUser(t *testing.T) {
 					resource.TestCheckResourceAttrPair(tfNode, "project_id", "data.betterado_project.project", "id"),
 					resource.TestCheckResourceAttrSet(tfNode, "principal"),
 					resource.TestCheckResourceAttr(tfNode, "permissions.%", "3"),
+					func(s *terraform.State) error {
+						rs, ok := s.RootModule().Resources[tfNode]
+						if !ok {
+							return fmt.Errorf("%s is not in the state", tfNode)
+						}
+						projectID, principal = rs.Primary.Attributes["project_id"], rs.Primary.Attributes["principal"]
+						return nil
+					},
 				),
 			},
 		},
 	})
+}
+
+// checkGitPermissionsEntryCleared reads the principal's entry on the project's Git token and fails while one of the
+// actions is still allowed or denied.
+func checkGitPermissionsEntryCleared(projectID, principal string, actions ...string) error {
+	if projectID == "" || principal == "" {
+		return fmt.Errorf("the test did not record the project and the principal it wrote")
+	}
+	sn, err := securityhelper.NewSecurityNamespace(testutils.GetCheckClient(), securityhelper.SecurityNamespaceIDValues.GitRepositories,
+		func(*client.AggregatedClient) (string, error) { return "repoV2/" + projectID, nil })
+	if err != nil {
+		return err
+	}
+	details, err := sn.GetPrincipalACEDetails(principal)
+	if err != nil {
+		return err
+	}
+	for _, action := range actions {
+		if got := details.Explicit[securityhelper.ActionName(action)]; got != "" && got != securityhelper.PermissionTypeValues.NotSet {
+			return fmt.Errorf("%s is still %s for %s on project %s after the destroy", action, got, principal, projectID)
+		}
+	}
+	return nil
 }
 
 func CheckGitPermissionProjectExists(expectedName string) resource.TestCheckFunc {

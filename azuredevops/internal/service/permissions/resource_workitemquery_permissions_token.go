@@ -110,3 +110,11 @@ func workitemqueryPermissionsImportPath(ctx context.Context, c *client.Aggregate
 	}
 	return strings.Join(names, "/"), nil
 }
+
+// workitemqueryPermissionsImportToken is the ACL token a resource ID carries ("" for the friendly form).
+func workitemqueryPermissionsImportToken(parsed workitemqueryPermissionsImportID) string {
+	if !parsed.FromToken {
+		return ""
+	}
+	return workitemqueryPermissionsTokenPrefix + strings.Join(append([]string{parsed.ProjectID}, parsed.Segments...), "/")
+}

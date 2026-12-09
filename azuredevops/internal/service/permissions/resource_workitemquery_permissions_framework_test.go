@@ -536,3 +536,61 @@ func TestWorkItemQueryPermissions_readRemovesTheResourceWhenThePrincipalIsGone(t
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	assert.True(t, resp.State.Raw.IsNull())
 }
+
+func wiqPermsFoldersMock(t *testing.T, children []workitemtracking.QueryHierarchyItem) workitemtracking.Client {
+	t.Helper()
+	wit := azdosdkmocks.NewMockWorkitemtrackingClient(gomock.NewController(t))
+	root := wiqPermsUUID(wiqPermsTestShared)
+	wit.EXPECT().GetQuery(gomock.Any(), gomock.Any()).Return(&workitemtracking.QueryHierarchyItem{
+		Id: &root, Name: converter.String("Shared Queries"), Children: &children,
+	}, nil).AnyTimes()
+	return wit
+}
+
+// Two folders with the same name make a path ambiguous: the path is refused, not resolved to the last match.
+func TestWorkItemQueryPermissions_aDuplicateFolderNameIsRefused(t *testing.T) {
+	a, b := wiqPermsUUID(wiqPermsTestFolder), wiqPermsUUID(wiqPermsTestShared)
+	wit := wiqPermsFoldersMock(t, []workitemtracking.QueryHierarchyItem{
+		{Id: &a, Name: converter.String("Team")}, {Id: &b, Name: converter.String("team")},
+	})
+
+	_, err := getQueryIDsFromPath(context.Background(), wit, wiqPermsTestProject, "Team")
+
+	require.ErrorIs(t, err, errWorkItemQueryAmbiguous)
+	assert.False(t, workitemqueryPermissionsGone(err), "an ambiguous path is an error, not a gone folder")
+}
+
+// A soft-deleted query is not a folder of the path.
+func TestWorkItemQueryPermissions_aSoftDeletedFolderIsNotResolved(t *testing.T) {
+	id := wiqPermsUUID(wiqPermsTestFolder)
+	wit := wiqPermsFoldersMock(t, []workitemtracking.QueryHierarchyItem{
+		{Id: &id, Name: converter.String("Team"), IsDeleted: converter.Bool(true)},
+	})
+
+	_, err := getQueryIDsFromPath(context.Background(), wit, wiqPermsTestProject, "Team")
+
+	require.ErrorIs(t, err, errWorkItemQueryNotFound)
+	assert.True(t, workitemqueryPermissionsGone(err))
+}
+
+// The resource ID is split at its last slash: the principal is the last segment, the folder ids what is between.
+func TestWorkItemQueryPermissions_splitIDSplitsAtTheLastSlash(t *testing.T) {
+	parsed, err := workitemqueryPermissionsParseImportID(wiqPermsTestToken() + "/" + wiqPermsTestGroup)
+
+	require.NoError(t, err)
+	assert.True(t, parsed.FromToken)
+	assert.Equal(t, wiqPermsTestGroup, parsed.Principal)
+	assert.Equal(t, []string{wiqPermsTestShared, wiqPermsTestFolder}, parsed.Segments)
+	assert.Equal(t, wiqPermsTestToken(), workitemqueryPermissionsImportToken(parsed))
+}
+
+// An import by ids is refused when the folders its names resolve to are not the ones the ID names.
+func TestWorkItemQueryPermissions_importByIDsChecksTheToken(t *testing.T) {
+	f := newWiqPermsFakes(t)
+	sn := wiqPermsTestNamespace(t, f)
+	spec := workitemqueryPermissionsSpec()
+
+	assert.NoError(t, spec.ImportCheck(nil, aclImportID{Token: wiqPermsTestToken()}, sn))
+	assert.Error(t, spec.ImportCheck(nil, aclImportID{Token: "$/" + wiqPermsTestProject + "/other"}, sn))
+	assert.NoError(t, spec.ImportCheck(nil, aclImportID{}, sn), "the friendly form names no token")
+}

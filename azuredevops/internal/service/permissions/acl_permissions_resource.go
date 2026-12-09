@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
@@ -213,6 +214,18 @@ func (r *aclPermissionsResource) Delete(ctx context.Context, req resource.Delete
 		resp.Diagnostics.AddError("Delete error", spec.namespaceDiagnostic(err))
 		return
 	}
+	// Nothing is written for a principal the service does not know or a token that has no ACL: there is no entry to clear.
+	details, err := sn.GetPrincipalACEDetails(v.Principal)
+	if aclPermissionsNotFound(err) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("getting principal permissions: %s", err))
+		return
+	}
+	if !details.PrincipalFound || !details.ACLExists {
+		return
+	}
 	configPerms, diags := v.configured(ctx)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -235,6 +248,7 @@ func (r *aclPermissionsResource) ImportState(ctx context.Context, req resource.I
 		resp.Diagnostics.AddError("Invalid import ID", err.Error())
 		return
 	}
+	id.Scope = aclPermissionsCanonicalScope(id.Scope)
 	sn, err := spec.open(ctx, r.client, id.Scope)
 	if err != nil && spec.Gone != nil && spec.Gone(err) && spec.GoneMessage != nil {
 		resp.Diagnostics.AddError("Import error", spec.GoneMessage(id.Scope))
@@ -310,4 +324,17 @@ func aclPermissionsNullTimeoutsValue() timeouts.Value {
 		"create": types.StringType,
 		"update": types.StringType,
 	})}
+}
+
+// aclPermissionsCanonicalScope lower-cases the scope values that are UUIDs, so an import from an ID written in
+// upper case matches a configuration written in the canonical form.
+func aclPermissionsCanonicalScope(scope map[string]string) map[string]string {
+	out := make(map[string]string, len(scope))
+	for name, value := range scope {
+		if permissionsUUIDRegex.MatchString(value) {
+			value = strings.ToLower(value)
+		}
+		out[name] = value
+	}
+	return out
 }

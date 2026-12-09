@@ -480,7 +480,7 @@ func TestBuildDefinitionPermissions_deleteClearsTheManagedPermissions(t *testing
 	f := newBuildDefinitionPermissionsFakes(t)
 	f.definitionAt(`\`)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView|buildDefinitionPermissionsBitDelete, 0, nil, true), nil)
+		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView|buildDefinitionPermissionsBitDelete, 0, nil, true), nil).AnyTimes()
 	var posted security.AccessControlEntry
 	var merge bool
 	buildDefinitionPermissionsCaptureWrite(f, &posted, &merge)

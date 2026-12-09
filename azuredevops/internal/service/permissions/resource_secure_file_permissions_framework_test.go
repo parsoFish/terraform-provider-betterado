@@ -382,7 +382,12 @@ func TestUnitSecureFilePermissions_Read_AfterImportReturnsEveryExplicitAction(t 
 }
 
 func TestUnitSecureFilePermissions_ImportState(t *testing.T) {
-	r := &scopedPermissionsResource{spec: secureFilePermissionsSpec()}
+	ctrl := gomock.NewController(t)
+	mockSec := azdosdkmocks.NewMockSecurityClient(ctrl)
+	mockID := azdosdkmocks.NewMockIdentityClient(ctrl)
+	secureFilePermsExpectNamespace(mockSec, mockID)
+	mockSec.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(secureFilePermsACL(secureFilePermsViewBit, 0), nil)
+	r := secureFilePermsFixtureResource(t, mockSec, mockID)
 	sch := secureFilePermsSchema(t)
 
 	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tfsdkNullObject(t, sch)}}

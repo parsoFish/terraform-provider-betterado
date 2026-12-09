@@ -292,6 +292,8 @@ func TestScopedPermissions_Delete_ClearsDeclaredActionsAndSkipsAGoneScope(t *tes
 
 func TestScopedPermissions_Import_ParsesTheIDAndRejectsMalformedOnes(t *testing.T) {
 	mk := scopedTestSetup(t)
+	// An import reads the entry: it refuses an unknown principal and an entry that sets nothing.
+	mk.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(scopedTestACL(1, 0), nil).AnyTimes()
 	r, _, state := scopedTestResource(t, mk.client)
 	imp := r.(resource.ResourceWithImportState)
 

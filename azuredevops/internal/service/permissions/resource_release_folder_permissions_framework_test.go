@@ -403,7 +403,7 @@ func TestReleaseFolderPermissionsResource_ReadReturnsServiceErrors(t *testing.T)
 
 func TestReleaseFolderPermissionsResource_DeleteClearsTheDeclaredPermissions(t *testing.T) {
 	f := newReleaseFolderPermsFixture(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(releaseFolderPermsACL(releaseFolderPermsViewBit, releaseFolderPermsManageBit), nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(releaseFolderPermsACL(releaseFolderPermsViewBit, releaseFolderPermsManageBit), nil).AnyTimes()
 	var written map[string]any
 	f.security.EXPECT().SetAccessControlEntries(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args security.SetAccessControlEntriesArgs) (*[]security.AccessControlEntry, error) {
@@ -427,7 +427,9 @@ func TestReleaseFolderPermissionsResource_DeleteClearsTheDeclaredPermissions(t *
 }
 
 func TestReleaseFolderPermissionsResource_ImportStateParsesTheID(t *testing.T) {
-	r := NewReleaseFolderPermissionsResource().(resource.ResourceWithImportState)
+	f := newReleaseFolderPermsFixture(t)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(releaseFolderPermsACL(releaseFolderPermsViewBit, 0), nil)
+	var r resource.ResourceWithImportState = f.res
 	schemaResp := releaseFolderPermsSchema(t)
 	newResp := func() resource.ImportStateResponse {
 		return resource.ImportStateResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: tftypes.NewValue(schemaResp.Schema.Type().TerraformType(context.Background()), nil)}}

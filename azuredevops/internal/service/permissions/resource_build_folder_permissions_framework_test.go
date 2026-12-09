@@ -429,7 +429,7 @@ func TestBuildFolderPermissions_deleteClearsTheManagedPermissions(t *testing.T) 
 	f := newBuildFolderPermissionsFakes(t)
 	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\dir1`), nil)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView|buildFolderPermissionsBitDelete, buildFolderPermissionsBitQueue, nil, true), nil)
+		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView|buildFolderPermissionsBitDelete, buildFolderPermissionsBitQueue, nil, true), nil).AnyTimes()
 	var posted security.AccessControlEntry
 	var merge bool
 	buildFolderPermissionsCaptureWrite(f, &posted, &merge)

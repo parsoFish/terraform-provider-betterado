@@ -45,6 +45,7 @@ func (s aclPermissionsSpec) resourceSchema(ctx context.Context) schema.Schema {
 			ElementType: types.StringType,
 			Description: aclPermissionsPermissionsDescription,
 			Validators: []validator.Map{
+				mapvalidator.SizeAtLeast(1),
 				mapvalidator.ValueStringsAre(
 					stringvalidator.OneOfCaseInsensitive(
 						string(securityhelper.PermissionTypeValues.Allow),

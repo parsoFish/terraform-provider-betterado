@@ -221,16 +221,16 @@ func (r *scopedPermissionsResource) target(v scopedPermissionsValues) (scopedPer
 }
 
 // namespace opens the namespace on the token of the scope values.
-func (r *scopedPermissionsResource) namespace(v scopedPermissionsValues) (*securityhelper.SecurityNamespace, string, error) {
+func (r *scopedPermissionsResource) namespace(ctx context.Context, v scopedPermissionsValues) (*securityhelper.SecurityNamespace, string, error) {
 	t, token, err := r.target(v)
 	if err != nil {
 		return nil, "", err
 	}
 	sn, err := t.namespace(r.client)
 	if err != nil {
-		return nil, "", fmt.Errorf("creating security namespace helper: %w", err)
+		return nil, "", err
 	}
-	return sn, token, nil
+	return sn.WithContext(ctx), token, nil
 }
 
 // timing is the poll timing Apply and Clear are given: the resource's when set, else the spec's.
@@ -276,7 +276,7 @@ func (r *scopedPermissionsResource) write(ctx context.Context, op string, plan t
 			return
 		}
 	}
-	sn, token, err := r.namespace(v)
+	sn, token, err := r.namespace(ctx, v)
 	if err != nil {
 		diags.AddError(op+" error", fmt.Sprintf("creating security namespace: %s", err))
 		return
@@ -336,7 +336,17 @@ func (r *scopedPermissionsResource) Read(ctx context.Context, req resource.ReadR
 			return
 		}
 	}
-	sn, _, err := r.namespace(v)
+	sn, _, err := r.namespace(ctx, v)
+	if err != nil {
+		resp.Diagnostics.AddError("Read error", err.Error())
+		return
+	}
+	known, err := sn.PrincipalKnown(v.Principal)
+	if aclPermissionsNotFound(err) || (err == nil && !known) {
+		log.Printf("[INFO] betterado_%s: the service knows no active identity for principal %q; removing from state", r.spec.TypeSuffix, v.Principal)
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
@@ -346,9 +356,21 @@ func (r *scopedPermissionsResource) Read(ctx context.Context, req resource.ReadR
 		readBack = r.spec.ReadBack
 	}
 	current, found, err := readBack(sn, v.Principal, v.Permissions)
+	if aclPermissionsNotFound(err) {
+		log.Printf("[INFO] betterado_%s: the entry of principal %q is gone; removing from state", r.spec.TypeSuffix, v.Principal)
+		resp.State.RemoveResource(ctx)
+		return
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", err.Error())
 		return
+	}
+	if !found && len(v.Permissions) > 0 && aclPermissionsAllNotSet(v.Permissions) {
+		// A resource that manages only "notset" is satisfied by a token with no ACL.
+		current, found = make(map[string]string, len(v.Permissions)), true
+		for action := range v.Permissions {
+			current[action] = string(securityhelper.PermissionTypeValues.NotSet)
+		}
 	}
 	if !found {
 		log.Printf("[INFO] betterado_%s: ACL for token %q not found; removing from state", r.spec.TypeSuffix, sn.GetToken())
@@ -372,9 +394,26 @@ func (r *scopedPermissionsResource) Delete(ctx context.Context, req resource.Del
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	sn, _, err := r.namespace(v)
+	sn, _, err := r.namespace(ctx, v)
 	if err != nil {
 		resp.Diagnostics.AddError("Delete error", err.Error())
+		return
+	}
+	// Nothing is written for a principal the service does not know or a token that has no ACL: there is no entry to clear.
+	known, err := sn.PrincipalKnown(v.Principal)
+	if aclPermissionsNotFound(err) || (err == nil && !known) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Delete error", err.Error())
+		return
+	}
+	entry, err := sn.GetPrincipalPermissions(&[]string{v.Principal})
+	if aclPermissionsNotFound(err) || (err == nil && entry == nil) {
+		return
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Delete error", fmt.Sprintf("getting principal permissions: %s", err))
 		return
 	}
 	clearEntry := scopedPermissionsClearDefault
@@ -407,11 +446,54 @@ func (r *scopedPermissionsResource) parseImport(id string) (scopedPermissionsImp
 	return scopedPermissionsImport{Scope: scope, Principal: id[idx+1:], ID: id}, nil
 }
 
+// importable refuses an import of a principal the service does not know and of an entry that sets nothing.
+func (r *scopedPermissionsResource) importable(ctx context.Context, imported scopedPermissionsImport, resp *resource.ImportStateResponse) bool {
+	if r.notConfigured(&resp.Diagnostics, "Import") {
+		return false
+	}
+	sn, token, err := r.namespace(ctx, scopedPermissionsValues{Scope: imported.Scope, Principal: imported.Principal})
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", err.Error())
+		return false
+	}
+	known, err := sn.PrincipalKnown(imported.Principal)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", err.Error())
+		return false
+	}
+	if !known {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("no active identity exists for the principal %q", imported.Principal))
+		return false
+	}
+	readBack := scopedPermissionsRead
+	if r.spec.ReadBack != nil {
+		readBack = r.spec.ReadBack
+	}
+	current, found, err := readBack(sn, imported.Principal, nil)
+	if err != nil {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("getting principal permissions: %s", err))
+		return false
+	}
+	if !found {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("ACL token %q has no access control list", token))
+		return false
+	}
+	if len(current) == 0 {
+		resp.Diagnostics.AddError("Import error", fmt.Sprintf("principal %q holds no permissions on token %q: nothing to import", imported.Principal, token))
+		return false
+	}
+	return true
+}
+
 // ImportState accepts `<token>/<principal>`, the resource id, or the ID format the spec parses.
 func (r *scopedPermissionsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	imported, err := r.parseImport(req.ID)
 	if err != nil {
 		resp.Diagnostics.AddError("Invalid import ID", err.Error())
+		return
+	}
+	imported.Scope = aclPermissionsCanonicalScope(imported.Scope)
+	if !r.importable(ctx, imported, resp) {
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), imported.ID)...)

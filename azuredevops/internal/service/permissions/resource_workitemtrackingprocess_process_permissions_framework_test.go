@@ -494,7 +494,7 @@ func TestWitProcessPermissions_deleteClearsTheNamedPermissions(t *testing.T) {
 	var merge bool
 	witProcessPermissionsCaptureWrite(f, &posted, &merge)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit|witProcessPermissionsBitCreate, 0, nil, true), nil)
+		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit|witProcessPermissionsBitCreate, 0, nil, true), nil).AnyTimes()
 	r := witProcessPermissionsTestResource(t, f.client)
 	resp := resource.DeleteResponse{}
 

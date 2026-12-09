@@ -389,7 +389,12 @@ func TestUnitTaskGroupPermissions_Read_AfterImportReturnsEveryExplicitAction(t *
 }
 
 func TestUnitTaskGroupPermissions_ImportState(t *testing.T) {
-	r := &scopedPermissionsResource{spec: taskGroupPermissionsSpec()}
+	ctrl := gomock.NewController(t)
+	mockSec := azdosdkmocks.NewMockSecurityClient(ctrl)
+	mockID := azdosdkmocks.NewMockIdentityClient(ctrl)
+	taskGroupPermsExpectNamespace(mockSec, mockID)
+	mockSec.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(taskGroupPermsACL(taskGroupPermsAdministerBit, 0), nil)
+	r := taskGroupPermsFixtureResource(t, mockSec, mockID)
 	sch := taskGroupPermsSchema(t)
 
 	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch.Schema, Raw: taskGroupPermsNullObject(t, sch)}}

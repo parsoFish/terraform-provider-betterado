@@ -2,6 +2,8 @@ package permissions
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -83,7 +85,18 @@ func workitemqueryPermissionsSpec() aclPermissionsSpec {
 			if err != nil {
 				return aclImportID{}, err
 			}
-			return aclImportID{Scope: map[string]string{"project_id": parsed.ProjectID, "path": queryPath}, Principal: parsed.Principal}, nil
+			return aclImportID{
+				Scope:     map[string]string{"project_id": parsed.ProjectID, "path": queryPath},
+				Principal: parsed.Principal,
+				Token:     workitemqueryPermissionsImportToken(parsed),
+			}, nil
+		},
+		ImportCheck: func(_ map[string]string, id aclImportID, sn *securityhelper.SecurityNamespace) error {
+			// A resource ID names the folders by id: the folders its names resolve to must be those.
+			if id.Token != "" && !strings.EqualFold(sn.GetToken(), id.Token) {
+				return fmt.Errorf("the ACL token of the query folder is %q, not %q", sn.GetToken(), id.Token)
+			}
+			return nil
 		},
 	}
 }

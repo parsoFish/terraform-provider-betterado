@@ -9,11 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	datasourceschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -21,6 +23,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
@@ -217,12 +220,14 @@ func TestACLPermissionsDecisions_scopedImportWordingAndReplace(t *testing.T) {
 			assert.Equal(t, "Invalid import ID", resp.Diagnostics.Errors()[0].Summary())
 		})
 	}
-	res := &scopedPermissionsResource{spec: releaseFolderPermissionsSpec()}
+	fixture := newReleaseFolderPermsFixture(t)
+	fixture.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(releaseFolderPermsACL(releaseFolderPermsViewBit, 0), nil)
+	res := fixture.res
 	var schemaResp resource.SchemaResponse
 	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
 	sch := schemaResp.Schema
 	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}
-	res.ImportState(context.Background(), resource.ImportStateRequest{ID: libraryPermissionsTestProject + "/Team/" + libraryPermissionsTestGroup}, &resp)
+	res.ImportState(context.Background(), resource.ImportStateRequest{ID: releaseFolderPermsTestProject + "/Team/" + releaseFolderPermsTestPrincipal}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var replace types.Bool
 	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("replace"), &replace).HasError())
@@ -311,4 +316,149 @@ func TestACLPermissionsDecisions_oneTimeoutsBlockAndOneDataSourceID(t *testing.T
 		require.True(t, ok, name)
 		assert.Equal(t, "`<acl token>/<principal>`, the same ID `betterado_"+name+"_permissions` uses.", idAttribute.Description, name)
 	}
+}
+
+// A delete writes nothing for a principal the service does not know and for a token with no ACL, on every type.
+func TestACLPermissionsDecisions_deleteIsANoOpWithoutAnEntry(t *testing.T) {
+	for name, c := range aclPermissionsPlainSpecs() {
+		t.Run(name+"/no acl", func(t *testing.T) {
+			f := newLibraryPermissionsFakes(t) // a write would be an unexpected SetAccessControlEntries call
+			f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+			state := aclPermissionsTestState(t, c.spec, c.scope, map[string]string{"View": "allow"})
+			resp := resource.DeleteResponse{State: state}
+			aclPermissionsTestResource(t, c.spec, f).Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
+			assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		})
+		t.Run(name+"/unknown principal", func(t *testing.T) {
+			f := newLibraryPermissionsFakes(t)
+			ident := azdosdkmocks.NewMockIdentityClient(gomock.NewController(t))
+			ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil).AnyTimes()
+			f.client.IdentityClient = ident
+			state := aclPermissionsTestState(t, c.spec, c.scope, map[string]string{"View": "allow"})
+			resp := resource.DeleteResponse{State: state}
+			aclPermissionsTestResource(t, c.spec, f).Delete(context.Background(), resource.DeleteRequest{State: state}, &resp)
+			assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		})
+	}
+}
+
+// A 404 from the definition of the namespace is an error, not the removal of the resource.
+func TestACLPermissionsDecisions_aMissingNamespaceDefinitionIsAnError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	sec := azdosdkmocks.NewMockSecurityClient(ctrl)
+	ident := azdosdkmocks.NewMockIdentityClient(ctrl)
+	notFound := azuredevops.WrappedError{StatusCode: converter.Int(http.StatusNotFound)}
+	sec.EXPECT().QuerySecurityNamespaces(gomock.Any(), gomock.Any()).Return(nil, notFound).AnyTimes()
+	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{{Descriptor: converter.String("d")}}, nil).AnyTimes()
+	f := &libraryPermissionsFakes{security: sec, client: &client.AggregatedClient{Ctx: context.Background(), SecurityClient: sec, IdentityClient: ident}}
+	spec := libraryPermissionsSpec()
+	state := aclPermissionsTestState(t, spec, map[string]string{"project_id": libraryPermissionsTestProject}, map[string]string{"View": "allow"})
+
+	resp := resource.ReadResponse{State: state}
+	aclPermissionsTestResource(t, spec, f).Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+
+	assert.True(t, resp.Diagnostics.HasError())
+	assert.False(t, resp.State.Raw.IsNull())
+}
+
+// An empty permissions map is rejected at plan time, on every type.
+func TestACLPermissionsDecisions_anEmptyPermissionsMapIsRejected(t *testing.T) {
+	check := func(label string, attribute schema.Attribute) {
+		mapAttribute, ok := attribute.(schema.MapAttribute)
+		require.True(t, ok, label)
+		rejected := false
+		for _, v := range mapAttribute.Validators {
+			resp := &validator.MapResponse{}
+			v.ValidateMap(context.Background(), validator.MapRequest{ConfigValue: types.MapValueMust(types.StringType, map[string]attr.Value{})}, resp)
+			rejected = rejected || resp.Diagnostics.HasError()
+		}
+		assert.True(t, rejected, label)
+	}
+	for name, spec := range aclPermissionsSpecsUnderTest() {
+		check(name, spec.resourceSchema(context.Background()).Attributes["permissions"])
+	}
+	for name, spec := range scopedPermissionsSpecsUnderTest() {
+		var resp resource.SchemaResponse
+		(&scopedPermissionsResource{spec: spec}).Schema(context.Background(), resource.SchemaRequest{}, &resp)
+		check(name, resp.Schema.Attributes["permissions"])
+	}
+}
+
+// The error of a token that cannot be built carries one "creating security namespace" prefix on the scoped types.
+func TestACLPermissionsDecisions_scopedWriteErrorHasOnePrefix(t *testing.T) {
+	f := newLibraryPermissionsFakes(t)
+	res := &scopedPermissionsResource{spec: tfvcPermissionsSpec(), client: f.client}
+	var schemaResp resource.SchemaResponse
+	res.Schema(context.Background(), resource.SchemaRequest{}, &schemaResp)
+	sch := schemaResp.Schema
+	plan := tfsdk.Plan{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}
+	perms := types.MapValueMust(types.StringType, map[string]attr.Value{"Read": types.StringValue("allow")})
+	for name, value := range map[string]interface{}{"project_id": libraryPermissionsTestProject, "path": "a/../b", "principal": libraryPermissionsTestGroup, "permissions": perms, "replace": true, "id": types.StringUnknown()} {
+		require.False(t, plan.SetAttribute(context.Background(), path.Root(name), value).HasError(), name)
+	}
+	resp := resource.CreateResponse{State: tfsdk.State{Schema: sch, Raw: plan.Raw}}
+	res.Create(context.Background(), resource.CreateRequest{Plan: plan}, &resp)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Equal(t, 1, strings.Count(resp.Diagnostics.Errors()[0].Detail(), "creating security namespace"), resp.Diagnostics.Errors()[0].Detail())
+}
+
+// An import from an ID written in upper case puts the canonical lower-case UUIDs in state.
+func TestACLPermissionsDecisions_importNormalisesUUIDs(t *testing.T) {
+	f := newLibraryPermissionsFakes(t)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil)
+	spec := libraryPermissionsSpec()
+	sch := spec.resourceSchema(context.Background())
+	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}}
+	const lower = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+	upper := strings.ToUpper(lower)
+
+	aclPermissionsTestResource(t, spec, f).ImportState(context.Background(), resource.ImportStateRequest{ID: "Library/" + upper + "/" + libraryPermissionsTestGroup}, &resp)
+
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	var project types.String
+	require.False(t, resp.State.GetAttribute(context.Background(), path.Root("project_id"), &project).HasError())
+	assert.Equal(t, lower, project.ValueString())
+}
+
+// The six scoped types follow the same rules: an unknown principal removes on Read and is refused on import; a
+// resource that manages only "notset" survives a token with no ACL.
+func TestACLPermissionsDecisions_scopedReadAndImportRules(t *testing.T) {
+	t.Run("unknown principal is removed", func(t *testing.T) {
+		mk := scopedTestSetup(t)
+		unknown := azdosdkmocks.NewMockIdentityClient(gomock.NewController(t))
+		unknown.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil).AnyTimes()
+		mk.client.IdentityClient = unknown
+		r, _, state := scopedTestResource(t, mk.client)
+		require.False(t, state.Set(context.Background(), scopedTestModel(t, "x", map[string]string{"View": "allow"})).HasError())
+		resp := resource.ReadResponse{State: state}
+		r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		assert.True(t, resp.State.Raw.IsNull())
+	})
+	t.Run("a notset-only resource survives a token with no ACL", func(t *testing.T) {
+		mk := scopedTestSetup(t)
+		mk.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
+		r, _, state := scopedTestResource(t, mk.client)
+		require.False(t, state.Set(context.Background(), scopedTestModel(t, "x", map[string]string{"View": "notset"})).HasError())
+		resp := resource.ReadResponse{State: state}
+		r.Read(context.Background(), resource.ReadRequest{State: state}, &resp)
+		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+		assert.False(t, resp.State.Raw.IsNull())
+	})
+	t.Run("import refuses an entry that sets nothing", func(t *testing.T) {
+		mk := scopedTestSetup(t)
+		mk.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(scopedTestACL(0, 0), nil).AnyTimes()
+		r, _, state := scopedTestResource(t, mk.client)
+		resp := &resource.ImportStateResponse{State: state}
+		r.(resource.ResourceWithImportState).ImportState(context.Background(), resource.ImportStateRequest{ID: "Environments/" + scopedTestProject + "/7/" + scopedTestPrincipal}, resp)
+		assert.True(t, resp.Diagnostics.HasError())
+	})
+}
+
+// release_folder's wait accepts no entry at all when only "notset" was written.
+func TestACLPermissionsDecisions_releaseFolderSyncedAcceptsNoEntryForNotSetOnly(t *testing.T) {
+	notSet := map[securityhelper.ActionName]securityhelper.PermissionType{"ViewReleases": securityhelper.PermissionTypeValues.NotSet}
+	allow := map[securityhelper.ActionName]securityhelper.PermissionType{"ViewReleases": securityhelper.PermissionTypeValues.Allow}
+	assert.True(t, releaseFolderPermissionsSynced(nil, notSet, true))
+	assert.False(t, releaseFolderPermissionsSynced(nil, allow, true))
 }

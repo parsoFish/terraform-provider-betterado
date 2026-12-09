@@ -249,7 +249,16 @@ func releaseFolderPermissionsApply(ctx context.Context, sn *securityhelper.Secur
 // releaseFolderPermissionsSynced reports whether the single principal's permissions read back match the wanted ones;
 // with dropUnmanaged (replace) no other permission may still be set.
 func releaseFolderPermissionsSynced(current *[]securityhelper.PrincipalPermission, want map[securityhelper.ActionName]securityhelper.PermissionType, dropUnmanaged bool) bool {
-	if current == nil || len(*current) != 1 {
+	if current == nil || len(*current) == 0 {
+		// No entry at all reads as every permission not set.
+		for _, value := range want {
+			if !strings.EqualFold(string(value), string(securityhelper.PermissionTypeValues.NotSet)) {
+				return false
+			}
+		}
+		return true
+	}
+	if len(*current) != 1 {
 		return false
 	}
 	for action, value := range want {

@@ -409,7 +409,7 @@ func TestVariableGroupPermissions_readFillsTheComputedAttributes(t *testing.T) {
 func TestVariableGroupPermissions_deleteClearsTheManagedPermissions(t *testing.T) {
 	f := newVariableGroupPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView|variableGroupPermissionsBitOwner, variableGroupPermissionsBitUse, nil, true), nil)
+		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView|variableGroupPermissionsBitOwner, variableGroupPermissionsBitUse, nil, true), nil).AnyTimes()
 	var posted security.AccessControlEntry
 	var merge bool
 	variableGroupPermissionsCaptureWrite(f, &posted, &merge)

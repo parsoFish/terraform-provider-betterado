@@ -494,3 +494,17 @@ func TestProjectPermissionsDataSource_Read(t *testing.T) {
 func projectPermissionsID(projectID, principal string) string {
 	return projectPermissionsTokenPrefix + projectID + "/" + principal
 }
+
+// replace = true rewrites the entry from nothing, so a bit the namespace gives no action name goes too.
+func TestProjectPermissions_Create_ReplaceClearsABitWithNoActionName(t *testing.T) {
+	const unnamedBit = 1 << 20
+	srv := &ppFakeServer{aclExists: true, allow: ppBitRead | unnamedBit, inherit: true}
+	r := ppNewResource(t, srv)
+
+	resp, _ := ppCreate(t, r, ppModel(t, map[string]string{"READ": "Allow"}, true))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	require.Len(t, srv.writes, 1)
+	assert.False(t, srv.writes[0].Merge)
+	assert.Equal(t, ppBitRead, srv.writes[0].AccessControlEntries[0].Allow, "the unnamed bit is not kept")
+}
