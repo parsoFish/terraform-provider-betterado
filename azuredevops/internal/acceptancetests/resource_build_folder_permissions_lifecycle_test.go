@@ -77,6 +77,12 @@ func TestAccBuildFolderPermissions_lifecycle(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclBuildFolderPermissionsFolder(folder, "", `ViewBuilds  = "deny"`, `QueueBuilds = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }
@@ -103,6 +109,12 @@ func TestAccBuildFolderPermissions_importNestedFolder(t *testing.T) {
 				ResourceName:      buildFolderPermissionsAccNode,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclBuildFolderPermissionsFolder(folder, "", `ViewBuilds = "deny"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

@@ -136,6 +136,12 @@ func TestAccLibraryPermissions_import(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"permissions.Create"},
 			},
 			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
 				ResourceName:  libraryPermissionsAccNode,
 				ImportState:   true,
 				ImportStateId: "Library/not-a-project/vssgp.Uy0xLTktMTIzNDU2",

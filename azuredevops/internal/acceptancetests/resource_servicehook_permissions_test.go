@@ -112,6 +112,12 @@ func TestAccServiceHookPermissions_UpdatePermissions(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclServiceHookPermissions("", `ViewSubscriptions   = "deny"`, `EditSubscriptions   = "deny"`, `DeleteSubscriptions = "allow"`, `PublishEvents       = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }
