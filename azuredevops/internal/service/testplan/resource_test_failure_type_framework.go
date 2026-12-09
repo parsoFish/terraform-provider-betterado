@@ -19,6 +19,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testresults"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -26,13 +27,6 @@ var (
 	_ resource.Resource                = (*TestFailureTypeResource)(nil)
 	_ resource.ResourceWithConfigure   = (*TestFailureTypeResource)(nil)
 	_ resource.ResourceWithImportState = (*TestFailureTypeResource)(nil)
-)
-
-const (
-	// testFailureTypeSettleTimeout bounds how long Create waits for the new failure
-	// type to show in the project's list; the service lags a write for a few seconds.
-	testFailureTypeSettleTimeout  = 45 * time.Second
-	testFailureTypeSettleInterval = 2 * time.Second
 )
 
 // TestFailureTypeResource is the terraform-plugin-framework implementation of
@@ -228,29 +222,15 @@ func (r *TestFailureTypeResource) findFailureType(ctx context.Context, projectID
 
 // waitForFailureType polls the project's list until it shows the failure type.
 func (r *TestFailureTypeResource) waitForFailureType(ctx context.Context, projectID string, id int) error {
-	timeout, interval := r.settleTimeout, r.settleInterval
-	if timeout == 0 {
-		timeout = testFailureTypeSettleTimeout
-	}
-	if interval == 0 {
-		interval = testFailureTypeSettleInterval
-	}
-	deadline := time.Now().Add(timeout)
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("failure type %d to be listed", id),
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
+	}, func(ctx context.Context) (bool, error) {
 		found, err := r.findFailureType(ctx, projectID, id)
-		if err != nil {
-			return err
-		}
-		if found != nil {
-			return nil
-		}
-		if !time.Now().Add(interval).Before(deadline) {
-			return fmt.Errorf("failure type %d was created but is not listed for the project after %s", id, timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(interval):
-		}
-	}
+		return found != nil, err
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("failure type %d was created but is not listed for the project after %s", id, t.Timeout)
+	})
 }

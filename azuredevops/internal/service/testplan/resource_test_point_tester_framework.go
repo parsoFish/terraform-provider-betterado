@@ -23,6 +23,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -41,8 +42,8 @@ const (
 // The service can answer a read with the previous tester for a moment after a write.
 // These are variables so the unit tests can shorten them.
 var (
-	testPointTesterSettleTimeout  = 30 * time.Second
-	testPointTesterSettleInterval = time.Second
+	testPointTesterSettleTimeout  time.Duration // zero: the retry package's default
+	testPointTesterSettleInterval time.Duration // zero: the retry package's default
 )
 
 var testPointTesterNumericID = regexp.MustCompile(`^[1-9][0-9]*$`)
@@ -443,24 +444,23 @@ func (r *TestPointTesterResource) testPointTesterAssignThen(ctx context.Context,
 		}
 	}
 
-	deadline := time.Now().Add(testPointTesterSettleTimeout)
-	for {
+	point, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("test point %d to report tester %s", key.point, testerID),
+		Timeout:  testPointTesterSettleTimeout,
+		Interval: testPointTesterSettleInterval,
+	}, func(context.Context) (*testplan.TestPoint, bool, error) {
 		point, err := r.testPointTesterGet(key)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if testPointTesterHas(point, testerID) {
-			return point, nil
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("test point %d did not report tester %s within %s of the update", key.point, testerID, testPointTesterSettleTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(testPointTesterSettleInterval):
-		}
+		return point, testPointTesterHas(point, testerID), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("test point %d did not report tester %s within %s of the update", key.point, testerID, t.Timeout)
+		})
 	}
+	return point, nil
 }
 
 // testPointTesterHas reports whether the point names the tester.

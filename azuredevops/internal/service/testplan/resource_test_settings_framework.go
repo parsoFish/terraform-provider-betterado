@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -140,8 +141,8 @@ func (r *TestSettingsResource) Configure(_ context.Context, req resource.Configu
 // The service can answer 404 for test settings it has just created. Create polls the
 // read until it answers, for at most the timeout.
 var (
-	testSettingsVisibleTimeout  = 30 * time.Second
-	testSettingsVisibleInterval = time.Second
+	testSettingsVisibleTimeout  time.Duration // zero: the retry package's default
+	testSettingsVisibleInterval time.Duration // zero: the retry package's default
 )
 
 func (r *TestSettingsResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -301,24 +302,21 @@ func (r *TestSettingsResource) ImportState(ctx context.Context, req resource.Imp
 
 // waitVisible reads the new test settings, retrying while the service answers 404.
 func (r *TestSettingsResource) waitVisible(ctx context.Context, projectID string, id int) (*test.TestSettings, error) {
-	deadline := time.Now().Add(testSettingsVisibleTimeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("test settings %d to be found", id),
+		Timeout:   testSettingsVisibleTimeout,
+		Interval:  testSettingsVisibleInterval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (*test.TestSettings, bool, error) {
 		got, err := r.client.TestSettingsClient.GetTestSettingsByID(ctx, projectID, id)
-		if err == nil {
-			return got, nil
-		}
-		if !utils.ResponseWasNotFound(err) {
-			return nil, err
-		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("test settings %d were still not found %s after they were created: %w", id, testSettingsVisibleTimeout, err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(testSettingsVisibleInterval):
-		}
+		return got, err == nil, err
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("test settings %d were still not found %s after they were created: %v", id, t.Timeout, t.LastError)
+		})
 	}
+	return got, nil
 }
 
 // testSettingsExpand builds the create body; a value the plan leaves open is left out.
