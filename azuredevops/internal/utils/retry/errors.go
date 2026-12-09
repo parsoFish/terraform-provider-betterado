@@ -1,6 +1,7 @@
 package retry
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -52,9 +53,15 @@ type TimeoutError struct {
 	LastState     string
 	Timeout       time.Duration
 	ExpectedState []string
+	// What names what was waited for ("the board columns to show the write"). The
+	// Until family always sets it.
+	What string
 }
 
 func (e *TimeoutError) Error() string {
+	if e.What != "" {
+		return e.whatMessage()
+	}
 	expectedState := "resource to be gone"
 	if len(e.ExpectedState) > 0 {
 		expectedState = fmt.Sprintf("state to become '%s'", strings.Join(e.ExpectedState, ", "))
@@ -80,3 +87,21 @@ func (e *TimeoutError) Error() string {
 }
 
 func (e *TimeoutError) Unwrap() error { return e.LastError }
+
+// whatMessage is the message of a timeout that names what it waited for.
+func (e *TimeoutError) whatMessage() string {
+	msg := fmt.Sprintf("timed out after %s waiting for %s", e.Timeout, e.What)
+	if e.LastState != "" {
+		msg += fmt.Sprintf(" (last: %s)", e.LastState)
+	}
+	if e.LastError != nil {
+		msg += ": " + e.LastError.Error()
+	}
+	return msg
+}
+
+// IsTimeout reports whether err is, or wraps, a TimeoutError.
+func IsTimeout(err error) bool {
+	var timeout *TimeoutError
+	return errors.As(err, &timeout)
+}

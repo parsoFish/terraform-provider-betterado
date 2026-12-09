@@ -1,0 +1,363 @@
+package retry
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+// quick is a fixed pause short enough for a test.
+const quick = time.Millisecond
+
+func quickOptions(what string) Options {
+	return Options{What: what, Timeout: time.Second, Interval: quick}
+}
+
+func TestUntil_aCheckThatHoldsAtOnceIsCalledOnce(t *testing.T) {
+	var calls int32
+
+	err := Until(context.Background(), quickOptions("x"), func(context.Context) (bool, error) {
+		atomic.AddInt32(&calls, 1)
+		return true, nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(1), atomic.LoadInt32(&calls))
+}
+
+func TestUntil_keepsPollingUntilTheCheckHolds(t *testing.T) {
+	var calls int32
+
+	err := Until(context.Background(), quickOptions("x"), func(context.Context) (bool, error) {
+		return atomic.AddInt32(&calls, 1) == 3, nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(3), atomic.LoadInt32(&calls))
+}
+
+func TestUntil_aFatalErrorEndsTheWaitAtOnceAndIsReturnedAsIs(t *testing.T) {
+	boom := errors.New("boom")
+	var calls int32
+
+	err := Until(context.Background(), quickOptions("x"), func(context.Context) (bool, error) {
+		atomic.AddInt32(&calls, 1)
+		return false, boom
+	})
+
+	require.Same(t, boom, err)
+	require.Equal(t, int32(1), atomic.LoadInt32(&calls))
+}
+
+func TestUntil_aRetryableErrorIsPolledThroughAndTheOtherIsFatal(t *testing.T) {
+	busy, boom := errors.New("busy"), errors.New("boom")
+	var calls int32
+	o := quickOptions("x")
+	o.Retryable = func(err error) bool { return errors.Is(err, busy) }
+
+	err := Until(context.Background(), o, func(context.Context) (bool, error) {
+		switch atomic.AddInt32(&calls, 1) {
+		case 1, 2:
+			return false, busy
+		case 3:
+			return true, nil
+		}
+		return false, boom
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(3), atomic.LoadInt32(&calls))
+
+	err = Until(context.Background(), o, func(context.Context) (bool, error) { return false, boom })
+	require.ErrorIs(t, err, boom)
+}
+
+func TestUntil_aTimeoutIsATimeoutErrorThatNamesWhatWasAwaitedAndTheLastRetryableError(t *testing.T) {
+	busy := errors.New("busy")
+	o := Options{What: "the widget to settle", Timeout: 30 * time.Millisecond, Interval: quick,
+		Retryable: func(error) bool { return true }}
+
+	err := Until(context.Background(), o, func(context.Context) (bool, error) { return false, busy })
+
+	var timeout *TimeoutError
+	require.ErrorAs(t, err, &timeout)
+	require.Equal(t, "the widget to settle", timeout.What)
+	require.Equal(t, 30*time.Millisecond, timeout.Timeout)
+	require.ErrorIs(t, err, busy)
+	require.Contains(t, err.Error(), "timed out after 30ms waiting for the widget to settle")
+}
+
+func TestUntilDiff_theTimeoutNamesWhatWasStillDifferent(t *testing.T) {
+	o := Options{What: "the list to show the write", Timeout: 30 * time.Millisecond, Interval: quick}
+
+	err := UntilDiff(context.Background(), o, func(context.Context) (string, error) { return "name is still old", nil })
+
+	var timeout *TimeoutError
+	require.ErrorAs(t, err, &timeout)
+	require.Equal(t, "name is still old", timeout.LastState)
+	require.Contains(t, err.Error(), "name is still old")
+}
+
+func TestUntilDiff_anEmptyDifferenceIsSettled(t *testing.T) {
+	var calls int32
+
+	err := UntilDiff(context.Background(), quickOptions("x"), func(context.Context) (string, error) {
+		if atomic.AddInt32(&calls, 1) < 2 {
+			return "still old", nil
+		}
+		return "", nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(2), atomic.LoadInt32(&calls))
+}
+
+func TestUntil_stableNeedsThatManyHoldsInARow(t *testing.T) {
+	results := []bool{true, false, true, true, true}
+	var calls int32
+	o := quickOptions("x")
+	o.Stable = 3
+
+	err := Until(context.Background(), o, func(context.Context) (bool, error) {
+		return results[atomic.AddInt32(&calls, 1)-1], nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(5), atomic.LoadInt32(&calls), "the streak restarts after the false read")
+}
+
+func TestUntil_aCancelledContextEndsTheWaitWithItsErrorAndNamesWhatWasAwaited(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	o := quickOptions("the widget")
+
+	err := Until(ctx, o, func(context.Context) (bool, error) {
+		cancel()
+		return false, nil
+	})
+
+	require.ErrorIs(t, err, context.Canceled)
+	require.Contains(t, err.Error(), "the widget")
+	var timeout *TimeoutError
+	require.False(t, errors.As(err, &timeout), "a cancellation is not a timeout")
+}
+
+func TestUntil_aContextCancelledBeforeTheWaitNeverCallsTheCheck(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var calls int32
+
+	err := Until(ctx, quickOptions("x"), func(context.Context) (bool, error) {
+		atomic.AddInt32(&calls, 1)
+		return true, nil
+	})
+
+	require.ErrorIs(t, err, context.Canceled)
+	require.Zero(t, atomic.LoadInt32(&calls))
+}
+
+func TestUntil_theResourcesDeadlineShortensTheWait(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	o := Options{What: "x", Timeout: time.Minute, Interval: quick}
+	started := time.Now()
+
+	err := Until(ctx, o, func(context.Context) (bool, error) { return false, nil })
+
+	var timeout *TimeoutError
+	require.ErrorAs(t, err, &timeout, "the resource's own timeout is a timeout")
+	require.Less(t, time.Since(started), 5*time.Second)
+}
+
+func TestUntil_theCheckRunsUnderTheWaitsDeadline(t *testing.T) {
+	o := Options{What: "x", Timeout: 30 * time.Millisecond, Interval: quick}
+
+	err := Until(context.Background(), o, func(ctx context.Context) (bool, error) {
+		<-ctx.Done() // a read that hangs is cut at the timeout
+		return false, ctx.Err()
+	})
+
+	var timeout *TimeoutError
+	require.ErrorAs(t, err, &timeout)
+}
+
+func TestUntilValue_returnsTheValueOfTheCheckThatHeld(t *testing.T) {
+	var calls int32
+
+	got, err := UntilValue(context.Background(), quickOptions("x"), func(context.Context) (string, bool, error) {
+		n := atomic.AddInt32(&calls, 1)
+		return map[int32]string{1: "old", 2: "new"}[n], n == 2, nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, "new", got)
+}
+
+func TestUntilValue_aTimeoutReturnsTheZeroValue(t *testing.T) {
+	o := Options{What: "x", Timeout: 20 * time.Millisecond, Interval: quick}
+
+	got, err := UntilValue(context.Background(), o, func(context.Context) (int, bool, error) { return 7, false, nil })
+
+	require.Error(t, err)
+	require.Zero(t, got)
+}
+
+func TestUntilGone_waitsForTheObjectToLeave(t *testing.T) {
+	var calls int32
+
+	err := UntilGone(context.Background(), quickOptions("the widget"), func(context.Context) (bool, error) {
+		return atomic.AddInt32(&calls, 1) < 3, nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(3), atomic.LoadInt32(&calls))
+}
+
+func TestUntilGone_anObjectStillServedIsATimeout(t *testing.T) {
+	o := Options{What: "the widget to be gone", Timeout: 20 * time.Millisecond, Interval: quick}
+
+	err := UntilGone(context.Background(), o, func(context.Context) (bool, error) { return true, nil })
+
+	var timeout *TimeoutError
+	require.ErrorAs(t, err, &timeout)
+	require.Equal(t, "the widget to be gone", timeout.What)
+}
+
+func TestUntilState_endsOnATargetStateAndKeepsPollingOnAPendingOne(t *testing.T) {
+	states := []string{"queued", "running", "done"}
+	var calls int32
+
+	err := UntilState(context.Background(), quickOptions("the run"), StateSet{Target: []string{"done"}, Pending: []string{"queued", "running"}},
+		func(context.Context) (string, error) { return states[atomic.AddInt32(&calls, 1)-1], nil })
+
+	require.NoError(t, err)
+	require.Equal(t, int32(3), atomic.LoadInt32(&calls))
+}
+
+func TestUntilState_aStateOutsideTargetAndPendingIsAnUnexpectedStateError(t *testing.T) {
+	err := UntilState(context.Background(), quickOptions("the run"), StateSet{Target: []string{"done"}, Pending: []string{"running"}},
+		func(context.Context) (string, error) { return "failed", nil })
+
+	var unexpected *UnexpectedStateError
+	require.ErrorAs(t, err, &unexpected)
+	require.Equal(t, "failed", unexpected.State)
+}
+
+func TestUntilState_withNoPendingListAnyOtherStateKeepsTheWaitGoing(t *testing.T) {
+	var calls int32
+
+	err := UntilState(context.Background(), quickOptions("the run"), StateSet{Target: []string{"done"}},
+		func(context.Context) (string, error) {
+			if atomic.AddInt32(&calls, 1) < 3 {
+				return "whatever", nil
+			}
+			return "done", nil
+		})
+
+	require.NoError(t, err)
+}
+
+func TestUntilState_theTimeoutNamesTheTargetAndTheLastState(t *testing.T) {
+	o := Options{What: "the run", Timeout: 20 * time.Millisecond, Interval: quick}
+
+	err := UntilState(context.Background(), o, StateSet{Target: []string{"done"}},
+		func(context.Context) (string, error) { return "running", nil })
+
+	var timeout *TimeoutError
+	require.ErrorAs(t, err, &timeout)
+	require.Equal(t, "running", timeout.LastState)
+	require.Equal(t, []string{"done"}, timeout.ExpectedState)
+	require.Contains(t, err.Error(), "the run")
+}
+
+func TestUntilAgree_endsWhenTwoReadsInARowAgree(t *testing.T) {
+	reads := []string{"a", "b", "b"}
+	var calls int32
+
+	got, err := UntilAgree(context.Background(), quickOptions("x"), func(context.Context) (string, error) {
+		return reads[atomic.AddInt32(&calls, 1)-1], nil
+	}, func(a, b string) bool { return a == b })
+
+	require.NoError(t, err)
+	require.Equal(t, "b", got)
+	require.Equal(t, int32(3), atomic.LoadInt32(&calls))
+}
+
+func TestUntilAgree_readsThatKeepChangingTimeOut(t *testing.T) {
+	var n int32
+	o := Options{What: "x", Timeout: 20 * time.Millisecond, Interval: quick}
+
+	_, err := UntilAgree(context.Background(), o, func(context.Context) (int32, error) {
+		return atomic.AddInt32(&n, 1), nil
+	}, func(a, b int32) bool { return a == b })
+
+	var timeout *TimeoutError
+	require.ErrorAs(t, err, &timeout)
+}
+
+func TestRetry_runsTheFunctionUntilItSucceeds(t *testing.T) {
+	busy := errors.New("busy")
+	var calls int32
+	o := quickOptions("the call")
+	o.Retryable = func(err error) bool { return errors.Is(err, busy) }
+
+	err := Retry(context.Background(), o, func(context.Context) error {
+		if atomic.AddInt32(&calls, 1) < 3 {
+			return busy
+		}
+		return nil
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, int32(3), atomic.LoadInt32(&calls))
+}
+
+func TestRetry_withoutAClassifierEveryErrorIsFatal(t *testing.T) {
+	boom := errors.New("boom")
+
+	err := Retry(context.Background(), quickOptions("x"), func(context.Context) error { return boom })
+
+	require.Same(t, boom, err)
+}
+
+func TestDefaults_oneIntervalAndOneBackoffForEveryCaller(t *testing.T) {
+	require.Equal(t, time.Second, DefaultInterval)
+	require.Equal(t, 10*time.Second, DefaultMaxInterval)
+	require.Equal(t, time.Minute, DefaultTimeout)
+
+	var got []time.Duration
+	for d, i := time.Duration(0), 0; i < 6; i++ {
+		d = nextInterval(d, 0)
+		got = append(got, d)
+	}
+	require.Equal(t, []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 10 * time.Second, 10 * time.Second}, got)
+}
+
+func TestNextInterval_aFixedIntervalDoesNotBackOff(t *testing.T) {
+	require.Equal(t, 3*time.Second, nextInterval(0, 3*time.Second))
+	require.Equal(t, 3*time.Second, nextInterval(3*time.Second, 3*time.Second))
+}
+
+func TestOptions_zeroValuesTakeTheDefaults(t *testing.T) {
+	var calls int32
+	started := time.Now()
+
+	err := Until(context.Background(), Options{What: "x"}, func(context.Context) (bool, error) {
+		return atomic.AddInt32(&calls, 1) == 2, nil
+	})
+
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, time.Since(started), DefaultInterval-50*time.Millisecond, "the default pause applies between reads")
+}
+
+func TestIsTimeout(t *testing.T) {
+	err := Until(context.Background(), Options{What: "x", Timeout: 10 * time.Millisecond, Interval: quick},
+		func(context.Context) (bool, error) { return false, nil })
+
+	require.True(t, IsTimeout(err))
+	require.False(t, IsTimeout(errors.New("other")))
+	require.False(t, IsTimeout(nil))
+}
