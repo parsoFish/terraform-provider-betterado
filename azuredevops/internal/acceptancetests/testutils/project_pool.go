@@ -380,18 +380,6 @@ func poolPickPreferred(candidates []poolProject, tried, preferred map[uuid.UUID]
 	return open[intn(len(open))], true
 }
 
-// poolSleep waits for d or for ctx to end.
-func poolSleep(ctx context.Context, d time.Duration) error {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
-}
-
 // poolAcquire restores a random fixture-named deleted project under name and waits
 // until the service shows it wellFormed under that name. A failed restore call, or a
 // candidate another process took first, moves on to another candidate, up to
@@ -586,44 +574,50 @@ func poolWaitWellFormedAs(ctx context.Context, api poolAPI, id uuid.UUID, name, 
 func poolRenameDefaultTeam(ctx context.Context, api poolAPI, project poolProject, info *poolProjectInfo, opts poolOptions) error {
 	want := project.Name + poolDefaultTeamSuffix
 	oldName := project.Was + poolDefaultTeamSuffix
-	deadline := time.Now().Add(opts.TeamWait)
 	var lastErr error
 	teamID := info.DefaultTeamID
 	renamed := false
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the default team of project %s to be renamed to %q", project.ID, want),
+		Timeout:  max(opts.TeamWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval: opts.PollInterval,
+	}, func(ctx context.Context) (bool, error) {
 		teams, err := api.ListTeams(ctx, project.ID)
 		if err != nil {
 			lastErr = err
-		} else {
+			return false, nil
+		}
+		for _, team := range teams {
+			if team.Name == want && (teamID == "" || team.ID == teamID) {
+				return true, nil
+			}
+		}
+		if !renamed {
 			for _, team := range teams {
-				if team.Name == want && (teamID == "" || team.ID == teamID) {
-					return nil
-				}
-			}
-			if !renamed {
-				for _, team := range teams {
-					if (teamID != "" && team.ID == teamID) || (teamID == "" && team.Name == oldName) {
-						// The team is listed before it can be updated: "does not exist" for
-						// a moment is retried until the deadline like any lag.
-						teamID = team.ID
-						if err := api.RenameTeam(ctx, project.ID, team.ID, want); err != nil {
-							lastErr = fmt.Errorf("renaming: %w", err)
-						} else {
-							renamed = true
-						}
-						break
+				if (teamID != "" && team.ID == teamID) || (teamID == "" && team.Name == oldName) {
+					// The team is listed before it can be updated: "does not exist" for
+					// a moment is retried until the deadline like any lag.
+					teamID = team.ID
+					if err := api.RenameTeam(ctx, project.ID, team.ID, want); err != nil {
+						lastErr = fmt.Errorf("renaming: %w", err)
+					} else {
+						renamed = true
 					}
+					break
 				}
 			}
 		}
-		if !time.Now().Before(deadline) {
-			return fmt.Errorf("%w: project %s (was %q, project reports team id %q) could not be renamed to %q within %s (last error: %v; teams seen: %s)",
-				errPoolTeamUnusable, project.ID, oldName, info.DefaultTeamID, want, opts.TeamWait, lastErr, poolDescribeTeams(ctx, api, project.ID))
-		}
-		if err := poolSleep(ctx, opts.PollInterval); err != nil {
-			return fmt.Errorf("project pool: %w", err)
-		}
+		return false, nil
+	})
+	var timedOut *retry.TimeoutError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &timedOut) && !timedOut.ByContext:
+		return fmt.Errorf("%w: project %s (was %q, project reports team id %q) could not be renamed to %q within %s (last error: %v; teams seen: %s)",
+			errPoolTeamUnusable, project.ID, oldName, info.DefaultTeamID, want, opts.TeamWait, lastErr, poolDescribeTeams(ctx, api, project.ID))
 	}
+	return fmt.Errorf("project pool: %w", err)
 }
 
 // poolSoftDeleteRestored soft-deletes a restored project again, so a failed create does not

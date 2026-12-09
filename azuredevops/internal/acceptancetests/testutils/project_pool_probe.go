@@ -293,7 +293,6 @@ func poolProbeWaitDefaultTeam(ctx context.Context, api poolAPI, cfg poolProbeCon
 func poolProbeRenameTeam(ctx context.Context, api poolAPI, cfg poolProbeConfig, out *poolProbeOutcome, pick poolProject, newName string, begin time.Time) {
 	want := newName + poolDefaultTeamSuffix
 	oldTeam := pick.Name + poolDefaultTeamSuffix
-	deadline := begin.Add(cfg.Opts.TeamWait)
 	teamID := ""
 	renamed, attempted := false, false
 	var lastErr, firstErr error
@@ -303,7 +302,12 @@ func poolProbeRenameTeam(ctx context.Context, api poolAPI, cfg poolProbeConfig, 
 		}
 		lastErr = err
 	}
-	for {
+	// The probe records what it sees until Opts.TeamWait has passed since begin.
+	waitErr := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the default team of project %s to be renamed to %q", pick.ID, want),
+		Timeout:  max(cfg.Opts.TeamWait-cfg.Now().Sub(begin), time.Nanosecond),
+		Interval: cfg.Opts.PollInterval,
+	}, func(ctx context.Context) (bool, error) {
 		if info, err := api.Get(ctx, pick.ID); err == nil && info != nil && info.DefaultTeamID != "" {
 			teamID = info.DefaultTeamID
 			if out.DefaultAfter < 0 {
@@ -320,7 +324,7 @@ func poolProbeRenameTeam(ctx context.Context, api poolAPI, cfg poolProbeConfig, 
 				}
 				if team.Name == want && (teamID == "" || team.ID == teamID) {
 					out.RenameOK, out.RenameAfter = true, cfg.Now().Sub(begin)
-					return
+					return true, nil
 				}
 			}
 			if !renamed {
@@ -337,13 +341,13 @@ func poolProbeRenameTeam(ctx context.Context, api poolAPI, cfg poolProbeConfig, 
 				}
 			}
 		}
-		if !cfg.Now().Before(deadline) {
-			break
-		}
-		if err := poolSleep(ctx, cfg.Opts.PollInterval); err != nil {
-			note(err)
-			break
-		}
+		return false, nil
+	})
+	if waitErr == nil {
+		return // renamed, and the team list shows it
+	}
+	if ctx.Err() != nil {
+		note(waitErr)
 	}
 	switch {
 	case lastErr != nil:

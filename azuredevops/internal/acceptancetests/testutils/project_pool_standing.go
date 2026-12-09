@@ -137,35 +137,51 @@ func poolLeaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, nam
 	}
 	deadline := time.Now().Add(opts.LeaseWait)
 	failed := map[uuid.UUID]struct{}{}
-	for {
-		if err := ctx.Err(); err != nil {
-			return poolProject{}, fmt.Errorf("project pool: %w", err)
-		}
+	var last poolClaimResult
+	var lockErr error // set when the file lock stayed busy: it is the answer, however the wait ends
+	claimed, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("a standing project to be free for %s", name),
+		Timeout:  max(opts.LeaseWait, time.Nanosecond), // a zero wait is one pass, not the default
+		Interval: opts.LeasePoll,
+	}, func(context.Context) (poolProject, bool, error) {
+		// The claim runs on the caller's context: its lock wait tells its own deadline
+		// from the caller's, which the wait's context would blur.
 		res, err := poolTryClaim(ctx, api, lock, name, poolMergeIDs(exclude, failed), failed, deadline, opts)
 		if err != nil {
-			return poolProject{}, err
+			if errors.Is(err, errPoolLockTimeout) {
+				lockErr = err
+			}
+			return poolProject{}, false, err
 		}
 		switch res.Outcome {
 		case poolClaimed:
-			return res.Project, nil
+			return res.Project, true, nil
 		case poolClaimSeed:
-			return poolProject{}, errPoolSeed
-		case poolClaimFull:
-			// wait for a release below
+			return poolProject{}, false, errPoolSeed
 		}
-		if !time.Now().Before(deadline) {
-			return poolProject{}, fmt.Errorf("project pool: every standing project is leased (%d free, %d leased, size %d) and none was released within %s; "+
-				"too many tests at once for %s=%d, or leased projects were left behind by tests that died (TestAccProjectPoolRelease returns them)",
-				res.Standing, res.Leased, opts.Size, opts.LeaseWait, ProjectPoolSizeEnvVar, opts.Size)
-		}
+		last = res
 		if len(failed) > 0 {
 			// every free project failed a claim: give the service time before trying them again
 			failed = map[uuid.UUID]struct{}{}
 		}
-		if err := poolSleep(ctx, opts.LeasePoll); err != nil {
-			return poolProject{}, fmt.Errorf("project pool: waiting for a release: %w", err)
-		}
+		return poolProject{}, false, nil
+	})
+	var timedOut *retry.TimeoutError
+	switch {
+	case err == nil:
+		return claimed, nil
+	case lockErr != nil:
+		return poolProject{}, lockErr
+	case errors.Is(err, errPoolSeed):
+		return poolProject{}, err
+	case errors.As(err, &timedOut) && !timedOut.ByContext:
+		return poolProject{}, fmt.Errorf("project pool: every standing project is leased (%d free, %d leased, size %d) and none was released within %s; "+
+			"too many tests at once for %s=%d, or leased projects were left behind by tests that died (TestAccProjectPoolRelease returns them)",
+			last.Standing, last.Leased, opts.Size, opts.LeaseWait, ProjectPoolSizeEnvVar, opts.Size)
+	case ctx.Err() != nil:
+		return poolProject{}, fmt.Errorf("project pool: waiting for a release: %w", err)
 	}
+	return poolProject{}, err
 }
 
 // poolTryClaim makes one pass over the free standing projects. The list is read outside
@@ -325,25 +341,31 @@ func poolReleaseStanding(ctx context.Context, api poolAPI, lock *poolFileLock, i
 // retried until opts.RenameWait after the first refusal.
 func poolRenameToFreeStanding(ctx context.Context, api poolAPI, lock *poolFileLock, id uuid.UUID, leasedName string, opts poolOptions) (string, error) {
 	lockDeadline := time.Now().Add(opts.LeaseWait)
-	var firstFailure time.Time
-	for {
-		standingName, err := poolTryRename(ctx, api, lock, id, leasedName, lockDeadline, opts)
-		if err == nil {
-			return standingName, nil
-		}
+	var lockErr error // set when the file lock stayed busy: it is the answer, however the wait ends
+	standingName, err := retry.UntilValue(ctx, retry.Options{
+		What: fmt.Sprintf("project %s to be returned to the range", id),
+		// A rename the service refuses is retried for RenameWait; a busy lock ends the wait at once.
+		Timeout:   max(opts.RenameWait, time.Nanosecond), // a zero wait is one try, not the default
+		Interval:  opts.PollInterval,
+		Retryable: func(err error) bool { return !errors.Is(err, errPoolLockTimeout) },
+	}, func(context.Context) (string, bool, error) {
+		// On the caller's context, for the same reason as the claim above.
+		name, err := poolTryRename(ctx, api, lock, id, leasedName, lockDeadline, opts)
 		if errors.Is(err, errPoolLockTimeout) {
-			return "", fmt.Errorf("project pool: %s was not returned to the range: %w", id, err)
+			lockErr = err
 		}
-		if firstFailure.IsZero() {
-			firstFailure = time.Now()
-		}
-		if !time.Now().Before(firstFailure.Add(opts.RenameWait)) {
-			return "", fmt.Errorf("project pool: %s was not returned to the range within %s: %w", id, opts.RenameWait, err)
-		}
-		if sleepErr := poolSleep(ctx, opts.PollInterval); sleepErr != nil {
-			return "", errors.Join(err, sleepErr)
-		}
+		return name, err == nil, err
+	})
+	var timedOut *retry.TimeoutError
+	switch {
+	case err == nil:
+		return standingName, nil
+	case lockErr != nil:
+		return "", fmt.Errorf("project pool: %s was not returned to the range: %w", id, lockErr)
+	case errors.As(err, &timedOut) && !timedOut.ByContext:
+		return "", fmt.Errorf("project pool: %s was not returned to the range within %s: %w", id, opts.RenameWait, timedOut.LastError)
 	}
+	return "", err
 }
 
 func poolTryRename(ctx context.Context, api poolAPI, lock *poolFileLock, id uuid.UUID, leasedName string, lockDeadline time.Time, opts poolOptions) (string, error) {

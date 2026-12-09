@@ -18,6 +18,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	internalprovider "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/provider"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/core"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // A standing project keeps the template and source control it was created with:
@@ -111,6 +112,9 @@ var (
 )
 
 // Configure configures the real resource and keeps the client for the pool.
+// errPoolReadFailed marks a real Read that returned error diagnostics, which end the wait.
+var errPoolReadFailed = errors.New("the real Read failed")
+
 func (r *poolProjectResource) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	r.ProjectResource.Configure(ctx, req, resp)
 	if c, ok := req.ProviderData.(*client.AggregatedClient); ok {
@@ -368,27 +372,31 @@ func (r *poolProjectResource) poolBringToPlan(ctx context.Context, req resource.
 	}
 	readReq := resource.ReadRequest{State: tfsdk.State{Schema: schemaResp.Schema, Raw: seed}}
 	var readResp *resource.ReadResponse
-	deadline := time.Now().Add(r.opts.RestoreWait)
-	for {
+	err = retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the real Read to find the restored project %s", id),
+		Timeout:  max(r.opts.RestoreWait, time.Nanosecond), // a zero wait is one read, not the default
+		Interval: r.opts.PollInterval,
+	}, func(ctx context.Context) (bool, error) {
 		readResp = &resource.ReadResponse{State: tfsdk.State{Schema: schemaResp.Schema, Raw: seed.Copy()}}
 		r.ProjectResource.Read(ctx, readReq, readResp)
 		diags.Append(readResp.Diagnostics...)
 		if diags.HasError() {
-			return tfsdk.State{}, diags
-		}
-		if !readResp.State.Raw.IsNull() {
-			break
+			return false, errPoolReadFailed
 		}
 		// A project that was just restored can answer "does not exist" again for a
 		// moment, and the real Read then removes it from state: read again.
-		if !time.Now().Before(deadline) {
-			diags.AddError("project pool", fmt.Sprintf("the real Read reports the restored project %s as gone", id))
-			return tfsdk.State{}, diags
-		}
-		if err := poolSleep(ctx, r.opts.PollInterval); err != nil {
-			diags.AddError("project pool", err.Error())
-			return tfsdk.State{}, diags
-		}
+		return !readResp.State.Raw.IsNull(), nil
+	})
+	switch {
+	case err == nil:
+	case errors.Is(err, errPoolReadFailed):
+		return tfsdk.State{}, diags
+	case retry.IsTimeout(err) && !retry.ContextEnded(err):
+		diags.AddError("project pool", fmt.Sprintf("the real Read reports the restored project %s as gone", id))
+		return tfsdk.State{}, diags
+	default:
+		diags.AddError("project pool", err.Error())
+		return tfsdk.State{}, diags
 	}
 
 	planRaw, err := poolResolveUnknowns(req.Plan.Raw, readResp.State.Raw)
