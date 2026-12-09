@@ -419,10 +419,10 @@ func TestAzureCRSchemeValidator(t *testing.T) {
 
 // ── CRUD against mocks ────────────────────────────────────────────────────────
 
-func azureCRResource(t *testing.T) (*ServiceEndpointAzureCRResource, *azdosdkmocks.MockServiceendpointClient) {
+func azureCRResource(t *testing.T) (*endpointResource, *azdosdkmocks.MockServiceendpointClient) {
 	t.Helper()
 	se, _, agg := newImportMocks(t)
-	r := NewServiceEndpointAzureCRResource().(*ServiceEndpointAzureCRResource)
+	r := NewServiceEndpointAzureCRResource().(*endpointResource)
 	r.client = agg
 	return r, se
 }

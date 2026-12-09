@@ -90,6 +90,8 @@ type endpointSpec struct {
 	// authorization to the scheme sent.
 	// An error it returns is reported as a failure to read the written endpoint.
 	WriteState func(ctx context.Context, plan, prior endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, error)
+	// WriteStateDiags is WriteState for a kind that reports its own diagnostics.
+	WriteStateDiags func(ctx context.Context, plan, prior endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, diag.Diagnostics)
 	// Refresh updates state from a read. Nil refreshes the shared attributes
 	// only.
 	Refresh func(ctx context.Context, state endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics)

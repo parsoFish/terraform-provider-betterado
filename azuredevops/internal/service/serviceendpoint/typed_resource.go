@@ -148,6 +148,8 @@ func authorizationMap(ctx context.Context, scheme string) types.Map {
 func (r *endpointResource) writeState(ctx context.Context, verb string, plan, prior endpointValues, written *serviceendpoint.ServiceEndpoint, wire endpointWire) (endpointValues, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	switch {
+	case r.spec.WriteStateDiags != nil:
+		return r.spec.WriteStateDiags(ctx, plan, prior, written, wire)
 	case r.spec.WriteState != nil:
 		state, err := r.spec.WriteState(ctx, plan, prior, written, wire)
 		if err != nil {
