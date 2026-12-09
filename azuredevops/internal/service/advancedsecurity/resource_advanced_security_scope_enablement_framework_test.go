@@ -51,6 +51,7 @@ func TestOrganizationEnablement_Create_SendsTheSetDefaultAndListsTheRepositories
 	r := &OrganizationEnablementResource{client: f.aggregated()}
 
 	resp := &resource.CreateResponse{State: advsecStateOf(t, r, organizationEnablementModel{})}
+	advsecInitPrivate(t, resp)
 	resp.State.Raw = advsecNullRaw(t, r)
 	r.Create(context.Background(), resource.CreateRequest{Plan: advsecPlanOf(t, r, organizationEnablementUnknownPlan(types.BoolValue(true), types.BoolUnknown()))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -97,6 +98,7 @@ func TestOrganizationEnablement_Update_FailsWhenTheWriteNeverShows(t *testing.T)
 	r := &OrganizationEnablementResource{client: f.aggregated()}
 
 	resp := &resource.CreateResponse{State: advsecStateOf(t, r, organizationEnablementModel{})}
+	advsecInitPrivate(t, resp)
 	resp.State.Raw = advsecNullRaw(t, r)
 	r.Create(context.Background(), resource.CreateRequest{Plan: advsecPlanOf(t, r, organizationEnablementUnknownPlan(types.BoolUnknown(), types.BoolValue(true)))}, resp)
 	require.True(t, resp.Diagnostics.HasError())
@@ -111,16 +113,6 @@ func TestOrganizationEnablement_Read_ReturnsErrors(t *testing.T) {
 	r.Read(context.Background(), resource.ReadRequest{State: resp.State}, resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "kaboom")
-}
-
-func TestOrganizationEnablement_Delete_SwitchesBothDefaultsOff(t *testing.T) {
-	f := advsecNewFakeClient()
-	r := &OrganizationEnablementResource{client: f.aggregated()}
-	resp := &resource.DeleteResponse{}
-	r.Delete(context.Background(), resource.DeleteRequest{State: advsecStateOf(t, r, organizationEnablementModel{ID: types.StringValue(advsecTestOrganizationURL)})}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Len(t, f.scopeUpdates, 1)
-	assert.Equal(t, advancedsecurity.EnablementOnCreateSettings{EnableSecretProtectionOnCreate: advsecPtr(false), EnableCodeSecurityOnCreate: advsecPtr(false)}, *f.scopeUpdates[0].EnablementOnCreateSettings)
 }
 
 func TestOrganizationEnablement_ImportStateSetsTheOrganizationID(t *testing.T) {
@@ -163,6 +155,7 @@ func TestProjectEnablement_Create_WritesToTheProjectAndWaitsForAStaleRead(t *tes
 	r := &ProjectEnablementResource{client: f.aggregated()}
 
 	resp := &resource.CreateResponse{State: advsecStateOf(t, r, projectEnablementModel{})}
+	advsecInitPrivate(t, resp)
 	resp.State.Raw = advsecNullRaw(t, r)
 	r.Create(context.Background(), resource.CreateRequest{Plan: advsecPlanOf(t, r, projectEnablementUnknownPlan(types.BoolUnknown(), types.BoolValue(true)))}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -190,21 +183,6 @@ func TestProjectEnablement_Read_RemovesTheResourceWhenTheProjectIsGone(t *testin
 	r.Read(context.Background(), resource.ReadRequest{State: resp.State}, resp)
 	assert.True(t, resp.Diagnostics.HasError())
 	assert.False(t, resp.State.Raw.IsNull())
-}
-
-func TestProjectEnablement_Delete_SwitchesBothDefaultsOffForTheProject(t *testing.T) {
-	f := advsecNewFakeClient()
-	r := &ProjectEnablementResource{client: f.aggregated()}
-	resp := &resource.DeleteResponse{}
-	r.Delete(context.Background(), resource.DeleteRequest{State: advsecStateOf(t, r, projectEnablementModel{ID: types.StringValue(advsecTestProject), ProjectID: types.StringValue(advsecTestProject)})}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	assert.Equal(t, []string{advsecTestProject}, f.projects)
-	assert.False(t, *f.scopeUpdates[0].EnablementOnCreateSettings.EnableCodeSecurityOnCreate)
-
-	f.updateErr = advsecNotFound
-	resp = &resource.DeleteResponse{}
-	r.Delete(context.Background(), resource.DeleteRequest{State: advsecStateOf(t, r, projectEnablementModel{ID: types.StringValue(advsecTestProject), ProjectID: types.StringValue(advsecTestProject)})}, resp)
-	assert.False(t, resp.Diagnostics.HasError(), "a project that is already gone is deleted")
 }
 
 func TestProjectEnablement_ImportState(t *testing.T) {

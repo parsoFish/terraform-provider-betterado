@@ -12,6 +12,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azdodashboard "github.com/microsoft/azure-devops-go-api/azuredevops/v7/dashboard"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/dashboardgroup"
 )
 
 // checkDashboardGroupLive asserts, against the service, the name and position of each dashboard (by Terraform
@@ -62,15 +64,94 @@ func importDashboardGroupID(node string) resource.ImportStateIdFunc {
 	}
 }
 
+// dashboardGroupAccPrior is the name and position a dashboard had before the group resource adopted it.
+type dashboardGroupAccPrior struct {
+	name     string
+	position int
+}
+
+// dashboardGroupAccTeamEntries reads, through the API, the entries of the team's group by dashboard address.
+func dashboardGroupAccTeamEntries(s *terraform.State, dashboards ...string) (map[string]dashboardGroupAccPrior, error) {
+	team, ok := s.RootModule().Resources["betterado_team.test"]
+	if !ok {
+		return nil, fmt.Errorf("did not find betterado_team.test in the Terraform state")
+	}
+	clients, err := dashboardGroupAccClient()
+	if err != nil {
+		return nil, fmt.Errorf("getting client: %w", err)
+	}
+	group, err := clients.DashboardGroupClient.GetDashboardGroup(clients.Ctx, dashboardgroup.GetDashboardGroupArgs{
+		Project: converter.String(team.Primary.Attributes["project_id"]),
+		Team:    converter.String(team.Primary.ID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	byID := map[string]azdodashboard.DashboardGroupEntry{}
+	if group.DashboardEntries != nil {
+		for _, entry := range *group.DashboardEntries {
+			byID[strings.ToLower(entry.Id.String())] = entry
+		}
+	}
+	out := map[string]dashboardGroupAccPrior{}
+	for _, node := range dashboards {
+		res, ok := s.RootModule().Resources[node]
+		if !ok {
+			return nil, fmt.Errorf("did not find %s in the Terraform state", node)
+		}
+		entry, ok := byID[strings.ToLower(res.Primary.ID)]
+		if !ok || entry.Name == nil || entry.Position == nil {
+			return nil, fmt.Errorf("dashboard %s is not in the team's group with a name and a position", node)
+		}
+		out[node] = dashboardGroupAccPrior{name: *entry.Name, position: *entry.Position}
+	}
+	return out, nil
+}
+
+// dashboardGroupAccRecordPrior records the names and positions the dashboards have before the group
+// resource adopts them.
+func dashboardGroupAccRecordPrior(prior *map[string]dashboardGroupAccPrior) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		got, err := dashboardGroupAccTeamEntries(s, "betterado_dashboard.a", "betterado_dashboard.b")
+		*prior = got
+		return err
+	}
+}
+
+// dashboardGroupAccCheckRestored asserts, through the API, that destroying the group resource (the team
+// and its dashboards stay) put back the names and positions recorded before it adopted them.
+func dashboardGroupAccCheckRestored(prior *map[string]dashboardGroupAccPrior) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		return testutils.EventuallyGone(func() error {
+			got, err := dashboardGroupAccTeamEntries(s, "betterado_dashboard.a", "betterado_dashboard.b")
+			if err != nil {
+				return err
+			}
+			for node, want := range *prior {
+				if got[node] != want {
+					return fmt.Errorf("dashboard %s is %+v after the group was destroyed, it was %+v before the group resource adopted it", node, got[node], want)
+				}
+			}
+			return nil
+		})
+	}
+}
+
 func TestAccDashboardGroup_basic(t *testing.T) {
 	name := testutils.GenerateResourceName()
 	node := "betterado_dashboard_group.test"
+	var prior map[string]dashboardGroupAccPrior
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkDashboardGroupDestroyed,
 		Steps: []resource.TestStep{
+			// The team and its dashboards alone: the names and positions the group resource will adopt are recorded.
+			{
+				Config: hclDashboardGroupTeam(name),
+				Check:  dashboardGroupAccRecordPrior(&prior),
+			},
 			{
 				// Positions are swapped against the order the dashboards were created in.
 				Config: hclDashboardGroup(name, name+"-a", 2, name+"-b", 1),
@@ -121,6 +202,11 @@ func TestAccDashboardGroup_basic(t *testing.T) {
 				ImportState:       true,
 				ImportStateIdFunc: importDashboardGroupID(node),
 				ImportStateVerify: true,
+			},
+			// Destroying the group resource (the team and its dashboards stay) puts the recorded names and positions back.
+			{
+				Config: hclDashboardGroupTeam(name),
+				Check:  dashboardGroupAccCheckRestored(&prior),
 			},
 		},
 	})

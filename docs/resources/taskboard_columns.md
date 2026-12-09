@@ -3,12 +3,12 @@
 page_title: "betterado_taskboard_columns Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the taskboard columns of one Azure DevOps team: the columns of the team's sprint taskboard and which state of which work item type each column maps to. The columns are a settings singleton of the team, so the resource replaces the whole set on every apply, and the service needs at least two columns. The API has no delete and cannot return a team to the process defaults: destroying the resource leaves the columns as last written (they go when the team is deleted).
+  Manages the taskboard columns of one Azure DevOps team: the columns of the team's sprint taskboard and which state of which work item type each column maps to. Every team has taskboard columns from the day it is created, so creating the resource adopts them: it records the columns the team has and replaces the set with the one in the configuration (the service needs at least two columns). Destroying the resource puts the recorded columns back (a resource that was imported has no record and leaves the columns as they are). The service keeps reporting the columns as customized once they have been written.
 ---
 
 # betterado_taskboard_columns (Resource)
 
-Manages the taskboard columns of one Azure DevOps team: the columns of the team's sprint taskboard and which state of which work item type each column maps to. The columns are a settings singleton of the team, so the resource replaces the whole set on every apply, and the service needs at least two columns. The API has no delete and cannot return a team to the process defaults: destroying the resource leaves the columns as last written (they go when the team is deleted).
+Manages the taskboard columns of one Azure DevOps team: the columns of the team's sprint taskboard and which state of which work item type each column maps to. Every team has taskboard columns from the day it is created, so creating the resource adopts them: it records the columns the team has and replaces the set with the one in the configuration (the service needs at least two columns). Destroying the resource puts the recorded columns back (a resource that was imported has no record and leaves the columns as they are). The service keeps reporting the columns as customized once they have been written.
 
 ## Example Usage
 

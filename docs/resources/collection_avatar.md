@@ -3,12 +3,12 @@
 page_title: "betterado_collection_avatar Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. Destroying the resource resets the avatar to the default one. The service re-encodes an uploaded image, so after a refresh value is only replaced when the served image no longer is the one this resource last saw (drift).
+  Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. Every organization has an avatar (a generated one until an image is set), so creating the resource adopts it: the avatar the organization serves is recorded and then replaced by the configured image. Destroying the resource puts the recorded avatar back: an uploaded image is uploaded again, a generated avatar is restored by resetting the avatar. The service re-encodes images, so the image bytes cannot be compared; the restore is confirmed by reading back that a generated avatar is served again, or that an uploaded one is served whose stamp (ETag) differs from the stamp of the image Terraform wrote. An imported resource has no recorded avatar, so destroying it leaves the avatar as it is. The service re-encodes an uploaded image, so after a refresh value is only replaced when the served image no longer is the one this resource last saw (drift).
 ---
 
 # betterado_collection_avatar (Resource)
 
-Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. Destroying the resource resets the avatar to the default one. The service re-encodes an uploaded image, so after a refresh `value` is only replaced when the served image no longer is the one this resource last saw (drift).
+Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. Every organization has an avatar (a generated one until an image is set), so creating the resource adopts it: the avatar the organization serves is recorded and then replaced by the configured image. Destroying the resource puts the recorded avatar back: an uploaded image is uploaded again, a generated avatar is restored by resetting the avatar. The service re-encodes images, so the image bytes cannot be compared; the restore is confirmed by reading back that a generated avatar is served again, or that an uploaded one is served whose stamp (ETag) differs from the stamp of the image Terraform wrote. An imported resource has no recorded avatar, so destroying it leaves the avatar as it is. The service re-encodes an uploaded image, so after a refresh `value` is only replaced when the served image no longer is the one this resource last saw (drift).
 
 ## Example Usage
 

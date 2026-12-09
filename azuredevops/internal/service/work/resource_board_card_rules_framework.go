@@ -3,7 +3,6 @@ package work
 import (
 	"context"
 	"fmt"
-	"sort"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
@@ -16,10 +15,12 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
@@ -50,8 +51,8 @@ const (
 
 // BoardCardRulesResource implements betterado_board_card_rules: the card
 // styling rules and tag colour rules of one board of a team. The rules of a
-// board are a singleton the platform creates empty; create adopts it, destroy
-// empties it.
+// board are a singleton the platform always has; create adopts it and records
+// the rules it held, destroy puts them back.
 type BoardCardRulesResource struct {
 	client         *client.AggregatedClient
 	settleTimeout  time.Duration
@@ -80,7 +81,9 @@ func (r *BoardCardRulesResource) Schema(_ context.Context, _ resource.SchemaRequ
 	requiresReplace := []planmodifier.String{stringplanmodifier.RequiresReplace()}
 	resp.Schema = schema.Schema{
 		Description: "Manages the card styling rules and tag colour rules of one Kanban board of an Azure DevOps team. " +
-			"The rules of a board are a singleton the platform creates empty: creating this resource adopts it and sets the rules, destroying it removes every rule from the board.",
+			"Every board has these rules from the day it is created, so creating the resource adopts them: it records the rules the board has " +
+			"and sets the rules the configuration names. Destroying the resource puts the recorded rules back " +
+			"(a resource that was imported has no record and leaves the rules as they are).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -180,7 +183,12 @@ func (r *BoardCardRulesResource) Create(ctx context.Context, req resource.Create
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, ok := r.write(ctx, plan, "creating", &resp.Diagnostics)
+	project, team, board := plan.ProjectID.ValueString(), plan.TeamID.ValueString(), plan.Board.ValueString()
+	r.adopt(ctx, resp, project, team, board)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	state, ok := r.write(ctx, plan, "creating", &resp.Diagnostics, &resp.State)
 	if !ok {
 		return
 	}
@@ -193,7 +201,7 @@ func (r *BoardCardRulesResource) Update(ctx context.Context, req resource.Update
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, ok := r.write(ctx, plan, "updating", &resp.Diagnostics)
+	state, ok := r.write(ctx, plan, "updating", &resp.Diagnostics, nil)
 	if !ok {
 		return
 	}
@@ -202,8 +210,10 @@ func (r *BoardCardRulesResource) Update(ctx context.Context, req resource.Update
 
 // write sets the planned rules and returns the state built from the service's
 // own answer to the write. An answer that does not yet show the write is read
-// again until it does, within the settle timeout.
-func (r *BoardCardRulesResource) write(ctx context.Context, plan boardCardRulesResourceModel, action string, diags *diag.Diagnostics) (boardCardRulesResourceModel, bool) {
+// again until it does, within the settle timeout. When kept is not nil the plan
+// is saved to it as soon as the service has accepted the write, before the wait,
+// so that a failed wait still leaves the resource tracked with its record.
+func (r *BoardCardRulesResource) write(ctx context.Context, plan boardCardRulesResourceModel, action string, diags *diag.Diagnostics, kept *tfsdk.State) (boardCardRulesResourceModel, bool) {
 	title := action + " board card rules"
 	rules, expandDiags := boardCardRulesExpand(ctx, plan.Rules)
 	diags.Append(expandDiags...)
@@ -228,6 +238,14 @@ func (r *BoardCardRulesResource) write(ctx context.Context, plan boardCardRulesR
 	if err != nil {
 		diags.AddError(title, fmt.Sprintf("Patch card rules of board %q of team %q: %v", board, team, err))
 		return plan, false
+	}
+	if kept != nil {
+		provisional := plan
+		provisional.ID = types.StringValue(boardCardRulesID(project, team, board))
+		diags.Append(adoption.Keep(ctx, kept, &provisional)...)
+		if diags.HasError() {
+			return plan, false
+		}
 	}
 	if !boardCardRulesSettled(rules, got) {
 		got, err = r.settle(ctx, project, team, board, rules)
@@ -327,44 +345,16 @@ func (r *BoardCardRulesResource) Read(ctx context.Context, req resource.ReadRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete removes every rule from the board; the board itself stays.
+// Delete puts the rules the board had back, as recorded when the resource first
+// managed them, and reads them back. The rules of a board cannot be deleted. A
+// resource that was imported has no record and leaves the rules as they are.
 func (r *BoardCardRulesResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state boardCardRulesResourceModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-
-	kinds := map[string]bool{}
-	for _, k := range boardCardRulesKnownKinds {
-		kinds[k] = true
-	}
-	for _, k := range boardCardRulesKindOrder(ctx, state.Rules) {
-		kinds[k] = true
-	}
-	names := make([]string, 0, len(kinds))
-	for k := range kinds {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	empty := map[string][]adowork.Rule{}
-	for _, k := range names {
-		empty[k] = []adowork.Rule{}
-	}
-
-	project, team, board := state.ProjectID.ValueString(), state.TeamID.ValueString(), state.Board.ValueString()
-	_, err := r.client.WorkClient.UpdateBoardCardRuleSettings(r.client.Ctx, adowork.UpdateBoardCardRuleSettingsArgs{
-		Project:               converter.String(project),
-		Team:                  converter.String(team),
-		Board:                 converter.String(board),
-		BoardCardRuleSettings: &adowork.BoardCardRuleSettings{Rules: &empty},
-	})
-	if err != nil {
-		if utils.ResponseWasNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("deleting board card rules", fmt.Sprintf("Patch card rules of board %q of team %q: %v", board, team, err))
-	}
+	resp.Diagnostics.Append(r.restore(ctx, req.Private, state.ProjectID.ValueString(), state.TeamID.ValueString(), state.Board.ValueString())...)
 }
 
 func (r *BoardCardRulesResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

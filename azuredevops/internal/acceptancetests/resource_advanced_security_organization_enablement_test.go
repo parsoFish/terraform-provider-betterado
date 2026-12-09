@@ -16,9 +16,10 @@ import (
 const advancedSecurityOrganizationEvidenceLabel = "acceptance-resource-advanced-security-organization-enablement"
 
 // advancedSecurityOrganizationPreCheck skips a test that would overwrite an
-// on-create default that is on: the test records no prior value to restore, and
-// destroying the resource resets both defaults to off.
-func advancedSecurityOrganizationPreCheck(t *testing.T) {
+// on-create default that is on, which bills the organisation if the test is
+// interrupted. It then records the defaults (off) that destroying the resource
+// has to put back, and puts them back itself when the test ends.
+func advancedSecurityOrganizationPreCheck(t *testing.T, prior *advancedSecurityPrior) {
 	t.Helper()
 	testutils.PreCheck(t, nil)
 	if os.Getenv("TF_ACC") == "" {
@@ -33,8 +34,9 @@ func advancedSecurityOrganizationPreCheck(t *testing.T) {
 		t.Fatalf("reading the organization enablement: %v", err)
 	}
 	if s := got.EnablementOnCreateSettings; s == nil || (s.EnableCodeSecurityOnCreate != nil && *s.EnableCodeSecurityOnCreate) || (s.EnableSecretProtectionOnCreate != nil && *s.EnableSecretProtectionOnCreate) {
-		t.Skip("an on-create default of the organization is on: the test cannot restore it")
+		t.Skip("an on-create default of the organization is on: the test does not touch a default that bills")
 	}
+	advancedSecurityRecordScope(t, "the organization", prior, clients.AdvancedSecurityClient.GetOrganizationEnablement, clients.AdvancedSecurityClient.UpdateOrganizationEnablement)
 }
 
 // TestAccAdvancedSecurityOrganizationEnablement_disabled writes the on-create
@@ -42,6 +44,7 @@ func advancedSecurityOrganizationPreCheck(t *testing.T) {
 // has and so bills nothing, and reads them back, imports them and destroys them.
 // The settings are organisation-wide, so the test is serial.
 func TestAccAdvancedSecurityOrganizationEnablement_disabled(t *testing.T) {
+	var prior advancedSecurityPrior
 	node := "betterado_advanced_security_organization_enablement.test"
 	config := `
 resource "betterado_advanced_security_organization_enablement" "test" {
@@ -51,9 +54,9 @@ resource "betterado_advanced_security_organization_enablement" "test" {
 `
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { advancedSecurityOrganizationPreCheck(t) },
+		PreCheck:                 func() { advancedSecurityOrganizationPreCheck(t, &prior) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkAdvancedSecurityOrganizationDefaultsOff,
+		CheckDestroy:             checkAdvancedSecurityOrganizationDefaultsRestored(&prior),
 		Steps: []resource.TestStep{
 			{
 				Config: config,
@@ -80,6 +83,7 @@ func TestAccAdvancedSecurityOrganizationEnablement_enabled(t *testing.T) {
 	if os.Getenv(advancedSecurityBillingEnvVar) == "" {
 		t.Skip("enabling Advanced Security bills the organisation: " + advancedSecurityBillingEnvVar + " not set")
 	}
+	var prior advancedSecurityPrior
 	node := "betterado_advanced_security_organization_enablement.test"
 	enabled := `
 resource "betterado_advanced_security_organization_enablement" "test" {
@@ -95,9 +99,9 @@ resource "betterado_advanced_security_organization_enablement" "test" {
 `
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { advancedSecurityOrganizationPreCheck(t) },
+		PreCheck:                 func() { advancedSecurityOrganizationPreCheck(t, &prior) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkAdvancedSecurityOrganizationDefaultsOff,
+		CheckDestroy:             checkAdvancedSecurityOrganizationDefaultsRestored(&prior),
 		Steps: []resource.TestStep{
 			{
 				Config: enabled,
@@ -152,26 +156,14 @@ func checkAdvancedSecurityOrganizationSettingsMatchTheAPI(node string) resource.
 	}
 }
 
-// checkAdvancedSecurityOrganizationDefaultsOff checks that both on-create defaults
-// are off after the destroy.
-func checkAdvancedSecurityOrganizationDefaultsOff(s *terraform.State) error {
-	clients, err := getDirectClient()
-	if err != nil {
-		return fmt.Errorf("build client: %w", err)
-	}
-	return testutils.EventuallyGone(func() error {
-		got, err := clients.AdvancedSecurityClient.GetOrganizationEnablement(clients.Ctx)
+// checkAdvancedSecurityOrganizationDefaultsRestored reads both on-create defaults back after the
+// destroy and compares them with the ones recorded before the test.
+func checkAdvancedSecurityOrganizationDefaultsRestored(prior *advancedSecurityPrior) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		clients, err := getDirectClient()
 		if err != nil {
-			return fmt.Errorf("reading the organization enablement: %w", err)
+			return fmt.Errorf("build client: %w", err)
 		}
-		if st := got.EnablementOnCreateSettings; st != nil {
-			if st.EnableSecretProtectionOnCreate != nil && *st.EnableSecretProtectionOnCreate {
-				return fmt.Errorf("Secret Protection on create is still on after destroy")
-			}
-			if st.EnableCodeSecurityOnCreate != nil && *st.EnableCodeSecurityOnCreate {
-				return fmt.Errorf("Code Security on create is still on after destroy")
-			}
-		}
-		return nil
-	})
+		return advancedSecurityCheckScopeRestored("the organization", prior, clients.AdvancedSecurityClient.GetOrganizationEnablement)
+	}
 }

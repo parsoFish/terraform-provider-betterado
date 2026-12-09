@@ -20,6 +20,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/profile"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 )
 
@@ -31,8 +32,8 @@ var (
 
 // graphAvatarResource is the framework implementation of betterado_graph_avatar:
 // the custom avatar image of one subject (a settings singleton keyed by the
-// subject descriptor). Destroying it deletes the custom image, which makes the
-// service serve the generated default again.
+// subject descriptor). Creating it records the avatar the subject has and
+// destroying it puts that avatar back.
 type graphAvatarResource struct {
 	client *client.AggregatedClient
 }
@@ -55,8 +56,12 @@ func (r *graphAvatarResource) Metadata(_ context.Context, req resource.MetadataR
 func (r *graphAvatarResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the custom avatar image of an Azure DevOps subject (user, service principal or group). " +
-			"Setting it replaces the subject's current avatar; destroying it deletes the custom image, after which " +
-			"Azure DevOps serves the generated default again.",
+			"Every subject has an avatar (a generated one until a custom image is set), so creating the resource adopts it: the " +
+			"avatar the subject has is recorded and then replaced by the configured image. Destroying the resource puts the " +
+			"recorded avatar back: a custom image is uploaded again, a generated avatar is restored by deleting the custom one. " +
+			"The service re-encodes images, so the image bytes cannot be compared; the restore is confirmed by reading back that " +
+			"a generated avatar is served again, or that an uploaded one is served whose time stamp differs from the time stamp of " +
+			"the image Terraform wrote. An imported resource has no recorded avatar, so destroying it leaves the avatar as it is.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -118,6 +123,23 @@ func (r *graphAvatarResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 	descriptor := plan.SubjectDescriptor.ValueString()
+
+	// Every subject has an avatar (a generated one until a custom image is set):
+	// record it before the write so that destroy can put it back.
+	current, err := r.getPriorAvatar(descriptor)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading the avatar before setting it", fmt.Sprintf("subject %q: %s", descriptor, err))
+		return
+	}
+	prior, err := graphAvatarPriorOf(descriptor, current)
+	if err != nil {
+		resp.Diagnostics.AddError("Error recording the existing avatar", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, graphAvatarPriorKey, prior)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if err := r.setAvatar(ctx, descriptor, plan.Image.ValueString()); err != nil {
 		resp.Diagnostics.AddError("Error setting avatar", fmt.Sprintf("subject %q: %s", descriptor, err))
 		return
@@ -196,11 +218,7 @@ func (r *graphAvatarResource) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	descriptor := state.SubjectDescriptor.ValueString()
-	err := r.client.GraphClient.DeleteAvatar(r.client.Ctx, graphapi.DeleteAvatarArgs{SubjectDescriptor: converter.String(descriptor)})
-	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Error deleting avatar", fmt.Sprintf("subject %q: %s", descriptor, err))
-	}
+	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, state.SubjectDescriptor.ValueString(), state.TimeStamp.ValueString())...)
 }
 
 func (r *graphAvatarResource) setAvatar(_ context.Context, descriptor, imageBase64 string) error {

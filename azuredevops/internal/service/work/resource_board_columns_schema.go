@@ -16,9 +16,10 @@ import (
 const (
 	boardColumnsResourceDescription = "Manages the columns of one board of one Azure DevOps team: their order, type, work-in-progress limit, " +
 		"split into doing and done, definition of done and which state of each work item type each column stands for. " +
-		"The columns are a settings singleton of the team's board, so the resource replaces the whole set on every apply " +
-		"(the first column must be incoming and the last outgoing). The API has no delete: destroying the resource " +
-		"removes it from state and leaves the columns as they are; they go with the team."
+		"Every board has columns from the day it is created, so creating the resource adopts them: it records the columns the board has " +
+		"and replaces the set with the one in the configuration (the first column must be incoming and the last outgoing). " +
+		"Destroying the resource puts the recorded columns back, which the service can refuse while a column the resource added holds work items (the error then says so) " +
+		"(a resource that was imported has no record and leaves the columns as they are)."
 	boardColumnsDataSourceDescription = "Use this data source to read the columns of one board of an Azure DevOps team."
 	boardColumnsBoardDescription      = "The name or the id of the board, for example `Stories`. Changing it forces a new resource."
 	boardColumnsColumnsDescription    = "The board columns, in board order. The first column is `incoming`, the last `outgoing`, every other `inProgress`."

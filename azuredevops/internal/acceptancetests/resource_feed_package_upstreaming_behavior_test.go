@@ -78,10 +78,33 @@ func feedUpstreamingLiveOf(feedID, projectID, protocol, packageName, want string
 	})
 }
 
+// feedUpstreamingPriorSet gives the package a behaviour of its own through the API before the
+// resource adopts it: the non-default one, so that destroying the resource has something to put back.
+func feedUpstreamingPriorSet(protocol, packageName string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		fs, ok := s.RootModule().Resources["betterado_feed.test"]
+		if !ok {
+			return fmt.Errorf("the feed is not in state")
+		}
+		clients, err := getDirectClient()
+		if err != nil {
+			return fmt.Errorf("building the API client: %w", err)
+		}
+		args := packageupstreaming.PackageArgs{
+			Protocol: packageupstreaming.Protocol(protocol), Project: fs.Primary.Attributes["project_id"], FeedID: fs.Primary.ID, PackageName: packageName,
+		}
+		if err := clients.PackageUpstreamingClient.Set(clients.Ctx, args, packageupstreaming.BehaviorAllowExternalVersions); err != nil {
+			return fmt.Errorf("setting the upstreaming behaviour before the resource adopts it: %w", err)
+		}
+		return feedUpstreamingLiveOf(fs.Primary.ID, fs.Primary.Attributes["project_id"], protocol, packageName, packageupstreaming.BehaviorAllowExternalVersions)
+	}
+}
+
 // feedUpstreamingProtocolTest runs the whole life cycle of the resource for one
-// protocol and package name: create with the non-default behaviour, idempotency,
-// import, switch to auto and back, then remove the resource (the feed stays) and
-// check the package is back at the service default.
+// protocol and package name: the package gets the non-default behaviour through
+// the API, the resource adopts it, idempotency, import, switch to auto and back
+// and to auto again, then remove the resource (the feed stays) and check the
+// package is back at the behaviour it had before the resource adopted it.
 func feedUpstreamingProtocolTest(t *testing.T, protocol, packageName string) {
 	t.Helper()
 	feedName := testutils.GenerateResourceName()
@@ -93,6 +116,11 @@ func feedUpstreamingProtocolTest(t *testing.T, protocol, packageName string) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             feedUpstreamingDestroyed,
 		Steps: []resource.TestStep{
+			// The feed alone; the package gets its behaviour once the feed exists.
+			{
+				Config: feedUpstreamingFeedConfig(feedName),
+				Check:  feedUpstreamingPriorSet(protocol, packageName),
+			},
 			{
 				Config: feedUpstreamingConfig(feedName, protocol, packageName, allow),
 				Check: resource.ComposeTestCheckFunc(
@@ -132,7 +160,12 @@ func feedUpstreamingProtocolTest(t *testing.T, protocol, packageName string) {
 					feedUpstreamingLive(tf, allow),
 				),
 			},
-			// The resource leaves the configuration, the feed stays: the package is back at auto.
+			{
+				Config: feedUpstreamingConfig(feedName, protocol, packageName, auto),
+				Check:  feedUpstreamingLive(tf, auto),
+			},
+			// The resource leaves the configuration, the feed stays: destroy put back the behaviour
+			// the package had when the resource adopted it, not the one the resource last set.
 			{
 				Config: feedUpstreamingFeedConfig(feedName),
 				Check: func(s *terraform.State) error {
@@ -140,7 +173,7 @@ func feedUpstreamingProtocolTest(t *testing.T, protocol, packageName string) {
 					if !ok {
 						return fmt.Errorf("the feed is not in state")
 					}
-					return feedUpstreamingLiveOf(fs.Primary.ID, fs.Primary.Attributes["project_id"], protocol, packageName, auto)
+					return feedUpstreamingLiveOf(fs.Primary.ID, fs.Primary.Attributes["project_id"], protocol, packageName, allow)
 				},
 			},
 		},

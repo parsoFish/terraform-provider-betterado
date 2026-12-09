@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -143,6 +144,47 @@ func TestUnitTestPointTesterResource_AdoptTimesOutWithAClearError(t *testing.T) 
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "did not report tester "+test09TesterA)
+}
+
+// The record is saved before the write and the resource is kept as soon as the write is accepted,
+// so a settle that fails afterwards cannot lose the tester the point had.
+func TestUnitTestPointTesterResource_AdoptRecordsBeforeTheWriteAndKeepsTheResourceWhenTheSettleFails(t *testing.T) {
+	test09ShortSettle(t)
+	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
+	stale := []testplan.TestPoint{test09TesterPoint(test09TesterB)}
+	m.EXPECT().GetPointsList(gomock.Any(), gomock.Any()).Return(test09TesterList(test09TesterPoint(test09TesterB)), nil).AnyTimes()
+	m.EXPECT().UpdateTestPoints(gomock.Any(), gomock.Any()).Return(&stale, nil)
+
+	var order []string
+	var recorded testPointTesterPrior
+	_, _, err := test09TesterResource(m).testPointTesterAdoptThen(context.Background(), test09TesterPlan(test09TesterA), testPointTesterAdoptHooks{
+		record: func(p testPointTesterPrior) diag.Diagnostics {
+			order = append(order, "record")
+			recorded = p
+			return nil
+		},
+		accepted: func(testPointTesterKey) { order = append(order, "accepted") },
+	})
+
+	require.Error(t, err, "the settle fails")
+	assert.Equal(t, []string{"record", "accepted"}, order, "recorded before the write, kept once it was accepted")
+	assert.Equal(t, testPointTesterPrior{ID: test09TesterB}, recorded)
+}
+
+func TestUnitTestPointTesterResource_AdoptStopsBeforeTheWriteWhenTheRecordCannotBeSaved(t *testing.T) {
+	m := azdosdkmocks.NewMockTestplanClient(gomock.NewController(t))
+	m.EXPECT().GetPointsList(gomock.Any(), gomock.Any()).Return(test09TesterList(test09TesterPoint(test09TesterB)), nil)
+	// no UpdateTestPoints expectation: a write fails the test
+
+	_, _, err := test09TesterResource(m).testPointTesterAdoptThen(context.Background(), test09TesterPlan(test09TesterA), testPointTesterAdoptHooks{
+		record: func(testPointTesterPrior) diag.Diagnostics {
+			var d diag.Diagnostics
+			d.AddError("private state", "the record cannot be saved")
+			return d
+		},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the record cannot be saved")
 }
 
 func TestUnitTestPointTesterResource_AdoptStopsPollingWhenTheContextIsCancelled(t *testing.T) {

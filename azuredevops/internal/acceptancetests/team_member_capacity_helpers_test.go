@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/google/uuid"
@@ -224,4 +225,146 @@ func teamMemberCapacityAccCheckDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
+}
+
+// teamMemberCapacityAccPrior is the capacity the iteration held for the member before the
+// test changed it (nil capacity: none was set). Destroying the resource must put it back.
+type teamMemberCapacityAccPrior struct {
+	project, team string
+	iteration     uuid.UUID
+	member        uuid.UUID
+	capacity      *azwork.TeamMemberCapacityIdentityRef
+	recorded      bool
+}
+
+// teamMemberCapacityAccSummary lists a capacity as sorted "name=hours" activities and
+// "start/end" days off; the service's nameless zero-hour activity is not an activity.
+func teamMemberCapacityAccSummary(c *azwork.TeamMemberCapacityIdentityRef) ([]string, []string) {
+	activities, daysOff := []string{}, []string{}
+	if c != nil && c.Activities != nil {
+		for _, a := range *c.Activities {
+			if a.Name != nil && *a.Name != "" && a.CapacityPerDay != nil {
+				activities = append(activities, *a.Name+"="+strconv.FormatFloat(float64(*a.CapacityPerDay), 'f', -1, 32))
+			}
+		}
+	}
+	if c != nil && c.DaysOff != nil {
+		for _, d := range *c.DaysOff {
+			if d.Start != nil && d.End != nil {
+				daysOff = append(daysOff, d.Start.Time.UTC().Format(time.RFC3339)+"/"+d.End.Time.UTC().Format(time.RFC3339))
+			}
+		}
+	}
+	sort.Strings(activities)
+	sort.Strings(daysOff)
+	return activities, daysOff
+}
+
+// teamMemberCapacityAccReadPrior reads the member's capacity; "no capacity set" is nil.
+func teamMemberCapacityAccReadPrior(clients *client.AggregatedClient, p *teamMemberCapacityAccPrior) (*azwork.TeamMemberCapacityIdentityRef, error) {
+	got, err := clients.WorkClient.GetCapacityWithIdentityRef(clients.Ctx, azwork.GetCapacityWithIdentityRefArgs{
+		Project: converter.String(p.project), Team: converter.String(p.team), IterationId: &p.iteration, TeamMemberId: &p.member,
+	})
+	if err != nil {
+		if utils.ResponseWasNotFound(err) || utils.ResponseContainsStatusMessage(err, "VS403439") {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if got == nil || got.TeamMember == nil || got.TeamMember.Id == nil {
+		return nil, nil
+	}
+	return got, nil
+}
+
+// teamMemberCapacityAccRecordPrior is a step check, run on a configuration that only looks
+// the fixture up: it reads the capacity through the API before any resource exists, and
+// puts it back when the test ends whatever Terraform did.
+func teamMemberCapacityAccRecordPrior(t *testing.T, p *teamMemberCapacityAccPrior) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		attr := func(node, key string) (string, error) {
+			rs, ok := s.RootModule().Resources[node]
+			if !ok {
+				return "", fmt.Errorf("%s not found in state", node)
+			}
+			return rs.Primary.Attributes[key], nil
+		}
+		var err error
+		if p.project, err = attr("data.betterado_project.project", "id"); err != nil {
+			return err
+		}
+		if p.team, err = attr("data.betterado_team.default", "id"); err != nil {
+			return err
+		}
+		iteration, err := attr("data.betterado_iteration.sprint", "id")
+		if err != nil {
+			return err
+		}
+		member, err := attr("data.betterado_team_members.default", "members.0.id")
+		if err != nil {
+			return err
+		}
+		if p.iteration, err = uuid.Parse(iteration); err != nil {
+			return err
+		}
+		if p.member, err = uuid.Parse(member); err != nil {
+			return err
+		}
+		clients, err := teamMemberCapacityAccClient()
+		if err != nil {
+			return err
+		}
+		if p.capacity, err = teamMemberCapacityAccReadPrior(clients, p); err != nil {
+			return fmt.Errorf("reading the capacity before the test: %w", err)
+		}
+		p.recorded = true
+		t.Cleanup(func() {
+			patch := &azwork.CapacityPatch{}
+			if p.capacity != nil {
+				patch.Activities, patch.DaysOff = p.capacity.Activities, p.capacity.DaysOff
+			}
+			if patch.Activities == nil || len(*patch.Activities) == 0 {
+				zero := float32(0)
+				patch.Activities = &[]azwork.Activity{{CapacityPerDay: &zero}}
+			}
+			if patch.DaysOff == nil {
+				patch.DaysOff = &[]azwork.DateRange{}
+			}
+			if _, err := clients.WorkClient.UpdateCapacityWithIdentityRef(clients.Ctx, azwork.UpdateCapacityWithIdentityRefArgs{
+				Patch: patch, Project: converter.String(p.project), Team: converter.String(p.team), IterationId: &p.iteration, TeamMemberId: &p.member,
+			}); err != nil {
+				t.Errorf("restoring the capacity of member %s in iteration %s: %v", p.member, p.iteration, err)
+			}
+		})
+		return nil
+	}
+}
+
+// teamMemberCapacityAccCheckRestored is the destroy check: it reads the capacity through
+// the API and asserts the destroyed resource put back what the member held before.
+func teamMemberCapacityAccCheckRestored(p *teamMemberCapacityAccPrior) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		if !p.recorded {
+			return fmt.Errorf("the capacity was not recorded before the test, so the restore cannot be checked")
+		}
+		clients, err := teamMemberCapacityAccClient()
+		if err != nil {
+			return fmt.Errorf("building the client: %w", err)
+		}
+		wantActivities, wantDaysOff := teamMemberCapacityAccSummary(p.capacity)
+		return testutils.EventuallyGone(func() error {
+			got, err := teamMemberCapacityAccReadPrior(clients, p)
+			if err != nil {
+				return err
+			}
+			haveActivities, haveDaysOff := teamMemberCapacityAccSummary(got)
+			if strings.Join(haveActivities, ",") != strings.Join(wantActivities, ",") {
+				return fmt.Errorf("after destroy the member holds activities [%s], it held [%s] before", strings.Join(haveActivities, ","), strings.Join(wantActivities, ","))
+			}
+			if strings.Join(haveDaysOff, ",") != strings.Join(wantDaysOff, ",") {
+				return fmt.Errorf("after destroy the member holds days off [%s], it held [%s] before", strings.Join(haveDaysOff, ","), strings.Join(wantDaysOff, ","))
+			}
+			return nil
+		})
+	}
 }

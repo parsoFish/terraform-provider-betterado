@@ -3,12 +3,12 @@
 page_title: "betterado_test_flaky_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the flaky test settings of an Azure DevOps project. Destroying the resource restores the settings the project had when Terraform took them over.
+  Manages the flaky test settings of an Azure DevOps project. A project always has these settings, so creating the resource adopts them (it records their current values) and destroying it restores the recorded values; a resource that was imported has no recorded values and leaves the settings as they are.
 ---
 
 # betterado_test_flaky_settings (Resource)
 
-Manages the flaky test settings of an Azure DevOps project. Destroying the resource restores the settings the project had when Terraform took them over.
+Manages the flaky test settings of an Azure DevOps project. A project always has these settings, so creating the resource adopts them (it records their current values) and destroying it restores the recorded values; a resource that was imported has no recorded values and leaves the settings as they are.
 
 ## Example Usage
 

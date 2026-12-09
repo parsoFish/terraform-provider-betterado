@@ -153,20 +153,6 @@ func TestNotificationSubscriptionDiagnostics_ExpandOmitsUnchangedSwitches(t *tes
 	assert.Nil(t, notifDiagExpandUpdate(&prior, &prior), "nothing changed: nothing to send")
 }
 
-func TestNotificationSubscriptionDiagnostics_DisableEnabledSendsOnlyActiveBlocks(t *testing.T) {
-	m := notifDiagTestUnsetModel()
-	notifDiagFlatten(notifDiagTestSubID, nil, &m)
-	assert.Nil(t, notifDiagDisableEnabled(&m), "everything off: nothing to send")
-
-	m.EvaluationTracingEnabled = types.BoolValue(true)
-	p := notifDiagDisableEnabled(&m)
-	require.NotNil(t, p)
-	assert.Nil(t, p.DeliveryResults)
-	assert.Nil(t, p.DeliveryTracing)
-	require.NotNil(t, p.EvaluationTracing)
-	assert.False(t, *p.EvaluationTracing.Enabled)
-}
-
 func TestNotificationSubscriptionDiagnostics_FlattenAllFields(t *testing.T) {
 	start := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	d := &notificationapi.SubscriptionDiagnostics{
@@ -221,8 +207,22 @@ func TestNotificationSubscriptionDiagnostics_FlattenKeepsKnownSwitchWhenOmitted(
 // The service is eventually consistent after a write: Create must use the PUT
 // response. The mock has no GetSubscriptionDiagnostics expectation, so a read
 // issued after the write fails the test.
+// notifDiagTestCreate runs Create's logic with an in-memory private state (the framework's own
+// type cannot be built outside the framework).
+func notifDiagTestCreate(t *testing.T, r *notificationSubscriptionDiagnosticsResource, m notifDiagModel, resp *resource.CreateResponse) {
+	t.Helper()
+	resp.Diagnostics.Append(r.create(context.Background(), notifDiagTestPlan(t, r, m), notificationSubscriberFakePrivate{}, &resp.State)...)
+}
+
+// notifDiagTestPrior expects the read of the existing diagnostics that Create makes before it
+// writes (the adoption record).
+func notifDiagTestPrior(mock *azdosdkmocks.MockNotificationClient, d *notificationapi.SubscriptionDiagnostics) {
+	mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(d, nil).Times(1)
+}
+
 func TestNotificationSubscriptionDiagnostics_CreateUsesTheWriteResponse(t *testing.T) {
 	r, mock := notifDiagTestResource(t)
+	notifDiagTestPrior(mock, &notificationapi.SubscriptionDiagnostics{})
 	start := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
 	m := notifDiagTestUnsetModel()
@@ -239,7 +239,7 @@ func TestNotificationSubscriptionDiagnostics_CreateUsesTheWriteResponse(t *testi
 	)
 
 	resp := resource.CreateResponse{State: notifDiagTestState(t, r, m)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: notifDiagTestPlan(t, r, m)}, &resp)
+	notifDiagTestCreate(t, r, m, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var got notifDiagModel
@@ -253,10 +253,10 @@ func TestNotificationSubscriptionDiagnostics_CreateUsesTheWriteResponse(t *testi
 func TestNotificationSubscriptionDiagnostics_CreateWithoutSwitchesReadsInstead(t *testing.T) {
 	r, mock := notifDiagTestResource(t)
 	m := notifDiagTestUnsetModel()
-	mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(&notificationapi.SubscriptionDiagnostics{}, nil)
+	mock.EXPECT().GetSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(&notificationapi.SubscriptionDiagnostics{}, nil).Times(2) // the adoption read, then the read that stands in for a write
 
 	resp := resource.CreateResponse{State: notifDiagTestState(t, r, m)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: notifDiagTestPlan(t, r, m)}, &resp)
+	notifDiagTestCreate(t, r, m, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
@@ -264,10 +264,11 @@ func TestNotificationSubscriptionDiagnostics_CreateSurfacesTheError(t *testing.T
 	r, mock := notifDiagTestResource(t)
 	m := notifDiagTestUnsetModel()
 	m.DeliveryResultsEnabled = types.BoolValue(true)
+	notifDiagTestPrior(mock, &notificationapi.SubscriptionDiagnostics{})
 	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
 	resp := resource.CreateResponse{State: notifDiagTestState(t, r, m)}
-	r.Create(context.Background(), resource.CreateRequest{Plan: notifDiagTestPlan(t, r, m)}, &resp)
+	notifDiagTestCreate(t, r, m, &resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }
@@ -322,58 +323,6 @@ func TestNotificationSubscriptionDiagnostics_ReadOtherErrorIsReturned(t *testing
 	r.Read(context.Background(), resource.ReadRequest{State: st}, &resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.False(t, resp.State.Raw.IsNull(), "a server error must not drop the resource from state")
-}
-
-func notifDiagTestEnabledState() notifDiagModel {
-	m := notifDiagTestUnsetModel()
-	notifDiagFlatten(notifDiagTestSubID, nil, &m)
-	m.DeliveryTracingEnabled = types.BoolValue(true)
-	return m
-}
-
-func TestNotificationSubscriptionDiagnostics_DeleteSwitchesActiveBlocksOff(t *testing.T) {
-	r, mock := notifDiagTestResource(t)
-	st := notifDiagTestState(t, r, notifDiagTestEnabledState())
-
-	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, a notificationapi.UpdateSubscriptionDiagnosticsArgs) (*notificationapi.SubscriptionDiagnostics, error) {
-			assert.Equal(t, notifDiagTestSubID, *a.SubscriptionId)
-			assert.Nil(t, a.UpdateParameters.DeliveryResults)
-			assert.Nil(t, a.UpdateParameters.EvaluationTracing)
-			require.NotNil(t, a.UpdateParameters.DeliveryTracing)
-			assert.False(t, *a.UpdateParameters.DeliveryTracing.Enabled)
-			return &notificationapi.SubscriptionDiagnostics{}, nil
-		},
-	)
-	resp := resource.DeleteResponse{State: st}
-	r.Delete(context.Background(), resource.DeleteRequest{State: st}, &resp)
-	assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestNotificationSubscriptionDiagnostics_DeleteWithNothingActiveCallsNothing(t *testing.T) {
-	r, _ := notifDiagTestResource(t) // the mock has no expectations: any call fails the test
-	m := notifDiagTestUnsetModel()
-	notifDiagFlatten(notifDiagTestSubID, nil, &m)
-	st := notifDiagTestState(t, r, m)
-	resp := resource.DeleteResponse{State: st}
-	r.Delete(context.Background(), resource.DeleteRequest{State: st}, &resp)
-	assert.False(t, resp.Diagnostics.HasError())
-}
-
-func TestNotificationSubscriptionDiagnostics_DeleteToleratesGoneSubscriptionButNotOtherErrors(t *testing.T) {
-	r, mock := notifDiagTestResource(t)
-	st := notifDiagTestState(t, r, notifDiagTestEnabledState())
-	mock.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: notifDiagTestIntPtr(http.StatusNotFound)})
-	resp := resource.DeleteResponse{State: st}
-	r.Delete(context.Background(), resource.DeleteRequest{State: st}, &resp)
-	assert.False(t, resp.Diagnostics.HasError())
-
-	r2, mock2 := notifDiagTestResource(t)
-	st2 := notifDiagTestState(t, r2, notifDiagTestEnabledState())
-	mock2.EXPECT().UpdateSubscriptionDiagnostics(gomock.Any(), gomock.Any()).Return(nil, errors.New("denied"))
-	resp2 := resource.DeleteResponse{State: st2}
-	r2.Delete(context.Background(), resource.DeleteRequest{State: st2}, &resp2)
-	assert.True(t, resp2.Diagnostics.HasError())
 }
 
 func TestNotificationSubscriptionDiagnostics_ImportSetsIDAndSubscriptionID(t *testing.T) {

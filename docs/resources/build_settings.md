@@ -3,12 +3,12 @@
 page_title: "betterado_build_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the build settings: the default and the maximum retention policy of builds and how long deleted builds are kept. The settings always exist, so creating the resource takes them over and destroying it puts back the values they had before. A value left unset is not managed. Only the day counts and minimums can be set: the service ignores a change to the branch filters, artifact lists and delete flags, so those are read-only.
+  Manages the build settings: the default and the maximum retention policy of builds and how long deleted builds are kept. The settings always exist, so creating the resource adopts them (it records their current values) and destroying it restores the recorded values; a resource that was imported has no recorded values and leaves the settings as they are. A value left unset is not managed. Only the day counts and minimums can be set: the service ignores a change to the branch filters, artifact lists and delete flags, so those are read-only.
 ---
 
 # betterado_build_settings (Resource)
 
-Manages the build settings: the default and the maximum retention policy of builds and how long deleted builds are kept. The settings always exist, so creating the resource takes them over and destroying it puts back the values they had before. A value left unset is not managed. Only the day counts and minimums can be set: the service ignores a change to the branch filters, artifact lists and delete flags, so those are read-only.
+Manages the build settings: the default and the maximum retention policy of builds and how long deleted builds are kept. The settings always exist, so creating the resource adopts them (it records their current values) and destroying it restores the recorded values; a resource that was imported has no recorded values and leaves the settings as they are. A value left unset is not managed. Only the day counts and minimums can be set: the service ignores a change to the branch filters, artifact lists and delete flags, so those are read-only.
 
 ## Example Usage
 

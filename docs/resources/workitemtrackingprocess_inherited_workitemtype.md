@@ -3,12 +3,12 @@
 page_title: "betterado_workitemtrackingprocess_inherited_workitemtype Resource - betterado"
 subcategory: ""
 description: |-
-  Customizes a system or inherited work item type of a derived process: its colour, description, icon and whether it is enabled. A system type is customized by creating an inherited type of the same name in the process; destroying the resource removes it again, so the system type is back as it was. Use betterado_workitemtrackingprocess_workitemtype for custom work item types.
+  Customizes a system or inherited work item type of a derived process: its colour, description, icon and whether it is enabled. A type that is already inherited is adopted on create (its current customization is recorded) and destroying the resource puts the recorded values back; a system type is customized by creating an inherited type of the same name, which destroying the resource removes again. An imported resource has no record, so destroying it leaves the type as it is. Use betterado_workitemtrackingprocess_workitemtype for custom work item types.
 ---
 
 # betterado_workitemtrackingprocess_inherited_workitemtype (Resource)
 
-Customizes a system or inherited work item type of a derived process: its colour, description, icon and whether it is enabled. A system type is customized by creating an inherited type of the same name in the process; destroying the resource removes it again, so the system type is back as it was. Use `betterado_workitemtrackingprocess_workitemtype` for custom work item types.
+Customizes a system or inherited work item type of a derived process: its colour, description, icon and whether it is enabled. A type that is already inherited is adopted on create (its current customization is recorded) and destroying the resource puts the recorded values back; a system type is customized by creating an inherited type of the same name, which destroying the resource removes again. An imported resource has no record, so destroying it leaves the type as it is. Use `betterado_workitemtrackingprocess_workitemtype` for custom work item types.
 
 ## Example Usage
 

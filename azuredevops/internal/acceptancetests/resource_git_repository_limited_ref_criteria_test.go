@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
@@ -47,6 +48,87 @@ resource "betterado_git_repository_limited_ref_criteria" "test" {
   %[4]s
 }
 `, repoName, SharedFixtureProjectName, exact, namespaces)
+}
+
+// hclGitLimitedRefRepositoryOnly is the repository without the resource: the state a destroyed
+// resource leaves, with the repository still there to read the settings from.
+func hclGitLimitedRefRepositoryOnly(repoName string) string {
+	return fmt.Sprintf(`
+data "betterado_project" "fixture" {
+  name = %[2]q
+}
+
+resource "betterado_git_repository" "test" {
+  project_id = data.betterado_project.fixture.id
+  name       = %[1]q
+  initialization {
+    init_type = "Clean"
+  }
+}
+`, repoName, SharedFixtureProjectName)
+}
+
+// The settings the repository holds before the resource adopts them.
+var (
+	gitLimitedRefPriorExact      = []string{"refs/heads/prior"}
+	gitLimitedRefPriorNamespaces = []string{"refs/tags/prior/"}
+)
+
+// checkGitLimitedRefCriteriaPriorSet gives the repository at repoNode ref visibility settings
+// through the API, so the resource adopts settings that are not empty.
+func checkGitLimitedRefCriteriaPriorSet(repoNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[repoNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", repoNode)
+		}
+		clients, err := gitLimitedRefAccClient()
+		if err != nil {
+			return err
+		}
+		_, err = clients.GitExtrasClient.SetLimitedRefCriteria(clients.Ctx, gitextras.SetLimitedRefCriteriaArgs{
+			Project:      converter.String(rs.Primary.Attributes["project_id"]),
+			RepositoryID: converter.String(rs.Primary.ID),
+			Criteria:     &gitextras.LimitedRefCriteria{RefExactMatches: gitLimitedRefPriorExact, RefNamespaces: gitLimitedRefPriorNamespaces},
+		})
+		if err != nil {
+			return fmt.Errorf("setting the ref visibility of the repository before the resource adopts it: %w", err)
+		}
+		return checkGitLimitedRefCriteriaHeld(rs.Primary.Attributes["project_id"], rs.Primary.ID, gitLimitedRefPriorExact, gitLimitedRefPriorNamespaces)
+	}
+}
+
+// checkGitLimitedRefCriteriaPriorRestored asserts, through the API, that the repository holds the
+// settings it had before the resource adopted them: destroying the resource put them back.
+func checkGitLimitedRefCriteriaPriorRestored(repoNode string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		rs, ok := s.RootModule().Resources[repoNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", repoNode)
+		}
+		return checkGitLimitedRefCriteriaHeld(rs.Primary.Attributes["project_id"], rs.Primary.ID, gitLimitedRefPriorExact, gitLimitedRefPriorNamespaces)
+	}
+}
+
+// checkGitLimitedRefCriteriaHeld reads the settings until they are the wanted lists.
+func checkGitLimitedRefCriteriaHeld(projectID, repositoryID string, wantExact, wantNamespaces []string) error {
+	clients, err := gitLimitedRefAccClient()
+	if err != nil {
+		return err
+	}
+	return testutils.EventuallyGone(func() error {
+		got, getErr := clients.GitExtrasClient.GetLimitedRefCriteria(clients.Ctx, gitextras.GetLimitedRefCriteriaArgs{
+			Project:      converter.String(projectID),
+			RepositoryID: converter.String(repositoryID),
+		})
+		if getErr != nil {
+			return fmt.Errorf("reading the limited ref criteria: %w", getErr)
+		}
+		if !gitLimitedRefSameStrings(got.RefExactMatches, wantExact) || !gitLimitedRefSameStrings(got.RefNamespaces, wantNamespaces) {
+			return fmt.Errorf("the repository holds %v %v, want %v %v", got.RefExactMatches, got.RefNamespaces, wantExact, wantNamespaces)
+		}
+		return nil
+	})
 }
 
 // checkGitLimitedRefCriteriaLive compares the settings the API holds with the expected lists.
@@ -95,30 +177,25 @@ func gitLimitedRefSameStrings(a, b []string) bool {
 	return true
 }
 
-// checkGitLimitedRefCriteriaDestroyed asserts the settings are gone: the repository no longer
-// answers, or answers with both lists cleared.
+// checkGitLimitedRefCriteriaDestroyed asserts the repository that held the settings is gone. What
+// destroying the resource did to the settings is checked by the step that removes the resource
+// while the repository still exists.
 func checkGitLimitedRefCriteriaDestroyed(s *terraform.State) error {
 	clients, err := gitLimitedRefAccClient()
 	if err != nil {
 		return err
 	}
 	for _, res := range s.RootModule().Resources {
-		if res.Type != "betterado_git_repository_limited_ref_criteria" {
+		if res.Type != "betterado_git_repository" {
 			continue
 		}
-		repositoryID := res.Primary.Attributes["repository_id"]
 		if err := testutils.EventuallyGone(func() error {
-			got, getErr := clients.GitExtrasClient.GetLimitedRefCriteria(clients.Ctx, gitextras.GetLimitedRefCriteriaArgs{
-				RepositoryID: converter.String(repositoryID),
-			})
-			if getErr != nil {
-				if utils.ResponseWasNotFound(getErr) {
-					return nil
-				}
-				return getErr
+			_, getErr := clients.GitReposClient.GetRepository(clients.Ctx, git.GetRepositoryArgs{RepositoryId: converter.String(res.Primary.ID)})
+			if getErr == nil {
+				return fmt.Errorf("repository %s still exists after destroy", res.Primary.ID)
 			}
-			if len(got.RefExactMatches) > 0 || len(got.RefNamespaces) > 0 {
-				return fmt.Errorf("repository %s still holds ref visibility settings: %v %v", repositoryID, got.RefExactMatches, got.RefNamespaces)
+			if !utils.ResponseWasNotFound(getErr) {
+				return getErr
 			}
 			return nil
 		}); err != nil {
@@ -155,6 +232,11 @@ func TestAccGitRepositoryLimitedRefCriteria_basic(t *testing.T) {
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkGitLimitedRefCriteriaDestroyed,
 		Steps: []resource.TestStep{
+			// The repository alone, with ref visibility settings of its own before the resource adopts them.
+			{
+				Config: hclGitLimitedRefRepositoryOnly(repoName),
+				Check:  checkGitLimitedRefCriteriaPriorSet("betterado_git_repository.test"),
+			},
 			{
 				Config: hclGitLimitedRefCriteria(repoName, exactTwo, nsOne),
 				Check: resource.ComposeTestCheckFunc(
@@ -205,6 +287,11 @@ func TestAccGitRepositoryLimitedRefCriteria_basic(t *testing.T) {
 					resource.TestCheckResourceAttr(tf, "ref_namespaces.#", "2"),
 					checkGitLimitedRefCriteriaLive(tf, nil, []string{"refs/heads/feature/", "refs/tags/v/"}),
 				),
+			},
+			// The resource leaves the configuration, the repository stays: destroy put the prior settings back.
+			{
+				Config: hclGitLimitedRefRepositoryOnly(repoName),
+				Check:  checkGitLimitedRefCriteriaPriorRestored("betterado_git_repository.test"),
 			},
 		},
 	})

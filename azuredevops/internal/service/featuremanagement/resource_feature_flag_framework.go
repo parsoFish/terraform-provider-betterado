@@ -12,11 +12,22 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	featuremanagementapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
+
+// featureFlagPriorKey is the private-state key that holds the state the feature had at its scope
+// when the resource adopted it.
+const featureFlagPriorKey = "prior_state"
+
+// featureFlagPrior is the adoption record. "undefined" means no state was set at the scope.
+type featureFlagPrior struct {
+	State string `json:"state"`
+}
 
 // Compile-time interface checks.
 var (
@@ -61,7 +72,7 @@ func (r *FeatureFlagResource) Metadata(_ context.Context, _ resource.MetadataReq
 
 func (r *FeatureFlagResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages the explicit state of an Azure DevOps feature flag (Feature Management) for a project, or for the whole organization when scope_name and scope_value are omitted. Destroying the resource resets the feature to its default (\"undefined\").",
+		MarkdownDescription: "Manages the explicit state of an Azure DevOps feature flag (Feature Management) for a project, or for the whole organization when scope_name and scope_value are omitted. The feature always has a state at its scope (\"undefined\" when none was set), so creating the resource adopts it (the current state is recorded) and destroying the resource puts the recorded state back. An imported resource has no recorded state: destroying it leaves the feature as it is.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -171,23 +182,50 @@ func (r *FeatureFlagResource) Configure(_ context.Context, req resource.Configur
 // ── CRUD ──────────────────────────────────────────────────────────────────────
 
 func (r *FeatureFlagResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(ctx, req.Plan, resp.Private, &resp.State)...)
+}
+
+// create adopts the feature's state: it records the state the feature has at its scope now,
+// writes the plan, and saves state as soon as the service accepted the write, before the wait
+// for it to settle, so a failed wait cannot lose the record.
+func (r *FeatureFlagResource) create(ctx context.Context, planned tfsdk.Plan, private adoption.Store, state *tfsdk.State) diag.Diagnostics {
+	var diags diag.Diagnostics
 	if r.client == nil {
-		resp.Diagnostics.AddError("Client not configured", "betterado_feature_flag Create: provider client not configured")
-		return
+		diags.AddError("Client not configured", "betterado_feature_flag Create: provider client not configured")
+		return diags
 	}
-
 	var model featureFlagModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
+	diags.Append(planned.Get(ctx, &model)...)
+	if diags.HasError() {
+		return diags
 	}
 
-	resp.Diagnostics.Append(applyFeatureFlag(ctx, r.client.FeatureManagementClient, &model)...)
-	if resp.Diagnostics.HasError() {
-		return
+	featureID := model.FeatureID.ValueString()
+	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
+	current, err := featureFlagGet(ctx, r.client.FeatureManagementClient, featureID, scope)
+	prior := featureFlagPrior{State: string(featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined)}
+	switch {
+	case err != nil && !utils.ResponseWasNotFound(err):
+		diags.AddError("Error reading feature flag before adopting it", fmt.Sprintf("reading feature %q at scope %s failed: %s", featureID, scope, err))
+		return diags
+	case err == nil && current != nil && current.State != nil:
+		prior.State = string(*current.State)
+	}
+	diags.Append(adoption.Record(ctx, private, featureFlagPriorKey, prior)...)
+	if diags.HasError() {
+		return diags
 	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
+	diags.Append(applyFeatureFlagThen(ctx, r.client.FeatureManagementClient, &model, func() {
+		kept := model
+		kept.ID = types.StringValue(featureFlagID(featureID, scope))
+		diags.Append(adoption.Keep(ctx, state, &kept)...)
+	})...)
+	if diags.HasError() {
+		return diags
+	}
+	diags.Append(state.Set(ctx, &model)...)
+	return diags
 }
 
 func (r *FeatureFlagResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -248,7 +286,37 @@ func (r *FeatureFlagResource) Delete(ctx context.Context, req resource.DeleteReq
 		return
 	}
 
-	resp.Diagnostics.Append(deleteFeatureFlag(ctx, r.client.FeatureManagementClient, &model)...)
+	resp.Diagnostics.Append(r.restore(ctx, &model, req.Private)...)
+}
+
+// restore puts the feature back to the state recorded when the resource adopted it and reads it
+// back. A resource without that record (an imported one) leaves the feature as it is.
+func (r *FeatureFlagResource) restore(ctx context.Context, model *featureFlagModel, private adoption.Store) diag.Diagnostics {
+	featureID := model.FeatureID.ValueString()
+	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
+	fc := r.client.FeatureManagementClient
+	return adoption.Restore(ctx, private, adoption.Plan[featureFlagPrior]{
+		What: fmt.Sprintf("state of feature %q at scope %s", featureID, scope),
+		Key:  featureFlagPriorKey,
+		Put: func(ctx context.Context, want featureFlagPrior) error {
+			// The write waits until the service serves the state consistently, so a stale node
+			// cannot bring the changed state back after the resource is gone.
+			_, err := featureFlagSettledWrite(ctx, fc, featureID, scope, featuremanagementapi.ContributedFeatureEnabledValue(want.State), types.StringNull(), types.StringNull())
+			return err
+		},
+		Get: func(ctx context.Context) (featureFlagPrior, error) {
+			got, err := featureFlagGet(ctx, fc, featureID, scope)
+			if err != nil {
+				return featureFlagPrior{}, err
+			}
+			if got == nil || got.State == nil {
+				return featureFlagPrior{State: string(featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined)}, nil
+			}
+			return featureFlagPrior{State: string(*got.State)}, nil
+		},
+		Matches: func(want, got featureFlagPrior) bool { return want == got },
+		Gone:    utils.ResponseWasNotFound,
+	})
 }
 
 // ── Internal helpers (called by CRUD + unit tests) ────────────────────────────
@@ -257,13 +325,19 @@ func (r *FeatureFlagResource) Delete(ctx context.Context, req resource.DeleteReq
 // state, waits until the service serves that state consistently (reads lag a
 // write) and fills the computed attributes from that read.
 func applyFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
+	return applyFeatureFlagThen(ctx, fc, model, nil)
+}
+
+// applyFeatureFlagThen is applyFeatureFlag with a hook that runs once the service has accepted
+// the first write, before the wait that can still fail.
+func applyFeatureFlagThen(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel, accepted func()) diag.Diagnostics {
 	var d diag.Diagnostics
 
 	featureID := model.FeatureID.ValueString()
 	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
 	want := featuremanagementapi.ContributedFeatureEnabledValue(model.State.ValueString())
 
-	state, err := featureFlagSettledWrite(ctx, fc, featureID, scope, want, model.ChangeReason, model.ChangeReasonCode)
+	state, err := featureFlagSettledWriteThen(ctx, fc, featureID, scope, want, model.ChangeReason, model.ChangeReasonCode, accepted)
 	if err != nil {
 		var writeErr featureFlagWriteError
 		if errors.As(err, &writeErr) {
@@ -324,25 +398,6 @@ func readFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model 
 	}
 
 	featureFlagApplyRead(model, state)
-	return d
-}
-
-// deleteFeatureFlag resets the feature state to "undefined" (removes
-// management) and waits until the service serves that consistently, so a stale
-// node cannot bring the old state back after the resource is gone.
-func deleteFeatureFlag(ctx context.Context, fc featuremanagementapi.Client, model *featureFlagModel) diag.Diagnostics {
-	var d diag.Diagnostics
-
-	featureID := model.FeatureID.ValueString()
-	scope := featureFlagScopeOf(model.ScopeName, model.ScopeValue)
-
-	_, err := featureFlagSettledWrite(ctx, fc, featureID, scope, featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined, types.StringNull(), types.StringNull())
-	if err != nil {
-		d.AddError(
-			"Error deleting feature flag",
-			fmt.Sprintf("resetting feature %q at scope %s to undefined failed: %s", featureID, scope, err),
-		)
-	}
 	return d
 }
 

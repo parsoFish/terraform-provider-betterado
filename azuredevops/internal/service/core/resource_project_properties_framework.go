@@ -21,6 +21,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
@@ -57,6 +58,9 @@ func (r *ProjectPropertiesResource) Metadata(_ context.Context, _ resource.Metad
 func (r *ProjectPropertiesResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages custom key/value properties of an Azure DevOps project. " +
+			"Creating the resource adopts the property names it manages: what the project holds for each name is recorded, and destroying the resource puts the recorded values back and removes only the names the project did not hold before. " +
+			"An imported resource has no record, so destroying it leaves the properties as they are. " +
+			"The recorded prior values are kept in the resource's state (as private data) until it is destroyed. " +
 			"The `System.*` properties the service owns and the project tags (see `betterado_project_tags`) are not managed here. " +
 			"Importing by project id adopts every other property of the project.",
 		Attributes: map[string]schema.Attribute{
@@ -123,15 +127,30 @@ func (r *ProjectPropertiesResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
+	// A project always has a property bag, and a managed name may already be in
+	// it: record what it holds for those names before the write.
+	current, err := r.readAll(projectID)
+	if err != nil {
+		resp.Diagnostics.AddError("reading project properties before creating them", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(r.recordNames(ctx, resp.Private, adoption.Bag{}, want, current)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	if err := r.patch(projectID, projectPropertiesPatch(nil, want)); err != nil {
 		resp.Diagnostics.AddError("creating project properties", err.Error())
 		return
 	}
+	// The write is accepted: keep the resource (and its record) tracked even
+	// when the settle below fails.
+	model.ID = types.StringValue(projectID.String())
+	resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &model)...)
 	if err := r.settle(ctx, projectID, want, nil); err != nil {
 		resp.Diagnostics.AddError("reading project properties after create", err.Error())
 		return
 	}
-	model.ID = types.StringValue(projectID.String())
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
@@ -188,6 +207,12 @@ func (r *ProjectPropertiesResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
+	// Names the configuration adds now are adopted like the first ones: record
+	// what the project holds for them before they are written.
+	resp.Diagnostics.Append(r.recordAdded(ctx, resp.Private, projectID, want)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	if err := r.patch(projectID, projectPropertiesPatch(old, want)); err != nil {
 		resp.Diagnostics.AddError("updating project properties", err.Error())
 		return
@@ -210,19 +235,12 @@ func (r *ProjectPropertiesResource) Delete(ctx context.Context, req resource.Del
 		resp.Diagnostics.AddError("parsing project id", err.Error())
 		return
 	}
-	old, diags := projectPropertiesFromMap(ctx, model.Properties)
+	managed, diags := projectPropertiesFromMap(ctx, model.Properties)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-
-	if err := r.patch(projectID, projectPropertiesPatch(old, nil)); err != nil {
-		// The project is already gone, and its properties with it.
-		if utils.ResponseWasNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("deleting project properties", err.Error())
-	}
+	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, projectID, sortedKeys(managed))...)
 }
 
 // ImportState adopts every manageable property of the project; the id is the project id.
@@ -334,11 +352,25 @@ func projectPropertiesSelect(all map[string]string, managed types.Map) map[strin
 			}
 			continue
 		}
-		if _, ok := managed.Elements()[name]; ok {
-			out[name] = value
+		if configured, ok := projectPropertiesConfiguredName(managed, name); ok {
+			out[configured] = value
 		}
 	}
 	return out
+}
+
+// projectPropertiesConfiguredName returns the spelling in managed of the name, matched
+// case-insensitively: the service keeps the casing it first stored, the state keeps the configured one.
+func projectPropertiesConfiguredName(managed types.Map, name string) (string, bool) {
+	if _, ok := managed.Elements()[name]; ok {
+		return name, true
+	}
+	for k := range managed.Elements() {
+		if strings.EqualFold(k, name) {
+			return k, true
+		}
+	}
+	return "", false
 }
 
 // defaultProjectPropertiesConverge bounds how long a write waits for reads to show it.
@@ -391,13 +423,14 @@ func waitForProjectProperties(ctx context.Context, want map[string]string, remov
 // projectPropertiesShow reports whether got holds every wanted property with
 // its value and none of the removed ones.
 func projectPropertiesShow(got, want map[string]string, removed []string) bool {
+	got = projectPropertiesFold(got)
 	for name, value := range want {
-		if actual, ok := got[name]; !ok || actual != value {
+		if actual, ok := got[strings.ToLower(name)]; !ok || actual != value {
 			return false
 		}
 	}
 	for _, name := range removed {
-		if _, still := got[name]; still {
+		if _, still := got[strings.ToLower(name)]; still {
 			return false
 		}
 	}

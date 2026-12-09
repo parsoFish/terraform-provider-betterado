@@ -3,7 +3,6 @@
 package acceptancetests
 
 import (
-	"os"
 	"regexp"
 	"testing"
 
@@ -33,16 +32,11 @@ const (
 )
 
 func TestAccTaskboardColumns_basic(t *testing.T) {
-	teamID := os.Getenv(taskboardColumnsAccTeamEnv)
+	teamID, prior := taskboardColumnsAccRestore(t)
 	resource.Test(t, resource.TestCase{
-		PreCheck: func() {
-			testutils.PreCheck(t, nil)
-			if teamID == "" {
-				t.Skip(taskboardColumnsAccTeamEnv + " not set: the columns of a team cannot be reset, so the test writes only to a team the operator names")
-			}
-		},
+		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             taskboardColumnsAccCheckDestroyed,
+		CheckDestroy:             taskboardColumnsAccCheckRestored(prior),
 		Steps: []resource.TestStep{
 			// An order that is not the column's position is refused at plan time, before any write.
 			{

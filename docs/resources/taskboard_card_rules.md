@@ -3,12 +3,12 @@
 page_title: "betterado_taskboard_card_rules Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the card styling and tag colour rules of a team's taskboard. The service accepts these rules but cannot return them, so this resource is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, cannot be imported, and destroying it leaves the rules on the service as they are.
+  Manages the card styling and tag colour rules of a team's taskboard. The service cannot return these rules, so this resource cannot adopt them on create or restore them on destroy: nothing is recorded, and destroying the resource leaves the last written rules in place. It is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, and cannot be imported.
 ---
 
 # betterado_taskboard_card_rules (Resource)
 
-Manages the card styling and tag colour rules of a team's taskboard. The service accepts these rules but cannot return them, so this resource is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, cannot be imported, and destroying it leaves the rules on the service as they are.
+Manages the card styling and tag colour rules of a team's taskboard. The service cannot return these rules, so this resource cannot adopt them on create or restore them on destroy: nothing is recorded, and destroying the resource leaves the last written rules in place. It is write-only: it sends its configuration on every create and update, does not detect changes made outside Terraform, and cannot be imported.
 
 ## Example Usage
 

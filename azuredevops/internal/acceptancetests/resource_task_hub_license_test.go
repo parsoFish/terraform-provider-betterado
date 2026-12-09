@@ -28,8 +28,10 @@ resource "betterado_task_hub_license" "test" {
 
 // TestAccTaskHubLicenseResource_purchasedCount sets the purchased self-hosted
 // parallel jobs of the release hub, changes the count, imports the resource and
-// restores the prior licence when the test ends. It skips unless the operator
-// opts in: the write is how parallel jobs are purchased.
+// checks that destroy puts back the licence values the hub had when the resource
+// adopted it (read back through the API); the prior licence is also restored when
+// the test ends, as a safety net. It skips unless the operator opts in: the write
+// is how parallel jobs are purchased.
 func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 	if os.Getenv(taskHubLicenseOptInEnv) == "" {
 		t.Skip(taskHubLicenseOptInEnv + " not set: writing the licence of a hub changes what the organisation is billed")
@@ -88,16 +90,24 @@ func TestAccTaskHubLicenseResource_purchasedCount(t *testing.T) {
 				ImportStateVerify: true,
 			},
 		},
-		// The licence outlives the resource: destroying it must not change it.
+		// Destroy puts back the licence values recorded at adoption: read them back through the API.
 		CheckDestroy: func(_ *terraform.State) error {
-			now, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
-			if err != nil {
-				return fmt.Errorf("reading the licence of hub %s after destroy: %w", hub, err)
-			}
-			if now.PurchasedLicenseCount == nil || *now.PurchasedLicenseCount != base+2 {
-				return fmt.Errorf("destroying the resource changed the purchased count of hub %s", hub)
-			}
-			return nil
+			return testutils.EventuallyGone(func() error {
+				now, err := clients.TaskAgentOrgExtrasClient.GetHubLicense(clients.Ctx, hub)
+				if err != nil {
+					return fmt.Errorf("reading the licence of hub %s after destroy: %w", hub, err)
+				}
+				if now.PurchasedLicenseCount == nil || *now.PurchasedLicenseCount != base {
+					return fmt.Errorf("the purchased count of hub %s is %v after destroy, it was %d before the resource adopted the licence", hub, now.PurchasedLicenseCount, base)
+				}
+				if prior.PurchasedHostedLicenseCount != nil && (now.PurchasedHostedLicenseCount == nil || *now.PurchasedHostedLicenseCount != *prior.PurchasedHostedLicenseCount) {
+					return fmt.Errorf("the purchased hosted count of hub %s is %v after destroy, it was %d before", hub, now.PurchasedHostedLicenseCount, *prior.PurchasedHostedLicenseCount)
+				}
+				if prior.HostedLicensesArePremium != nil && (now.HostedLicensesArePremium == nil || *now.HostedLicensesArePremium != *prior.HostedLicensesArePremium) {
+					return fmt.Errorf("hosted_licenses_are_premium of hub %s is %v after destroy, it was %t before", hub, now.HostedLicensesArePremium, *prior.HostedLicensesArePremium)
+				}
+				return nil
+			})
 		},
 	})
 }

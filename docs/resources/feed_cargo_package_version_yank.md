@@ -3,12 +3,12 @@
 page_title: "betterado_feed_cargo_package_version_yank Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the yank state of one published version of a Cargo crate in an Azure Artifacts feed. A yanked version stays downloadable for projects that already depend on it but is not chosen for new ones. The version must already be published to the feed. Destroying the resource un-yanks the version, the state of a freshly published one.
+  Adopts the yank state the Cargo crate version already has when it is created (recording whether it is yanked) and puts the recorded state back when it is destroyed; an imported resource has no recorded state, so destroy leaves the version as it is. Manages the yank state of one published version of a Cargo crate in an Azure Artifacts feed. A yanked version stays downloadable for projects that already depend on it but is not chosen for new ones. The version must already be published to the feed.
 ---
 
 # betterado_feed_cargo_package_version_yank (Resource)
 
-Manages the yank state of one published version of a Cargo crate in an Azure Artifacts feed. A yanked version stays downloadable for projects that already depend on it but is not chosen for new ones. The version must already be published to the feed. Destroying the resource un-yanks the version, the state of a freshly published one.
+Adopts the yank state the Cargo crate version already has when it is created (recording whether it is yanked) and puts the recorded state back when it is destroyed; an imported resource has no recorded state, so destroy leaves the version as it is. Manages the yank state of one published version of a Cargo crate in an Azure Artifacts feed. A yanked version stays downloadable for projects that already depend on it but is not chosen for new ones. The version must already be published to the feed.
 
 ## Example Usage
 

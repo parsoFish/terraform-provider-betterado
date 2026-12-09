@@ -59,6 +59,7 @@ func feedWP05Plan(t *testing.T, r resource.Resource, model any) tfsdk.Plan {
 func feedWP05Create(t *testing.T, r resource.Resource, plan any) *resource.CreateResponse {
 	t.Helper()
 	resp := &resource.CreateResponse{State: feedWP05NullState(t, r)}
+	feedAdoptionInitPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: feedWP05Plan(t, r, plan)}, resp)
 	return resp
 }

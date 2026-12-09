@@ -3,12 +3,12 @@
 page_title: "betterado_feed_package_version_deprecation Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the deprecation message of one published npm package version in an Azure DevOps Artifacts feed. The package version must already exist in the feed: it is published by npm publish, not by Terraform. Creating the resource deprecates the version, changing deprecate_message updates the message in place, and destroying the resource removes the deprecation (the version itself is untouched).
+  Adopts the deprecation message the npm package version already has when it is created (none, for a version that is not deprecated) and puts the recorded message back when it is destroyed; an imported resource has no recorded message, so destroy leaves the version as it is. Manages the deprecation message of one published npm package version in an Azure DevOps Artifacts feed. The package version must already exist in the feed: it is published by npm publish, not by Terraform. Creating the resource deprecates the version and changing deprecate_message updates the message in place; the version itself is untouched.
 ---
 
 # betterado_feed_package_version_deprecation (Resource)
 
-Manages the deprecation message of one published npm package version in an Azure DevOps Artifacts feed. The package version must already exist in the feed: it is published by `npm publish`, not by Terraform. Creating the resource deprecates the version, changing `deprecate_message` updates the message in place, and destroying the resource removes the deprecation (the version itself is untouched).
+Adopts the deprecation message the npm package version already has when it is created (none, for a version that is not deprecated) and puts the recorded message back when it is destroyed; an imported resource has no recorded message, so destroy leaves the version as it is. Manages the deprecation message of one published npm package version in an Azure DevOps Artifacts feed. The package version must already exist in the feed: it is published by `npm publish`, not by Terraform. Creating the resource deprecates the version and changing `deprecate_message` updates the message in place; the version itself is untouched.
 
 ## Example Usage
 

@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -21,6 +23,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/releasesettings"
 )
 
@@ -100,6 +103,13 @@ func releaseSettingsTestStored() *releaseapi.ReleaseSettings {
 	}
 }
 
+// releaseSettingsTestInitPrivate gives a response the private state the framework
+// would hand a resource. The type is internal to the framework, so it is built by reflection.
+func releaseSettingsTestInitPrivate(response any) {
+	field := reflect.ValueOf(response).Elem().FieldByName("Private")
+	field.Set(reflect.New(field.Type().Elem()))
+}
+
 func releaseSettingsTestNotFound() error {
 	code := http.StatusNotFound
 	return azuredevops.WrappedError{StatusCode: &code}
@@ -140,6 +150,7 @@ func TestReleaseSettings_Create_StateFromWriteResponse(t *testing.T) {
 	m := releaseSettingsTestModel(false)
 	req := resource.CreateRequest{Plan: tfsdk.Plan{Schema: schemaResp.Schema, Raw: releaseSettingsTestState(t, schemaResp, &m).Raw}}
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
+	releaseSettingsTestInitPrivate(&resp)
 	r.Create(ctx, req, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
@@ -207,6 +218,7 @@ func TestReleaseSettings_Create_ReportsWriteFailure(t *testing.T) {
 	m := releaseSettingsTestModel(false)
 	req := resource.CreateRequest{Plan: tfsdk.Plan{Schema: schemaResp.Schema, Raw: releaseSettingsTestState(t, schemaResp, &m).Raw}}
 	resp := resource.CreateResponse{State: tfsdk.State{Schema: schemaResp.Schema}}
+	releaseSettingsTestInitPrivate(&resp)
 	r.Create(ctx, req, &resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
@@ -270,13 +282,13 @@ func TestReleaseSettings_Read(t *testing.T) {
 	})
 }
 
+// Delete puts back the retain_build recorded when the settings were adopted and
+// reads it back. The cases drive restore with a record, as Delete does with the
+// private state of a resource that was created (not imported).
 func TestReleaseSettings_Delete(t *testing.T) {
 	ctx := context.Background()
-	prior := releaseSettingsTestModel(false)
-	prior.ID = types.StringValue(releaseSettingsTestProject)
 
-	// A project whose retain_build was changed: Delete stores the default value
-	// and keeps every other stored value as it is.
+	// A project whose retain_build was changed from true to false by the resource.
 	changed := releaseSettingsTestStored()
 	changed.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild = releaseSettingsTestBool(false)
 
@@ -286,11 +298,11 @@ func TestReleaseSettings_Delete(t *testing.T) {
 		wantPut bool
 		wantErr bool
 	}{
-		"restores the default": {wantPut: true},
-		"project already gone": {getErr: releaseSettingsTestNotFound()},
-		"gone while restoring": {putErr: releaseSettingsTestNotFound(), wantPut: true},
-		"read failure":         {getErr: errors.New("unavailable"), wantErr: true},
-		"write failure":        {putErr: errors.New("denied"), wantPut: true, wantErr: true},
+		"restores the recorded value": {wantPut: true},
+		"project already gone":        {getErr: releaseSettingsTestNotFound()},
+		"gone while restoring":        {putErr: releaseSettingsTestNotFound(), wantPut: true},
+		"read failure":                {getErr: errors.New("unavailable"), wantErr: true},
+		"write failure":               {putErr: errors.New("denied"), wantPut: true, wantErr: true},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -300,6 +312,7 @@ func TestReleaseSettings_Delete(t *testing.T) {
 			if tc.getErr != nil {
 				mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(nil, tc.getErr)
 			} else {
+				// The first read feeds the write; the second is the read-back.
 				mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(changed, nil)
 			}
 			if tc.wantPut {
@@ -310,13 +323,95 @@ func TestReleaseSettings_Delete(t *testing.T) {
 						return nil, tc.putErr
 					},
 				)
+				if tc.putErr == nil {
+					mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(releaseSettingsTestStored(), nil)
+				}
 			}
-			r, schemaResp := releaseSettingsTestResource(t, mock)
-			resp := resource.DeleteResponse{State: releaseSettingsTestState(t, schemaResp, &prior)}
-			r.Delete(ctx, resource.DeleteRequest{State: releaseSettingsTestState(t, schemaResp, &prior)}, &resp)
-			assert.Equal(t, tc.wantErr, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+			r, _ := releaseSettingsTestResource(t, mock)
+			store := releaseOrgPipelineSettingsFakePrivate{}
+			require.False(t, adoption.Record(ctx, store, releaseSettingsPriorKey, releaseSettingsPrior{RetainBuild: releaseSettingsTestBool(true)}).HasError())
+			diags := r.restore(ctx, releaseSettingsTestProject, store)
+			assert.Equal(t, tc.wantErr, diags.HasError(), "%v", diags)
+			if name == "write failure" {
+				assert.Contains(t, diags.Errors()[0].Detail(), "denied")
+			}
 		})
 	}
+}
+
+// A value the service does not show after the restore is an error naming what
+// could not be put back.
+func TestReleaseSettings_Delete_ReportsAValueTheServiceKeeps(t *testing.T) {
+	ctx := context.Background()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mock := azdosdkmocks.NewMockReleasesettingsClient(ctrl)
+	changed := releaseSettingsTestStored()
+	changed.RetentionSettings.DefaultEnvironmentRetentionPolicy.RetainBuild = releaseSettingsTestBool(false)
+	mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(changed, nil).AnyTimes()
+	mock.EXPECT().UpdateReleaseSettings(ctx, gomock.Any()).Return(nil, nil)
+
+	r, _ := releaseSettingsTestResource(t, mock)
+	r.restoreTimeout = 20 * time.Millisecond
+	store := releaseOrgPipelineSettingsFakePrivate{}
+	require.False(t, adoption.Record(ctx, store, releaseSettingsPriorKey, releaseSettingsPrior{RetainBuild: releaseSettingsTestBool(true)}).HasError())
+	diags := r.restore(ctx, releaseSettingsTestProject, store)
+	require.True(t, diags.HasError())
+	assert.Contains(t, diags.Errors()[0].Detail(), `"retain_build":true`)
+}
+
+// A project whose service held no retain_build when the settings were adopted
+// cannot have one removed again: destroy succeeds with a warning that names it.
+func TestReleaseSettings_Delete_APriorWithoutAValueWarnsAndSucceeds(t *testing.T) {
+	ctx := context.Background()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mock := azdosdkmocks.NewMockReleasesettingsClient(ctrl) // any call fails the test
+	r, _ := releaseSettingsTestResource(t, mock)
+	store := releaseOrgPipelineSettingsFakePrivate{}
+	require.False(t, adoption.Record(ctx, store, releaseSettingsPriorKey, releaseSettingsPrior{}).HasError())
+	diags := r.restore(ctx, releaseSettingsTestProject, store)
+	require.False(t, diags.HasError(), "%v", diags)
+	require.Len(t, diags.Warnings(), 1)
+	assert.Contains(t, diags.Warnings()[0].Detail(), "retain_build")
+}
+
+// An imported resource has no record: Delete leaves the settings as they are.
+func TestReleaseSettings_Delete_ImportedLeavesTheSettings(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mock := azdosdkmocks.NewMockReleasesettingsClient(ctrl) // any call fails the test
+	r, schemaResp := releaseSettingsTestResource(t, mock)
+	prior := releaseSettingsTestModel(false)
+	prior.ID = types.StringValue(releaseSettingsTestProject)
+	resp := resource.DeleteResponse{State: releaseSettingsTestState(t, schemaResp, &prior)}
+	r.Delete(context.Background(), resource.DeleteRequest{State: releaseSettingsTestState(t, schemaResp, &prior)}, &resp)
+	assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+}
+
+// Create records retain_build as the project had it, and keeps state with the
+// record when the step after the write fails (here: the service answers no settings).
+func TestReleaseSettings_Create_RecordsPriorAndKeepsStateWhenAfterWriteFails(t *testing.T) {
+	ctx := context.Background()
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+	mock := azdosdkmocks.NewMockReleasesettingsClient(ctrl)
+	mock.EXPECT().GetReleaseSettings(ctx, gomock.Any()).Return(releaseSettingsTestStored(), nil).Times(1)
+	mock.EXPECT().UpdateReleaseSettings(ctx, gomock.Any()).Return(nil, nil)
+
+	r, schemaResp := releaseSettingsTestResource(t, mock)
+	m := releaseSettingsTestModel(false)
+	store := releaseOrgPipelineSettingsFakePrivate{}
+	state := tfsdk.State{Schema: schemaResp.Schema}
+	diags := r.create(ctx, &m, store, &state)
+	require.True(t, diags.HasError())
+	assert.False(t, state.Raw.IsNull(), "state must be saved so the record is kept")
+	assert.True(t, state.Raw.IsFullyKnown(), "no unknown value may be saved")
+	prior, found, d := adoption.Recorded[releaseSettingsPrior](ctx, store, releaseSettingsPriorKey)
+	require.False(t, d.HasError())
+	require.True(t, found)
+	require.NotNil(t, prior.RetainBuild)
+	assert.True(t, *prior.RetainBuild, "the value the project had before the write")
 }
 
 func TestReleaseSettings_ImportState(t *testing.T) {
