@@ -66,7 +66,7 @@ output "readers_can_read" {
 ### Read-Only
 
 - `effective_permissions` (Map of String) The explicit and inherited permissions combined, as the service resolves them: every permission of the namespace mapped to `allow`, `deny` or `notset`. Null when the service sends no extended information.
-- `id` (String) `<acl token>/<principal>`; the token holds slashes, the principal descriptor none.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 - `inherit_permissions` (Boolean) Whether the ACL of the query folder inherits permissions from its parent. It is a property of the folder, not of the principal; `betterado_security_acl` changes it. Null when the folder has no ACL.
 - `inherited_permissions` (Map of String) The permissions the principal inherits from parent folders: every permission of the namespace mapped to `allow`, `deny` or `notset`. Null when the service sends no extended information.
 

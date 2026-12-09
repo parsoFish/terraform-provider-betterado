@@ -77,7 +77,7 @@ resource "betterado_agent_pool_permissions" "queue" {
 
 ### Read-Only
 
-- `id` (String) The resource ID, formed as `<token>/<principal>`.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 
 ## Import
 

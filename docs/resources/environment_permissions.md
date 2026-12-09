@@ -58,7 +58,7 @@ resource "betterado_environment_permissions" "example" {
 
 ### Read-Only
 
-- `id` (String) The resource ID, formed as `<token>/<principal>`.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 
 ## Import
 

@@ -70,7 +70,7 @@ resource "betterado_task_group_permissions" "example" {
 
 ### Read-Only
 
-- `id` (String) The ACL token and principal, joined by a slash.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 
 ## Import
 

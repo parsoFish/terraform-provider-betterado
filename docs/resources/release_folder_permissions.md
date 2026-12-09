@@ -56,7 +56,7 @@ resource "betterado_release_folder_permissions" "example" {
 
 ### Read-Only
 
-- `id` (String) The resource ID, formed as `<token>/<principal>`, for example `<project id>/Team/<principal>`.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 
 ## Import
 

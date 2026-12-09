@@ -69,7 +69,7 @@ resource "betterado_tfvc_permissions" "folder" {
 
 ### Read-Only
 
-- `id` (String) The ACL token and the principal, as "<token>/<principal>".
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 
 ## Import
 
