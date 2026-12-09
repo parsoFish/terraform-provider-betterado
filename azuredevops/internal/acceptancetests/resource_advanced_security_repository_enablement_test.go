@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 )
 
 const (
@@ -31,7 +32,9 @@ resource "betterado_advanced_security_repository_enablement" "test" {
 // TestAccAdvancedSecurityRepositoryEnablement_disabled writes the settings of a
 // repository the test creates with Secret Protection and Code Security off,
 // which is what a new repository already has and so bills nothing, and reads
-// them back, imports them and destroys them.
+// them back, imports them and destroys them: destroy puts back the settings the
+// repository had before the resource adopted them, read through the API while the
+// repository still exists.
 func TestAccAdvancedSecurityRepositoryEnablement_disabled(t *testing.T) {
 	repoName := testutils.GenerateResourceName()
 	node := "betterado_advanced_security_repository_enablement.test"
@@ -39,12 +42,18 @@ func TestAccAdvancedSecurityRepositoryEnablement_disabled(t *testing.T) {
   secret_protection_enabled = false
   code_security_enabled     = false
 `)
+	var prior advancedSecurityRepositoryPrior
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkAdvancedSecurityRepositoryEnablementDestroyed,
 		Steps: []resource.TestStep{
+			// The repository alone: what it holds before the resource adopts it is recorded.
+			{
+				Config: hclAdvancedSecurityRepositoryFixture(repoName),
+				Check:  checkAdvancedSecurityRepositoryPriorRecorded("betterado_git_repository.repo", &prior),
+			},
 			{
 				Config: config,
 				Check: resource.ComposeTestCheckFunc(
@@ -59,6 +68,11 @@ func TestAccAdvancedSecurityRepositoryEnablement_disabled(t *testing.T) {
 			},
 			{Config: config, PlanOnly: true, ExpectNonEmptyPlan: false},
 			{ResourceName: node, ImportState: true, ImportStateVerify: true},
+			// The resource leaves the configuration, the repository stays: destroy put the prior settings back.
+			{
+				Config: hclAdvancedSecurityRepositoryFixture(repoName),
+				Check:  checkAdvancedSecurityRepositoryPriorRestored("betterado_git_repository.repo", &prior),
+			},
 		},
 	})
 }
@@ -137,8 +151,70 @@ func TestAccAdvancedSecurityRepositoryEnablement_badImportID(t *testing.T) {
 	})
 }
 
-// checkAdvancedSecurityRepositoryEnablementDestroyed checks that the settings are
-// off, or the repository gone, after the destroy.
+// advancedSecurityRepositoryPrior is what a repository's settings were before the resource adopted
+// them: each flag as the service reported it (unset is off).
+type advancedSecurityRepositoryPrior struct{ secret, code bool }
+
+func advancedSecurityRepositoryFlags(got *advancedsecurity.RepoEnablement) advancedSecurityRepositoryPrior {
+	var flags advancedSecurityRepositoryPrior
+	if s := got.SecretProtectionFeatures; s != nil {
+		flags.secret = s.SecretProtectionEnabled != nil && *s.SecretProtectionEnabled
+	}
+	if c := got.CodeSecurityFeatures; c != nil {
+		flags.code = c.CodeSecurityEnabled != nil && *c.CodeSecurityEnabled
+	}
+	return flags
+}
+
+// checkAdvancedSecurityRepositoryPriorRecorded stores what the repository at repoNode holds now.
+func checkAdvancedSecurityRepositoryPriorRecorded(repoNode string, prior *advancedSecurityRepositoryPrior) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		got, err := advancedSecurityRepositoryRead(s, repoNode)
+		if err != nil {
+			return err
+		}
+		*prior = advancedSecurityRepositoryFlags(got)
+		return nil
+	}
+}
+
+// checkAdvancedSecurityRepositoryPriorRestored reads the settings of the repository at repoNode back
+// through the API and compares them with the ones recorded before the resource adopted them.
+func checkAdvancedSecurityRepositoryPriorRestored(repoNode string, prior *advancedSecurityRepositoryPrior) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		return testutils.EventuallyGone(func() error {
+			got, err := advancedSecurityRepositoryRead(s, repoNode)
+			if err != nil {
+				return err
+			}
+			if now := advancedSecurityRepositoryFlags(got); now != *prior {
+				return fmt.Errorf("the settings of the repository are %+v after destroy, they were %+v", now, *prior)
+			}
+			return nil
+		})
+	}
+}
+
+func advancedSecurityRepositoryRead(s *terraform.State, repoNode string) (*advancedsecurity.RepoEnablement, error) {
+	res, ok := s.RootModule().Resources[repoNode]
+	if !ok {
+		return nil, fmt.Errorf("%s not found in state", repoNode)
+	}
+	clients, err := getDirectClient()
+	if err != nil {
+		return nil, fmt.Errorf("build client: %w", err)
+	}
+	got, err := clients.AdvancedSecurityClient.GetRepositoryEnablement(clients.Ctx, res.Primary.Attributes["project_id"], res.Primary.ID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the settings of repository %s: %w", res.Primary.ID, err)
+	}
+	return got, nil
+}
+
+// checkAdvancedSecurityRepositoryEnablementDestroyed checks that, once the whole configuration is
+// destroyed, the repository is gone or its settings are off (what a new repository has, and what the
+// resource recorded when it adopted them). What destroying the resource did to the settings is read
+// back by the step that removes it while the repository still exists.
 func checkAdvancedSecurityRepositoryEnablementDestroyed(s *terraform.State) error {
 	clients, err := getDirectClient()
 	if err != nil {
@@ -157,11 +233,8 @@ func checkAdvancedSecurityRepositoryEnablementDestroyed(s *terraform.State) erro
 				}
 				return fmt.Errorf("reading the settings of repository %s: %w", repository, err)
 			}
-			if s := got.SecretProtectionFeatures; s != nil && s.SecretProtectionEnabled != nil && *s.SecretProtectionEnabled {
-				return fmt.Errorf("Secret Protection of repository %s is still on after destroy", repository)
-			}
-			if c := got.CodeSecurityFeatures; c != nil && c.CodeSecurityEnabled != nil && *c.CodeSecurityEnabled {
-				return fmt.Errorf("Code Security of repository %s is still on after destroy", repository)
+			if flags := advancedSecurityRepositoryFlags(got); flags.secret || flags.code {
+				return fmt.Errorf("the settings of repository %s are still on after destroy: %+v", repository, flags)
 			}
 			return nil
 		})

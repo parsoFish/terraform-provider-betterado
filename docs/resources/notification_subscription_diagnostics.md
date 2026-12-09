@@ -3,12 +3,12 @@
 page_title: "betterado_notification_subscription_diagnostics Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. The settings exist for as long as the subscription does: creating this resource adopts them, and destroying it switches off the tracing blocks that are on. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave delivery_results_enabled unset there.
+  Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. The settings exist for as long as the subscription does, so creating this resource adopts them (the current switches are recorded) and destroying it puts the recorded switches back. An imported resource has no recorded switches: destroying it leaves them as they are. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave delivery_results_enabled unset there.
 ---
 
 # betterado_notification_subscription_diagnostics (Resource)
 
-Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. The settings exist for as long as the subscription does: creating this resource adopts them, and destroying it switches off the tracing blocks that are on. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave `delivery_results_enabled` unset there.
+Manages the diagnostics (tracing) settings of one Azure DevOps notification subscription. The settings exist for as long as the subscription does, so creating this resource adopts them (the current switches are recorded) and destroying it puts the recorded switches back. An imported resource has no recorded switches: destroying it leaves them as they are. Delivery results exist only for Service Hooks subscriptions: the service rejects that switch on any other subscription, so leave `delivery_results_enabled` unset there.
 
 ## Example Usage
 

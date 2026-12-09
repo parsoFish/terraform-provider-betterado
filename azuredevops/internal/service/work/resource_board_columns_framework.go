@@ -13,6 +13,7 @@ import (
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
 // Compile-time interface checks.
@@ -71,14 +72,24 @@ func (r *BoardColumnsResource) Create(ctx context.Context, req resource.CreateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// A board's columns exist before Terraform manages them: continue the live
-	// columns so a column that is renamed keeps its identity.
-	prior, err := r.currentColumns(ctx, &plan)
+	// A board's columns exist before Terraform manages them: record them, so that
+	// destroying the resource puts them back, and continue the live columns so a
+	// column that is renamed keeps its identity.
+	live, err := r.readColumns(ctx, &plan)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading board columns before creating", err.Error())
 		return
 	}
-	r.write(ctx, &plan, prior, &resp.State, &resp.Diagnostics, "creating")
+	prior, err := boardColumnsList(ctx, live)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading board columns before creating", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, boardColumnsPriorKey, live)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	r.write(ctx, &plan, prior, &resp.State, &resp.Diagnostics, "creating", true)
 }
 
 func (r *BoardColumnsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -88,32 +99,25 @@ func (r *BoardColumnsResource) Update(ctx context.Context, req resource.UpdateRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.write(ctx, &plan, state.Columns, &resp.State, &resp.Diagnostics, "updating")
+	r.write(ctx, &plan, state.Columns, &resp.State, &resp.Diagnostics, "updating", false)
 }
 
-// currentColumns reads the live columns of the board as a `columns` list, the
-// prior set the first write continues from.
-func (r *BoardColumnsResource) currentColumns(ctx context.Context, model *boardColumnsModel) (types.List, error) {
-	got, err := r.client.WorkClient.GetBoardColumns(ctx, azwork.GetBoardColumnsArgs{
-		Project: model.ProjectID.ValueStringPointer(),
-		Team:    model.TeamID.ValueStringPointer(),
-		Board:   model.Board.ValueStringPointer(),
-	})
-	if err != nil {
-		return types.ListNull(types.ObjectType{AttrTypes: boardColumnAttrTypes}), err
-	}
+// boardColumnsList turns the live columns into a `columns` list, the prior set
+// the first write continues from.
+func boardColumnsList(ctx context.Context, live []azwork.BoardColumn) (types.List, error) {
 	var current boardColumnsModel
-	if got != nil {
-		if d := boardColumnsFlatten(ctx, *got, types.ListNull(types.ObjectType{AttrTypes: boardColumnAttrTypes}), &current); d.HasError() {
-			return types.ListNull(types.ObjectType{AttrTypes: boardColumnAttrTypes}), fmt.Errorf("%s", d.Errors()[0].Detail())
-		}
+	if d := boardColumnsFlatten(ctx, live, types.ListNull(types.ObjectType{AttrTypes: boardColumnAttrTypes}), &current); d.HasError() {
+		return types.ListNull(types.ObjectType{AttrTypes: boardColumnAttrTypes}), fmt.Errorf("%s", d.Errors()[0].Detail())
 	}
 	return current.Columns, nil
 }
 
 // write PUTs the planned columns and records the settled result as state. prior
-// is the columns list the ids of continuing columns are taken from.
-func (r *BoardColumnsResource) write(ctx context.Context, model *boardColumnsModel, prior types.List, state *tfsdk.State, diags *diag.Diagnostics, verb string) {
+// is the columns list the ids of continuing columns are taken from. When keep is
+// set, the plan is saved as state as soon as the service has accepted the write,
+// before the wait, so that a failed wait still leaves the resource tracked with
+// its record of the prior columns.
+func (r *BoardColumnsResource) write(ctx context.Context, model *boardColumnsModel, prior types.List, state *tfsdk.State, diags *diag.Diagnostics, verb string, keep bool) {
 	body, d := boardColumnsExpand(ctx, model.Columns, prior)
 	diags.Append(d...)
 	if diags.HasError() {
@@ -128,6 +132,14 @@ func (r *BoardColumnsResource) write(ctx context.Context, model *boardColumnsMod
 	if err != nil {
 		diags.AddError("Error "+verb+" board columns", err.Error())
 		return
+	}
+	if keep {
+		provisional := *model
+		provisional.ID = types.StringValue(boardColumnsID(model.ProjectID.ValueString(), model.TeamID.ValueString(), model.Board.ValueString()))
+		diags.Append(adoption.Keep(ctx, state, &provisional)...)
+		if diags.HasError() {
+			return
+		}
 	}
 	settled, settleErr := r.settle(ctx, model, body, written)
 	if settled == nil {
@@ -179,10 +191,18 @@ func (r *BoardColumnsResource) Read(ctx context.Context, req resource.ReadReques
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// Delete only forgets the resource: the API has no delete route, and a board
-// always has columns, so there is no empty state to put back. The columns go
-// with the team.
-func (r *BoardColumnsResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+// Delete puts the columns the board had back, as recorded when the resource first
+// managed them, and reads them back: a board always has columns, so there is no
+// empty state. A resource that was imported has no record and leaves the columns as
+// they are. A recorded column cannot be restored when the service refuses the set
+// (for example a column that now holds work items): the error says so.
+func (r *BoardColumnsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var model boardColumnsModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.restore(ctx, req.Private, &model)...)
 }
 
 // ImportState accepts "<project_id>/<team_id>/<board>". Read fills in every other attribute.

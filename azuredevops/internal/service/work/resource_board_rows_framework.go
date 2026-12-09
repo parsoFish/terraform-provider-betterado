@@ -13,6 +13,7 @@ import (
 	azwork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
 // Compile-time interface checks.
@@ -79,14 +80,28 @@ func (r *BoardRowsResource) Create(ctx context.Context, req resource.CreateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// A board's swimlanes exist before Terraform manages them: continue the
-	// live lanes so a lane that is kept keeps its identity (and its cards).
-	prior, err := r.currentRows(ctx, &plan)
+	// A board's swimlanes exist before Terraform manages them: record them, so that
+	// destroying the resource puts them back, and continue the live lanes so a lane
+	// that is kept keeps its identity (and its cards).
+	live, err := r.getRows(ctx, &plan)
 	if err != nil {
 		resp.Diagnostics.AddError("Error reading board rows before creating", err.Error())
 		return
 	}
-	r.write(ctx, &plan, prior, &resp.State, &resp.Diagnostics, "creating")
+	var rows []azwork.BoardRow
+	if live != nil {
+		rows = *live
+	}
+	prior, err := boardRowsList(ctx, rows)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading board rows before creating", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, boardRowsPriorKey, rows)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	r.write(ctx, &plan, prior, &resp.State, &resp.Diagnostics, "creating", true)
 }
 
 func (r *BoardRowsResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -96,28 +111,25 @@ func (r *BoardRowsResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.write(ctx, &plan, state.Rows, &resp.State, &resp.Diagnostics, "updating")
+	r.write(ctx, &plan, state.Rows, &resp.State, &resp.Diagnostics, "updating", false)
 }
 
-// currentRows reads the live rows of the board as a `rows` list, the prior set
-// the first write continues from.
-func (r *BoardRowsResource) currentRows(ctx context.Context, model *boardRowsModel) (types.List, error) {
-	got, err := r.getRows(ctx, model)
-	if err != nil {
-		return boardRowsNullList(), err
-	}
+// boardRowsList turns the live rows into a `rows` list, the prior set the first
+// write continues from.
+func boardRowsList(ctx context.Context, live []azwork.BoardRow) (types.List, error) {
 	var current boardRowsModel
-	if got != nil {
-		if d := boardRowsFlatten(ctx, *got, boardRowsNullList(), &current); d.HasError() {
-			return boardRowsNullList(), fmt.Errorf("%s", d.Errors()[0].Detail())
-		}
+	if d := boardRowsFlatten(ctx, live, boardRowsNullList(), &current); d.HasError() {
+		return boardRowsNullList(), fmt.Errorf("%s", d.Errors()[0].Detail())
 	}
 	return current.Rows, nil
 }
 
 // write PUTs the planned rows and records the settled result as state. prior is
-// the rows list the ids of continuing lanes are taken from.
-func (r *BoardRowsResource) write(ctx context.Context, model *boardRowsModel, prior types.List, state *tfsdk.State, diags *diag.Diagnostics, verb string) {
+// the rows list the ids of continuing lanes are taken from. When keep is set, the
+// plan is saved as state as soon as the service has accepted the write, before
+// the wait, so that a failed wait still leaves the resource tracked with its
+// record of the prior swimlanes.
+func (r *BoardRowsResource) write(ctx context.Context, model *boardRowsModel, prior types.List, state *tfsdk.State, diags *diag.Diagnostics, verb string, keep bool) {
 	body, d := boardRowsExpand(ctx, model.Rows, prior)
 	diags.Append(d...)
 	if diags.HasError() {
@@ -132,6 +144,14 @@ func (r *BoardRowsResource) write(ctx context.Context, model *boardRowsModel, pr
 	if err != nil {
 		diags.AddError("Error "+verb+" board rows", err.Error())
 		return
+	}
+	if keep {
+		provisional := *model
+		provisional.ID = types.StringValue(boardRowsID(model.ProjectID.ValueString(), model.TeamID.ValueString(), model.Board.ValueString()))
+		diags.Append(adoption.Keep(ctx, state, &provisional)...)
+		if diags.HasError() {
+			return
+		}
 	}
 	settled, settleErr := r.settle(ctx, model, body, written)
 	if settled == nil {
@@ -180,25 +200,17 @@ func (r *BoardRowsResource) Read(ctx context.Context, req resource.ReadRequest, 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &model)...)
 }
 
-// Delete removes every named swimlane by writing the default lane alone: the
-// API has no delete route. A board or team that is already gone is not an
-// error.
+// Delete puts the swimlanes the board had back, as recorded when the resource
+// first managed them, and reads them back: the API has no delete route. A
+// resource that was imported has no record and leaves the swimlanes as they are.
+// A board or team that is already gone is not an error.
 func (r *BoardRowsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var model boardRowsModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &model)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	defaultLane := boardRowsDefaultLaneID
-	_, err := r.client.WorkClient.UpdateBoardRows(ctx, azwork.UpdateBoardRowsArgs{
-		Project:   model.ProjectID.ValueStringPointer(),
-		Team:      model.TeamID.ValueStringPointer(),
-		Board:     model.Board.ValueStringPointer(),
-		BoardRows: &[]azwork.BoardRow{{Id: &defaultLane}},
-	})
-	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Error removing board rows", err.Error())
-	}
+	resp.Diagnostics.Append(r.restore(ctx, req.Private, &model)...)
 }
 
 // ImportState accepts "<project_id>/<team_id>/<board>". Read fills in every other attribute.

@@ -243,37 +243,3 @@ func TestFeatureFlagCRUDUpdate(t *testing.T) {
 	assert.Equal(t, "disabled", model.State.ValueString())
 	assert.False(t, model.Overridden.ValueBool())
 }
-
-// TestFeatureFlagCRUDDelete verifies that deleteFeatureFlag calls
-// SetFeatureStateForScope with state "undefined" to restore the feature to its
-// default (removes Terraform management without disabling the feature).
-func TestFeatureFlagCRUDDelete(t *testing.T) {
-	featureFlagFastSettle(t)
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	mockFC := NewMockClient(ctrl)
-	ctx := context.Background()
-	model := testFeatureFlagModel()
-
-	undefinedState := featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined
-
-	mockFC.EXPECT().
-		SetFeatureStateForScope(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, args featuremanagementapi.SetFeatureStateForScopeArgs) (*featuremanagementapi.ContributedFeatureState, error) {
-			require.NotNil(t, args.Feature)
-			assert.Equal(t, featuremanagementapi.ContributedFeatureEnabledValueValues.Undefined, *args.Feature.State)
-			assert.Equal(t, "ms.vss-work.agile", *args.FeatureId)
-			assert.Equal(t, "host", *args.UserScope)
-			assert.Equal(t, "project", *args.ScopeName)
-			assert.Equal(t, "00000000-0000-0000-0000-000000000001", *args.ScopeValue)
-			return &featuremanagementapi.ContributedFeatureState{State: &undefinedState}, nil
-		})
-	mockFC.EXPECT().
-		GetFeatureStateForScope(gomock.Any(), gomock.Any()).
-		Return(&featuremanagementapi.ContributedFeatureState{State: &undefinedState}, nil).
-		MinTimes(1)
-
-	diags := deleteFeatureFlag(ctx, mockFC, &model)
-	require.False(t, diags.HasError(), "deleteFeatureFlag must not error: %s", diags)
-}

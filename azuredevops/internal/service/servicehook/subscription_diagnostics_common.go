@@ -97,15 +97,30 @@ func diagnosticsParametersEmpty(p *notification.UpdateSubscripitonDiagnosticsPar
 	return p.DeliveryTracing == nil && p.EvaluationTracing == nil
 }
 
-// resetDiagnosticsParameters switches the writable diagnostic settings off.
-func resetDiagnosticsParameters() *notification.UpdateSubscripitonDiagnosticsParameters {
-	off := func() *notification.UpdateSubscripitonTracingParameters {
-		v := false
-		return &notification.UpdateSubscripitonTracingParameters{Enabled: &v}
+// diagnosticsPrior is the adoption record: the two writable switches. Delivery results are
+// read-only and the dates and entry counts belong to the service's tracing run, so none of
+// them is recorded.
+type diagnosticsPrior struct {
+	DeliveryTracing   bool `json:"delivery_tracing"`
+	EvaluationTracing bool `json:"evaluation_tracing"`
+}
+
+// diagnosticsPriorOf reads the two switches from the service's answer. The service omits a
+// setting that is switched off.
+func diagnosticsPriorOf(d *notification.SubscriptionDiagnostics) diagnosticsPrior {
+	on := func(t *notification.SubscriptionTracing) bool { return t != nil && t.Enabled != nil && *t.Enabled }
+	if d == nil {
+		return diagnosticsPrior{}
 	}
+	return diagnosticsPrior{DeliveryTracing: on(d.DeliveryTracing), EvaluationTracing: on(d.EvaluationTracing)}
+}
+
+// diagnosticsParametersFor is the PUT body that sets both writable switches to the recorded values.
+func diagnosticsParametersFor(p diagnosticsPrior) *notification.UpdateSubscripitonDiagnosticsParameters {
+	delivery, evaluation := p.DeliveryTracing, p.EvaluationTracing
 	return &notification.UpdateSubscripitonDiagnosticsParameters{
-		DeliveryTracing:   off(),
-		EvaluationTracing: off(),
+		DeliveryTracing:   &notification.UpdateSubscripitonTracingParameters{Enabled: &delivery},
+		EvaluationTracing: &notification.UpdateSubscripitonTracingParameters{Enabled: &evaluation},
 	}
 }
 
@@ -167,12 +182,21 @@ func diagnosticsReflect(want *notification.UpdateSubscripitonDiagnosticsParamete
 // complete and shows what was written, otherwise the GET is polled (bounded,
 // honouring ctx) until it does.
 func putDiagnostics(ctx context.Context, c servicehooks.Client, subscriptionID string, params *notification.UpdateSubscripitonDiagnosticsParameters) (*notification.SubscriptionDiagnostics, error) {
+	return putDiagnosticsThen(ctx, c, subscriptionID, params, nil)
+}
+
+// putDiagnosticsThen is putDiagnostics with a hook that runs as soon as the service has accepted
+// the write, before the poll that can still fail.
+func putDiagnosticsThen(ctx context.Context, c servicehooks.Client, subscriptionID string, params *notification.UpdateSubscripitonDiagnosticsParameters, accepted func()) (*notification.SubscriptionDiagnostics, error) {
 	written, err := c.UpdateSubscriptionDiagnostics(ctx, servicehooks.UpdateSubscriptionDiagnosticsArgs{
 		SubscriptionId:   &subscriptionID,
 		UpdateParameters: params,
 	})
 	if err != nil {
 		return nil, err
+	}
+	if accepted != nil {
+		accepted()
 	}
 	// The service's PUT response carries only the settings that were written; it
 	// omits delivery_results, so it is trusted only when complete.

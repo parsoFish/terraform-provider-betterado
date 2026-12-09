@@ -214,3 +214,17 @@ func teamFieldValuesString(value *string) string {
 	}
 	return *value
 }
+
+// teamFieldValuesPriorOf is the record of what the service returned: the default and
+// the area paths, as the patch that puts them back.
+func teamFieldValuesPriorOf(got *adowork.TeamFieldValues) adowork.TeamFieldValuesPatch {
+	values := []adowork.TeamFieldValue{}
+	if got != nil && got.Values != nil {
+		values = append(values, *got.Values...)
+	}
+	defaultValue := ""
+	if got != nil {
+		defaultValue = teamFieldValuesString(got.DefaultValue)
+	}
+	return adowork.TeamFieldValuesPatch{DefaultValue: converter.String(defaultValue), Values: &values}
+}

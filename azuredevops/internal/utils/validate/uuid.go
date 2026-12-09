@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -24,11 +25,31 @@ const projectIDHint = "project_id takes the project's ID (a UUID), not its name;
 // usable. It names the attribute and says what is expected.
 func uuidProblem(attr path.Path, value string, err error) string {
 	msg := fmt.Sprintf("%q given for %q is not a UUID (expected a value like 6c1f1c3e-6b2a-4a43-9f0e-2f5d3f8f2d11): %s",
-		value, attr.String(), err)
+		value, attributeLabel(attr), err)
 	if isProjectIDPath(attr) {
 		msg += ". " + projectIDHint
 	}
 	return msg
+}
+
+// attributeLabel renders attr the way a person reads the attribute: names joined by dots, list indexes and map
+// keys kept, and the element step of a set left out (a set element has no index; the message quotes the value).
+func attributeLabel(attr path.Path) string {
+	var b strings.Builder
+	for _, step := range attr.Steps() {
+		switch s := step.(type) {
+		case path.PathStepAttributeName:
+			if b.Len() > 0 {
+				b.WriteString(".")
+			}
+			b.WriteString(string(s))
+		case path.PathStepElementKeyInt:
+			fmt.Fprintf(&b, "[%d]", int64(s))
+		case path.PathStepElementKeyString:
+			fmt.Fprintf(&b, "[%q]", string(s))
+		}
+	}
+	return b.String()
 }
 
 // isProjectIDPath reports whether the last step of attr is project_id.

@@ -11,11 +11,6 @@ import (
 	releaseapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/release"
 )
 
-// releaseSettingsDefaultRetainBuild is the value of the default retention
-// policy's retain_build the service starts every project with. Delete stores
-// it again.
-const releaseSettingsDefaultRetainBuild = true
-
 // releaseSettingsModel is the tfsdk model of betterado_release_settings.
 type releaseSettingsModel struct {
 	ID         types.String `tfsdk:"id"`

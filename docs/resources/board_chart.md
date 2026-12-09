@@ -3,12 +3,12 @@
 page_title: "betterado_board_chart Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the settings of one chart of a team's board, such as the cumulativeFlow chart of the Stories board. Every board has its charts from the day the team is created, so creating the resource adopts the chart and sets what the configuration names. Destroying the resource puts the chart back to its defaults (no start date, both columns shown).
+  Manages the settings of one chart of a team's board, such as the cumulativeFlow chart of the Stories board. Every board has its charts from the day the team is created, so creating the resource adopts the chart: it records the settings the chart has and sets what the configuration names. Destroying the resource puts the recorded settings back (a resource that was imported has no record and leaves the chart as it is).
 ---
 
 # betterado_board_chart (Resource)
 
-Manages the settings of one chart of a team's board, such as the `cumulativeFlow` chart of the `Stories` board. Every board has its charts from the day the team is created, so creating the resource adopts the chart and sets what the configuration names. Destroying the resource puts the chart back to its defaults (no start date, both columns shown).
+Manages the settings of one chart of a team's board, such as the `cumulativeFlow` chart of the `Stories` board. Every board has its charts from the day the team is created, so creating the resource adopts the chart: it records the settings the chart has and sets what the configuration names. Destroying the resource puts the recorded settings back (a resource that was imported has no record and leaves the chart as it is).
 
 ## Example Usage
 

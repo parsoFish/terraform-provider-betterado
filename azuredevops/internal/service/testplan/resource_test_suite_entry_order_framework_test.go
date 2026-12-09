@@ -5,6 +5,7 @@ package testplan
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -83,10 +84,18 @@ var (
 	testSuiteEntryOrderSub   = testSuiteEntryOrderEntry{ID: 3, Type: "suite"}
 )
 
+// testSuiteEntryOrderInitPrivate gives a response the private state the framework would hand a
+// resource. The type is internal to the framework, so it is built by reflection.
+func testSuiteEntryOrderInitPrivate(response any) {
+	field := reflect.ValueOf(response).Elem().FieldByName("Private")
+	field.Set(reflect.New(field.Type().Elem()))
+}
+
 func testSuiteEntryOrderCreate(t *testing.T, tp *azdosdkmocks.MockTestplanClient, m testSuiteEntryOrderModel) (*resource.CreateResponse, testSuiteEntryOrderModel) {
 	t.Helper()
 	r := &TestSuiteEntryOrderResource{client: &client.AggregatedClient{TestPlanClient: tp, Ctx: context.Background()}}
 	resp := &resource.CreateResponse{State: testSuiteEntryOrderState(t, r, nil)}
+	testSuiteEntryOrderInitPrivate(resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: testSuiteEntryOrderPlan(t, r, m)}, resp)
 	var got testSuiteEntryOrderModel
 	if !resp.Diagnostics.HasError() {

@@ -5,6 +5,7 @@ package core
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -86,6 +87,13 @@ func projectFeaturesStateOf(t *testing.T, state tfsdk.State, m projectFeaturesMo
 	return state
 }
 
+// projectFeaturesInitPrivate gives a response the private state the framework would hand a
+// resource. The type is internal to the framework, so it is built by reflection.
+func projectFeaturesInitPrivate(response any) {
+	field := reflect.ValueOf(response).Elem().FieldByName("Private")
+	field.Set(reflect.New(field.Type().Elem()))
+}
+
 func projectFeaturesFastPolling(t *testing.T, timeout time.Duration) {
 	t.Helper()
 	oldTimeout, oldInterval := projectFeaturesPollTimeout, projectFeaturesPollInterval
@@ -125,6 +133,7 @@ func TestProjectFeaturesResource_Create_StateFromWriteAndWaitsForTheReadToCatchU
 
 	m := projectFeaturesModelOf(t, "", map[string]string{"boards": "disabled", "artifacts": "disabled"})
 	resp := &resource.CreateResponse{State: state}
+	projectFeaturesInitPrivate(resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: projectFeaturesPlanOf(t, plan, m)}, resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -139,10 +148,11 @@ func TestProjectFeaturesResource_Create_WriteReturningNoStateIsConfirmedByTheRea
 
 	fm.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(&featuremanagement.ContributedFeatureState{}, nil)
 	fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
-		Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "disabled"}), nil).Times(2)
+		Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"boards": "disabled"}), nil).Times(3) // the adopting read, then two stable reads
 
 	m := projectFeaturesModelOf(t, "", map[string]string{"boards": "disabled"})
 	resp := &resource.CreateResponse{State: state}
+	projectFeaturesInitPrivate(resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: projectFeaturesPlanOf(t, plan, m)}, resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -161,6 +171,7 @@ func TestProjectFeaturesResource_Create_PollTimeoutIsAnError(t *testing.T) {
 
 	m := projectFeaturesModelOf(t, "", map[string]string{"boards": "disabled"})
 	resp := &resource.CreateResponse{State: state}
+	projectFeaturesInitPrivate(resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: projectFeaturesPlanOf(t, plan, m)}, resp)
 
 	require.True(t, resp.Diagnostics.HasError())
@@ -172,10 +183,13 @@ func TestProjectFeaturesResource_Create_IgnoredWriteIsAnError(t *testing.T) {
 	r, state, plan := projectFeaturesResourceSchema(t)
 	r.client = agg
 
+	fm.EXPECT().QueryFeatureStates(gomock.Any(), gomock.Any()).
+		Return(projectFeaturesQueryResult(map[ProjectFeatureType]string{"testplans": "enabled"}), nil)
 	fm.EXPECT().SetFeatureStateForScope(gomock.Any(), gomock.Any()).Return(projectFeaturesSetResult("enabled"), nil)
 
 	m := projectFeaturesModelOf(t, "", map[string]string{"testplans": "disabled"})
 	resp := &resource.CreateResponse{State: state}
+	projectFeaturesInitPrivate(resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: projectFeaturesPlanOf(t, plan, m)}, resp)
 
 	require.True(t, resp.Diagnostics.HasError())

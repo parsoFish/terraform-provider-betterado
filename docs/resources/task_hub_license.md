@@ -3,12 +3,12 @@
 page_title: "betterado_task_hub_license Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the parallel-job licence settings of a pipeline hub of the organisation. The resource is a settings singleton per hub: destroying it removes it from the state and leaves the licence as it is.
+  Manages the parallel-job licence settings of a pipeline hub of the organisation. The licence of a hub always exists, so creating the resource adopts it (the current purchased counts and the premium flag are recorded) and destroying the resource puts the recorded values back. An imported resource has no recorded values: destroying it leaves the licence as it is. Changing purchased counts changes what the organisation is billed.
 ---
 
 # betterado_task_hub_license (Resource)
 
-Manages the parallel-job licence settings of a pipeline hub of the organisation. The resource is a settings singleton per hub: destroying it removes it from the state and leaves the licence as it is.
+Manages the parallel-job licence settings of a pipeline hub of the organisation. The licence of a hub always exists, so creating the resource adopts it (the current purchased counts and the premium flag are recorded) and destroying the resource puts the recorded values back. An imported resource has no recorded values: destroying it leaves the licence as it is. Changing purchased counts changes what the organisation is billed.
 
 ## Example Usage
 

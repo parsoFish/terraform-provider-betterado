@@ -3,12 +3,12 @@
 page_title: "betterado_board_options Resource - betterado"
 subcategory: ""
 description: |-
-  Sets the options of one team's board with the Set Board Options call of the Work API. The API reference documents neither the keys nor a way to read the options back (the board itself does not return them), so the provider keeps what the configuration says and cannot detect a change made outside Terraform. Removing a key from the map does not unset it, and destroying the resource only forgets it: the API has no call that deletes options.
+  Sets the options of one team's board with the Set Board Options call of the Work API. The service cannot return the options of a board, so this resource cannot adopt them on create or restore them on destroy: nothing is recorded, and destroying the resource (or an imported one) leaves the last written options in place. The API reference documents neither the keys nor a way to read the options back (the board itself does not return them), so the provider keeps what the configuration says and cannot detect a change made outside Terraform. Removing a key from the map does not unset it.
 ---
 
 # betterado_board_options (Resource)
 
-Sets the options of one team's board with the Set Board Options call of the Work API. The API reference documents neither the keys nor a way to read the options back (the board itself does not return them), so the provider keeps what the configuration says and cannot detect a change made outside Terraform. Removing a key from the map does not unset it, and destroying the resource only forgets it: the API has no call that deletes options.
+Sets the options of one team's board with the Set Board Options call of the Work API. The service cannot return the options of a board, so this resource cannot adopt them on create or restore them on destroy: nothing is recorded, and destroying the resource (or an imported one) leaves the last written options in place. The API reference documents neither the keys nor a way to read the options back (the board itself does not return them), so the provider keeps what the configuration says and cannot detect a change made outside Terraform. Removing a key from the map does not unset it.
 
 ## Example Usage
 

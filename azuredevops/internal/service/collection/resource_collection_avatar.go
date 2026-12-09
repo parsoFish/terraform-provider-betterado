@@ -13,6 +13,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/orgcollection"
 )
 
@@ -51,7 +52,10 @@ func (r *collectionAvatarResource) Metadata(_ context.Context, req resource.Meta
 func (r *collectionAvatarResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages the avatar image of the Azure DevOps organization (collection) the provider's credentials belong to. " +
-			"Destroying the resource resets the avatar to the default one. The service re-encodes an uploaded image, so after a refresh " +
+			"Every organization has an avatar (a generated one until an image is set), so creating the resource adopts it: the avatar the organization serves is recorded and then replaced by the configured image. " +
+			"Destroying the resource puts the recorded avatar back: an uploaded image is uploaded again, a generated avatar is restored by resetting the avatar. " +
+			"The service re-encodes images, so the image bytes cannot be compared; the restore is confirmed by reading back that a generated avatar is served again, or that an uploaded one is served whose stamp (ETag) differs from the stamp of the image Terraform wrote. " +
+			"An imported resource has no recorded avatar, so destroying it leaves the avatar as it is. The service re-encodes an uploaded image, so after a refresh " +
 			"`value` is only replaced when the served image no longer is the one this resource last saw (drift).",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -121,14 +125,22 @@ func (r *collectionAvatarResource) waitChanged(ctx context.Context, collectionID
 	return last, err
 }
 
-// upload decodes and uploads plan.Value, then waits until the served image changed.
-func (r *collectionAvatarResource) upload(ctx context.Context, collectionID, value, before string) (*orgcollection.Image, error) {
+// send decodes and uploads the base64 value.
+func (r *collectionAvatarResource) send(ctx context.Context, collectionID, value string) error {
 	image, err := base64.StdEncoding.DecodeString(value)
 	if err != nil {
-		return nil, fmt.Errorf("decoding value: %w", err)
+		return fmt.Errorf("decoding value: %w", err)
 	}
 	if err := r.avatars.SetAvatar(ctx, collectionID, image); err != nil {
-		return nil, fmt.Errorf("setting the avatar: %w", err)
+		return fmt.Errorf("setting the avatar: %w", err)
+	}
+	return nil
+}
+
+// upload sends the value, then waits until the served image changed.
+func (r *collectionAvatarResource) upload(ctx context.Context, collectionID, value, before string) (*orgcollection.Image, error) {
+	if err := r.send(ctx, collectionID, value); err != nil {
+		return nil, err
 	}
 	return r.waitChanged(ctx, collectionID, before)
 }
@@ -152,14 +164,36 @@ func (r *collectionAvatarResource) Create(ctx context.Context, req resource.Crea
 		resp.Diagnostics.AddError("Reading the current collection avatar failed", err.Error())
 		return
 	}
-	img, err := r.upload(ctx, collectionID, plan.Value.ValueString(), collectionImageDigest(before.Data))
+	// Every collection has an avatar: record the one it serves before the write
+	// so that destroy can put it back.
+	prior, err := collectionAvatarPriorOf(collectionID, before)
 	if err != nil {
-		resp.Diagnostics.AddError("Setting the collection avatar failed", err.Error())
+		resp.Diagnostics.AddError("Recording the existing collection avatar failed", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, collectionAvatarPriorKey, prior)...)
+	if resp.Diagnostics.HasError() {
 		return
 	}
 	plan.ID = types.StringValue(collectionID)
 	plan.CollectionID = types.StringValue(collectionID)
+	if err := r.send(ctx, collectionID, plan.Value.ValueString()); err != nil {
+		resp.Diagnostics.AddError("Setting the collection avatar failed", err.Error())
+		return
+	}
+	// The write is accepted: keep the resource (and its record) tracked even
+	// when waiting for the image to be served fails.
+	resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	img, err := r.waitChanged(ctx, collectionID, collectionImageDigest(before.Data))
+	if err != nil {
+		resp.Diagnostics.AddError("Setting the collection avatar failed", err.Error())
+		return
+	}
 	plan.apply(img)
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, collectionAvatarOwnStampKey, img.Stamp)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -216,6 +250,7 @@ func (r *collectionAvatarResource) Update(ctx context.Context, req resource.Upda
 	plan.ID = state.ID
 	plan.CollectionID = state.CollectionID
 	plan.apply(img)
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, collectionAvatarOwnStampKey, img.Stamp)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -228,22 +263,7 @@ func (r *collectionAvatarResource) Delete(ctx context.Context, req resource.Dele
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	collectionID := state.ID.ValueString()
-	current, err := r.avatars.GetAvatar(ctx, collectionID)
-	if err != nil {
-		if orgcollection.IsNotFound(err) {
-			return
-		}
-		resp.Diagnostics.AddError("Reading the current collection avatar failed", err.Error())
-		return
-	}
-	if err := r.avatars.DeleteAvatar(ctx, collectionID); err != nil && !orgcollection.IsNotFound(err) {
-		resp.Diagnostics.AddError("Resetting the collection avatar failed", err.Error())
-		return
-	}
-	if _, err := r.waitChanged(ctx, collectionID, collectionImageDigest(current.Data)); err != nil {
-		resp.Diagnostics.AddError("The collection avatar did not reset", err.Error())
-	}
+	resp.Diagnostics.Append(r.restorePrior(ctx, req.Private, state.ID.ValueString())...)
 }
 
 func (r *collectionAvatarResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

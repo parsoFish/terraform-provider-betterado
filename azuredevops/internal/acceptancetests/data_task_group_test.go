@@ -81,7 +81,7 @@ data "betterado_task_group" "test" {
 }
 `, SharedFixtureProjectName),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`must\s+be\s+a\s+valid\s+UUID`),
+				ExpectError: regexp.MustCompile(`"not-a-uuid"\s+given\s+for\s+"id"\s+is\s+not\s+a\s+UUID`),
 			},
 		},
 	})

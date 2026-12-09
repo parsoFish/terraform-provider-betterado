@@ -88,6 +88,16 @@ func boardRowsTestWritten(laneName, color string) *[]azwork.BoardRow {
 	}
 }
 
+// boardRowsTestCreate creates through the framework server, which hands the resource
+// the private state that records what the board had.
+func boardRowsTestCreate(t *testing.T, mock *azdosdkmocks.MockWorkClient, m *boardRowsModel) *resource.CreateResponse {
+	t.Helper()
+	r := boardRowsTestResource(mock)
+	h := newWorkAdoptionHarness(t, "betterado_board_rows", r.client, func() resource.Resource { return r })
+	raw, _, diags := h.create(context.Background(), boardRowsTestPlan(t, m).Raw)
+	return &resource.CreateResponse{State: tfsdk.State{Schema: boardRowsTestSchema(t).Schema, Raw: raw}, Diagnostics: diags}
+}
+
 func boardRowsTestSettleFast(t *testing.T) {
 	t.Helper()
 	oldInterval, oldTimeout := boardRowsPollInterval, boardRowsPollTimeout
@@ -131,9 +141,7 @@ func TestBoardRowsResource_Create_BuildsStateFromTheWriteResponse(t *testing.T) 
 		},
 	).Times(1)
 
-	s := boardRowsTestSchema(t).Schema
-	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
-	boardRowsTestResource(mock).Create(context.Background(), resource.CreateRequest{Plan: boardRowsTestPlan(t, boardRowsTestModel(boardRowsTestPlanned()))}, resp)
+	resp := boardRowsTestCreate(t, mock, boardRowsTestModel(boardRowsTestPlanned()))
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	var got boardRowsModel
@@ -150,9 +158,7 @@ func TestBoardRowsResource_Create_ReadFailureBeforeTheWriteIsReported(t *testing
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
 	mock.EXPECT().GetBoardRows(gomock.Any(), gomock.Any()).Return(nil, errors.New("TF400497: no team field"))
-	s := boardRowsTestSchema(t).Schema
-	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
-	boardRowsTestResource(mock).Create(context.Background(), resource.CreateRequest{Plan: boardRowsTestPlan(t, boardRowsTestModel(boardRowsTestPlanned()))}, resp)
+	resp := boardRowsTestCreate(t, mock, boardRowsTestModel(boardRowsTestPlanned()))
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "TF400497")
 }
@@ -237,43 +243,6 @@ func TestBoardRowsResource_Read(t *testing.T) {
 		resp := read(mock)
 		require.True(t, resp.Diagnostics.HasError())
 		assert.False(t, resp.State.Raw.IsNull())
-	})
-}
-
-func TestBoardRowsResource_Delete(t *testing.T) {
-	ctx := context.Background()
-	stateModel := boardRowsTestModel(boardRowsTestPrior())
-	stateModel.ID = types.StringValue("x")
-	del := func(mock *azdosdkmocks.MockWorkClient) *resource.DeleteResponse {
-		resp := &resource.DeleteResponse{State: boardRowsTestState(t, stateModel)}
-		boardRowsTestResource(mock).Delete(ctx, resource.DeleteRequest{State: boardRowsTestState(t, stateModel)}, resp)
-		return resp
-	}
-
-	t.Run("writes the default lane alone", func(t *testing.T) {
-		mock := azdosdkmocks.NewMockWorkClient(gomock.NewController(t))
-		mock.EXPECT().UpdateBoardRows(gomock.Any(), gomock.Any()).DoAndReturn(
-			func(_ context.Context, args azwork.UpdateBoardRowsArgs) (*[]azwork.BoardRow, error) {
-				body := *args.BoardRows
-				require.Len(t, body, 1)
-				assert.Equal(t, uuid.UUID{}, *body[0].Id)
-				assert.Nil(t, body[0].Name)
-				return &body, nil
-			},
-		)
-		assert.False(t, del(mock).Diagnostics.HasError())
-	})
-	t.Run("a board that is already gone is not an error", func(t *testing.T) {
-		mock := azdosdkmocks.NewMockWorkClient(gomock.NewController(t))
-		mock.EXPECT().UpdateBoardRows(gomock.Any(), gomock.Any()).Return(nil, boardRowsTestNotFound())
-		assert.False(t, del(mock).Diagnostics.HasError())
-	})
-	t.Run("another error is reported", func(t *testing.T) {
-		mock := azdosdkmocks.NewMockWorkClient(gomock.NewController(t))
-		mock.EXPECT().UpdateBoardRows(gomock.Any(), gomock.Any()).Return(nil, errors.New("server error"))
-		resp := del(mock)
-		require.True(t, resp.Diagnostics.HasError())
-		assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "server error")
 	})
 }
 

@@ -46,9 +46,11 @@ func checkBoardChartLive(tfNode, wantStart string, wantHideIn, wantHideOut bool)
 
 // TestAccBoardChartResource_basic sets every setting of the cumulative flow chart of the Epics
 // board of the fixture project's default team to a value that is not the default, changes them,
-// clears the start date, and imports the chart.
+// clears the start date, and imports the chart. Destroying the resource puts back the settings the
+// chart held before the test, which the destroy check reads through the API.
 func TestAccBoardChartResource_basic(t *testing.T) {
 	tf := "betterado_board_chart.test"
+	prior := boardChartAccRecord(t, boardChartAccResourceBoard)
 
 	const (
 		firstStart  = "2026-02-02T00:00:00Z"
@@ -61,7 +63,7 @@ func TestAccBoardChartResource_basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkBoardChartDestroyed,
+		CheckDestroy:             checkBoardChartRestored(prior),
 		Steps: []resource.TestStep{
 			{
 				Config: hclBoardChartResource(first),

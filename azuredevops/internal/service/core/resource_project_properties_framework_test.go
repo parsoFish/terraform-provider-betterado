@@ -168,36 +168,6 @@ func TestProjectPropertiesResource_ReadReturnsOtherErrors(t *testing.T) {
 	assert.False(t, resp.State.Raw.IsNull())
 }
 
-func TestProjectPropertiesResource_DeleteRemovesTheManagedProperties(t *testing.T) {
-	t.Parallel()
-	r, mock := projectPropertiesTestResource(t)
-	var sent []webapi.JsonPatchOperation
-	mock.EXPECT().SetProjectProperties(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, a adocore.SetProjectPropertiesArgs) error {
-		sent = *a.PatchDocument
-		return nil
-	})
-	state := projectPropertiesTestRaw(t, projectPropertiesTestModel(map[string]string{"a": "1", "b": "2"}))
-
-	resp := &resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Len(t, sent, 2)
-	for _, op := range sent {
-		assert.Equal(t, webapi.OperationValues.Remove, *op.Op)
-	}
-}
-
-func TestProjectPropertiesResource_DeleteToleratesADeletedProject(t *testing.T) {
-	t.Parallel()
-	r, mock := projectPropertiesTestResource(t)
-	mock.EXPECT().SetProjectProperties(gomock.Any(), gomock.Any()).Return(notFoundErr())
-	state := projectPropertiesTestRaw(t, projectPropertiesTestModel(map[string]string{"a": "1"}))
-
-	resp := &resource.DeleteResponse{State: state}
-	r.Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
-	assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
 // TestProjectPropertiesResource_CreateWaitsOutStaleReads covers the service
 // answering the first reads after a write without the new property.
 func TestProjectPropertiesResource_CreateWaitsOutStaleReads(t *testing.T) {
@@ -215,6 +185,7 @@ func TestProjectPropertiesResource_CreateWaitsOutStaleReads(t *testing.T) {
 
 	plan := projectPropertiesTestRaw(t, projectPropertiesTestModel(map[string]string{"a": "1"}))
 	resp := &resource.CreateResponse{State: projectPropertiesTestSchema(t)}
+	projectFeaturesInitPrivate(resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: plan.Schema, Raw: plan.Raw}}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }

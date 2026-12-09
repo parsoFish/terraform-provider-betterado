@@ -128,40 +128,26 @@ func feedCargoYankLive(feedID, projectID, name, version string, want bool) error
 	})
 }
 
-// feedCargoYankDestroyed asserts, once the whole configuration is destroyed, that
-// the feed is gone and that its index no longer reports the version as yanked.
-func feedCargoYankDestroyed(name, version string) resource.TestCheckFunc {
-	return func(s *terraform.State) error {
-		clients, err := getDirectClient()
-		if err != nil {
-			return fmt.Errorf("building the API client: %w", err)
-		}
-		for _, rs := range s.RootModule().Resources {
-			if rs.Type != "betterado_feed" {
-				continue
-			}
-			ref := cargo.VersionRef{
-				PackageRef: cargo.PackageRef{Project: rs.Primary.Attributes["project_id"], FeedID: rs.Primary.ID, Name: name},
-				Version:    version,
-			}
-			if err := testutils.EventuallyGone(func() error {
-				if ferr := checkFeedFrameworkDestroyed(s); ferr != nil {
-					return ferr
-				}
-				yanked, found, gerr := clients.CargoClient.IsYanked(clients.Ctx, ref)
-				if gerr != nil {
-					return fmt.Errorf("reading the index after destroy: %w", gerr)
-				}
-				if found && yanked {
-					return fmt.Errorf("version %s of crate %s is still reported as yanked after destroy", version, name)
-				}
-				return nil
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
+// feedCargoYankDestroyed asserts, once the whole configuration is destroyed, that the feed is gone.
+// What destroying the resource did to the version is checked while the feed still exists: the step
+// that removes the resource reads the flag back and compares it with the one the version had before
+// Terraform managed it (feedCargoYankPrior).
+func feedCargoYankDestroyed(s *terraform.State) error {
+	return testutils.EventuallyGone(func() error { return checkFeedFrameworkDestroyed(s) })
+}
+
+// feedCargoYankPrior yanks the published version through the API, so that the resource adopts a
+// version that is not in the state of a freshly published one, and waits until the index shows it.
+func feedCargoYankPrior(feedID, projectID, name, version string) error {
+	clients, err := getDirectClient()
+	if err != nil {
+		return fmt.Errorf("building the API client: %w", err)
 	}
+	ref := cargo.VersionRef{PackageRef: cargo.PackageRef{Project: projectID, FeedID: feedID, Name: name}, Version: version}
+	if err := clients.CargoClient.Yank(clients.Ctx, ref); err != nil {
+		return fmt.Errorf("yanking %s %s before the resource adopts it: %w", name, version, err)
+	}
+	return feedCargoYankLive(feedID, projectID, name, version, true)
 }
 
 func feedCargoYankConfig(feedName, name, version string, yanked *bool) string {
@@ -196,7 +182,8 @@ resource "betterado_feed_cargo_package_version_yank" "test" {
 // TestAccFeedCargoPackageVersionYankResource_basic publishes a crate to a feed
 // the test creates, yanks the version through the resource, flips it back and
 // forth through the yanked attribute, imports it, and checks the version is
-// un-yanked once the resource is gone. Every state is read from the feed's
+// back in the state it had before the resource adopted it (the test yanks it
+// first) once the resource is gone. Every state is read from the feed's
 // sparse index, not from Terraform.
 func TestAccFeedCargoPackageVersionYankResource_basic(t *testing.T) {
 	feedName := testutils.GenerateResourceName()
@@ -218,7 +205,7 @@ func TestAccFeedCargoPackageVersionYankResource_basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             feedCargoYankDestroyed(name, version),
+		CheckDestroy:             feedCargoYankDestroyed,
 		Steps: []resource.TestStep{
 			// The feed alone; the crate is published to it once it exists.
 			{
@@ -228,7 +215,11 @@ func TestAccFeedCargoPackageVersionYankResource_basic(t *testing.T) {
 					if err := feedCargoYankPublish(context.Background(), fs.Primary.ID, fs.Primary.Attributes["project_id"], name, version); err != nil {
 						return err
 					}
-					return feedCargoYankLive(fs.Primary.ID, fs.Primary.Attributes["project_id"], name, version, false)
+					if err := feedCargoYankLive(fs.Primary.ID, fs.Primary.Attributes["project_id"], name, version, false); err != nil {
+						return err
+					}
+					// The version is yanked before Terraform manages it.
+					return feedCargoYankPrior(fs.Primary.ID, fs.Primary.Attributes["project_id"], name, version)
 				},
 			},
 			{
@@ -259,8 +250,16 @@ func TestAccFeedCargoPackageVersionYankResource_basic(t *testing.T) {
 					liveCheck(true),
 				),
 			},
-			// The resource leaves the configuration: the version is un-yanked.
-			{Config: feedCargoYankConfig(feedName, "", "", nil), Check: liveCheck(false)},
+			{
+				Config: feedCargoYankConfig(feedName, name, version, &no),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr(tf, "yanked", "false"),
+					liveCheck(false),
+				),
+			},
+			// The resource leaves the configuration: destroy puts back the yank state the version
+			// had when the resource adopted it (yanked), not the state the resource last set.
+			{Config: feedCargoYankConfig(feedName, "", "", nil), Check: liveCheck(true)},
 		},
 	})
 }

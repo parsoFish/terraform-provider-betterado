@@ -244,7 +244,7 @@ func TestAccGroupEntitlement_InvalidValues(t *testing.T) {
 			invalid("licensing_source", `"subscription"`, `must be one of`),
 			invalid("msdn_license_type", `"gold"`, `must be one of`),
 			invalid("rule_option", `"sometimes"`, `must be one of`),
-			invalid("project_entitlements", `[{ project_id = "Fabrikam", group_type = "projectReader" }]`, `must be a UUID`),
+			invalid("project_entitlements", `[{ project_id = "Fabrikam", group_type = "projectReader" }]`, `"Fabrikam"\s+given\s+for\s+"project_entitlements\.project_id"\s+is\s+not\s+a\s+UUID`),
 			invalid("project_entitlements", `[{ project_id = "11111111-2222-3333-4444-555555555555", group_type = "custom" }]`, `must be one of`),
 		},
 	})

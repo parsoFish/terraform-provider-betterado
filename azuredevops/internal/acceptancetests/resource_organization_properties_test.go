@@ -24,6 +24,40 @@ const (
 	organizationPropertiesAccWildcard = "*"
 )
 
+// organizationPropertiesAccSeedValue is what the seeded property holds before
+// the resource adopts it.
+const organizationPropertiesAccSeedValue = "original"
+
+// organizationPropertiesAccSeed gives the record of the scope a property the
+// test's resource will manage, and removes it when the test ends.
+func organizationPropertiesAccSeed(t *testing.T, scope organization.Scope, name string) {
+	t.Helper()
+	orgURL := os.Getenv("AZDO_ORG_SERVICE_URL")
+	c, err := client.GetAzdoClient(azuredevops.NewAuthProviderPAT(os.Getenv("AZDO_PERSONAL_ACCESS_TOKEN")), orgURL)
+	if err != nil {
+		t.Fatalf("building the test client: %v", err)
+	}
+	org, err := organizationPropertiesAccOrgName(orgURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := c.OrganizationClient.GetRecord(c.Ctx, org, scope, []string{"*"})
+	if err != nil || rec.Id == nil {
+		t.Fatalf("reading the record of the %s scope: %v", scope, err)
+	}
+	patch := func(op string, value interface{}) error {
+		return c.OrganizationClient.UpdateProperties(c.Ctx, org, scope, *rec.Id, []organization.PropertyPatchOperation{{Op: op, Path: "/" + name, Value: value}})
+	}
+	if err := patch("add", organizationPropertiesAccSeedValue); err != nil {
+		t.Fatalf("seeding the property: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := patch("remove", nil); err != nil {
+			t.Errorf("removing the seeded property: %v", err)
+		}
+	})
+}
+
 func organizationPropertiesAccOrgName(orgURL string) (string, error) {
 	u, err := url.Parse(orgURL)
 	if err != nil {
@@ -158,7 +192,7 @@ func TestAccOrganizationProperties_restoreFilter(t *testing.T) {
 // and destroys. It touches nothing but its own property names: the whole bag as it
 // was before the test is read first and compared with the bag after destroy.
 func organizationPropertiesAccRun(t *testing.T, scope organization.Scope) {
-	keyA, keyB, keyC := testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()
+	keyA, keyB, keyC, keyS := testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName(), testutils.GenerateResourceName()
 	var before map[string]string
 
 	resource.ParallelTest(t, resource.TestCase{
@@ -169,6 +203,7 @@ func organizationPropertiesAccRun(t *testing.T, scope organization.Scope) {
 				t.Fatalf("reading the property bag before the test: %v", err)
 			}
 			before = bag
+			organizationPropertiesAccSeed(t, scope, keyS)
 			t.Cleanup(func() {
 				after, err := organizationPropertiesAccBag(scope, organizationPropertiesAccWildcard)
 				if err != nil {
@@ -181,37 +216,37 @@ func organizationPropertiesAccRun(t *testing.T, scope organization.Scope) {
 			})
 		},
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             organizationPropertiesAccCheckDestroy(scope, keyA, keyB, keyC),
+		CheckDestroy:             organizationPropertiesAccCheckDestroy(scope, keyS, keyA, keyB, keyC),
 		Steps: []resource.TestStep{
 			{
-				Config: hclOrganizationProperties(scope, map[string]string{keyA: "first", keyB: "second"}),
+				Config: hclOrganizationProperties(scope, map[string]string{keyA: "first", keyB: "second", keyS: "managed"}),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrSet(organizationPropertiesAccNode, "id"),
 					resource.TestCheckResourceAttr(organizationPropertiesAccNode, "scope", string(scope)),
-					resource.TestCheckResourceAttr(organizationPropertiesAccNode, "properties.%", "2"),
+					resource.TestCheckResourceAttr(organizationPropertiesAccNode, "properties.%", "3"),
 					resource.TestCheckResourceAttr(organizationPropertiesAccNode, "properties."+keyA, "first"),
 					resource.TestCheckResourceAttr(organizationPropertiesAccNode, "properties."+keyB, "second"),
-					organizationPropertiesAccCheckLive(scope, map[string]string{keyA: "first", keyB: "second"}, nil),
+					organizationPropertiesAccCheckLive(scope, map[string]string{keyA: "first", keyB: "second", keyS: "managed"}, nil),
 				),
 			},
 			// Idempotency: re-plan must produce no diff.
 			{
-				Config:             hclOrganizationProperties(scope, map[string]string{keyA: "first", keyB: "second"}),
+				Config:             hclOrganizationProperties(scope, map[string]string{keyA: "first", keyB: "second", keyS: "managed"}),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
 			// Update: change one value, drop one name, add one.
 			{
-				Config: hclOrganizationProperties(scope, map[string]string{keyA: "changed", keyC: "third"}),
+				Config: hclOrganizationProperties(scope, map[string]string{keyA: "changed", keyC: "third", keyS: "managed"}),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(organizationPropertiesAccNode, "properties.%", "2"),
+					resource.TestCheckResourceAttr(organizationPropertiesAccNode, "properties.%", "3"),
 					resource.TestCheckResourceAttr(organizationPropertiesAccNode, "properties."+keyA, "changed"),
 					resource.TestCheckResourceAttr(organizationPropertiesAccNode, "properties."+keyC, "third"),
-					organizationPropertiesAccCheckLive(scope, map[string]string{keyA: "changed", keyC: "third"}, []string{keyB}),
+					organizationPropertiesAccCheckLive(scope, map[string]string{keyA: "changed", keyC: "third", keyS: "managed"}, []string{keyB}),
 				),
 			},
 			{
-				Config:             hclOrganizationProperties(scope, map[string]string{keyA: "changed", keyC: "third"}),
+				Config:             hclOrganizationProperties(scope, map[string]string{keyA: "changed", keyC: "third", keyS: "managed"}),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
@@ -225,7 +260,7 @@ func organizationPropertiesAccRun(t *testing.T, scope organization.Scope) {
 					if !ok {
 						return "", fmt.Errorf("%s not in state", organizationPropertiesAccNode)
 					}
-					return rs.Primary.Attributes["id"] + "/" + keyA + "," + keyC, nil
+					return rs.Primary.Attributes["id"] + "/" + keyA + "," + keyC + "," + keyS, nil
 				},
 			},
 		},
@@ -289,12 +324,18 @@ func organizationPropertiesAccCheckLive(scope organization.Scope, want map[strin
 	}
 }
 
-func organizationPropertiesAccCheckDestroy(scope organization.Scope, keys ...string) resource.TestCheckFunc {
+// organizationPropertiesAccCheckDestroy reads the bag back after destroy: the
+// seeded property (the first key) holds the value it had before the resource
+// adopted it, and every other key is gone.
+func organizationPropertiesAccCheckDestroy(scope organization.Scope, seeded string, keys ...string) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		return testutils.EventuallyGone(func() error {
-			bag, err := organizationPropertiesAccBag(scope, keys...)
+			bag, err := organizationPropertiesAccBag(scope, append([]string{seeded}, keys...)...)
 			if err != nil {
 				return err
+			}
+			if got, ok := organizationPropertiesAccFind(bag, seeded); !ok || !strings.Contains(got, "$value:"+organizationPropertiesAccSeedValue) {
+				return fmt.Errorf("%s property %q is %q (present: %t) after destroy, want the recorded %q", scope, seeded, got, ok, organizationPropertiesAccSeedValue)
 			}
 			for _, k := range keys {
 				if _, ok := organizationPropertiesAccFind(bag, k); ok {

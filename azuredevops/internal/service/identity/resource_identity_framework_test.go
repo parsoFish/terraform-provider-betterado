@@ -111,6 +111,7 @@ func identityRSRecord(name string, props map[string]string) *identity.Identity {
 func identityRSCreate(t *testing.T, r *identityResource, plan identityResourceModel) (*resource.CreateResponse, identityResourceModel) {
 	t.Helper()
 	resp := &resource.CreateResponse{State: identityRSEmptyState(t)}
+	identityAdoptionInitPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: identityRSPlan(t, plan)}, resp)
 	var got identityResourceModel
 	if !resp.Diagnostics.HasError() {
@@ -372,56 +373,6 @@ func TestIdentityResource_ReadErrorIsNotGone(t *testing.T) {
 	identityRSResource(mock).Read(context.Background(), resource.ReadRequest{State: identityRSState(t, state)}, resp)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.False(t, resp.State.Raw.IsNull())
-}
-
-func TestIdentityResource_DeleteClearsSettings(t *testing.T) {
-	mock := azdosdkmocks.NewMockIdentityClient(gomock.NewController(t))
-	gomock.InOrder(
-		mock.EXPECT().ReadIdentity(gomock.Any(), gomock.Any()).Return(identityRSRecord("Contoso Web", map[string]string{"Colour": "blue"}), nil),
-		mock.EXPECT().UpdateIdentity(gomock.Any(), gomock.Any()).DoAndReturn(
-			func(_ context.Context, args identity.UpdateIdentityArgs) error {
-				assert.Equal(t, "", *args.Identity.CustomDisplayName, "an empty name clears the override")
-				props := args.Identity.Properties.(map[string]interface{})
-				assert.Equal(t, identityRecordClearedProperty(), props["Colour"])
-				return nil
-			},
-		),
-	)
-
-	state := identityRSPrior("Contoso Web", map[string]string{"Colour": "blue"})
-	resp := &resource.DeleteResponse{State: identityRSState(t, state)}
-	identityRSResource(mock).Delete(context.Background(), resource.DeleteRequest{State: identityRSState(t, state)}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestIdentityResource_DeleteOfGoneIdentity(t *testing.T) {
-	mock := azdosdkmocks.NewMockIdentityClient(gomock.NewController(t))
-	mock.EXPECT().ReadIdentity(gomock.Any(), gomock.Any()).Return(&identity.Identity{}, nil)
-
-	state := identityRSPrior("Contoso Web", nil)
-	resp := &resource.DeleteResponse{State: identityRSState(t, state)}
-	identityRSResource(mock).Delete(context.Background(), resource.DeleteRequest{State: identityRSState(t, state)}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestIdentityResource_DeleteWriteError(t *testing.T) {
-	mock := azdosdkmocks.NewMockIdentityClient(gomock.NewController(t))
-	mock.EXPECT().ReadIdentity(gomock.Any(), gomock.Any()).Return(identityRSRecord("Contoso Web", nil), nil)
-	mock.EXPECT().UpdateIdentity(gomock.Any(), gomock.Any()).Return(errors.New("access denied"))
-
-	state := identityRSPrior("Contoso Web", nil)
-	resp := &resource.DeleteResponse{State: identityRSState(t, state)}
-	identityRSResource(mock).Delete(context.Background(), resource.DeleteRequest{State: identityRSState(t, state)}, resp)
-	require.True(t, resp.Diagnostics.HasError())
-}
-
-func TestIdentityResource_DeleteWithNothingManagedWritesNothing(t *testing.T) {
-	mock := azdosdkmocks.NewMockIdentityClient(gomock.NewController(t))
-	state := identityRSPrior("", nil)
-	state.CustomDisplayName = types.StringValue("")
-	resp := &resource.DeleteResponse{State: identityRSState(t, state)}
-	identityRSResource(mock).Delete(context.Background(), resource.DeleteRequest{State: identityRSState(t, state)}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
 func TestIdentityResource_ImportState(t *testing.T) {

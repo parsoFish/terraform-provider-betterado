@@ -3,12 +3,12 @@
 page_title: "betterado_board_columns Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the columns of one board of one Azure DevOps team: their order, type, work-in-progress limit, split into doing and done, definition of done and which state of each work item type each column stands for. The columns are a settings singleton of the team's board, so the resource replaces the whole set on every apply (the first column must be incoming and the last outgoing). The API has no delete: destroying the resource removes it from state and leaves the columns as they are; they go with the team.
+  Manages the columns of one board of one Azure DevOps team: their order, type, work-in-progress limit, split into doing and done, definition of done and which state of each work item type each column stands for. Every board has columns from the day it is created, so creating the resource adopts them: it records the columns the board has and replaces the set with the one in the configuration (the first column must be incoming and the last outgoing). Destroying the resource puts the recorded columns back, which the service can refuse while a column the resource added holds work items (the error then says so) (a resource that was imported has no record and leaves the columns as they are).
 ---
 
 # betterado_board_columns (Resource)
 
-Manages the columns of one board of one Azure DevOps team: their order, type, work-in-progress limit, split into doing and done, definition of done and which state of each work item type each column stands for. The columns are a settings singleton of the team's board, so the resource replaces the whole set on every apply (the first column must be incoming and the last outgoing). The API has no delete: destroying the resource removes it from state and leaves the columns as they are; they go with the team.
+Manages the columns of one board of one Azure DevOps team: their order, type, work-in-progress limit, split into doing and done, definition of done and which state of each work item type each column stands for. Every board has columns from the day it is created, so creating the resource adopts them: it records the columns the board has and replaces the set with the one in the configuration (the first column must be incoming and the last outgoing). Destroying the resource puts the recorded columns back, which the service can refuse while a column the resource added holds work items (the error then says so) (a resource that was imported has no record and leaves the columns as they are).
 
 ## Example Usage
 

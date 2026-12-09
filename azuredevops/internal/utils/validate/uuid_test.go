@@ -141,3 +141,27 @@ func TestUUIDStringCanonicalOrEmpty(t *testing.T) {
 	require.True(t, validateRunUUIDValidator(t, v, "team_id", types.StringValue("{"+validateTestUUID+"}")).HasError())
 	require.True(t, validateRunUUIDValidator(t, v, "team_id", types.StringValue("Contoso Web")).HasError())
 }
+
+func TestUUIDProblem_pathReadsAsAttribute(t *testing.T) {
+	cases := map[string]struct {
+		attr path.Path
+		want string
+	}{
+		"root":   {path.Root("id"), `"id"`},
+		"list":   {path.Root("ids").AtListIndex(2), `"ids[2]"`},
+		"set":    {path.Root("subscription_ids").AtSetValue(types.StringValue("not-a-uuid")), `"subscription_ids"`},
+		"map":    {path.Root("endpoints").AtMapKey("prod"), `"endpoints[\"prod\"]"`},
+		"nested": {path.Root("jobs").AtListIndex(0).AtName("steps").AtListIndex(1).AtName("task_id"), `"jobs[0].steps[1].task_id"`},
+		"setBlk": {path.Root("scopes").AtSetValue(types.StringValue("x")).AtName("id"), `"scopes.id"`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			var diags diag.Diagnostics
+			_, ok := ParseUUIDAttribute(&diags, c.attr, "bad")
+			require.False(t, ok)
+			detail := diags[0].Detail()
+			require.Contains(t, detail, `"bad" given for `+c.want+` is not a UUID`)
+			require.NotContains(t, detail, "Value(")
+		})
+	}
+}
