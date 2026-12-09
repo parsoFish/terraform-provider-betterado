@@ -14,6 +14,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/cargo"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/packageupstreaming"
@@ -27,8 +28,8 @@ var (
 // feedPackageUpstreamingPollInterval and feedPackageUpstreamingPollTimeout bound
 // the wait for the service to serve a behaviour it has just accepted.
 var (
-	feedPackageUpstreamingPollInterval = 2 * time.Second
-	feedPackageUpstreamingPollTimeout  = 60 * time.Second
+	feedPackageUpstreamingPollInterval time.Duration // zero: the retry package's default
+	feedPackageUpstreamingPollTimeout  time.Duration // zero: the retry package's default
 )
 
 func feedPackageUpstreamingProtocols() []string {
@@ -148,24 +149,19 @@ func feedPackageUpstreamingID(a packageupstreaming.PackageArgs) string {
 // service acknowledges a write before every replica serves it. On timeout it
 // returns an error naming the value it kept seeing.
 func feedPackageUpstreamingAwait(ctx context.Context, c packageupstreaming.Client, args packageupstreaming.PackageArgs, want string) error {
-	deadline := time.Now().Add(feedPackageUpstreamingPollTimeout)
-	for {
-		got, err := c.Get(ctx, args)
-		if err != nil {
-			return err
-		}
-		if got == want {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("the service still serves %q after %s, want %q", got, feedPackageUpstreamingPollTimeout, want)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(feedPackageUpstreamingPollInterval):
-		}
-	}
+	var got string
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the upstreaming behaviour to be %q", want),
+		Timeout:  feedPackageUpstreamingPollTimeout,
+		Interval: feedPackageUpstreamingPollInterval,
+	}, func(ctx context.Context) (bool, error) {
+		var err error
+		got, err = c.Get(ctx, args)
+		return got == want, err
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the service still serves %q after %s, want %q", got, t.Timeout, want)
+	})
 }
 
 // apply writes the behaviour and waits until it is served.

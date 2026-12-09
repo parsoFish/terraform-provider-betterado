@@ -7,14 +7,16 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 var (
 	// feedRestorePollInterval and feedRestoreTimeout bound the wait for a
 	// restored feed to stop reading as deleted (the service is eventually
 	// consistent). Variables so tests can shorten them.
-	feedRestorePollInterval = 2 * time.Second
-	feedRestoreTimeout      = 2 * time.Minute
+	feedRestorePollInterval time.Duration // zero: the retry package's default
+	feedRestoreTimeout      time.Duration // zero: the retry package's default
 )
 
 // patchFeed sends one PATCH and returns the feed the service answered with.
@@ -138,22 +140,23 @@ func finalizeCreated(plan, current feedModel) feedModel {
 
 // waitFeedRestored polls until a restored feed no longer reads as deleted.
 func (r *feedFrameworkResource) waitFeedRestored(ctx context.Context, name, projectID string) (*feedapi.Feed, error) {
-	deadline := time.Now().Add(feedRestoreTimeout)
-	for {
-		got, err := r.client.FeedClient.GetFeed(r.client.Ctx, feedapi.GetFeedArgs{FeedId: &name, Project: nilIfEmpty(projectID)})
-		if err == nil && got != nil && got.Id != nil && got.DeletedDate == nil {
-			return got, nil
-		}
-		if time.Now().After(deadline) {
-			if err != nil {
-				return nil, fmt.Errorf("feed still not readable after restore: %w", err)
+	var lastErr error
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("feed %s to read as restored", name),
+		Timeout:  feedRestoreTimeout,
+		Interval: feedRestorePollInterval,
+	}, func(ctx context.Context) (*feedapi.Feed, bool, error) {
+		got, err := r.client.FeedClient.GetFeed(ctx, feedapi.GetFeedArgs{FeedId: &name, Project: nilIfEmpty(projectID)})
+		lastErr = err
+		return got, err == nil && got != nil && got.Id != nil && got.DeletedDate == nil, nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			if lastErr != nil {
+				return fmt.Sprintf("feed still not readable after restore: %v", lastErr)
 			}
-			return nil, fmt.Errorf("feed still reads as deleted %s after restore", feedRestoreTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(feedRestorePollInterval):
-		}
+			return fmt.Sprintf("feed still reads as deleted %s after restore", t.Timeout)
+		})
 	}
+	return got, nil
 }

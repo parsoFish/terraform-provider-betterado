@@ -20,15 +20,8 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
-)
-
-// Feed permission propagation polling. The service is eventually consistent
-// after a write: a permission set through SetFeedPermissions is visible on
-// GetFeedPermissions only after a few seconds.
-const (
-	feedPermissionPollInterval = 2 * time.Second
-	feedPermissionPollTimeout  = 2 * time.Minute
 )
 
 // Ensure interface compliance at compile time.
@@ -535,45 +528,36 @@ func feedPermissionNotFound(feedID, identityDescriptor string) error {
 // returned at once.
 func (r *feedPermissionFrameworkResource) waitForPermission(ctx context.Context, feedID, projectID, identityDescriptor string, want feedapi.FeedRole) (*feedapi.FeedPermission, error) {
 	interval, timeout := r.pollInterval, r.pollTimeout
-	if interval <= 0 {
-		interval = feedPermissionPollInterval
-	}
-	if timeout <= 0 {
-		timeout = feedPermissionPollTimeout
-	}
-
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
 	lastSeen := "no permission"
-	for {
+	perm, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("role %q to be set directly on feed %s for identity %s", want, feedID, identityDescriptor),
+		Timeout:   timeout,
+		Interval:  interval,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(context.Context) (*feedapi.FeedPermission, bool, error) {
 		perm, err := r.findPermission(feedID, projectID, identityDescriptor)
-		switch {
-		case err == nil && perm.Role != nil && *perm.Role == want:
-			return perm, nil
-		case err == nil:
-			lastSeen = "a permission without a role"
-			if perm.Role != nil {
-				lastSeen = "role " + string(*perm.Role)
-			}
-		case !utils.ResponseWasNotFound(err):
-			return nil, err
+		if err != nil {
+			return nil, false, err
 		}
-
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("waiting for feed permission: %w", ctx.Err())
-		case <-deadline.C:
+		if perm.Role != nil && *perm.Role == want {
+			return perm, true, nil
+		}
+		lastSeen = "a permission without a role"
+		if perm.Role != nil {
+			lastSeen = "role " + string(*perm.Role)
+		}
+		return perm, false, nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
 			if rows, rowsErr := r.identityRows(feedID, projectID, identityDescriptor); rowsErr == nil {
 				lastSeen = feedPermissionDescribeRows(rows)
 			}
-			return nil, fmt.Errorf("timed out after %s waiting for role %q to be set directly on feed %s for identity %s (service shows: %s)",
-				timeout, want, feedID, identityDescriptor, lastSeen)
-		case <-ticker.C:
-		}
+			return fmt.Sprintf("timed out after %s waiting for role %q to be set directly on feed %s for identity %s (service shows: %s)",
+				t.Timeout, want, feedID, identityDescriptor, lastSeen)
+		})
 	}
+	return perm, nil
 }
 
 // feedPermissionDescribeRows summarises an identity's rows for an error message.
