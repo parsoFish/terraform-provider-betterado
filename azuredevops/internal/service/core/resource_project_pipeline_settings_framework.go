@@ -20,6 +20,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -329,38 +330,39 @@ func (r *ProjectPipelineSettingsResource) writeSettings(ctx context.Context, pro
 	if projectPipelineSettingsIsEmpty(sent) {
 		needed = 1
 	}
-	deadline := time.Now().Add(projectPipelineSettingsSettleTimeout)
 	var last *build.PipelineGeneralSettings
-	agreeing := 0
-	for {
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     "the project pipeline settings to show the write",
+		Timeout:  projectPipelineSettingsSettleTimeout,
+		Interval: projectPipelineSettingsSettleInterval,
+		Stable:   needed,
+	}, func(context.Context) (string, error) {
+		// The read runs on the client's context: the wait itself honours ctx, and the
+		// existing test pins one read for a context cancelled before the first.
 		got, err := r.client.BuildClient.GetBuildGeneralSettings(r.client.Ctx, build.GetBuildGeneralSettingsArgs{
 			Project: converter.String(projectID),
 		})
 		if err != nil {
-			return last, projectPipelineSettingsAfterWrite(fmt.Errorf("reading the project pipeline settings after writing them: %w", err))
+			return "", projectPipelineSettingsAfterWrite(fmt.Errorf("reading the project pipeline settings after writing them: %w", err))
 		}
 		last = got
-		unapplied := projectPipelineSettingsMismatch(sent, got)
-		if len(unapplied) == 0 {
-			agreeing++
-			if agreeing >= needed {
-				return got, nil
-			}
-		} else {
-			agreeing = 0
+		return strings.Join(projectPipelineSettingsMismatch(sent, got), ", "), nil
+	})
+	var timeout *retry.TimeoutError
+	switch {
+	case err == nil:
+		return last, nil
+	case errors.As(err, &timeout):
+		if timeout.LastState == "" {
+			return last, projectPipelineSettingsAfterWrite(fmt.Errorf("the service kept changing the project pipeline settings for %s after they were written", projectPipelineSettingsSettleTimeout))
 		}
-		if !time.Now().Before(deadline) {
-			if len(unapplied) == 0 {
-				return last, projectPipelineSettingsAfterWrite(fmt.Errorf("the service kept changing the project pipeline settings for %s after they were written", projectPipelineSettingsSettleTimeout))
-			}
-			return last, fmt.Errorf("the service did not apply %s within %s; an organization policy may pin the setting",
-				strings.Join(unapplied, ", "), projectPipelineSettingsSettleTimeout)
+		return last, fmt.Errorf("the service did not apply %s within %s; an organization policy may pin the setting",
+			timeout.LastState, projectPipelineSettingsSettleTimeout)
+	default:
+		if errors.As(err, new(projectPipelineSettingsAfterWriteError)) {
+			return last, err
 		}
-		select {
-		case <-ctx.Done():
-			return last, projectPipelineSettingsAfterWrite(ctx.Err())
-		case <-time.After(projectPipelineSettingsSettleInterval):
-		}
+		return last, projectPipelineSettingsAfterWrite(err)
 	}
 }
 
