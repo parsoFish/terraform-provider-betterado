@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/defaults"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/pipelineschecksextras"
 )
 
@@ -30,7 +31,7 @@ type approvalConvergeConfig struct {
 	interval time.Duration
 }
 
-var approvalConverge = approvalConvergeConfig{timeout: 30 * time.Second, interval: time.Second}
+var approvalConverge approvalConvergeConfig // zero values: the retry package's defaults
 
 // settleAfterWrite returns the check configuration state is built from after a
 // create or update. The service is eventually consistent, so a read issued
@@ -46,31 +47,31 @@ func (r *ApprovalResource) settleAfterWrite(ctx context.Context, projectID strin
 		return nil, fmt.Errorf("the service returned no check configuration")
 	}
 	id := *written.Id
-	deadline := time.Now().Add(approvalConverge.timeout)
 	var last string
-	for {
+	check, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("check %d to reflect the write", id),
+		Timeout:  approvalConverge.timeout,
+		Interval: approvalConverge.interval,
+	}, func(context.Context) (*pipelineschecksextras.CheckConfiguration, bool, error) {
 		check, notFound, err := readCheckFromAPI(r.client, projectID, id)
 		switch {
 		case err != nil:
-			return nil, err
+			return nil, false, err
 		case notFound:
 			last = "the check is not served yet"
 		case approvalResponseIsComplete(check) && (priorVersion == nil || *check.Version > *priorVersion):
-			return check, nil
+			return check, true, nil
 		default:
 			last = "the check still shows its previous version"
 		}
-		if !time.Now().Before(deadline) {
-			return nil, fmt.Errorf("check %d did not reflect the write within %s: %s", id, approvalConverge.timeout, last)
-		}
-		timer := time.NewTimer(approvalConverge.interval)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return nil, ctx.Err()
-		case <-timer.C:
-		}
+		return nil, false, nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("check %d did not reflect the write within %s: %s", id, t.Timeout, last)
+		})
 	}
+	return check, nil
 }
 
 // approvalResponseIsComplete reports whether a check configuration carries every

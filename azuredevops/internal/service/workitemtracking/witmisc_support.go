@@ -8,6 +8,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Support shared by the work item tag, template, classification node, artifact
@@ -26,8 +27,8 @@ const witMiscBlankMessage = "value must not be empty or whitespace"
 // Bounds of the wait for the service to show a write. Variables so a unit test
 // can shorten them.
 var (
-	witMiscPollTimeout  = 90 * time.Second
-	witMiscPollInterval = 2 * time.Second
+	witMiscPollTimeout  time.Duration // zero: the retry package's default
+	witMiscPollInterval time.Duration // zero: the retry package's default
 )
 
 // witMiscClientFromProviderData converts the provider data handed to Configure.
@@ -52,22 +53,7 @@ func witMiscClientFromProviderData(providerData any) (*client.AggregatedClient, 
 // timeout or the context ends. check returns (done, err): a non-nil err stops
 // the wait at once. On timeout the error names what was awaited.
 func witMiscPoll(ctx context.Context, timeout, interval time.Duration, awaited string, check func() (bool, error)) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		done, err := check()
-		if err != nil {
-			return err
-		}
-		if done {
-			return nil
-		}
-		if !time.Now().Add(interval).Before(deadline) {
-			return fmt.Errorf("timed out after %s waiting for %s", timeout, awaited)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for %s: %w", awaited, ctx.Err())
-		case <-time.After(interval):
-		}
-	}
+	return retry.Until(ctx, retry.Options{What: awaited, Timeout: timeout, Interval: interval}, func(context.Context) (bool, error) {
+		return check()
+	})
 }
