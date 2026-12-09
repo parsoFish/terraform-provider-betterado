@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // Compile-time interface checks.
@@ -30,11 +31,6 @@ var (
 
 // agentCloudSharedSecretMinLength is the shortest shared secret the service accepts.
 const agentCloudSharedSecretMinLength = 16
-
-const (
-	agentCloudDeleteInterval = 2 * time.Second
-	agentCloudDeleteTimeout  = 2 * time.Minute
-)
 
 // AgentCloudResource is the terraform-plugin-framework implementation of betterado_agent_cloud.
 type AgentCloudResource struct {
@@ -407,34 +403,20 @@ func (r *AgentCloudResource) Delete(ctx context.Context, req resource.DeleteRequ
 // waitGone reads the cloud until the service stops serving it: after a delete
 // the old object can be returned for a few seconds.
 func (r *AgentCloudResource) waitGone(ctx context.Context, id int) error {
-	interval, timeout := r.deleteInterval, r.deleteTimeout
-	if interval <= 0 {
-		interval = agentCloudDeleteInterval
-	}
-	if timeout <= 0 {
-		timeout = agentCloudDeleteTimeout
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	for {
+	err := retry.UntilGone(ctx, retry.Options{
+		What:     fmt.Sprintf("agent cloud %d to disappear", id),
+		Timeout:  r.deleteTimeout,
+		Interval: r.deleteInterval,
+	}, func(ctx context.Context) (bool, error) {
 		cloud, err := agentCloudGet(ctx, r.client.TaskAgentClient, id)
 		if err != nil {
-			return fmt.Errorf("reading agent cloud %d after the delete: %w", id, err)
+			return false, fmt.Errorf("reading agent cloud %d after the delete: %w", id, err)
 		}
-		if cloud == nil {
-			return nil
-		}
-		wait := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return fmt.Errorf("waiting for agent cloud %d to disappear: %w", id, ctx.Err())
-		case <-deadline.C:
-			wait.Stop()
-			return fmt.Errorf("agent cloud %d was still served %s after the delete", id, timeout)
-		case <-wait.C:
-		}
-	}
+		return cloud != nil, nil
+	})
+	return retry.Describe(err, func(timeout *retry.TimeoutError) string {
+		return fmt.Sprintf("agent cloud %d was still served %s after the delete", id, timeout.Timeout)
+	})
 }
 
 // ImportState accepts the integer agent_cloud_id or the cloud's UUID.

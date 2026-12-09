@@ -4,19 +4,20 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The service is eventually consistent after a write: the pool GET, the pool
 // list that reports autoSize and the metadata route are separately indexed and
 // can each serve the old value for a few seconds. State is therefore only set
 // from a read that reflects what was written.
-const (
-	agentPoolSettleInterval = 2 * time.Second
-	agentPoolSettleTimeout  = 2 * time.Minute
-)
+const ()
 
 // agentPoolExpectation is what a write put in place: only the values the plan
 // knows are expected back.
@@ -60,40 +61,42 @@ func (e agentPoolExpectation) mismatches(got agentPoolModel) []string {
 // naming what never reflected the write. A read error other than a not-yet
 // visible pool is returned at once.
 func (r *AgentPoolResource) settle(ctx context.Context, model *agentPoolModel, want agentPoolExpectation) error {
-	interval, timeout := r.settleInterval, r.settleTimeout
-	if interval <= 0 {
-		interval = agentPoolSettleInterval
-	}
-	if timeout <= 0 {
-		timeout = agentPoolSettleTimeout
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-
-	var last []string
-	for {
+	return retry.UntilDiff(ctx, retry.Options{
+		What:     "the agent pool to reflect the write",
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
+	}, func(context.Context) (string, error) {
 		observed := *model
 		// Read auto_size from the service only: the prior value would hide a stale list.
 		observed.AutoSize = types.BoolUnknown()
 		if diags := r.readIntoModel(&observed); diags.HasError() {
-			return fmt.Errorf("reading agent pool after the write: %s", diags.Errors()[0].Detail())
+			return "", fmt.Errorf("reading agent pool after the write: %s", diags.Errors()[0].Detail())
 		}
 		if observed.ID.IsNull() {
-			last = []string{"the pool is not visible yet"}
-		} else if last = want.mismatches(observed); len(last) == 0 {
-			*model = observed
-			return nil
+			return "the pool is not visible yet", nil
 		}
+		if mismatches := want.mismatches(observed); len(mismatches) > 0 {
+			return strings.Join(mismatches, "; "), nil
+		}
+		*model = observed
+		return "", nil
+	})
+}
 
-		wait := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return fmt.Errorf("waiting for the agent pool to reflect the write: %w (last read: %s)", ctx.Err(), strings.Join(last, "; "))
-		case <-deadline.C:
-			wait.Stop()
-			return fmt.Errorf("timed out after %s waiting for the agent pool to reflect the write: %s", timeout, strings.Join(last, "; "))
-		case <-wait.C:
+// waitForAgentPoolGone polls until the service stops serving the pool (an agent pool
+// and an elastic pool are the same route). Two reads in a row must say it is gone.
+func waitForAgentPoolGone(ctx context.Context, c *client.AggregatedClient, poolID int) error {
+	return retry.UntilGone(ctx, retry.Options{
+		What:   fmt.Sprintf("agent pool %d to be deleted", poolID),
+		Stable: 2,
+	}, func(ctx context.Context) (bool, error) {
+		ap, err := c.TaskAgentClient.GetAgentPool(ctx, taskagent.GetAgentPoolArgs{PoolId: &poolID})
+		if err != nil {
+			if utils.ResponseWasNotFound(err) {
+				return false, nil
+			}
+			return false, fmt.Errorf("looking up Agent Pool with ID: %+v", err)
 		}
-	}
+		return ap != nil, nil
+	})
 }

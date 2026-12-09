@@ -9,6 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // orgExtrasClientFrom unwraps the provider data every data source and resource
@@ -59,40 +60,28 @@ func orgExtrasUUID(p *uuid.UUID) types.String {
 
 // The service is eventually consistent after a write, so a resource of the
 // organisation-scope objects reads back until the read reflects the write.
-const (
-	orgExtrasSettleInterval = 2 * time.Second
-	orgExtrasSettleTimeout  = 2 * time.Minute
-)
+const ()
 
 // orgExtrasSettle calls check until it reports done, the timeout passes or ctx
 // ends. check returns done, a short account of what is still stale, and an
-// error that stops the wait at once.
+// error that stops the wait at once. A zero interval or timeout is the retry
+// package's default.
 func orgExtrasSettle(ctx context.Context, interval, timeout time.Duration, check func() (bool, string, error)) error {
-	if interval <= 0 {
-		interval = orgExtrasSettleInterval
-	}
-	if timeout <= 0 {
-		timeout = orgExtrasSettleTimeout
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for {
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     "the service to reflect the write",
+		Timeout:  timeout,
+		Interval: interval,
+	}, func(context.Context) (string, error) {
 		done, stale, err := check()
-		if err != nil {
-			return err
+		if err != nil || done {
+			return "", err
 		}
-		if done {
-			return nil
+		if stale == "" {
+			stale = "the read still shows the old state"
 		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("stopped while waiting for the service to reflect the write (%s): %w", stale, ctx.Err())
-		case <-deadline.C:
-			return fmt.Errorf("the service did not reflect the write within %s: %s", timeout, stale)
-		case <-ticker.C:
-		}
-	}
+		return stale, nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the service did not reflect the write within %s: %s", t.Timeout, t.LastState)
+	})
 }

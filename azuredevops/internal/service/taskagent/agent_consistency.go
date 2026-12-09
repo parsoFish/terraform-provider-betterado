@@ -4,18 +4,16 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The service is eventually consistent after a write: the agent GET can serve
 // the old values for a few seconds. State is only set from a read that
 // reflects what was written.
-const (
-	poolAgentSettleInterval = 2 * time.Second
-	poolAgentSettleTimeout  = 2 * time.Minute
-)
+const ()
 
 // poolAgentExpectation is what a write put in place: only the values the plan
 // knows are expected back.
@@ -68,48 +66,28 @@ func (e poolAgentExpectation) mismatches(got poolAgentModel) []string {
 	return out
 }
 
-func (r *AgentResource) intervals() (time.Duration, time.Duration) {
-	interval, timeout := r.settleInterval, r.settleTimeout
-	if interval <= 0 {
-		interval = poolAgentSettleInterval
-	}
-	if timeout <= 0 {
-		timeout = poolAgentSettleTimeout
-	}
-	return interval, timeout
-}
-
 // settle reads the agent until the read reflects the expectation, then stores
 // that read in model. The wait is bounded, stops with ctx and ends in an error
 // naming what never reflected the write. A read error is returned at once.
 func (r *AgentResource) settle(ctx context.Context, model *poolAgentModel, want poolAgentExpectation) error {
-	interval, timeout := r.intervals()
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-
-	var last []string
-	for {
+	err := retry.UntilDiff(ctx, retry.Options{
+		What:     "the agent to reflect the write",
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
+	}, func(ctx context.Context) (string, error) {
 		observed := *model
 		gone, diags := r.readIntoModel(ctx, &observed)
 		if diags.HasError() {
-			return fmt.Errorf("reading agent after the write: %s", diags.Errors()[0].Detail())
+			return "", fmt.Errorf("reading agent after the write: %s", diags.Errors()[0].Detail())
 		}
 		if gone {
-			last = []string{"the agent is not visible yet"}
-		} else if last = want.mismatches(observed); len(last) == 0 {
-			*model = observed
-			return nil
+			return "the agent is not visible yet", nil
 		}
-
-		wait := time.NewTimer(interval)
-		select {
-		case <-ctx.Done():
-			wait.Stop()
-			return fmt.Errorf("waiting for the agent to reflect the write: %w (last read: %s)", ctx.Err(), strings.Join(last, "; "))
-		case <-deadline.C:
-			wait.Stop()
-			return fmt.Errorf("timed out after %s waiting for the agent to reflect the write: %s", timeout, strings.Join(last, "; "))
-		case <-wait.C:
+		if mismatches := want.mismatches(observed); len(mismatches) > 0 {
+			return strings.Join(mismatches, "; "), nil
 		}
-	}
+		*model = observed
+		return "", nil
+	})
+	return err
 }
