@@ -6671,6 +6671,7 @@ data_source betterado_serviceendpoint_azure_service_bus service_endpoint_project
 data_source betterado_serviceendpoint_azure_service_bus service_management_reference string comp -
 data_source betterado_serviceendpoint_azurecr . schema - version=0
 data_source betterado_serviceendpoint_azurecr app_object_id string comp -
+data_source betterado_serviceendpoint_azurecr authorization map(string) comp -
 data_source betterado_serviceendpoint_azurecr az_spn_role_assignment_id string comp -
 data_source betterado_serviceendpoint_azurecr az_spn_role_permissions string comp -
 data_source betterado_serviceendpoint_azurecr azurecr_name string comp -
@@ -6773,6 +6774,7 @@ data_source betterado_serviceendpoint_azuredevops_workload_identity workload_ide
 data_source betterado_serviceendpoint_azuredevops_workload_identity workload_identity_federation_service_principal_type string comp -
 data_source betterado_serviceendpoint_azuredevops_workload_identity workload_identity_federation_subject string comp -
 data_source betterado_serviceendpoint_azurerm . schema - version=0
+data_source betterado_serviceendpoint_azurerm authorization map(string) comp -
 data_source betterado_serviceendpoint_azurerm azurerm_management_group_id string comp -
 data_source betterado_serviceendpoint_azurerm azurerm_management_group_name string comp -
 data_source betterado_serviceendpoint_azurerm azurerm_spn_tenantid string comp -
@@ -6822,6 +6824,7 @@ data_source betterado_serviceendpoint_azurerm service_principal_id string comp -
 data_source betterado_serviceendpoint_azurerm workload_identity_federation_issuer string comp -
 data_source betterado_serviceendpoint_azurerm workload_identity_federation_subject string comp -
 data_source betterado_serviceendpoint_bitbucket . schema - version=0
+data_source betterado_serviceendpoint_bitbucket authorization map(string) comp -
 data_source betterado_serviceendpoint_bitbucket created_by nested comp single
 data_source betterado_serviceendpoint_bitbucket created_by.descriptor string comp -
 data_source betterado_serviceendpoint_bitbucket created_by.display_name string comp -
@@ -7145,6 +7148,7 @@ data_source betterado_serviceendpoint_dockerhost service_endpoint_project_refere
 data_source betterado_serviceendpoint_dockerhost service_management_reference string comp -
 data_source betterado_serviceendpoint_dockerhost url string comp -
 data_source betterado_serviceendpoint_dockerregistry . schema - version=0
+data_source betterado_serviceendpoint_dockerregistry authorization map(string) comp -
 data_source betterado_serviceendpoint_dockerregistry created_by nested comp single
 data_source betterado_serviceendpoint_dockerregistry created_by.descriptor string comp -
 data_source betterado_serviceendpoint_dockerregistry created_by.display_name string comp -
@@ -8412,6 +8416,7 @@ data_source betterado_serviceendpoint_snyk service_endpoint_project_references.p
 data_source betterado_serviceendpoint_snyk service_endpoint_project_references.project_name string comp -
 data_source betterado_serviceendpoint_snyk service_management_reference string comp -
 data_source betterado_serviceendpoint_sonarcloud . schema - version=0
+data_source betterado_serviceendpoint_sonarcloud authorization map(string) comp -
 data_source betterado_serviceendpoint_sonarcloud created_by nested comp single
 data_source betterado_serviceendpoint_sonarcloud created_by.descriptor string comp -
 data_source betterado_serviceendpoint_sonarcloud created_by.display_name string comp -

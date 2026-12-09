@@ -48,11 +48,11 @@ func sonarQubeSSHCases() []sonarQubeSSHCase {
 			wantType:    "sonarqube",
 			newResource: NewServiceEndpointSonarQubeResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointSonarQubeResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointSonarQubeDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointSonarQubeDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
 				return &serviceendpoint.ServiceEndpoint{
@@ -80,10 +80,10 @@ func sonarQubeSSHCases() []sonarQubeSSHCase {
 			name:        "ssh",
 			wantType:    "ssh",
 			newResource: NewServiceEndpointSSHResource,
-			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*ServiceEndpointSSHResource).client = c },
+			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*endpointResource).client = c },
 			newDS:       NewServiceEndpointSSHDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointSSHDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
 				return &serviceendpoint.ServiceEndpoint{
@@ -384,7 +384,7 @@ func TestSSHDataSource_PortHandling(t *testing.T) {
 		}
 		ep.Data = &data
 		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-		ds := &ServiceEndpointSSHDataSource{client: agg}
+		ds := endpointDataSourceWithClient(serviceEndpointSSHSpec(), agg)
 		return readDS(t, ds, cfg)
 	}
 	portOf := func(t *testing.T, resp *datasource.ReadResponse) types.Int64 {

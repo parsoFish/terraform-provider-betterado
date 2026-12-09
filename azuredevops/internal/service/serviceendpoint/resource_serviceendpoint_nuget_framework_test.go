@@ -23,8 +23,8 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func nuGetTestResource(c *client.AggregatedClient) *ServiceEndpointNuGetResource {
-	return &ServiceEndpointNuGetResource{client: c}
+func nuGetTestResource(c *client.AggregatedClient) *endpointResource {
+	return endpointResourceWithClient(serviceEndpointNuGetSpec(), c)
 }
 
 func nuGetTestEndpoint(scheme string, params map[string]string) *serviceendpoint.ServiceEndpoint {
@@ -214,29 +214,31 @@ func TestServiceEndpointNuGet_AuthenticationValidators(t *testing.T) {
 func TestServiceEndpointNuGet_BuildEndpointAuthentication(t *testing.T) {
 	str := types.StringValue
 	cases := map[string]struct {
-		model      serviceEndpointNuGetModel
+		model      endpointValues
 		wantScheme string
 		wantParams map[string]string
 	}{
 		"api key": {
-			model:      serviceEndpointNuGetModel{APIKey: str("k"), PAT: types.StringNull(), Username: types.StringNull(), Password: types.StringNull()},
+			model:      endpointValues{"api_key": str("k"), "personal_access_token": types.StringNull(), "username": types.StringNull(), "password": types.StringNull()},
 			wantScheme: "None", wantParams: map[string]string{"nugetkey": "k"},
 		},
 		"personal access token": {
-			model:      serviceEndpointNuGetModel{APIKey: types.StringNull(), PAT: str("t"), Username: types.StringNull(), Password: types.StringNull()},
+			model:      endpointValues{"api_key": types.StringNull(), "personal_access_token": str("t"), "username": types.StringNull(), "password": types.StringNull()},
 			wantScheme: "Token", wantParams: map[string]string{"apitoken": "t"},
 		},
 		"username and password": {
-			model:      serviceEndpointNuGetModel{APIKey: types.StringNull(), PAT: types.StringNull(), Username: str("u"), Password: str("p")},
+			model:      endpointValues{"api_key": types.StringNull(), "personal_access_token": types.StringNull(), "username": str("u"), "password": str("p")},
 			wantScheme: "UsernamePassword", wantParams: map[string]string{"username": "u", "password": "p"},
 		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			tc.model.ServiceEndpointName = str("n")
-			tc.model.FeedURL = str("https://f.example.com")
-			tc.model.Description = str("d")
-			ep, scheme := seNuGetBuildEndpoint(tc.model)
+			model := tc.model.
+				with("service_endpoint_name", str("n")).
+				with("feed_url", str("https://f.example.com")).
+				with("description", str("d"))
+			ep, scheme, err := buildEndpointForTest(serviceEndpointNuGetSpec(), model)
+			require.NoError(t, err)
 			assert.Equal(t, tc.wantScheme, scheme)
 			require.NotNil(t, ep.Authorization)
 			assert.Equal(t, tc.wantScheme, *ep.Authorization.Scheme)
@@ -372,7 +374,7 @@ func TestServiceEndpointNuGetDataSource_ReadByID(t *testing.T) {
 		EndpointId: &importTestEndpointID,
 		Project:    converter.String("some project"),
 	}).Return(nuGetTestEndpoint("UsernamePassword", map[string]string{"username": "alice"}), nil)
-	ds := &ServiceEndpointNuGetDataSource{client: agg}
+	ds := endpointDataSourceWithClient(serviceEndpointNuGetSpec(), agg)
 
 	resp := readDS(t, ds, map[string]string{"project_id": "some project", "service_endpoint_id": importTestEndpointID.String()})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -392,7 +394,7 @@ func TestServiceEndpointNuGetDataSource_ReadByName(t *testing.T) {
 		EndpointNames: &[]string{"the-name"},
 		Type:          converter.String(serviceEndpointNuGetType),
 	}).Return(&[]serviceendpoint.ServiceEndpoint{*nuGetTestEndpoint("None", map[string]string{})}, nil)
-	ds := &ServiceEndpointNuGetDataSource{client: agg}
+	ds := endpointDataSourceWithClient(serviceEndpointNuGetSpec(), agg)
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_name": "the-name"})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -449,7 +451,7 @@ func TestServiceEndpointNuGetDataSource_Errors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			se, _, agg := newImportMocks(t)
 			c.setup(se)
-			resp := readDS(t, &ServiceEndpointNuGetDataSource{client: agg}, c.cfg)
+			resp := readDS(t, endpointDataSourceWithClient(serviceEndpointNuGetSpec(), agg), c.cfg)
 			require.True(t, resp.Diagnostics.HasError())
 			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), c.want)
 		})
@@ -457,6 +459,6 @@ func TestServiceEndpointNuGetDataSource_Errors(t *testing.T) {
 }
 
 func TestServiceEndpointNuGetDataSource_UnconfiguredProvider(t *testing.T) {
-	resp := readDS(t, &ServiceEndpointNuGetDataSource{}, map[string]string{"project_id": "p", "service_endpoint_name": "n"})
+	resp := readDS(t, newEndpointDataSource(serviceEndpointNuGetSpec()), map[string]string{"project_id": "p", "service_endpoint_name": "n"})
 	assert.True(t, resp.Diagnostics.HasError())
 }

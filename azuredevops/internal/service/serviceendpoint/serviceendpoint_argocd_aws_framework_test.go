@@ -38,7 +38,7 @@ func seArgoCDAwsResourceCases() []seArgoCDAwsResourceCase {
 			name:        "argocd",
 			newResource: NewServiceEndpointArgoCDResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointArgoCDResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -62,7 +62,7 @@ func seArgoCDAwsResourceCases() []seArgoCDAwsResourceCase {
 			name:        "aws",
 			newResource: NewServiceEndpointAwsResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAwsResource).client = c
+				r.(*endpointResource).client = c
 			},
 			endpoint: &serviceendpoint.ServiceEndpoint{
 				Id:          &importTestEndpointID,
@@ -148,7 +148,7 @@ func TestSeArgoCDAws_ImportAwsWithoutOptionalParameters(t *testing.T) {
 		},
 	}, nil)
 	r := NewServiceEndpointAwsResource()
-	r.(*ServiceEndpointAwsResource).client = agg
+	r.(*endpointResource).client = agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -170,7 +170,7 @@ func TestSeArgoCDAws_ImportAwsReadsUseOIDC(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(seArgoCDAwsResourceCases()[1].endpoint, nil)
 	r := NewServiceEndpointAwsResource()
-	r.(*ServiceEndpointAwsResource).client = agg
+	r.(*endpointResource).client = agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -272,7 +272,7 @@ func seArgoCDAwsDataSourceCases() []seArgoCDAwsDataSourceCase {
 			name:  "argocd",
 			newDS: NewServiceEndpointArgoCDDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointArgoCDDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "argocd",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -292,7 +292,7 @@ func seArgoCDAwsDataSourceCases() []seArgoCDAwsDataSourceCase {
 			name:  "aws",
 			newDS: NewServiceEndpointAwsDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointAwsDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "AWS",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -414,7 +414,7 @@ func TestSeArgoCDAwsDataSource_AwsUseOIDC(t *testing.T) {
 		(*ep.Authorization.Parameters)["useOIDC"] = value
 		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 		ds := NewServiceEndpointAwsDataSource()
-		ds.(*ServiceEndpointAwsDataSource).client = agg
+		ds.(*endpointDataSource).client = agg
 
 		resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -513,7 +513,7 @@ func TestSeArgoCDAwsDataSource_AwsTypeMatchIgnoresCase(t *testing.T) {
 			ep.Type = converter.String(spelling)
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 			ds := NewServiceEndpointAwsDataSource()
-			ds.(*ServiceEndpointAwsDataSource).client = agg
+			ds.(*endpointDataSource).client = agg
 
 			resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

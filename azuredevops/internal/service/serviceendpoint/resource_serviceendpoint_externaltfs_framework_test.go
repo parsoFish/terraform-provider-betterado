@@ -42,8 +42,8 @@ func externalTFSTestEndpoint(scheme string, params map[string]string) *serviceen
 	}
 }
 
-func externalTFSNewResource(agg *client.AggregatedClient) *ServiceEndpointExternalTFSResource {
-	return &ServiceEndpointExternalTFSResource{client: agg}
+func externalTFSNewResource(agg *client.AggregatedClient) *endpointResource {
+	return endpointResourceWithClient(serviceEndpointExternalTFSSpec(), agg)
 }
 
 // externalTFSRaw builds a raw object value for the resource schema: every
@@ -213,7 +213,7 @@ func TestExternalTFS_ImportResolvesProjectNameAndRejectsBadInput(t *testing.T) {
 }
 
 func TestExternalTFS_ReadDriftAndDeletion(t *testing.T) {
-	r := func(agg *client.AggregatedClient) *ServiceEndpointExternalTFSResource {
+	r := func(agg *client.AggregatedClient) *endpointResource {
 		return externalTFSNewResource(agg)
 	}
 
@@ -370,7 +370,7 @@ func TestExternalTFS_WriteErrorsAreReported(t *testing.T) {
 
 func externalTFSReadDataSource(t *testing.T, agg *client.AggregatedClient, cfg map[string]string) *datasource.ReadResponse {
 	t.Helper()
-	ds := &ServiceEndpointExternalTFSDataSource{client: agg}
+	ds := endpointDataSourceWithClient(serviceEndpointExternalTFSSpec(), agg)
 	return readDS(t, ds, cfg)
 }
 

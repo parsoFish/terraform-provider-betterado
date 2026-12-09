@@ -58,13 +58,13 @@ resource "betterado_serviceendpoint_kubernetes" "azure" {
 
 - `apiserver_url` (String) URL to Kubernetes API-Server.
 - `authorization_type` (String) Type of credentials to use (AzureSubscription, Kubeconfig, ServiceAccount). The block of the same kind (azure_subscription, kubeconfig, service_account) must be configured.
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The Service Endpoint name.
 
 ### Optional
 
 - `azure_subscription` (Block List) AzureSubscription-type of configuration. The service cannot update any of these values on an existing endpoint, so changing one replaces the service connection. (see [below for nested schema](#nestedblock--azure_subscription))
-- `description` (String) The Service Endpoint description.
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `kubeconfig` (Block List) Kubeconfig-type of configuration. (see [below for nested schema](#nestedblock--kubeconfig))
 - `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
@@ -73,7 +73,7 @@ resource "betterado_serviceendpoint_kubernetes" "azure" {
 
 ### Read-Only
 
-- `authorization` (Map of String) Specifies the authorization scheme and parameters.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.

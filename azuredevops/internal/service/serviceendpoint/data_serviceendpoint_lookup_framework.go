@@ -12,7 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // Shared pieces of the typed service endpoint data sources
@@ -39,27 +38,15 @@ func configureServiceEndpointDataSource(req datasource.ConfigureRequest, resp *d
 	}
 	c, ok := req.ProviderData.(*client.AggregatedClient)
 	if !ok {
-		resp.Diagnostics.AddError("Unexpected provider data type",
+		resp.Diagnostics.AddError("Unexpected Provider Data",
 			fmt.Sprintf("Expected *client.AggregatedClient, got %T", req.ProviderData))
 		return nil
 	}
 	return c
 }
 
-// lookupServiceEndpointOfType finds one service endpoint by ID or, when the ID
-// is empty, by name, and checks that it has the wanted endpoint type.
-func lookupServiceEndpointOfType(
-	ctx context.Context,
-	c *client.AggregatedClient,
-	project string,
-	id, name types.String,
-	wantType string,
-) (*serviceendpoint.ServiceEndpoint, error) {
-	return lookupServiceEndpoint(ctx, c, project, id, name, wantType, false)
-}
-
-// lookupServiceEndpoint is lookupServiceEndpointOfType with the choice of
-// whether a lookup by name also returns endpoints the service flags as failed
+// lookupServiceEndpoint finds one service endpoint by ID or, when the ID is empty, by name, and checks that
+// it has the wanted endpoint type. includeFailed chooses whether a lookup by name also returns endpoints the service flags as failed
 // (not ready, for instance a connection whose credentials it could not
 // validate). The service leaves those out of a list unless asked.
 func lookupServiceEndpoint(
@@ -82,7 +69,7 @@ func lookupServiceEndpoint(
 			Project:    &project,
 		})
 		if err != nil {
-			if utils.ResponseWasNotFound(err) {
+			if endpointGone(err) {
 				return nil, fmt.Errorf("no service endpoint with ID %s found in project %q", endpointID, project)
 			}
 			return nil, fmt.Errorf("reading service endpoint %s: %w", endpointID, err)

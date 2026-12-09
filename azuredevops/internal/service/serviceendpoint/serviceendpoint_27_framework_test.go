@@ -7,6 +7,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -514,8 +515,10 @@ func TestServiceEndpoint27_AzureClassicEnvironmentURLs(t *testing.T) {
 }
 
 func TestServiceEndpoint27_BuildRejectsABadProjectID(t *testing.T) {
-	_, err := se27BuildEndpoint(se27EndpointSpec{ProjectID: "not-a-uuid", Name: "n", Type: "t", Scheme: "s"}, nil)
-	assert.Error(t, err)
+	var diags diag.Diagnostics
+	_, ok := parseAsAttribute(attrEndpointProj, &diags, "not-a-uuid")
+	assert.False(t, ok)
+	assert.True(t, diags.HasError())
 }
 
 func TestServiceEndpoint27_WorkloadIdentityRejectsANonBooleanFlag(t *testing.T) {
@@ -523,7 +526,7 @@ func TestServiceEndpoint27_WorkloadIdentityRejectsANonBooleanFlag(t *testing.T) 
 	ep := se27Cases()[len(se27Cases())-1].response()
 	(*ep.Data)["isDraft"] = "maybe"
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-	r := &ServiceEndpointAzureDevOpsWorkloadIdentityResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointAzureDevOpsWorkloadIdentitySpec(), agg)
 	imp := runImport(t, r, se27ProjectID+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError())
 	read := runReadFrom(t, r, imp.State)
@@ -534,7 +537,7 @@ func TestServiceEndpoint27_WorkloadIdentityRejectsANonBooleanFlag(t *testing.T) 
 func TestServiceEndpoint27_WorkloadIdentityFlagsAreBooleans(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(se27Cases()[len(se27Cases())-1].response(), nil)
-	r := &ServiceEndpointAzureDevOpsWorkloadIdentityResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointAzureDevOpsWorkloadIdentitySpec(), agg)
 	imp := runImport(t, r, se27ProjectID+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError())
 	read := runReadFrom(t, r, imp.State)

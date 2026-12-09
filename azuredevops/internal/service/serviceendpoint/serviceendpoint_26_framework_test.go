@@ -54,10 +54,10 @@ func se26Cases() []se26Case {
 			newResource: NewServiceEndpointGitLabResource,
 			newDataSrc:  NewServiceEndpointGitLabDataSource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointGitLabResource).client = c
+				r.(*endpointResource).client = c
 			},
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointGitLabDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpointType: "gitlab",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -97,10 +97,10 @@ func se26Cases() []se26Case {
 			newResource: NewServiceEndpointIncomingWebhookResource,
 			newDataSrc:  NewServiceEndpointIncomingWebhookDataSource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointIncomingWebhookResource).client = c
+				r.(*endpointResource).client = c
 			},
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointIncomingWebhookDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpointType: "incomingwebhook",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -140,10 +140,10 @@ func se26Cases() []se26Case {
 			newResource: NewServiceEndpointJenkinsResource,
 			newDataSrc:  NewServiceEndpointJenkinsDataSource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointJenkinsResource).client = c
+				r.(*endpointResource).client = c
 			},
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointJenkinsDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpointType: "Jenkins",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -235,7 +235,7 @@ func TestServiceEndpoint26_JenkinsImportWithoutAcceptUntrustedCerts(t *testing.T
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 
 	r := NewServiceEndpointJenkinsResource()
-	r.(*ServiceEndpointJenkinsResource).client = agg
+	r.(*endpointResource).client = agg
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
 	read := runReadFrom(t, r, imp.State)
@@ -252,7 +252,7 @@ func TestServiceEndpoint26_JenkinsImportReadsAcceptUntrustedCerts(t *testing.T) 
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(se26Cases()[2].endpoint(), nil)
 
 	r := NewServiceEndpointJenkinsResource()
-	r.(*ServiceEndpointJenkinsResource).client = agg
+	r.(*endpointResource).client = agg
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
 	read := runReadFrom(t, r, imp.State)
@@ -528,7 +528,7 @@ func TestServiceEndpoint26_JenkinsDataSourceRejectsMalformedAcceptUntrustedCerts
 	ep.Data = &map[string]string{"AcceptUntrustedCerts": "maybe"}
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 	ds := NewServiceEndpointJenkinsDataSource()
-	ds.(*ServiceEndpointJenkinsDataSource).client = agg
+	ds.(*endpointDataSource).client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.True(t, resp.Diagnostics.HasError())

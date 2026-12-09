@@ -44,7 +44,7 @@ func serviceEndpoint15ResourceCases() []serviceEndpoint15ResourceCase {
 			name:        "azure_service_bus",
 			newResource: NewServiceEndpointAzureServiceBusResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAzureServiceBusResource).client = c
+				r.(*endpointResource).client = c
 			},
 			scheme: "None",
 			endpoint: &serviceendpoint.ServiceEndpoint{
@@ -70,7 +70,7 @@ func serviceEndpoint15ResourceCases() []serviceEndpoint15ResourceCase {
 			name:        "dockerregistry",
 			newResource: NewServiceEndpointDockerRegistryResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointDockerRegistryResource).client = c
+				r.(*endpointResource).client = c
 			},
 			scheme: "UsernamePassword",
 			endpoint: &serviceendpoint.ServiceEndpoint{
@@ -225,7 +225,7 @@ func serviceEndpoint15DataCases() []serviceEndpoint15DataCase {
 			name:  "azure_service_bus",
 			newDS: NewServiceEndpointAzureServiceBusDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointAzureServiceBusDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "AzureServiceBus",
 			scheme:   "None",
@@ -397,14 +397,14 @@ func TestServiceEndpoint15_DockerRegistryDataSourceExposesDescription(t *testing
 
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(&serviceendpoint.ServiceEndpoint{
-		Id: &importTestEndpointID, Name: converter.String("ep-docker"), Description: converter.String("docker desc"),
+		Id: &importTestEndpointID, Name: converter.String("ep-docker"), Type: converter.String("dockerregistry"), Description: converter.String("docker desc"),
 		Authorization: &serviceendpoint.EndpointAuthorization{
 			Scheme:     converter.String("UsernamePassword"),
 			Parameters: &map[string]string{"registry": "https://r.example.com", "username": "u", "email": "e@example.com"},
 		},
 		Data: &map[string]string{"registrytype": "Others"},
 	}, nil)
-	ds.(*ServiceEndpointDockerRegistryDataSource).client = agg
+	ds.(*endpointDataSource).client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

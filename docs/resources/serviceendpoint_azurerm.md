@@ -71,7 +71,7 @@ variable "publish_profile_xml" {
 
 - `azurerm_spn_tenantid` (String) The service principal tenant id which should be used.
 - `project_id` (String) The ID of the project (a UUID, not its name).
-- `service_endpoint_name` (String) The service endpoint name.
+- `service_endpoint_name` (String) The Service Endpoint name.
 
 ### Optional
 
@@ -85,7 +85,7 @@ variable "publish_profile_xml" {
 - `azurerm_subscription_name` (String) The Azure subscription name which should be used.
 - `credentials` (Block List) Service principal credentials. (see [below for nested schema](#nestedblock--credentials))
 - `delete_service_principal` (Boolean) Also delete the service principal Azure DevOps created for the connection (automatic creation mode) when the service endpoint is destroyed. Defaults to `false`.
-- `description` (String) The service endpoint description.
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `environment` (String) Environment (Azure Cloud type)
 - `features` (Block List) Feature flags. (see [below for nested schema](#nestedblock--features))
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
@@ -102,14 +102,14 @@ variable "publish_profile_xml" {
 ### Read-Only
 
 - `app_object_id` (String) The object ID of the service principal's associated application.
-- `authorization` (Map of String)
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `az_spn_role_assignment_id` (String) The service principal role assignment ID.
 - `az_spn_role_permissions` (String) The permissions of the service principal role assignment.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `creation_mode` (String) How the connection was created: `Manual` (with `credentials`) or `Automatic`.
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.
-- `id` (String) The ID of this resource.
+- `id` (String) The ID of the service endpoint.
 - `identity_type` (String) The identity type the service reports for the connection, for example `AppRegistrationManual`.
 - `is_draft` (Boolean) Whether the service reports the connection as a draft.
 - `is_outdated` (Boolean) Whether the service connection is outdated and needs to be re-authorized or migrated.

@@ -34,7 +34,7 @@ func seServiceFabricDataSource(t *testing.T, ep *serviceendpoint.ServiceEndpoint
 		}).Return(ep, nil)
 	}
 	ds := NewServiceEndpointServiceFabricDataSource()
-	ds.(*ServiceEndpointServiceFabricDataSource).client = agg
+	ds.(*endpointDataSource).client = agg
 	return readDS(t, ds, cfg)
 }
 
@@ -123,7 +123,7 @@ func TestServiceEndpointServiceFabricDataSource_Errors(t *testing.T) {
 			se, _, agg := newImportMocks(t)
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ret, tc.err)
 			ds := NewServiceEndpointServiceFabricDataSource()
-			ds.(*ServiceEndpointServiceFabricDataSource).client = agg
+			ds.(*endpointDataSource).client = agg
 			resp := readDS(t, ds, byID)
 			require.True(t, resp.Diagnostics.HasError())
 			assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), tc.want)

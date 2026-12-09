@@ -42,11 +42,11 @@ func jfrogADCases() []jfrogADCase {
 			endpointType: "jfrogArtifactoryService",
 			newResource:  NewServiceEndpointJFrogArtifactoryV2Resource,
 			setResClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointJFrogArtifactoryV2Resource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointJFrogArtifactoryV2DataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointJFrogArtifactoryV2DataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 		},
 		{
@@ -54,11 +54,11 @@ func jfrogADCases() []jfrogADCase {
 			endpointType: "jfrogDistributionService",
 			newResource:  NewServiceEndpointJFrogDistributionV2Resource,
 			setResClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointJFrogDistributionV2Resource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointJFrogDistributionV2DataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointJFrogDistributionV2DataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 		},
 	}

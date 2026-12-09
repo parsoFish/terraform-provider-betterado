@@ -419,10 +419,10 @@ func TestAzureCRSchemeValidator(t *testing.T) {
 
 // ── CRUD against mocks ────────────────────────────────────────────────────────
 
-func azureCRResource(t *testing.T) (*ServiceEndpointAzureCRResource, *azdosdkmocks.MockServiceendpointClient) {
+func azureCRResource(t *testing.T) (*endpointResource, *azdosdkmocks.MockServiceendpointClient) {
 	t.Helper()
 	se, _, agg := newImportMocks(t)
-	r := NewServiceEndpointAzureCRResource().(*ServiceEndpointAzureCRResource)
+	r := NewServiceEndpointAzureCRResource().(*endpointResource)
 	r.client = agg
 	return r, se
 }
@@ -590,7 +590,12 @@ func TestAzureCRSchema_SubscriptionChangesReplace(t *testing.T) {
 		replaces := false
 		for _, m := range attr.StringPlanModifiers() {
 			resp := &planmodifier.StringResponse{}
-			m.PlanModifyString(ctx, planmodifier.StringRequest{StateValue: types.StringValue("a"), PlanValue: types.StringValue("b")}, resp)
+			// The framework always hands a modifier the whole state and plan of an update.
+			existing := tftypes.NewValue(tftypes.String, "existing")
+			m.PlanModifyString(ctx, planmodifier.StringRequest{
+				State: tfsdk.State{Raw: existing}, Plan: tfsdk.Plan{Raw: existing},
+				StateValue: types.StringValue("a"), PlanValue: types.StringValue("b"),
+			}, resp)
 			replaces = replaces || resp.RequiresReplace
 		}
 		assert.True(t, replaces, "%s: the service does not update it, a change must replace the connection", name)
@@ -639,7 +644,7 @@ func TestAzureCRDataSource_ExposesDescriptionAndFederationValues(t *testing.T) {
 		EndpointId: &importTestEndpointID,
 		Project:    converter.String("some project"),
 	}).Return(ep, nil)
-	ds := NewServiceEndpointAzureCRDataSource().(*ServiceEndpointAzureCRDataSource)
+	ds := NewServiceEndpointAzureCRDataSource().(*endpointDataSource)
 	ds.client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "some project", "service_endpoint_id": importTestEndpointID.String()})
@@ -658,7 +663,7 @@ func TestAzureCRDataSource_RegistryWithoutResourceGroup(t *testing.T) {
 	ep := azureCRResponse("ep-acr", "ManagedServiceIdentity")
 	(*ep.Authorization.Parameters)["scope"] = "/subscriptions/" + azureCRTestSubscription + "/providers/Microsoft.ContainerRegistry/registries/MyRegistry"
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-	ds := NewServiceEndpointAzureCRDataSource().(*ServiceEndpointAzureCRDataSource)
+	ds := NewServiceEndpointAzureCRDataSource().(*endpointDataSource)
 	ds.client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
@@ -672,7 +677,7 @@ func TestAzureCRDataSource_RejectsAnEndpointOfAnotherType(t *testing.T) {
 	ep := azureCRResponse("ep-acr", "ManagedServiceIdentity")
 	ep.Type = converter.String("generic")
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-	ds := NewServiceEndpointAzureCRDataSource().(*ServiceEndpointAzureCRDataSource)
+	ds := NewServiceEndpointAzureCRDataSource().(*endpointDataSource)
 	ds.client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
@@ -688,7 +693,7 @@ func TestAzureCRDataSource_ByNameAlsoFindsFailedEndpoints(t *testing.T) {
 		Type:          converter.String("dockerregistry"),
 		IncludeFailed: &failed,
 	}).Return(&[]serviceendpoint.ServiceEndpoint{*azureCRResponse("the-name", "ServicePrincipal")}, nil)
-	ds := NewServiceEndpointAzureCRDataSource().(*ServiceEndpointAzureCRDataSource)
+	ds := NewServiceEndpointAzureCRDataSource().(*endpointDataSource)
 	ds.client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_name": "the-name"})
