@@ -39,7 +39,7 @@ var (
 // PipelineAuthorizationResource is the framework resource for betterado_pipeline_authorization.
 type PipelineAuthorizationResource struct {
 	client       *client.AggregatedClient
-	pollInterval time.Duration // zero means pipelineAuthorizationPollInterval; tests shorten it
+	pollInterval time.Duration // zero means the retry package's default; tests shorten it
 }
 
 // NewPipelineAuthorizationResource returns a new framework resource.Resource.
@@ -341,7 +341,7 @@ func (r *PipelineAuthorizationResource) Create(ctx context.Context, req resource
 			return r.client.PipelinePermissionsClient.UpdatePipelinePermisionsForResource(ctx, params)
 		}
 		perm, err = pipelineAuthorizationWait(ctx, r.client, target, pipelineID,
-			r.pollIntervalOrDefault(), pipelineAuthorizationPollTimeout, resend)
+			r.pollInterval, 0, resend)
 		if err != nil {
 			resp.Diagnostics.AddError("Error waiting for pipeline authorization", err.Error())
 			return
@@ -363,14 +363,6 @@ func (r *PipelineAuthorizationResource) Create(ctx context.Context, req resource
 
 	plan = pipelineAuthorizationFlatten(plan, perm)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-}
-
-// pollIntervalOrDefault is the pause between two reads while Create waits for a write to show.
-func (r *PipelineAuthorizationResource) pollIntervalOrDefault() time.Duration {
-	if r.pollInterval > 0 {
-		return r.pollInterval
-	}
-	return pipelineAuthorizationPollInterval
 }
 
 func (r *PipelineAuthorizationResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

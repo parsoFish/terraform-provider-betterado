@@ -16,15 +16,11 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/webapi"
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
 	pipelineAuthorizationTypeRepository = "repository"
-
-	// pipelineAuthorizationPollTimeout bounds how long Create waits for a read to show a write.
-	pipelineAuthorizationPollTimeout = 2 * time.Minute
-	// pipelineAuthorizationPollInterval is the pause between two reads while waiting.
-	pipelineAuthorizationPollInterval = 3 * time.Second
 )
 
 // pipelineAuthorizationTypes lists the resource types the pipelinepermissions route serves
@@ -124,25 +120,25 @@ func pipelineAuthorizationWait(
 	interval, timeout time.Duration,
 	resend func(context.Context) (*pipelinepermissions.ResourcePipelinePermissions, error),
 ) (pipelineAuthorizationPermission, error) {
-	deadline := time.Now().Add(timeout)
-	for {
+	perm, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("the authorization of %s/%s to show in a read", target.resourceType, target.resourceID),
+		Timeout:  timeout,
+		Interval: interval,
+	}, func(ctx context.Context) (pipelineAuthorizationPermission, bool, error) {
 		got, err := clients.PipelinePermissionsClient.GetPipelinePermissionsForResource(ctx, target.getArgs())
 		if err != nil {
-			return pipelineAuthorizationPermission{}, fmt.Errorf("reading pipeline permissions: %w", err)
+			return pipelineAuthorizationPermission{}, false, fmt.Errorf("reading pipeline permissions: %w", err)
 		}
 		if perm := pipelineAuthorizationPermissionFrom(got, pipelineID); perm.authorized {
-			return perm, nil
-		}
-		if !time.Now().Before(deadline) {
-			return pipelineAuthorizationPermission{}, fmt.Errorf("timed out after %s waiting for the authorization of %s/%s to show in a read", timeout, target.resourceType, target.resourceID)
+			return perm, true, nil
 		}
 		if _, err := resend(ctx); err != nil {
-			return pipelineAuthorizationPermission{}, fmt.Errorf("re-sending the authorization: %w", err)
+			return pipelineAuthorizationPermission{}, false, fmt.Errorf("re-sending the authorization: %w", err)
 		}
-		select {
-		case <-ctx.Done():
-			return pipelineAuthorizationPermission{}, ctx.Err()
-		case <-time.After(interval):
-		}
+		return pipelineAuthorizationPermission{}, false, nil
+	})
+	if err != nil {
+		return pipelineAuthorizationPermission{}, err
 	}
+	return perm, nil
 }

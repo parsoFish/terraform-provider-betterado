@@ -22,6 +22,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // buildSettingsPriorKey is the private-state key under which Create remembers the settings from
@@ -34,8 +35,8 @@ const buildSettingsConsistentReads = 2
 // The service acknowledges a settings update before every replica serves it: a read straight after
 // the write can return the old values. buildSettingsAwait polls until reads show them.
 var (
-	buildSettingsPollInterval = 2 * time.Second
-	buildSettingsPollTimeout  = 60 * time.Second
+	buildSettingsPollInterval time.Duration // zero: the retry package's default
+	buildSettingsPollTimeout  time.Duration // zero: the retry package's default
 )
 
 // Compile-time interface checks.
@@ -131,30 +132,24 @@ func (r *BuildSettingsResource) write(ctx context.Context, project *string, want
 // buildSettingsAwait polls read until two consecutive reads show want, within
 // buildSettingsPollTimeout, and returns the last of them.
 func buildSettingsAwait(ctx context.Context, want *build.BuildSettings, read func() (*build.BuildSettings, error)) (*build.BuildSettings, error) {
-	deadline := time.Now().Add(buildSettingsPollTimeout)
-	matches := 0
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     "the build settings to show the requested values",
+		Timeout:  buildSettingsPollTimeout,
+		Interval: buildSettingsPollInterval,
+		Stable:   buildSettingsConsistentReads,
+	}, func(context.Context) (*build.BuildSettings, bool, error) {
 		got, err := read()
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		if buildSettingsShows(want, got) {
-			matches++
-			if matches >= buildSettingsConsistentReads {
-				return got, nil
-			}
-		} else {
-			matches = 0
-		}
-		if !time.Now().Add(buildSettingsPollInterval).Before(deadline) {
-			return nil, fmt.Errorf("the build settings did not show the requested values within %s", buildSettingsPollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(buildSettingsPollInterval):
-		}
+		return got, buildSettingsShows(want, got), nil
+	})
+	if err != nil {
+		return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
+			return fmt.Sprintf("the build settings did not show the requested values within %s", t.Timeout)
+		})
 	}
+	return got, nil
 }
 
 // buildSettingsState maps API settings onto a resource model.

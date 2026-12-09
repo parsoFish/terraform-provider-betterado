@@ -16,14 +16,11 @@ import (
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelinepermissions"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 const (
 	pipelinePermissionsRepositoryType = "repository"
-	// pipelinePermissionsSettleTimeout bounds how long a write waits for the service to
-	// report the permissions it has just accepted.
-	pipelinePermissionsSettleTimeout  = 90 * time.Second
-	pipelinePermissionsSettleInterval = 3 * time.Second
 )
 
 // pipelinePermissionsResourceTypes are the resource types the service holds pipeline
@@ -150,7 +147,7 @@ type pipelinePermissionsPoller struct {
 }
 
 func pipelinePermissionsDefaultPoller() pipelinePermissionsPoller {
-	return pipelinePermissionsPoller{timeout: pipelinePermissionsSettleTimeout, interval: pipelinePermissionsSettleInterval}
+	return pipelinePermissionsPoller{} // the retry package's defaults
 }
 
 // pipelinePermissionsApply makes the resource hold exactly want and returns the set the
@@ -176,25 +173,24 @@ func pipelinePermissionsApply(ctx context.Context, api pipelinePermissionsAPI, t
 	if got := pipelinePermissionsFromAPI(written); written != nil && got.equal(want) {
 		return got, nil
 	}
-	deadline := time.Now().Add(poll.timeout)
-	for {
+	got, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("the service to report all_pipelines=%v pipeline_ids=%v", want.AllPipelines, pipelinePermissionsSorted(want.PipelineIDs)),
+		Timeout:  poll.timeout,
+		Interval: poll.interval,
+	}, func(ctx context.Context) (pipelinePermissionsSet, bool, error) {
 		got, notFound, err := pipelinePermissionsRead(ctx, api, t)
 		if err != nil {
-			return pipelinePermissionsSet{}, fmt.Errorf("reading pipeline permissions after the update: %w", err)
+			return pipelinePermissionsSet{}, false, fmt.Errorf("reading pipeline permissions after the update: %w", err)
 		}
-		if !notFound && got.equal(want) {
-			return got, nil
-		}
-		if !time.Now().Before(deadline) {
-			return pipelinePermissionsSet{}, fmt.Errorf("timed out after %s waiting for the service to report all_pipelines=%v pipeline_ids=%v; it reports all_pipelines=%v pipeline_ids=%v",
-				poll.timeout, want.AllPipelines, pipelinePermissionsSorted(want.PipelineIDs), got.AllPipelines, got.PipelineIDs)
-		}
-		select {
-		case <-ctx.Done():
-			return pipelinePermissionsSet{}, ctx.Err()
-		case <-time.After(poll.interval):
-		}
+		return got, !notFound && got.equal(want), nil
+	})
+	if err != nil {
+		return pipelinePermissionsSet{}, retry.Describe(err, func(timeout *retry.TimeoutError) string {
+			return fmt.Sprintf("timed out after %s waiting for the service to report all_pipelines=%v pipeline_ids=%v; it reports all_pipelines=%v pipeline_ids=%v",
+				timeout.Timeout, want.AllPipelines, pipelinePermissionsSorted(want.PipelineIDs), got.AllPipelines, got.PipelineIDs)
+		})
 	}
+	return got, nil
 }
 
 // pipelinePermissionsRevoke withdraws exactly what held names: the all-pipelines flag when it

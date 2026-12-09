@@ -25,6 +25,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // buildDefinitionTemplateIDPattern bounds a template ID to what is safe in a URL path segment.
@@ -235,31 +236,28 @@ func (r *BuildDefinitionTemplateResource) save(ctx context.Context, plan buildDe
 // The service acknowledges a template write before every replica serves it. buildDefinitionTemplateAwait
 // polls until a read shows the template the write returned.
 var (
-	buildDefinitionTemplatePollInterval = 2 * time.Second
-	buildDefinitionTemplatePollTimeout  = 60 * time.Second
+	buildDefinitionTemplatePollInterval time.Duration // zero: the retry package's default
+	buildDefinitionTemplatePollTimeout  time.Duration // zero: the retry package's default
 )
 
 // buildDefinitionTemplateAwait polls read until the template shows the name and description of the one
 // the write returned. A missing template while polling is the write not being served yet.
 func buildDefinitionTemplateAwait(ctx context.Context, written *build.BuildDefinitionTemplate, read func() (*build.BuildDefinitionTemplate, error)) error {
-	deadline := time.Now().Add(buildDefinitionTemplatePollTimeout)
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:      "the template to show the saved values",
+		Timeout:   buildDefinitionTemplatePollTimeout,
+		Interval:  buildDefinitionTemplatePollInterval,
+		Retryable: buildDefinitionTemplateMissing,
+	}, func(context.Context) (bool, error) {
 		got, err := read()
-		switch {
-		case err == nil && got != nil && derefOr(got.Name) == derefOr(written.Name) && derefOr(got.Description) == derefOr(written.Description):
-			return nil
-		case err != nil && !buildDefinitionTemplateMissing(err):
-			return err
+		if err != nil {
+			return false, err
 		}
-		if !time.Now().Add(buildDefinitionTemplatePollInterval).Before(deadline) {
-			return fmt.Errorf("the template did not show the saved values within %s", buildDefinitionTemplatePollTimeout)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(buildDefinitionTemplatePollInterval):
-		}
-	}
+		return got != nil && derefOr(got.Name) == derefOr(written.Name) && derefOr(got.Description) == derefOr(written.Description), nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the template did not show the saved values within %s", t.Timeout)
+	})
 }
 
 func (r *BuildDefinitionTemplateResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
