@@ -55,7 +55,7 @@ func collectionAvatarPriorOf(collectionID string, img *orgcollection.Image) (col
 // upload, so the bytes are never compared. A resource without a
 // record (an imported one) leaves the avatar as it is.
 func (r *collectionAvatarResource) restorePrior(ctx context.Context, store adoption.Store, collectionID string) diag.Diagnostics {
-	cfg := r.settle.withDefaults()
+	cfg := r.settle
 	own, _, diags := adoption.Recorded[string](ctx, store, collectionAvatarOwnStampKey)
 	if diags.HasError() {
 		return diags

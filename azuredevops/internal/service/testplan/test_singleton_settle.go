@@ -72,7 +72,7 @@ func testSingletonPoll[T any](ctx context.Context, what string, read func(contex
 	})
 	if err != nil {
 		var timeout *retry.TimeoutError
-		if errors.As(err, &timeout) && !errors.Is(err, context.DeadlineExceeded) {
+		if errors.As(err, &timeout) && !retry.ContextEnded(err) {
 			if pending := unapplied(last); len(pending) > 0 {
 				return last, fmt.Errorf("the service did not apply %s of the %s within %s", strings.Join(pending, ", "), what, timeout.Timeout)
 			}

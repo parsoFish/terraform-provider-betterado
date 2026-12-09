@@ -56,6 +56,9 @@ type TimeoutError struct {
 	// What names what was waited for ("the board columns to show the write"). The
 	// Until family always sets it.
 	What string
+	// ByContext is true when the caller's own context deadline (a resource's
+	// configured timeout) ended the wait, not the bound of the wait itself.
+	ByContext bool
 	// Message, when set, is the whole text of the error: the caller's own wording of
 	// the timeout (see Describe), the error staying a *TimeoutError.
 	Message string
@@ -127,4 +130,12 @@ func Describe(err error, words func(*TimeoutError) string) error {
 	described := *timeout
 	described.Message = words(timeout)
 	return &described
+}
+
+// ContextEnded reports whether err is a timeout that the caller's own context
+// deadline caused (the resource's configured timeout), as opposed to the wait's
+// own bound.
+func ContextEnded(err error) bool {
+	var timeout *TimeoutError
+	return errors.As(err, &timeout) && timeout.ByContext
 }

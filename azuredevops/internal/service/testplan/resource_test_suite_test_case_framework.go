@@ -378,7 +378,7 @@ func (r *TestSuiteTestCaseResource) settle(ctx context.Context, key testSuiteTes
 	})
 	if err != nil {
 		var timeout *retry.TimeoutError
-		if errors.As(err, &timeout) && !errors.Is(err, context.DeadlineExceeded) {
+		if errors.As(err, &timeout) && !retry.ContextEnded(err) {
 			if last == nil {
 				return nil, fmt.Errorf("the suite did not report test case %d within %s", key.testCaseID, timeout.Timeout)
 			}

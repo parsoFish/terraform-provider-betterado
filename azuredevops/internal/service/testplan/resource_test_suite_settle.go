@@ -180,7 +180,7 @@ func testSuiteSettle(ctx context.Context, c *client.AggregatedClient, projectID 
 	switch {
 	case err == nil:
 		return settled, nil
-	case errors.As(err, &timeout) && !errors.Is(err, context.DeadlineExceeded):
+	case errors.As(err, &timeout) && !retry.ContextEnded(err):
 		if lastRead == nil {
 			return nil, fmt.Errorf("test suite %d was not readable within %s of being written", suiteID, timeout.Timeout)
 		}

@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -80,7 +79,7 @@ func (r *gitPullRequestResource) pollPullRequest(
 	switch {
 	case err == nil:
 		return pr, true, nil
-	case retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded):
+	case retry.IsTimeout(err) && !retry.ContextEnded(err):
 		return pr, false, nil // a pull request that never settled is the caller's to describe
 	}
 	return pr, false, err

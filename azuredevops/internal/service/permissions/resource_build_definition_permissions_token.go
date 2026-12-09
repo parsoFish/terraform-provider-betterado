@@ -2,7 +2,6 @@ package permissions
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -55,7 +54,7 @@ func waitForBuildDefinitionPermissionsToken(ctx context.Context, c *client.Aggre
 		return token, err == nil, err
 	})
 	if err != nil {
-		if retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded) {
+		if retry.IsTimeout(err) && !retry.ContextEnded(err) {
 			return "", retry.Describe(err, func(t *retry.TimeoutError) string {
 				return fmt.Sprintf("build definition %s was still not found after %s: %v", buildDefinitionID, t.Timeout, t.LastError)
 			})

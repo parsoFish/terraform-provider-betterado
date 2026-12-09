@@ -202,7 +202,7 @@ func collectionPropertiesShown(bag, managed map[string]string) bool {
 // records, or the confirm window ends, and returns the last read. Keys still
 // missing then are gone, and values still different are drift.
 func (r *collectionPropertiesResource) confirmed(ctx context.Context, managed map[string]string) (string, map[string]string, error) {
-	cfg := r.settle.withDefaults()
+	cfg := r.settle
 	if cfg.timeout > collectionPropertiesConfirmTimeout {
 		cfg.timeout = collectionPropertiesConfirmTimeout
 	}

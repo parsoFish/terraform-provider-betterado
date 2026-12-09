@@ -116,7 +116,7 @@ func aclPermissionsWait(ctx context.Context, sn *securityhelper.SecurityNamespac
 		return details, len(missing) == 0 && (details.ACLExists || aclPermissionsAllNotSetTypes(want)), nil
 	})
 	if err != nil {
-		if retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded) {
+		if retry.IsTimeout(err) && !retry.ContextEnded(err) {
 			return nil, retry.Describe(err, func(t *retry.TimeoutError) string {
 				return fmt.Sprintf("timed out after %s waiting for the service to report the permissions of %q on %q (not yet reflected: %s); raise the timeouts block if the service is slow",
 					t.Timeout, principal, sn.GetToken(), strings.Join(missing, ", "))

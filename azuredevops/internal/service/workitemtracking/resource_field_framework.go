@@ -442,7 +442,7 @@ func (r *FieldResource) fieldSettle(ctx context.Context, m *fieldModel, written 
 	var timeout *retry.TimeoutError
 	switch {
 	case err == nil:
-	case errors.As(err, &timeout) && !errors.Is(err, context.DeadlineExceeded):
+	case errors.As(err, &timeout) && !retry.ContextEnded(err):
 		d.AddError("Error reading field", fmt.Sprintf("field %s did not become readable within %s after the write", referenceName, timeout.Timeout))
 	case ctx.Err() != nil:
 		d.AddError("Error reading field", fmt.Sprintf("waiting for field %s: %v", referenceName, err))

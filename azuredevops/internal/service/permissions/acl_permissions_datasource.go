@@ -6,7 +6,6 @@ package permissions
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"reflect"
 	"time"
@@ -115,7 +114,7 @@ func aclPermissionsSettledDetails(ctx context.Context, sn *securityhelper.Securi
 	}, func(context.Context) (*securityhelper.PrincipalACEDetails, error) {
 		return sn.GetPrincipalACEDetails(principal)
 	}, func(a, b *securityhelper.PrincipalACEDetails) bool { return reflect.DeepEqual(a, b) })
-	if retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded) {
+	if retry.IsTimeout(err) && !retry.ContextEnded(err) {
 		return details, nil
 	}
 	return details, err

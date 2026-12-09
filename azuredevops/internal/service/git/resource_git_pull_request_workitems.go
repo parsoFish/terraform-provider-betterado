@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -92,7 +91,7 @@ func (r *gitPullRequestResource) waitForWorkItems(ctx context.Context, ref gitPu
 	switch {
 	case err == nil:
 		return refs, true, nil
-	case retry.IsTimeout(err) && !errors.Is(err, context.DeadlineExceeded):
+	case retry.IsTimeout(err) && !retry.ContextEnded(err):
 		return refs, false, nil
 	}
 	return refs, false, err

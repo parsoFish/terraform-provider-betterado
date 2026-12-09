@@ -117,7 +117,7 @@ func (r *TeamIterationCapacityResource) restorePlan(key teamIterationCapacityKey
 			})
 			// If it never answers, the service's own error is the one to report.
 			var timeout *retry.TimeoutError
-			if errors.As(err, &timeout) && timeout.LastError != nil && !errors.Is(timeout.LastError, context.DeadlineExceeded) {
+			if errors.As(err, &timeout) && timeout.LastError != nil && !timeout.ByContext {
 				return nil, timeout.LastError
 			}
 			return got, err

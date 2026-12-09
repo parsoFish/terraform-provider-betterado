@@ -168,7 +168,7 @@ func waitEnded(ctx context.Context, o Options, timeout time.Duration, detail str
 	}
 	// The resource's own deadline fell before the wait's: still a timeout, and
 	// errors.Is(err, context.DeadlineExceeded) holds.
-	return &TimeoutError{What: o.What, Timeout: timeout, LastState: detail, LastError: cause, Message: stopped}
+	return &TimeoutError{What: o.What, Timeout: timeout, LastState: detail, LastError: cause, Message: stopped, ByContext: true}
 }
 
 // Until polls check until it reports done (Options.Stable times in a row).

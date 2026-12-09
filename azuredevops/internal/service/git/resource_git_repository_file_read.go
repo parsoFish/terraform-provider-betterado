@@ -364,7 +364,7 @@ func (r *gitRepositoryFileResource) settleAfterWrite(ctx context.Context, m *git
 	var timeout *retry.TimeoutError
 	switch {
 	case err == nil:
-	case errors.As(err, &timeout) && !errors.Is(err, context.DeadlineExceeded):
+	case errors.As(err, &timeout) && !retry.ContextEnded(err):
 		diags.AddError("Repository file not visible after write",
 			fmt.Sprintf("The push succeeded but the service did not show the file after %s. repositoryID: %s, branch: %s, file: %s, commit: %s.",
 				timeout.Timeout, repoID, branch, file, commitID))

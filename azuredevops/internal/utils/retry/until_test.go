@@ -437,3 +437,18 @@ func TestUntilAgree_aTimeoutReturnsTheLastRead(t *testing.T) {
 	require.True(t, IsTimeout(err))
 	require.Positive(t, got)
 }
+
+func TestContextEnded_toldApartFromTheWaitsOwnTimeout(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	byContext := Until(ctx, Options{What: "x", Timeout: time.Minute, Interval: quick}, func(context.Context) (bool, error) { return false, nil })
+	own := Until(context.Background(), Options{What: "x", Timeout: 20 * time.Millisecond, Interval: quick}, func(ctx context.Context) (bool, error) {
+		<-ctx.Done() // a read cut by the wait's own bound
+		return false, ctx.Err()
+	})
+
+	require.True(t, ContextEnded(byContext))
+	require.True(t, IsTimeout(own))
+	require.False(t, ContextEnded(own), "the wait's own bound is not the caller's deadline")
+	require.False(t, ContextEnded(nil))
+}
