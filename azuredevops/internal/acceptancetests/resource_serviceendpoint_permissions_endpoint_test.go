@@ -77,6 +77,12 @@ func TestAccServiceEndpointPermissions_lifecycle(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclServiceEndpointPermissionsEndpoint(endpointName, "", `Use        = "deny"`, `Administer = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }

@@ -104,10 +104,10 @@ output "effective_view_releases" {
 
 ### Read-Only
 
-- `effective_permissions` (Map of String) The permissions listed in `permissions`, as the principal effectively holds them on the token once inheritance is resolved: `allow`, `deny` or `notset`.
-- `id` (String) The resource ID, formed as `<token>/<principal>`.
+- `effective_permissions` (Map of String) The permissions the principal ends up with on this token (explicit and inherited, combined): every permission of the namespace mapped to `allow`, `deny` or `notset`.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 - `inherit_permissions` (Boolean) Whether the token inherits permissions from its parent. A property of the token, not of the principal; it is changed with `betterado_security_acl`.
-- `inherited_permissions` (Map of String) The permissions listed in `permissions`, as the principal inherits them from the parent token: `allow`, `deny` or `notset`.
+- `inherited_permissions` (Map of String) The permissions the principal inherits from parent tokens: every permission of the namespace mapped to `allow`, `deny` or `notset`.
 
 <a id="nestedatt--timeouts"></a>
 ### Nested Schema for `timeouts`

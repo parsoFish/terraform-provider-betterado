@@ -221,13 +221,30 @@ func (sn *SecurityNamespace) GetToken() string {
 	return sn.token
 }
 
+// NamespaceDefinitionError is the failure of loading the definition of a security namespace: a 404 from it says
+// the namespace is unavailable, not that an ACL or an identity is gone.
+type NamespaceDefinitionError struct{ Err error }
+
+func (e *NamespaceDefinitionError) Error() string { return e.Err.Error() }
+
+func (e *NamespaceDefinitionError) Unwrap() error { return e.Err }
+
+// PrincipalKnown reports whether the service knows an active identity for the principal.
+func (sn *SecurityNamespace) PrincipalKnown(principal string) (bool, error) {
+	idList, err := sn.tryGetIdentitiesFromSubjects(&[]string{principal})
+	if err != nil {
+		return false, err
+	}
+	return idList != nil && len(*idList) > 0, nil
+}
+
 func (sn *SecurityNamespace) GetActionDefinitions() (*map[string]security.ActionDefinition, error) {
 	if sn.actions == nil {
 		secns, err := sn.securityClient.QuerySecurityNamespaces(sn.context, security.QuerySecurityNamespacesArgs{
 			SecurityNamespaceId: &sn.namespaceID,
 		})
 		if err != nil {
-			return nil, err
+			return nil, &NamespaceDefinitionError{Err: err}
 		}
 		if secns == nil || len(*secns) == 0 || (*secns)[0].Actions == nil || len(*(*secns)[0].Actions) == 0 {
 			return nil, fmt.Errorf("Failed to load security namespace definition with id [%s]", sn.namespaceID)
@@ -277,6 +294,14 @@ func (sn *SecurityNamespace) GetAccessControlList(descriptorList *[]string) (*se
 		return nil, fmt.Errorf("Failed to load current ACL for token [%s]. Result set contains more than one ACL", sn.token)
 	}
 	return &(*acl)[0], nil
+}
+
+// WithContext returns the namespace with every call it makes bound to ctx, for a caller that has the context of
+// its own request: the namespace is opened with the provider's context.
+func (sn *SecurityNamespace) WithContext(ctx context.Context) *SecurityNamespace {
+	bound := *sn
+	bound.context = ctx
+	return &bound
 }
 
 func (sn *SecurityNamespace) tryGetIdentitiesFromSubjects(principal *[]string) (*[]identity.Identity, error) {

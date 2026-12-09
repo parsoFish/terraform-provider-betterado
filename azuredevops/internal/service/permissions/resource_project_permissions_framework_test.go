@@ -22,12 +22,34 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/security"
 	"github.com/parsoFish/terraform-provider-betterado/azdosdkmocks"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
-	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+type projectPermissionsModel struct {
+	ID          types.String `tfsdk:"id"`
+	ProjectID   types.String `tfsdk:"project_id"`
+	Principal   types.String `tfsdk:"principal"`
+	Permissions types.Map    `tfsdk:"permissions"`
+	Replace     types.Bool   `tfsdk:"replace"`
+
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type projectPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
 
 const (
 	ppTestProjectID = "11111111-2222-4333-8444-555555555555"
@@ -43,6 +65,11 @@ const (
 
 // ppFakeServer is an in-memory Project ACL behind the mocked security client. A
 // write becomes visible only after staleReads reads that still show the old entry.
+func init() {
+	// Keep the sync-loop unit tests fast.
+	aclPermissionsPollInterval = time.Millisecond
+}
+
 type ppFakeServer struct {
 	aclExists    bool
 	allow, deny  int
@@ -67,9 +94,9 @@ type ppWrite struct {
 	}
 }
 
-func ppNewResource(t *testing.T, srv *ppFakeServer) *projectPermissionsFrameworkResource {
+func ppNewResource(t *testing.T, srv *ppFakeServer) *aclPermissionsResource {
 	t.Helper()
-	return &projectPermissionsFrameworkResource{client: ppNewClient(t, srv), pollInterval: time.Millisecond}
+	return &aclPermissionsResource{spec: projectPermissionsSpec(), client: ppNewClient(t, srv)}
 }
 
 func ppNewClient(t *testing.T, srv *ppFakeServer) *client.AggregatedClient {
@@ -220,7 +247,7 @@ func ppEmptyState(t *testing.T) tfsdk.State {
 	return tfsdk.State{Schema: sch, Raw: tftypes.NewValue(sch.Type().TerraformType(context.Background()), nil)}
 }
 
-func ppCreate(t *testing.T, r *projectPermissionsFrameworkResource, m projectPermissionsModel) (*resource.CreateResponse, projectPermissionsModel) {
+func ppCreate(t *testing.T, r *aclPermissionsResource, m projectPermissionsModel) (*resource.CreateResponse, projectPermissionsModel) {
 	t.Helper()
 	resp := &resource.CreateResponse{State: ppEmptyState(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: ppPlan(t, m)}, resp)
@@ -287,82 +314,6 @@ func TestProjectPermissions_ParseID(t *testing.T) {
 	}
 }
 
-func TestProjectPermissions_WantedACE(t *testing.T) {
-	actions := map[string]security.ActionDefinition{
-		"READ": {Name: converter.String("READ"), Bit: converter.Int(1)},
-		"EDIT": {Name: converter.String("EDIT"), Bit: converter.Int(2)},
-	}
-	configured := map[string]string{"READ": "Allow"}
-
-	replaced := projectPermissionsWantedACE(configured, &actions, true)
-	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, replaced["READ"])
-	assert.Equal(t, securityhelper.PermissionTypeValues.NotSet, replaced["EDIT"], "replace clears what the config does not name")
-
-	merged := projectPermissionsWantedACE(configured, &actions, false)
-	assert.Equal(t, map[securityhelper.ActionName]securityhelper.PermissionType{"READ": "allow"}, merged)
-}
-
-func TestProjectPermissions_KeepCase(t *testing.T) {
-	got := projectPermissionsKeepCase(
-		map[string]string{"READ": "allow", "WRITE": "deny", "ADMIN": "notset"},
-		map[string]string{"READ": "Allow", "WRITE": "Allow", "ADMIN": "NotSet"},
-	)
-	assert.Equal(t, map[string]string{"READ": "Allow", "WRITE": "deny", "ADMIN": "NotSet"}, got)
-}
-
-func TestProjectPermissions_WaitForSync(t *testing.T) {
-	want := map[securityhelper.ActionName]securityhelper.PermissionType{"READ": "allow"}
-
-	t.Run("polls through stale reads", func(t *testing.T) {
-		calls := 0
-		ace, err := projectPermissionsWaitForSync(context.Background(), time.Second, time.Millisecond,
-			func() (*projectPermissionsACE, error) {
-				calls++
-				state := "notset"
-				if calls > 3 {
-					state = "allow"
-				}
-				return &projectPermissionsACE{ACEFound: true, Explicit: map[string]string{"READ": state}}, nil
-			}, want)
-		require.NoError(t, err)
-		assert.Equal(t, 4, calls)
-		assert.Equal(t, "allow", ace.Explicit["READ"])
-	})
-
-	t.Run("times out with a clear error", func(t *testing.T) {
-		_, err := projectPermissionsWaitForSync(context.Background(), 30*time.Millisecond, time.Millisecond,
-			func() (*projectPermissionsACE, error) {
-				return &projectPermissionsACE{ACEFound: true, Explicit: map[string]string{"READ": "notset"}}, nil
-			}, want)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "timed out")
-		assert.Contains(t, err.Error(), "READ (want allow, have notset)")
-	})
-
-	t.Run("a read error ends the wait", func(t *testing.T) {
-		_, err := projectPermissionsWaitForSync(context.Background(), time.Second, time.Millisecond,
-			func() (*projectPermissionsACE, error) { return nil, assert.AnError }, want)
-		require.ErrorIs(t, err, assert.AnError)
-	})
-
-	t.Run("a cancelled context ends the wait", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
-		cancel()
-		_, err := projectPermissionsWaitForSync(ctx, time.Hour, time.Hour,
-			func() (*projectPermissionsACE, error) {
-				return &projectPermissionsACE{Explicit: map[string]string{"READ": "notset"}}, nil
-			}, want)
-		require.Error(t, err)
-	})
-
-	t.Run("an entry that is gone counts as notset", func(t *testing.T) {
-		_, err := projectPermissionsWaitForSync(context.Background(), time.Second, time.Millisecond,
-			func() (*projectPermissionsACE, error) { return &projectPermissionsACE{}, nil },
-			map[securityhelper.ActionName]securityhelper.PermissionType{"READ": "notset"})
-		require.NoError(t, err)
-	})
-}
-
 // ── Create / Update / Read / Import ───────────────────────────────────────────
 
 func TestProjectPermissions_Create_ReplaceClearsUnmanagedBits(t *testing.T) {
@@ -381,8 +332,8 @@ func TestProjectPermissions_Create_ReplaceClearsUnmanagedBits(t *testing.T) {
 	assert.Equal(t, ppTestTokenPfx+ppTestProjectID+"/"+ppTestPrincipal, out.ID.ValueString())
 	assert.Equal(t, map[string]string{"READ": "Allow", "WRITE": "NotSet"}, ppMapOf(t, out.Permissions), "state keeps the configured spelling")
 	assert.True(t, out.InheritPermissions.ValueBool())
-	assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "allow"}, ppMapOf(t, out.EffectivePermissions))
-	assert.Equal(t, map[string]string{"READ": "notset", "WRITE": "allow"}, ppMapOf(t, out.InheritedPermissions))
+	assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "allow", "DELETE": "notset", "ADMIN": "notset"}, ppMapOf(t, out.EffectivePermissions))
+	assert.Equal(t, map[string]string{"READ": "notset", "WRITE": "allow", "DELETE": "notset", "ADMIN": "notset"}, ppMapOf(t, out.InheritedPermissions))
 }
 
 func TestProjectPermissions_Create_MergeKeepsUnmanagedBits(t *testing.T) {
@@ -406,7 +357,7 @@ func TestProjectPermissions_Create_WaitsForStaleReads(t *testing.T) {
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 
 	assert.Equal(t, map[string]string{"READ": "deny"}, ppMapOf(t, out.Permissions))
-	assert.Equal(t, map[string]string{"READ": "deny"}, ppMapOf(t, out.EffectivePermissions), "built from the converged read, not from a stale one")
+	assert.Equal(t, map[string]string{"READ": "deny", "WRITE": "notset", "DELETE": "notset", "ADMIN": "notset"}, ppMapOf(t, out.EffectivePermissions), "built from the converged read, not from a stale one")
 	assert.Zero(t, srv.staleReads, "every stale read was consumed before the resource reported success")
 }
 
@@ -450,7 +401,7 @@ func TestProjectPermissions_Read(t *testing.T) {
 		resp, out := read(t, srv, map[string]string{"READ": "Allow", "WRITE": "Allow"})
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		assert.Equal(t, map[string]string{"READ": "Allow", "WRITE": "deny"}, ppMapOf(t, out.Permissions), "DELETE is not declared, so it is not reported")
-		assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "deny"}, ppMapOf(t, out.EffectivePermissions))
+		assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "deny", "DELETE": "allow", "ADMIN": "notset"}, ppMapOf(t, out.EffectivePermissions))
 		assert.True(t, out.InheritPermissions.ValueBool())
 	})
 
@@ -506,7 +457,7 @@ func TestProjectPermissions_ImportState_Errors(t *testing.T) {
 
 func TestProjectPermissionsDataSource_Read(t *testing.T) {
 	srv := &ppFakeServer{aclExists: true, allow: ppBitRead, deny: ppBitDelete, inheritedAll: ppBitWrite, inherit: true}
-	d := &projectPermissionsDataSource{client: ppNewClient(t, srv)}
+	d := &aclPermissionsDataSource{spec: projectPermissionsSpec(), client: ppNewClient(t, srv)}
 
 	var sch datasource.SchemaResponse
 	d.Schema(context.Background(), datasource.SchemaRequest{}, &sch)
@@ -537,4 +488,23 @@ func TestProjectPermissionsDataSource_Read(t *testing.T) {
 	assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "notset", "DELETE": "deny", "ADMIN": "notset"}, ppMapOf(t, out.Permissions))
 	assert.Equal(t, map[string]string{"READ": "allow", "WRITE": "allow", "DELETE": "deny", "ADMIN": "notset"}, ppMapOf(t, out.EffectivePermissions))
 	assert.Equal(t, map[string]string{"READ": "notset", "WRITE": "allow", "DELETE": "notset", "ADMIN": "notset"}, ppMapOf(t, out.InheritedPermissions))
+}
+
+// projectPermissionsID is the id of the permissions of a principal on a project.
+func projectPermissionsID(projectID, principal string) string {
+	return projectPermissionsTokenPrefix + projectID + "/" + principal
+}
+
+// replace = true rewrites the entry from nothing, so a bit the namespace gives no action name goes too.
+func TestProjectPermissions_Create_ReplaceClearsABitWithNoActionName(t *testing.T) {
+	const unnamedBit = 1 << 20
+	srv := &ppFakeServer{aclExists: true, allow: ppBitRead | unnamedBit, inherit: true}
+	r := ppNewResource(t, srv)
+
+	resp, _ := ppCreate(t, r, ppModel(t, map[string]string{"READ": "Allow"}, true))
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+
+	require.Len(t, srv.writes, 1)
+	assert.False(t, srv.writes[0].Merge)
+	assert.Equal(t, ppBitRead, srv.writes[0].AccessControlEntries[0].Allow, "the unnamed bit is not kept")
 }

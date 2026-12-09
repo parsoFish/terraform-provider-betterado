@@ -10,6 +10,8 @@ import (
 // service returned extended information, the inheritance-resolved ones.
 // Every map holds every action of the namespace.
 type PrincipalACEDetails struct {
+	// PrincipalFound is false when the service knows no active identity for the principal.
+	PrincipalFound bool
 	// ACLExists is false when the token has no ACL at all; every other field then
 	// describes an empty ACL (nothing set, nothing known about inheritance).
 	ACLExists bool
@@ -38,6 +40,10 @@ func (sn *SecurityNamespace) GetPrincipalACEDetails(principal string) (*Principa
 	if err != nil {
 		return nil, err
 	}
+	if len(*idList) == 0 {
+		// The service knows no active identity for the principal: there is no entry to look for.
+		return &PrincipalACEDetails{Explicit: principalACEBits(actions, 0, 0)}, nil
+	}
 	var descriptors []string
 	for _, id := range *idList {
 		if id.Descriptor != nil {
@@ -49,10 +55,11 @@ func (sn *SecurityNamespace) GetPrincipalACEDetails(principal string) (*Principa
 		return nil, err
 	}
 	if acl == nil {
-		return &PrincipalACEDetails{Explicit: principalACEBits(actions, 0, 0)}, nil
+		return &PrincipalACEDetails{PrincipalFound: len(*idList) > 0, Explicit: principalACEBits(actions, 0, 0)}, nil
 	}
 
 	details := &PrincipalACEDetails{
+		PrincipalFound:     len(*idList) > 0,
 		ACLExists:          true,
 		InheritPermissions: acl.InheritPermissions,
 		Explicit:           principalACEBits(actions, 0, 0),
@@ -98,11 +105,12 @@ func principalACEBits(actions *map[string]security.ActionDefinition, allow, deny
 	out := make(map[ActionName]PermissionType, len(*actions))
 	for name, def := range *actions {
 		bit := principalACEInt(def.Bit)
+		// An explicit deny wins over an allow; an action without a bit is never set.
 		switch {
-		case allow&bit != 0:
-			out[ActionName(name)] = PermissionTypeValues.Allow
-		case deny&bit != 0:
+		case bit != 0 && deny&bit != 0:
 			out[ActionName(name)] = PermissionTypeValues.Deny
+		case bit != 0 && allow&bit != 0:
+			out[ActionName(name)] = PermissionTypeValues.Allow
 		default:
 			out[ActionName(name)] = PermissionTypeValues.NotSet
 		}

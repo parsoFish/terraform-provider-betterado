@@ -66,10 +66,19 @@ resource "betterado_tfvc_permissions" "folder" {
 
 - `path` (String) The path inside the project's TFVC repository, relative to the project root (for example "src/app"). Leave unset for the root of the project.
 - `replace` (Boolean) When true (the default) permissions the principal holds on this path that `permissions` does not name are cleared; when false they are kept and only the named ones change.
+- `timeouts` (Attributes) (see [below for nested schema](#nestedatt--timeouts))
 
 ### Read-Only
 
-- `id` (String) The ACL token and the principal, as "<token>/<principal>".
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
+
+<a id="nestedatt--timeouts"></a>
+### Nested Schema for `timeouts`
+
+Optional:
+
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
 
 ## Import
 

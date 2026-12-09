@@ -78,6 +78,12 @@ func TestAccGitPermissions_lifecycle(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclGitPermissionsRepo(repoName, "", `CreateTag  = "deny"`, `ManageNote = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }
@@ -139,6 +145,12 @@ func TestAccGitPermissions_branch(t *testing.T) {
 				ResourceName:      gitPermissionsAccNode,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclGitPermissionsRepo(repoName, `branch_name = "master"`, `ForcePush = "deny"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 			{
 				// The same branch written with its refs/heads/ prefix is the same token:

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -26,6 +28,30 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type serviceendpointPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	ServiceEndpointID    types.String   `tfsdk:"serviceendpoint_id"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type serviceendpointPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	ServiceEndpointID    types.String `tfsdk:"serviceendpoint_id"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	serviceendpointPermissionsTestProject    = "11111111-2222-3333-4444-555555555555"
 	serviceendpointPermissionsTestEndpoint   = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -38,7 +64,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	serviceendpointPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 // serviceendpointPermissionsFakes wires mocks for the namespace definition, the identity lookup and
@@ -112,7 +138,7 @@ func TestServiceEndpointPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"Administer": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForServiceEndpointPermissions(context.Background(), serviceendpointPermissionsTestNamespace(t, f),
+	details, err := aclPermissionsWait(context.Background(), serviceendpointPermissionsTestNamespace(t, f),
 		serviceendpointPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
@@ -127,7 +153,7 @@ func TestServiceEndpointPermissions_waitFailsWhenTheServiceNeverConverges(t *tes
 		"Use": securityhelper.PermissionTypeValues.Allow,
 	}
 
-	_, err := waitForServiceEndpointPermissions(context.Background(), serviceendpointPermissionsTestNamespace(t, f),
+	_, err := aclPermissionsWait(context.Background(), serviceendpointPermissionsTestNamespace(t, f),
 		serviceendpointPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
@@ -142,7 +168,7 @@ func TestServiceEndpointPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForServiceEndpointPermissions(ctx, serviceendpointPermissionsTestNamespace(t, f), serviceendpointPermissionsTestGroup,
+	_, err := aclPermissionsWait(ctx, serviceendpointPermissionsTestNamespace(t, f), serviceendpointPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"Use": securityhelper.PermissionTypeValues.Allow},
 		false, time.Minute, time.Millisecond)
 
@@ -160,7 +186,7 @@ func TestServiceEndpointPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *t
 	)
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"Use": securityhelper.PermissionTypeValues.Allow}
 
-	details, err := waitForServiceEndpointPermissions(context.Background(), serviceendpointPermissionsTestNamespace(t, f),
+	details, err := aclPermissionsWait(context.Background(), serviceendpointPermissionsTestNamespace(t, f),
 		serviceendpointPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
@@ -340,14 +366,9 @@ func TestServiceEndpointPermissions_readKeepsTheCaseOfAConfiguredValue(t *testin
 			"Use": "allow", "Administer": "deny", "Create": "notset",
 		},
 	}
-	model := serviceendpointPermissionsModel{}
-
-	diags := serviceendpointPermissionsSetManaged(context.Background(), &model, details,
+	got := aclPermissionsManaged(details,
 		map[string]string{"Use": "Allow", "Administer": "allow", "Gone": "deny"})
 
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{
 		"Use":        "Allow", // same value, configured case kept
 		"Administer": "deny",  // the service differs: drift is shown
@@ -386,7 +407,7 @@ func TestServiceEndpointPermissionsDataSource_readsExplicitInheritedAndEffective
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse, 0, ext, true), nil)
+		Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse, 0, ext, true), nil).AnyTimes()
 
 	ds := NewServiceEndpointPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse
@@ -449,7 +470,7 @@ func TestServiceEndpointPermissions_applyDropsUnmanagedBitsOnReplaceAndWaitsForT
 				f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 					Return(serviceendpointPermissionsACL(wantAfter, 0, nil, true), nil),
 			)
-			r := &serviceendpointPermissionsFrameworkResource{client: f.client}
+			r := &aclPermissionsResource{spec: serviceendpointPermissionsSpec(), client: f.client}
 			model := serviceendpointPermissionsModel{
 				ProjectID:   types.StringValue(serviceendpointPermissionsTestProject),
 				Principal:   types.StringValue(serviceendpointPermissionsTestGroup),
@@ -457,7 +478,7 @@ func TestServiceEndpointPermissions_applyDropsUnmanagedBitsOnReplaceAndWaitsForT
 				Permissions: types.MapValueMust(types.StringType, map[string]attr.Value{"Use": types.StringValue("Allow")}),
 			}
 
-			err := r.applyPermissions(context.Background(), &model, time.Second)
+			err := aclPermissionsTestApply(t, r, &model, time.Second)
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantAllow, *posted.Allow)

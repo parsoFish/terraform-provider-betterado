@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -27,6 +29,16 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+type taskGroupPermissionsModel struct {
+	Timeouts    timeouts.Value `tfsdk:"timeouts"`
+	ID          types.String   `tfsdk:"id"`
+	ProjectID   types.String   `tfsdk:"project_id"`
+	TaskGroupID types.String   `tfsdk:"task_group_id"`
+	Principal   types.String   `tfsdk:"principal"`
+	Permissions types.Map      `tfsdk:"permissions"`
+	Replace     types.Bool     `tfsdk:"replace"`
+}
 
 const (
 	taskGroupPermsDescriptor    = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1"
@@ -49,7 +61,7 @@ func TestUnitTaskGroupPermissions_Token(t *testing.T) {
 func TestUnitTaskGroupPermissions_ParseImportID(t *testing.T) {
 	project, file := taskGroupPermsProjectID, taskGroupPermsTaskGroupID
 
-	p, f, principal, err := taskGroupPermissionsParseImportID(project + "/" + file + "/vssgp.abc")
+	p, f, principal, err := projectItemPermissionsParseImportID(taskGroupPermissionsKind, project+"/"+file+"/vssgp.abc")
 	require.NoError(t, err)
 	assert.Equal(t, project, p)
 	assert.Equal(t, file, f)
@@ -63,7 +75,7 @@ func TestUnitTaskGroupPermissions_ParseImportID(t *testing.T) {
 		"blank principal":   project + "/" + file + "/  ",
 		"missing principal": project + "/" + file + "/",
 	} {
-		_, _, _, err := taskGroupPermissionsParseImportID(id)
+		_, _, _, err := projectItemPermissionsParseImportID(taskGroupPermissionsKind, id)
 		assert.Error(t, err, name)
 	}
 }
@@ -72,38 +84,38 @@ func TestUnitTaskGroupPermissions_Filter(t *testing.T) {
 	current := map[string]string{"Administer": "allow", "Edit": "deny", "Delete": "notset"}
 
 	assert.Equal(t, map[string]string{"Administer": "allow", "Delete": "notset"},
-		taskGroupPermissionsFilter(current, map[string]string{"Administer": "allow", "Delete": "notset", "Unknown": "allow"}),
+		projectItemPermissionsFilter(current, map[string]string{"Administer": "allow", "Delete": "notset", "Unknown": "allow"}),
 		"only the tracked actions that the ACL reports are kept")
 	assert.Equal(t, map[string]string{"Administer": "allow", "Edit": "deny"},
-		taskGroupPermissionsFilter(current, nil),
+		projectItemPermissionsFilter(current, nil),
 		"after an import every explicitly set action is kept and notset is dropped")
 }
 
 func TestUnitTaskGroupPermissions_Reached(t *testing.T) {
 	current := map[string]string{"Administer": "allow", "Edit": "deny"}
-	assert.True(t, taskGroupPermissionsReached(map[string]string{"Administer": "allow", "Edit": "deny"}, current, false))
-	assert.True(t, taskGroupPermissionsReached(map[string]string{"Delete": "notset"}, current, false), "an absent action reads as notset")
-	assert.False(t, taskGroupPermissionsReached(map[string]string{"Administer": "deny"}, current, false))
-	assert.False(t, taskGroupPermissionsReached(map[string]string{"Delete": "allow"}, current, false))
+	assert.True(t, projectItemPermissionsReached(map[string]string{"Administer": "allow", "Edit": "deny"}, current, false))
+	assert.True(t, projectItemPermissionsReached(map[string]string{"Delete": "notset"}, current, false), "an absent action reads as notset")
+	assert.False(t, projectItemPermissionsReached(map[string]string{"Administer": "deny"}, current, false))
+	assert.False(t, projectItemPermissionsReached(map[string]string{"Delete": "allow"}, current, false))
 }
 
 func TestUnitTaskGroupPermissions_Reached_ReplaceNeedsEveryUnnamedActionNotSet(t *testing.T) {
 	current := map[string]string{"Administer": "allow", "Edit": "deny", "Delete": "notset"}
-	assert.True(t, taskGroupPermissionsReached(map[string]string{"Administer": "allow", "Edit": "deny"}, current, true))
-	assert.False(t, taskGroupPermissionsReached(map[string]string{"Administer": "allow"}, current, true), "Edit is not named and is still set")
-	assert.True(t, taskGroupPermissionsReached(map[string]string{"Administer": "allow"}, current, false), "without replace unnamed actions are left alone")
+	assert.True(t, projectItemPermissionsReached(map[string]string{"Administer": "allow", "Edit": "deny"}, current, true))
+	assert.False(t, projectItemPermissionsReached(map[string]string{"Administer": "allow"}, current, true), "Edit is not named and is still set")
+	assert.True(t, projectItemPermissionsReached(map[string]string{"Administer": "allow"}, current, false), "without replace unnamed actions are left alone")
 }
 
 func TestUnitTaskGroupPermissions_Filter_KeepsTheSpellingOfTheTrackedValue(t *testing.T) {
 	current := map[string]string{"Administer": "allow", "Edit": "deny"}
 	assert.Equal(t, map[string]string{"Administer": "Allow", "Edit": "deny"},
-		taskGroupPermissionsFilter(current, map[string]string{"Administer": "Allow", "Edit": "allow"}),
+		projectItemPermissionsFilter(current, map[string]string{"Administer": "Allow", "Edit": "allow"}),
 		"Allow is kept, and a value that really differs is the service's")
 }
 
 func TestUnitTaskGroupPermissions_Wait_RetriesAStaleRead(t *testing.T) {
 	reads := 0
-	err := taskGroupPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, false, taskGroupPermsPollInterval, time.Minute,
+	err := projectItemPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, false, taskGroupPermsPollInterval, time.Minute,
 		func() (map[string]string, error) {
 			reads++
 			if reads < 3 {
@@ -116,7 +128,7 @@ func TestUnitTaskGroupPermissions_Wait_RetriesAStaleRead(t *testing.T) {
 }
 
 func TestUnitTaskGroupPermissions_Wait_TimesOutWithAClearError(t *testing.T) {
-	err := taskGroupPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, false, taskGroupPermsPollInterval, 20*time.Millisecond,
+	err := projectItemPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, false, taskGroupPermsPollInterval, 20*time.Millisecond,
 		func() (map[string]string, error) { return map[string]string{"Administer": "notset"}, nil })
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "did not read back as written")
@@ -124,14 +136,14 @@ func TestUnitTaskGroupPermissions_Wait_TimesOutWithAClearError(t *testing.T) {
 
 func TestUnitTaskGroupPermissions_Wait_ReturnsAReadError(t *testing.T) {
 	boom := errors.New("boom")
-	err := taskGroupPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, false, taskGroupPermsPollInterval, time.Minute,
+	err := projectItemPermissionsWait(context.Background(), map[string]string{"Administer": "allow"}, false, taskGroupPermsPollInterval, time.Minute,
 		func() (map[string]string, error) { return nil, boom })
 	require.ErrorIs(t, err, boom)
 }
 
 func TestUnitTaskGroupPermissions_Wait_StopsWhenTheContextIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	err := taskGroupPermissionsWait(ctx, map[string]string{"Administer": "allow"}, false, time.Hour, 2*time.Hour,
+	err := projectItemPermissionsWait(ctx, map[string]string{"Administer": "allow"}, false, time.Hour, 2*time.Hour,
 		func() (map[string]string, error) {
 			cancel()
 			return map[string]string{}, nil
@@ -198,9 +210,10 @@ func taskGroupPermsNullObject(t *testing.T, sch resource.SchemaResponse) tftypes
 	return tftypes.NewValue(sch.Schema.Type().TerraformType(context.Background()), nil)
 }
 
-func taskGroupPermsFixtureResource(t *testing.T, mockSec *azdosdkmocks.MockSecurityClient, mockID *azdosdkmocks.MockIdentityClient) *taskGroupPermissionsFrameworkResource {
+func taskGroupPermsFixtureResource(t *testing.T, mockSec *azdosdkmocks.MockSecurityClient, mockID *azdosdkmocks.MockIdentityClient) *scopedPermissionsResource {
 	t.Helper()
-	return &taskGroupPermissionsFrameworkResource{
+	return &scopedPermissionsResource{
+		spec:         taskGroupPermissionsSpec(),
 		client:       &client.AggregatedClient{SecurityClient: mockSec, IdentityClient: mockID, Ctx: context.Background()},
 		pollInterval: taskGroupPermsPollInterval,
 		pollTimeout:  time.Minute,
@@ -213,6 +226,7 @@ func taskGroupPermsPlan(t *testing.T, sch resource.SchemaResponse, perms map[str
 	require.False(t, diags.HasError())
 	plan := tfsdk.Plan{Schema: sch.Schema}
 	require.False(t, plan.Set(context.Background(), taskGroupPermissionsModel{
+		Timeouts:    aclPermissionsNullTimeouts(),
 		ID:          types.StringUnknown(),
 		ProjectID:   types.StringValue(taskGroupPermsProjectID),
 		TaskGroupID: types.StringValue(taskGroupPermsTaskGroupID),
@@ -307,6 +321,7 @@ func taskGroupPermsState(t *testing.T, sch resource.SchemaResponse, perms types.
 	t.Helper()
 	state := tfsdk.State{Schema: sch.Schema}
 	require.False(t, state.Set(context.Background(), taskGroupPermissionsModel{
+		Timeouts:    aclPermissionsNullTimeouts(),
 		ID:          types.StringValue("x"),
 		ProjectID:   types.StringValue(taskGroupPermsProjectID),
 		TaskGroupID: types.StringValue(taskGroupPermsTaskGroupID),
@@ -374,7 +389,12 @@ func TestUnitTaskGroupPermissions_Read_AfterImportReturnsEveryExplicitAction(t *
 }
 
 func TestUnitTaskGroupPermissions_ImportState(t *testing.T) {
-	r := &taskGroupPermissionsFrameworkResource{}
+	ctrl := gomock.NewController(t)
+	mockSec := azdosdkmocks.NewMockSecurityClient(ctrl)
+	mockID := azdosdkmocks.NewMockIdentityClient(ctrl)
+	taskGroupPermsExpectNamespace(mockSec, mockID)
+	mockSec.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(taskGroupPermsACL(taskGroupPermsAdministerBit, 0), nil)
+	r := taskGroupPermsFixtureResource(t, mockSec, mockID)
 	sch := taskGroupPermsSchema(t)
 
 	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch.Schema, Raw: taskGroupPermsNullObject(t, sch)}}

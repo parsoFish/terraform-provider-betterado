@@ -44,7 +44,7 @@ output "can_delete" {
 ### Read-Only
 
 - `effective_permissions` (Map of String) Every permission mapped to the inheritance-resolved result the principal holds on the project.
-- `id` (String) The id, formed as `<token>/<principal>`.
+- `id` (String) `<acl token>/<principal>`, the same ID `betterado_project_permissions` uses.
 - `inherit_permissions` (Boolean) Whether the project token inherits permissions from its parent.
 - `inherited_permissions` (Map of String) Every permission mapped to what the principal inherits from parent tokens.
 - `permissions` (Map of String) Every permission of the Project namespace mapped to what the principal's own entry on the project sets: `allow`, `deny` or `notset`.

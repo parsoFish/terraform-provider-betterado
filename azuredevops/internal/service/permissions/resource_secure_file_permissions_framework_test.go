@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -25,6 +27,16 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
+
+type secureFilePermissionsModel struct {
+	Timeouts     timeouts.Value `tfsdk:"timeouts"`
+	ID           types.String   `tfsdk:"id"`
+	ProjectID    types.String   `tfsdk:"project_id"`
+	SecureFileID types.String   `tfsdk:"secure_file_id"`
+	Principal    types.String   `tfsdk:"principal"`
+	Permissions  types.Map      `tfsdk:"permissions"`
+	Replace      types.Bool     `tfsdk:"replace"`
+}
 
 const (
 	secureFilePermsDescriptor   = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1"
@@ -47,7 +59,7 @@ func TestUnitSecureFilePermissions_Token(t *testing.T) {
 func TestUnitSecureFilePermissions_ParseImportID(t *testing.T) {
 	project, file := secureFilePermsProjectID, secureFilePermsSecureFileID
 
-	p, f, principal, err := secureFilePermissionsParseImportID(project + "/" + file + "/vssgp.abc")
+	p, f, principal, err := projectItemPermissionsParseImportID(secureFilePermissionsKind, project+"/"+file+"/vssgp.abc")
 	require.NoError(t, err)
 	assert.Equal(t, project, p)
 	assert.Equal(t, file, f)
@@ -61,7 +73,7 @@ func TestUnitSecureFilePermissions_ParseImportID(t *testing.T) {
 		"blank principal":   project + "/" + file + "/  ",
 		"missing principal": project + "/" + file + "/",
 	} {
-		_, _, _, err := secureFilePermissionsParseImportID(id)
+		_, _, _, err := projectItemPermissionsParseImportID(secureFilePermissionsKind, id)
 		assert.Error(t, err, name)
 	}
 }
@@ -70,38 +82,38 @@ func TestUnitSecureFilePermissions_Filter(t *testing.T) {
 	current := map[string]string{"View": "allow", "Use": "deny", "Owner": "notset"}
 
 	assert.Equal(t, map[string]string{"View": "allow", "Owner": "notset"},
-		secureFilePermissionsFilter(current, map[string]string{"View": "allow", "Owner": "notset", "Create": "allow"}),
+		projectItemPermissionsFilter(current, map[string]string{"View": "allow", "Owner": "notset", "Create": "allow"}),
 		"only the tracked actions that the ACL reports are kept")
 	assert.Equal(t, map[string]string{"View": "allow", "Use": "deny"},
-		secureFilePermissionsFilter(current, nil),
+		projectItemPermissionsFilter(current, nil),
 		"after an import every explicitly set action is kept and notset is dropped")
 }
 
 func TestUnitSecureFilePermissions_Reached(t *testing.T) {
 	current := map[string]string{"View": "allow", "Use": "deny"}
-	assert.True(t, secureFilePermissionsReached(map[string]string{"View": "allow", "Use": "deny"}, current, false))
-	assert.True(t, secureFilePermissionsReached(map[string]string{"Owner": "notset"}, current, false), "an absent action reads as notset")
-	assert.False(t, secureFilePermissionsReached(map[string]string{"View": "deny"}, current, false))
-	assert.False(t, secureFilePermissionsReached(map[string]string{"Owner": "allow"}, current, false))
+	assert.True(t, projectItemPermissionsReached(map[string]string{"View": "allow", "Use": "deny"}, current, false))
+	assert.True(t, projectItemPermissionsReached(map[string]string{"Owner": "notset"}, current, false), "an absent action reads as notset")
+	assert.False(t, projectItemPermissionsReached(map[string]string{"View": "deny"}, current, false))
+	assert.False(t, projectItemPermissionsReached(map[string]string{"Owner": "allow"}, current, false))
 }
 
 func TestUnitSecureFilePermissions_Reached_ReplaceNeedsEveryUnnamedActionNotSet(t *testing.T) {
 	current := map[string]string{"View": "allow", "Use": "deny", "Owner": "notset"}
-	assert.True(t, secureFilePermissionsReached(map[string]string{"View": "allow", "Use": "deny"}, current, true))
-	assert.False(t, secureFilePermissionsReached(map[string]string{"View": "allow"}, current, true), "Use is not named and is still set")
-	assert.True(t, secureFilePermissionsReached(map[string]string{"View": "allow"}, current, false), "without replace unnamed actions are left alone")
+	assert.True(t, projectItemPermissionsReached(map[string]string{"View": "allow", "Use": "deny"}, current, true))
+	assert.False(t, projectItemPermissionsReached(map[string]string{"View": "allow"}, current, true), "Use is not named and is still set")
+	assert.True(t, projectItemPermissionsReached(map[string]string{"View": "allow"}, current, false), "without replace unnamed actions are left alone")
 }
 
 func TestUnitSecureFilePermissions_Filter_KeepsTheSpellingOfTheTrackedValue(t *testing.T) {
 	current := map[string]string{"View": "allow", "Use": "deny"}
 	assert.Equal(t, map[string]string{"View": "Allow", "Use": "deny"},
-		secureFilePermissionsFilter(current, map[string]string{"View": "Allow", "Use": "allow"}),
+		projectItemPermissionsFilter(current, map[string]string{"View": "Allow", "Use": "allow"}),
 		"Allow is kept, and a value that really differs is the service's")
 }
 
 func TestUnitSecureFilePermissions_Wait_RetriesAStaleRead(t *testing.T) {
 	reads := 0
-	err := secureFilePermissionsWait(context.Background(), map[string]string{"View": "allow"}, false, secureFilePermsPollInterval, time.Minute,
+	err := projectItemPermissionsWait(context.Background(), map[string]string{"View": "allow"}, false, secureFilePermsPollInterval, time.Minute,
 		func() (map[string]string, error) {
 			reads++
 			if reads < 3 {
@@ -114,7 +126,7 @@ func TestUnitSecureFilePermissions_Wait_RetriesAStaleRead(t *testing.T) {
 }
 
 func TestUnitSecureFilePermissions_Wait_TimesOutWithAClearError(t *testing.T) {
-	err := secureFilePermissionsWait(context.Background(), map[string]string{"View": "allow"}, false, secureFilePermsPollInterval, 20*time.Millisecond,
+	err := projectItemPermissionsWait(context.Background(), map[string]string{"View": "allow"}, false, secureFilePermsPollInterval, 20*time.Millisecond,
 		func() (map[string]string, error) { return map[string]string{"View": "notset"}, nil })
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "did not read back as written")
@@ -122,14 +134,14 @@ func TestUnitSecureFilePermissions_Wait_TimesOutWithAClearError(t *testing.T) {
 
 func TestUnitSecureFilePermissions_Wait_ReturnsAReadError(t *testing.T) {
 	boom := errors.New("boom")
-	err := secureFilePermissionsWait(context.Background(), map[string]string{"View": "allow"}, false, secureFilePermsPollInterval, time.Minute,
+	err := projectItemPermissionsWait(context.Background(), map[string]string{"View": "allow"}, false, secureFilePermsPollInterval, time.Minute,
 		func() (map[string]string, error) { return nil, boom })
 	require.ErrorIs(t, err, boom)
 }
 
 func TestUnitSecureFilePermissions_Wait_StopsWhenTheContextIsCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	err := secureFilePermissionsWait(ctx, map[string]string{"View": "allow"}, false, time.Hour, 2*time.Hour,
+	err := projectItemPermissionsWait(ctx, map[string]string{"View": "allow"}, false, time.Hour, 2*time.Hour,
 		func() (map[string]string, error) {
 			cancel()
 			return map[string]string{}, nil
@@ -196,9 +208,10 @@ func tfsdkNullObject(t *testing.T, sch resource.SchemaResponse) tftypes.Value {
 	return tftypes.NewValue(sch.Schema.Type().TerraformType(context.Background()), nil)
 }
 
-func secureFilePermsFixtureResource(t *testing.T, mockSec *azdosdkmocks.MockSecurityClient, mockID *azdosdkmocks.MockIdentityClient) *secureFilePermissionsFrameworkResource {
+func secureFilePermsFixtureResource(t *testing.T, mockSec *azdosdkmocks.MockSecurityClient, mockID *azdosdkmocks.MockIdentityClient) *scopedPermissionsResource {
 	t.Helper()
-	return &secureFilePermissionsFrameworkResource{
+	return &scopedPermissionsResource{
+		spec:         secureFilePermissionsSpec(),
 		client:       &client.AggregatedClient{SecurityClient: mockSec, IdentityClient: mockID, Ctx: context.Background()},
 		pollInterval: secureFilePermsPollInterval,
 		pollTimeout:  time.Minute,
@@ -211,6 +224,7 @@ func secureFilePermsPlan(t *testing.T, sch resource.SchemaResponse, perms map[st
 	require.False(t, diags.HasError())
 	plan := tfsdk.Plan{Schema: sch.Schema}
 	require.False(t, plan.Set(context.Background(), secureFilePermissionsModel{
+		Timeouts:     aclPermissionsNullTimeouts(),
 		ID:           types.StringUnknown(),
 		ProjectID:    types.StringValue(secureFilePermsProjectID),
 		SecureFileID: types.StringValue(secureFilePermsSecureFileID),
@@ -300,6 +314,7 @@ func secureFilePermsState(t *testing.T, sch resource.SchemaResponse, perms types
 	t.Helper()
 	state := tfsdk.State{Schema: sch.Schema}
 	require.False(t, state.Set(context.Background(), secureFilePermissionsModel{
+		Timeouts:     aclPermissionsNullTimeouts(),
 		ID:           types.StringValue("x"),
 		ProjectID:    types.StringValue(secureFilePermsProjectID),
 		SecureFileID: types.StringValue(secureFilePermsSecureFileID),
@@ -367,7 +382,12 @@ func TestUnitSecureFilePermissions_Read_AfterImportReturnsEveryExplicitAction(t 
 }
 
 func TestUnitSecureFilePermissions_ImportState(t *testing.T) {
-	r := &secureFilePermissionsFrameworkResource{}
+	ctrl := gomock.NewController(t)
+	mockSec := azdosdkmocks.NewMockSecurityClient(ctrl)
+	mockID := azdosdkmocks.NewMockIdentityClient(ctrl)
+	secureFilePermsExpectNamespace(mockSec, mockID)
+	mockSec.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(secureFilePermsACL(secureFilePermsViewBit, 0), nil)
+	r := secureFilePermsFixtureResource(t, mockSec, mockID)
 	sch := secureFilePermsSchema(t)
 
 	resp := resource.ImportStateResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tfsdkNullObject(t, sch)}}

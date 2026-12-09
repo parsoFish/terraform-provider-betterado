@@ -138,6 +138,12 @@ func TestAccVariableGroupPermissions_import(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"permissions.Create"},
 			},
 			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
+			{
 				ResourceName:  variableGroupPermissionsAccNode,
 				ImportState:   true,
 				ImportStateId: "Library/not-a-project/VariableGroup/1/vssgp.Uy0xLTktMTIzNDU2",

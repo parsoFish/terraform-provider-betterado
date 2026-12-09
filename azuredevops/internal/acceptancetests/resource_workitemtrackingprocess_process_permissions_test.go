@@ -81,6 +81,12 @@ func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_InheritedPr
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclWitProcessPermissions(processName, "", `Edit = "deny"`, `Delete = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }
@@ -110,6 +116,12 @@ func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_SystemProce
 				ResourceName:      witProcessPermissionsAccNode,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             hclWitProcessPermissionsSystem(`Create = "allow"`),
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

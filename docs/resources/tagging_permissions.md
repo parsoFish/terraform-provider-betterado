@@ -57,7 +57,7 @@ resource "betterado_tagging_permissions" "example" {
 ### Read-Only
 
 - `effective_permissions` (Map of String) Every tagging action the principal effectively holds on the token after inheritance is resolved: `allow`, `deny` or `notset`.
-- `id` (String) The ID of this resource.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 - `inherit_permissions` (Boolean) Whether the token inherits permissions from its parent. A property of the token, not of the principal; managed with `betterado_security_acl`.
 - `inherited_permissions` (Map of String) Every tagging action the principal inherits on the token: `allow`, `deny` or `notset`.
 
@@ -66,8 +66,8 @@ resource "betterado_tagging_permissions" "example" {
 
 Optional:
 
-- `create` (String) How long to wait for a write to be reflected by the service (default 5m).
-- `update` (String) How long to wait for a write to be reflected by the service (default 5m).
+- `create` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
+- `update` (String) A string that can be [parsed as a duration](https://pkg.go.dev/time#ParseDuration) consisting of numbers and unit suffixes, such as "30s" or "2h45m". Valid time units are "s" (seconds), "m" (minutes), "h" (hours).
 
 ## Import
 

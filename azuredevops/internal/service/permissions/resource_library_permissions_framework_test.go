@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -27,6 +29,28 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type libraryPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type libraryPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	libraryPermissionsTestProject    = "11111111-2222-3333-4444-555555555555"
 	libraryPermissionsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1"
@@ -38,7 +62,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	libraryPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 type libraryPermissionsFakes struct {
@@ -134,7 +158,7 @@ func TestLibraryPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"Owner": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForLibraryPermissions(context.Background(), libraryPermissionsTestNamespace(t, f),
+	details, err := aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f),
 		libraryPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
@@ -150,7 +174,7 @@ func TestLibraryPermissions_waitFailsWhenTheServiceNeverConverges(t *testing.T) 
 		"View": securityhelper.PermissionTypeValues.Allow,
 	}
 
-	_, err := waitForLibraryPermissions(context.Background(), libraryPermissionsTestNamespace(t, f),
+	_, err := aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f),
 		libraryPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
@@ -165,7 +189,7 @@ func TestLibraryPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForLibraryPermissions(ctx, libraryPermissionsTestNamespace(t, f), libraryPermissionsTestGroup,
+	_, err := aclPermissionsWait(ctx, libraryPermissionsTestNamespace(t, f), libraryPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
 		false, time.Minute, time.Millisecond)
 
@@ -183,7 +207,7 @@ func TestLibraryPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testing.T
 	)
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow}
 
-	details, err := waitForLibraryPermissions(context.Background(), libraryPermissionsTestNamespace(t, f),
+	details, err := aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f),
 		libraryPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
@@ -196,12 +220,12 @@ func TestLibraryPermissions_waitAcceptsAnAbsentACLForNotSetOnly(t *testing.T) {
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
 		Return(&[]security.AccessControlList{}, nil).AnyTimes()
 
-	_, err := waitForLibraryPermissions(context.Background(), libraryPermissionsTestNamespace(t, f), libraryPermissionsTestGroup,
+	_, err := aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f), libraryPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.NotSet},
 		true, 30*time.Millisecond, time.Millisecond)
 	require.NoError(t, err)
 
-	_, err = waitForLibraryPermissions(context.Background(), libraryPermissionsTestNamespace(t, f), libraryPermissionsTestGroup,
+	_, err = aclPermissionsWait(context.Background(), libraryPermissionsTestNamespace(t, f), libraryPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"View": securityhelper.PermissionTypeValues.Allow},
 		true, 30*time.Millisecond, time.Millisecond)
 	require.Error(t, err, "an allowed permission needs an ACL")
@@ -294,7 +318,7 @@ func libraryPermissionsTestState(t *testing.T, perms map[string]string) tfsdk.St
 		InheritPermissions:   types.BoolNull(),
 		EffectivePermissions: types.MapNull(types.StringType),
 		InheritedPermissions: types.MapNull(types.StringType),
-		Timeouts:             libraryPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 	}
 	require.False(t, state.Set(context.Background(), &model).HasError())
 	return state
@@ -371,7 +395,7 @@ func TestLibraryPermissions_readFillsTheComputedAttributes(t *testing.T) {
 func TestLibraryPermissions_deleteClearsTheManagedPermissions(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView|libraryPermissionsBitOwner, libraryPermissionsBitUse, nil, true), nil)
+		Return(libraryPermissionsACL(libraryPermissionsBitView|libraryPermissionsBitOwner, libraryPermissionsBitUse, nil, true), nil).AnyTimes()
 	var posted security.AccessControlEntry
 	var merge bool
 	libraryPermissionsCaptureWrite(f, &posted, &merge)
@@ -407,7 +431,7 @@ func TestLibraryPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testing.T
 	var posted security.AccessControlEntry
 	var merge bool
 	libraryPermissionsCaptureWrite(f, &posted, &merge)
-	r := &libraryPermissionsFrameworkResource{client: f.client}
+	r := &aclPermissionsResource{spec: libraryPermissionsSpec(), client: f.client}
 	model := libraryPermissionsModel{
 		ProjectID:   types.StringValue(libraryPermissionsTestProject),
 		Principal:   types.StringValue(libraryPermissionsTestGroup),
@@ -415,7 +439,7 @@ func TestLibraryPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testing.T
 		Replace:     types.BoolValue(true),
 	}
 
-	err := r.applyPermissions(context.Background(), &model, time.Second)
+	err := aclPermissionsTestApply(t, r, &model, time.Second)
 
 	require.NoError(t, err)
 	assert.Equal(t, "Library/"+libraryPermissionsTestProject+"/"+libraryPermissionsTestGroup, model.ID.ValueString())
@@ -432,7 +456,7 @@ func TestLibraryPermissions_applyFailsWhenTheServiceNeverShowsTheWrite(t *testin
 	var posted security.AccessControlEntry
 	var merge bool
 	libraryPermissionsCaptureWrite(f, &posted, &merge)
-	r := &libraryPermissionsFrameworkResource{client: f.client}
+	r := &aclPermissionsResource{spec: libraryPermissionsSpec(), client: f.client}
 	model := libraryPermissionsModel{
 		ProjectID:   types.StringValue(libraryPermissionsTestProject),
 		Principal:   types.StringValue(libraryPermissionsTestGroup),
@@ -440,7 +464,7 @@ func TestLibraryPermissions_applyFailsWhenTheServiceNeverShowsTheWrite(t *testin
 		Replace:     types.BoolValue(true),
 	}
 
-	err := r.applyPermissions(context.Background(), &model, 30*time.Millisecond)
+	err := aclPermissionsTestApply(t, r, &model, 30*time.Millisecond)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "timed out")
@@ -510,14 +534,9 @@ func TestLibraryPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T) {
 			"View": "allow", "Use": "deny", "Owner": "notset",
 		},
 	}
-	model := libraryPermissionsModel{}
-
-	diags := libraryPermissionsSetManaged(context.Background(), &model, details,
+	got := aclPermissionsManaged(details,
 		map[string]string{"View": "Allow", "Use": "allow", "Gone": "deny"})
 
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{
 		"View": "Allow", // same value, configured case kept
 		"Use":  "deny",  // the service differs: drift is shown
@@ -580,7 +599,7 @@ func TestLibraryPermissionsDataSource_readsExplicitInheritedAndEffective(t *test
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, true), nil)
+		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, true), nil).AnyTimes()
 
 	resp := libraryPermissionsTestDataRead(t, f.client)
 
@@ -597,7 +616,7 @@ func TestLibraryPermissionsDataSource_readsExplicitInheritedAndEffective(t *test
 
 func TestLibraryPermissionsDataSource_aTokenWithoutACLIsAllNotSet(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 
 	resp := libraryPermissionsTestDataRead(t, f.client)
 
@@ -640,7 +659,7 @@ func TestLibraryPermissions_applyHonoursReplace(t *testing.T) {
 			var posted security.AccessControlEntry
 			var merge bool
 			libraryPermissionsCaptureWrite(f, &posted, &merge)
-			r := &libraryPermissionsFrameworkResource{client: f.client}
+			r := &aclPermissionsResource{spec: libraryPermissionsSpec(), client: f.client}
 			model := libraryPermissionsModel{
 				ProjectID:   types.StringValue(libraryPermissionsTestProject),
 				Principal:   types.StringValue(libraryPermissionsTestGroup),
@@ -648,7 +667,7 @@ func TestLibraryPermissions_applyHonoursReplace(t *testing.T) {
 				Replace:     types.BoolValue(tc.replace),
 			}
 
-			require.NoError(t, r.applyPermissions(context.Background(), &model, time.Second))
+			require.NoError(t, aclPermissionsTestApply(t, r, &model, time.Second))
 
 			assert.Equal(t, tc.wantAllow, *posted.Allow)
 			assert.Equal(t, tc.wantMerge, merge)

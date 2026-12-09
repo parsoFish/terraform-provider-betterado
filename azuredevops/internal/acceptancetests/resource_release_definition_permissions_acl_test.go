@@ -261,10 +261,10 @@ func TestAccReleaseDefinitionPermissions_ImportAndComputedAttributes(t *testing.
 					resource.TestCheckResourceAttr(node, "permissions.%", "3"),
 					resource.TestCheckResourceAttr(node, "permissions.ViewReleases", "allow"),
 					resource.TestCheckResourceAttrSet(node, "inherit_permissions"),
-					resource.TestCheckResourceAttr(node, "effective_permissions.%", "3"),
+					resource.TestCheckResourceAttr(node, "effective_permissions.%", "14"),
 					resource.TestCheckResourceAttr(node, "effective_permissions.ViewReleases", "allow"),
 					resource.TestCheckResourceAttr(node, "effective_permissions.DeleteReleases", "deny"),
-					resource.TestCheckResourceAttr(node, "inherited_permissions.%", "3"),
+					resource.TestCheckResourceAttr(node, "inherited_permissions.%", "14"),
 					resource.TestCheckResourceAttrSet(node, "inherited_permissions.ViewReleases"),
 					checkReleaseDefinitionPermissionsLive(node, map[string]string{"ViewReleases": "allow", "DeleteReleases": "deny", "CreateReleases": "allow"}, true),
 				),
@@ -274,6 +274,12 @@ func TestAccReleaseDefinitionPermissions_ImportAndComputedAttributes(t *testing.
 				ResourceName:      node,
 				ImportState:       true,
 				ImportStateVerify: true,
+			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
 			},
 		},
 	})

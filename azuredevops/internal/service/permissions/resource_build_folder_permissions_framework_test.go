@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -30,6 +32,30 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type buildFolderPermissionsModel struct {
+	ID                   types.String   `tfsdk:"id"`
+	ProjectID            types.String   `tfsdk:"project_id"`
+	Path                 types.String   `tfsdk:"path"`
+	Principal            types.String   `tfsdk:"principal"`
+	Permissions          types.Map      `tfsdk:"permissions"`
+	Replace              types.Bool     `tfsdk:"replace"`
+	InheritPermissions   types.Bool     `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map      `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map      `tfsdk:"inherited_permissions"`
+	Timeouts             timeouts.Value `tfsdk:"timeouts"`
+}
+
+type buildFolderPermissionsDataModel struct {
+	ID                   types.String `tfsdk:"id"`
+	ProjectID            types.String `tfsdk:"project_id"`
+	Path                 types.String `tfsdk:"path"`
+	Principal            types.String `tfsdk:"principal"`
+	Permissions          types.Map    `tfsdk:"permissions"`
+	InheritPermissions   types.Bool   `tfsdk:"inherit_permissions"`
+	EffectivePermissions types.Map    `tfsdk:"effective_permissions"`
+	InheritedPermissions types.Map    `tfsdk:"inherited_permissions"`
+}
+
 const (
 	buildFolderPermissionsTestProject    = "11111111-2222-3333-4444-555555555555"
 	buildFolderPermissionsTestDescriptor = "Microsoft.TeamFoundation.Identity;S-1-9-1551374245-1"
@@ -41,7 +67,7 @@ const (
 
 func init() {
 	// Keep the sync-loop unit tests fast.
-	buildFolderPermissionsPollInterval = time.Millisecond
+	aclPermissionsPollInterval = time.Millisecond
 }
 
 type buildFolderPermissionsFakes struct {
@@ -198,7 +224,7 @@ func TestBuildFolderPermissions_waitSurvivesAStaleRead(t *testing.T) {
 		"DeleteBuilds": securityhelper.PermissionTypeValues.Deny,
 	}
 
-	details, err := waitForBuildFolderPermissions(context.Background(), buildFolderPermissionsTestNamespace(t, f),
+	details, err := aclPermissionsWait(context.Background(), buildFolderPermissionsTestNamespace(t, f),
 		buildFolderPermissionsTestGroup, want, false, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
@@ -213,7 +239,7 @@ func TestBuildFolderPermissions_waitFailsWhenTheServiceNeverConverges(t *testing
 		"ViewBuilds": securityhelper.PermissionTypeValues.Allow,
 	}
 
-	_, err := waitForBuildFolderPermissions(context.Background(), buildFolderPermissionsTestNamespace(t, f),
+	_, err := aclPermissionsWait(context.Background(), buildFolderPermissionsTestNamespace(t, f),
 		buildFolderPermissionsTestGroup, want, false, 30*time.Millisecond, time.Millisecond)
 
 	require.Error(t, err)
@@ -228,7 +254,7 @@ func TestBuildFolderPermissions_waitHonoursACancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := waitForBuildFolderPermissions(ctx, buildFolderPermissionsTestNamespace(t, f), buildFolderPermissionsTestGroup,
+	_, err := aclPermissionsWait(ctx, buildFolderPermissionsTestNamespace(t, f), buildFolderPermissionsTestGroup,
 		map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow},
 		false, time.Minute, time.Millisecond)
 
@@ -246,7 +272,7 @@ func TestBuildFolderPermissions_waitForAReplaceSeesUnmanagedBitsDropped(t *testi
 	)
 	want := map[securityhelper.ActionName]securityhelper.PermissionType{"ViewBuilds": securityhelper.PermissionTypeValues.Allow}
 
-	details, err := waitForBuildFolderPermissions(context.Background(), buildFolderPermissionsTestNamespace(t, f),
+	details, err := aclPermissionsWait(context.Background(), buildFolderPermissionsTestNamespace(t, f),
 		buildFolderPermissionsTestGroup, want, true, time.Second, time.Millisecond)
 
 	require.NoError(t, err)
@@ -339,7 +365,7 @@ func buildFolderPermissionsTestState(t *testing.T, perms map[string]string) tfsd
 		InheritPermissions:   types.BoolNull(),
 		EffectivePermissions: types.MapNull(types.StringType),
 		InheritedPermissions: types.MapNull(types.StringType),
-		Timeouts:             buildFolderPermissionsNullTimeouts(),
+		Timeouts:             aclPermissionsNullTimeouts(),
 	}
 	require.False(t, state.Set(context.Background(), &model).HasError())
 	return state
@@ -403,7 +429,7 @@ func TestBuildFolderPermissions_deleteClearsTheManagedPermissions(t *testing.T) 
 	f := newBuildFolderPermissionsFakes(t)
 	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\dir1`), nil)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView|buildFolderPermissionsBitDelete, buildFolderPermissionsBitQueue, nil, true), nil)
+		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView|buildFolderPermissionsBitDelete, buildFolderPermissionsBitQueue, nil, true), nil).AnyTimes()
 	var posted security.AccessControlEntry
 	var merge bool
 	buildFolderPermissionsCaptureWrite(f, &posted, &merge)
@@ -440,7 +466,7 @@ func TestBuildFolderPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testi
 	var posted security.AccessControlEntry
 	var merge bool
 	buildFolderPermissionsCaptureWrite(f, &posted, &merge)
-	r := &buildFolderPermissionsFrameworkResource{client: f.client}
+	r := &aclPermissionsResource{spec: buildFolderPermissionsSpec(), client: f.client}
 	permMap, diags := types.MapValueFrom(context.Background(), types.StringType, map[string]string{"ViewBuilds": "Allow"})
 	require.False(t, diags.HasError())
 	model := buildFolderPermissionsModel{
@@ -451,7 +477,7 @@ func TestBuildFolderPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testi
 		Replace:     types.BoolValue(true),
 	}
 
-	err := r.applyPermissions(context.Background(), &model, time.Second)
+	err := aclPermissionsTestApply(t, r, &model, time.Second)
 
 	require.NoError(t, err)
 	assert.Equal(t, buildFolderPermissionsTestProject+"/dir1/"+buildFolderPermissionsTestGroup, model.ID.ValueString())
@@ -464,7 +490,7 @@ func TestBuildFolderPermissions_applyWaitsForAStaleReadAndFillsTheModel(t *testi
 func TestBuildFolderPermissions_applyFailsWhenTheFolderDoesNotExist(t *testing.T) {
 	f := newBuildFolderPermissionsFakes(t)
 	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(), nil)
-	r := &buildFolderPermissionsFrameworkResource{client: f.client}
+	r := &aclPermissionsResource{spec: buildFolderPermissionsSpec(), client: f.client}
 	model := buildFolderPermissionsModel{
 		ProjectID:   types.StringValue(buildFolderPermissionsTestProject),
 		Path:        types.StringValue(`\dir1`),
@@ -473,7 +499,7 @@ func TestBuildFolderPermissions_applyFailsWhenTheFolderDoesNotExist(t *testing.T
 		Replace:     types.BoolValue(true),
 	}
 
-	err := r.applyPermissions(context.Background(), &model, time.Second)
+	err := aclPermissionsTestApply(t, r, &model, time.Second)
 
 	require.ErrorIs(t, err, errBuildFolderPermissionsFolderGone)
 }
@@ -538,14 +564,9 @@ func TestBuildFolderPermissions_readKeepsTheCaseOfAConfiguredValue(t *testing.T)
 			"ViewBuilds": "allow", "QueueBuilds": "deny", "DeleteBuilds": "notset",
 		},
 	}
-	model := buildFolderPermissionsModel{}
-
-	diags := buildFolderPermissionsSetManaged(context.Background(), &model, details,
+	got := aclPermissionsManaged(details,
 		map[string]string{"ViewBuilds": "Allow", "QueueBuilds": "allow", "Gone": "deny"})
 
-	require.False(t, diags.HasError())
-	got := map[string]string{}
-	require.False(t, model.Permissions.ElementsAs(context.Background(), &got, false).HasError())
 	assert.Equal(t, map[string]string{
 		"ViewBuilds":  "Allow", // same value, configured case kept
 		"QueueBuilds": "deny",  // the service differs: drift is shown
@@ -585,7 +606,7 @@ func TestBuildFolderPermissionsDataSource_readsExplicitInheritedAndEffective(t *
 	}
 	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\dir1`), nil)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, 0, ext, true), nil)
+		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, 0, ext, true), nil).AnyTimes()
 
 	ds := NewBuildFolderPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse

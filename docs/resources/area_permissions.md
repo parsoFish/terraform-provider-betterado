@@ -60,7 +60,7 @@ resource "betterado_area_permissions" "example" {
 ### Read-Only
 
 - `effective_permissions` (Map of String) The permissions the principal ends up with on this area (explicit and inherited, combined): every permission of the namespace mapped to `allow`, `deny` or `notset`.
-- `id` (String) The ID of this resource.
+- `id` (String) The resource ID, formed as `<acl token>/<principal>`.
 - `inherit_permissions` (Boolean) Whether the ACL of this area inherits permissions from its parent area. It is a property of the token, not of the principal; manage it with `betterado_security_acl`.
 - `inherited_permissions` (Map of String) The permissions the principal inherits from parent areas: every permission of the namespace mapped to `allow`, `deny` or `notset`.
 

@@ -434,6 +434,12 @@ func TestAccIterationPermissions_childIteration(t *testing.T) {
 				ImportStateVerify: true,
 				ImportStateIdFunc: iterationPermissionsAccImportID(iterationPermissionsAccNode),
 			},
+			{
+				// The id after an import is the canonical token: a plain plan of the same configuration is empty.
+				Config:             config2,
+				PlanOnly:           true,
+				ExpectNonEmptyPlan: false,
+			},
 		},
 	})
 }
