@@ -407,7 +407,7 @@ func TestServiceEndpointPermissionsDataSource_readsExplicitInheritedAndEffective
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse, 0, ext, true), nil)
+		Return(serviceendpointPermissionsACL(serviceendpointPermissionsBitUse, 0, ext, true), nil).AnyTimes()
 
 	ds := NewServiceEndpointPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse

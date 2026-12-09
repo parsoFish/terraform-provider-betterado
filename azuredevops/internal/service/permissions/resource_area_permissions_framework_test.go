@@ -578,7 +578,7 @@ func TestAreaPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(areaPermissionsACL(areaPermissionsBitRead, 0, ext, true), nil)
+		Return(areaPermissionsACL(areaPermissionsBitRead, 0, ext, true), nil).AnyTimes()
 
 	ds := NewAreaPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse

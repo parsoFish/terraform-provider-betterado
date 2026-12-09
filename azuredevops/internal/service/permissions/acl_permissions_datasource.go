@@ -7,11 +7,14 @@ package permissions
 import (
 	"context"
 	"fmt"
+	"reflect"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 )
 
 type aclPermissionsDataSource struct {
@@ -72,7 +75,7 @@ func (d *aclPermissionsDataSource) Read(ctx context.Context, req datasource.Read
 		resp.Diagnostics.AddError("Read error", spec.namespaceDiagnostic(err))
 		return
 	}
-	details, err := sn.GetPrincipalACEDetails(principal.ValueString())
+	details, err := aclPermissionsSettledDetails(ctx, sn, principal.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError("Read error", fmt.Sprintf("getting principal permissions: %s", err))
 		return
@@ -90,4 +93,37 @@ func (d *aclPermissionsDataSource) Read(ctx context.Context, req datasource.Read
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), fmt.Sprintf("%s/%s", sn.GetToken(), principal.ValueString()))...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("permissions"), explicit)...)
 	resp.Diagnostics.Append(aclPermissionsSetComputed(ctx, &resp.State, details)...)
+}
+
+// The service is eventually consistent after an ACL write, and the replicas that answer a read do not all see it at
+// the same moment, so a data source that reads straight after the resource it depends on can get the old entry. The
+// data source reads until two reads in a row agree. Variables so the unit tests can shorten them.
+var (
+	aclPermissionsDataSettleInterval = 2 * time.Second
+	aclPermissionsDataSettleTimeout  = 30 * time.Second
+)
+
+// aclPermissionsSettledDetails reads the principal's entry until two consecutive reads are the same, or the settle
+// timeout passes (the last read is then returned: the entry may simply be changing).
+func aclPermissionsSettledDetails(ctx context.Context, sn *securityhelper.SecurityNamespace, principal string) (*securityhelper.PrincipalACEDetails, error) {
+	deadline := time.Now().Add(aclPermissionsDataSettleTimeout)
+	previous, err := sn.GetPrincipalACEDetails(principal)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(aclPermissionsDataSettleInterval):
+		}
+		current, err := sn.GetPrincipalACEDetails(principal)
+		if err != nil {
+			return nil, err
+		}
+		if reflect.DeepEqual(previous, current) || time.Now().After(deadline) {
+			return current, nil
+		}
+		previous = current
+	}
 }

@@ -604,7 +604,7 @@ func TestWitProcessPermissionsDataSource_readsExplicitInheritedAndEffective(t *t
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit, 0, ext, true), nil)
+		Return(witProcessPermissionsACL(witProcessPermissionsBitEdit, 0, ext, true), nil).AnyTimes()
 
 	ds := NewWorkItemTrackingProcessPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse

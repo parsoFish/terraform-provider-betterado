@@ -542,7 +542,7 @@ func TestServicehookPermissionsDataSource_readsExplicitInheritedAndEffective(t *
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(servicehookPermissionsACL(servicehookPermissionsBitView, 0, ext, true), nil)
+		Return(servicehookPermissionsACL(servicehookPermissionsBitView, 0, ext, true), nil).AnyTimes()
 
 	ds := NewServiceHookPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse
@@ -581,7 +581,7 @@ func TestServicehookPermissionsDataSource_withoutAProjectReadsTheOrganisationTok
 		DoAndReturn(func(_ context.Context, args security.QueryAccessControlListsArgs) (*[]security.AccessControlList, error) {
 			assert.Equal(t, "PublisherSecurity", *args.Token)
 			return &[]security.AccessControlList{}, nil
-		})
+		}).AnyTimes()
 
 	ds := NewServiceHookPermissionsDataSource()
 	ds.(datasource.DataSourceWithConfigure).Configure(context.Background(), datasource.ConfigureRequest{ProviderData: f.client}, &datasource.ConfigureResponse{})

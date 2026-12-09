@@ -606,7 +606,7 @@ func TestBuildFolderPermissionsDataSource_readsExplicitInheritedAndEffective(t *
 	}
 	f.build.EXPECT().GetFolders(gomock.Any(), gomock.Any()).Return(buildFolderPermissionsFolders(`\dir1`), nil)
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, 0, ext, true), nil)
+		Return(buildFolderPermissionsACL(buildFolderPermissionsBitView, 0, ext, true), nil).AnyTimes()
 
 	ds := NewBuildFolderPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse

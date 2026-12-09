@@ -578,7 +578,7 @@ func TestIterationPermissionsDataSource_readsExplicitInheritedAndEffective(t *te
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(iterationPermissionsACL(iterationPermissionsBitRead, 0, ext, true), nil)
+		Return(iterationPermissionsACL(iterationPermissionsBitRead, 0, ext, true), nil).AnyTimes()
 
 	ds := NewIterationPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse

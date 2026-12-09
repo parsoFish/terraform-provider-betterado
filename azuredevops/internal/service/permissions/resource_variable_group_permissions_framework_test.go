@@ -618,7 +618,7 @@ func TestVariableGroupPermissionsDataSource_readsExplicitInheritedAndEffective(t
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, ext, true), nil)
+		Return(variableGroupPermissionsACL(variableGroupPermissionsBitView, 0, ext, true), nil).AnyTimes()
 
 	resp := variableGroupPermissionsTestDataRead(t, f.client)
 
@@ -635,7 +635,7 @@ func TestVariableGroupPermissionsDataSource_readsExplicitInheritedAndEffective(t
 
 func TestVariableGroupPermissionsDataSource_aTokenWithoutACLIsAllNotSet(t *testing.T) {
 	f := newVariableGroupPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 
 	resp := variableGroupPermissionsTestDataRead(t, f.client)
 

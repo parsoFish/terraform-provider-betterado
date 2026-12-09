@@ -73,7 +73,7 @@ func TestWorkItemQueryPermissionsDataSource_readsExplicitInheritedAndEffective(t
 		InheritedAllow: converter.Int(wiqPermsBitDelete),
 		InheritedDeny:  converter.Int(0),
 	}
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitRead, 0, ext, true), nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(wiqPermsACL(wiqPermsBitRead, 0, ext, true), nil).AnyTimes()
 
 	resp, model := wiqPermsReadDataSource(t, f, types.StringValue(wiqPermsTestFolderName))
 
@@ -89,7 +89,7 @@ func TestWorkItemQueryPermissionsDataSource_readsExplicitInheritedAndEffective(t
 
 func TestWorkItemQueryPermissionsDataSource_readsTheQueryRootWithoutAPath(t *testing.T) {
 	f := newWiqPermsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 
 	resp, model := wiqPermsReadDataSource(t, f, types.StringNull())
 
@@ -107,7 +107,7 @@ func TestWorkItemQueryPermissionsDataSource_failsForAnUnknownPrincipalOrPath(t *
 
 	ctrl := gomock.NewController(t)
 	ident := azdosdkmocks.NewMockIdentityClient(ctrl)
-	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil)
+	ident.EXPECT().ReadIdentities(gomock.Any(), gomock.Any()).Return(&[]identity.Identity{}, nil).AnyTimes()
 	f.client.IdentityClient = ident
 	resp, _ = wiqPermsReadDataSource(t, f, types.StringNull())
 	assert.True(t, resp.Diagnostics.HasError(), "a principal the service does not know is an error")

@@ -462,3 +462,21 @@ func TestACLPermissionsDecisions_releaseFolderSyncedAcceptsNoEntryForNotSetOnly(
 	assert.True(t, releaseFolderPermissionsSynced(nil, notSet, true))
 	assert.False(t, releaseFolderPermissionsSynced(nil, allow, true))
 }
+
+// A data source reads the entry until two reads in a row agree: a read that still shows the old entry right after a
+// write is not reported.
+func TestACLPermissionsDecisions_dataSourceReadsUntilTheEntrySettles(t *testing.T) {
+	f := newLibraryPermissionsFakes(t)
+	gomock.InOrder(
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(0, 0, nil, true), nil), // stale
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil),
+		f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(libraryPermissionsACL(libraryPermissionsBitView, 0, nil, true), nil),
+	)
+	sn, err := libraryPermissionsSpec().Namespace(context.Background(), f.client, map[string]string{"project_id": libraryPermissionsTestProject})
+	require.NoError(t, err)
+
+	details, err := aclPermissionsSettledDetails(context.Background(), sn, libraryPermissionsTestGroup)
+
+	require.NoError(t, err)
+	assert.Equal(t, securityhelper.PermissionTypeValues.Allow, details.Explicit["View"])
+}

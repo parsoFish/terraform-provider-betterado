@@ -578,7 +578,7 @@ func TestBuildDefinitionPermissionsDataSource_readsExplicitInheritedAndEffective
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, ext, true), nil)
+		Return(buildDefinitionPermissionsACL(buildDefinitionPermissionsBitView, 0, ext, true), nil).AnyTimes()
 
 	ds := NewBuildDefinitionPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse

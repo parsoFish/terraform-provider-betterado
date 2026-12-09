@@ -73,3 +73,8 @@ func aclPermissionsTestNormalise[M any](model *M, timeout time.Duration) {
 		}
 	}
 }
+
+func init() {
+	// Keep the data source settle loop fast in the unit tests.
+	aclPermissionsDataSettleInterval = time.Millisecond
+}

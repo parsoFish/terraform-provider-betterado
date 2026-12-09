@@ -446,7 +446,7 @@ func TestGitPermissionsDataSource_readsExplicitInheritedAndEffective(t *testing.
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(gitPermissionsACL(gitPermissionsBitCreateTag, 0, ext, true), nil)
+		Return(gitPermissionsACL(gitPermissionsBitCreateTag, 0, ext, true), nil).AnyTimes()
 
 	ds := NewGitPermissionsDataSource()
 	var cfgResp datasource.ConfigureResponse

@@ -599,7 +599,7 @@ func TestLibraryPermissionsDataSource_readsExplicitInheritedAndEffective(t *test
 		InheritedDeny:  converter.Int(0),
 	}
 	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).
-		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, true), nil)
+		Return(libraryPermissionsACL(libraryPermissionsBitView, 0, ext, true), nil).AnyTimes()
 
 	resp := libraryPermissionsTestDataRead(t, f.client)
 
@@ -616,7 +616,7 @@ func TestLibraryPermissionsDataSource_readsExplicitInheritedAndEffective(t *test
 
 func TestLibraryPermissionsDataSource_aTokenWithoutACLIsAllNotSet(t *testing.T) {
 	f := newLibraryPermissionsFakes(t)
-	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil)
+	f.security.EXPECT().QueryAccessControlLists(gomock.Any(), gomock.Any()).Return(&[]security.AccessControlList{}, nil).AnyTimes()
 
 	resp := libraryPermissionsTestDataRead(t, f.client)
 
