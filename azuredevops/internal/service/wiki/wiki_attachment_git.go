@@ -3,6 +3,7 @@ package wiki
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 // The attachments API has no read or delete endpoint, so both go through the
@@ -21,9 +23,9 @@ import (
 
 var (
 	// attachmentPushRetryDelay is the pause before retrying a push that lost a race.
-	attachmentPushRetryDelay = 2 * time.Second
-	// attachmentPushDeadline bounds the retries of a push.
-	attachmentPushDeadline = 2 * time.Minute
+	attachmentPushRetryDelay time.Duration // zero: the retry package's default
+	// attachmentPushDeadline bounds the retries of a push; the zero value is the retry package's default.
+	attachmentPushDeadline time.Duration
 )
 
 const pushRaceMessage = "has already been updated by another client"
@@ -79,9 +81,13 @@ func readWikiAttachmentBlob(ctx context.Context, c *client.AggregatedClient, rep
 func deleteWikiAttachmentFile(ctx context.Context, c *client.AggregatedClient, repoID, filePath, branch string) error {
 	gitPath := attachmentGitPath(filePath)
 	short := strings.TrimPrefix(branch, "refs/heads/")
-	deadline := time.Now().Add(attachmentPushDeadline)
 
-	for {
+	err := retry.Retry(ctx, retry.Options{
+		What:      fmt.Sprintf("the removal of %s from branch %q to win its race", gitPath, short),
+		Timeout:   attachmentPushDeadline,
+		Interval:  attachmentPushRetryDelay,
+		Retryable: func(err error) bool { return utils.ResponseContainsStatusMessage(err, pushRaceMessage) },
+	}, func(ctx context.Context) error {
 		refs, err := c.GitReposClient.GetRefs(ctx, git.GetRefsArgs{
 			RepositoryId: &repoID,
 			Filter:       converter.String("heads/" + short),
@@ -130,18 +136,19 @@ func deleteWikiAttachmentFile(ctx context.Context, c *client.AggregatedClient, r
 				}},
 			},
 		})
-		if err == nil {
-			return nil
+		return err
+	})
+	if err != nil {
+		var timeout *retry.TimeoutError
+		if errors.As(err, &timeout) && timeout.LastError != nil && !timeout.ByContext {
+			return fmt.Errorf("removing %s from branch %q: %w", gitPath, short, timeout.LastError)
 		}
-		if !utils.ResponseContainsStatusMessage(err, pushRaceMessage) || time.Now().After(deadline) {
-			return fmt.Errorf("removing %s from branch %q: %w", gitPath, short, err)
+		if retry.ContextEnded(err) || ctx.Err() != nil {
+			return err
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(attachmentPushRetryDelay):
-		}
+		return fmt.Errorf("removing %s from branch %q: %w", gitPath, short, err)
 	}
+	return nil
 }
 
 // ── validators ───────────────────────────────────────────────────────────────

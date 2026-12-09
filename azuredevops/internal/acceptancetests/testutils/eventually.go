@@ -1,6 +1,12 @@
 package testutils
 
-import "time"
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
+)
 
 // goneTimeout and goneInterval bound how long a destroy check waits for the service
 // to stop serving an object it has already deleted.
@@ -19,12 +25,16 @@ func EventuallyGone(check func() error) error {
 }
 
 func eventuallyGone(timeout, interval time.Duration, check func() error) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		err := check()
-		if err == nil || !time.Now().Before(deadline) {
-			return err
-		}
-		time.Sleep(interval)
+	err := retry.Retry(context.Background(), retry.Options{
+		What:      "the deleted object to stop being served",
+		Timeout:   timeout,
+		Interval:  interval,
+		Retryable: func(error) bool { return true },
+	}, func(context.Context) error { return check() })
+	// A check that never passed returns its own last error, not the wait's.
+	var timedOut *retry.TimeoutError
+	if errors.As(err, &timedOut) && timedOut.LastError != nil {
+		return timedOut.LastError
 	}
+	return err
 }

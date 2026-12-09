@@ -23,6 +23,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -414,24 +415,23 @@ func (r *WikiResource) deleteProjectWiki(ctx context.Context, resp *resource.Del
 	// in the wiki REST API. Poll for up to 60 s before giving up.
 	// A wiki is considered "gone" if GetWiki returns 404, or if IsDisabled=true
 	// (ADO marks the wiki disabled when its backing repo is soft-deleted).
-	for attempt := 0; attempt < 12; attempt++ {
-		time.Sleep(5 * time.Second)
-
-		if ctx.Err() != nil {
-			break
-		}
-
+	err = retry.UntilGone(ctx, retry.Options{
+		What:     fmt.Sprintf("wiki %s to disappear", wikiID),
+		Timeout:  time.Minute, // a wiki still served after a minute is reported by the final delete below
+		Delay:    wikiDeleteSettleInterval,
+		Interval: wikiDeleteSettleInterval,
+	}, func(ctx context.Context) (bool, error) {
 		w, checkErr := r.client.WikiClient.GetWiki(ctx, azwiki.GetWikiArgs{
 			WikiIdentifier: converter.String(wikiID),
 		})
-		if checkErr != nil {
-			// Any error (especially 404) means the wiki is gone.
-			return
-		}
-		if w != nil && w.IsDisabled != nil && *w.IsDisabled {
-			// Wiki is disabled (backing repo deleted) — treat as gone.
-			return
-		}
+		// Any error (especially 404) means the wiki is gone.
+		return checkErr == nil && !(w != nil && w.IsDisabled != nil && *w.IsDisabled), nil
+	})
+	if err == nil {
+		return
+	}
+	if !retry.IsTimeout(err) {
+		return // the context ended: the apply is stopping
 	}
 
 	// Final attempt: if still present after polling, try DeleteWiki one more time
@@ -448,6 +448,10 @@ func (r *WikiResource) deleteProjectWiki(ctx context.Context, resp *resource.Del
 		)
 	}
 }
+
+// wikiDeleteSettleInterval is the pause before and between the reads that wait for a deleted
+// wiki to disappear: the wiki REST API reflects the deletion of its repository after a few seconds.
+const wikiDeleteSettleInterval = 5 * time.Second
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

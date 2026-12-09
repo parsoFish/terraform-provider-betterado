@@ -1,6 +1,7 @@
 package acceptancetests
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"testing"
@@ -67,25 +68,28 @@ func deleteFixtureProject(clients *client.AggregatedClient, projectID string) er
 	}
 
 	var operationRef *operations.OperationReference
-	err = retry.RetryContext(clients.Ctx, 5*time.Minute, func() *retry.RetryError {
+	err = retry.Retry(clients.Ctx, retry.Options{
+		What:      "the project to accept the delete",
+		Timeout:   5 * time.Minute,
+		Retryable: func(error) bool { return true },
+	}, func(ctx context.Context) error {
 		var deleteErr error
-		operationRef, deleteErr = clients.CoreClient.QueueDeleteProject(clients.Ctx, core.QueueDeleteProjectArgs{
+		operationRef, deleteErr = clients.CoreClient.QueueDeleteProject(ctx, core.QueueDeleteProjectArgs{
 			ProjectId: &id,
 		})
-		if deleteErr != nil {
-			return retry.RetryableError(deleteErr)
-		}
-		return nil
+		return deleteErr
 	})
 	if err != nil {
 		return err
 	}
 
-	stateConf := &retry.StateChangeConf{
-		ContinuousTargetOccurence: 1,
-		Delay:                     10 * time.Second,
-		MinTimeout:                10 * time.Second,
-		Timeout:                   10 * time.Minute,
+	err = retry.UntilState(clients.Ctx, retry.Options{
+		What:        "the project delete to finish",
+		Timeout:     10 * time.Minute,
+		Delay:       10 * time.Second,
+		Interval:    10 * time.Second,
+		MaxInterval: retry.DefaultMaxInterval,
+	}, retry.StateSet{
 		Pending: []string{
 			string(operations.OperationStatusValues.InProgress),
 			string(operations.OperationStatusValues.Queued),
@@ -96,18 +100,17 @@ func deleteFixtureProject(clients *client.AggregatedClient, projectID string) er
 			string(operations.OperationStatusValues.Succeeded),
 			string(operations.OperationStatusValues.Cancelled),
 		},
-		Refresh: func() (interface{}, string, error) {
-			ret, err := clients.OperationsClient.GetOperation(clients.Ctx, operations.GetOperationArgs{
-				OperationId: operationRef.Id,
-				PluginId:    operationRef.PluginId,
-			})
-			if err != nil {
-				return nil, string(operations.OperationStatusValues.Failed), err
-			}
-			return ret, string(*ret.Status), nil
-		},
-	}
-	if _, err := stateConf.WaitForStateContext(clients.Ctx); err != nil {
+	}, func(ctx context.Context) (string, error) {
+		ret, err := clients.OperationsClient.GetOperation(ctx, operations.GetOperationArgs{
+			OperationId: operationRef.Id,
+			PluginId:    operationRef.PluginId,
+		})
+		if err != nil {
+			return "", err
+		}
+		return string(*ret.Status), nil
+	})
+	if err != nil {
 		return fmt.Errorf("waiting for project delete: %w", err)
 	}
 	return nil

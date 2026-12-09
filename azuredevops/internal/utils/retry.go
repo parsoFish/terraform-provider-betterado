@@ -8,17 +8,11 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
-// RetryOnCondition executes f and retries if isRetryable returns true for the error.
+// RetryOnCondition executes f and retries if isRetryable returns true for the error,
+// until timeout passes or ctx ends. Any other error is returned at once.
 func RetryOnCondition(ctx context.Context, timeout time.Duration, f func() error, isRetryable func(error) bool) error {
-	return retry.RetryContext(ctx, timeout, func() *retry.RetryError {
-		err := f()
-		if err == nil {
-			return nil
-		}
-		if isRetryable(err) {
-			return retry.RetryableError(err)
-		}
-		return retry.NonRetryableError(err)
+	return retry.Retry(ctx, retry.Options{What: "the call to succeed", Timeout: timeout, Retryable: isRetryable}, func(context.Context) error {
+		return f()
 	})
 }
 
