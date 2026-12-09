@@ -30,6 +30,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -406,9 +407,6 @@ var errInheritedPageGone = errors.New("inherited page not found")
 // write. Set to 0 in tests.
 var inheritedPageMinPollInterval = 2 * time.Second
 
-// inheritedPageSettleTimeout bounds the wait for a write to become visible.
-const inheritedPageSettleTimeout = 2 * time.Minute
-
 // readIntoModel fetches the page and writes its fields into model. A page that no longer exists
 // is reported as errInheritedPageGone; every other failure is returned as is.
 func (r *inheritedPageResource) readIntoModel(ctx context.Context, model *inheritedPageResourceModel) error {
@@ -482,25 +480,21 @@ func (r *inheritedPageResource) applyCustomisation(ctx context.Context, model *i
 	}
 
 	want := *model
-	raw, err := pollUntilConsistent(ctx, inheritedPageSettleTimeout, inheritedPageMinPollInterval, 1, func() (interface{}, string, error) {
+	settled, err := retry.UntilValue(ctx, retry.Options{
+		What:     fmt.Sprintf("page %q to reflect the update", pageID),
+		Interval: inheritedPageMinPollInterval,
+	}, func(ctx context.Context) (*workitemtrackingprocess.Page, bool, error) {
 		page, err := r.getPage(ctx, model.ProcessID.ValueString(), witRefName, pageID)
 		if err != nil {
-			return nil, "", fmt.Errorf("getting page %q: %w", pageID, err)
+			return nil, false, fmt.Errorf("getting page %q: %w", pageID, err)
 		}
 		if page == nil {
-			return nil, "", fmt.Errorf("page %q is not in the layout after the update", pageID)
+			return nil, false, fmt.Errorf("page %q is not in the layout after the update", pageID)
 		}
-		if !inheritedPageReflects(page, want) {
-			return page, "pending", nil
-		}
-		return page, "consistent", nil
+		return page, inheritedPageReflects(page, want), nil
 	})
 	if err != nil {
 		return fmt.Errorf("waiting for page %q to reflect the update: %w", pageID, err)
-	}
-	settled, ok := raw.(*workitemtrackingprocess.Page)
-	if !ok || settled == nil {
-		return fmt.Errorf("waiting for page %q: unexpected result %T", pageID, raw)
 	}
 	if diags := inheritedPageFlatten(model, settled); diags.HasError() {
 		return fmt.Errorf("flattening page %q: %s", pageID, diags)

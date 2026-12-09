@@ -24,6 +24,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
@@ -587,7 +588,7 @@ func (r *controlResource) readControlIntoModel(ctx context.Context, model *contr
 }
 
 // controlWriteTimeout bounds how long Update waits for the layout to show a write.
-const controlWriteTimeout = 2 * time.Minute
+const controlWriteTimeout = retry.DefaultTimeout
 
 // errControlWriteNotVisible marks a read that does not yet reflect the written control.
 var errControlWriteNotVisible = errors.New("the layout does not yet show the written control")
@@ -609,18 +610,16 @@ func controlWriteVisible(written, read controlResourceModel) bool {
 // is not found in its group or the read still shows the state before the write.
 func (r *controlResource) waitForControlWrite(ctx context.Context, model *controlResourceModel) error {
 	written := *model
-	var latest controlResourceModel
-	err := utils.RetryOnCondition(ctx, controlWriteTimeout, func() error {
-		latest = written
+	latest, err := retry.UntilValue(ctx, retry.Options{
+		What:      fmt.Sprintf("control %s to show the write", written.ID.ValueString()),
+		Timeout:   controlWriteTimeout,
+		Retryable: utils.ResponseWasNotFound,
+	}, func(ctx context.Context) (controlResourceModel, bool, error) {
+		latest := written
 		if err := r.readControlIntoModel(ctx, &latest); err != nil {
-			return err
+			return latest, false, err
 		}
-		if !controlWriteVisible(written, latest) {
-			return errControlWriteNotVisible
-		}
-		return nil
-	}, func(err error) bool {
-		return errors.Is(err, errControlWriteNotVisible) || utils.ResponseWasNotFound(err)
+		return latest, controlWriteVisible(written, latest), nil
 	})
 	if err != nil {
 		return fmt.Errorf("reading back control %s after the write: %w", written.ID.ValueString(), err)
