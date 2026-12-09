@@ -137,27 +137,11 @@ func notifDiagExpandUpdate(plan, prior *notifDiagModel) *notificationapi.UpdateS
 	return p
 }
 
-// notifDiagDisableEnabled is the update parameter set that switches off every
-// tracing block the state holds as enabled. It is what destroy sends: the
-// diagnostics live and die with their subscription, so removing the resource
-// restores the off default. Blocks already off are not sent (the service
-// rejects a block the subscription does not support). It returns nil when
-// nothing is enabled.
-func notifDiagDisableEnabled(m *notifDiagModel) *notificationapi.UpdateSubscripitonDiagnosticsParameters {
-	off := func(enabled types.Bool) *notificationapi.UpdateSubscripitonTracingParameters {
-		if !enabled.ValueBool() {
-			return nil
-		}
-		v := false
-		return &notificationapi.UpdateSubscripitonTracingParameters{Enabled: &v}
-	}
-	p := &notificationapi.UpdateSubscripitonDiagnosticsParameters{
-		DeliveryResults:   off(m.DeliveryResultsEnabled),
-		DeliveryTracing:   off(m.DeliveryTracingEnabled),
-		EvaluationTracing: off(m.EvaluationTracingEnabled),
-	}
-	if p.DeliveryResults == nil && p.DeliveryTracing == nil && p.EvaluationTracing == nil {
+// notifDiagSwitch is the update parameter that moves one switch from now to want, or nil when
+// they already agree (nothing to send).
+func notifDiagSwitch(want, now bool) *notificationapi.UpdateSubscripitonTracingParameters {
+	if want == now {
 		return nil
 	}
-	return p
+	return &notificationapi.UpdateSubscripitonTracingParameters{Enabled: &want}
 }

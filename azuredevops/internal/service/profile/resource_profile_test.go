@@ -246,7 +246,7 @@ func profileResCreate(t *testing.T, r *profileResource, cfg map[string]tftypes.V
 	}
 	req := resource.CreateRequest{Plan: tfsdk.Plan{Schema: sch.Schema, Raw: profileResValues(objType, vals)}}
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: sch.Schema, Raw: tftypes.NewValue(objType, nil)}}
-	r.Create(context.Background(), req, resp)
+	resp.Diagnostics.Append(r.create(context.Background(), req.Plan, profileTestStore{}, &resp.State)...)
 	var m profileResourceModel
 	if !resp.Diagnostics.HasError() {
 		require.False(t, resp.State.Get(context.Background(), &m).HasError())
@@ -502,13 +502,6 @@ func TestProfileResourceReadOtherErrorIsNotTreatedAsGone(t *testing.T) {
 	_, resp := profileResRead(t, f.resource(t), map[string]tftypes.Value{"id": profileStr(profileResTestID)})
 	require.True(t, resp.Diagnostics.HasError())
 	require.False(t, resp.State.Raw.IsNull())
-}
-
-func TestProfileResourceDeleteSendsNothing(t *testing.T) {
-	f := newProfileResFake()
-	r := f.resource(t)
-	r.Delete(context.Background(), resource.DeleteRequest{}, &resource.DeleteResponse{})
-	require.Empty(t, f.requests)
 }
 
 func TestProfileResourceImportState(t *testing.T) {

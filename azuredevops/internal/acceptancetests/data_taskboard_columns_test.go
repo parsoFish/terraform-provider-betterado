@@ -27,7 +27,7 @@ data "betterado_taskboard_columns" "test" {
   team_id    = data.betterado_team.default.id
 }
 `
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{

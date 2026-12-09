@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 )
 
@@ -66,9 +67,11 @@ func (r *ProjectEnablementResource) Schema(_ context.Context, _ resource.SchemaR
 		PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 	}
 	resp.Schema = schema.Schema{
-		Description: "Manages whether Advanced Security (GitHub Secret Protection and GitHub Code Security) is enabled on repositories created in one project from now on. " +
+		Description: "Adopts the Advanced Security settings the project already has when it is created (recording the two on-create defaults) " +
+			"and puts the recorded defaults back when it is destroyed; an imported resource has no recorded defaults, so destroy leaves them as they are. " +
+			"The settings control whether Advanced Security (GitHub Secret Protection and GitHub Code Security) is enabled on repositories created in one project from now on. " +
 			"Turning either on bills the organisation per active committer of each repository created afterwards, and needs an Azure subscription linked to it. " +
-			"There is one set of settings per project. Destroying the resource switches both defaults off. " +
+			"There is one set of settings per project. " +
 			"Enabling the repositories that exist is done per repository with `betterado_advanced_security_repository_enablement`.",
 		Attributes: attributes,
 	}
@@ -120,13 +123,15 @@ func projectEnablementFromAPI(project string, got *advancedsecurity.ScopeEnablem
 	}, nil
 }
 
-func (r *ProjectEnablementResource) apply(ctx context.Context, plan projectEnablementModel) (projectEnablementModel, error) {
+// apply writes the planned defaults and builds the state from a read that shows them. afterWrite
+// (which may be nil) runs once the write is accepted, before that read is waited for.
+func (r *ProjectEnablementResource) apply(ctx context.Context, plan projectEnablementModel, afterWrite func()) (projectEnablementModel, error) {
 	project := plan.ProjectID.ValueString()
 	ops, ok := r.ops(project)
 	if !ok {
 		return plan, fmt.Errorf("the provider has not been configured")
 	}
-	settled, err := advsecScopeWrite(ctx, fmt.Sprintf("project %q", project), ops, plan.EnableSecretProtectionOnCreate, plan.EnableCodeSecurityOnCreate)
+	settled, err := advsecScopeWrite(ctx, fmt.Sprintf("project %q", project), ops, plan.EnableSecretProtectionOnCreate, plan.EnableCodeSecurityOnCreate, afterWrite)
 	if err != nil {
 		return plan, err
 	}
@@ -143,7 +148,25 @@ func (r *ProjectEnablementResource) Create(ctx context.Context, req resource.Cre
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.apply(ctx, plan)
+	project := plan.ProjectID.ValueString()
+	ops, ok := r.ops(project)
+	if !ok {
+		resp.Diagnostics.AddError("Error creating Advanced Security project enablement", "the provider has not been configured")
+		return
+	}
+	// The project has these settings before Terraform manages them: record them so that
+	// destroying the resource puts them back.
+	resp.Diagnostics.Append(advsecScopeAdopt(ctx, fmt.Sprintf("project %q", project), ops, resp.Private)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	state, err := r.apply(ctx, plan, func() {
+		// The write is accepted: keep the state (and with it the record) before the wait for
+		// the service to show it, which can still fail.
+		kept := plan
+		kept.ID = types.StringValue(project)
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating Advanced Security project enablement", err.Error())
 		return
@@ -186,7 +209,7 @@ func (r *ProjectEnablementResource) Update(ctx context.Context, req resource.Upd
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.apply(ctx, plan)
+	state, err := r.apply(ctx, plan, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating Advanced Security project enablement", err.Error())
 		return
@@ -194,21 +217,21 @@ func (r *ProjectEnablementResource) Update(ctx context.Context, req resource.Upd
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete switches both on-create defaults off: the settings cannot be removed.
+// Delete puts back the on-create defaults the project had when the resource adopted them: the
+// settings cannot be removed. A resource that was imported has no record and leaves them as they are.
 func (r *ProjectEnablementResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state projectEnablementModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	ops, ok := r.ops(state.ProjectID.ValueString())
+	project := state.ProjectID.ValueString()
+	ops, ok := r.ops(project)
 	if !ok {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured.")
 		return
 	}
-	if err := advsecScopeDisable(ctx, ops); err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Error disabling Advanced Security on create for the project", err.Error())
-	}
+	resp.Diagnostics.Append(advsecScopeRestore(ctx, fmt.Sprintf("project %q", project), ops, req.Private)...)
 }
 
 // ImportState imports the settings of a project by `project_id`.

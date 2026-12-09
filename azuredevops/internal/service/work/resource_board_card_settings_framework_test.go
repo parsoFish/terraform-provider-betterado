@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	adowork "github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
@@ -206,7 +208,9 @@ func TestBoardCardSettingsResource_Delete_WithoutARecordLeavesTheFieldsAsTheyAre
 	require.Empty(t, diags)
 	puts := len(h.fake.puts)
 
-	require.Empty(t, h.destroy(state, nil), "an imported resource has no record")
+	imported := h.destroy(state, nil)
+	require.Len(t, imported, 1, "an imported resource has no record: destroy only warns that the setting stays as written")
+	require.Equal(t, tfprotov6.DiagnosticSeverityWarning, imported[0].Severity)
 	assert.Len(t, h.fake.puts, puts, "nothing is written")
 }
 

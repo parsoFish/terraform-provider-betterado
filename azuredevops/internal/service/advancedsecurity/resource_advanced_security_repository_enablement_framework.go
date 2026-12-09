@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/advancedsecurity"
 )
 
@@ -75,9 +76,10 @@ func repositoryEnablementFlag(description string) schema.BoolAttribute {
 func (r *RepositoryEnablementResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	nonEmpty := []validator.String{stringvalidator.LengthAtLeast(1)}
 	resp.Schema = schema.Schema{
-		Description: "Manages the Advanced Security settings of one repository: GitHub Secret Protection and GitHub Code Security with its features. " +
-			"Enabling either bills the organisation per active committer, and needs an Azure subscription linked to it. " +
-			"Destroying the resource switches Secret Protection and Code Security off.",
+		Description: "Adopts the Advanced Security settings the repository already has when it is created (recording them) " +
+			"and puts the recorded settings back when it is destroyed; an imported resource has no recorded settings, so destroy leaves them as they are. " +
+			"The settings are GitHub Secret Protection and GitHub Code Security with its features. " +
+			"Enabling either bills the organisation per active committer, and needs an Azure subscription linked to it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -216,8 +218,9 @@ func repositoryEnablementFromAPI(m repositoryEnablementModel, got *advancedsecur
 }
 
 // write sends the plan's settings, waits until a read shows them and returns
-// the settled state.
-func (r *RepositoryEnablementResource) write(ctx context.Context, plan repositoryEnablementModel) (repositoryEnablementModel, error) {
+// the settled state. afterWrite (which may be nil) runs once the write is
+// accepted, before the wait: Create saves the state there.
+func (r *RepositoryEnablementResource) write(ctx context.Context, plan repositoryEnablementModel, afterWrite func()) (repositoryEnablementModel, error) {
 	c := advsecClient(r.client)
 	if c == nil {
 		return plan, fmt.Errorf("the provider has not been configured")
@@ -228,6 +231,9 @@ func (r *RepositoryEnablementResource) write(ctx context.Context, plan repositor
 		if err := c.UpdateRepositoryEnablement(ctx, project, repository, body); err != nil {
 			return plan, fmt.Errorf("updating the Advanced Security settings of repository %q in project %q: %w", repository, project, err)
 		}
+	}
+	if afterWrite != nil {
+		afterWrite()
 	}
 
 	var settled *advancedsecurity.RepoEnablement
@@ -251,7 +257,25 @@ func (r *RepositoryEnablementResource) Create(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.write(ctx, plan)
+	c := advsecClient(r.client)
+	if c == nil {
+		resp.Diagnostics.AddError("Error creating Advanced Security repository enablement", "the provider has not been configured")
+		return
+	}
+	project, repository := plan.ProjectID.ValueString(), plan.RepositoryID.ValueString()
+	// The repository has these settings before Terraform manages them: record them so that
+	// destroying the resource puts them back.
+	resp.Diagnostics.Append(repositoryEnablementAdopt(ctx, c, project, repository, resp.Private)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	state, err := r.write(ctx, plan, func() {
+		// The write is accepted: keep the state (and with it the record) before the wait for
+		// the service to show it, which can still fail.
+		kept := plan
+		kept.ID = types.StringValue(repositoryEnablementID(project, repository))
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &kept)...)
+	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating Advanced Security repository enablement", err.Error())
 		return
@@ -289,7 +313,7 @@ func (r *RepositoryEnablementResource) Update(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, err := r.write(ctx, plan)
+	state, err := r.write(ctx, plan, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating Advanced Security repository enablement", err.Error())
 		return
@@ -297,8 +321,8 @@ func (r *RepositoryEnablementResource) Update(ctx context.Context, req resource.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete switches Secret Protection and Code Security off: the settings of a
-// repository cannot be removed.
+// Delete puts back the settings the repository had when the resource adopted them: the settings of a
+// repository cannot be removed. A resource that was imported has no record and leaves them as they are.
 func (r *RepositoryEnablementResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	c := advsecClient(r.client)
 	if c == nil {
@@ -310,14 +334,7 @@ func (r *RepositoryEnablementResource) Delete(ctx context.Context, req resource.
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	off := false
-	err := c.UpdateRepositoryEnablement(ctx, state.ProjectID.ValueString(), state.RepositoryID.ValueString(), advancedsecurity.RepoEnablement{
-		SecretProtectionFeatures: &advancedsecurity.SecretProtectionFeatures{SecretProtectionEnabled: &off},
-		CodeSecurityFeatures:     &advancedsecurity.CodeSecurityFeatures{CodeSecurityEnabled: &off},
-	})
-	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Error disabling Advanced Security for the repository", err.Error())
-	}
+	resp.Diagnostics.Append(repositoryEnablementRestore(ctx, c, state.ProjectID.ValueString(), state.RepositoryID.ValueString(), req.Private)...)
 }
 
 // ImportState imports the settings of a repository by `project_id/repository_id`.

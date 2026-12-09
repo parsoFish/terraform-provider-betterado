@@ -203,6 +203,12 @@ func (e featureFlagWriteError) Unwrap() error { return e.err }
 // within featureFlagRewriteAfter (a write that raced a stale node can be
 // dropped). It returns the last matching read.
 func featureFlagSettledWrite(ctx context.Context, fc featuremanagementapi.Client, featureID string, scope featureFlagScope, want featuremanagementapi.ContributedFeatureEnabledValue, reason, reasonCode types.String) (*featuremanagementapi.ContributedFeatureState, error) {
+	return featureFlagSettledWriteThen(ctx, fc, featureID, scope, want, reason, reasonCode, nil)
+}
+
+// featureFlagSettledWriteThen is featureFlagSettledWrite with a hook that runs once, as soon as
+// the service has accepted the first write and before the wait that can still fail.
+func featureFlagSettledWriteThen(ctx context.Context, fc featuremanagementapi.Client, featureID string, scope featureFlagScope, want featuremanagementapi.ContributedFeatureEnabledValue, reason, reasonCode types.String, accepted func()) (*featuremanagementapi.ContributedFeatureState, error) {
 	ctx, cancel := context.WithTimeout(ctx, featureFlagSettleTimeout)
 	defer cancel()
 
@@ -210,6 +216,10 @@ func featureFlagSettledWrite(ctx context.Context, fc featuremanagementapi.Client
 	for {
 		if err := featureFlagSet(ctx, fc, featureID, scope, want, reason, reasonCode); err != nil {
 			return nil, featureFlagWriteError{err: err}
+		}
+		if accepted != nil {
+			accepted()
+			accepted = nil
 		}
 
 		attemptCtx, attemptCancel := context.WithTimeout(ctx, featureFlagRewriteAfter)

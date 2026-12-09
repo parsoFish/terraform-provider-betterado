@@ -19,7 +19,8 @@ import (
 // TestAccProjectFeatures_roundtrip exercises the full lifecycle of
 // betterado_project_features on the framework provider:
 //
-//	apply (disable features) → read-back → idempotency re-plan → update (re-enable) → import → destroy
+//	apply (write the other states) → read-back → idempotency re-plan → update → import → destroy,
+//	and destroy must put back the states the project had before the resource adopted its features
 //
 // It uses GetProviderFactories so both betterado_project (framework) and
 // betterado_project_features (framework) are available in the same test.
@@ -38,7 +39,12 @@ func TestAccProjectFeatures_roundtrip(t *testing.T) {
 	// if set (for local dev overrides).
 	testutils.PreCheck(t, nil)
 	projectID := resolveStandingDemoProjectID(t)
-	projectFeaturesAccRequireRestorable(t, projectID)
+	prior := projectFeaturesAccRecord(t, projectID)
+	// Each step writes the other value, so that destroy has something to put back.
+	flipped := map[string]string{
+		"artifacts": projectFeaturesAccFlip(prior["artifacts"]),
+		"boards":    projectFeaturesAccFlip(prior["boards"]),
+	}
 
 	tfNode := "betterado_project_features.test"
 
@@ -46,33 +52,33 @@ func TestAccProjectFeatures_roundtrip(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             projectFeaturesAccCheckRestored(projectID),
+		CheckDestroy:             projectFeaturesAccCheckPriorRestored(projectID, prior),
 		Steps: []resource.TestStep{
-			// Step 1: disable artifacts and boards (license-free features).
+			// Step 1: write the other state of artifacts and boards (license-free features).
 			{
-				Config: hclProjectFeatureBasic(projectID, "disabled", "disabled"),
+				Config: hclProjectFeatureBasic(projectID, flipped["artifacts"], flipped["boards"]),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(tfNode, "id", projectID),
 					resource.TestCheckResourceAttr(tfNode, "features.%", "2"),
-					resource.TestCheckResourceAttr(tfNode, "features.artifacts", "disabled"),
-					resource.TestCheckResourceAttr(tfNode, "features.boards", "disabled"),
-					projectFeaturesAccCheckAPI(tfNode, map[string]string{"artifacts": "disabled", "boards": "disabled"}),
+					resource.TestCheckResourceAttr(tfNode, "features.artifacts", flipped["artifacts"]),
+					resource.TestCheckResourceAttr(tfNode, "features.boards", flipped["boards"]),
+					projectFeaturesAccCheckAPI(tfNode, flipped),
 					captureProjectFeaturesEvidence(tfNode),
 				),
 			},
 			// Step 2: idempotency, the same config plans no change.
 			{
-				Config:             hclProjectFeatureBasic(projectID, "disabled", "disabled"),
+				Config:             hclProjectFeatureBasic(projectID, flipped["artifacts"], flipped["boards"]),
 				PlanOnly:           true,
 				ExpectNonEmptyPlan: false,
 			},
-			// Step 3: re-enable artifacts, keep boards disabled.
+			// Step 3: artifacts go back to their prior state, boards keep the other one.
 			{
-				Config: hclProjectFeatureBasic(projectID, "enabled", "disabled"),
+				Config: hclProjectFeatureBasic(projectID, prior["artifacts"], flipped["boards"]),
 				Check: resource.ComposeTestCheckFunc(
-					resource.TestCheckResourceAttr(tfNode, "features.artifacts", "enabled"),
-					resource.TestCheckResourceAttr(tfNode, "features.boards", "disabled"),
-					projectFeaturesAccCheckAPI(tfNode, map[string]string{"artifacts": "enabled", "boards": "disabled"}),
+					resource.TestCheckResourceAttr(tfNode, "features.artifacts", prior["artifacts"]),
+					resource.TestCheckResourceAttr(tfNode, "features.boards", flipped["boards"]),
+					projectFeaturesAccCheckAPI(tfNode, map[string]string{"artifacts": prior["artifacts"], "boards": flipped["boards"]}),
 				),
 				ExpectNonEmptyPlan: false,
 			},
@@ -119,6 +125,50 @@ func projectFeaturesAccRequireRestorable(t *testing.T, projectID string) {
 		if string(states[name]) != "enabled" {
 			t.Skipf("feature %q is %q on the fixture project; destroy restores it to enabled, so the prior value cannot be restored", name, states[name])
 		}
+	}
+}
+
+// projectFeaturesAccRecord reads the states of artifacts and boards on the project before the test
+// changes them, and puts them back when the test ends, whatever happened to Terraform. Destroying
+// the resource must already have done so (projectFeaturesAccCheckPriorRestored).
+func projectFeaturesAccRecord(t *testing.T, projectID string) map[string]string {
+	t.Helper()
+	clients := projectFeaturesAccClients(t)
+	states, err := core.GetProjectFeatureStatesForEvidence(clients, projectID)
+	if err != nil {
+		t.Fatalf("reading the prior feature states: %v", err)
+	}
+	prior := map[string]string{}
+	for _, name := range []core.ProjectFeatureType{core.ProjectFeatureTypeValues.Boards, core.ProjectFeatureTypeValues.Artifacts} {
+		state := string(states[name])
+		if state != "enabled" && state != "disabled" {
+			t.Skipf("feature %q is %q on the fixture project: only enabled and disabled can be written back", name, state)
+		}
+		prior[string(name)] = state
+	}
+	t.Cleanup(func() {
+		if err := projectFeaturesAccExpectStates(projectID, prior); err == nil {
+			return
+		}
+		t.Errorf("the feature states of %s were not put back by destroy; they were %v", projectID, prior)
+	})
+	return prior
+}
+
+func projectFeaturesAccFlip(state string) string {
+	if state == "enabled" {
+		return "disabled"
+	}
+	return "enabled"
+}
+
+// projectFeaturesAccCheckPriorRestored is the CheckDestroy: destroying the resource puts the
+// managed features back to the states they had before it adopted them, read back through the API.
+func projectFeaturesAccCheckPriorRestored(projectID string, prior map[string]string) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		return testutils.EventuallyGone(func() error {
+			return projectFeaturesAccExpectStates(projectID, prior)
+		})
 	}
 }
 

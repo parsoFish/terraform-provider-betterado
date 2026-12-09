@@ -125,6 +125,32 @@ func TestBoardOptionsResource_Create_ErrorIsReturned(t *testing.T) {
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "boom")
 }
 
+// The options were written, so the resource is tracked even when the answer does not show them.
+func TestBoardOptionsResource_Create_KeepsStateWhenTheAnswerDiffers(t *testing.T) {
+	mock := azdosdkmocks.NewMockWorkClient(gomock.NewController(t))
+	mock.EXPECT().SetBoardOptions(gomock.Any(), gomock.Any()).Return(&map[string]string{"alpha": "changed"}, nil)
+	resp := &resource.CreateResponse{State: boardOptionsTestEmptyState(t)}
+	boardOptionsTestResource(mock).Create(context.Background(), resource.CreateRequest{Plan: boardOptionsTestPlan(t, boardOptionsTestModel(map[string]string{"alpha": "1"}))}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+	require.False(t, resp.State.Raw.IsNull(), "the write happened: the state is saved before the error is returned")
+	assert.True(t, resp.State.Raw.IsFullyKnown())
+	assert.Equal(t, "alpha", func() string {
+		for k := range boardOptionsTestGet(t, resp.State).Options.Elements() {
+			return k
+		}
+		return ""
+	}())
+}
+
+func TestBoardOptionsResource_Create_RefusedWriteKeepsNoState(t *testing.T) {
+	mock := azdosdkmocks.NewMockWorkClient(gomock.NewController(t))
+	mock.EXPECT().SetBoardOptions(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
+	resp := &resource.CreateResponse{State: boardOptionsTestEmptyState(t)}
+	boardOptionsTestResource(mock).Create(context.Background(), resource.CreateRequest{Plan: boardOptionsTestPlan(t, boardOptionsTestModel(map[string]string{"alpha": "1"}))}, resp)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.True(t, resp.State.Raw.IsNull())
+}
+
 func TestBoardOptionsResource_Update_WritesTheNewOptions(t *testing.T) {
 	mock := azdosdkmocks.NewMockWorkClient(gomock.NewController(t))
 	mock.EXPECT().SetBoardOptions(gomock.Any(), gomock.Any()).DoAndReturn(

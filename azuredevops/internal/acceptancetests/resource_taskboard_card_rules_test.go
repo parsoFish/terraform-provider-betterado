@@ -69,7 +69,7 @@ func TestAccTaskboardCardRules_basic(t *testing.T) {
       settings = { "background-color" = "#ffcccc" }
     },`
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             taskboardCardCheckTeamDestroyed,
@@ -114,7 +114,7 @@ func TestAccTaskboardCardRules_rejectsAFilterOnATagColourRule(t *testing.T) {
 	if os.Getenv("TF_ACC") == "" {
 		t.Skip("acceptance tests skipped unless TF_ACC is set")
 	}
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		Steps: []resource.TestStep{

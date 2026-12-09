@@ -2,11 +2,13 @@ package taskagent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -15,8 +17,10 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
 )
 
@@ -25,6 +29,28 @@ var (
 	_ resource.ResourceWithConfigure   = (*taskHubLicenseResource)(nil)
 	_ resource.ResourceWithImportState = (*taskHubLicenseResource)(nil)
 )
+
+// taskHubLicensePriorKey is the private-state key that holds the licence values the hub had when
+// the resource adopted it.
+const taskHubLicensePriorKey = "prior_licence"
+
+// taskHubLicensePrior is the adoption record: the three values the resource can write.
+type taskHubLicensePrior struct {
+	PurchasedLicenseCount       *int  `json:"purchased_license_count,omitempty"`
+	PurchasedHostedLicenseCount *int  `json:"purchased_hosted_license_count,omitempty"`
+	HostedLicensesArePremium    *bool `json:"hosted_licenses_are_premium,omitempty"`
+}
+
+func taskHubLicensePriorOf(d *taskagent.TaskHubLicenseDetails) taskHubLicensePrior {
+	if d == nil {
+		return taskHubLicensePrior{}
+	}
+	return taskHubLicensePrior{
+		PurchasedLicenseCount:       d.PurchasedLicenseCount,
+		PurchasedHostedLicenseCount: d.PurchasedHostedLicenseCount,
+		HostedLicensesArePremium:    d.HostedLicensesArePremium,
+	}
+}
 
 // taskHubLicenseResource is the resource for betterado_task_hub_license: the
 // licence settings of one pipeline hub of the organisation.
@@ -86,7 +112,8 @@ func (r *taskHubLicenseResource) Schema(_ context.Context, _ resource.SchemaRequ
 	}
 	resp.Schema = schema.Schema{
 		Description: "Manages the parallel-job licence settings of a pipeline hub of the organisation. " +
-			"The resource is a settings singleton per hub: destroying it removes it from the state and leaves the licence as it is.",
+			"The licence of a hub always exists, so creating the resource adopts it (the current purchased counts and the premium flag are recorded) and destroying the resource puts the recorded values back. " +
+			"An imported resource has no recorded values: destroying it leaves the licence as it is. Changing purchased counts changes what the organisation is billed.",
 		Attributes: attrs,
 	}
 }
@@ -98,17 +125,38 @@ func (r *taskHubLicenseResource) Configure(_ context.Context, req resource.Confi
 }
 
 func (r *taskHubLicenseResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(ctx, req.Plan, resp.Private, &resp.State)...)
+}
+
+// create adopts the hub's licence: it records the values the hub has now, writes the plan, and
+// saves state as soon as the service accepted the write, before the wait for it to show, so a
+// failed wait cannot lose the record.
+func (r *taskHubLicenseResource) create(ctx context.Context, planned tfsdk.Plan, private adoption.Store, state *tfsdk.State) diag.Diagnostics {
+	var diags diag.Diagnostics
 	var plan taskHubLicenseModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
+	diags.Append(planned.Get(ctx, &plan)...)
+	if diags.HasError() {
+		return diags
 	}
-	state, err := r.write(ctx, plan)
+	written, err := r.writeThen(ctx, plan, taskHubLicenseWriteHooks{
+		read: func(current *taskagent.TaskHubLicenseDetails) diag.Diagnostics {
+			return adoption.Record(ctx, private, taskHubLicensePriorKey, taskHubLicensePriorOf(current))
+		},
+		accepted: func() {
+			kept := plan
+			kept.ID = plan.HubName
+			diags.Append(adoption.Keep(ctx, state, &kept)...)
+		},
+	})
 	if err != nil {
-		resp.Diagnostics.AddError("Error creating the task hub licence", err.Error())
-		return
+		diags.AddError("Error creating the task hub licence", err.Error())
+		return diags
 	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	if diags.HasError() {
+		return diags
+	}
+	diags.Append(state.Set(ctx, &written)...)
+	return diags
 }
 
 func (r *taskHubLicenseResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
@@ -146,9 +194,72 @@ func (r *taskHubLicenseResource) Read(ctx context.Context, req resource.ReadRequ
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete removes the resource from the state: a hub licence cannot be deleted,
-// and resetting purchased counts would change what the organisation is billed.
-func (r *taskHubLicenseResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *resource.DeleteResponse) {
+// Delete puts the licence values back to what the hub had when the resource adopted it. A
+// resource without that record (an imported one) leaves the licence as it is.
+func (r *taskHubLicenseResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	var state taskHubLicenseModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.restore(ctx, state, req.Private)...)
+}
+
+func (r *taskHubLicenseResource) restore(ctx context.Context, state taskHubLicenseModel, private adoption.Store) diag.Diagnostics {
+	hub := state.HubName.ValueString()
+	api := r.client.TaskAgentOrgExtrasClient
+	return adoption.Restore(ctx, private, adoption.Plan[taskHubLicensePrior]{
+		What:     fmt.Sprintf("licence of hub %q", hub),
+		Key:      taskHubLicensePriorKey,
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
+		Put: func(ctx context.Context, want taskHubLicensePrior) error {
+			current, err := api.GetHubLicense(ctx, hub)
+			if err != nil {
+				return fmt.Errorf("reading the licence of hub %q before restoring it: %w", hub, err)
+			}
+			desired := *current
+			if want.PurchasedLicenseCount != nil {
+				desired.PurchasedLicenseCount = want.PurchasedLicenseCount
+			}
+			if want.PurchasedHostedLicenseCount != nil {
+				desired.PurchasedHostedLicenseCount = want.PurchasedHostedLicenseCount
+			}
+			if want.HostedLicensesArePremium != nil {
+				desired.HostedLicensesArePremium = want.HostedLicensesArePremium
+			}
+			_, err = api.UpdateHubLicense(ctx, hub, desired)
+			return err
+		},
+		Get: func(ctx context.Context) (taskHubLicensePrior, error) {
+			got, err := api.GetHubLicense(ctx, hub)
+			if err != nil {
+				return taskHubLicensePrior{}, err
+			}
+			return taskHubLicensePriorOf(got), nil
+		},
+		Matches: func(want, got taskHubLicensePrior) bool {
+			return intPtrEqual(want.PurchasedLicenseCount, got.PurchasedLicenseCount) &&
+				intPtrEqual(want.PurchasedHostedLicenseCount, got.PurchasedHostedLicenseCount) &&
+				(want.HostedLicensesArePremium == nil || (got.HostedLicensesArePremium != nil && *got.HostedLicensesArePremium == *want.HostedLicensesArePremium))
+		},
+		Gone: taskHubLicenseGone,
+	})
+}
+
+// taskHubLicenseGone reports whether err, or an error it wraps, is a 404.
+func taskHubLicenseGone(err error) bool {
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		if taskagentorgextras.IsNotFound(e) {
+			return true
+		}
+	}
+	return false
+}
+
+// intPtrEqual reports whether got shows want; a nil want is not compared.
+func intPtrEqual(want, got *int) bool {
+	return want == nil || (got != nil && *got == *want)
 }
 
 func (r *taskHubLicenseResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
@@ -163,6 +274,20 @@ func (r *taskHubLicenseResource) ImportState(ctx context.Context, req resource.I
 // write puts the planned licence values over the current licence and returns the
 // state read back once the service reflects them.
 func (r *taskHubLicenseResource) write(ctx context.Context, plan taskHubLicenseModel) (taskHubLicenseModel, error) {
+	return r.writeThen(ctx, plan, taskHubLicenseWriteHooks{})
+}
+
+// taskHubLicenseWriteHooks are the points of a write where Create saves what would be lost if a
+// later step failed. Both are optional.
+type taskHubLicenseWriteHooks struct {
+	// read runs with the licence the hub has before the write; an error stops the write.
+	read func(current *taskagent.TaskHubLicenseDetails) diag.Diagnostics
+	// accepted runs as soon as the service accepted the write, before the wait that can fail.
+	accepted func()
+}
+
+// writeThen is write with hooks.
+func (r *taskHubLicenseResource) writeThen(ctx context.Context, plan taskHubLicenseModel, hooks taskHubLicenseWriteHooks) (taskHubLicenseModel, error) {
 	hub := plan.HubName.ValueString()
 	api := r.client.TaskAgentOrgExtrasClient
 
@@ -170,9 +295,17 @@ func (r *taskHubLicenseResource) write(ctx context.Context, plan taskHubLicenseM
 	if err != nil {
 		return taskHubLicenseModel{}, fmt.Errorf("reading the licence of hub %q before the write: %w", hub, err)
 	}
+	if hooks.read != nil {
+		if d := hooks.read(current); d.HasError() {
+			return taskHubLicenseModel{}, fmt.Errorf("recording the licence of hub %q before the write: %s", hub, d.Errors()[0].Detail())
+		}
+	}
 	desired := taskHubLicenseOverlay(*current, plan)
 	if _, err := api.UpdateHubLicense(ctx, hub, desired); err != nil {
 		return taskHubLicenseModel{}, fmt.Errorf("writing the licence of hub %q: %w", hub, err)
+	}
+	if hooks.accepted != nil {
+		hooks.accepted()
 	}
 
 	var observed *taskagent.TaskHubLicenseDetails

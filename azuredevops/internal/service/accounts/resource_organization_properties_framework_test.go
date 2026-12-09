@@ -205,6 +205,7 @@ func organizationPropertiesCreate(t *testing.T, r *organizationPropertiesResourc
 	s := organizationPropertiesTestSchema(t, r)
 	state := organizationPropertiesTestState(t, s, nil)
 	resp := &resource.CreateResponse{State: state}
+	organizationPropertiesInitPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: organizationPropertiesTestPlan(t, s, organizationPropertiesTestModel("", props))}, resp)
 	return resp, resp.State
 }
@@ -353,33 +354,6 @@ func TestOrganizationProperties_Read(t *testing.T) {
 	})
 }
 
-func TestOrganizationProperties_Delete_RemovesOnlyWhatIsManagedAndPresent(t *testing.T) {
-	fake := newOrganizationPropertiesFake(map[string]interface{}{"a": "1", "unmanaged": "u"})
-	fake.staleReads = 2
-	r := organizationPropertiesTestResource(fake)
-	s := organizationPropertiesTestSchema(t, r)
-	prior := organizationPropertiesTestModel(organizationPropertiesTestOrgID, map[string]string{"a": "1", "already-gone": "2"})
-
-	resp := &resource.DeleteResponse{State: organizationPropertiesTestState(t, s, &prior)}
-	r.Delete(context.Background(), resource.DeleteRequest{State: organizationPropertiesTestState(t, s, &prior)}, resp)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-
-	assert.Equal(t, []organization.PropertyPatchOperation{{Op: "remove", Path: "/a"}}, fake.patches[0])
-	assert.Equal(t, map[string]interface{}{"Unmanaged": "u"}, fake.props[organization.ScopeOrganization])
-}
-
-func TestOrganizationProperties_Delete_WithNothingLeftSendsNothing(t *testing.T) {
-	fake := newOrganizationPropertiesFake(nil)
-	r := organizationPropertiesTestResource(fake)
-	s := organizationPropertiesTestSchema(t, r)
-	prior := organizationPropertiesTestModel(organizationPropertiesTestOrgID, map[string]string{"a": "1"})
-
-	resp := &resource.DeleteResponse{State: organizationPropertiesTestState(t, s, &prior)}
-	r.Delete(context.Background(), resource.DeleteRequest{State: organizationPropertiesTestState(t, s, &prior)}, resp)
-	require.False(t, resp.Diagnostics.HasError())
-	assert.Empty(t, fake.patches)
-}
-
 func TestOrganizationProperties_ImportState(t *testing.T) {
 	importWith := func(t *testing.T, id string) (*resource.ImportStateResponse, tfsdk.State) {
 		t.Helper()
@@ -428,6 +402,7 @@ func TestOrganizationProperties_CollectionScopeWritesTheCollectionRecord(t *test
 
 	plan := organizationPropertiesTestScopedModel("", organization.ScopeCollection, map[string]string{"k": "v"})
 	resp := &resource.CreateResponse{State: organizationPropertiesTestState(t, s, nil)}
+	organizationPropertiesInitPrivate(t, resp)
 	r.Create(context.Background(), resource.CreateRequest{Plan: organizationPropertiesTestPlan(t, s, plan)}, resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 

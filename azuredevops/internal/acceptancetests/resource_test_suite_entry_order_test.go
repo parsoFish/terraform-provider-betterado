@@ -32,18 +32,26 @@ func testSuiteEntryOrderAccRequireLicence(t *testing.T) {
 
 // TestAccTestSuiteEntryOrder_basic puts two child suites of a new test plan in a given
 // order, swaps them, imports the order and checks the suite entries data source reports the
-// same order as the service.
+// same order as the service. A first step records the order the suite has before the resource
+// exists, and the last step removes the resource and reads the order back through the API: destroy
+// must have put the recorded order back.
 func TestAccTestSuiteEntryOrder_basic(t *testing.T) {
 	testSuiteEntryOrderAccRequireLicence(t)
 	name := testutils.GenerateResourceName()
 	node := "betterado_test_suite_entry_order.test"
 	entries := "data.betterado_test_suite_entries.test"
+	var prior []string // the ids of the root suite's entries, in the order it had before the resource
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testSuiteEntryOrderAccCheckDestroyed,
 		Steps: []resource.TestStep{
+			{
+				// The plan and its two suites, without the order resource: record the order they have.
+				Config: hclTestSuiteEntryOrderBase(name),
+				Check:  testSuiteEntryOrderAccRecordPrior(&prior),
+			},
 			{
 				Config: hclTestSuiteEntryOrder(name, "first", "second"),
 				Check: resource.ComposeTestCheckFunc(
@@ -70,13 +78,18 @@ func TestAccTestSuiteEntryOrder_basic(t *testing.T) {
 			},
 			{Config: hclTestSuiteEntryOrder(name, "second", "first"), PlanOnly: true, ExpectNonEmptyPlan: false},
 			{ResourceName: node, ImportState: true, ImportStateVerify: true},
+			{
+				// The order resource is destroyed; the plan and its suites stay.
+				Config: hclTestSuiteEntryOrderBase(name),
+				Check:  testSuiteEntryOrderAccCheckPriorRestored(&prior),
+			},
 		},
 	})
 }
 
-// hclTestSuiteEntryOrder declares a plan with two child suites of its root suite, the order
-// of the two ("first" or "second" first), and the suite entries data source over them.
-func hclTestSuiteEntryOrder(name, firstInOrder, secondInOrder string) string {
+// hclTestSuiteEntryOrderBase declares a plan with two child suites of its root suite. The second
+// suite is created after the first, so the service lists them in that order.
+func hclTestSuiteEntryOrderBase(name string) string {
 	return fmt.Sprintf(`
 data "betterado_project" "project" {
   name = %[1]q
@@ -101,19 +114,26 @@ resource "betterado_test_suite" "second" {
   parent_suite_id = betterado_test_plan.test.root_suite_id
   name            = "%[2]s-second"
   suite_type      = "staticTestSuite"
+  depends_on      = [betterado_test_suite.first]
+}
+`, SharedFixtureProjectName, name)
 }
 
+// hclTestSuiteEntryOrder declares the base, the order of the two suites ("first" or "second"
+// first), and the suite entries data source over them.
+func hclTestSuiteEntryOrder(name, firstInOrder, secondInOrder string) string {
+	return hclTestSuiteEntryOrderBase(name) + fmt.Sprintf(`
 resource "betterado_test_suite_entry_order" "test" {
   project_id = data.betterado_project.project.id
   suite_id   = betterado_test_plan.test.root_suite_id
 
   entries = [
     {
-      id         = betterado_test_suite.%[3]s.id
+      id         = betterado_test_suite.%[1]s.id
       entry_type = "suite"
     },
     {
-      id         = betterado_test_suite.%[4]s.id
+      id         = betterado_test_suite.%[2]s.id
       entry_type = "suite"
     },
   ]
@@ -125,7 +145,71 @@ data "betterado_test_suite_entries" "test" {
   entry_type = "suite"
   depends_on = [betterado_test_suite_entry_order.test]
 }
-`, SharedFixtureProjectName, name, firstInOrder, secondInOrder)
+`, firstInOrder, secondInOrder)
+}
+
+// testSuiteEntryOrderAccLiveOrder reads the ids of the root suite's entries of the plan in state,
+// in the order the service lists them.
+func testSuiteEntryOrderAccLiveOrder(s *terraform.State) ([]string, error) {
+	plan, ok := s.RootModule().Resources["betterado_test_plan.test"]
+	if !ok {
+		return nil, fmt.Errorf("betterado_test_plan.test not found in state")
+	}
+	projectID := plan.Primary.Attributes["project_id"]
+	suiteID, err := strconv.Atoi(plan.Primary.Attributes["root_suite_id"])
+	if err != nil {
+		return nil, fmt.Errorf("root_suite_id: %w", err)
+	}
+	clients, err := getDirectClient()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := clients.TestPlanClient.GetSuiteEntries(clients.Ctx, testplan.GetSuiteEntriesArgs{Project: &projectID, SuiteId: &suiteID})
+	if err != nil {
+		return nil, fmt.Errorf("GetSuiteEntries: %w", err)
+	}
+	listed := append([]testplan.SuiteEntry(nil), *entries...)
+	sort.SliceStable(listed, func(i, j int) bool { return *listed[i].SequenceNumber < *listed[j].SequenceNumber })
+	order := make([]string, 0, len(listed))
+	for _, e := range listed {
+		order = append(order, strconv.Itoa(*e.Id))
+	}
+	return order, nil
+}
+
+// testSuiteEntryOrderAccRecordPrior stores the order the root suite has before the resource exists.
+func testSuiteEntryOrderAccRecordPrior(prior *[]string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		order, err := testSuiteEntryOrderAccLiveOrder(s)
+		if err != nil {
+			return err
+		}
+		if len(order) != 2 {
+			return fmt.Errorf("the root suite lists %d entries, want 2", len(order))
+		}
+		*prior = order
+		return nil
+	}
+}
+
+// testSuiteEntryOrderAccCheckPriorRestored reads the order back through the API after the order
+// resource is destroyed and compares it with the recorded one.
+func testSuiteEntryOrderAccCheckPriorRestored(prior *[]string) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		if len(*prior) == 0 {
+			return fmt.Errorf("the order before the resource was not recorded")
+		}
+		return testutils.EventuallyGone(func() error {
+			order, err := testSuiteEntryOrderAccLiveOrder(s)
+			if err != nil {
+				return err
+			}
+			if strings.Join(order, ",") != strings.Join(*prior, ",") {
+				return fmt.Errorf("the suite lists %v after destroy, it listed %v before the resource adopted its order", order, *prior)
+			}
+			return nil
+		})
+	}
 }
 
 // testSuiteEntryOrderAccCheckLive reads the suite's entries from the service and compares

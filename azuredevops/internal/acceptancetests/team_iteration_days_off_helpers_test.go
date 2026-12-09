@@ -7,9 +7,11 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/work"
@@ -104,4 +106,80 @@ func checkTeamIterationDaysOffDestroyed(s *terraform.State) error {
 		}
 	}
 	return nil
+}
+
+// teamIterationDaysOffAccPrior is the list of days off the iteration held before the test
+// changed it, as sorted "start..end" strings. Destroying the resource must put it back.
+type teamIterationDaysOffAccPrior struct {
+	project, team, iteration string
+	daysOff                  []string
+	recorded                 bool
+}
+
+// teamIterationDaysOffAccRecordPrior is a step check, run on a configuration that only looks
+// the fixture up: it reads the days off through the API before any resource exists, and puts
+// them back when the test ends whatever Terraform did.
+func teamIterationDaysOffAccRecordPrior(t *testing.T, p *teamIterationDaysOffAccPrior) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		for node, dest := range map[string]*string{
+			"data.betterado_project.project": &p.project, "data.betterado_team.test": &p.team, "data.betterado_iteration.test": &p.iteration,
+		} {
+			rs, ok := s.RootModule().Resources[node]
+			if !ok {
+				return fmt.Errorf("%s not found in state", node)
+			}
+			*dest = rs.Primary.ID
+		}
+		live, _, _, err := teamIterationDaysOffAccLive(p.project, p.team, p.iteration)
+		if err != nil {
+			return fmt.Errorf("reading the days off before the test: %w", err)
+		}
+		p.daysOff, p.recorded = live, true
+		t.Cleanup(func() {
+			clients, err := getTeamIterationDaysOffDirectClient()
+			if err != nil {
+				t.Errorf("restoring the days off: %v", err)
+				return
+			}
+			iteration, err := uuid.Parse(p.iteration)
+			if err != nil {
+				t.Errorf("restoring the days off: %v", err)
+				return
+			}
+			list := make([]work.DateRange, 0, len(p.daysOff))
+			for _, r := range p.daysOff {
+				parts := strings.SplitN(r, "..", 2)
+				start, _ := time.Parse(time.RFC3339, parts[0])
+				end, _ := time.Parse(time.RFC3339, parts[1])
+				list = append(list, work.DateRange{Start: &azuredevops.Time{Time: start}, End: &azuredevops.Time{Time: end}})
+			}
+			if _, err := clients.WorkClient.UpdateTeamDaysOff(clients.Ctx, work.UpdateTeamDaysOffArgs{
+				DaysOffPatch: &work.TeamSettingsDaysOffPatch{DaysOff: &list},
+				Project:      converter.String(p.project), Team: converter.String(p.team), IterationId: &iteration,
+			}); err != nil {
+				t.Errorf("restoring the days off of iteration %s: %v", p.iteration, err)
+			}
+		})
+		return nil
+	}
+}
+
+// teamIterationDaysOffAccCheckRestored is the destroy check: it reads the days off through
+// the API and asserts the destroyed resource put back the list the iteration held before.
+func teamIterationDaysOffAccCheckRestored(p *teamIterationDaysOffAccPrior) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		if !p.recorded {
+			return fmt.Errorf("the days off were not recorded before the test, so the restore cannot be checked")
+		}
+		return testutils.EventuallyGone(func() error {
+			live, _, _, err := teamIterationDaysOffAccLive(p.project, p.team, p.iteration)
+			if err != nil {
+				return err
+			}
+			if strings.Join(live, ",") != strings.Join(p.daysOff, ",") {
+				return fmt.Errorf("after destroy the iteration %s has days off [%s], it had [%s] before", p.iteration, strings.Join(live, ","), strings.Join(p.daysOff, ","))
+			}
+			return nil
+		})
+	}
 }

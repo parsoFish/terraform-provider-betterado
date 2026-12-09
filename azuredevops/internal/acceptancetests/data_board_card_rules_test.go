@@ -26,13 +26,15 @@ func TestAccBoardCardRulesDataSource_rules(t *testing.T) {
 	projectID := ResolveFixtureProjectID(t)
 	ruleName := testutils.GenerateResourceName()
 	boardID := lookupBoardCardRulesBoardID(t, projectID, "Features")
+	teamID := boardAdoptionAccDefaultTeamID(t, projectID)
+	prior := boardCardRulesAccRecord(t, projectID, teamID, "Features")
 	ds := "data.betterado_board_card_rules.by_name"
 	byID := "data.betterado_board_card_rules.by_id"
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkBoardCardRulesDestroyed("Features"),
+		CheckDestroy:             checkBoardCardRulesRestored(projectID, teamID, "Features", prior),
 		Steps: []resource.TestStep{
 			// The rules are written first and read back by the service's own answer,
 			// which waits for the write to show: a data source read in the same apply

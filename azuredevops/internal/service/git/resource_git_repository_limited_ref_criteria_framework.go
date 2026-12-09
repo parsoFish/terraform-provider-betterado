@@ -2,9 +2,13 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -19,6 +23,7 @@ import (
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/git"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/gitextras"
 )
@@ -47,6 +52,17 @@ type gitRepositoryLimitedRefCriteriaModel struct {
 	RefNamespaces   types.Set    `tfsdk:"ref_namespaces"`
 }
 
+// gitLimitedRefPriorKey is the private-state key of the criteria recorded when the resource adopted
+// the repository's settings.
+const gitLimitedRefPriorKey = "prior"
+
+// How long, and how often, Delete reads the criteria back to confirm the restore (variables so
+// the unit tests shrink them).
+var (
+	gitLimitedRefRestoreTimeout  = 60 * time.Second
+	gitLimitedRefRestoreInterval = 2 * time.Second
+)
+
 // gitLimitedRefNamespaceSuffix is what the service appends to a namespace that lacks it, so the
 // schema requires it and a configured value is the value the service stores.
 const gitLimitedRefNamespaceSuffix = "/"
@@ -65,9 +81,10 @@ func (r *gitRepositoryLimitedRefCriteriaResource) Metadata(_ context.Context, re
 
 func (r *gitRepositoryLimitedRefCriteriaResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages the ref visibility settings (limited ref criteria) of a Git repository in Azure DevOps: " +
-			"the exact refs and ref namespaces a client that asks for limited refs is shown. " +
-			"Destroying the resource clears both lists.",
+		Description: "Adopts the ref visibility settings (limited ref criteria) a Git repository already has when it is created " +
+			"(recording both lists) and puts the recorded lists back when it is destroyed; an imported resource has no recorded " +
+			"lists, so destroy leaves them as they are. " +
+			"The settings hold the exact refs and ref namespaces a client that asks for limited refs is shown.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -119,7 +136,41 @@ func (r *gitRepositoryLimitedRefCriteriaResource) Create(ctx context.Context, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	state, diags := r.apply(ctx, plan)
+	if r.client == nil {
+		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured with Azure DevOps credentials.")
+		return
+	}
+	repositoryID := plan.RepositoryID.ValueString()
+
+	// Every repository has these settings (empty until set): record what they hold now
+	// so that destroying the resource puts them back.
+	current, err := r.client.GitExtrasClient.GetLimitedRefCriteria(ctx, gitextras.GetLimitedRefCriteriaArgs{
+		Project:      converter.String(plan.ProjectID.ValueString()),
+		RepositoryID: converter.String(repositoryID),
+	})
+	if err == nil && current == nil {
+		err = errors.New("the service returned no settings")
+	}
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading the ref visibility of the repository before adopting it",
+			fmt.Sprintf("Reading limited ref criteria of repository %s: %v", repositoryID, err))
+		return
+	}
+	resp.Diagnostics.Append(adoption.Record(ctx, resp.Private, gitLimitedRefPriorKey, gitLimitedRefNormalised(*current))...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	stored, diags := r.put(ctx, plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	// The write is accepted: keep the state (and with it the record) before the answer is
+	// turned into state, which can still fail.
+	plan.ID = types.StringValue(repositoryID)
+	resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &plan)...)
+	state, diags := gitLimitedRefFlatten(ctx, plan, stored)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -144,17 +195,28 @@ func (r *gitRepositoryLimitedRefCriteriaResource) Update(ctx context.Context, re
 // apply writes the planned lists and builds the state from the service's own answer to the write,
 // which already carries the sorted, normalised values, instead of from a read that may be stale.
 func (r *gitRepositoryLimitedRefCriteriaResource) apply(ctx context.Context, plan gitRepositoryLimitedRefCriteriaModel) (gitRepositoryLimitedRefCriteriaModel, diag.Diagnostics) {
+	stored, diags := r.put(ctx, plan)
+	if diags.HasError() {
+		return plan, diags
+	}
+	state, d := gitLimitedRefFlatten(ctx, plan, stored)
+	diags.Append(d...)
+	return state, diags
+}
+
+// put writes the planned lists and returns the service's answer.
+func (r *gitRepositoryLimitedRefCriteriaResource) put(ctx context.Context, plan gitRepositoryLimitedRefCriteriaModel) (*gitextras.LimitedRefCriteria, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	if r.client == nil {
 		diags.AddError("Provider not configured", "The provider has not been configured with Azure DevOps credentials.")
-		return plan, diags
+		return nil, diags
 	}
 	exact, d := gitLimitedRefStrings(ctx, plan.RefExactMatches)
 	diags.Append(d...)
 	namespaces, d := gitLimitedRefStrings(ctx, plan.RefNamespaces)
 	diags.Append(d...)
 	if diags.HasError() {
-		return plan, diags
+		return nil, diags
 	}
 	repositoryID := plan.RepositoryID.ValueString()
 	stored, err := r.client.GitExtrasClient.SetLimitedRefCriteria(ctx, gitextras.SetLimitedRefCriteriaArgs{
@@ -165,11 +227,9 @@ func (r *gitRepositoryLimitedRefCriteriaResource) apply(ctx context.Context, pla
 	if err != nil {
 		diags.AddError("Error setting the ref visibility of the repository",
 			fmt.Sprintf("Setting limited ref criteria of repository %s: %v", repositoryID, err))
-		return plan, diags
+		return nil, diags
 	}
-	state, d := gitLimitedRefFlatten(ctx, plan, stored)
-	diags.Append(d...)
-	return state, diags
+	return stored, diags
 }
 
 func (r *gitRepositoryLimitedRefCriteriaResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -204,7 +264,20 @@ func (r *gitRepositoryLimitedRefCriteriaResource) Read(ctx context.Context, req 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Delete clears both lists: the settings belong to the repository and cannot be removed on their own.
+// gitLimitedRefNormalised returns the criteria with both lists non-nil (the service takes an empty
+// list, not a missing one, as "none") and sorted, the way the service stores them.
+func gitLimitedRefNormalised(c gitextras.LimitedRefCriteria) gitextras.LimitedRefCriteria {
+	sorted := func(in []string) []string {
+		out := append([]string{}, in...)
+		sort.Strings(out)
+		return out
+	}
+	return gitextras.LimitedRefCriteria{RefExactMatches: sorted(c.RefExactMatches), RefNamespaces: sorted(c.RefNamespaces)}
+}
+
+// Delete puts back the criteria the repository had when the resource adopted its settings. The
+// settings belong to the repository and cannot be removed, and a resource that was imported has no
+// record, so it leaves them as they are.
 func (r *gitRepositoryLimitedRefCriteriaResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	if r.client == nil {
 		resp.Diagnostics.AddError("Provider not configured", "The provider has not been configured with Azure DevOps credentials.")
@@ -215,16 +288,36 @@ func (r *gitRepositoryLimitedRefCriteriaResource) Delete(ctx context.Context, re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	repositoryID := state.RepositoryID.ValueString()
-	_, err := r.client.GitExtrasClient.SetLimitedRefCriteria(ctx, gitextras.SetLimitedRefCriteriaArgs{
-		Project:      converter.String(state.ProjectID.ValueString()),
-		RepositoryID: converter.String(repositoryID),
-		Criteria:     &gitextras.LimitedRefCriteria{},
-	})
-	if err != nil && !utils.ResponseWasNotFound(err) {
-		resp.Diagnostics.AddError("Error clearing the ref visibility of the repository",
-			fmt.Sprintf("Clearing limited ref criteria of repository %s: %v", repositoryID, err))
-	}
+	repositoryID, project := state.RepositoryID.ValueString(), state.ProjectID.ValueString()
+	c := r.client.GitExtrasClient
+	resp.Diagnostics.Append(adoption.Restore(ctx, req.Private, adoption.Plan[gitextras.LimitedRefCriteria]{
+		What: "ref visibility (limited ref criteria) of repository " + repositoryID,
+		Key:  gitLimitedRefPriorKey,
+		Put: func(ctx context.Context, want gitextras.LimitedRefCriteria) error {
+			criteria := gitLimitedRefNormalised(want)
+			_, err := c.SetLimitedRefCriteria(ctx, gitextras.SetLimitedRefCriteriaArgs{
+				Project: converter.String(project), RepositoryID: converter.String(repositoryID), Criteria: &criteria,
+			})
+			return err
+		},
+		Get: func(ctx context.Context) (gitextras.LimitedRefCriteria, error) {
+			got, err := c.GetLimitedRefCriteria(ctx, gitextras.GetLimitedRefCriteriaArgs{
+				Project: converter.String(project), RepositoryID: converter.String(repositoryID),
+			})
+			if err != nil {
+				return gitextras.LimitedRefCriteria{}, err
+			}
+			if got == nil {
+				return gitextras.LimitedRefCriteria{}, errors.New("the service returned no settings")
+			}
+			return *got, nil
+		},
+		Matches: func(want, got gitextras.LimitedRefCriteria) bool {
+			return reflect.DeepEqual(gitLimitedRefNormalised(want), gitLimitedRefNormalised(got))
+		},
+		Gone:    utils.ResponseWasNotFound,
+		Timeout: gitLimitedRefRestoreTimeout, Interval: gitLimitedRefRestoreInterval,
+	})...)
 }
 
 // ImportState accepts `<project>/<repository>` or a bare repository ID and resolves the project of the

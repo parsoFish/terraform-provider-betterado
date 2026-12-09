@@ -151,6 +151,7 @@ func (h feedPackageDeprecationHarness) object(t *testing.T, m feedPackageVersion
 func (h feedPackageDeprecationHarness) create(t *testing.T, m feedPackageVersionDeprecationModel) (*resource.CreateResponse, feedPackageVersionDeprecationModel) {
 	t.Helper()
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: h.sch.Schema, Raw: tftypes.NewValue(h.sch.Schema.Type().TerraformType(context.Background()), nil)}}
+	feedAdoptionInitPrivate(t, resp)
 	h.r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: h.sch.Schema, Raw: h.object(t, m)}}, resp)
 	var got feedPackageVersionDeprecationModel
 	if !resp.Diagnostics.HasError() {
@@ -283,7 +284,10 @@ func TestUnitFeedPackageVersionDeprecation_Delete(t *testing.T) {
 	stored.ID = types.StringValue("x")
 	del := func() *resource.DeleteResponse {
 		resp := &resource.DeleteResponse{State: tfsdk.State{Schema: h.sch.Schema, Raw: h.object(t, stored)}}
-		h.r.Delete(context.Background(), resource.DeleteRequest{State: tfsdk.State{Schema: h.sch.Schema, Raw: h.object(t, stored)}}, resp)
+		req := resource.DeleteRequest{State: tfsdk.State{Schema: h.sch.Schema, Raw: h.object(t, stored)}}
+		// The version had no deprecation when the resource adopted it.
+		require.False(t, feedAdoptionInitPrivate(t, &req).SetKey(context.Background(), feedAdoptionPriorKey, []byte(`""`)).HasError())
+		h.r.Delete(context.Background(), req, resp)
 		return resp
 	}
 
@@ -399,6 +403,7 @@ func TestUnitFeedPackageVersionListing_Create_waitsForStaleRead(t *testing.T) {
 	h.fake.listed, h.fake.staleReads = feedPackageTestBoolPtr(true), 3
 
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: h.sch.Schema, Raw: tftypes.NewValue(h.sch.Schema.Type().TerraformType(context.Background()), nil)}}
+	feedAdoptionInitPrivate(t, resp)
 	h.r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: h.sch.Schema, Raw: h.object(t, feedPackageListingModelOf("", false))}}, resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -415,6 +420,7 @@ func TestUnitFeedPackageVersionListing_Create_errors(t *testing.T) {
 	h := newFeedPackageListingHarness(t)
 	run := func() *resource.CreateResponse {
 		resp := &resource.CreateResponse{State: tfsdk.State{Schema: h.sch.Schema, Raw: tftypes.NewValue(h.sch.Schema.Type().TerraformType(context.Background()), nil)}}
+		feedAdoptionInitPrivate(t, resp)
 		h.r.Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{Schema: h.sch.Schema, Raw: h.object(t, feedPackageListingModelOf("", false))}}, resp)
 		return resp
 	}
@@ -496,7 +502,10 @@ func TestUnitFeedPackageVersionListing_Delete_listsAgain(t *testing.T) {
 	stored.ID = types.StringValue("x")
 	del := func() *resource.DeleteResponse {
 		resp := &resource.DeleteResponse{State: tfsdk.State{Schema: h.sch.Schema, Raw: h.object(t, stored)}}
-		h.r.Delete(context.Background(), resource.DeleteRequest{State: tfsdk.State{Schema: h.sch.Schema, Raw: h.object(t, stored)}}, resp)
+		req := resource.DeleteRequest{State: tfsdk.State{Schema: h.sch.Schema, Raw: h.object(t, stored)}}
+		// The version was listed when the resource adopted it.
+		require.False(t, feedAdoptionInitPrivate(t, &req).SetKey(context.Background(), feedAdoptionPriorKey, []byte(`true`)).HasError())
+		h.r.Delete(context.Background(), req, resp)
 		return resp
 	}
 

@@ -19,6 +19,7 @@ import (
 
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/testflakysettings"
 )
@@ -51,7 +52,7 @@ func (r *TestFlakySettingsResource) Metadata(_ context.Context, _ resource.Metad
 
 func (r *TestFlakySettingsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages the flaky test settings of an Azure DevOps project. Destroying the resource restores the settings the project had when Terraform took them over.",
+		Description: "Manages the flaky test settings of an Azure DevOps project. A project always has these settings, so creating the resource adopts them (it records their current values) and destroying it restores the recorded values; a resource that was imported has no recorded values and leaves the settings as they are.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -190,8 +191,8 @@ func (r *TestFlakySettingsResource) Create(ctx context.Context, req resource.Cre
 	if wrote {
 		// Once the settings are written the resource exists, even when the service does
 		// not confirm every value: Terraform must track it (it is tainted), so that
-		// destroying it restores the original settings.
-		resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+		// destroying it restores the original settings. Unknown values are saved as null.
+		resp.Diagnostics.Append(adoption.Keep(ctx, &resp.State, &plan)...)
 	}
 }
 
@@ -229,7 +230,7 @@ func (r *TestFlakySettingsResource) createSettings(ctx context.Context, plan *te
 	}
 	if err != nil {
 		diags.AddError("creating the flaky test settings", err.Error())
-		return diags, settled != nil
+		return diags, settled != nil || testSingletonWriteAccepted(err)
 	}
 	return diags, !diags.HasError()
 }
@@ -301,7 +302,11 @@ func (r *TestFlakySettingsResource) restore(ctx context.Context, projectID strin
 	var diags diag.Diagnostics
 	encoded, d := private.GetKey(ctx, testFlakySettingsOriginalKey)
 	diags.Append(d...)
-	if diags.HasError() || len(encoded) == 0 {
+	if diags.HasError() {
+		return diags
+	}
+	if len(encoded) == 0 {
+		diags.Append(adoption.NoRecord("flaky test settings of project " + projectID)...)
 		return diags
 	}
 	var original testflakysettings.FlakySettings

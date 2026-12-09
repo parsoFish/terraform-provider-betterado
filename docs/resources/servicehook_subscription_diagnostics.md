@@ -3,12 +3,12 @@
 page_title: "betterado_servicehook_subscription_diagnostics Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the diagnostic settings (delivery tracing and evaluation tracing; the delivery results setting is reported read-only) of one Azure DevOps service hook subscription. The settings are a singleton of the subscription and cannot be deleted: destroying this resource switches both tracing settings off. This uses a preview API.
+  Manages the diagnostic settings (delivery tracing and evaluation tracing; the delivery results setting is reported read-only) of one Azure DevOps service hook subscription. The settings are a singleton of the subscription and always exist, so creating this resource adopts them (the current tracing switches are recorded) and destroying it puts the recorded switches back. An imported resource has no recorded switches: destroying it leaves the settings as they are. This uses a preview API.
 ---
 
 # betterado_servicehook_subscription_diagnostics (Resource)
 
-Manages the diagnostic settings (delivery tracing and evaluation tracing; the delivery results setting is reported read-only) of one Azure DevOps service hook subscription. The settings are a singleton of the subscription and cannot be deleted: destroying this resource switches both tracing settings off. This uses a preview API.
+Manages the diagnostic settings (delivery tracing and evaluation tracing; the delivery results setting is reported read-only) of one Azure DevOps service hook subscription. The settings are a singleton of the subscription and always exist, so creating this resource adopts them (the current tracing switches are recorded) and destroying it puts the recorded switches back. An imported resource has no recorded switches: destroying it leaves the settings as they are. This uses a preview API.
 
 ## Example Usage
 

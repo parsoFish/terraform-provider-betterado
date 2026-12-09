@@ -141,10 +141,17 @@ func boardCardRulesTestRules(t *testing.T, m boardCardRulesResourceModel) []boar
 
 func boardCardRulesTestCreate(t *testing.T, r *BoardCardRulesResource, plan boardCardRulesResourceModel) *resource.CreateResponse {
 	t.Helper()
+	return boardCardRulesTestCreateCtx(t, context.Background(), r, plan)
+}
+
+// boardCardRulesTestCreateCtx creates through the framework server, which hands the
+// resource the private state that records the rules the board had.
+func boardCardRulesTestCreateCtx(t *testing.T, ctx context.Context, r *BoardCardRulesResource, plan boardCardRulesResourceModel) *resource.CreateResponse {
+	t.Helper()
 	s := boardCardRulesTestSchema(t)
-	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
-	r.Create(context.Background(), resource.CreateRequest{Plan: boardCardRulesTestPlan(t, plan)}, resp)
-	return resp
+	h := boardCardRulesTestHarness(t, r)
+	raw, _, diags := h.create(ctx, boardCardRulesTestPlan(t, plan).Raw)
+	return &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: raw}, Diagnostics: diags}
 }
 
 func TestBoardCardRulesResource_Create_SendsRulesByKindAndBuildsStateFromTheWriteAnswer(t *testing.T) {
@@ -167,8 +174,9 @@ func TestBoardCardRulesResource_Create_SendsRulesByKindAndBuildsStateFromTheWrit
 			}), nil
 		},
 	)
-	// The state is built from the write's own answer: no read follows it.
-	mock.EXPECT().GetBoardCardRuleSettings(gomock.Any(), gomock.Any()).Times(0)
+	// The state is built from the write's own answer: the only read is the one
+	// before the write, which records the rules the board had.
+	mock.EXPECT().GetBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(boardCardRulesTestServerAnswer(map[string][]adowork.Rule{}), nil).Times(1)
 
 	plan := boardCardRulesTestModel(t, []boardCardRulesRuleModel{
 		boardCardRulesTestPlannedRule("fill", "urgent", "[System.Tags] Contains 'urgent'", true, map[string]string{"background-color": "#ff0000"}),
@@ -217,6 +225,7 @@ func TestBoardCardRulesResource_Create_SendsRulesByKindAndBuildsStateFromTheWrit
 func TestBoardCardRulesResource_Create_EmptiesKindsTheConfigurationOmits(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	mock.EXPECT().GetBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(boardCardRulesTestServerAnswer(map[string][]adowork.Rule{}), nil).Times(1)
 	mock.EXPECT().UpdateBoardCardRuleSettings(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(_ context.Context, args adowork.UpdateBoardCardRuleSettingsArgs) (*adowork.BoardCardRuleSettings, error) {
 			// A kind absent from the body would keep its old rules.
@@ -240,6 +249,7 @@ func TestBoardCardRulesResource_Create_EmptiesKindsTheConfigurationOmits(t *test
 func TestBoardCardRulesResource_Create_NullRulesStaysNullWhenBoardHasNone(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	mock.EXPECT().GetBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(boardCardRulesTestServerAnswer(map[string][]adowork.Rule{}), nil).Times(1)
 	mock.EXPECT().UpdateBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(boardCardRulesTestServerAnswer(map[string][]adowork.Rule{}), nil)
 
 	resp := boardCardRulesTestCreate(t, boardCardRulesTestResource(mock), boardCardRulesTestModel(t, nil))
@@ -260,6 +270,7 @@ func TestBoardCardRulesResource_Create_StaleAnswerIsReadAgainUntilItSettles(t *t
 	})
 	mock.EXPECT().UpdateBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(old, nil)
 	gomock.InOrder(
+		mock.EXPECT().GetBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(old, nil), // the read before the write
 		mock.EXPECT().GetBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(old, nil),
 		mock.EXPECT().GetBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(old, nil),
 		mock.EXPECT().GetBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(fresh, nil),
@@ -305,9 +316,7 @@ func TestBoardCardRulesResource_Create_ContextCancelStopsTheWait(t *testing.T) {
 	plan := boardCardRulesTestModel(t, []boardCardRulesRuleModel{
 		boardCardRulesTestPlannedRule("fill", "n", "", true, map[string]string{"title-color": "#222222"}),
 	})
-	s := boardCardRulesTestSchema(t)
-	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(ctx), nil)}}
-	r.Create(ctx, resource.CreateRequest{Plan: boardCardRulesTestPlan(t, plan)}, resp)
+	resp := boardCardRulesTestCreateCtx(t, ctx, r, plan)
 	require.True(t, resp.Diagnostics.HasError())
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "deadline exceeded")
 }
@@ -315,6 +324,7 @@ func TestBoardCardRulesResource_Create_ContextCancelStopsTheWait(t *testing.T) {
 func TestBoardCardRulesResource_Create_WriteErrorIsReturned(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mock := azdosdkmocks.NewMockWorkClient(ctrl)
+	mock.EXPECT().GetBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(boardCardRulesTestServerAnswer(map[string][]adowork.Rule{}), nil).Times(1)
 	mock.EXPECT().UpdateBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(nil, errors.New("TF1530017: The card rules are invalid"))
 
 	plan := boardCardRulesTestModel(t, []boardCardRulesRuleModel{
@@ -427,50 +437,6 @@ func TestBoardCardRulesResource_Read_BadEnabledFlagIsAnError(t *testing.T) {
 		"fill": {boardCardRulesTestServerRule("a", "", "maybe", map[string]string{"title-color": "#000000"})},
 	}), nil)
 	resp := boardCardRulesTestRead(t, boardCardRulesTestResource(mock), boardCardRulesTestReadState(t, nil))
-	require.True(t, resp.Diagnostics.HasError())
-}
-
-func boardCardRulesTestDelete(t *testing.T, r *BoardCardRulesResource, st tfsdk.State) *resource.DeleteResponse {
-	t.Helper()
-	resp := &resource.DeleteResponse{State: st}
-	r.Delete(context.Background(), resource.DeleteRequest{State: st}, resp)
-	return resp
-}
-
-func TestBoardCardRulesResource_Delete_EmptiesEveryKind(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	mock.EXPECT().UpdateBoardCardRuleSettings(gomock.Any(), gomock.Any()).DoAndReturn(
-		func(_ context.Context, args adowork.UpdateBoardCardRuleSettingsArgs) (*adowork.BoardCardRuleSettings, error) {
-			rules := *args.BoardCardRuleSettings.Rules
-			assert.Equal(t, []adowork.Rule{}, rules["fill"])
-			assert.Equal(t, []adowork.Rule{}, rules["tagStyle"])
-			assert.Equal(t, []adowork.Rule{}, rules["future"], "a kind found in state is emptied as well")
-			assert.Len(t, rules, 3)
-			return boardCardRulesTestServerAnswer(map[string][]adowork.Rule{}), nil
-		},
-	)
-	st := boardCardRulesTestReadState(t, []boardCardRulesRuleModel{
-		boardCardRulesTestPlannedRule("future", "a", "", true, map[string]string{"title-color": "#000000"}),
-	})
-	resp := boardCardRulesTestDelete(t, boardCardRulesTestResource(mock), st)
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestBoardCardRulesResource_Delete_AlreadyGoneIsFine(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	notFound := http.StatusNotFound
-	mock.EXPECT().UpdateBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(nil, azuredevops.WrappedError{StatusCode: &notFound})
-	resp := boardCardRulesTestDelete(t, boardCardRulesTestResource(mock), boardCardRulesTestReadState(t, nil))
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestBoardCardRulesResource_Delete_OtherErrorIsReturned(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	mock := azdosdkmocks.NewMockWorkClient(ctrl)
-	mock.EXPECT().UpdateBoardCardRuleSettings(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
-	resp := boardCardRulesTestDelete(t, boardCardRulesTestResource(mock), boardCardRulesTestReadState(t, nil))
 	require.True(t, resp.Diagnostics.HasError())
 }
 

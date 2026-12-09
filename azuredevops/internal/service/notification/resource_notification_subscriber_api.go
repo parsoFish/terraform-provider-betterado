@@ -39,6 +39,12 @@ var (
 // write's own response: that response can itself carry the old settings. The
 // returned object is the read that matched, and state is built from it.
 func notificationSubscriberPatch(ctx context.Context, c *client.AggregatedClient, id string, params *notificationapi.NotificationSubscriberUpdateParameters) (*notificationapi.NotificationSubscriber, error) {
+	return notificationSubscriberPatchThen(ctx, c, id, params, nil)
+}
+
+// notificationSubscriberPatchThen is notificationSubscriberPatch with a hook that runs as soon
+// as the service has accepted the write, before the wait that can still fail.
+func notificationSubscriberPatchThen(ctx context.Context, c *client.AggregatedClient, id string, params *notificationapi.NotificationSubscriberUpdateParameters, written func()) (*notificationapi.NotificationSubscriber, error) {
 	subscriberID, err := uuid.Parse(id)
 	if err != nil {
 		return nil, fmt.Errorf("invalid subscriber id %q: %w", id, err)
@@ -48,6 +54,9 @@ func notificationSubscriberPatch(ctx context.Context, c *client.AggregatedClient
 		UpdateParameters: params,
 	}); err != nil {
 		return nil, err
+	}
+	if written != nil {
+		written()
 	}
 	return notificationSubscriberWaitFor(ctx, c, id, params)
 }
@@ -105,22 +114,36 @@ func notificationSubscriberDescribeSent(sent *notificationapi.NotificationSubscr
 	return fmt.Sprintf("delivery preference %s and email %s", pref, email)
 }
 
-// notificationSubscriberCreate adopts the subscriber: it records the settings
-// found, applies the configured ones and returns state built from the write's
-// own settled read (the service can serve a stale read straight after a write,
-// and a stale write response).
-func notificationSubscriberCreate(ctx context.Context, c *client.AggregatedClient, plan *notificationSubscriberModel) (notificationSubscriberPrior, *notificationSubscriberModel, error) {
+// notificationSubscriberAdoptHooks are the points of an adoption where the resource saves what
+// would be lost if a later step failed. Both are optional.
+type notificationSubscriberAdoptHooks struct {
+	// recorded runs once the existing settings are read, before anything is written.
+	recorded func(prior notificationSubscriberPrior) error
+	// written runs as soon as the service accepted the write, before the wait that can fail.
+	written func()
+}
+
+// notificationSubscriberAdopt adopts the subscriber: it records the settings found, applies the
+// configured ones and returns state built from the write's own settled read (the service can serve
+// a stale read straight after a write, and a stale write response). The hooks let the resource save
+// the record and the state before the wait that follows the write.
+func notificationSubscriberAdopt(ctx context.Context, c *client.AggregatedClient, plan *notificationSubscriberModel, hooks notificationSubscriberAdoptHooks) (notificationSubscriberPrior, *notificationSubscriberModel, error) {
 	id := plan.SubscriberID.ValueString()
 	current, err := notificationSubscriberGet(ctx, c, id)
 	if err != nil {
 		return notificationSubscriberPrior{}, nil, fmt.Errorf("reading subscriber %s: %w", id, err)
 	}
 	prior := notificationSubscriberPriorOf(current)
+	if hooks.recorded != nil {
+		if err := hooks.recorded(prior); err != nil {
+			return prior, nil, err
+		}
+	}
 
 	params := notificationSubscriberExpand(plan, current)
 	result := current
 	if params != nil {
-		result, err = notificationSubscriberPatch(ctx, c, id, params)
+		result, err = notificationSubscriberPatchThen(ctx, c, id, params, hooks.written)
 		if err != nil {
 			return prior, nil, fmt.Errorf("updating subscriber %s: %w", id, err)
 		}

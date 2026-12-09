@@ -134,29 +134,12 @@ func TestCollectionAvatarUpdateWaitsOutStaleReads(t *testing.T) {
 	require.Equal(t, plan.Value.ValueString(), got.Value.ValueString())
 }
 
-func TestCollectionAvatarDeleteResetsAndWaits(t *testing.T) {
-	f := newCollectionFake()
-	f.avatar = []byte("custom")
-	f.staleReads = 2
-	resp := collectionTestDelete(t, resource.Resource(collectionAvatarTestResource(f)), collectionAvatarTestState("custom"))
-	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-	require.Equal(t, 1, f.avatarDelete)
-	require.Equal(t, []byte("default-avatar"), f.avatar)
-}
-
 func TestCollectionAvatarDeleteToleratesGone(t *testing.T) {
 	f := newCollectionFake()
 	f.avatarErr = collectionTestStatusError(404)
 	resp := collectionTestDelete(t, resource.Resource(collectionAvatarTestResource(f)), collectionAvatarTestState("custom"))
 	require.False(t, resp.Diagnostics.HasError())
 	require.Zero(t, f.avatarDelete)
-}
-
-func TestCollectionAvatarDeleteSurfacesError(t *testing.T) {
-	f := newCollectionFake()
-	f.deleteErr = collectionTestStatusError(403)
-	resp := collectionTestDelete(t, resource.Resource(collectionAvatarTestResource(f)), collectionAvatarTestState("custom"))
-	require.True(t, resp.Diagnostics.HasError())
 }
 
 func TestCollectionAvatarValidator(t *testing.T) {

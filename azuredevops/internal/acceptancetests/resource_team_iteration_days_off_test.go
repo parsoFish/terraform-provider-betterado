@@ -63,6 +63,7 @@ func checkTeamIterationDaysOffLive(tfNode string, want ...string) resource.TestC
 // changes the list, and imports it.
 func TestAccTeamIterationDaysOffResource_basic(t *testing.T) {
 	tf := "betterado_team_iteration_days_off.test"
+	var prior teamIterationDaysOffAccPrior
 	const (
 		christmas = "2026-12-24T00:00:00Z..2026-12-26T00:00:00Z"
 		newYear   = "2027-01-01T00:00:00Z..2027-01-01T00:00:00Z"
@@ -72,8 +73,13 @@ func TestAccTeamIterationDaysOffResource_basic(t *testing.T) {
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
-		CheckDestroy:             checkTeamIterationDaysOffDestroyed,
+		CheckDestroy:             teamIterationDaysOffAccCheckRestored(&prior),
 		Steps: []resource.TestStep{
+			// Record what the iteration holds before the resource adopts it.
+			{
+				Config: hclTeamIterationDaysOffFixture(teamIterationDaysOffAccResourceIteration),
+				Check:  teamIterationDaysOffAccRecordPrior(t, &prior),
+			},
 			{
 				Config: hclTeamIterationDaysOffResource(teamIterationDaysOffAccResourceIteration, christmas, newYear),
 				Check: resource.ComposeTestCheckFunc(

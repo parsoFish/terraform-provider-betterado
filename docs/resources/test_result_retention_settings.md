@@ -3,12 +3,12 @@
 page_title: "betterado_test_result_retention_settings Resource - betterado"
 subcategory: ""
 description: |-
-  Manages the test result retention settings of an Azure DevOps project. Destroying the resource restores the settings the project had when Terraform took them over.
+  Manages the test result retention settings of an Azure DevOps project. They always exist, so creating the resource adopts them and records the values the project has; destroying it puts the recorded values back. An imported resource has no recorded values, so destroying it leaves the settings as they are.
 ---
 
 # betterado_test_result_retention_settings (Resource)
 
-Manages the test result retention settings of an Azure DevOps project. Destroying the resource restores the settings the project had when Terraform took them over.
+Manages the test result retention settings of an Azure DevOps project. They always exist, so creating the resource adopts them and records the values the project has; destroying it puts the recorded values back. An imported resource has no recorded values, so destroying it leaves the settings as they are.
 
 ## Example Usage
 

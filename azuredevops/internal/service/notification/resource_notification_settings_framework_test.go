@@ -55,6 +55,19 @@ func notificationSettingsTestSettled(mock *azdosdkmocks.MockNotificationClient, 
 		Times(notificationSettingsSettleReads)
 }
 
+// notificationSettingsTestPrior expects the read of the existing settings that Create makes
+// before it writes (the adoption record).
+func notificationSettingsTestPrior(mock *azdosdkmocks.MockNotificationClient, p notificationapi.DefaultGroupDeliveryPreference) *gomock.Call {
+	return mock.EXPECT().GetSettings(gomock.Any(), notificationapi.GetSettingsArgs{}).
+		Return(&notificationapi.NotificationAdminSettings{DefaultGroupDeliveryPreference: notificationSettingsTestPreference(p)}, nil).Times(1)
+}
+
+// notificationSettingsTestCreate runs Create's logic with an in-memory private state (the
+// framework's own type cannot be built outside the framework).
+func notificationSettingsTestCreate(r *notificationSettingsResource, req resource.CreateRequest, resp *resource.CreateResponse) {
+	resp.Diagnostics.Append(r.create(notification07Ctx(), req.Plan, notificationSubscriberFakePrivate{}, &resp.State)...)
+}
+
 func notificationSettingsTestUpdateArgs(p notificationapi.DefaultGroupDeliveryPreference) notificationapi.UpdateSettingsArgs {
 	return notificationapi.UpdateSettingsArgs{UpdateParameters: &notificationapi.NotificationAdminSettingsUpdateParameters{
 		DefaultGroupDeliveryPreference: notificationSettingsTestPreference(p),
@@ -64,6 +77,7 @@ func notificationSettingsTestUpdateArgs(p notificationapi.DefaultGroupDeliveryPr
 func TestNotificationSettingsResource_Create_UsesWriteResponse(t *testing.T) {
 	r, mock, schemaResp := notificationSettingsTestResource(t)
 	// State is built from the PATCH response, after the reads confirmed the write.
+	notificationSettingsTestPrior(mock, "eachMember")
 	mock.EXPECT().UpdateSettings(gomock.Any(), notificationSettingsTestUpdateArgs("noDelivery")).
 		Return(&notificationapi.NotificationAdminSettings{
 			DefaultGroupDeliveryPreference: notificationSettingsTestPreference("noDelivery"),
@@ -72,7 +86,7 @@ func TestNotificationSettingsResource_Create_UsesWriteResponse(t *testing.T) {
 
 	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: notificationSettingsTestRaw(t, schemaResp, nil, "noDelivery"), Schema: schemaResp.Schema}}
 	resp := resource.CreateResponse{State: tfsdk.State{Raw: notificationSettingsTestRaw(t, schemaResp, nil, nil), Schema: schemaResp.Schema}}
-	r.Create(notification07Ctx(), req, &resp)
+	notificationSettingsTestCreate(r, req, &resp)
 
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	var got notificationSettingsModel
@@ -104,20 +118,22 @@ func TestNotificationSettingsResource_Update_UsesWriteResponse(t *testing.T) {
 
 func TestNotificationSettingsResource_Write_Errors(t *testing.T) {
 	r, mock, schemaResp := notificationSettingsTestResource(t)
+	notificationSettingsTestPrior(mock, "eachMember")
 	mock.EXPECT().UpdateSettings(gomock.Any(), notificationSettingsTestUpdateArgs("noDelivery")).
 		Return(nil, notification07Boom()).Times(1)
 	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: notificationSettingsTestRaw(t, schemaResp, nil, "noDelivery"), Schema: schemaResp.Schema}}
 	resp := resource.CreateResponse{State: tfsdk.State{Raw: notificationSettingsTestRaw(t, schemaResp, nil, nil), Schema: schemaResp.Schema}}
-	r.Create(notification07Ctx(), req, &resp)
+	notificationSettingsTestCreate(r, req, &resp)
 	assert.True(t, resp.Diagnostics.HasError())
 
 	// A response without the preference is an error, not a guess.
 	r2, mock2, schemaResp2 := notificationSettingsTestResource(t)
+	notificationSettingsTestPrior(mock2, "eachMember")
 	mock2.EXPECT().UpdateSettings(gomock.Any(), notificationSettingsTestUpdateArgs("noDelivery")).
 		Return(&notificationapi.NotificationAdminSettings{}, nil).Times(1)
 	req2 := resource.CreateRequest{Plan: tfsdk.Plan{Raw: notificationSettingsTestRaw(t, schemaResp2, nil, "noDelivery"), Schema: schemaResp2.Schema}}
 	resp2 := resource.CreateResponse{State: tfsdk.State{Raw: notificationSettingsTestRaw(t, schemaResp2, nil, nil), Schema: schemaResp2.Schema}}
-	r2.Create(notification07Ctx(), req2, &resp2)
+	notificationSettingsTestCreate(r2, req2, &resp2)
 	assert.True(t, resp2.Diagnostics.HasError())
 }
 
@@ -125,6 +141,7 @@ func TestNotificationSettingsResource_Write_Errors(t *testing.T) {
 // write the service serves the old value, can serve the new one once, and flips back.
 func TestNotificationSettingsResource_Write_WaitsOutStaleReads(t *testing.T) {
 	r, mock, schemaResp := notificationSettingsTestResource(t)
+	notificationSettingsTestPrior(mock, "eachMember")
 	mock.EXPECT().UpdateSettings(gomock.Any(), notificationSettingsTestUpdateArgs("noDelivery")).
 		Return(&notificationapi.NotificationAdminSettings{
 			DefaultGroupDeliveryPreference: notificationSettingsTestPreference("noDelivery"),
@@ -144,12 +161,13 @@ func TestNotificationSettingsResource_Write_WaitsOutStaleReads(t *testing.T) {
 
 	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: notificationSettingsTestRaw(t, schemaResp, nil, "noDelivery"), Schema: schemaResp.Schema}}
 	resp := resource.CreateResponse{State: tfsdk.State{Raw: notificationSettingsTestRaw(t, schemaResp, nil, nil), Schema: schemaResp.Schema}}
-	r.Create(notification07Ctx(), req, &resp)
+	notificationSettingsTestCreate(r, req, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 }
 
 func TestNotificationSettingsResource_Write_TimesOutWhenNeverSettled(t *testing.T) {
 	r, mock, schemaResp := notificationSettingsTestResource(t)
+	notificationSettingsTestPrior(mock, "eachMember")
 	mock.EXPECT().UpdateSettings(gomock.Any(), notificationSettingsTestUpdateArgs("noDelivery")).
 		Return(&notificationapi.NotificationAdminSettings{
 			DefaultGroupDeliveryPreference: notificationSettingsTestPreference("noDelivery"),
@@ -160,13 +178,14 @@ func TestNotificationSettingsResource_Write_TimesOutWhenNeverSettled(t *testing.
 
 	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: notificationSettingsTestRaw(t, schemaResp, nil, "noDelivery"), Schema: schemaResp.Schema}}
 	resp := resource.CreateResponse{State: tfsdk.State{Raw: notificationSettingsTestRaw(t, schemaResp, nil, nil), Schema: schemaResp.Schema}}
-	r.Create(notification07Ctx(), req, &resp)
+	notificationSettingsTestCreate(r, req, &resp)
 	require.True(t, resp.Diagnostics.HasError(), "a write the service never reflects is a clear error")
 	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), "still reports")
 }
 
 func TestNotificationSettingsResource_Write_ReadErrorDuringSettleSurfaces(t *testing.T) {
 	r, mock, schemaResp := notificationSettingsTestResource(t)
+	notificationSettingsTestPrior(mock, "eachMember")
 	mock.EXPECT().UpdateSettings(gomock.Any(), notificationSettingsTestUpdateArgs("noDelivery")).
 		Return(&notificationapi.NotificationAdminSettings{
 			DefaultGroupDeliveryPreference: notificationSettingsTestPreference("noDelivery"),
@@ -175,7 +194,7 @@ func TestNotificationSettingsResource_Write_ReadErrorDuringSettleSurfaces(t *tes
 
 	req := resource.CreateRequest{Plan: tfsdk.Plan{Raw: notificationSettingsTestRaw(t, schemaResp, nil, "noDelivery"), Schema: schemaResp.Schema}}
 	resp := resource.CreateResponse{State: tfsdk.State{Raw: notificationSettingsTestRaw(t, schemaResp, nil, nil), Schema: schemaResp.Schema}}
-	r.Create(notification07Ctx(), req, &resp)
+	notificationSettingsTestCreate(r, req, &resp)
 	require.True(t, resp.Diagnostics.HasError())
 }
 
@@ -202,28 +221,6 @@ func TestNotificationSettingsResource_Read_Error(t *testing.T) {
 	raw := notificationSettingsTestRaw(t, schemaResp, notificationSettingsID, "eachMember")
 	resp := resource.ReadResponse{State: tfsdk.State{Raw: raw.Copy(), Schema: schemaResp.Schema}}
 	r.Read(notification07Ctx(), resource.ReadRequest{State: tfsdk.State{Raw: raw, Schema: schemaResp.Schema}}, &resp)
-	assert.True(t, resp.Diagnostics.HasError())
-}
-
-func TestNotificationSettingsResource_Delete_RestoresDefault(t *testing.T) {
-	r, mock, schemaResp := notificationSettingsTestResource(t)
-	mock.EXPECT().UpdateSettings(gomock.Any(), notificationSettingsTestUpdateArgs("eachMember")).
-		Return(&notificationapi.NotificationAdminSettings{
-			DefaultGroupDeliveryPreference: notificationSettingsTestPreference("eachMember"),
-		}, nil).Times(1)
-	notificationSettingsTestSettled(mock, "eachMember")
-	req := resource.DeleteRequest{State: tfsdk.State{Raw: notificationSettingsTestRaw(t, schemaResp, notificationSettingsID, "noDelivery"), Schema: schemaResp.Schema}}
-	var resp resource.DeleteResponse
-	r.Delete(notification07Ctx(), req, &resp)
-	assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
-}
-
-func TestNotificationSettingsResource_Delete_Error(t *testing.T) {
-	r, mock, schemaResp := notificationSettingsTestResource(t)
-	mock.EXPECT().UpdateSettings(gomock.Any(), notificationSettingsTestUpdateArgs("eachMember")).Return(nil, notification07Boom()).Times(1)
-	req := resource.DeleteRequest{State: tfsdk.State{Raw: notificationSettingsTestRaw(t, schemaResp, notificationSettingsID, "noDelivery"), Schema: schemaResp.Schema}}
-	var resp resource.DeleteResponse
-	r.Delete(notification07Ctx(), req, &resp)
 	assert.True(t, resp.Diagnostics.HasError())
 }
 

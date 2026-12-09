@@ -26,12 +26,17 @@ func TestAccServicehookSubscriptionDiagnostics_basic(t *testing.T) {
 
 	on := hclServicehookDiagnostics(fixture.ProjectID, url, true, false)
 	updated := hclServicehookDiagnostics(fixture.ProjectID, url, false, true)
+	subscription := hclServicehookDiagnosticsSubscription(fixture.ProjectID, url)
+	subscriptionNode := "betterado_servicehook_webhook_tfs.test"
+	var prior map[string]bool
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkServicehookDiagnosticsDestroyed,
 		Steps: []resource.TestStep{
+			// Step 0: the subscription alone; the switches the diagnostics resource will adopt are recorded.
+			{Config: subscription, Check: servicehookDiagnosticsRecordPrior(subscriptionNode, &prior)},
 			// Step 1: non-default values, read back from the API.
 			{
 				Config: on,
@@ -72,28 +77,77 @@ func TestAccServicehookSubscriptionDiagnostics_basic(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			// Step 5: destroying the diagnostics resource (the subscription stays) puts the recorded switches back.
+			{Config: subscription, Check: servicehookDiagnosticsCheckRestored(subscriptionNode, &prior)},
 		},
 	})
 }
 
 func hclServicehookDiagnostics(projectID, url string, delivery, evaluation bool) string {
+	return hclServicehookDiagnosticsSubscription(projectID, url) + fmt.Sprintf(`
+resource "betterado_servicehook_subscription_diagnostics" "test" {
+  subscription_id = betterado_servicehook_webhook_tfs.test.id
+  delivery_tracing = {
+    enabled = %[1]t
+  }
+  evaluation_tracing = {
+    enabled = %[2]t
+  }
+}
+`, delivery, evaluation)
+}
+
+// hclServicehookDiagnosticsSubscription is the web hook subscription alone: the config before the
+// diagnostics are adopted and after they are destroyed.
+func hclServicehookDiagnosticsSubscription(projectID, url string) string {
 	return fmt.Sprintf(`
 resource "betterado_servicehook_webhook_tfs" "test" {
   project_id = %[1]q
   url        = %[2]q
   git_push {}
 }
-
-resource "betterado_servicehook_subscription_diagnostics" "test" {
-  subscription_id = betterado_servicehook_webhook_tfs.test.id
-  delivery_tracing = {
-    enabled = %[3]t
-  }
-  evaluation_tracing = {
-    enabled = %[4]t
-  }
+`, projectID, url)
 }
-`, projectID, url, delivery, evaluation)
+
+// servicehookDiagnosticsRecordPrior stores the tracing switches the subscription has before the
+// diagnostics resource adopts them.
+func servicehookDiagnosticsRecordPrior(subscriptionNode string, prior *map[string]bool) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[subscriptionNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", subscriptionNode)
+		}
+		flags, err := diagnosticsEnabledFlags(res.Primary.ID)
+		if err != nil {
+			return fmt.Errorf("reading diagnostics of subscription %s: %w", res.Primary.ID, err)
+		}
+		*prior = flags
+		return nil
+	}
+}
+
+// servicehookDiagnosticsCheckRestored asserts, through the API, that destroying the diagnostics
+// resource put the tracing switches the subscription had before it adopted them back. It runs in a
+// step whose config still holds the subscription.
+func servicehookDiagnosticsCheckRestored(subscriptionNode string, prior *map[string]bool) resource.TestCheckFunc {
+	return func(s *terraform.State) error {
+		res, ok := s.RootModule().Resources[subscriptionNode]
+		if !ok {
+			return fmt.Errorf("resource %s not found in state", subscriptionNode)
+		}
+		return testutils.EventuallyGone(func() error {
+			got, err := diagnosticsEnabledFlags(res.Primary.ID)
+			if err != nil {
+				return fmt.Errorf("reading diagnostics of subscription %s: %w", res.Primary.ID, err)
+			}
+			for _, name := range []string{"deliveryTracing", "evaluationTracing"} {
+				if got[name] != (*prior)[name] {
+					return fmt.Errorf("%s is %t after destroy, it was %t before the resource adopted the diagnostics", name, got[name], (*prior)[name])
+				}
+			}
+			return nil
+		})
+	}
 }
 
 // diagnosticsEnabledFlags reads the diagnostics of a subscription from the
@@ -190,12 +244,16 @@ func TestAccServicehookSubscriptionDiagnostics_storageQueue(t *testing.T) {
 
 	on := hclServicehookDiagnosticsStorageQueue(fixture.ProjectID, true, false)
 	updated := hclServicehookDiagnosticsStorageQueue(fixture.ProjectID, false, true)
+	subscription := hclServicehookDiagnosticsStorageQueueSubscription(fixture.ProjectID)
+	subscriptionNode := "betterado_servicehook_storage_queue_pipelines.test"
+	var prior map[string]bool
 
 	resource.ParallelTest(t, resource.TestCase{
 		PreCheck:                 func() { testutils.PreCheck(t, nil) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkServicehookDiagnosticsDestroyed,
 		Steps: []resource.TestStep{
+			{Config: subscription, Check: servicehookDiagnosticsRecordPrior(subscriptionNode, &prior)},
 			{
 				Config: on,
 				Check: resource.ComposeTestCheckFunc(
@@ -224,11 +282,27 @@ func TestAccServicehookSubscriptionDiagnostics_storageQueue(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 			},
+			{Config: subscription, Check: servicehookDiagnosticsCheckRestored(subscriptionNode, &prior)},
 		},
 	})
 }
 
 func hclServicehookDiagnosticsStorageQueue(projectID string, delivery, evaluation bool) string {
+	return hclServicehookDiagnosticsStorageQueueSubscription(projectID) + fmt.Sprintf(`
+resource "betterado_servicehook_subscription_diagnostics" "test" {
+  subscription_id = betterado_servicehook_storage_queue_pipelines.test.id
+  delivery_tracing = {
+    enabled = %[1]t
+  }
+  evaluation_tracing = {
+    enabled = %[2]t
+  }
+}
+`, delivery, evaluation)
+}
+
+// hclServicehookDiagnosticsStorageQueueSubscription is the storage queue subscription alone.
+func hclServicehookDiagnosticsStorageQueueSubscription(projectID string) string {
 	return fmt.Sprintf(`
 resource "betterado_servicehook_storage_queue_pipelines" "test" {
   project_id   = %[1]q
@@ -241,17 +315,7 @@ resource "betterado_servicehook_storage_queue_pipelines" "test" {
     stage_result_filter = "Succeeded"
   }
 }
-
-resource "betterado_servicehook_subscription_diagnostics" "test" {
-  subscription_id = betterado_servicehook_storage_queue_pipelines.test.id
-  delivery_tracing = {
-    enabled = %[2]t
-  }
-  evaluation_tracing = {
-    enabled = %[3]t
-  }
-}
-`, projectID, delivery, evaluation)
+`, projectID)
 }
 
 // checkServicehookDiagnosticsStateMatchesAPI asserts that every attribute of the
