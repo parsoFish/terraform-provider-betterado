@@ -19,6 +19,7 @@ import (
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
 var (
@@ -43,9 +44,7 @@ type notificationSettingsPrior struct {
 // second after a write, and can flip back once after a fresh read. A write is therefore settled
 // only when this many consecutive reads, notificationSettingsSettleInterval apart, return it.
 const (
-	notificationSettingsSettleReads    = 3
-	notificationSettingsSettleInterval = 500 * time.Millisecond
-	notificationSettingsSettleTimeout  = 30 * time.Second
+	notificationSettingsSettleReads = 3
 )
 
 // notificationSettingsDeliveryPreferences are the values the service accepts.
@@ -275,42 +274,26 @@ func (r *notificationSettingsResource) apply(ctx context.Context, plan notificat
 // waitSettled polls the settings until notificationSettingsSettleReads consecutive reads return
 // the written preference. It is bounded and stops with the context.
 func (r *notificationSettingsResource) waitSettled(ctx context.Context, want notificationapi.DefaultGroupDeliveryPreference) error {
-	interval, timeout := r.settleInterval, r.settleTimeout
-	if interval <= 0 {
-		interval = notificationSettingsSettleInterval
-	}
-	if timeout <= 0 {
-		timeout = notificationSettingsSettleTimeout
-	}
-	deadline := time.Now().Add(timeout)
-	consecutive := 0
 	var last string
-	for {
+	err := retry.Until(ctx, retry.Options{
+		What:     fmt.Sprintf("the settings to report %q", want),
+		Timeout:  r.settleTimeout,
+		Interval: r.settleInterval,
+		Stable:   notificationSettingsSettleReads,
+	}, func(context.Context) (bool, error) {
 		settings, err := r.client.NotificationClient.GetSettings(r.client.Ctx, notificationapi.GetSettingsArgs{})
 		if err != nil {
-			return fmt.Errorf("reading the settings after the write: %w", err)
+			return false, fmt.Errorf("reading the settings after the write: %w", err)
 		}
 		last = "no preference"
 		if settings != nil && settings.DefaultGroupDeliveryPreference != nil {
 			last = string(*settings.DefaultGroupDeliveryPreference)
 		}
-		if last == string(want) {
-			consecutive++
-			if consecutive >= notificationSettingsSettleReads {
-				return nil
-			}
-		} else {
-			consecutive = 0
-		}
-		if !time.Now().Add(interval).Before(deadline) {
-			return fmt.Errorf("the service still reports %q, expected %q, after %s", last, want, timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(interval):
-		}
-	}
+		return last == string(want), nil
+	})
+	return retry.Describe(err, func(t *retry.TimeoutError) string {
+		return fmt.Sprintf("the service still reports %q, expected %q, after %s", last, want, t.Timeout)
+	})
 }
 
 // notificationSettingsFlatten maps the API object to the state model.

@@ -138,7 +138,8 @@ func Restore[T any](ctx context.Context, store Store, p Plan[T]) diag.Diagnostic
 		What:     "the recorded value " + shown(want) + " to be confirmed",
 		Timeout:  p.Timeout,
 		Interval: p.Interval,
-	}, func(ctx context.Context) (string, error) {
+	}, func(context.Context) (string, error) {
+		// The read runs on the caller's context, whose values (and cancellation) the wait keeps.
 		read, err := p.Get(ctx)
 		if err != nil {
 			return "", err
