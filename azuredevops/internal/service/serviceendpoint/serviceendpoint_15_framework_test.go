@@ -404,7 +404,7 @@ func TestServiceEndpoint15_DockerRegistryDataSourceExposesDescription(t *testing
 		},
 		Data: &map[string]string{"registrytype": "Others"},
 	}, nil)
-	ds.(*ServiceEndpointDockerRegistryDataSource).client = agg
+	ds.(*endpointDataSource).client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

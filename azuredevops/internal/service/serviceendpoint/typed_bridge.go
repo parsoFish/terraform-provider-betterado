@@ -37,6 +37,9 @@ func valuesOf[M any](ctx context.Context, attrTypes map[string]attr.Type, model 
 // wireOfEndpoint is what a kind that builds the request object itself sends: its url, scheme, parameters and data.
 func wireOfEndpoint(ep *serviceendpoint.ServiceEndpoint) endpointWire {
 	wire := endpointWire{URL: ep.Url, NoAuthorization: ep.Authorization == nil}
+	if ep.Type != nil {
+		wire.Type = *ep.Type
+	}
 	if ep.Authorization != nil {
 		if ep.Authorization.Scheme != nil {
 			wire.Scheme = *ep.Authorization.Scheme

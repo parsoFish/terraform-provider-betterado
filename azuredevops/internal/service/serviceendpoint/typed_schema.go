@@ -112,6 +112,9 @@ func (s endpointSpec) dataSchema() dschema.Schema {
 			Description: "Specifies the authorization scheme.",
 		},
 	}
+	if s.Style.DataNoAuthorization {
+		delete(attrs, attrEndpointAuth)
+	}
 	for name, a := range s.DataAttributes {
 		attrs[name] = a
 	}

@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -25,13 +27,19 @@ func NewServiceEndpointKubernetesResource() resource.Resource {
 	return newEndpointResource(serviceEndpointKubernetesSpec())
 }
 
+// NewServiceEndpointKubernetesDataSource returns the betterado_serviceendpoint_kubernetes data source.
+func NewServiceEndpointKubernetesDataSource() datasource.DataSource {
+	return newEndpointDataSource(serviceEndpointKubernetesSpec())
+}
+
 func serviceEndpointKubernetesSpec() endpointSpec {
 	return endpointSpec{
-		TypeName:     "kubernetes",
-		EndpointType: seKubernetesType,
-		URLAttr:      "apiserver_url",
-		Description:  "Manages a Kubernetes Service Connection within Azure DevOps.",
-		Style:        endpointStyle{NoIDDetail: "the API returned no service endpoint ID"},
+		TypeName:        "kubernetes",
+		EndpointType:    seKubernetesType,
+		URLAttr:         "apiserver_url",
+		Description:     "Manages a Kubernetes Service Connection within Azure DevOps.",
+		DataDescription: "Use this data source to access information about an existing Kubernetes Service Connection within Azure DevOps. Secrets (kubeconfig, token, certificate, service principal key) are never returned by the API and are not exposed.",
+		Style:           endpointStyle{NoIDDetail: "the API returned no service endpoint ID"},
 		Attributes: map[string]rschema.Attribute{
 			"apiserver_url": rschema.StringAttribute{
 				Required:    true,
@@ -208,6 +216,47 @@ func serviceEndpointKubernetesSpec() endpointSpec {
 				},
 			},
 		},
+		DataAttributes: map[string]dschema.Attribute{
+			"description":          dataString("The Service Endpoint description."),
+			"apiserver_url":        dataString("URL to Kubernetes API-Server."),
+			"authorization_type":   dataString("Type of credentials in use (AzureSubscription, Kubeconfig, ServiceAccount)."),
+			"service_account_name": dataString("The name of the service account the server created in the cluster."),
+			"secret_name":          dataString("The name of the secret the server created in the cluster."),
+			"role_binding_name":    dataString("The name of the role binding the server created in the cluster."),
+			"azure_subscription": dschema.ListNestedAttribute{
+				Computed:    true,
+				Description: "AzureSubscription-type of configuration; empty for the other authorization types.",
+				NestedObject: dschema.NestedAttributeObject{Attributes: map[string]dschema.Attribute{
+					"azure_environment":                  dataString("Type of azure cloud."),
+					"cluster_name":                       dataString("Name of AKS resource."),
+					"subscription_id":                    dataString("ID of azure subscription."),
+					"subscription_name":                  dataString("Name of azure subscription."),
+					"tenant_id":                          dataString("ID of AAD tenant."),
+					"resourcegroup_id":                   dataString("ID of resource group."),
+					"namespace":                          dataString("Accessed namespace."),
+					"cluster_admin":                      dataBool("Whether Cluster Admin is enabled."),
+					"spn_id":                             dataString("Client ID of the service principal."),
+					"spn_creation_method":                dataString("How the service principal was created."),
+					"azure_access_token_fetching_method": dataString("How the Azure access token is fetched."),
+				}},
+			},
+			"kubeconfig": dschema.ListNestedAttribute{
+				Computed:    true,
+				Description: "Kubeconfig-type of configuration; empty for the other authorization types.",
+				NestedObject: dschema.NestedAttributeObject{Attributes: map[string]dschema.Attribute{
+					"cluster_context":        dataString("Context of the cluster."),
+					"accept_untrusted_certs": dataBool("Whether untrusted certificates are accepted."),
+				}},
+			},
+			"service_account": dschema.ListNestedAttribute{
+				Computed:    true,
+				Description: "ServiceAccount-type of configuration; empty for the other authorization types.",
+				NestedObject: dschema.NestedAttributeObject{Attributes: map[string]dschema.Attribute{
+					"accept_untrusted_certs":      dataBool("Whether untrusted certificates are accepted."),
+					"is_created_from_secret_yaml": dataBool("Whether the token and certificate were taken from a secret YAML."),
+				}},
+			},
+		},
 		ConfigValidators: func() []resource.ConfigValidator {
 			return []resource.ConfigValidator{seKubernetesAuthBlockValidator{}}
 		},
@@ -284,6 +333,57 @@ func serviceEndpointKubernetesSpec() endpointSpec {
 			}
 			return diags
 		},
+		DataFill: func(ctx context.Context, base endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			attrTypes := serviceEndpointKubernetesSpec().dataAttrTypes()
+			config, diags := modelOf[serviceEndpointKubernetesDataModel](ctx, attrTypes, base)
+			if diags.HasError() {
+				return base, diags
+			}
+			config.AuthorizationType = endpointDataValue(ep, seKubKeyAuthorizationType)
+			config.Authorization = serviceEndpointAuthMap(ctx, ep)
+			for _, name := range []struct {
+				key string
+				dst *types.String
+			}{
+				{seKubKeyServiceAccountName, &config.ServiceAccountName},
+				{seKubKeySecretName, &config.SecretName},
+				{seKubKeyRoleBindingName, &config.RoleBindingName},
+			} {
+				if v, ok := seKubernetesEndpointValue(ep, name.key); ok {
+					*name.dst = types.StringValue(v)
+				} else {
+					*name.dst = types.StringValue("")
+				}
+			}
+
+			state := serviceEndpointKubernetesModel{AuthorizationType: config.AuthorizationType}
+			seKubernetesFlattenBlocks(ep, &state)
+			config.AzureSubscription = make([]seKubernetesAzureSubData, 0, len(state.AzureSubscription))
+			for _, s := range state.AzureSubscription {
+				config.AzureSubscription = append(config.AzureSubscription, seKubernetesAzureSubData{
+					AzureEnvironment: s.AzureEnvironment, ClusterName: s.ClusterName, SubscriptionID: s.SubscriptionID,
+					SubscriptionName: s.SubscriptionName, TenantID: s.TenantID, ResourceGroupID: s.ResourceGroupID,
+					Namespace: s.Namespace, ClusterAdmin: s.ClusterAdmin, SPNID: seKubernetesNullToEmpty(s.SPNID),
+					SPNCreationMethod:              seKubernetesNullToEmpty(s.SPNCreationMethod),
+					AzureAccessTokenFetchingMethod: seKubernetesNullToEmpty(s.AzureAccessTokenFetchingMethod),
+				})
+			}
+			config.Kubeconfig = make([]seKubernetesKubeconfigData, 0, len(state.Kubeconfig))
+			for _, k := range state.Kubeconfig {
+				config.Kubeconfig = append(config.Kubeconfig, seKubernetesKubeconfigData{
+					ClusterContext: k.ClusterContext, AcceptUntrustedCerts: k.AcceptUntrustedCerts,
+				})
+			}
+			config.ServiceAccount = make([]seKubernetesServiceAcctData, 0, len(state.ServiceAccount))
+			for _, a := range state.ServiceAccount {
+				config.ServiceAccount = append(config.ServiceAccount, seKubernetesServiceAcctData{
+					AcceptUntrustedCerts: a.AcceptUntrustedCerts, IsCreatedFromSecretYaml: a.IsCreatedFromSecretYaml,
+				})
+			}
+			values, d := valuesOf(ctx, attrTypes, config)
+			diags.Append(d...)
+			return values, diags
+		},
 	}
 }
 
@@ -335,4 +435,54 @@ type seKubernetesServiceAccountModel struct {
 	AcceptUntrustedCerts types.Bool   `tfsdk:"accept_untrusted_certs"`
 
 	IsCreatedFromSecretYaml types.Bool `tfsdk:"is_created_from_secret_yaml"`
+}
+
+type serviceEndpointKubernetesDataModel struct {
+	ProjectID           types.String                  `tfsdk:"project_id"`
+	ServiceEndpointID   types.String                  `tfsdk:"service_endpoint_id"`
+	ServiceEndpointName types.String                  `tfsdk:"service_endpoint_name"`
+	Description         types.String                  `tfsdk:"description"`
+	ApiserverURL        types.String                  `tfsdk:"apiserver_url"`
+	AuthorizationType   types.String                  `tfsdk:"authorization_type"`
+	Authorization       types.Map                     `tfsdk:"authorization"`
+	ServiceAccountName  types.String                  `tfsdk:"service_account_name"`
+	SecretName          types.String                  `tfsdk:"secret_name"`
+	RoleBindingName     types.String                  `tfsdk:"role_binding_name"`
+	AzureSubscription   []seKubernetesAzureSubData    `tfsdk:"azure_subscription"`
+	Kubeconfig          []seKubernetesKubeconfigData  `tfsdk:"kubeconfig"`
+	ServiceAccount      []seKubernetesServiceAcctData `tfsdk:"service_account"`
+}
+
+// The data source's blocks carry the non-secret values only.
+type seKubernetesAzureSubData struct {
+	AzureEnvironment               types.String `tfsdk:"azure_environment"`
+	ClusterName                    types.String `tfsdk:"cluster_name"`
+	SubscriptionID                 types.String `tfsdk:"subscription_id"`
+	SubscriptionName               types.String `tfsdk:"subscription_name"`
+	TenantID                       types.String `tfsdk:"tenant_id"`
+	ResourceGroupID                types.String `tfsdk:"resourcegroup_id"`
+	Namespace                      types.String `tfsdk:"namespace"`
+	ClusterAdmin                   types.Bool   `tfsdk:"cluster_admin"`
+	SPNID                          types.String `tfsdk:"spn_id"`
+	SPNCreationMethod              types.String `tfsdk:"spn_creation_method"`
+	AzureAccessTokenFetchingMethod types.String `tfsdk:"azure_access_token_fetching_method"`
+}
+
+type seKubernetesKubeconfigData struct {
+	ClusterContext       types.String `tfsdk:"cluster_context"`
+	AcceptUntrustedCerts types.Bool   `tfsdk:"accept_untrusted_certs"`
+}
+
+type seKubernetesServiceAcctData struct {
+	AcceptUntrustedCerts    types.Bool `tfsdk:"accept_untrusted_certs"`
+	IsCreatedFromSecretYaml types.Bool `tfsdk:"is_created_from_secret_yaml"`
+}
+
+// seKubernetesNullToEmpty returns "" for a null string, as the typed data sources do for
+// values the endpoint does not carry.
+func seKubernetesNullToEmpty(v types.String) types.String {
+	if v.IsNull() || v.IsUnknown() {
+		return types.StringValue("")
+	}
+	return v
 }

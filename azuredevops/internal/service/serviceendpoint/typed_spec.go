@@ -173,6 +173,16 @@ type endpointStyle struct {
 	// IsGone says whether an error from the service means the endpoint is gone;
 	// nil is utils.ResponseWasNotFound.
 	IsGone func(err error) bool
+	// DataLegacyLookup reads a data source by id, or by name without a type check, and says so in its own
+	// words when the lookup fails; the kinds that always did so also have no exactly-one-of rule.
+	DataLegacyLookup bool
+	// DataNoAuthorization leaves the computed authorization map out of the data source.
+	DataNoAuthorization bool
+	// DataNoValidators leaves a data source without the rule that exactly one of id and name is set.
+	DataNoValidators bool
+	// DataFillsEverything leaves setting every attribute of the data source, the shared ones included, to
+	// DataFill.
+	DataFillsEverything bool
 	// WriteStateSummary is the summary raised when WriteState fails; empty is
 	// "Error reading the created service endpoint" (or "updated").
 	WriteStateSummary string

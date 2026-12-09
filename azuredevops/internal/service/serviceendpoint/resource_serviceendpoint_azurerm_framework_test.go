@@ -691,7 +691,7 @@ func TestAzureRMDataSource_Description(t *testing.T) {
 			ep := azureRMCreatedEndpoint("ep-azurerm")
 			ep.Description = tc.description
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-			ds := NewServiceEndpointAzureRMDataSource().(*ServiceEndpointAzureRMDataSource)
+			ds := NewServiceEndpointAzureRMDataSource().(*endpointDataSource)
 			ds.client = agg
 			resp := readDS(t, ds, map[string]string{"project_id": importTestProjectID.String(), "service_endpoint_id": importTestEndpointID.String()})
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)

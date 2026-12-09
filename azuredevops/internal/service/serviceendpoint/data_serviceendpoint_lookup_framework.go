@@ -46,20 +46,8 @@ func configureServiceEndpointDataSource(req datasource.ConfigureRequest, resp *d
 	return c
 }
 
-// lookupServiceEndpointOfType finds one service endpoint by ID or, when the ID
-// is empty, by name, and checks that it has the wanted endpoint type.
-func lookupServiceEndpointOfType(
-	ctx context.Context,
-	c *client.AggregatedClient,
-	project string,
-	id, name types.String,
-	wantType string,
-) (*serviceendpoint.ServiceEndpoint, error) {
-	return lookupServiceEndpoint(ctx, c, project, id, name, wantType, false)
-}
-
-// lookupServiceEndpoint is lookupServiceEndpointOfType with the choice of
-// whether a lookup by name also returns endpoints the service flags as failed
+// lookupServiceEndpoint finds one service endpoint by ID or, when the ID is empty, by name, and checks that
+// it has the wanted endpoint type. includeFailed chooses whether a lookup by name also returns endpoints the service flags as failed
 // (not ready, for instance a connection whose credentials it could not
 // validate). The service leaves those out of a list unless asked.
 func lookupServiceEndpoint(

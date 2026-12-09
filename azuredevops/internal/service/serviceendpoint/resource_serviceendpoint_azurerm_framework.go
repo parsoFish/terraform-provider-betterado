@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	rschema "github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -25,17 +28,24 @@ func NewServiceEndpointAzureRMResource() resource.Resource {
 	return newEndpointResource(serviceEndpointAzureRMSpec())
 }
 
+// NewServiceEndpointAzureRMDataSource returns the betterado_serviceendpoint_azurerm data source.
+func NewServiceEndpointAzureRMDataSource() datasource.DataSource {
+	return newEndpointDataSource(serviceEndpointAzureRMSpec())
+}
+
 func serviceEndpointAzureRMSpec() endpointSpec {
 	return endpointSpec{
-		TypeName:     "azurerm",
-		EndpointType: "azurerm",
-		Description:  "Manages an Azure RM service endpoint within Azure DevOps.",
-		Common:       endpointCommon{},
+		TypeName:        "azurerm",
+		EndpointType:    "azurerm",
+		Description:     "Manages an Azure RM service endpoint within Azure DevOps.",
+		DataDescription: "Use this data source to access information about an existing Azure RM service endpoint.",
+		Common:          endpointCommon{},
 		Style: endpointStyle{
 			NoIDDetail:           "the service returned no endpoint ID",
 			UpdateNoResultDetail: "the service returned no endpoint",
 			WriteStateSummary:    "Error reading service endpoint response",
 			ProviderDataSummary:  "Unexpected provider data type",
+			DataLegacyLookup:     true, DataNoValidators: true, DataFillsEverything: true, DataNoAuthorization: true,
 		},
 		Attributes: map[string]rschema.Attribute{
 			"id": rschema.StringAttribute{
@@ -289,6 +299,71 @@ func serviceEndpointAzureRMSpec() endpointSpec {
 				},
 			},
 		},
+		DataAttributes: map[string]dschema.Attribute{
+			"service_endpoint_id": dschema.StringAttribute{
+				Optional:    true,
+				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
+				Computed:    true,
+				Description: "The service endpoint ID.",
+			},
+			"service_endpoint_name": dschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The service endpoint name.",
+			},
+			"description": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service endpoint description.",
+			},
+			"azurerm_spn_tenantid": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal tenant id.",
+			},
+			"azurerm_subscription_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The Azure subscription Id.",
+			},
+			"azurerm_subscription_name": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The Azure subscription name.",
+			},
+			"azurerm_management_group_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The Azure managementGroup Id.",
+			},
+			"azurerm_management_group_name": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The Azure managementGroup name.",
+			},
+			"resource_group": dschema.StringAttribute{
+				Computed:    true,
+				Description: "Scope Resource Group.",
+			},
+			"environment": dschema.StringAttribute{
+				Computed:    true,
+				Description: "Environment (Azure Cloud type).",
+			},
+			"service_endpoint_authentication_scheme": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The AzureRM Service Endpoint Authentication Scheme.",
+			},
+			"server_url": dschema.StringAttribute{
+				Computed:    true,
+				Description: "A URL to the server (for AzureStack environments).",
+			},
+			"service_principal_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal ID.",
+			},
+			"workload_identity_federation_issuer": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The issuer of the workload identity federation service principal.",
+			},
+			"workload_identity_federation_subject": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The subject of the workload identity federation service principal.",
+			},
+		},
 		ValidateConfig: serviceEndpointAzureRMValidateConfig,
 		ModifyPlan:     serviceEndpointAzureRMModifyPlan,
 		ImportValues: map[string]attr.Value{
@@ -352,6 +427,75 @@ func serviceEndpointAzureRMSpec() endpointSpec {
 			}
 			(&azureRMKind{client: c}).validateConnectionIfRequested(ctx, &model, sent, &diags)
 			return diags
+		},
+		DataFill: func(ctx context.Context, base endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			attrTypes := serviceEndpointAzureRMSpec().dataAttrTypes()
+			config, diags := modelOf[serviceEndpointAzureRMDataModel](ctx, attrTypes, base)
+			if diags.HasError() {
+				return base, diags
+			}
+			config.ServiceEndpointID = types.StringValue(ep.Id.String())
+			if ep.Name != nil {
+				config.ServiceEndpointName = types.StringValue(*ep.Name)
+			}
+
+			if ep.Description != nil {
+				config.Description = types.StringValue(*ep.Description)
+			} else {
+				config.Description = types.StringValue("")
+			}
+
+			if ep.Authorization != nil && ep.Authorization.Scheme != nil {
+				config.ServiceEndpointAuthenticationScheme = types.StringValue(*ep.Authorization.Scheme)
+			}
+
+			if ep.Authorization != nil && ep.Authorization.Parameters != nil {
+				params := *ep.Authorization.Parameters
+				if v, ok := params["tenantid"]; ok {
+					config.AzureRMSpnTenantID = types.StringValue(v)
+				}
+				if v, ok := params["serviceprincipalid"]; ok {
+					config.ServicePrincipalID = types.StringValue(v)
+				}
+				if v, ok := params["workloadIdentityFederationIssuer"]; ok {
+					config.WorkloadIdentityFederationIssuer = types.StringValue(v)
+				}
+				if v, ok := params["workloadIdentityFederationSubject"]; ok {
+					config.WorkloadIdentityFederationSubject = types.StringValue(v)
+				}
+				if scopeVal, ok := params["scope"]; ok {
+					parts := strings.Split(scopeVal, "/")
+					if len(parts) == 5 {
+						config.ResourceGroup = types.StringValue(parts[4])
+					}
+				}
+			}
+
+			if ep.Data != nil {
+				data := *ep.Data
+				if v, ok := data["environment"]; ok {
+					config.Environment = types.StringValue(v)
+				}
+				if v, ok := data["subscriptionId"]; ok {
+					config.AzureRMSubscriptionID = types.StringValue(v)
+				}
+				if v, ok := data["subscriptionName"]; ok {
+					config.AzureRMSubscriptionName = types.StringValue(v)
+				}
+				if v, ok := data["managementGroupId"]; ok {
+					config.AzureRMManagementGroupID = types.StringValue(v)
+				}
+				if v, ok := data["managementGroupName"]; ok {
+					config.AzureRMManagementGroupName = types.StringValue(v)
+				}
+			}
+
+			if ep.Url != nil {
+				config.ServerURL = types.StringValue(*ep.Url)
+			}
+			values, d := valuesOf(ctx, attrTypes, config)
+			diags.Append(d...)
+			return values, diags
 		},
 	}
 }
@@ -459,4 +603,24 @@ func serviceEndpointAzureRMModifyPlan(ctx context.Context, req resource.ModifyPl
 // azureRMKind carries the parts of the Azure RM mapping that need the client (the connection test).
 type azureRMKind struct {
 	client *client.AggregatedClient
+}
+
+// serviceEndpointAzureRMDataModel is the data source state model.
+type serviceEndpointAzureRMDataModel struct {
+	ProjectID                           types.String `tfsdk:"project_id"`
+	ServiceEndpointID                   types.String `tfsdk:"service_endpoint_id"`
+	ServiceEndpointName                 types.String `tfsdk:"service_endpoint_name"`
+	Description                         types.String `tfsdk:"description"`
+	AzureRMSpnTenantID                  types.String `tfsdk:"azurerm_spn_tenantid"`
+	AzureRMSubscriptionID               types.String `tfsdk:"azurerm_subscription_id"`
+	AzureRMSubscriptionName             types.String `tfsdk:"azurerm_subscription_name"`
+	AzureRMManagementGroupID            types.String `tfsdk:"azurerm_management_group_id"`
+	AzureRMManagementGroupName          types.String `tfsdk:"azurerm_management_group_name"`
+	ResourceGroup                       types.String `tfsdk:"resource_group"`
+	Environment                         types.String `tfsdk:"environment"`
+	ServiceEndpointAuthenticationScheme types.String `tfsdk:"service_endpoint_authentication_scheme"`
+	ServerURL                           types.String `tfsdk:"server_url"`
+	ServicePrincipalID                  types.String `tfsdk:"service_principal_id"`
+	WorkloadIdentityFederationIssuer    types.String `tfsdk:"workload_identity_federation_issuer"`
+	WorkloadIdentityFederationSubject   types.String `tfsdk:"workload_identity_federation_subject"`
 }

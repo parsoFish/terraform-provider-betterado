@@ -639,7 +639,7 @@ func TestAzureCRDataSource_ExposesDescriptionAndFederationValues(t *testing.T) {
 		EndpointId: &importTestEndpointID,
 		Project:    converter.String("some project"),
 	}).Return(ep, nil)
-	ds := NewServiceEndpointAzureCRDataSource().(*ServiceEndpointAzureCRDataSource)
+	ds := NewServiceEndpointAzureCRDataSource().(*endpointDataSource)
 	ds.client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "some project", "service_endpoint_id": importTestEndpointID.String()})
@@ -658,7 +658,7 @@ func TestAzureCRDataSource_RegistryWithoutResourceGroup(t *testing.T) {
 	ep := azureCRResponse("ep-acr", "ManagedServiceIdentity")
 	(*ep.Authorization.Parameters)["scope"] = "/subscriptions/" + azureCRTestSubscription + "/providers/Microsoft.ContainerRegistry/registries/MyRegistry"
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-	ds := NewServiceEndpointAzureCRDataSource().(*ServiceEndpointAzureCRDataSource)
+	ds := NewServiceEndpointAzureCRDataSource().(*endpointDataSource)
 	ds.client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
@@ -672,7 +672,7 @@ func TestAzureCRDataSource_RejectsAnEndpointOfAnotherType(t *testing.T) {
 	ep := azureCRResponse("ep-acr", "ManagedServiceIdentity")
 	ep.Type = converter.String("generic")
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
-	ds := NewServiceEndpointAzureCRDataSource().(*ServiceEndpointAzureCRDataSource)
+	ds := NewServiceEndpointAzureCRDataSource().(*endpointDataSource)
 	ds.client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
@@ -688,7 +688,7 @@ func TestAzureCRDataSource_ByNameAlsoFindsFailedEndpoints(t *testing.T) {
 		Type:          converter.String("dockerregistry"),
 		IncludeFailed: &failed,
 	}).Return(&[]serviceendpoint.ServiceEndpoint{*azureCRResponse("the-name", "ServicePrincipal")}, nil)
-	ds := NewServiceEndpointAzureCRDataSource().(*ServiceEndpointAzureCRDataSource)
+	ds := NewServiceEndpointAzureCRDataSource().(*endpointDataSource)
 	ds.client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_name": "the-name"})

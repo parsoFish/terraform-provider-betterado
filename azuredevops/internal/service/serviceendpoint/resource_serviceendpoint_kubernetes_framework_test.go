@@ -465,7 +465,7 @@ func TestKubernetes_DataSourceReadsByIDAndByName(t *testing.T) {
 		Project: converter.String("p"), EndpointNames: &[]string{"ep-kube"}, Type: converter.String("kubernetes"),
 	}).Return(&[]serviceendpoint.ServiceEndpoint{*kubeServiceAccountEndpoint()}, nil)
 
-	ds := &ServiceEndpointKubernetesDataSource{client: agg}
+	ds := endpointDataSourceWithClient(serviceEndpointKubernetesSpec(), agg)
 	byID := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.False(t, byID.Diagnostics.HasError(), "%v", byID.Diagnostics)
 	assert.Equal(t, "AzureSubscription", stringAttr(t, byID.State, "authorization_type").ValueString())
@@ -490,12 +490,12 @@ func TestKubernetes_DataSourceRejectsAnotherType(t *testing.T) {
 	other := kubeAzureEndpoint()
 	other.Type = converter.String("generic")
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(other, nil)
-	resp := readDS(t, &ServiceEndpointKubernetesDataSource{client: agg}, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
+	resp := readDS(t, endpointDataSourceWithClient(serviceEndpointKubernetesSpec(), agg), map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	assert.True(t, resp.Diagnostics.HasError())
 }
 
 func TestKubernetes_DataSourceRequiresExactlyOneOfIDAndName(t *testing.T) {
-	ds := &ServiceEndpointKubernetesDataSource{}
+	ds := newEndpointDataSource(serviceEndpointKubernetesSpec())
 	validators := ds.ConfigValidators(context.Background())
 	require.NotEmpty(t, validators)
 	for cfg, wantErr := range map[string]map[string]string{

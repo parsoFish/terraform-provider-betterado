@@ -489,7 +489,7 @@ func TestServiceEndpointGitHub_ReadGoneAndErrors(t *testing.T) {
 
 func TestServiceEndpointGitHubDataSource_ExposesDescriptionAuthorizationAndOAuth(t *testing.T) {
 	ctx := context.Background()
-	ds := NewServiceEndpointGitHubDataSource().(*ServiceEndpointGitHubDataSource)
+	ds := NewServiceEndpointGitHubDataSource().(*endpointDataSource)
 	var sResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &sResp)
 	require.False(t, sResp.Diagnostics.HasError())

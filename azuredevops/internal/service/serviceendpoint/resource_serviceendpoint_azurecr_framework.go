@@ -6,6 +6,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	dschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -15,6 +17,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/serviceendpoint"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
 
 // NewServiceEndpointAzureCRResource returns the betterado_serviceendpoint_azurecr resource.
@@ -22,17 +25,24 @@ func NewServiceEndpointAzureCRResource() resource.Resource {
 	return newEndpointResource(serviceEndpointAzureCRSpec())
 }
 
+// NewServiceEndpointAzureCRDataSource returns the betterado_serviceendpoint_azurecr data source.
+func NewServiceEndpointAzureCRDataSource() datasource.DataSource {
+	return newEndpointDataSource(serviceEndpointAzureCRSpec())
+}
+
 func serviceEndpointAzureCRSpec() endpointSpec {
 	return endpointSpec{
-		TypeName:     "azurecr",
-		EndpointType: "azurecr",
-		Description:  "Manages an Azure Container Registry Service Connection within Azure DevOps.",
+		TypeName:        "azurecr",
+		EndpointType:    azureCRServiceEndpointType,
+		Description:     "Manages an Azure Container Registry Service Connection within Azure DevOps.",
+		DataDescription: "Use this data source to access information about an existing Azure Container Registry service endpoint.",
 		Style: endpointStyle{
 			Subject:              "AzureCR service endpoint",
 			ParseProject:         projectForEveryOp(parseProjectAsAttributeError),
 			ParseID:              sameForEveryOp(parseWithError("Invalid service endpoint ID in state")),
 			NoIDDetail:           "The service returned no endpoint.",
 			UpdateNoResultDetail: "The service returned no endpoint.",
+			DataNoValidators:     true, DataFillsEverything: true, DataNoAuthorization: true,
 		},
 		Attributes: map[string]rschema.Attribute{
 			"azurecr_spn_tenantid": rschema.StringAttribute{
@@ -212,8 +222,80 @@ func serviceEndpointAzureCRSpec() endpointSpec {
 				},
 			},
 		},
+		DataAttributes: map[string]dschema.Attribute{
+			"service_endpoint_id": dschema.StringAttribute{
+				Optional:    true,
+				Validators:  []validator.String{validate.UUIDStringOrEmpty()},
+				Computed:    true,
+				Description: "The service endpoint ID.",
+			},
+			"service_endpoint_name": dschema.StringAttribute{
+				Optional:    true,
+				Computed:    true,
+				Description: "The service endpoint name.",
+			},
+			"description": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service endpoint description.",
+			},
+			"workload_identity_federation_issuer": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The issuer of the workload identity federation service principal.",
+			},
+			"workload_identity_federation_subject": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The subject of the workload identity federation service principal.",
+			},
+			"azurecr_spn_tenantid": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal tenant id.",
+			},
+			"azurecr_subscription_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The Azure subscription Id.",
+			},
+			"azurecr_subscription_name": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The Azure subscription name.",
+			},
+			"resource_group": dschema.StringAttribute{
+				Computed:    true,
+				Description: "Scope Resource Group.",
+			},
+			"azurecr_name": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The AzureContainerRegistry name.",
+			},
+			"app_object_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The object ID of the service principal's application.",
+			},
+			"spn_object_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The object ID of the service principal.",
+			},
+			"az_spn_role_assignment_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal role assignment ID.",
+			},
+			"az_spn_role_permissions": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal role permissions.",
+			},
+			"service_principal_id": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The service principal ID.",
+			},
+			"service_endpoint_authentication_scheme": dschema.StringAttribute{
+				Computed:    true,
+				Description: "The authentication scheme.",
+			},
+		},
 		ValidateConfig: serviceEndpointAzureCRValidateConfig,
 		ModifyPlan:     serviceEndpointAzureCRModifyPlan,
+		// A connection whose credentials the service could not validate is flagged failed and left out
+		// of a lookup by name unless asked for: it is still the connection the configuration names.
+		DataIncludeFailed: true,
 		ExpandWithPrior: func(ctx context.Context, plan, prior endpointValues) (endpointWire, diag.Diagnostics) {
 			attrTypes := serviceEndpointAzureCRSpec().resourceAttrTypes()
 			model, diags := modelOf[serviceEndpointAzureCRModel](ctx, attrTypes, plan)
@@ -274,6 +356,73 @@ func serviceEndpointAzureCRSpec() endpointSpec {
 				return state, diags
 			}
 			values, d := valuesOf(ctx, attrTypes, model)
+			diags.Append(d...)
+			return values, diags
+		},
+		DataFill: func(ctx context.Context, base endpointValues, ep *serviceendpoint.ServiceEndpoint) (endpointValues, diag.Diagnostics) {
+			attrTypes := serviceEndpointAzureCRSpec().dataAttrTypes()
+			config, diags := modelOf[serviceEndpointAzureCRDataModel](ctx, attrTypes, base)
+			if diags.HasError() {
+				return base, diags
+			}
+			config.ServiceEndpointID = types.StringValue(ep.Id.String())
+			if ep.Name != nil {
+				config.ServiceEndpointName = types.StringValue(*ep.Name)
+			}
+
+			if ep.Description != nil {
+				config.Description = types.StringValue(*ep.Description)
+			}
+
+			if ep.Authorization != nil && ep.Authorization.Scheme != nil {
+				config.ServiceEndpointAuthenticationScheme = types.StringValue(*ep.Authorization.Scheme)
+			}
+
+			if ep.Authorization != nil && ep.Authorization.Parameters != nil {
+				params := *ep.Authorization.Parameters
+				if v, ok := seAzureCRLookup(params, "tenantId"); ok {
+					config.AzureCRSpnTenantID = types.StringValue(v)
+				}
+				if v, ok := seAzureCRLookup(params, "serviceprincipalid"); ok {
+					config.ServicePrincipalID = types.StringValue(v)
+				}
+				if v, ok := seAzureCRLookup(params, "workloadIdentityFederationIssuer"); ok {
+					config.WorkloadIdentityFederationIssuer = types.StringValue(v)
+				}
+				if v, ok := seAzureCRLookup(params, "workloadIdentityFederationSubject"); ok {
+					config.WorkloadIdentityFederationSubject = types.StringValue(v)
+				}
+				if scopeVal, ok := seAzureCRLookup(params, "scope"); ok {
+					resourceGroup, registryName := seAzureCRParseScope(scopeVal)
+					config.ResourceGroup = types.StringValue(resourceGroup)
+					if registryName != "" {
+						config.AzureCRName = types.StringValue(registryName)
+					}
+				}
+			}
+
+			if ep.Data != nil {
+				data := *ep.Data
+				if v, ok := data["subscriptionId"]; ok {
+					config.AzureCRSubscriptionID = types.StringValue(v)
+				}
+				if v, ok := data["subscriptionName"]; ok {
+					config.AzureCRSubscriptionName = types.StringValue(v)
+				}
+				if v, ok := data["appObjectId"]; ok {
+					config.AppObjectID = types.StringValue(v)
+				}
+				if v, ok := data["spnObjectId"]; ok {
+					config.SpnObjectID = types.StringValue(v)
+				}
+				if v, ok := data["azureSpnPermissions"]; ok {
+					config.AzSpnRolePermissions = types.StringValue(v)
+				}
+				if v, ok := data["azureSpnRoleAssignmentId"]; ok {
+					config.AzSpnRoleAssignmentID = types.StringValue(v)
+				}
+			}
+			values, d := valuesOf(ctx, attrTypes, config)
 			diags.Append(d...)
 			return values, diags
 		},
@@ -415,4 +564,25 @@ func serviceEndpointAzureCRCarryForward(plan *serviceEndpointAzureCRModel, prior
 	if plan.AzSpnRolePermissions.IsUnknown() || plan.AzSpnRolePermissions.IsNull() {
 		plan.AzSpnRolePermissions = prior.AzSpnRolePermissions
 	}
+}
+
+// serviceEndpointAzureCRDataModel is the data source state model.
+type serviceEndpointAzureCRDataModel struct {
+	ProjectID                           types.String `tfsdk:"project_id"`
+	ServiceEndpointID                   types.String `tfsdk:"service_endpoint_id"`
+	ServiceEndpointName                 types.String `tfsdk:"service_endpoint_name"`
+	AzureCRSpnTenantID                  types.String `tfsdk:"azurecr_spn_tenantid"`
+	AzureCRSubscriptionID               types.String `tfsdk:"azurecr_subscription_id"`
+	AzureCRSubscriptionName             types.String `tfsdk:"azurecr_subscription_name"`
+	ResourceGroup                       types.String `tfsdk:"resource_group"`
+	AzureCRName                         types.String `tfsdk:"azurecr_name"`
+	AppObjectID                         types.String `tfsdk:"app_object_id"`
+	SpnObjectID                         types.String `tfsdk:"spn_object_id"`
+	AzSpnRoleAssignmentID               types.String `tfsdk:"az_spn_role_assignment_id"`
+	AzSpnRolePermissions                types.String `tfsdk:"az_spn_role_permissions"`
+	ServicePrincipalID                  types.String `tfsdk:"service_principal_id"`
+	ServiceEndpointAuthenticationScheme types.String `tfsdk:"service_endpoint_authentication_scheme"`
+	Description                         types.String `tfsdk:"description"`
+	WorkloadIdentityFederationIssuer    types.String `tfsdk:"workload_identity_federation_issuer"`
+	WorkloadIdentityFederationSubject   types.String `tfsdk:"workload_identity_federation_subject"`
 }

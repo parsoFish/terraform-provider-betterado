@@ -392,7 +392,7 @@ func TestServiceEndpointBitBucket_DataSourceExposesUsernameAndDescription(t *tes
 		t.Run(name, func(t *testing.T) {
 			se := azdosdkmocks.NewMockServiceendpointClient(gomock.NewController(t))
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ep, nil)
-			d := &ServiceEndpointBitBucketDataSource{client: &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()}}
+			d := endpointDataSourceWithClient(serviceEndpointBitBucketSpec(), &client.AggregatedClient{ServiceEndpointClient: se, Ctx: context.Background()})
 
 			ctx := context.Background()
 			sResp := datasource.SchemaResponse{}
