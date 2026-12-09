@@ -11971,6 +11971,9 @@ resource betterado_agent_pool_permissions principal string req -
 resource betterado_agent_pool_permissions project_id string opt -
 resource betterado_agent_pool_permissions queue_id string opt -
 resource betterado_agent_pool_permissions replace bool opt,comp -
+resource betterado_agent_pool_permissions timeouts nested opt single
+resource betterado_agent_pool_permissions timeouts.create string opt -
+resource betterado_agent_pool_permissions timeouts.update string opt -
 resource betterado_agent_queue . schema - version=0
 resource betterado_agent_queue agent_pool_id number opt,comp -
 resource betterado_agent_queue authorize_pipelines bool opt,comp -
@@ -12976,6 +12979,9 @@ resource betterado_environment_permissions permissions map(string) req -
 resource betterado_environment_permissions principal string req -
 resource betterado_environment_permissions project_id string req -
 resource betterado_environment_permissions replace bool opt,comp -
+resource betterado_environment_permissions timeouts nested opt single
+resource betterado_environment_permissions timeouts.create string opt -
+resource betterado_environment_permissions timeouts.update string opt -
 resource betterado_environment_resource_kubernetes . schema - version=0
 resource betterado_environment_resource_kubernetes cluster_name string opt,comp -
 resource betterado_environment_resource_kubernetes created_by string comp -
@@ -14459,6 +14465,9 @@ resource betterado_release_folder_permissions permissions map(string) req -
 resource betterado_release_folder_permissions principal string req -
 resource betterado_release_folder_permissions project_id string req -
 resource betterado_release_folder_permissions replace bool opt,comp -
+resource betterado_release_folder_permissions timeouts nested opt single
+resource betterado_release_folder_permissions timeouts.create string opt -
+resource betterado_release_folder_permissions timeouts.update string opt -
 resource betterado_release_organization_pipeline_settings . schema - version=0
 resource betterado_release_organization_pipeline_settings has_manage_pipeline_policies_permission bool comp -
 resource betterado_release_organization_pipeline_settings id string comp -
@@ -14617,6 +14626,9 @@ resource betterado_secure_file_permissions principal string req -
 resource betterado_secure_file_permissions project_id string req -
 resource betterado_secure_file_permissions replace bool opt,comp -
 resource betterado_secure_file_permissions secure_file_id string req -
+resource betterado_secure_file_permissions timeouts nested opt single
+resource betterado_secure_file_permissions timeouts.create string opt -
+resource betterado_secure_file_permissions timeouts.update string opt -
 resource betterado_security_acl . schema - version=0
 resource betterado_security_acl aces nested opt set
 resource betterado_security_acl aces.permissions map(string) req -
@@ -17812,6 +17824,9 @@ resource betterado_task_group_permissions principal string req -
 resource betterado_task_group_permissions project_id string req -
 resource betterado_task_group_permissions replace bool opt,comp -
 resource betterado_task_group_permissions task_group_id string req -
+resource betterado_task_group_permissions timeouts nested opt single
+resource betterado_task_group_permissions timeouts.create string opt -
+resource betterado_task_group_permissions timeouts.update string opt -
 resource betterado_task_hub_license . schema - version=0
 resource betterado_task_hub_license enterprise_users_count number comp -
 resource betterado_task_hub_license failed_to_reach_all_providers bool comp -
@@ -18104,6 +18119,9 @@ resource betterado_tfvc_permissions permissions map(string) req -
 resource betterado_tfvc_permissions principal string req -
 resource betterado_tfvc_permissions project_id string req -
 resource betterado_tfvc_permissions replace bool opt,comp -
+resource betterado_tfvc_permissions timeouts nested opt single
+resource betterado_tfvc_permissions timeouts.create string opt -
+resource betterado_tfvc_permissions timeouts.update string opt -
 resource betterado_user . schema - version=0
 resource betterado_user descriptor string comp -
 resource betterado_user display_name string comp -
