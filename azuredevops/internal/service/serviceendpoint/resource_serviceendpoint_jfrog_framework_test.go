@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/stretchr/testify/assert"
@@ -49,15 +50,13 @@ func TestServiceEndpointJFrogArtifactoryV2Resource_Schema(t *testing.T) {
 }
 
 func TestServiceEndpointJFrogArtifactoryV2Resource_BuildEndpoint_Token(t *testing.T) {
-	plan := serviceEndpointJFrogArtifactoryV2Model{
-		ServiceEndpointName: types.StringValue("test-artifactory"),
-		Description:         types.StringValue("desc"),
-		URL:                 types.StringValue("https://myartifactory.example.com"),
-		AuthenticationToken: []seJFrogArtifactoryV2TokenModel{
-			{Token: types.StringValue("mytoken")},
-		},
+	plan := endpointValues{
+		"service_endpoint_name": types.StringValue("test-artifactory"),
+		"description":           types.StringValue("desc"),
+		"url":                   types.StringValue("https://myartifactory.example.com"),
+		"authentication_token":  endpointBlockForTest(serviceEndpointJFrogArtifactoryV2Spec(), "authentication_token", map[string]attr.Value{"token": types.StringValue("mytoken")}),
 	}
-	ep, scheme, err := seJFrogArtifactoryV2BuildEndpoint(plan)
+	ep, scheme, err := buildEndpointForTest(serviceEndpointJFrogArtifactoryV2Spec(), plan)
 	require.NoError(t, err)
 	require.NotNil(t, ep)
 	assert.Equal(t, "Token", scheme)
@@ -68,15 +67,13 @@ func TestServiceEndpointJFrogArtifactoryV2Resource_BuildEndpoint_Token(t *testin
 }
 
 func TestServiceEndpointJFrogArtifactoryV2Resource_BuildEndpoint_BasicAuth(t *testing.T) {
-	plan := serviceEndpointJFrogArtifactoryV2Model{
-		ServiceEndpointName: types.StringValue("test-artifactory-basic"),
-		Description:         types.StringValue("desc"),
-		URL:                 types.StringValue("https://myartifactory.example.com"),
-		AuthenticationBasic: []seJFrogArtifactoryV2BasicModel{
-			{Username: types.StringValue("user"), Password: types.StringValue("pass")},
-		},
+	plan := endpointValues{
+		"service_endpoint_name": types.StringValue("test-artifactory-basic"),
+		"description":           types.StringValue("desc"),
+		"url":                   types.StringValue("https://myartifactory.example.com"),
+		"authentication_basic":  endpointBlockForTest(serviceEndpointJFrogArtifactoryV2Spec(), "authentication_basic", map[string]attr.Value{"username": types.StringValue("user"), "password": types.StringValue("pass")}),
 	}
-	ep, scheme, err := seJFrogArtifactoryV2BuildEndpoint(plan)
+	ep, scheme, err := buildEndpointForTest(serviceEndpointJFrogArtifactoryV2Spec(), plan)
 	require.NoError(t, err)
 	require.NotNil(t, ep)
 	assert.Equal(t, "UsernamePassword", scheme)
@@ -88,12 +85,12 @@ func TestServiceEndpointJFrogArtifactoryV2Resource_BuildEndpoint_BasicAuth(t *te
 }
 
 func TestServiceEndpointJFrogArtifactoryV2Resource_BuildEndpoint_NoAuth(t *testing.T) {
-	plan := serviceEndpointJFrogArtifactoryV2Model{
-		ServiceEndpointName: types.StringValue("test-no-auth"),
-		Description:         types.StringValue("desc"),
-		URL:                 types.StringValue("https://myartifactory.example.com"),
+	plan := endpointValues{
+		"service_endpoint_name": types.StringValue("test-no-auth"),
+		"description":           types.StringValue("desc"),
+		"url":                   types.StringValue("https://myartifactory.example.com"),
 	}
-	_, _, err := seJFrogArtifactoryV2BuildEndpoint(plan)
+	_, _, err := buildEndpointForTest(serviceEndpointJFrogArtifactoryV2Spec(), plan)
 	require.Error(t, err, "BuildEndpoint should error when no auth block is provided")
 }
 
@@ -133,15 +130,13 @@ func TestServiceEndpointJFrogDistributionV2Resource_Schema(t *testing.T) {
 }
 
 func TestServiceEndpointJFrogDistributionV2Resource_BuildEndpoint_Token(t *testing.T) {
-	plan := serviceEndpointJFrogDistributionV2Model{
-		ServiceEndpointName: types.StringValue("test-distribution"),
-		Description:         types.StringValue("desc"),
-		URL:                 types.StringValue("https://mydistribution.example.com"),
-		AuthenticationToken: []seJFrogDistributionV2TokenModel{
-			{Token: types.StringValue("disttoken")},
-		},
+	plan := endpointValues{
+		"service_endpoint_name": types.StringValue("test-distribution"),
+		"description":           types.StringValue("desc"),
+		"url":                   types.StringValue("https://mydistribution.example.com"),
+		"authentication_token":  endpointBlockForTest(serviceEndpointJFrogDistributionV2Spec(), "authentication_token", map[string]attr.Value{"token": types.StringValue("disttoken")}),
 	}
-	ep, scheme, err := seJFrogDistributionV2BuildEndpoint(plan)
+	ep, scheme, err := buildEndpointForTest(serviceEndpointJFrogDistributionV2Spec(), plan)
 	require.NoError(t, err)
 	require.NotNil(t, ep)
 	assert.Equal(t, "Token", scheme)
@@ -152,15 +147,13 @@ func TestServiceEndpointJFrogDistributionV2Resource_BuildEndpoint_Token(t *testi
 }
 
 func TestServiceEndpointJFrogDistributionV2Resource_BuildEndpoint_BasicAuth(t *testing.T) {
-	plan := serviceEndpointJFrogDistributionV2Model{
-		ServiceEndpointName: types.StringValue("test-distribution-basic"),
-		Description:         types.StringValue("desc"),
-		URL:                 types.StringValue("https://mydistribution.example.com"),
-		AuthenticationBasic: []seJFrogDistributionV2BasicModel{
-			{Username: types.StringValue("distuser"), Password: types.StringValue("distpass")},
-		},
+	plan := endpointValues{
+		"service_endpoint_name": types.StringValue("test-distribution-basic"),
+		"description":           types.StringValue("desc"),
+		"url":                   types.StringValue("https://mydistribution.example.com"),
+		"authentication_basic":  endpointBlockForTest(serviceEndpointJFrogDistributionV2Spec(), "authentication_basic", map[string]attr.Value{"username": types.StringValue("distuser"), "password": types.StringValue("distpass")}),
 	}
-	ep, scheme, err := seJFrogDistributionV2BuildEndpoint(plan)
+	ep, scheme, err := buildEndpointForTest(serviceEndpointJFrogDistributionV2Spec(), plan)
 	require.NoError(t, err)
 	require.NotNil(t, ep)
 	assert.Equal(t, "UsernamePassword", scheme)
@@ -207,15 +200,13 @@ func TestServiceEndpointJFrogPlatformV2Resource_Schema(t *testing.T) {
 }
 
 func TestServiceEndpointJFrogPlatformV2Resource_BuildEndpoint_Token(t *testing.T) {
-	plan := serviceEndpointJFrogPlatformV2Model{
-		ServiceEndpointName: types.StringValue("test-platform"),
-		Description:         types.StringValue("desc"),
-		URL:                 types.StringValue("https://myplatform.example.com"),
-		AuthenticationToken: []seJFrogPlatformV2TokenModel{
-			{Token: types.StringValue("platformtoken")},
-		},
+	plan := endpointValues{
+		"service_endpoint_name": types.StringValue("test-platform"),
+		"description":           types.StringValue("desc"),
+		"url":                   types.StringValue("https://myplatform.example.com"),
+		"authentication_token":  endpointBlockForTest(serviceEndpointJFrogPlatformV2Spec(), "authentication_token", map[string]attr.Value{"token": types.StringValue("platformtoken")}),
 	}
-	ep, scheme, err := seJFrogPlatformV2BuildEndpoint(plan)
+	ep, scheme, err := buildEndpointForTest(serviceEndpointJFrogPlatformV2Spec(), plan)
 	require.NoError(t, err)
 	require.NotNil(t, ep)
 	assert.Equal(t, "Token", scheme)
@@ -226,15 +217,13 @@ func TestServiceEndpointJFrogPlatformV2Resource_BuildEndpoint_Token(t *testing.T
 }
 
 func TestServiceEndpointJFrogPlatformV2Resource_BuildEndpoint_BasicAuth(t *testing.T) {
-	plan := serviceEndpointJFrogPlatformV2Model{
-		ServiceEndpointName: types.StringValue("test-platform-basic"),
-		Description:         types.StringValue("desc"),
-		URL:                 types.StringValue("https://myplatform.example.com"),
-		AuthenticationBasic: []seJFrogPlatformV2BasicModel{
-			{Username: types.StringValue("platuser"), Password: types.StringValue("platpass")},
-		},
+	plan := endpointValues{
+		"service_endpoint_name": types.StringValue("test-platform-basic"),
+		"description":           types.StringValue("desc"),
+		"url":                   types.StringValue("https://myplatform.example.com"),
+		"authentication_basic":  endpointBlockForTest(serviceEndpointJFrogPlatformV2Spec(), "authentication_basic", map[string]attr.Value{"username": types.StringValue("platuser"), "password": types.StringValue("platpass")}),
 	}
-	ep, scheme, err := seJFrogPlatformV2BuildEndpoint(plan)
+	ep, scheme, err := buildEndpointForTest(serviceEndpointJFrogPlatformV2Spec(), plan)
 	require.NoError(t, err)
 	require.NotNil(t, ep)
 	assert.Equal(t, "UsernamePassword", scheme)
@@ -281,15 +270,13 @@ func TestServiceEndpointJFrogXRayV2Resource_Schema(t *testing.T) {
 }
 
 func TestServiceEndpointJFrogXRayV2Resource_BuildEndpoint_Token(t *testing.T) {
-	plan := serviceEndpointJFrogXRayV2Model{
-		ServiceEndpointName: types.StringValue("test-xray"),
-		Description:         types.StringValue("desc"),
-		URL:                 types.StringValue("https://myxray.example.com"),
-		AuthenticationToken: []seJFrogXRayV2TokenModel{
-			{Token: types.StringValue("xraytoken")},
-		},
+	plan := endpointValues{
+		"service_endpoint_name": types.StringValue("test-xray"),
+		"description":           types.StringValue("desc"),
+		"url":                   types.StringValue("https://myxray.example.com"),
+		"authentication_token":  endpointBlockForTest(serviceEndpointJFrogXRayV2Spec(), "authentication_token", map[string]attr.Value{"token": types.StringValue("xraytoken")}),
 	}
-	ep, scheme, err := seJFrogXRayV2BuildEndpoint(plan)
+	ep, scheme, err := buildEndpointForTest(serviceEndpointJFrogXRayV2Spec(), plan)
 	require.NoError(t, err)
 	require.NotNil(t, ep)
 	assert.Equal(t, "Token", scheme)
@@ -300,15 +287,13 @@ func TestServiceEndpointJFrogXRayV2Resource_BuildEndpoint_Token(t *testing.T) {
 }
 
 func TestServiceEndpointJFrogXRayV2Resource_BuildEndpoint_BasicAuth(t *testing.T) {
-	plan := serviceEndpointJFrogXRayV2Model{
-		ServiceEndpointName: types.StringValue("test-xray-basic"),
-		Description:         types.StringValue("desc"),
-		URL:                 types.StringValue("https://myxray.example.com"),
-		AuthenticationBasic: []seJFrogXRayV2BasicModel{
-			{Username: types.StringValue("xrayuser"), Password: types.StringValue("xraypass")},
-		},
+	plan := endpointValues{
+		"service_endpoint_name": types.StringValue("test-xray-basic"),
+		"description":           types.StringValue("desc"),
+		"url":                   types.StringValue("https://myxray.example.com"),
+		"authentication_basic":  endpointBlockForTest(serviceEndpointJFrogXRayV2Spec(), "authentication_basic", map[string]attr.Value{"username": types.StringValue("xrayuser"), "password": types.StringValue("xraypass")}),
 	}
-	ep, scheme, err := seJFrogXRayV2BuildEndpoint(plan)
+	ep, scheme, err := buildEndpointForTest(serviceEndpointJFrogXRayV2Spec(), plan)
 	require.NoError(t, err)
 	require.NotNil(t, ep)
 	assert.Equal(t, "UsernamePassword", scheme)

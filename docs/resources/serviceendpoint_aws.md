@@ -35,13 +35,13 @@ resource "betterado_serviceendpoint_aws" "example" {
 
 ### Required
 
-- `project_id` (String)
-- `service_endpoint_name` (String)
+- `project_id` (String) The ID of the project (a UUID, not its name).
+- `service_endpoint_name` (String) The Service Endpoint name.
 
 ### Optional
 
 - `access_key_id` (String) The AWS access key ID for signing programmatic requests.
-- `description` (String)
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `external_id` (String) A unique identifier that is used by third parties when assuming roles in their customers' accounts.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
@@ -54,11 +54,11 @@ resource "betterado_serviceendpoint_aws" "example" {
 
 ### Read-Only
 
-- `authorization` (Map of String)
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.
-- `id` (String) The ID of this resource.
+- `id` (String) The ID of the service endpoint.
 - `is_outdated` (Boolean) Whether the service connection is outdated and needs to be re-authorized or migrated.
 - `is_ready` (Boolean) Whether the service endpoint is ready for use. Create and update wait for it to become ready.
 - `is_shared` (Boolean) Whether the service endpoint is shared with other projects.

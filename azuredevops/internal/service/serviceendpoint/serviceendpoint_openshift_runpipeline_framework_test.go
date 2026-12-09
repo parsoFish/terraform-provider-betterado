@@ -49,10 +49,10 @@ func seOpenshiftRunPipelineCases() []seOpenshiftRunPipelineCase {
 			newResource: NewServiceEndpointOpenshiftResource,
 			newDS:       NewServiceEndpointOpenshiftDataSource,
 			setClient: func(r resource.Resource, c *seOpenshiftRunPipelineClients) {
-				r.(*ServiceEndpointOpenshiftResource).client = c.agg
+				r.(*endpointResource).client = c.agg
 			},
 			setDSClient: func(d datasource.DataSource, c *seOpenshiftRunPipelineClients) {
-				d.(*ServiceEndpointOpenshiftDataSource).client = c.agg
+				d.(*endpointDataSource).client = c.agg
 			},
 			endpointTyp: "openshift",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -92,10 +92,10 @@ func seOpenshiftRunPipelineCases() []seOpenshiftRunPipelineCase {
 			newResource: NewServiceEndpointRunPipelineResource,
 			newDS:       NewServiceEndpointRunPipelineDataSource,
 			setClient: func(r resource.Resource, c *seOpenshiftRunPipelineClients) {
-				r.(*ServiceEndpointRunPipelineResource).client = c.agg
+				r.(*endpointResource).client = c.agg
 			},
 			setDSClient: func(d datasource.DataSource, c *seOpenshiftRunPipelineClients) {
-				d.(*ServiceEndpointRunPipelineDataSource).client = c.agg
+				d.(*endpointDataSource).client = c.agg
 			},
 			endpointTyp: "azdoapi",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -189,7 +189,7 @@ func TestSeOpenshift_ImportThenReadAcceptUntrustedCerts(t *testing.T) {
 		ep.Authorization.Parameters = &params
 		c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 		r := NewServiceEndpointOpenshiftResource()
-		r.(*ServiceEndpointOpenshiftResource).client = c.agg
+		r.(*endpointResource).client = c.agg
 
 		imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 		read := runReadFrom(t, r, imp.State)
@@ -209,7 +209,7 @@ func TestSeOpenshift_ImportThenReadWithoutOptionalParameters(t *testing.T) {
 	ep.Authorization.Parameters = &map[string]string{"username": "alice"}
 	c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 	r := NewServiceEndpointOpenshiftResource()
-	r.(*ServiceEndpointOpenshiftResource).client = c.agg
+	r.(*endpointResource).client = c.agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	read := runReadFrom(t, r, imp.State)
@@ -229,7 +229,7 @@ func TestSeOpenshiftRunPipeline_ReadKeepsBlockSecrets(t *testing.T) {
 		c := newSeOpenshiftRunPipelineClients(t)
 		c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(seOpenshiftRunPipelineCases()[0].endpoint(), nil)
 		r := NewServiceEndpointOpenshiftResource()
-		r.(*ServiceEndpointOpenshiftResource).client = c.agg
+		r.(*endpointResource).client = c.agg
 		model := serviceEndpointOpenshiftModel{
 			ID: types.StringValue(importTestEndpointID.String()), ProjectID: types.StringValue(importTestProjectID.String()),
 			ServiceEndpointName: types.StringValue("old"), Description: types.StringValue("old"),
@@ -251,7 +251,7 @@ func TestSeOpenshiftRunPipeline_ReadKeepsBlockSecrets(t *testing.T) {
 		c := newSeOpenshiftRunPipelineClients(t)
 		c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(seOpenshiftRunPipelineCases()[1].endpoint(), nil)
 		r := NewServiceEndpointRunPipelineResource()
-		r.(*ServiceEndpointRunPipelineResource).client = c.agg
+		r.(*endpointResource).client = c.agg
 		model := serviceEndpointRunPipelineModel{
 			ID: types.StringValue(importTestEndpointID.String()), ProjectID: types.StringValue(importTestProjectID.String()),
 			ServiceEndpointName: types.StringValue("old"), Description: types.StringValue("old"),
@@ -498,7 +498,7 @@ func TestSeOpenshiftDataSource_RejectsUnparsableAcceptUntrustedCerts(t *testing.
 	ep.Authorization.Parameters = &map[string]string{"acceptUntrustedCerts": "maybe"}
 	c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 	ds := NewServiceEndpointOpenshiftDataSource()
-	ds.(*ServiceEndpointOpenshiftDataSource).client = c.agg
+	ds.(*endpointDataSource).client = c.agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.True(t, resp.Diagnostics.HasError())
@@ -518,7 +518,7 @@ func TestSeOpenshift_ReadRejectsUnparsableAcceptUntrustedCerts(t *testing.T) {
 		c.se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(bad, nil),
 	)
 	r := NewServiceEndpointOpenshiftResource()
-	r.(*ServiceEndpointOpenshiftResource).client = c.agg
+	r.(*endpointResource).client = c.agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	first := runReadFrom(t, r, imp.State)

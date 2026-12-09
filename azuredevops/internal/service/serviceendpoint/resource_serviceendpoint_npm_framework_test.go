@@ -241,7 +241,7 @@ func TestServiceEndpointNpm_CreateWithToken(t *testing.T) {
 			return serviceEndpointNpmAPIEndpoint("Token"), nil
 		},
 	)
-	r := &ServiceEndpointNpmResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 
 	resp := &resource.CreateResponse{State: serviceEndpointNpmEmptyState(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: serviceEndpointNpmTokenPlan(t)}, resp)
@@ -262,7 +262,7 @@ func TestServiceEndpointNpm_CreateWithUsernamePassword(t *testing.T) {
 			return serviceEndpointNpmAPIEndpoint("UsernamePassword"), nil
 		},
 	)
-	r := &ServiceEndpointNpmResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 
 	resp := &resource.CreateResponse{State: serviceEndpointNpmEmptyState(t)}
 	r.Create(context.Background(), resource.CreateRequest{Plan: serviceEndpointNpmBasicPlan(t)}, resp)
@@ -287,7 +287,7 @@ func TestServiceEndpointNpm_CreateErrors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			se, _, agg := newImportMocks(t)
 			se.EXPECT().CreateServiceEndpoint(gomock.Any(), gomock.Any()).Return(tc.created, tc.err)
-			r := &ServiceEndpointNpmResource{client: agg}
+			r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 			resp := &resource.CreateResponse{State: serviceEndpointNpmEmptyState(t)}
 			r.Create(context.Background(), resource.CreateRequest{Plan: serviceEndpointNpmTokenPlan(t)}, resp)
 			require.True(t, resp.Diagnostics.HasError())
@@ -299,7 +299,7 @@ func TestServiceEndpointNpm_CreateErrors(t *testing.T) {
 
 func TestServiceEndpointNpm_CreateWithoutAuthenticationIsRejectedBeforeTheAPI(t *testing.T) {
 	_, _, agg := newImportMocks(t) // any API call fails the test
-	r := &ServiceEndpointNpmResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 	plan := serviceEndpointNpmPlan(t, map[string]string{
 		"project_id": importTestProjectID.String(), "service_endpoint_name": "n", "url": "https://r.example.com", "description": "d",
 	})
@@ -329,7 +329,7 @@ func TestServiceEndpointNpm_UpdateDoesNotTrustAReadAfterTheWrite(t *testing.T) {
 			}, nil
 		},
 	)
-	r := &ServiceEndpointNpmResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 
 	prior := serviceEndpointNpmState(t, map[string]string{
 		"id": importTestEndpointID.String(), "project_id": importTestProjectID.String(),
@@ -359,7 +359,7 @@ func TestServiceEndpointNpm_UpdateSwitchesScheme(t *testing.T) {
 			return nil, nil // an empty body: the plan stands
 		},
 	)
-	r := &ServiceEndpointNpmResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 
 	prior := serviceEndpointNpmState(t, map[string]string{
 		"id": importTestEndpointID.String(), "project_id": importTestProjectID.String(),
@@ -381,7 +381,7 @@ func TestServiceEndpointNpm_UpdateSwitchesScheme(t *testing.T) {
 func TestServiceEndpointNpm_UpdateError(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().UpdateServiceEndpoint(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-	r := &ServiceEndpointNpmResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 	prior := serviceEndpointNpmState(t, map[string]string{
 		"id": importTestEndpointID.String(), "project_id": importTestProjectID.String(),
 		"service_endpoint_name": "npm-ep", "description": "d", "url": "https://r.example.com", "access_token": "t",
@@ -402,7 +402,7 @@ func TestServiceEndpointNpm_ReadRefreshesFromTheAPI(t *testing.T) {
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), serviceendpoint.GetServiceEndpointDetailsArgs{
 		EndpointId: &importTestEndpointID, Project: converter.String(importTestProjectID.String()),
 	}).Return(ep, nil)
-	r := &ServiceEndpointNpmResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 
 	state := serviceEndpointNpmState(t, map[string]string{
 		"id": importTestEndpointID.String(), "project_id": importTestProjectID.String(),
@@ -421,7 +421,7 @@ func TestServiceEndpointNpm_ReadRefreshesFromTheAPI(t *testing.T) {
 func TestServiceEndpointNpm_ReadKeepsTheTokenAndLeavesUsernameNullForTokenScheme(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(serviceEndpointNpmAPIEndpoint("Token"), nil)
-	r := &ServiceEndpointNpmResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 	state := serviceEndpointNpmState(t, map[string]string{
 		"id": importTestEndpointID.String(), "project_id": importTestProjectID.String(),
 		"service_endpoint_name": "npm-ep", "description": "npm desc", "url": "https://registry.example.com/",
@@ -451,7 +451,7 @@ func TestServiceEndpointNpm_ReadRemovesADeletedEndpointAndReturnsOtherErrors(t *
 		t.Run(name, func(t *testing.T) {
 			se, _, agg := newImportMocks(t)
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(result.ep, result.err)
-			read := runReadFrom(t, &ServiceEndpointNpmResource{client: agg}, state())
+			read := runReadFrom(t, endpointResourceWithClient(serviceEndpointNpmSpec(), agg), state())
 			require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
 			assert.True(t, read.State.Raw.IsNull())
 		})
@@ -460,7 +460,7 @@ func TestServiceEndpointNpm_ReadRemovesADeletedEndpointAndReturnsOtherErrors(t *
 		se, _, agg := newImportMocks(t)
 		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).
 			Return(nil, azuredevops.WrappedError{StatusCode: converter.Int(500), Message: converter.String("server error")})
-		read := runReadFrom(t, &ServiceEndpointNpmResource{client: agg}, state())
+		read := runReadFrom(t, endpointResourceWithClient(serviceEndpointNpmSpec(), agg), state())
 		assert.True(t, read.Diagnostics.HasError(), "a 500 must never be treated as gone")
 		assert.False(t, read.State.Raw.IsNull())
 	})
@@ -473,7 +473,7 @@ func TestServiceEndpointNpm_ImportThenRead(t *testing.T) {
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), serviceendpoint.GetServiceEndpointDetailsArgs{
 				EndpointId: &importTestEndpointID, Project: converter.String(importTestProjectID.String()),
 			}).Return(serviceEndpointNpmAPIEndpoint(scheme), nil)
-			r := &ServiceEndpointNpmResource{client: agg}
+			r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 
 			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -508,7 +508,7 @@ func TestServiceEndpointNpm_ImportResolvesProjectNameAndRejectsBadIDs(t *testing
 			return &core.TeamProject{Id: &importTestProjectID}, nil
 		},
 	)
-	r := &ServiceEndpointNpmResource{client: agg}
+	r := endpointResourceWithClient(serviceEndpointNpmSpec(), agg)
 	imp := runImport(t, r, "my project/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
 	assert.Equal(t, importTestProjectID.String(), stringAttr(t, imp.State, "project_id").ValueString())
@@ -529,7 +529,7 @@ func TestServiceEndpointNpm_Delete(t *testing.T) {
 			EndpointId: &importTestEndpointID, ProjectIds: &[]string{importTestProjectID.String()},
 		}).Return(err)
 		resp := &resource.DeleteResponse{State: state}
-		(&ServiceEndpointNpmResource{client: agg}).Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
+		endpointResourceWithClient(serviceEndpointNpmSpec(), agg).Delete(context.Background(), resource.DeleteRequest{State: state}, resp)
 		return resp
 	}
 	assert.False(t, run(t, nil).Diagnostics.HasError())

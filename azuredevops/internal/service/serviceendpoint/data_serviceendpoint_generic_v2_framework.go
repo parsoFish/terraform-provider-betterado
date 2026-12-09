@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-validators/datasourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -153,7 +152,7 @@ func (d *ServiceEndpointGenericV2DataSource) Configure(_ context.Context, req da
 	}
 	c, ok := req.ProviderData.(*client.AggregatedClient)
 	if !ok {
-		resp.Diagnostics.AddError("Unexpected provider data type",
+		resp.Diagnostics.AddError("Unexpected Provider Data",
 			fmt.Sprintf("Expected *client.AggregatedClient, got %T", req.ProviderData))
 		return
 	}
@@ -186,9 +185,8 @@ func (d *ServiceEndpointGenericV2DataSource) Read(ctx context.Context, req datas
 	var lookupErr error
 
 	if hasID {
-		endpointID, parseErr := uuid.Parse(config.ID.ValueString())
-		if parseErr != nil {
-			resp.Diagnostics.AddError("Invalid service endpoint ID", parseErr.Error())
+		endpointID, ok := parseAsAttribute("id", &resp.Diagnostics, config.ID.ValueString())
+		if !ok {
 			return
 		}
 		ep, lookupErr = d.client.ServiceEndpointClient.GetServiceEndpointDetails(ctx,

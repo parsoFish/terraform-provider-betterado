@@ -182,7 +182,7 @@ func TestServiceEndpointGitHubEnterprise_CreateBuildsBodyAndNeverReadsBack(t *te
 				},
 			)
 
-			r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+			r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 			r.client = agg
 			sResp, typ := resourceSchemaAndType(t, r)
 			resp := &resource.CreateResponse{State: tfsdk.State{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
@@ -202,7 +202,7 @@ func TestServiceEndpointGitHubEnterprise_CreateBuildsBodyAndNeverReadsBack(t *te
 
 func TestServiceEndpointGitHubEnterprise_CreateWithoutAuthIsAnErrorAndMakesNoCall(t *testing.T) {
 	_, _, agg := newImportMocks(t)
-	r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+	r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 	r.client = agg
 	sResp, typ := resourceSchemaAndType(t, r)
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
@@ -214,7 +214,7 @@ func TestServiceEndpointGitHubEnterprise_CreateWithoutAuthIsAnErrorAndMakesNoCal
 func TestServiceEndpointGitHubEnterprise_CreateAPIErrorsAreReturned(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().CreateServiceEndpoint(gomock.Any(), gomock.Any()).Return(nil, errors.New("kaboom"))
-	r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+	r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 	r.client = agg
 	sResp, typ := resourceSchemaAndType(t, r)
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: sResp.Schema, Raw: tftypes.NewValue(typ, nil)}}
@@ -235,7 +235,7 @@ func TestServiceEndpointGitHubEnterprise_UpdateSwitchesSchemeAndNeverReadsBack(t
 		},
 	)
 
-	r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+	r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 	r.client = agg
 	sResp, _ := resourceSchemaAndType(t, r)
 	_, stateRaw := seGHEConfig(t, r, seGHEWith(map[string]any{
@@ -293,7 +293,7 @@ func TestServiceEndpointGitHubEnterprise_ImportThenRead(t *testing.T) {
 				Project:    converter.String(importTestProjectID.String()),
 			}).Return(tc.ep, nil)
 
-			r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+			r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 			r.client = agg
 			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 			require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -315,7 +315,7 @@ func TestServiceEndpointGitHubEnterprise_ImportThenRead(t *testing.T) {
 
 func TestServiceEndpointGitHubEnterprise_ImportRejectsBadID(t *testing.T) {
 	_, _, agg := newImportMocks(t)
-	r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+	r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 	r.client = agg
 	for _, bad := range []string{"", importTestEndpointID.String(), "p/not-a-uuid"} {
 		assert.True(t, runImport(t, r, bad).Diagnostics.HasError(), "id %q", bad)
@@ -337,7 +337,7 @@ func TestServiceEndpointGitHubEnterprise_ReadNotFoundRemovesAndOtherErrorsAreRet
 		t.Run(name, func(t *testing.T) {
 			se, _, agg := newImportMocks(t)
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(tc.ep, tc.err)
-			r := NewServiceEndpointGitHubEnterpriseResource().(*ServiceEndpointGitHubEnterpriseResource)
+			r := NewServiceEndpointGitHubEnterpriseResource().(*endpointResource)
 			r.client = agg
 			imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 			require.False(t, imp.Diagnostics.HasError())
@@ -354,7 +354,7 @@ func seGHEDataSourceRead(t *testing.T, cfg map[string]string, setup func(se seGH
 	t.Helper()
 	se, _, agg := newImportMocks(t)
 	setup(se)
-	ds := NewServiceEndpointGitHubEnterpriseDataSource().(*ServiceEndpointGitHubEnterpriseDataSource)
+	ds := NewServiceEndpointGitHubEnterpriseDataSource().(*endpointDataSource)
 	ds.client = agg
 	return readDS(t, ds, cfg)
 }

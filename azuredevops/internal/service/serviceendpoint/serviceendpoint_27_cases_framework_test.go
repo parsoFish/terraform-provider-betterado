@@ -140,7 +140,7 @@ func se27Cases() []se27Case {
 			name:   "appcenter",
 			newRes: NewServiceEndpointAppCenterResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAppCenterResource).client = c
+				r.(*endpointResource).client = c
 			},
 			plan: map[string]any{
 				"id": se27Unknown{}, "project_id": se27ProjectID, "service_endpoint_name": "ep-name", "description": "ep description",
@@ -159,7 +159,7 @@ func se27Cases() []se27Case {
 			name:   "aws_terraform",
 			newRes: NewServiceEndpointAwsTerraformResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAwsTerraformResource).client = c
+				r.(*endpointResource).client = c
 			},
 			plan: map[string]any{
 				"id": se27Unknown{}, "project_id": se27ProjectID, "service_endpoint_name": "ep-name", "description": "ep description",
@@ -179,7 +179,7 @@ func se27Cases() []se27Case {
 			name:   "azure_classic basic",
 			newRes: NewServiceEndpointAzureClassicResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAzureClassicResource).client = c
+				r.(*endpointResource).client = c
 			},
 			plan: map[string]any{
 				"id": se27Unknown{}, "project_id": se27ProjectID, "service_endpoint_name": "ep-name", "description": "ep description",
@@ -206,7 +206,7 @@ func se27Cases() []se27Case {
 			name:   "azure_classic certificate",
 			newRes: NewServiceEndpointAzureClassicResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAzureClassicResource).client = c
+				r.(*endpointResource).client = c
 			},
 			plan: map[string]any{
 				"id": se27Unknown{}, "project_id": se27ProjectID, "service_endpoint_name": "ep-name", "description": "ep description",
@@ -229,7 +229,7 @@ func se27Cases() []se27Case {
 		{
 			name:      "cargo token",
 			newRes:    NewServiceEndpointCargoResource,
-			setClient: func(r resource.Resource, c *client.AggregatedClient) { r.(*ServiceEndpointCargoResource).client = c },
+			setClient: func(r resource.Resource, c *client.AggregatedClient) { r.(*endpointResource).client = c },
 			plan: map[string]any{
 				"id": se27Unknown{}, "project_id": se27ProjectID, "service_endpoint_name": "ep-name", "description": "ep description",
 				"url": "https://crates.example.com/index", "token": "tok-1", "authorization": se27Unknown{},
@@ -246,7 +246,7 @@ func se27Cases() []se27Case {
 		{
 			name:      "cargo basic",
 			newRes:    NewServiceEndpointCargoResource,
-			setClient: func(r resource.Resource, c *client.AggregatedClient) { r.(*ServiceEndpointCargoResource).client = c },
+			setClient: func(r resource.Resource, c *client.AggregatedClient) { r.(*endpointResource).client = c },
 			plan: map[string]any{
 				"id": se27Unknown{}, "project_id": se27ProjectID, "service_endpoint_name": "ep-name", "description": "ep description",
 				"url": "https://crates.example.com/index", "username": "alice", "password": "pw-1", "authorization": se27Unknown{},
@@ -264,7 +264,7 @@ func se27Cases() []se27Case {
 			name:   "azuredevops_workload_identity",
 			newRes: NewServiceEndpointAzureDevOpsWorkloadIdentityResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointAzureDevOpsWorkloadIdentityResource).client = c
+				r.(*endpointResource).client = c
 			},
 			plan: map[string]any{
 				"id": se27Unknown{}, "project_id": se27ProjectID, "service_endpoint_name": "ep-name", "description": "ep description",

@@ -132,11 +132,7 @@ func readDS(t *testing.T, ds datasource.DataSource, cfg map[string]string) *data
 
 func setDataSourceClient(ds datasource.DataSource, c *client.AggregatedClient) {
 	switch d := ds.(type) {
-	case *ServiceEndpointGenericDataSource:
-		d.client = c
-	case *ServiceEndpointCheckMarxSCADataSource:
-		d.client = c
-	case *ServiceEndpointDynamicsLifecycleServicesDataSource:
+	case *endpointDataSource:
 		d.client = c
 	}
 }

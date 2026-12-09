@@ -5,6 +5,7 @@ package serviceendpoint
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -483,4 +484,37 @@ func TestGenericV2_DeleteErrorsAndAlreadyGone(t *testing.T) {
 	resp = &resource.DeleteResponse{}
 	r.Delete(context.Background(), resource.DeleteRequest{State: gv2StateOf(t, gv2Stored(t, types.SetNull(types.StringType)))}, resp)
 	assert.True(t, resp.Diagnostics.HasError())
+}
+
+// A project_id written in any form the validator accepts reaches the service in canonical form.
+func TestGenericV2_ProjectIDReachesTheServiceInCanonicalForm(t *testing.T) {
+	braced := "{" + strings.ToUpper(gv2Owner.String()) + "}"
+	hex32 := strings.ReplaceAll(gv2Owner.String(), "-", "")
+	for name, form := range map[string]string{"braced upper case": braced, "32 hex digits": hex32} {
+		t.Run(name, func(t *testing.T) {
+			r, se := gv2Resource(t)
+			stored := gv2Stored(t, types.SetNull(types.StringType))
+			stored.ProjectID = types.StringValue(form)
+
+			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, a serviceendpoint.GetServiceEndpointDetailsArgs) (*serviceendpoint.ServiceEndpoint, error) {
+					assert.Equal(t, gv2Owner.String(), *a.Project)
+					return nil, gv2NotFind
+				},
+			)
+			read := &resource.ReadResponse{State: gv2StateOf(t, stored)}
+			r.Read(context.Background(), resource.ReadRequest{State: gv2StateOf(t, stored)}, read)
+			require.False(t, read.Diagnostics.HasError(), "%v", read.Diagnostics)
+
+			se.EXPECT().DeleteServiceEndpoint(gomock.Any(), gomock.Any()).DoAndReturn(
+				func(_ context.Context, a serviceendpoint.DeleteServiceEndpointArgs) error {
+					assert.Equal(t, []string{gv2Owner.String()}, *a.ProjectIds)
+					return nil
+				},
+			)
+			del := &resource.DeleteResponse{}
+			r.Delete(context.Background(), resource.DeleteRequest{State: gv2StateOf(t, stored)}, del)
+			require.False(t, del.Diagnostics.HasError(), "%v", del.Diagnostics)
+		})
+	}
 }

@@ -43,7 +43,7 @@ func feedRepoDataCases() []feedRepoDataCase {
 			name:  "python_download",
 			newDS: NewServiceEndpointPythonDownloadDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointPythonDownloadDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "externalPythonDownloadFeed",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -62,7 +62,7 @@ func feedRepoDataCases() []feedRepoDataCase {
 			name:  "python_upload",
 			newDS: NewServiceEndpointPythonUploadDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointPythonUploadDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "externalPythonUploadFeed",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -82,7 +82,7 @@ func feedRepoDataCases() []feedRepoDataCase {
 			name:  "subversion",
 			newDS: NewServiceEndpointSubversionDataSource,
 			setClient: func(ds datasource.DataSource, c *client.AggregatedClient) {
-				ds.(*ServiceEndpointSubversionDataSource).client = c
+				ds.(*endpointDataSource).client = c
 			},
 			wantType: "subversion",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -208,7 +208,7 @@ func TestFeedRepoDataSource_SubversionReadsTheAcceptFlag(t *testing.T) {
 		ep.Data = &map[string]string{"acceptUntrustedCerts": data}
 		se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 		ds := NewServiceEndpointSubversionDataSource()
-		ds.(*ServiceEndpointSubversionDataSource).client = agg
+		ds.(*endpointDataSource).client = agg
 		resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 		require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 		var got types.Bool

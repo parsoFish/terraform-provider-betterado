@@ -44,10 +44,10 @@ func seNexusOctopusCases() []seNexusOctopusCase {
 		{
 			name:        "nexus",
 			newResource: NewServiceEndpointNexusResource,
-			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*ServiceEndpointNexusResource).client = c },
+			setClient:   func(r resource.Resource, c *client.AggregatedClient) { r.(*endpointResource).client = c },
 			newDS:       NewServiceEndpointNexusDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointNexusDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "NexusIqServiceConnection",
 			scheme:   "UsernamePassword",
@@ -74,11 +74,11 @@ func seNexusOctopusCases() []seNexusOctopusCase {
 			name:        "octopusdeploy",
 			newResource: NewServiceEndpointOctopusDeployResource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointOctopusDeployResource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointOctopusDeployDataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointOctopusDeployDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			wantType: "OctopusEndpoint",
 			scheme:   "Token",
@@ -156,7 +156,7 @@ func TestServiceEndpointOctopusDeploy_ImportKeepsIgnoreSSLDefaultWhenAPIOmitsIt(
 	ep.Data = &map[string]string{}
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 	r := NewServiceEndpointOctopusDeployResource()
-	r.(*ServiceEndpointOctopusDeployResource).client = agg
+	r.(*endpointResource).client = agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	require.False(t, imp.Diagnostics.HasError(), "%v", imp.Diagnostics)
@@ -171,7 +171,7 @@ func TestServiceEndpointOctopusDeploy_ReadIgnoreSSLTrue(t *testing.T) {
 	se, _, agg := newImportMocks(t)
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(seNexusOctopusCases()[1].endpoint(), nil)
 	r := NewServiceEndpointOctopusDeployResource()
-	r.(*ServiceEndpointOctopusDeployResource).client = agg
+	r.(*endpointResource).client = agg
 
 	imp := runImport(t, r, importTestProjectID.String()+"/"+importTestEndpointID.String())
 	read := runReadFrom(t, r, imp.State)
@@ -330,7 +330,7 @@ func TestServiceEndpointOctopusDeployDataSource_IgnoreSSLError(t *testing.T) {
 			ep.Data = &map[string]string{"ignoreSslErrors": raw}
 			se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 			ds := NewServiceEndpointOctopusDeployDataSource()
-			ds.(*ServiceEndpointOctopusDeployDataSource).client = agg
+			ds.(*endpointDataSource).client = agg
 
 			resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 			require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -345,7 +345,7 @@ func TestServiceEndpointOctopusDeployDataSource_RejectsMalformedIgnoreSSL(t *tes
 	ep.Data = &map[string]string{"ignoreSslErrors": "maybe"}
 	se.EXPECT().GetServiceEndpointDetails(gomock.Any(), gomock.Any()).Return(ep, nil)
 	ds := NewServiceEndpointOctopusDeployDataSource()
-	ds.(*ServiceEndpointOctopusDeployDataSource).client = agg
+	ds.(*endpointDataSource).client = agg
 
 	resp := readDS(t, ds, map[string]string{"project_id": "p", "service_endpoint_id": importTestEndpointID.String()})
 	require.True(t, resp.Diagnostics.HasError())

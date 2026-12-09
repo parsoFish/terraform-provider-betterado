@@ -42,11 +42,11 @@ func jfrogPXCases() []jfrogPXCase {
 			endpointType: "jfrogPlatformService",
 			newResource:  NewServiceEndpointJFrogPlatformV2Resource,
 			setResClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointJFrogPlatformV2Resource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointJFrogPlatformV2DataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointJFrogPlatformV2DataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 		},
 		{
@@ -54,11 +54,11 @@ func jfrogPXCases() []jfrogPXCase {
 			endpointType: "jfrogXrayService",
 			newResource:  NewServiceEndpointJFrogXRayV2Resource,
 			setResClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointJFrogXRayV2Resource).client = c
+				r.(*endpointResource).client = c
 			},
 			newDS: NewServiceEndpointJFrogXRayV2DataSource,
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointJFrogXRayV2DataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 		},
 	}

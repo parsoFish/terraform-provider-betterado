@@ -40,7 +40,7 @@ resource "betterado_serviceendpoint_checkmarx_sca" "example" {
 - `access_control_url` (String) The access control URL for Checkmarx SCA.
 - `account` (String) The Checkmarx SCA account (tenant).
 - `password` (String, Sensitive) The password for authentication.
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `server_url` (String) The URL of the Checkmarx SCA server.
 - `service_endpoint_name` (String) The Service Endpoint name.
 - `username` (String) The username for authentication.
@@ -48,7 +48,7 @@ resource "betterado_serviceendpoint_checkmarx_sca" "example" {
 
 ### Optional
 
-- `description` (String) The Service Endpoint description.
+- `description` (String) The Service Endpoint description. Defaults to `Managed by Terraform`.
 - `is_disabled` (Boolean) Whether the service endpoint is disabled. A disabled endpoint cannot be used by pipelines.
 - `owner` (String) The owner of the service endpoint, `library` or `agentcloud`. Defaults to `library`. Changing it forces a new resource.
 - `service_management_reference` (String) The Service Tree ID of the service the endpoint belongs to.
@@ -56,7 +56,7 @@ resource "betterado_serviceendpoint_checkmarx_sca" "example" {
 
 ### Read-Only
 
-- `authorization` (Map of String) Specifies the authorization scheme and parameters.
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.

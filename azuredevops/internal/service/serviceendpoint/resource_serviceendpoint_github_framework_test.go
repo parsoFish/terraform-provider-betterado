@@ -31,19 +31,19 @@ var (
 
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
-func ghNewMocks(t *testing.T) (*azdosdkmocks.MockServiceendpointClient, *azdosdkmocks.MockCoreClient, *ServiceEndpointGitHubResource) {
+func ghNewMocks(t *testing.T) (*azdosdkmocks.MockServiceendpointClient, *azdosdkmocks.MockCoreClient, *endpointResource) {
 	t.Helper()
 	ctrl := gomock.NewController(t)
 	se := azdosdkmocks.NewMockServiceendpointClient(ctrl)
 	co := azdosdkmocks.NewMockCoreClient(ctrl)
-	r := &ServiceEndpointGitHubResource{client: &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co, Ctx: context.Background()}}
+	r := endpointResourceWithClient(serviceEndpointGitHubSpec(), &client.AggregatedClient{ServiceEndpointClient: se, CoreClient: co, Ctx: context.Background()})
 	return se, co, r
 }
 
 func ghSchema(t *testing.T) (resource.SchemaResponse, tftypes.Object) {
 	t.Helper()
 	var resp resource.SchemaResponse
-	(&ServiceEndpointGitHubResource{}).Schema(context.Background(), resource.SchemaRequest{}, &resp)
+	newEndpointResource(serviceEndpointGitHubSpec()).Schema(context.Background(), resource.SchemaRequest{}, &resp)
 	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
 	obj, ok := resp.Schema.Type().TerraformType(context.Background()).(tftypes.Object)
 	require.True(t, ok)
@@ -172,7 +172,7 @@ func TestServiceEndpointGitHub_ValidateConfig(t *testing.T) {
 			t.Setenv(seGitHubPATEnvVar, tc.env)
 			sResp, _ := ghSchema(t)
 			resp := &resource.ValidateConfigResponse{}
-			(&ServiceEndpointGitHubResource{}).ValidateConfig(context.Background(),
+			newEndpointResource(serviceEndpointGitHubSpec()).ValidateConfig(context.Background(),
 				resource.ValidateConfigRequest{Config: tfsdk.Config{Schema: sResp.Schema, Raw: ghObject(obj, tc.cfg)}}, resp)
 			if tc.wantErr == "" {
 				assert.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
@@ -211,7 +211,7 @@ func TestSeGitHubBuildAuth(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(seGitHubPATEnvVar, tc.env)
-			scheme, params, err := seGitHubBuildAuth(tc.model)
+			scheme, params, err := seGitHubBuildAuth(valuesOfModel(t, serviceEndpointGitHubSpec(), tc.model))
 			if tc.wantErr {
 				assert.Error(t, err)
 				return
@@ -323,14 +323,14 @@ func TestServiceEndpointGitHub_UpdateBuildsStateFromPlan(t *testing.T) {
 
 // ── import and read ───────────────────────────────────────────────────────────
 
-func ghImport(t *testing.T, r *ServiceEndpointGitHubResource, obj tftypes.Object, id string) *resource.ImportStateResponse {
+func ghImport(t *testing.T, r *endpointResource, obj tftypes.Object, id string) *resource.ImportStateResponse {
 	t.Helper()
 	resp := &resource.ImportStateResponse{State: ghEmptyState(t, obj)}
 	r.ImportState(context.Background(), resource.ImportStateRequest{ID: id}, resp)
 	return resp
 }
 
-func ghRead(r *ServiceEndpointGitHubResource, state tfsdk.State) *resource.ReadResponse {
+func ghRead(r *endpointResource, state tfsdk.State) *resource.ReadResponse {
 	resp := &resource.ReadResponse{State: state}
 	r.Read(context.Background(), resource.ReadRequest{State: state}, resp)
 	return resp
@@ -489,7 +489,7 @@ func TestServiceEndpointGitHub_ReadGoneAndErrors(t *testing.T) {
 
 func TestServiceEndpointGitHubDataSource_ExposesDescriptionAuthorizationAndOAuth(t *testing.T) {
 	ctx := context.Background()
-	ds := NewServiceEndpointGitHubDataSource().(*ServiceEndpointGitHubDataSource)
+	ds := NewServiceEndpointGitHubDataSource().(*endpointDataSource)
 	var sResp datasource.SchemaResponse
 	ds.Schema(ctx, datasource.SchemaRequest{}, &sResp)
 	require.False(t, sResp.Diagnostics.HasError())

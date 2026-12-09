@@ -51,10 +51,10 @@ func seGcpGitCases() []seGcpGitCase {
 			newResource: NewServiceEndpointGcpTerraformResource,
 			newDS:       NewServiceEndpointGcpTerraformDataSource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointGcpTerraformResource).client = c
+				r.(*endpointResource).client = c
 			},
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointGcpTerraformDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpointTyp: "GoogleCloudServiceEndpoint",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {
@@ -87,10 +87,10 @@ func seGcpGitCases() []seGcpGitCase {
 			newResource: NewServiceEndpointGenericGitResource,
 			newDS:       NewServiceEndpointGenericGitDataSource,
 			setClient: func(r resource.Resource, c *client.AggregatedClient) {
-				r.(*ServiceEndpointGenericGitResource).client = c
+				r.(*endpointResource).client = c
 			},
 			setDSClient: func(d datasource.DataSource, c *client.AggregatedClient) {
-				d.(*ServiceEndpointGenericGitDataSource).client = c
+				d.(*endpointDataSource).client = c
 			},
 			endpointTyp: "git",
 			endpoint: func() *serviceendpoint.ServiceEndpoint {

@@ -35,7 +35,7 @@ resource "betterado_serviceendpoint_subversion" "example" {
 ### Required
 
 - `password` (String, Sensitive) The password to connect with. The API never returns it, so it is null after an import.
-- `project_id` (String) The ID of the project.
+- `project_id` (String) The ID of the project (a UUID, not its name).
 - `service_endpoint_name` (String) The Service Endpoint name.
 - `url` (String) The Subversion repository URL, for instance `https://svnserver/repo` or `svn://svnserver:3690/repositories/myrepo`. For an additional connection used for Subversion externals, the scheme, host and port only.
 - `username` (String) The username to connect with.
@@ -51,7 +51,7 @@ resource "betterado_serviceendpoint_subversion" "example" {
 
 ### Read-Only
 
-- `authorization` (Map of String) The authorization scheme the service recorded (`UsernamePassword`).
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it, for example `creationMode` or `subscriptionId`.

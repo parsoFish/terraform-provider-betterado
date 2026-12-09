@@ -115,7 +115,7 @@ func seAzureCRBuildEndpoint(_ context.Context, plan *serviceEndpointAzureCRModel
 		// Only the tenant, the login server and the scope: the identity is the one of the agent.
 	default:
 		diags.AddError(
-			"Unsupported authentication scheme",
+			"Error building service endpoint",
 			fmt.Sprintf("Authentication scheme %q is not supported. Use 'ServicePrincipal', 'WorkloadIdentityFederation' or 'ManagedServiceIdentity'.", scheme),
 		)
 		return ep, diags

@@ -43,11 +43,12 @@ output "sonarcloud_url" {
 
 ### Optional
 
-- `service_endpoint_id` (String) The service endpoint ID.
-- `service_endpoint_name` (String) The service endpoint name.
+- `service_endpoint_id` (String) The service endpoint ID. Exactly one of service_endpoint_id or service_endpoint_name must be set.
+- `service_endpoint_name` (String) The service endpoint name. Exactly one of service_endpoint_id or service_endpoint_name must be set.
 
 ### Read-Only
 
+- `authorization` (Map of String) The authorization scheme of the service endpoint, as a map with the single key `scheme`. Credentials are never part of it.
 - `created_by` (Attributes) The identity that created the service endpoint. (see [below for nested schema](#nestedatt--created_by))
 - `creation_date` (String) When the service endpoint was created (RFC 3339).
 - `data` (Map of String) The endpoint data map as the service returns it.
