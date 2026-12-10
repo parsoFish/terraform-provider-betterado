@@ -490,13 +490,15 @@ func TestCreate_importFailureCleansUpOnACancelledRequestAndReportsBothErrors(t *
 		func(context.Context, git.CreateImportRequestArgs) (*git.GitImportRequest, error) {
 			cancel() // Ctrl-C while the import is being queued
 			return nil, errors.New("import boom")
-		})
+		},
+	)
 	var cleanupCtxErr error
 	gitMock.EXPECT().DeleteRepository(gomock.Any(), gomock.Any()).DoAndReturn(
 		func(ctx context.Context, _ git.DeleteRepositoryArgs) error {
 			cleanupCtxErr = ctx.Err()
 			return errors.New("cleanup boom")
-		})
+		},
+	)
 
 	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
 	r.Create(ctx, resource.CreateRequest{Plan: p, Config: repoConfig(t, m)}, resp)
