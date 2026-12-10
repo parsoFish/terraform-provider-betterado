@@ -15,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/workitemtrackingprocess"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
 )
@@ -42,7 +41,7 @@ func (r *groupResource) readGroupIntoModel(ctx context.Context, model *groupReso
 		Expand:     &workitemtrackingprocess.GetWorkItemTypeExpandValues.Layout,
 	})
 	if err != nil {
-		if utils.ResponseWasNotFound(err) {
+		if witNotFound(err) {
 			return fmt.Errorf("work item type %q: %w", witRefName, errGroupNotFound)
 		}
 		return fmt.Errorf("getting work item type %q: %w", witRefName, err)

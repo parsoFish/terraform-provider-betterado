@@ -25,11 +25,13 @@ const (
 	pipelineRunFixtureTimeout = 8 * time.Minute
 	// pipelineRunFixturePollInterval is the pause between reads of the run while it completes.
 	pipelineRunFixturePollInterval = 10 * time.Second
-	// pipelineRunFixtureYAML publishes one artifact so the run has a log and a named artifact.
+	// pipelineRunFixtureYAML publishes one artifact so the run has a log and a named artifact. It needs no
+	// sources, so it skips the checkout: the standing project's build identity cannot read repositories (TF401019).
 	pipelineRunFixtureYAML = `trigger: none
 pool:
   vmImage: ubuntu-latest
 steps:
+  - checkout: none
   - script: |
       mkdir -p $(Build.ArtifactStagingDirectory)
       echo betterado > $(Build.ArtifactStagingDirectory)/note.txt

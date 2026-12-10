@@ -3,6 +3,9 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
@@ -106,6 +109,6 @@ func (r *TestSuiteEntryOrderResource) restoreOrder(ctx context.Context, store ad
 		Matches: func(recorded, got []testSuiteEntryOrderEntry) bool {
 			return testSuiteEntryOrderSameOrder(testSuiteEntryOrderShared(recorded, got), testSuiteEntryOrderShared(got, recorded))
 		},
-		Gone: isNotFound,
+		Gone: func(err error) bool { return utils.ResponseWasStatusCode(err, http.StatusNotFound) },
 	})
 }

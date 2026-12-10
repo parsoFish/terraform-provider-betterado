@@ -4,7 +4,10 @@ package testplan
 
 import (
 	"context"
+	"net/http"
 	"testing"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/test"
@@ -128,7 +131,7 @@ func TestUnitTestConfiguration_Read404(t *testing.T) {
 		Times(1)
 
 	// Verify isNotFound correctly identifies 404.
-	assert.True(t, isNotFound(notFoundErr), "isNotFound must return true for 404 WrappedError")
+	assert.True(t, utils.ResponseWasStatusCode(notFoundErr, http.StatusNotFound), "isNotFound must return true for 404 WrappedError")
 
 	// Validate the mock is callable and returns 404.
 	gotCfg, gotErr := clients.TestPlanClient.GetTestConfigurationById(context.Background(), testplan.GetTestConfigurationByIdArgs{
@@ -136,7 +139,7 @@ func TestUnitTestConfiguration_Read404(t *testing.T) {
 		TestConfigurationId: &configID,
 	})
 	assert.Nil(t, gotCfg)
-	assert.True(t, isNotFound(gotErr), "GetTestConfigurationById 404 → isNotFound must be true")
+	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound), "GetTestConfigurationById 404 → isNotFound must be true")
 }
 
 // TestUnitTestConfiguration_Schema verifies that the resource schema contains
@@ -246,7 +249,7 @@ func TestUnitTestConfiguration_Variable_Read404(t *testing.T) {
 		Times(1)
 
 	// Verify isNotFound correctly identifies 404.
-	assert.True(t, isNotFound(notFoundErr), "isNotFound must return true for 404 WrappedError")
+	assert.True(t, utils.ResponseWasStatusCode(notFoundErr, http.StatusNotFound), "isNotFound must return true for 404 WrappedError")
 
 	// Validate the mock is callable and returns 404.
 	gotVar, gotErr := clients.TestPlanClient.GetTestVariableById(context.Background(), testplan.GetTestVariableByIdArgs{
@@ -254,7 +257,7 @@ func TestUnitTestConfiguration_Variable_Read404(t *testing.T) {
 		TestVariableId: &varID,
 	})
 	assert.Nil(t, gotVar)
-	assert.True(t, isNotFound(gotErr), "GetTestVariableById 404 → isNotFound must be true")
+	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound), "GetTestVariableById 404 → isNotFound must be true")
 }
 
 // TestUnitTestConfiguration_Variable_Schema verifies the betterado_test_variable schema.

@@ -3,8 +3,11 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -149,7 +152,7 @@ func (d *TestConfigurationDataSource) testConfigurationByID(ctx context.Context,
 		TestConfigurationId: &configID,
 	})
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			return nil, fmt.Errorf("no test configuration with id %d in project %s", configID, projectID)
 		}
 		return nil, err

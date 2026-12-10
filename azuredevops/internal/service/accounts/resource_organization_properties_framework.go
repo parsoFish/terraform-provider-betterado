@@ -20,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
@@ -287,9 +288,11 @@ func (r *organizationPropertiesResource) Read(ctx context.Context, req resource.
 
 	scope := organization.Scope(state.Scope.ValueString())
 	names := organizationPropertiesSortedKeys(managed)
-	rec, err := r.record(ctx, scope, names)
+	// A refresh trusts nothing a single read says: the service answers from replicas that catch up
+	// one at a time, and a stale read would plan a change that was already made.
+	rec, err := r.waiter.until(ctx, r.recordReader(scope, names), nil, "the same properties")
 	if err != nil {
-		if organizationPropertiesNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}

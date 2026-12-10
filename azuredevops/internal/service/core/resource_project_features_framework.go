@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/featuremanagement"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
@@ -302,7 +303,7 @@ func (r *ProjectFeaturesResource) readFeaturesIntoModel(ctx context.Context, mod
 	// Fetch all feature states from ADO.
 	allStates, err := getProjectFeatureStates(ctx, r.client.FeatureManagementClient, projectID)
 	if err != nil {
-		if projectFeaturesWasNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			return false, diags
 		}
 		diags.AddError("reading project feature states", err.Error())

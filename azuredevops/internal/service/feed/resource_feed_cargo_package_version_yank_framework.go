@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/validate"
@@ -317,7 +318,9 @@ func (r *feedCargoPackageVersionYankResource) Delete(ctx context.Context, req re
 		},
 		Get:     read,
 		Matches: func(want, got bool) bool { return want == got },
-		Gone:    func(err error) bool { return errors.Is(err, errFeedCargoYankNotListed) || cargo.IsNotFound(err) },
+		Gone: func(err error) bool {
+			return errors.Is(err, errFeedCargoYankNotListed) || utils.ResponseWasNotFound(err)
+		},
 		Timeout: feedCargoYankPollTimeout, Interval: feedCargoYankPollInterval,
 	})...)
 }

@@ -80,8 +80,13 @@ func build04AccCompletedRuns(t *testing.T) []build.Build {
 	return runs
 }
 
-// build04AccStageRun returns the oldest completed run whose timeline has a stage, and the
-// reference name of that stage. It skips the test when no run has one.
+// build04AccStageRun returns the oldest completed run whose timeline has a stage and whose first
+// record carries everything the timeline test asserts of it (an ID, a type, a state and a start time),
+// and the reference name of that stage. It skips the test when no run has one.
+//
+// The fit is checked because the runs are whatever the shared project holds: the 200 newest, which
+// shift as other tests add runs. A run cancelled or failed before its first record started has a
+// first record with no start time, and picking it made this test fail in a full run and pass alone.
 func build04AccStageRun(t *testing.T, runs []build.Build) (build.Build, string) {
 	t.Helper()
 	clients := build04AccClient(t)
@@ -89,7 +94,14 @@ func build04AccStageRun(t *testing.T, runs []build.Build) (build.Build, string) 
 		timeline, err := clients.BuildClient.GetBuildTimeline(context.Background(), build.GetBuildTimelineArgs{
 			Project: converter.String(SharedFixtureProjectName), BuildId: run.Id,
 		})
-		if err != nil || timeline == nil || timeline.Records == nil {
+		if err != nil || timeline == nil || timeline.Records == nil || len(*timeline.Records) == 0 {
+			continue
+		}
+		if timeline.Id == nil || timeline.ChangeId == nil || timeline.LastChangedOn == nil {
+			continue
+		}
+		first := (*timeline.Records)[0]
+		if first.Id == nil || first.Type == nil || first.State == nil || first.StartTime == nil {
 			continue
 		}
 		for _, record := range *timeline.Records {
@@ -98,7 +110,7 @@ func build04AccStageRun(t *testing.T, runs []build.Build) (build.Build, string) 
 			}
 		}
 	}
-	t.Skipf("none of the completed runs of %s has a stage in its timeline", SharedFixtureProjectName)
+	t.Skipf("none of the completed runs of %s has a stage in a timeline whose first record started", SharedFixtureProjectName)
 	return build.Build{}, ""
 }
 
@@ -109,13 +121,16 @@ const build04AccAttachmentType = "build04-report"
 const build04AccAttachmentName = "build04-note.md"
 
 // build04AccPipelineYAML is a pipeline that uploads one attachment (build04AccAttachmentType) to its run.
+// It needs no sources, so it skips the checkout (`checkout: none`): the standing project's build identity
+// cannot read repositories (TF401019). The attachment is a file the job writes in its temp directory.
 const build04AccPipelineYAML = `pool:
   vmImage: ubuntu-latest
 
 steps:
+  - checkout: none
   - bash: |
-      echo "build04 attachment" > "$(Build.SourcesDirectory)/` + build04AccAttachmentName + `"
-      echo "##vso[task.addattachment type=` + build04AccAttachmentType + `;name=` + build04AccAttachmentName + `]$(Build.SourcesDirectory)/` + build04AccAttachmentName + `"
+      echo "build04 attachment" > "$(Agent.TempDirectory)/` + build04AccAttachmentName + `"
+      echo "##vso[task.addattachment type=` + build04AccAttachmentType + `;name=` + build04AccAttachmentName + `]$(Agent.TempDirectory)/` + build04AccAttachmentName + `"
 `
 
 // build04AccRunTimeout bounds how long a test waits for the first run of its pipeline to complete.

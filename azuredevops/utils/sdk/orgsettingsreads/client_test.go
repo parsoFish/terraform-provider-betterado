@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -79,7 +80,7 @@ func TestOrgSettingsReads_ListAuditStreams_Errors(t *testing.T) {
 	s := newOrgSettingsReadsServer(t, http.StatusForbidden, `{"message":"no"}`)
 	_, err := s.client().ListAuditStreams(context.Background())
 	require.Error(t, err)
-	assert.True(t, HasStatus(err, http.StatusForbidden))
+	assert.True(t, utils.ResponseWasStatusCode(err, http.StatusForbidden))
 
 	s = newOrgSettingsReadsServer(t, http.StatusOK, `{"value":[{"id":"x"}]}`)
 	_, err = s.client().ListAuditStreams(context.Background())

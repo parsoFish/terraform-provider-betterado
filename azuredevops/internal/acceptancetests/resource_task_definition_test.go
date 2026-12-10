@@ -16,7 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/acceptancetests/testutils"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 // taskDefinitionAccPackage writes a task package (a zip with task.json at its
@@ -184,7 +184,7 @@ func checkTaskDefinitionDestroyed(taskID uuid.UUID) resource.TestCheckFunc {
 		return testutils.EventuallyGone(func() error {
 			defs, err := clients.TaskAgentOrgExtrasClient.ListTaskDefinitions(context.Background(), taskID)
 			if err != nil {
-				if taskagentorgextras.IsNotFound(err) {
+				if utils.ResponseWasNotFound(err) {
 					return nil
 				}
 				return fmt.Errorf("reading task %s after destroy: %w", taskID, err)

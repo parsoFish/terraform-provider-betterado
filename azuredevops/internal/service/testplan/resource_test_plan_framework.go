@@ -3,12 +3,14 @@ package testplan
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
+
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
@@ -368,7 +370,7 @@ func (r *TestPlanResource) Read(ctx context.Context, req resource.ReadRequest, r
 		PlanId:  &planID,
 	})
 	if err != nil {
-		if testPlanIsNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -449,7 +451,7 @@ func (r *TestPlanResource) Delete(ctx context.Context, req resource.DeleteReques
 		Project: &projectID,
 		PlanId:  &planID,
 	})
-	if err != nil && !testPlanIsNotFound(err) {
+	if err != nil && !utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 		resp.Diagnostics.AddError("Error deleting test plan", err.Error())
 	}
 }
@@ -481,17 +483,4 @@ func parseTestPlanImportID(id string) (projectID string, planID int, err error) 
 		return "", 0, fmt.Errorf("plan_id must be a positive integer, got %q", parts[1])
 	}
 	return parts[0], planID, nil
-}
-
-// isNotFound returns true for 404 HTTP errors from the ADO API.
-func isNotFound(err error) bool {
-	if err == nil {
-		return false
-	}
-	if wrappedErr, ok := err.(azuredevops.WrappedError); ok {
-		if wrappedErr.StatusCode != nil && *wrappedErr.StatusCode == 404 {
-			return true
-		}
-	}
-	return false
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 )
 
@@ -112,6 +113,6 @@ func (r *ProjectFeaturesResource) restore(ctx context.Context, store adoption.St
 			}
 			return true
 		},
-		Gone: projectFeaturesWasNotFound,
+		Gone: utils.ResponseWasNotFound,
 	})
 }

@@ -2,7 +2,6 @@ package feed
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -14,11 +13,11 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	feedapi "github.com/microsoft/azure-devops-go-api/azuredevops/v7/feed"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/graph"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/identity"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/converter"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
@@ -129,20 +128,6 @@ func feedGlobalPermissionIdentity(ctx context.Context, c *client.AggregatedClien
 		return nil, fmt.Errorf("the API returned no identity for descriptor %s", descriptor)
 	}
 	return ident, nil
-}
-
-// feedGlobalPermissionNotFound reports a 404 from the service, also when the
-// identity lookup has wrapped it with context.
-func feedGlobalPermissionNotFound(err error) bool {
-	var value azuredevops.WrappedError
-	if errors.As(err, &value) {
-		return value.StatusCode != nil && *value.StatusCode == http.StatusNotFound
-	}
-	var ptr *azuredevops.WrappedError
-	if errors.As(err, &ptr) && ptr != nil {
-		return ptr.StatusCode != nil && *ptr.StatusCode == http.StatusNotFound
-	}
-	return false
 }
 
 // feedGlobalPermissionFind returns the row of the permission list that belongs
@@ -264,7 +249,7 @@ func (r *feedGlobalPermissionResource) Read(ctx context.Context, req resource.Re
 	descriptor := state.IdentityDescriptor.ValueString()
 	ident, err := feedGlobalPermissionIdentity(ctx, r.client, descriptor)
 	if err != nil {
-		if feedGlobalPermissionNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -332,7 +317,7 @@ func (r *feedGlobalPermissionResource) Delete(ctx context.Context, req resource.
 	descriptor := state.IdentityDescriptor.ValueString()
 	ident, err := feedGlobalPermissionIdentity(ctx, r.client, descriptor)
 	if err != nil {
-		if feedGlobalPermissionNotFound(err) {
+		if utils.ResponseWasStatusCode(err, http.StatusNotFound) {
 			return
 		}
 		resp.Diagnostics.AddError("Identity resolution error", err.Error())

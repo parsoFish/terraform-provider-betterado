@@ -5,7 +5,10 @@ package testplan
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	azuredevops "github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
@@ -101,7 +104,7 @@ func TestUnitTestPlan_Read404(t *testing.T) {
 	// Validate that the mock was set up and isNotFound correctly identifies 404.
 	// The mock call record ensures compile-time correctness of the mock interface.
 	err := notFoundErr
-	assert.True(t, isNotFound(err), "isNotFound must return true for 404 WrappedError")
+	assert.True(t, utils.ResponseWasStatusCode(err, http.StatusNotFound), "isNotFound must return true for 404 WrappedError")
 
 	// Validate the mock is callable (and confirms the interface is satisfied).
 	gotPlan, gotErr := clients.TestPlanClient.GetTestPlanById(context.Background(), testplan.GetTestPlanByIdArgs{
@@ -109,7 +112,7 @@ func TestUnitTestPlan_Read404(t *testing.T) {
 		PlanId:  &planID,
 	})
 	assert.Nil(t, gotPlan)
-	assert.True(t, isNotFound(gotErr), "GetTestPlanById 404 → isNotFound must be true")
+	assert.True(t, utils.ResponseWasStatusCode(gotErr, http.StatusNotFound), "GetTestPlanById 404 → isNotFound must be true")
 }
 
 // TestUnitTestPlan_Schema verifies that the resource schema contains the

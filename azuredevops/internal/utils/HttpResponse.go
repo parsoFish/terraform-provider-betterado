@@ -79,6 +79,23 @@ func ResponseWasTypeKey(err error, typeKey string) bool {
 	return ok && wrapped.TypeKey != nil && *wrapped.TypeKey == typeKey
 }
 
+// ResponseStatusAndTypeKey returns the HTTP status and the exception type key of the service error
+// in err's chain (by value or by pointer), each zero/empty when the service did not send it. ok is
+// false when err holds no service error.
+func ResponseStatusAndTypeKey(err error) (status int, typeKey string, ok bool) {
+	wrapped, ok := wrappedErrorOf(err)
+	if !ok {
+		return 0, "", false
+	}
+	if wrapped.StatusCode != nil {
+		status = *wrapped.StatusCode
+	}
+	if wrapped.TypeKey != nil {
+		typeKey = *wrapped.TypeKey
+	}
+	return status, typeKey, true
+}
+
 // ResponseWasTransient reports whether err is the service being throttled (429) or failing on its
 // side (5xx): an answer that says nothing about the object asked for, and that waiting can cure.
 func ResponseWasTransient(err error) bool {

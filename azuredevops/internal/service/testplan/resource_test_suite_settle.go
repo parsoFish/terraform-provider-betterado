@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
+
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/testplan"
 
@@ -157,7 +160,7 @@ func testSuiteSettle(ctx context.Context, c *client.AggregatedClient, projectID 
 		What:      fmt.Sprintf("test suite %d to reflect the write", suiteID),
 		Timeout:   testSuiteSettleTimeout,
 		Interval:  testSuiteSettleInterval,
-		Retryable: isNotFound, // a 404 straight after the write is the service not having caught up
+		Retryable: func(err error) bool { return utils.ResponseWasStatusCode(err, http.StatusNotFound) }, // a 404 straight after the write is the service not having caught up
 	}, func(context.Context) (*testplan.TestSuite, bool, error) {
 		read, err := testSuiteFetch(ctx, c, projectID, planID, suiteID)
 		if err != nil {

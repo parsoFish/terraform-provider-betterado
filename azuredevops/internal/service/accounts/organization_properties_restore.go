@@ -6,6 +6,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/organization"
 )
@@ -87,7 +88,9 @@ func (r *organizationPropertiesResource) restorePrior(ctx context.Context, store
 		What: fmt.Sprintf("%s properties %v", scope, names),
 		Key:  organizationPropertiesPriorKey,
 		Put: func(ctx context.Context, want adoption.Bag) error {
-			rec, err := r.record(ctx, scope, names)
+			// The names to remove are the ones the record shows, and a stale read that does not show
+			// a name yet would leave it there: take the record only once two reads agree.
+			rec, err := r.waiter.until(ctx, r.recordReader(scope, names), nil, "the same properties")
 			if err != nil {
 				return err
 			}
@@ -108,7 +111,7 @@ func (r *organizationPropertiesResource) restorePrior(ctx context.Context, store
 		},
 		Get:      func(ctx context.Context) (adoption.Bag, error) { return r.priorBag(ctx, scope, names) },
 		Matches:  func(want, got adoption.Bag) bool { return want.Same(got, names) },
-		Gone:     organizationPropertiesNotFound,
+		Gone:     utils.ResponseWasNotFound,
 		Timeout:  r.waiter.timeout,
 		Interval: r.waiter.interval,
 	})

@@ -185,3 +185,58 @@ func TestGroupResource_Update_CancelledContextStopsWaiting(t *testing.T) {
 func groupMatchesPlan(plan, got groupResourceModel, descriptionCleared bool) bool {
 	return groupMismatch(plan, got, descriptionCleared) == ""
 }
+
+// TestGroupResource_Update_RemovedParentStillListedIsWaitedOut holds that a removed parent is waited
+// out: the service answered the removal, then listed the parent for a few more reads, and the apply
+// returned only once it stopped, so a read of the parents right after the apply cannot find it.
+func TestGroupResource_Update_RemovedParentStillListedIsWaitedOut(t *testing.T) {
+	r, mock := newGroupResource(t)
+	state := existingState()
+	state.MemberOf = strSet(testParent1)
+	plan := updatePlanFrom(state)
+	plan.MemberOf = strSet(testParent2)
+
+	mock.EXPECT().AddMembership(gomock.Any(), gomock.Any()).Return(&graph.GraphMembership{}, nil)
+	mock.EXPECT().RemoveMembership(gomock.Any(), gomock.Any()).Return(nil)
+	mock.EXPECT().GetGroup(gomock.Any(), gomock.Any()).Return(apiGroup("g", "d"), nil).AnyTimes()
+	mock.EXPECT().GetStorageKey(gomock.Any(), gomock.Any()).Return(&graph.GraphStorageKeyResult{Value: &testStorageKey}, nil).AnyTimes()
+	upReads := 0
+	mock.EXPECT().ListMemberships(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, args graph.ListMembershipsArgs) (*[]graph.GraphMembership, error) {
+			out := []graph.GraphMembership{}
+			if *args.Direction == graph.GraphTraversalDirectionValues.Up {
+				upReads++
+				out = append(out, graph.GraphMembership{ContainerDescriptor: &[]string{testParent2}[0]})
+				if upReads <= 3 {
+					out = append(out, graph.GraphMembership{ContainerDescriptor: &[]string{testParent1}[0]})
+				}
+			}
+			return &out, nil
+		},
+	).AnyTimes()
+
+	resp := runUpdate(t, r, plan, state)
+	require.False(t, resp.Diagnostics.HasError(), "%v", resp.Diagnostics)
+	assert.GreaterOrEqual(t, upReads, 3+groupConvergeStable, "three reads still list the removed parent, then the stable run")
+	var got groupResourceModel
+	require.False(t, resp.State.Get(context.Background(), &got).HasError())
+	assert.True(t, got.MemberOf.Equal(strSet(testParent2)))
+}
+
+// TestGroupResource_Update_RemovedParentNeverGoneTimesOutWithAClearError holds that a parent that is
+// still listed when the wait ends is an error naming the group and the parent, not a silent success.
+func TestGroupResource_Update_RemovedParentNeverGoneTimesOutWithAClearError(t *testing.T) {
+	r, mock := newGroupResource(t)
+	groupConvergeTimeout = 50 * time.Millisecond
+	state := existingState()
+	state.MemberOf = strSet(testParent1)
+	plan := updatePlanFrom(state)
+	plan.MemberOf = types.SetNull(types.StringType)
+
+	mock.EXPECT().RemoveMembership(gomock.Any(), gomock.Any()).Return(nil)
+	expectRead(mock, apiGroup("g", "d"), nil, []string{testParent1})
+
+	resp := runUpdate(t, r, plan, state)
+	require.True(t, resp.Diagnostics.HasError())
+	assert.Contains(t, resp.Diagnostics.Errors()[0].Detail(), testParent1)
+}

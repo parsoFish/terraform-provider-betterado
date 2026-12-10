@@ -2,15 +2,14 @@ package pipelines
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	adoBuild "github.com/microsoft/azure-devops-go-api/azuredevops/v7/build"
 	adoPipelines "github.com/microsoft/azure-devops-go-api/azuredevops/v7/pipelines"
 
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
 )
 
@@ -42,23 +41,9 @@ const (
 // the revision it carried is out of date: HTTP 409 or 412, or the stale-definition TypeKey.
 // Validation, permission and every other failure is not a conflict and must not be retried.
 func isPipelineConcurrencyConflict(err error) bool {
-	var wrapped azuredevops.WrappedError
-	if errors.As(err, &wrapped) {
-		return pipelineWrappedErrorIsConflict(wrapped)
-	}
-	var wrappedPtr *azuredevops.WrappedError
-	if errors.As(err, &wrappedPtr) && wrappedPtr != nil {
-		return pipelineWrappedErrorIsConflict(*wrappedPtr)
-	}
-	return false
-}
-
-func pipelineWrappedErrorIsConflict(wrapped azuredevops.WrappedError) bool {
-	if wrapped.StatusCode != nil &&
-		(*wrapped.StatusCode == http.StatusConflict || *wrapped.StatusCode == http.StatusPreconditionFailed) {
-		return true
-	}
-	return wrapped.TypeKey != nil && *wrapped.TypeKey == pipelineStaleRevisionTypeKey
+	return utils.ResponseWasStatusCode(err, http.StatusConflict) ||
+		utils.ResponseWasStatusCode(err, http.StatusPreconditionFailed) ||
+		utils.ResponseWasTypeKey(err, pipelineStaleRevisionTypeKey)
 }
 
 // pipelineApplyPlanToDefinition writes the planned name, folder and (when it changed) YAML path

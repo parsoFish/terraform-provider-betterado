@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 )
 
 const (
@@ -50,7 +51,7 @@ func (c *ClientImpl) GetPoolMetadata(ctx context.Context, poolID int) (string, e
 	loc := uuid.MustParse(locationID)
 	resp, err := c.Client.Send(ctx, http.MethodGet, loc, apiVersion, routeValues(poolID), url.Values{}, nil, "", contentType, nil)
 	if err != nil {
-		if isNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			return "", nil
 		}
 		return "", err
@@ -70,17 +71,4 @@ func (c *ClientImpl) SetPoolMetadata(ctx context.Context, poolID int, metadata s
 		return err
 	}
 	return resp.Body.Close()
-}
-
-// isNotFound reports whether err is the SDK's wrapped 404, which the SDK
-// returns by value or by pointer depending on whether the body was empty.
-func isNotFound(err error) bool {
-	var status *int
-	switch e := err.(type) {
-	case azuredevops.WrappedError:
-		status = e.StatusCode
-	case *azuredevops.WrappedError:
-		status = e.StatusCode
-	}
-	return status != nil && *status == http.StatusNotFound
 }

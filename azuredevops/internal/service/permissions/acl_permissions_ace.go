@@ -15,7 +15,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/types"
-	"github.com/microsoft/azure-devops-go-api/azuredevops/v7"
 	securityhelper "github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/service/permissions/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
@@ -265,10 +264,6 @@ func aclPermissionsNotFound(err error) bool {
 	}
 	if errors.Is(err, securityhelper.ErrClassificationNodeNotFound) {
 		return true
-	}
-	var wrapped azuredevops.WrappedError
-	if errors.As(err, &wrapped) {
-		return utils.ResponseWasNotFound(wrapped)
 	}
 	return utils.ResponseWasNotFound(err)
 }

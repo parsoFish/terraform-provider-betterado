@@ -699,7 +699,10 @@ func (r *GroupResource) updateMemberOf(ctx context.Context, descriptor string, p
 			toRemove = append(toRemove, parentMembership(parent, descriptor))
 		}
 	}
-	return applyMembershipUpdate(ctx, r.client, &toAdd, &toRemove)
+	if err := applyMembershipUpdate(ctx, r.client, &toAdd, &toRemove); err != nil {
+		return err
+	}
+	return r.waitParentsRemoved(ctx, descriptor, toRemove)
 }
 
 // managedParents narrows the parent groups the service reports to the ones the

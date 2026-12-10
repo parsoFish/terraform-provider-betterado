@@ -262,7 +262,7 @@ func TestAccReleaseDefinition_stageExtras(t *testing.T) {
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.conditionType = "when" }, `(?s)condition_type.*must\s+be\s+one\s+of`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.phaseType = "agentless" }, `(?s)phase_type.*must\s+be\s+one\s+of`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.parallelType = "noPar" }, `(?s)parallel_execution.*type.*must\s+be\s+one\s+of`),
-			invalid(func(o *releaseDefinitionStageParityOptions) { o.taskID = "CmdLine@2" }, `(?s)task_id.*must\s+be\s+a\s+UUID`),
+			invalid(func(o *releaseDefinitionStageParityOptions) { o.taskID = "CmdLine@2" }, `(?s)"CmdLine@2"\s+given\s+for\s+"[^"]*task_id"\s+is\s+not\s+a\s+UUID`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.emailType = "Sometimes" }, `(?s)email_notification_type.*must\s+be\s+one\s+of`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.triggerType = "rollback" }, `(?s)trigger_type.*must\s+be\s+one\s+of`),
 			invalid(func(o *releaseDefinitionStageParityOptions) { o.queueDepth = 2 }, `(?s)queue_depth_count.*must\s+be\s+one\s+of`),

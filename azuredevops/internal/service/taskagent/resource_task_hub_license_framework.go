@@ -20,9 +20,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/microsoft/azure-devops-go-api/azuredevops/v7/taskagent"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/client"
+	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/adoption"
 	"github.com/parsoFish/terraform-provider-betterado/azuredevops/internal/utils/retry"
-	"github.com/parsoFish/terraform-provider-betterado/azuredevops/utils/sdk/taskagentorgextras"
 )
 
 var (
@@ -184,7 +184,7 @@ func (r *taskHubLicenseResource) Read(ctx context.Context, req resource.ReadRequ
 	hub := state.HubName.ValueString()
 	details, err := r.client.TaskAgentOrgExtrasClient.GetHubLicense(ctx, hub)
 	if err != nil {
-		if taskagentorgextras.IsNotFound(err) {
+		if utils.ResponseWasNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
 		}
@@ -251,7 +251,7 @@ func (r *taskHubLicenseResource) restore(ctx context.Context, state taskHubLicen
 // taskHubLicenseGone reports whether err, or an error it wraps, is a 404.
 func taskHubLicenseGone(err error) bool {
 	for e := err; e != nil; e = errors.Unwrap(e) {
-		if taskagentorgextras.IsNotFound(e) {
+		if utils.ResponseWasNotFound(e) {
 			return true
 		}
 	}
