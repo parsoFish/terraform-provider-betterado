@@ -30,10 +30,15 @@ const (
 // a process they create, so destroying the process removes everything they wrote. The
 // system process test writes to the Agile token and clears what it wrote on destroy.
 
+// This test and the system process test run one after the other (resource.Test, not ParallelTest). A process
+// inherits the Readers group's permissions from the Agile system process, and the system process test sets
+// Create on that token and clears it again: run side by side, the effective and inherited Create of the
+// process here is "allow" while that entry stands and "notset" once it is cleared, so a read after the
+// import differs from the state the apply left.
 func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_InheritedProcess(t *testing.T) {
 	processName := testutils.GenerateResourceName()
 
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             testutils.CheckProcessDestroyed,
@@ -92,8 +97,10 @@ func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_InheritedPr
 	})
 }
 
+// It writes to the Agile system process, which every process built on it inherits from: serial, see the
+// inherited process test above.
 func TestAccWorkitemtrackingprocessProcessPermissions_SetPermissions_SystemProcess(t *testing.T) {
-	resource.ParallelTest(t, resource.TestCase{
+	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { preCheckGitRepository(t) },
 		ProtoV6ProviderFactories: testutils.GetProviderFactories(),
 		CheckDestroy:             checkWitProcessPermissionsCleared(witProcessPermissionsAccNode, "Create"),
